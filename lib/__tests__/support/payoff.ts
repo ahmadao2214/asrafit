@@ -97,6 +97,8 @@ export const LEAVERS = [
 ]
 /** The leavers that end lying down: they fade where they lie. */
 export const LIERS = ['rugby', 'ultimate-frisbee']
+/** The sports that open with high knees, not their category's jump (`opener: 'field'`). */
+export const FIELD: PayoffChainId[] = ['field-hockey', 'lacrosse']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */

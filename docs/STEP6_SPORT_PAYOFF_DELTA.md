@@ -39,6 +39,14 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 - **The ice comes in before the feet are down.** Other places appear once the camera has nearly arrived. The skates have to be there when the opening jump lands, and sooner still after a tap on Sharpen.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
+### Leading in with high knees
+
+Field Hockey and Lacrosse open with a lunge and high knees (`opener: 'field'`). The jump squat they had before made the athlete land knock-kneed and slide into the stance.
+
+- The lunge's back leg drives straight up into the first knee. The third knee steps back into the sport's stance while the left foot stays down and turns on its ball (`pivot`). The sport's own motion has to start with its **left foot down in front**: the opening moves are placed by that foot.
+- The legs and trunk are the app's `high_knees`. The demo holds both arms straight out, which looks like sleepwalking here, so the arms come from `a_skip`, matched to the knees (`arms` in `DIRECTIONS`). The demo itself is unchanged.
+- The glow pulses once a knee, 1.8 times a second.
+
 ## Wave 2, sports where the body does the move: ships its own move
 
 All posed in the build script, from the reels' ideas and footage of the skill.
@@ -78,5 +86,5 @@ The kill shot passed the measurements but failed the naming test twice: 2 of 3 r
 2. Add a lazy getter to `PAYOFF_MOTION_BASE64` in `assets/exercise-figure/index.ts`. Never import the file at the top: each is 7 to 19 KB and only one sport's should load.
 3. Keep what stands around the athlete low, or to one side: a gantry reads as a hurdle and two pylons read as goalposts. Add its gear to `chalk/apparatus.ts`, its paint to `gearPaint` in `chalk/shader.ts`, and its chain to `chalk/payoffSequence.ts`.
 4. Add its line to `SHARPEN_LINES` in `lib/firstRunPayoff.ts`, and its row to `CASES` in `lib/__tests__/support/payoff.ts`. `payoffSequenceGlow.test.ts` holds every chain to three flashes a second, on both boards and all five skin tones.
-5. Name its opener in `CHAINS`: the two opening moves and the stance at the end belong to the training category. A move that ends in a run sets `leaves`: its camera stops, the athlete runs on, and the sport goes in `LEAVERS` in `lib/__tests__/support/payoff.ts`.
+5. Name its opener in `CHAINS`: the two opening moves and the stance at the end belong to the training category. A sport played on the feet uses `opener: 'field'` instead of a jump (see "Leading in with high knees") and goes in `FIELD` in `lib/__tests__/support/payoff.ts`. A move that ends in a run sets `leaves`: its camera stops, the athlete runs on, and the sport goes in `LEAVERS` in `lib/__tests__/support/payoff.ts`.
 6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, on the slope too, contact, grip and size on what the player draws. Size is the motion file plus the code and constants that only this sport's gear and place use. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequenceMarks.test.ts` runs the same measurements in CI.
