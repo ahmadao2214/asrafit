@@ -214,6 +214,16 @@ Durations live on `MOTION` in `lib/motion.ts`.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
 
+## Loading
+
+A wait shows one thing, and nothing at all for its first 450 ms (`LOADING_MARK_DELAY_MS`), so a fast load never flashes.
+
+- **Skeleton**: Today, Program, History and Profile, whose layout is known before the data. Built from `components/loading/Skeleton.tsx`, on the screen's own frame, ground and spacing, so the content lands where its shape was. Shapes are the words colour at 0.12, outlines at 0.18; no accent and no shimmer sweep. They breathe between full and half strength, and stand still under Reduce Motion.
+- **Loading mark**: every other full-screen wait (`LoadingScreen`).
+- A screen that already has its content keeps it while it refreshes.
+- A screen reader hears one line ("Loading your history…"), never the shapes.
+- Change a tab's layout and you change its skeleton in the same pull request.
+
 ## Instrument screen
 
 Execute is the instrument. Copy these roles. Add no court.

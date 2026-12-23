@@ -9,7 +9,7 @@ import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
 import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
-import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
+import { ProfileSkeleton } from '../../components/screens/record/ProfileSkeleton'
 import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
 import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
 import { useProfileScreen } from '../../hooks/useProfileScreen'
@@ -34,7 +34,7 @@ export default function ProfilePage() {
   if (!screen.profile) {
     return (
       <ReplayExcludedSurface>
-        <RecordLoadingScreen sport={screen.sport} scheme={screen.scheme} testID="profile-loading" />
+        <ProfileSkeleton sport={screen.sport} scheme={screen.scheme} />
       </ReplayExcludedSurface>
     )
   }
@@ -80,6 +80,7 @@ export default function ProfilePage() {
                 lifts={sheet.lifts}
                 onSave={screen.saveMaxes}
                 lastTestedLabel={sheet.lastTestedLabel}
+                submitted={sheet.submitted}
                 saving={sheet.saving}
                 error={sheet.error}
               />
@@ -92,6 +93,7 @@ export default function ProfilePage() {
               sport={screen.sport}
               scheme={screen.scheme}
               saved={gender.saved}
+              submitted={gender.submitted}
               onSave={gender.save}
               saving={gender.saving}
               error={gender.error}

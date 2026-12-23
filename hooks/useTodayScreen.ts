@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
 import { api } from '../convex/_generated/api'
@@ -6,11 +6,15 @@ import { useAuth } from './useAuth'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useCurrentDate } from './useCurrentDate'
 import { usePauseAbandonedSession } from './usePauseAbandonedSession'
+import { useSlow } from './useSlow'
 import { useStartWorkout } from './useStartWorkout'
 import { useTodaysWorkout } from './useTodaysWorkout'
 import { analytics } from '../lib/analytics'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
+import { trackSessionEnding, useSessionEnding } from '../lib/endingSessions'
 import { normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
+import { useCheckInSaving } from '../lib/pendingCheckIn'
+import { STILL_DISCARDING, STILL_FINISHING_TODAY } from '../lib/saveMessages'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT, lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import {
@@ -63,8 +67,12 @@ export type TodayScreenModel =
       data: TodayData
       /** Start Workout is starting the session. */
       starting: boolean
+      /** Starting is slow: the workout still opens when it lands. */
+      startSlow: boolean
       /** Today's session status or unlocked phases are still loading: Start waits. */
       startPending: boolean
+      /** The check-in was sent and hasn't landed. */
+      checkInSaving: boolean
       /** Today's workout is in a locked phase: why, in place of Start Workout. */
       locked: { text: string; actionLabel?: string } | null
       /** The warm-up sheet opened from the card's warm-up row. */
@@ -75,8 +83,13 @@ export type TodayScreenModel =
       status: 'paused'
       sport: SportSlug
       data: TodayPausedData
+      /** The workout is being discarded, or finished: neither Resume nor Discard may run. */
       busy: boolean
       confirmingDiscard: boolean
+      /** The last discard failed. */
+      discardFailed: boolean
+      /** What the athlete is waiting for, once it is slow. */
+      note: string | null
       actions: TodayPausedActions
     }
 
@@ -91,7 +104,7 @@ export function useTodayScreen(): TodayScreenModel {
   const router = useRouter()
   const now = useCurrentDate()
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
+  const [discardFailed, setDiscardFailed] = useState(false)
   const [warmupOpen, setWarmupOpen] = useState(false)
   // Started straight from the card: no workout detail sits under Execute, so
   // its Back goes to Today rather than back()
@@ -103,7 +116,7 @@ export function useTodayScreen(): TodayScreenModel {
       }),
     [router]
   )
-  const { starting, start } = useStartWorkout(toExecute)
+  const { starting, slow: startSlow, start } = useStartWorkout(toExecute)
 
   const signedIn = user ? {} : 'skip'
   // The athlete's day, as Program sends it: today's pick and the calendar's
@@ -136,8 +149,18 @@ export function useTodayScreen(): TodayScreenModel {
     todayWorkout ? { templateId: todayWorkout._id, ...(todaySlot && { slot: todaySlot }) } : 'skip'
   )
   const abandonSession = useMutation(api.gppWorkoutSessions.abandonSession)
+  // Discarded or finished here, with the server still to answer (lib/endingSessions)
+  const ending = useSessionEnding(activeSession?._id)
+  // A check-in sent and still to land: it isn't offered again
+  const checkInSaving = useCheckInSaving(user?._id)
+  const discardRequest = useRef(false)
+  const discardSlow = useSlow(ending === 'discarding')
+  // Don't hold the athlete in the dialog: Today says it is still going
+  useEffect(() => {
+    if (discardSlow) setConfirmingDiscard(false)
+  }, [discardSlow])
   // A session left without Exit stops counting time once Today shows it
-  usePauseAbandonedSession(activeSession)
+  usePauseAbandonedSession(ending ? null : activeSession)
 
   if (authLoading) return { status: 'loading' }
   if (!user) return { status: 'signed-out' }
@@ -167,18 +190,30 @@ export function useTodayScreen(): TodayScreenModel {
         session,
         workout: pausedSession?.template ?? null,
       }),
-      busy: discarding,
+      busy: ending !== undefined,
       confirmingDiscard,
+      discardFailed,
+      note: ending === 'finishing' ? STILL_FINISHING_TODAY : discardSlow ? STILL_DISCARDING : null,
       actions: {
-        onResumeWorkout: () =>
-          router.push({ pathname: '/(athlete)/workout/execute/[id]', params: { id: session._id } }),
-        onDiscardWorkout: () => setConfirmingDiscard(true),
+        onResumeWorkout: () => {
+          setDiscardFailed(false)
+          router.push({ pathname: '/(athlete)/workout/execute/[id]', params: { id: session._id } })
+        },
+        onDiscardWorkout: () => {
+          setDiscardFailed(false)
+          setConfirmingDiscard(true)
+        },
         onKeepWorkout: () => setConfirmingDiscard(false),
         onConfirmDiscard: async () => {
-          setDiscarding(true)
+          // One request until it settles: the server refuses a second
+          if (discardRequest.current) return
+          discardRequest.current = true
+          setDiscardFailed(false)
           try {
             const period = analytics.capturePeriod
-            const result = await abandonSession({ sessionId: session._id })
+            const request = abandonSession({ sessionId: session._id })
+            trackSessionEnding(session._id, 'discarding', request)
+            const result = await request
             if (result.success && period !== null && period === analytics.capturePeriod) {
               const snapshot = session.templateSnapshot ?? pausedSession?.template
               analytics.trackWorkoutAbandoned({
@@ -190,8 +225,9 @@ export function useTodayScreen(): TodayScreenModel {
             setConfirmingDiscard(false)
           } catch {
             console.error('Failed to discard workout')
+            setDiscardFailed(true)
           } finally {
-            setDiscarding(false)
+            discardRequest.current = false
           }
         },
         onSelectTab,
@@ -199,6 +235,7 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
+  const checkInDue = !!reassessment?.reassessmentPending && !checkInSaving
   // Keep an active session resumable above. Otherwise Get Started lets the
   // athlete re-link a missing intake, even after a direct sign-in to Today.
   const base = todayFrom({
@@ -207,7 +244,7 @@ export function useTodayScreen(): TodayScreenModel {
     workout: resolvedTodayWorkout,
     todaySession,
     calendar: calendar?.calendarData,
-    checkInPhase: reassessment?.reassessmentPending ? reassessment.pendingForPhase : null,
+    checkInPhase: checkInDue ? reassessment?.pendingForPhase : null,
   })
   const templateExercises = (resolvedTodayWorkout?.exercises ??
     []) as unknown as readonly TemplateExercise[]
@@ -229,7 +266,7 @@ export function useTodayScreen(): TodayScreenModel {
   const isLocked =
     !!todayWorkout && !!unlockedPhases && !unlockedPhases.includes(todayWorkout.phase)
   const locked = isLocked
-    ? lockedPhaseNotice(todayWorkout.phase, !!reassessment?.reassessmentPending)
+    ? lockedPhaseNotice(todayWorkout.phase, !!reassessment?.reassessmentPending, checkInSaving)
     : null
   const startPending = !!todayWorkout && (todaySession === undefined || calendar === undefined)
   const openWorkout = () => {
@@ -241,8 +278,10 @@ export function useTodayScreen(): TodayScreenModel {
     sport,
     data,
     starting,
+    startSlow,
     startPending,
     locked,
+    checkInSaving,
     warmupSheet: {
       open: warmupOpen && warmupSheetData !== null,
       data: warmupSheetData,

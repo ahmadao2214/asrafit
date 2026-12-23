@@ -42,8 +42,10 @@ export interface ReassessmentScreenProps {
   skillLevelUp?: string | null
   /** The move is saving: the confirm button shows its spinner. */
   saving?: boolean
-  /** Shown above the button when the save failed. */
+  /** Shown above the button when the save failed, or is slow. */
   error?: string | null
+  /** The save is slow: the button goes to Today while it carries on. */
+  canLeave?: boolean
   /**
    * The choice that was saved. The finished play stays still until then; once
    * set, its leg draws on (`SportBoard` variant `nextLeg`) and the one button
@@ -77,6 +79,7 @@ export function ReassessmentScreen({
   skillLevelUp = null,
   saving = false,
   error = null,
+  canLeave = false,
   confirmed = null,
   onConfirm,
   onDone,
@@ -103,7 +106,7 @@ export function ReassessmentScreen({
               {error}
             </Body>
           ) : null}
-          {confirmed === null ? (
+          {confirmed === null && !canLeave ? (
             <ActionButton
               label={confirmLabel(nextPhase)}
               onPress={onConfirm}

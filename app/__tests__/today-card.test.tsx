@@ -6,6 +6,17 @@ import { BugReporter } from '../../components/feedback/BugAction'
 import { TourContext } from '../../components/tour/targets'
 import config from '../../tamagui.config'
 import { analytics } from '../../lib/analytics'
+import { OfflineLineContext } from '../../hooks/useOffline'
+import { SLOW_SAVE_MS } from '../../hooks/useSlow'
+import { trackSessionEnding } from '../../lib/endingSessions'
+import { trackCheckIn } from '../../lib/pendingCheckIn'
+import {
+  DISCARD_FAILED,
+  STILL_DISCARDING,
+  STILL_FINISHING_TODAY,
+  STILL_SAVING_CHECK_IN_TODAY,
+  STILL_STARTING,
+} from '../../lib/saveMessages'
 
 // A two-week phase: the athlete is in week 2, which looks up template week 4
 const programState: Record<string, unknown> = {
@@ -108,6 +119,7 @@ const mockStart = jest.fn()
 const mockPush = jest.fn()
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string, args: unknown) => {
     if (name === 'getSessionForTemplate') mockSessionArgs(args)
     return {
@@ -242,10 +254,10 @@ describe('Today route', () => {
       </BugReporter.Provider>
     )
     mockAccount = 'loading'
-    const { getByText, queryByRole, getByRole, rerender } = render(route(), {
+    const { getByText, getByTestId, queryByRole, getByRole, rerender } = render(route(), {
       wrapper: AllTheProviders,
     })
-    expect(getByText('Loading your program…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
+    expect(getByTestId('today-loading')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockAccount = 'failed'
     rerender(route())
@@ -559,6 +571,57 @@ describe('Today route', () => {
     expect(mockPush).toHaveBeenCalledTimes(1)
   })
 
+  it('says a slow start is still going, sends it once, and opens the workout when it lands', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+    try {
+      let finish: (value: { sessionId: string; isExisting: boolean }) => void = () => {}
+      mockStart.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('today-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS - 1)
+      })
+      expect(queryByTestId('today-start-slow')).toBeNull()
+      await act(async () => {
+        jest.advanceTimersByTime(1)
+      })
+      expect(getByTestId('today-start-slow')).toHaveTextContent(STILL_STARTING)
+      fireEvent.press(getByTestId('today-primary'))
+      expect(mockStart).toHaveBeenCalledTimes(1)
+      await act(async () => finish({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(queryByTestId('today-start-slow')).toBeNull()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('leaves a slow start to the offline line while that shows', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+    try {
+      mockStart.mockImplementationOnce(() => new Promise(() => {}))
+      const screen = (offline: boolean) => (
+        <OfflineLineContext.Provider value={offline}>
+          <AthleteDashboard />
+        </OfflineLineContext.Provider>
+      )
+      const { getByTestId, queryByTestId, rerender } = render(screen(true), {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('today-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+      expect(queryByTestId('today-start-slow')).toBeNull()
+      rerender(screen(false))
+      expect(getByTestId('today-start-slow')).toHaveTextContent(STILL_STARTING)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('warns and stays on Today when the workout fails to start', async () => {
     const alertSpy = jest.fn()
     const originalAlert = global.alert
@@ -570,7 +633,9 @@ describe('Today route', () => {
       await act(async () => {
         fireEvent.press(getByTestId('today-primary'))
       })
-      expect(alertSpy).toHaveBeenCalledWith('Failed to start workout. Please try again.')
+      expect(alertSpy).toHaveBeenCalledWith(
+        'Couldn’t start your workout. Check your connection and try again.'
+      )
       expect(track).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
       expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({ busy: false })
@@ -617,6 +682,30 @@ describe('Today route', () => {
     } finally {
       mockReassessment = null
     }
+  })
+
+  it('does not offer the check-in again while the one sent is still saving', async () => {
+    mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+    let fail!: (error: Error) => void
+    trackCheckIn('user_1', new Promise((_, reject) => (fail = reject)))
+    const { getByTestId, queryByText, queryByTestId } = render(<AthleteDashboard />, {
+      wrapper: AllTheProviders,
+    })
+    expect(queryByText('Start check-in')).toBeNull()
+    expect(getByTestId('today-check-in-saving')).toHaveTextContent(STILL_SAVING_CHECK_IN_TODAY)
+    await act(async () => fail(new Error('server')))
+    expect(queryByTestId('today-check-in-saving')).toBeNull()
+    expect(queryByText('Start check-in')).toBeTruthy()
+  })
+
+  it("offers the check-in while another athlete's is still saving", async () => {
+    mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+    let land!: () => void
+    trackCheckIn('user_2', new Promise<void>((resolve) => (land = resolve)))
+    const { getByText, queryByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    expect(getByText('Start check-in')).toBeTruthy()
+    expect(queryByTestId('today-check-in-saving')).toBeNull()
+    await act(async () => land())
   })
 
   describe('sport theme', () => {
@@ -874,6 +963,7 @@ describe('Today route', () => {
         await act(async () => {
           fireEvent.press(confirm)
         })
+        expect(getByTestId('today-paused-discard-failed')).toHaveTextContent(DISCARD_FAILED)
         expect(track).not.toHaveBeenCalled()
         await act(async () => {
           fireEvent.press(confirm)
@@ -884,6 +974,74 @@ describe('Today route', () => {
       } finally {
         error.mockRestore()
       }
+    })
+
+    it('stops holding the athlete when a discard is slow, and never sends a second', async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      let land!: (value: { success: boolean }) => void
+      mockAbandon.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+      const { getByTestId, queryByTestId, rerender } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('today-paused-discard'))
+      fireEvent.press(getByTestId('today-paused-discard-confirm'))
+      fireEvent.press(getByTestId('today-paused-discard-confirm'))
+      expect(getByTestId('today-paused-discard-dialog')).toBeTruthy()
+      await act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+      expect(queryByTestId('today-paused-discard-dialog')).toBeNull()
+      expect(getByTestId('today-paused-note')).toHaveTextContent(STILL_DISCARDING)
+      // Sets logged after a Resume would be refused once the discard lands
+      expect(getByTestId('today-paused-primary')).toBeDisabled()
+      expect(getByTestId('today-paused-discard')).toBeDisabled()
+
+      await act(async () => land({ success: true }))
+      mockCurrentSession = null
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-primary')).toHaveTextContent('Start Workout')
+      expect(mockAbandon).toHaveBeenCalledTimes(1)
+      expect(track).toHaveBeenCalledTimes(1)
+    })
+
+    it('says a slow discard failed, with the workout and both actions back', async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      let fail!: (error: Error) => void
+      mockAbandon.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+          wrapper: AllTheProviders,
+        })
+        fireEvent.press(getByTestId('today-paused-discard'))
+        fireEvent.press(getByTestId('today-paused-discard-confirm'))
+        await act(async () => {
+          jest.advanceTimersByTime(SLOW_SAVE_MS)
+        })
+        await act(async () => fail(new Error('server')))
+        expect(getByTestId('today-paused-note')).toHaveTextContent(DISCARD_FAILED)
+        expect(getByTestId('today-paused-primary')).toBeEnabled()
+        expect(getByTestId('today-paused-discard')).toBeEnabled()
+        // Resuming moves on from it: Today doesn't say it again on the way back
+        fireEvent.press(getByTestId('today-paused-primary'))
+        expect(queryByTestId('today-paused-note')).toBeNull()
+      } finally {
+        error.mockRestore()
+      }
+    })
+
+    it('does not offer Resume while the finished workout is still saving', async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      let land!: () => void
+      trackSessionEnding('session_1', 'finishing', new Promise<void>((resolve) => (land = resolve)))
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-paused-note')).toHaveTextContent(STILL_FINISHING_TODAY)
+      expect(getByTestId('today-paused-primary')).toBeDisabled()
+      await act(async () => land())
+      expect(queryByTestId('today-paused-note')).toBeNull()
+      expect(getByTestId('today-paused-primary')).toBeEnabled()
     })
 
     it('keeps the workout when the athlete says Keep it', async () => {

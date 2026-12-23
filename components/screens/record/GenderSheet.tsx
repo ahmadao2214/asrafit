@@ -17,6 +17,8 @@ export interface GenderSheetProps {
   scheme: Scheme
   /** The saved value; null when the athlete hasn't added one. */
   saved: Gender | null
+  /** The answer of a save that is in flight or failed, for a sheet opened again. */
+  submitted?: GenderAnswer
   onSave: (answer: GenderAnswer) => void
   saving?: boolean
   error?: string | null
@@ -25,14 +27,17 @@ export interface GenderSheetProps {
 
 function GenderEditor({
   saved,
+  submitted,
   onSave,
   saving = false,
   error,
   testID,
-}: Pick<GenderSheetProps, 'saved' | 'onSave' | 'saving' | 'error'> & { testID: string }) {
+}: Pick<GenderSheetProps, 'saved' | 'submitted' | 'onSave' | 'saving' | 'error'> & {
+  testID: string
+}) {
   // Nothing is preselected for an athlete with no value: the app doesn't
   // record a decline, so it can't show one as already chosen.
-  const [answer, setAnswer] = useState<GenderAnswer | undefined>(saved ?? undefined)
+  const [answer, setAnswer] = useState<GenderAnswer | undefined>(submitted ?? saved ?? undefined)
   const changed = answer !== undefined && answer !== saved
   return (
     <>
@@ -76,12 +81,10 @@ export function GenderSheet({
         sport={sport}
         scheme={scheme}
         title="Gender"
-        dismissOnSnapToBottom={!editor.saving}
         testID={testID}
         headerAction={
           <TextAction
             label="Close"
-            disabled={editor.saving}
             onPress={() => onOpenChange(false)}
             testID={`${testID}-close`}
           />

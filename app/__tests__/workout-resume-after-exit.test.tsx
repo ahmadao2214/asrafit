@@ -93,6 +93,7 @@ const mockMarkStarted = jest.fn(async () => {
 jest.mock('convex/react', () => {
   const ReactActual = jest.requireActual('react')
   return {
+    useConvex: () => ({ query: jest.fn() }),
     useQuery: (name: string) => {
       const session = ReactActual.useSyncExternalStore(
         mockBackend.subscribe,

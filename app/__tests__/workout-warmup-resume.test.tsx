@@ -53,6 +53,7 @@ const mockBack = jest.fn()
 let mockParams: { id: string; from?: string; entry?: string } = { id: 'session_1' }
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({ pauseSession: mockPause, resumeSession: mockResume, abandonSession: mockAbandon })[name] ??

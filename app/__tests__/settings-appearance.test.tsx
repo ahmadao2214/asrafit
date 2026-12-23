@@ -30,10 +30,12 @@ jest.mock('expo-secure-store', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  SafeAreaInsetsContext: jest.requireActual<typeof React>('react').createContext(null),
 }))
 jest.mock('convex/react', () => ({
   ConvexReactClient: class {},
   useConvex: () => ({}),
+  useConvexConnectionState: () => ({ isWebSocketConnected: true, hasEverConnected: true }),
   useQuery: () => undefined,
   useQueries: () => ({ status: { eligible: false, granted: false } }),
   useMutation: () => jest.fn(),

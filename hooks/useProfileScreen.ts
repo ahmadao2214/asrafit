@@ -17,8 +17,18 @@ import {
 import { yearsChoiceFor, type YearsChoice } from '../lib/firstRun'
 import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
 import { programFeedbackContext } from '../lib/feedbackReportContext'
+import {
+  SHEET_SAVE_FAILED,
+  STILL_SAVING_SHEET,
+  STILL_SAVING_SHEET_OFFLINE,
+  TRY_FROM_PROFILE,
+  notSavedTitle,
+} from '../lib/saveMessages'
+import { tellAthlete } from '../lib/tellAthlete'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
+import { useOfflineLine } from './useOffline'
+import { useSlow } from './useSlow'
 import { useTrainingDays } from './useTrainingDays'
 
 export interface MaxSheetState {
@@ -26,8 +36,19 @@ export interface MaxSheetState {
   /** One lift to edit, or every unset lift for "Add your maxes". */
   lifts: ProfileMax[]
   lastTestedLabel: string | null
+  /** What a save in flight, or one that failed, sent: for a sheet opened again. */
+  submitted: MaxEntry[] | undefined
   saving: boolean
+  /** Why the last save failed, or that this one is slow. */
   error: string | null
+}
+
+/** What a sheet says while its save is slow. */
+function useStillSaving(saving: boolean): string | null {
+  const slow = useSlow(saving)
+  const offline = useOfflineLine()
+  if (!slow) return null
+  return offline ? STILL_SAVING_SHEET_OFFLINE : STILL_SAVING_SHEET
 }
 
 /**
@@ -47,8 +68,23 @@ export function useProfileScreen() {
   const [sheetLifts, setSheetLifts] = useState<ProfileMaxWithDate[]>([])
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState<MaxEntry[]>()
   const [error, setError] = useState<string | null>(null)
-  const submitting = useRef(false)
+  // The save in flight, if any. Only that save may finish the sheet: another
+  // lift, or another account, can open its own before it lands.
+  const inFlight = useRef<object | null>(null)
+  const showing = useRef(false)
+  showing.current = editing
+  const stillSaving = useStillSaving(saving)
+  const account = useRef(user?._id)
+  account.current = user?._id
+  useEffect(() => {
+    inFlight.current = null
+    setEditing(false)
+    setSaving(false)
+    setSubmitted(undefined)
+    setError(null)
+  }, [user?._id])
 
   const loading =
     authLoading ||
@@ -85,13 +121,23 @@ export function useProfileScreen() {
     document.querySelector<HTMLElement>(`[data-testid="profile-max-${slug}"]`)?.focus()
   }, [editing, loading, maxes])
 
-  const open = useCallback((lifts: ProfileMaxWithDate[]) => {
-    if (!lifts.length || submitting.current) return
-    focusAfterSave.current = null
-    setSheetLifts(lifts)
-    setError(null)
-    setEditing(true)
-  }, [])
+  const open = useCallback(
+    (lifts: ProfileMaxWithDate[]) => {
+      if (!lifts.length) return
+      focusAfterSave.current = null
+      const same = lifts.map((l) => l.slug).join() === sheetLifts.map((l) => l.slug).join()
+      // A save under way, or one that failed unseen, opens as it was left
+      if (!(same && (inFlight.current || error))) {
+        inFlight.current = null
+        setSaving(false)
+        setSubmitted(undefined)
+        setError(null)
+        setSheetLifts(lifts)
+      }
+      setEditing(true)
+    },
+    [sheetLifts, error]
+  )
 
   const editMax = useCallback(
     (slug: CoreMax['slug']) => open(maxes.filter((m) => m.slug === slug)),
@@ -100,12 +146,16 @@ export function useProfileScreen() {
   const addMaxes = useCallback(() => open(maxes.filter((m) => m.value === null)), [maxes, open])
 
   const closeSheet = useCallback(() => {
-    if (!submitting.current) setEditing(false)
+    setEditing(false)
+    if (!inFlight.current) {
+      setError(null)
+      setSubmitted(undefined)
+    }
   }, [])
 
   const saveMaxes = useCallback(
     async (entries: MaxEntry[]) => {
-      if (!editing || submitting.current || !entries.length) return
+      if (!editing || inFlight.current || !entries.length) return
       if (
         !entries.every(
           (entry) =>
@@ -113,9 +163,21 @@ export function useProfileScreen() {
         )
       )
         return
-      submitting.current = true
+      const token = {}
+      const owner = user?._id
+      inFlight.current = token
+      setSubmitted(entries)
       setSaving(true)
       setError(null)
+      const fail = (message: string) => {
+        if (account.current !== owner) return
+        const mine = inFlight.current === token
+        if (mine) setError(message)
+        if (!mine || !showing.current) {
+          const what = sheetLifts.length > 1 ? 'Your maxes' : `Your ${sheetLifts[0].name} max`
+          tellAthlete(notSavedTitle(what), TRY_FROM_PROFILE)
+        }
+      }
       try {
         if (entries.length === 1) {
           const [{ slug, oneRepMax }] = entries
@@ -125,20 +187,25 @@ export function useProfileScreen() {
             maxes: entries.map(({ slug, oneRepMax }) => ({ exerciseSlug: slug, oneRepMax })),
           })
           if (summary.created + summary.updated !== entries.length) {
-            setError('Some lifts could not be saved. Check the values and try again.')
+            fail('Some lifts could not be saved. Check the values and try again.')
             return
           }
         }
-        if (sheetLifts.length > 1 && Platform.OS === 'web') focusAfterSave.current = entries[0].slug
+        if (inFlight.current !== token) return
+        if (showing.current && sheetLifts.length > 1 && Platform.OS === 'web')
+          focusAfterSave.current = entries[0].slug
+        setSubmitted(undefined)
         setEditing(false)
       } catch {
-        setError('Could not save. Check your connection and try again.')
+        fail(SHEET_SAVE_FAILED)
       } finally {
-        submitting.current = false
-        setSaving(false)
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
       }
     },
-    [editing, sheetLifts, setMaxBySlug, setMultipleMaxes]
+    [editing, sheetLifts, setMaxBySlug, setMultipleMaxes, user?._id]
   )
 
   const gender = useGenderSheet(user, user?.gender ?? null)
@@ -159,8 +226,9 @@ export function useProfileScreen() {
           single && single.value !== null && single.lastUpdated
             ? shortDateLabel(single.lastUpdated)
             : null,
+        submitted,
         saving,
-        error,
+        error: error ?? stillSaving,
       }
     : null
 
@@ -183,7 +251,10 @@ export function useProfileScreen() {
   }
 }
 
-/** The gender sheet: what it opened on, and the save. A failed save keeps the answer for a retry. */
+/**
+ * The gender sheet: what it opened on, and the save. It can be closed mid-save,
+ * and belongs to one account, like the Experience sheet below.
+ */
 function useGenderSheet(
   user: { _id: string; clerkId: string } | null | undefined,
   current: Gender | null
@@ -193,41 +264,64 @@ function useGenderSheet(
   const [open, setOpen] = useState(false)
   // The value as the sheet opened, kept through the exit animation.
   const [saved, setSaved] = useState<Gender | null>(null)
+  const [submitted, setSubmitted] = useState<GenderAnswer>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const submitting = useRef(false)
+  const inFlight = useRef<object | null>(null)
+  const showing = useRef(false)
+  showing.current = open
+  const stillSaving = useStillSaving(saving)
 
   // Another account signing in closes the last athlete's sheet.
-  useEffect(() => setOpen(false), [userId])
+  useEffect(() => {
+    inFlight.current = null
+    setOpen(false)
+    setSubmitted(undefined)
+    setSaving(false)
+    setError(null)
+  }, [userId])
 
   return {
     open,
     saved,
+    submitted,
     saving,
-    error,
+    error: error ?? stillSaving,
     edit: () => {
-      if (submitting.current) return
-      setSaved(current)
-      setError(null)
+      if (!inFlight.current) setSaved(current)
       setOpen(true)
     },
     close: () => {
-      if (!submitting.current) setOpen(false)
+      setOpen(false)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
     },
     save: async (answer: GenderAnswer) => {
-      if (submitting.current || !user) return
-      submitting.current = true
+      if (inFlight.current || !user) return
+      const token = {}
+      inFlight.current = token
+      setSubmitted(answer)
       setSaving(true)
       setError(null)
       try {
         // A save queued offline must not land on whoever signs in next.
         await setGender({ gender: genderToSave(answer), expectedClerkId: user.clerkId })
-        setOpen(false)
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpen(false)
+        }
       } catch {
-        setError('Could not save. Check your connection and try again.')
+        if (inFlight.current === token) {
+          setError(SHEET_SAVE_FAILED)
+          if (!showing.current) tellAthlete(notSavedTitle('Your gender'), TRY_FROM_PROFILE)
+        }
       } finally {
-        submitting.current = false
-        setSaving(false)
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
       }
     },
   }
@@ -253,6 +347,9 @@ function useExperienceSheet(
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef<object | null>(null)
+  const showing = useRef(false)
+  showing.current = !!userId && openedFor === userId
+  const stillSaving = useStillSaving(saving)
 
   useEffect(() => {
     inFlight.current = null
@@ -268,7 +365,7 @@ function useExperienceSheet(
     level: shown?.level ?? '',
     submitted,
     saving,
-    error,
+    error: error ?? stillSaving,
     /** Remounts the editor per account, so a pick never carries across. */
     key: `experience-${userId ?? 'signed-out'}`,
     /** Undefined without a plan to change: the row then only explains the answer. */
@@ -302,12 +399,10 @@ function useExperienceSheet(
         }
       } catch (e) {
         // Production hides an ordinary Error's text but keeps a ConvexError's data
-        if (inFlight.current === token)
-          setError(
-            e instanceof ConvexError
-              ? String(e.data)
-              : 'Could not save. Check your connection and try again.'
-          )
+        if (inFlight.current === token) {
+          setError(e instanceof ConvexError ? String(e.data) : SHEET_SAVE_FAILED)
+          if (!showing.current) tellAthlete(notSavedTitle('Your experience'), TRY_FROM_PROFILE)
+        }
       } finally {
         if (inFlight.current === token) {
           inFlight.current = null
@@ -336,6 +431,9 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
   const [error, setError] = useState<string | null>(null)
   // The save in flight, if any. Only that save may finish it.
   const inFlight = useRef<{ owner: Id<'users'> } | null>(null)
+  const showing = useRef(false)
+  showing.current = !!userId && openedFor === userId
+  const stillSaving = useStillSaving(saving)
 
   useEffect(() => {
     inFlight.current = null
@@ -350,7 +448,7 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
     saved,
     submitted,
     saving,
-    error,
+    error: error ?? stillSaving,
     /** Remounts the editor per account, so a draft never carries across. */
     key: `name-${userId ?? 'signed-out'}`,
     edit: () => {
@@ -380,8 +478,10 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
           setOpenedFor(undefined)
         }
       } catch {
-        if (inFlight.current === token)
-          setError('Could not save. Check your connection and try again.')
+        if (inFlight.current === token) {
+          setError(SHEET_SAVE_FAILED)
+          if (!showing.current) tellAthlete(notSavedTitle('Your name'), TRY_FROM_PROFILE)
+        }
       } finally {
         if (inFlight.current === token) {
           inFlight.current = null

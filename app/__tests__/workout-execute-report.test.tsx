@@ -63,6 +63,7 @@ let mockSession: typeof BASE_SESSION = BASE_SESSION
 const mockQueryNames: string[] = []
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => {
     mockQueryNames.push(name)
     return name === 'getById' ? mockSession : null

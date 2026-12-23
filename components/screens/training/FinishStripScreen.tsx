@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
+import { useOfflineLine } from '../../../hooks/useOffline'
+import { FINISH_FAILED, STILL_FINISHING, STILL_FINISHING_OFFLINE } from '../../../lib/saveMessages'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { CoachSealBoard } from '../../board/CoachSealBoard'
@@ -11,8 +13,10 @@ import {
   Display,
   Divider,
   Overline,
+  StatusNote,
   Supporting,
   SystemThemeProvider,
+  TextAction,
   Title,
   hexWithAlpha,
   useSystemRoles,
@@ -33,6 +37,12 @@ export interface FinishStripScreenProps {
   saveState?: FinishSaveState
   /** Done is waiting for the save. */
   finishing?: boolean
+  /** The save is slow: Done no longer waits for it, and a line says so. */
+  slow?: boolean
+  /** The save failed: leave the workout paused, for Today to resume. */
+  onFinishLater?: () => void
+  /** That pause is on its way. */
+  leaving?: boolean
   /** A dialog over the summary, such as the check-in a finished block calls for. */
   prompt?: Omit<ExecuteDialogProps, 'testID'> | null
   testID?: string
@@ -45,6 +55,9 @@ function FinishStripInner({
   onDone,
   saveState = 'saved',
   finishing = false,
+  slow = false,
+  onFinishLater,
+  leaving = false,
   prompt,
   testID,
 }: Required<Pick<FinishStripScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -53,15 +66,36 @@ function FinishStripInner({
   const deck = finishClapDeckOf(data)
   // A finger on the board turns the seal: the summary doesn't scroll under it
   const [boardHeld, setBoardHeld] = useState(false)
+  const failed = saveState === 'failed'
+  // In the pinned footer, beside what they explain: the summary scrolls
+  const offline = useOfflineLine()
+  const stillFinishing = offline ? STILL_FINISHING_OFFLINE : STILL_FINISHING
+  const note = failed ? FINISH_FAILED : slow && saveState === 'saving' ? stillFinishing : null
   const footer = (
-    <ActionButton
-      label={saveState === 'failed' ? 'Try again' : 'Done'}
-      onPress={onDone}
-      loading={finishing}
-      sport={sport}
-      scheme={scheme}
-      testID={`${testID}-primary`}
-    />
+    <YStack gap="$2">
+      {note ? <StatusNote testID={`${testID}-note`}>{note}</StatusNote> : null}
+      <YStack gap="$1">
+        <ActionButton
+          label={failed ? 'Try again' : 'Done'}
+          onPress={onDone}
+          loading={finishing}
+          disabled={leaving}
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-primary`}
+        />
+        {failed && onFinishLater ? (
+          <TextAction
+            label="Finish later"
+            onPress={onFinishLater}
+            disabled={finishing || leaving}
+            sport={sport}
+            scheme={scheme}
+            testID={`${testID}-later`}
+          />
+        ) : null}
+      </YStack>
+    </YStack>
   )
   // The frozen sets belong to this device. Only History can show which
   // edits made it into a session that was already complete when we saved.
