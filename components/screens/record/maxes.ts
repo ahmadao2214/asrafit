@@ -16,9 +16,6 @@ export const SAMPLE_MAXES: readonly CoreMax[] = [
 /** The page's side padding on each side ($4). */
 const PAGE_GUTTER = 16
 
-/** Smallest plate jump the max sheet steps by, in pounds. */
-export const MAX_STEP_LB = 5
-
 /** A 1RM above this is rejected, matching convex/userMaxes.ts. */
 export const MAX_POUNDS = 2000
 

@@ -800,18 +800,6 @@ export function upcomingFrom(
   return out
 }
 
-/**
- * The first session after today that is not done and is not today's workout,
- * from the program calendar.
- */
-export function upNextFrom(
-  calendar: CalendarDataInput | null | undefined,
-  today: Date,
-  excludeTemplateId?: string
-): UpNextData | null {
-  return upcomingFrom(calendar, today, excludeTemplateId, 1)[0] ?? null
-}
-
 /** Everything Today shows when no session is paused. */
 export function todayFrom(input: {
   now: Date

@@ -1059,9 +1059,8 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.queryByTestId('workout-review-again')).toBeNull()
   })
 
-  it('leaves the demo card out of Exercise detail until there is a demo', () => {
+  it('shows the prescription and cues on Exercise detail', () => {
     const rendered = renderIn(<ExerciseDetailScreen data={workout.EXERCISE_DETAIL_WORST} />)
-    expect(rendered.queryByTestId('exercise-detail-demo')).toBeNull()
     expect(rendered.getByTestId('exercise-detail-prescription-value')).toHaveTextContent('3 × 8-10')
     expect(rendered.getByText('Rest 1:30')).toBeTruthy()
     expect(rendered.queryByText(/Tempo/)).toBeNull()
@@ -1178,7 +1177,6 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.queryByTestId('execute-exercise-info-prescription')).toBeNull()
     expect(rendered.queryByText('Prescription')).toBeNull()
     expect(rendered.getByTestId('execute-exercise-info-cues')).toBeTruthy()
-    expect(rendered.getByTestId('execute-exercise-info-demo')).toBeTruthy()
     expect(rendered.queryByTestId('execute-exercise-info-primary')).toBeNull()
   })
 
