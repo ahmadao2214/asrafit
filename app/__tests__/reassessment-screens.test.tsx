@@ -1,7 +1,6 @@
 import React from 'react'
 import { Alert, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
-import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import {
@@ -18,7 +17,7 @@ import {
   notSavedTitle,
 } from '../../lib/saveMessages'
 import { OfflineLineContext } from '../../hooks/useOffline'
-import { SPORT_MARKS } from '../../lib/sportMarks'
+import { LanesMark } from '../../components/loading/LanesMark'
 import { sportTheme } from '../../lib/sportTokens'
 
 // The end-of-block check-in routes on the redesign screens (SPEC.md slice 6):
@@ -170,11 +169,11 @@ describe('celebration route → CheckInScreen', () => {
 
   // A cold open: Today has not run, so nothing has remembered the sport yet.
   it.each([
-    ['Soccer', SPORT_MARKS.soccer],
+    ['Soccer', 'soccer'],
     ['Quidditch', null],
   ] as const)(
     'draws the %s mark, never the default sport, when the program arrives before the status',
-    (sportName, layers) => {
+    (sportName, drawn) => {
       jest.useFakeTimers()
       rememberAthleteSport(null)
       try {
@@ -184,9 +183,8 @@ describe('celebration route → CheckInScreen', () => {
         mockQueries['mocked-getCurrentProgramState'] = { sportName }
         view.rerender(<CheckInRoute />)
         expect(view.getByTestId('reassessment-loading')).toBeTruthy()
-        const drawn = view.UNSAFE_queryAllByType(Path).map((path) => path.props.d)
-        // a sport the app does not know keeps the AsraFit logo, a still image here
-        expect(drawn).toEqual(layers ? layers.map((layer) => layer.d) : [])
+        // a sport the app does not know keeps AsraFit's AF
+        expect(view.UNSAFE_getByType(LanesMark).props.sport).toBe(drawn)
       } finally {
         rememberAthleteSport(null)
         jest.useRealTimers()

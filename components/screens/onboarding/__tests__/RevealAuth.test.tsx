@@ -7,13 +7,13 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import { Path, Svg } from 'react-native-svg'
+import { Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha, SystemSheet } from '../../../system'
+import { LanesMark } from '../../../loading/LanesMark'
 import { BugReporter } from '../../../feedback/BugAction'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
@@ -476,19 +476,13 @@ describe('SavePlanSheet sign-up steps', () => {
     expect(getByText('Saving your plan…')).toBeTruthy()
   })
 
-  it('hops the sport just picked beside the saving words, basketball included', () => {
-    const hidden = { includeHiddenElements: true }
+  it('draws the sport just picked over the saving words, basketball included', () => {
     const view = render(<SavePlanSheet {...base} sport="soccer" step="saving" />, {
       wrapper: AllTheProviders,
     })
-    const drawn = () =>
-      view
-        .getByTestId('loading-mark', hidden)
-        .findAllByType(Path)
-        .map((path) => path.props.d)
-    expect(drawn()).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
+    expect(view.UNSAFE_getByType(LanesMark).props.sport).toBe('soccer')
     view.rerender(<SavePlanSheet {...base} sport="basketball" step="saving" />)
-    expect(drawn()).toEqual(SPORT_MARKS.basketball.map((layer) => layer.d))
+    expect(view.UNSAFE_getByType(LanesMark).props.sport).toBe('basketball')
   })
 
   it.each([
@@ -497,12 +491,11 @@ describe('SavePlanSheet sign-up steps', () => {
     ['sheet-name-continue', { step: 'name' }],
     ['sheet-create', { step: 'account' }],
     ['sheet-verify', { step: 'code' }],
-  ] as const)('hops the sport just picked in %s while it sends', (button, props) => {
+  ] as const)('shows that %s is sending', (button, props) => {
     const view = render(<SavePlanSheet {...base} {...props} sport="soccer" isSubmitting />, {
       wrapper: AllTheProviders,
     })
-    const drawn = view.getByTestId(button, { includeHiddenElements: true }).findAllByType(Path)
-    expect(drawn.map((path) => path.props.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
+    expect(view.getByTestId(`${button}-loading-bar`, { includeHiddenElements: true })).toBeTruthy()
   })
 
   it('submits the name and password steps from the keyboard', () => {

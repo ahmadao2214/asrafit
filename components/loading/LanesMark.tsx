@@ -236,9 +236,16 @@ export function LanesMark({
     })
     // Finish the loop it came in on, then go round from a clean board
     ms.value = withSequence(
+      ReduceMotion.Never,
       withTiming(LANES_LOOP_MS, linear(LANES_LOOP_MS - ms.value)),
       withTiming(0, linear(0)),
-      withRepeat(withTiming(LANES_LOOP_MS, linear(LANES_LOOP_MS)), -1, false)
+      withRepeat(
+        withTiming(LANES_LOOP_MS, linear(LANES_LOOP_MS)),
+        -1,
+        false,
+        undefined,
+        ReduceMotion.Never
+      )
     )
     return () => cancelAnimation(ms)
   }, [still, ms])

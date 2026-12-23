@@ -22,6 +22,9 @@ import { LaunchContext, useTodayLaunch, WelcomeMarkContext } from '../LaunchCont
 import { LoadingGround } from '../LoadingGround'
 import { LoadingScreen } from '../../loading'
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
 jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: () => void) => fn() }))
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,

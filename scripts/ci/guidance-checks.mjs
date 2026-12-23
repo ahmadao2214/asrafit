@@ -164,6 +164,9 @@ function componentBodies(tree) {
   })
 }
 
+/** A wait a screen shows for a moment. Its own insets say nothing about the screen that follows. */
+const WAITS = new Set(['LoadingScreen'])
+
 // Follow only JSX references from the selected export and named re-exports.
 function reachesRenderedComponent(file, source, pattern, read, exportName, seen = new Set()) {
   const key = `${file}:${exportName}`
@@ -174,6 +177,7 @@ function reachesRenderedComponent(file, source, pattern, read, exportName, seen 
   if (component?.handling.has(pattern)) return true
   const tags = component?.tags ?? new Set()
   function follow(specifier, name) {
+    if (WAITS.has(name)) return false
     if (!/^\.{1,2}\//.test(specifier)) return false
     const next = resolveImport(file, specifier, read)
     return next !== null && reachesRenderedComponent(next, read(next), pattern, read, name, seen)

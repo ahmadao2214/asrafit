@@ -243,6 +243,17 @@ describe('safe areas', () => {
     expect(findSafeAreaGaps(files, readTree(tree))).toEqual([])
   })
 
+  it('gives a screen no credit for the insets of its loading screen', () => {
+    const files = ['app/home.tsx']
+    const tree = {
+      'app/home.tsx':
+        "import { LoadingScreen } from '../LoadingScreen'\n" +
+        'export default () => (ready ? <View /> : <LoadingScreen />)',
+      'LoadingScreen.tsx': 'export const LoadingScreen = () => <SafeAreaView />',
+    }
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
+  })
+
   it('fails those same routes once the insets are removed from components/', () => {
     expect(findSafeAreaGaps(routes, readWithout(SAFE_AREA, /^components\//))).toEqual(routes)
   })
