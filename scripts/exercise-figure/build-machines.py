@@ -269,7 +269,7 @@ def ski_erg(rig, phase):
 # Metres in the machine's frame (rig/constants.ts AIR_BIKE): athlete facing -Y, origin on the floor
 # under the crank axle.
 BIKE_SEAT = V(0, .19, .99)
-AXLE_Z, CRANK, PEDAL_X, PEDAL_R = .29, .17, .155, .014
+AXLE_Z, CRANK, PEDAL_X, PEDAL_R = .29, .17, .155, .018
 BIKE_LEAN = 20
 SOLE_PITCH, SOLE_SWING = 20, 10  # toes down by this much on average, most on the way up
 ARM_PIVOT = V(0, -.55, .493)

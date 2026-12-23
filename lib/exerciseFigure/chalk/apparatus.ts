@@ -786,7 +786,7 @@ function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly numb
       pedal.half,
       pedal.r,
       0.004,
-      MAT_IRON,
+      MAT_STEEL,
       16
     )
   }

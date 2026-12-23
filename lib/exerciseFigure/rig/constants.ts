@@ -223,7 +223,7 @@ export const AIR_BIKE = {
   beamHalf: [0.028, 0.032],
   housing: { r: 0.125, half: 0.06 },
   crank: { x: 0.082, half: [0.006, 0.014] },
-  pedal: { r: 0.014, half: 0.052 },
+  pedal: { r: 0.018, half: 0.052 },
   /** A post on each side of the fan, from the front foot to the arms' pivot and on to the monitor. */
   post: { x: 0.118, half: [0.016, 0.026], bar: [-0.53, 0.93] },
   monitor: { y: -0.5, z: 1.12, half: [0.085, 0.016, 0.07], tilt: 0.55 },
