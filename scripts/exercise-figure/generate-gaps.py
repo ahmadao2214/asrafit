@@ -10,8 +10,9 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path(__file__).with_name('manifest-gaps.json')
-# The approved Max sprint stride: one cycle in gallery axes (+X forward, +Y left), on Manny's rig.
-SPRINT_SOURCE = Path(__file__).with_name('sprint-cycle.json')
+# One stride each, on Manny's rig. sprint is the approved Max sprint stride, in gallery axes (+X forward, +Y left).
+# jog and skip are real people's strides, in the app's own axes; see THIRD_PARTY_NOTICES.md.
+RECORDED = {slug: Path(__file__).with_name(f'{slug}-cycle.json') for slug in ('sprint', 'jog', 'skip')}
 KEY = .35
 FPS = 30
 TAU = math.tau
@@ -642,8 +643,6 @@ GAITS = {
     # knees), and 1 to carry the hands wide of a raised thigh.
     # Only the arms of the shipped files come from this version. Their legs were encoded earlier,
     # and a rerun moves them by up to 7 mm (#520).
-    'jog': (.865, .14, .305, .23, .024, .52, -.24, 0, 0),
-    'skip': (.901, .07, .25, .38, .076, .62, -.12, .5, 0),
     'a_skip': (.906, .043, .19, .51, .062, .66, -.08, .88, 1),
     'b_skip': (.900, .06, .25, .48, .062, .66, -.08, .88, 1),
     'power_skip': (.915, .11, .31, .59, .135, .86, .06, .88, 1),
@@ -653,7 +652,7 @@ GAITS = {
 
 def sagittal_gait(rig, slug, theta):
     hip, lean, stride, clearance, flight, swing_arm, reach, lead, wide = GAITS[slug]
-    phase = theta - {'jog': .77, 'b_skip': 1.55, 'butt_kicks': 1.35}.get(slug, 1.34)
+    phase = theta - {'b_skip': 1.55, 'butt_kicks': 1.35}.get(slug, 1.34)
     aerial = abs(math.sin(phase)) ** 4
     root = V(.031 * math.cos(phase), .017 * math.sin(2 * phase), hip + aerial * flight)
     p = Pose(rig, root, lean + .035 * math.cos(2 * phase), bank=-.039 * math.cos(phase),
@@ -670,7 +669,7 @@ def sagittal_gait(rig, slug, theta):
             y -= .145 * swing
         z = .001 + clearance * swing + .56 * flight * aerial
         foot_pitch = .26 - .33 * math.cos(q) + .73 * swing
-        if slug in ('a_skip', 'b_skip', 'skip', 'power_skip'):
+        if slug in ('a_skip', 'b_skip', 'power_skip'):
             foot_pitch -= 1.00 * swing
         p.sole(side, sign * (.119 + .013 * swing), y, z, foot_pitch, yaw=sign * .075,
                pole=V(sign * .19, -.24 if slug == 'butt_kicks' else -.95, -.819 if slug == 'butt_kicks' else 0))
@@ -761,10 +760,17 @@ def app_axes(v):
     return V(v[1], -v[0], v[2])
 
 
-def load_sprint(rig):
-    source = json.loads(SPRINT_SOURCE.read_text())
+def load_cycle(rig, slug):
+    source = json.loads(RECORDED[slug].read_text())
     frames = []
     for f in source['frames']:
+        if source.get('axes') == 'app':
+            frame = dict(joints={k: V(*v) for k, v in f['joints'].items()},
+                         headR=unit_rows(V(*f['headR'][0]), V(*f['headR'][1])),
+                         footUpL=V(*f['footUpL']).unit(), footUpR=V(*f['footUpR']).unit(), propM=None)
+            assert set(frame['joints']) == set(rig.order)
+            frames.append(blend_frames(rig, frame, frame, 1))
+            continue
         head = [app_axes(row) for row in zip(*f['headR'])]
         head = unit_rows(*matrix(head)[:2])
         frame = dict(joints={k: app_axes(v) for k, v in f['joints'].items()}, headR=head,
@@ -819,7 +825,7 @@ def shuttle(rig, theta):
     # Between the low touches the athlete runs with the Max sprint stride, turned to the travel line.
     run = 1 - smooth(brake * 1.35)
     # One stride per crossing. Slow it into the reach, then drive out of the turn.
-    stride = sprint_at(rig, rig.sprint, (2 * theta - .16 * math.sin(2 * theta)) / TAU + .12)
+    stride = sprint_at(rig, rig.cycles['sprint'][1], (2 * theta - .16 * math.sin(2 * theta)) / TAU + .12)
     # Blending the bent legs straightens the stance knee. Lift the hips
     # slightly through the push to keep the rolling toe on the floor.
     clearance = .004 + (.018 + .011 * math.sin(2 * theta)) * (4 * run * (1 - run))
@@ -981,9 +987,9 @@ def make_clip(rig, slug, family, seconds, azimuth, aspect):
     fps = 16 if slug == 'shuttle_sprint' else FPS
     frames = []
     env = None
-    if slug == 'sprint':
-        # The approved Max stride, played as captured; its key frame is the front knee drive.
-        fps, cycle = rig.sprint_fps, rig.sprint
+    if slug in RECORDED:
+        # Its key frame is the front knee drive.
+        fps, cycle = rig.cycles[slug]
         count = len(cycle)
         assert round(seconds * fps) == count
         drive = max(range(count), key=lambda i: cycle[i]['joints']['calf_l'].z)
@@ -1026,8 +1032,8 @@ def main():
         parser.error('Unknown slugs: ' + ', '.join(sorted(set(args.only) - slugs)))
     measured = subprocess.check_output(['bun', '-e', DECODE_REFERENCE, manifest['reference']], cwd=ROOT)
     rig = Manny(json.loads(measured))
-    if not args.only or {'sprint', 'shuttle_sprint'}.intersection(args.only):
-        rig.sprint_fps, rig.sprint = load_sprint(rig)
+    rig.cycles = {slug: load_cycle(rig, slug) for slug in RECORDED
+                  if not args.only or slug in args.only or (slug == 'sprint' and 'shuttle_sprint' in args.only)}
     selected = [make_clip(rig, slug, family, **settings) for slug, family, settings in entries
                 if not args.only or slug in args.only]
     result = subprocess.run(['bun', '-e', ENCODE_AND_VERIFY, str(args.out.resolve())],
