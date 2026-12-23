@@ -105,11 +105,18 @@ async function sameAs(root: string): Promise<string[]> {
     ]
     return [`${demo.clip} (${demo.athlete})`, { ...demo, width: WIDTH, frames }]
   })
-  const size = { width: 400, height: 480, seconds: 7, fps: 30 }
+  const size = { width: 400, height: 480, fps: 30 }
+  // Seven seconds each, one at a time: software Chrome tends to hang on a long unbroken run.
   const payoffs = [...chains].flatMap(([chain, sport]) =>
-    ATHLETES.map((athlete): [string, PayoffJob] => [
+    ATHLETES.map((athlete): [string, PayoffJob[]] => [
       `Step 6 ${chain} (${athlete})`,
-      { ...sport, athlete, ...size },
+      Array.from({ length: 7 }, (_, s) => ({
+        ...sport,
+        athlete,
+        ...size,
+        from: s * size.fps,
+        to: (s + 1) * size.fps,
+      })),
     ])
   )
   const draw = async (figure: Figure) => {
@@ -120,8 +127,10 @@ async function sameAs(root: string): Promise<string[]> {
       seen.set(name, await figure.run('hashes', job))
       tell(name)
     }
-    for (const [name, job] of steps) {
-      seen.set(name, await figure.run('payoffHashes', job))
+    for (const [name, seconds] of steps) {
+      const frames: string[] = []
+      for (const second of seconds) frames.push(...(await figure.run('payoffHashes', second)))
+      seen.set(name, frames)
       tell(name)
     }
     await figure.close()
