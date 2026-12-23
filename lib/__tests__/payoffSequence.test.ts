@@ -72,7 +72,7 @@ describe('payoff motions', () => {
     for (const [chain, sport, category] of CASES.slice(5)) {
       if (chain === 'fitness') continue
       const [one, two, own, base] = payoffClips(chain)
-      const [first, second] = payoffClips(payoffChainFor('golf', category))
+      const [first, second] = payoffClips(payoffChainFor('curling', category))
       expect([chain, one, two]).toEqual([chain, first, second])
       expect(PAYOFF_MOTION_BASE64).toHaveProperty(own)
       expect(base).toBe(first)
@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(15)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(13)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -160,7 +160,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(12)
+    expect(getters.length).toBe(14)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -224,7 +224,7 @@ describe('payoff phases', () => {
 
   it('answers a tap at once, and replays from the start', () => {
     const player = createPayoffSequencePlayer({
-      sport: 'lacrosse',
+      sport: 'curling',
       categoryId: 1,
     })
     let t = play(player, 0, 5)
@@ -403,6 +403,8 @@ describe('payoff gear', () => {
     expect(closest('tennis_forehand', held(0.485))).toBeLessThan(0.08)
     expect(closest('badminton_smash', held(0.455))).toBeLessThan(0.08)
     expect(closest('pickleball_drop', held(0.24))).toBeLessThan(0.12)
+    expect(closest('golf_drive', held(1.05))).toBeLessThan(0.07)
+    expect(closest('cricket_drive', held(0.585))).toBeLessThan(0.08)
     expect(
       closest('volleyball_spike', ({ joints, propM }) =>
         between(joints.middle_01_r, centre(propM!))
@@ -418,6 +420,35 @@ describe('payoff gear', () => {
       for (const hand of t < 1.1 ? [joints.hand_l, joints.hand_r] : [joints.hand_r])
         expect(between(hand, centre(propM!))).toBeLessThan(0.24)
     }
+  })
+
+  it('sends the tee shot up at the target, and the cover drive along the ground', () => {
+    const ball = (clip: 'golf_drive' | 'cricket_drive', t: number) =>
+      sampleMotion(decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip])), t).prop2M!.map(
+        (row) => row[3]
+      )
+    // It waits on its tee until the club comes.
+    const { x, y, top } = VENUE.golf_tee
+    expect(Math.hypot(ball('golf_drive', 1.2)[0] - x, ball('golf_drive', 1.2)[1] - y)).toBeLessThan(
+      0.01
+    )
+    expect(Math.abs(ball('golf_drive', 1.2)[2] - BALL_RADIUS.golf_ball - top)).toBeLessThan(0.01)
+    expect(ball('golf_drive', 1.45)[1]).toBeLessThan(y - 1)
+    expect(ball('golf_drive', 1.45)[2]).toBeGreaterThan(0.4)
+    for (let t = 1.36; t < 1.7; t += 0.02) expect(ball('cricket_drive', t)[2]).toBeLessThan(0.4)
+    expect(ball('cricket_drive', 1.5)[1]).toBeLessThan(ball('cricket_drive', 1.36)[1] - 0.6)
+  })
+
+  it('swings the cricket bat clear of the wicket', () => {
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.cricket_drive))
+    const { x, y } = VENUE.stumps
+    let near = Infinity
+    for (let t = 0.4; t < 2.4; t += 1 / 120) {
+      const toe = sampleMotion(motion, t).propM!.map((row) => row[3] + 0.72 * row[2])
+      if (toe[2] < 0.8) near = Math.min(near, Math.hypot(toe[0] - x, toe[1] - y))
+    }
+    // The wicket is 23 cm wide: half of it, half the bat, and daylight.
+    expect(near).toBeGreaterThan(0.2)
   })
 
   it('throws the pass from behind the runner, toward the end zone they run into', () => {
@@ -535,7 +566,15 @@ describe('payoff gear', () => {
   })
 
   it('shrinks the ball once when a tap cuts the move short, and never brings it back', () => {
-    for (const sport of ['tennis', 'pickleball', 'badminton', 'baseball', 'softball']) {
+    for (const sport of [
+      'tennis',
+      'pickleball',
+      'badminton',
+      'baseball',
+      'softball',
+      'golf',
+      'cricket',
+    ]) {
       const player = createPayoffSequencePlayer({ sport })
       const t = play(player, 0, 3.45)
       player.selectPhase('build')

@@ -14,10 +14,11 @@ export const SKIN = 40
 export const SHORTS = 14 * 4
 export const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  // Sports with no move of their own show their training category's chain.
-  ['endurance', 'lacrosse', 1],
+  // Sports with no move of their own show their training category's chain. Every Rotation sport
+  // has one, so a sport the app doesn't know stands in.
+  ['endurance', 'curling', 1],
   ['power', 'gymnastics', 2],
-  ['rotation', 'golf', 3],
+  ['rotation', 'curling', 3],
   ['strength', 'wrestling', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],
@@ -31,6 +32,8 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['golf', 'golf', 3],
+  ['cricket', 'cricket', 3],
 ]
 /** What each move built by `build-sport-payoffs.py` lands in, and when. */
 export const MOVES: {
@@ -59,6 +62,8 @@ export const MOVES: {
     into: 1.95,
     land: 2.25,
   },
+  { sport: 'golf', clip: 'golf_drive', base: 'lunge', into: 2.08, land: 2.25 },
+  { sport: 'cricket', clip: 'cricket_drive', base: 'lunge', into: 1.95, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
 export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps']

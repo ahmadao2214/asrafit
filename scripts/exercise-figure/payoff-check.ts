@@ -80,6 +80,14 @@ const SPORTS: Record<
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
   badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.024, hands: 'r' },
+  cricket: {
+    category: 3,
+    strike: 'stroke',
+    by: 'gear',
+    radius: BALL_RADIUS.cricket_ball,
+    hands: 'lr',
+  },
+  golf: { category: 3, strike: 'launch', by: 'gear', radius: BALL_RADIUS.golf_ball, hands: 'lr' },
 }
 
 const bone = (name: string) => JOINT_NAMES.indexOf(name as (typeof JOINT_NAMES)[number])

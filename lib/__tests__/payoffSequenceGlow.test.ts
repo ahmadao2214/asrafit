@@ -112,7 +112,7 @@ describe('payoff muscle glow', () => {
 
   it('peaks each sprint stride while a foot is on the floor', () => {
     const sprint = decodeMotion(base64ToBytes(MOTION_BASE64.sprint))
-    const player = createPayoffSequencePlayer({ sport: 'lacrosse', categoryId: 1 })
+    const player = createPayoffSequencePlayer({ sport: 'curling', categoryId: 1 })
     const seen = glows(player, 4.1).filter(({ at }) => at > 2.4)
     const peaks = seen.filter(
       ({ glow }, i) =>

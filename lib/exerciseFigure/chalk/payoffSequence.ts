@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Thirteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Fifteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -76,6 +76,8 @@ type SportChainId =
   | 'sprints'
   | 'volleyball'
   | 'weightlifting'
+  | 'golf'
+  | 'cricket'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -589,6 +591,18 @@ const DIRECTIONS = {
       2.6
     ),
   },
+  golf_drive: {
+    ink: LEGS,
+    // The turn off the back foot. The hips lead the club down.
+    effort: drive(0.76, 1.35),
+    shot: riding(-97, 5, always(0), always(1.16), always(2.95), 2.6),
+  },
+  cricket_drive: {
+    ink: LEGS,
+    // The stride onto the front foot.
+    effort: drive(0.72, 1.35),
+    shot: riding(-60, 6, always(0.05), always(1), always(2.6), 2.2),
+  },
   clean_and_jerk: {
     ink: LEGS,
     // The pull off the floor, then the dip and drive. The lockout is clean.
@@ -622,6 +636,8 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   track_finish: AWAY + 0.1,
   block_start: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
+  golf_drive: TOUCHDOWN + TAIL,
+  cricket_drive: TOUCHDOWN + TAIL,
 }
 
 interface Clip extends Direction {
@@ -1229,6 +1245,32 @@ const CHAINS: Record<PayoffChainId, Chain> = {
       [LAND, TOUCHDOWN],
     ]),
   }),
+  golf: sportChain({
+    clip: 'golf_drive',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 2.08,
+    prop: 'golf_club',
+    prop2: 'golf_ball',
+    env: 'golf_tee',
+    drive: 1.05,
+    hit: 1.35,
+    strike: 'launch',
+    held: 1.37,
+  }),
+  cricket: sportChain({
+    clip: 'cricket_drive',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'cricket_bat',
+    prop2: 'cricket_ball',
+    env: 'stumps',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'stroke',
+    held: 1.37,
+  }),
   // General fitness finishes on the box: the shipped box jump, now under its own name.
   fitness: {
     ...POWER,
@@ -1534,9 +1576,11 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
+  golf: 'golf',
+  cricket: 'cricket',
 }
 
-/** Thirteen sports have a chain of their own. Every other gets its training category's. */
+/** Fifteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null

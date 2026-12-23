@@ -13,7 +13,7 @@
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
  * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
  * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
- * 27 cord (nets and strings, too thin for an inner outline).
+ * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red.
  */
 import { loadPropSdf } from '../props'
 import {
@@ -76,6 +76,7 @@ const MAT_WOOD = 24
 const MAT_NAVY = 25
 const MAT_WHITE = 26
 const MAT_CORD = 27
+const MAT_CHERRY = 28
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -645,6 +646,10 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   softball_bat: true,
   softball: true,
   football: true,
+  golf_club: true,
+  golf_ball: true,
+  cricket_bat: true,
+  cricket_ball: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -654,6 +659,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   end_zone: true,
   starting_blocks: true,
   finish_line: true,
+  golf_tee: true,
+  stumps: true,
   loaded_bar: true,
 }
 
@@ -779,6 +786,9 @@ function racquet(m: Geometry, bone: number, r: Racquet): void {
     14
   )
 }
+
+/** Metres from the middle of the grip: the shaft's end, and the centre of the head. */
+const GOLF_CLUB = { shaft: 1.03, head: [0, 0, 1.05] } as const
 
 const BAT: Record<
   'baseball_bat' | 'softball_bat',
@@ -947,6 +957,85 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         )
       return
     }
+    case 'golf_club': {
+      const { shaft, head } = GOLF_CLUB
+      lathe(
+        m,
+        bone,
+        [
+          [-0.105, 0.004],
+          [-0.104, 0.0145],
+          [0.13, 0.0115],
+          [0.134, 0.0068],
+          [shaft, 0.0052],
+          [shaft + 0.004, 0.001],
+        ],
+        MAT_STEEL,
+        12
+      )
+      lathe(
+        m,
+        bone,
+        [
+          [-0.107, 0.006],
+          [-0.1065, 0.0158],
+          [0.12, 0.0128],
+          [0.122, 0.006],
+        ],
+        MAT_NAVY,
+        14
+      )
+      // The driver's head: flat at the face (+Y), round behind, its sole on the floor at the ball.
+      const rows = Array.from({ length: 12 }, (_, k) => Math.PI * (1 - (k + 0.5) / 12))
+      m.loft('rod', 24, rows, (phi, x, y) => ({
+        p: mul(
+          add(head, [
+            0.052 * Math.sin(phi) * x,
+            Math.min(0.02, 0.062 * Math.sin(phi) * y - 0.02),
+            0.034 * Math.cos(phi),
+          ]),
+          1000
+        ),
+        b: [bone, bone, 0],
+        mat: MAT_NAVY,
+      }))
+      return
+    }
+    case 'cricket_bat': {
+      // A long handle, square shoulders, a flat face (+Y) and a spine down the back.
+      const right: [number, number][] = [
+        [0.02, 0.135],
+        [0.049, 0.165],
+        [0.054, 0.19],
+        [0.054, 0.68],
+        [0.044, 0.71],
+        [0.02, 0.72],
+      ]
+      const left = right.map(([x, z]): [number, number] => [-x, z]).reverse()
+      plate(m, bone, [...right, ...left], 0.017, MAT_WOOD, MAT_WOOD)
+      capsule(m, bone, [0, -0.012, 0.2], [0, -0.016, 0.66], 0.022, MAT_WOOD, 12)
+      lathe(
+        m,
+        bone,
+        [
+          [-0.112, 0.006],
+          [-0.11, 0.0185],
+          [0.12, 0.0165],
+          [0.16, 0.013],
+          [0.162, 0.004],
+        ],
+        MAT_RIM,
+        14
+      )
+      return
+    }
+    case 'cricket_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.cricket_ball, MAT_CHERRY, 24, 14)
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.0045, 0.0045, 0.0428, 0.002, MAT_WHITE, 24)
+      return
+    case 'golf_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.golf_ball, MAT_WHITE, 20, 12)
+      return
     default:
       sphere(m, bone, [0, 0, 0], BALL_RADIUS[kind], MAT_BALL[kind], 48, 30)
   }
@@ -1189,6 +1278,31 @@ function venue(m: Geometry, kind: SportVenue): void {
           k % 2 ? MAT_WHITE : MAT_NAVY
         )
       }
+      return
+    }
+    case 'stumps': {
+      const { x, y, crease } = VENUE.stumps
+      for (const k of [-1, 0, 1])
+        rod(m, BONE_ENV, [x + 0.095 * k, y, 0], [0, 0, 1], 0, 0.71, 0.017, 0.007, MAT_WOOD, 12)
+      for (const k of [-1, 1])
+        rod(
+          m,
+          BONE_ENV,
+          [x + 0.0475 * k, y, 0.717],
+          [1, 0, 0],
+          -0.044,
+          0.044,
+          0.01,
+          0.004,
+          MAT_WOOD,
+          8
+        )
+      floorLine(m, [x, crease], [1.3, 0.03])
+      return
+    }
+    case 'golf_tee': {
+      const { x, y, top } = VENUE.golf_tee
+      rod(m, BONE_ENV, [x, y, 0], [0, 0, 1], 0, top, 0.006, 0.002, MAT_WOOD, 10)
       return
     }
     case 'starting_blocks': {

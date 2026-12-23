@@ -40,7 +40,8 @@ function apparatusPaint(scheme: Scheme): string {
 }
 
 /**
- * Paint for materials 17..27, sRGB: seven balls and their marks, then wood, navy, white and cord.
+ * Paint for materials 17..28, sRGB: seven balls and their marks, then wood, navy, white, cord and
+ * a cricket ball's red.
  * The gear is painted as itself on both boards; only the cords take the board's pen.
  */
 function gearColours(scheme: Scheme): string {
@@ -62,12 +63,13 @@ function gearColours(scheme: Scheme): string {
     [navy, white],
     [white, ink],
     [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
+    [[0.72, 0.13, 0.12], white],
   ].flat()
   return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }
 
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
-const CORD = ' if(m>26.5){return vec4f(col,1.);}\n'
+const CORD = ' if(m>26.5 && m<27.5){return vec4f(col,1.);}\n'
 
 const GEAR_PAINT =
   () => /* wgsl */ `// The payoff sports' gear, by material from 17. A ball's marks are drawn per pixel. They soften

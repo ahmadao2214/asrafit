@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 13 have their own move, 15 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 15 have their own move, 13 do not yet.** Basketball shipped in #448. Wave 1 added twelve. Wave 2 adds the rest. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -22,6 +22,16 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Softball | Home run swing | `softball_swing` | Bat, ball, plate | Send it over the fence. |
 | Badminton | Jump smash | `badminton_smash` | Racquet, shuttle, net | Smash it down. |
 
+## Wave 2: ships its own move
+
+| Sport | Move | Motion file | Gear and place | Line in Sharpen |
+| --- | --- | --- | --- | --- |
+| Golf | Driver off the tee | `golf_drive` | Driver, ball, tee | Split the fairway. |
+| Cricket | Cover drive | `cricket_drive` | Bat, ball, wicket, crease | Drive it through the covers. |
+
+- **Golf is a recorded swing** from the website reel. Cricket is posed here (`cover_drive`): no reel shows the shot.
+- **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
+
 ## Wave 2: still on the category chain
 
 The planned first move is the first one #498 lists for each sport. The line in Sharpen names the sport's first event, or says "Bring it to game speed." when the plan can't end in time.
@@ -37,8 +47,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | Cheerleading | Power | Standing tuck | None |
 | Diving | Power | Hurdle takeoff | Board |
 | Racquetball | Rotation | Pinch kill shot | Racquet, ball |
-| Golf | Rotation | Driver swing | Club, ball |
-| Cricket | Rotation | Cover drive | Bat, ball |
 | Wrestling | Strength | Sprawl | None |
 | Ice Hockey | Strength | Slapshot | Stick, puck |
 | Swimming | Strength | Freestyle stroke | To decide: there is no water |

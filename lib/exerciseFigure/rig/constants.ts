@@ -258,6 +258,9 @@ export const BALL_RADIUS = {
   tennis_ball: 0.04,
   baseball: 0.045,
   softball: 0.056,
+  /** Drawn one and a half times its size, or it is a speck on a phone. */
+  golf_ball: 0.032,
+  cricket_ball: 0.042,
 } as const
 
 /**
@@ -302,6 +305,10 @@ export const VENUE = {
     line: 2.19,
   },
   finish_line: { y: 1.65 },
+  /** The wicket 1.2 m behind the crease, out of the backlift's reach. */
+  stumps: { x: 0.22, y: 1.31, crease: 0.1 },
+  /** Under the ball, by the front heel. */
+  golf_tee: { x: -0.659, y: -0.037, top: 0.065 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
