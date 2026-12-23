@@ -259,7 +259,10 @@ export interface PhaseSpec {
   name: (typeof PHASE_NAMES)[number]
   /** "Wks 1–4", or "Wk 1" for a one-week phase. */
   weeks: string
-  /** "Dec 23–Jan 19", or "Dec 23–29" inside one month. Its weeks run from the first training day. */
+  /**
+   * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Build and Train span whole weeks from the
+   * first training day; Sharpen ends on the final workout so it can't pass the first game.
+   */
   dateRange: string
   /** One per session. The three add up to the whole plan. */
   ticks: number
@@ -267,8 +270,15 @@ export interface PhaseSpec {
   exerciseName: string
 }
 
-/** "Dec 23–Jan 19", or "Dec 23–29" inside one month. */
+/** "Dec 23–Jan 19", "Dec 23–29" inside one month, or "Mar 22" for a single day. */
 function shortDateRange(from: Date, to: Date): string {
+  if (
+    from.getFullYear() === to.getFullYear() &&
+    from.getMonth() === to.getMonth() &&
+    from.getDate() === to.getDate()
+  ) {
+    return shortDate(from)
+  }
   const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear()
   return `${shortDate(from)}–${sameMonth ? to.getDate() : shortDate(to)}`
 }
@@ -288,19 +298,28 @@ export function buildPhaseSpecs({
   trainingDays?: readonly number[]
   now?: Date
 } & MoveRules): PhaseSpec[] {
-  const start = firstTrainingDate(trainingDays, now)
+  const days = normalizeTrainingDays(trainingDays)
+  const start = firstTrainingDate(days, now)
   // By calendar day, so a clock change can't move a date.
-  const dayOfPlan = (days: number) =>
-    new Date(start.getFullYear(), start.getMonth(), start.getDate() + days)
+  const dayOfPlan = (offset: number) =>
+    new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
+  const lastWorkout = lastSessionDate(days, sessionCount, now)
   const each = Math.floor(sessionCount / 3)
   const over = sessionCount - each * 3
   return PHASE_NAMES.map((name, i) => {
     const from = i * weeksPerPhase + 1
     const to = (i + 1) * weeksPerPhase
+    const phaseStart = dayOfPlan((from - 1) * 7)
+    const weekEnd = dayOfPlan(to * 7 - 1)
+    const isFinalPhase = i === PHASE_NAMES.length - 1
+    const phaseEnd =
+      isFinalPhase && lastWorkout && lastWorkout >= phaseStart && lastWorkout < weekEnd
+        ? lastWorkout
+        : weekEnd
     return {
       name,
       weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
-      dateRange: shortDateRange(dayOfPlan((from - 1) * 7), dayOfPlan(to * 7 - 1)),
+      dateRange: shortDateRange(phaseStart, phaseEnd),
       ticks: each + (i < over ? 1 : 0),
       ...pick(PHASE_MOVES[i][categoryId], rules),
     }

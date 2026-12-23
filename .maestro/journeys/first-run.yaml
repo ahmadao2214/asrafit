@@ -313,7 +313,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "save-plan-code|Verification code"
 - inputText: "424242"
-# The save lands on the Program tab with Day 1 up next. Nothing auto-starts.
+# The save lands on the Program tab with Day 1 up next. No workout starts by itself.
 - extendedWaitUntil:
     visible: "Up next · .*"
     timeout: 90000
@@ -324,15 +324,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: "WARMUP"
 - assertNotVisible:
     id: paywall-screen
-# The saved plan is immediately usable. Only opting in opens the tour.
-- extendedWaitUntil:
-    visible:
-      id: tour-offer
-    timeout: 30000
-- assertNotVisible:
-    id: tour-hint-week
-- takeScreenshot: 08b-offer
-- tapOn: "Take a quick tour"
+# The tour opens by itself, once, over a new athlete's saved plan.
 - extendedWaitUntil:
     visible:
       id: "tour-hint-week"
@@ -346,6 +338,25 @@ url: ${VERIFY_URL}
     notVisible:
       id: "tour-hint-week"
     timeout: 10000
+# Skipped means skipped: another visit to Program stays clear.
+- tapOn: "Today"
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- tapOn: "Program"
+- extendedWaitUntil:
+    visible:
+      id: "program-session-.*|.*Open workout."
+    timeout: 15000
+# It would open 0.8 s after the week shows, so give it time to go wrong.
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-week
+    timeout: 3000
+    optional: true
+- assertNotVisible:
+    id: tour-hint-week
 - tapOn: "Today"
 - extendedWaitUntil:
     visible:

@@ -26,7 +26,7 @@ One drawing stays up through the whole intake, and each answer adds to it. The c
 - **Birth month and year** are two wheels. The year wheel opens beside 2005, with this year and every earlier one a turn away. Nothing is picked until the athlete picks it, and a typed year counts only when all four digits are in. They stay on the device.
 - **Experience** is two questions with three answers each: under 1, 1–2, 3+. A marker circles the answer. A new sport clears the sport answer and keeps the strength one.
 - **Days** is only the days and where the week's workouts land. The plan's size waits for the finish.
-- **Your plan** puts each phase's dates under its name, in whole weeks from the first training day. It shows sport, days and equipment. Each row opens its question, and Done comes straight back.
+- **Your plan** puts each phase's dates under its name, with Build and Train in whole weeks from the first training day and Sharpen ending on the final workout. It shows sport, days and equipment. Each row opens its question, and Done comes straight back.
 
 ## What the answers do
 

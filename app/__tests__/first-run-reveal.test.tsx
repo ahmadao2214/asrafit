@@ -238,7 +238,7 @@ describe('First Run reveal', () => {
     expect([0, 1, 2].map((i) => at(`phase-${i}`).props.accessibilityLabel)).toEqual([
       'Build, weeks 1 to 5, Dec 23 to Jan 26, 15 sessions',
       'Train, weeks 6 to 10, Jan 27 to Mar 2, 15 sessions',
-      'Sharpen, weeks 11 to 15, Mar 3 to Apr 6, 15 sessions',
+      'Sharpen, weeks 11 to 15, Mar 3 to Apr 5, 15 sessions',
     ])
     for (const id of ['first-run-board', 'first-run-reveal-answers', 'first-run-reveal-week'])
       expect(screen.queryByTestId(id, hidden)).toBeNull()
