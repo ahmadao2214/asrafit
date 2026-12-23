@@ -36,6 +36,7 @@ import {
   PROP_MATRIX,
   adapt,
   basis,
+  cross,
   dot,
   len,
   mix,
@@ -1588,11 +1589,35 @@ function rotationMix(a: Rows, b: Rows, u: number): [Vec3, Vec3, Vec3] {
   ]
 }
 
-/** Turn unit `a` toward unit `b`. Nearly opposite directions swing through the front. */
-function turn(a: Vec3, b: Vec3, u: number): Vec3 {
+/** Which way round one bone turns in a blend: its axis last frame, and whether it goes the long way. */
+interface Way {
+  axis: Vec3
+  long: boolean
+}
+type Ways = Map<string, Way>
+
+/**
+ * Turn unit `a` toward unit `b`. Nearly opposite directions swing through the front.
+ *
+ * Both keep moving during a blend. When they pass through opposite, the shortest turn changes
+ * side, which would throw a hand across the body in one frame. With `ways`, `bone` keeps to the
+ * side it set out on.
+ */
+function turn(a: Vec3, b: Vec3, u: number, ways?: Ways, bone = ''): Vec3 {
   const th = Math.acos(Math.max(-1, Math.min(1, dot(a, b))))
   if (th < 1e-5) return mix(a, b, u)
-  if (th > 3.1) {
+  const way = ways?.get(bone)
+  if (ways && (way || th < 3.1)) {
+    const toward = unit(sub(b, mul(a, dot(a, b))))
+    const axis = cross(a, toward)
+    const crossed = way !== undefined && th > 2 && dot(axis, way.axis) < 0
+    const long = crossed ? !way.long : (way?.long ?? false)
+    ways.set(bone, { axis, long })
+    if (long) {
+      const angle = u * (th - 2 * Math.PI)
+      return [0, 1, 2].map((i) => a[i] * Math.cos(angle) + toward[i] * Math.sin(angle)) as Vec3
+    }
+  } else if (th > 3.1) {
     const via: Vec3 = Math.abs(a[1]) < 0.8 ? [0, -1, 0] : [0, 0, 1]
     const side = unit(sub(via, mul(a, dot(via, a))))
     return [0, 1, 2].map((i) => a[i] * Math.cos(u * th) + side[i] * Math.sin(u * th)) as Vec3
@@ -1618,7 +1643,8 @@ function blendPose(
   B: FrameInputs,
   u: number,
   out: FrameInputs,
-  step?: { height: number; x: number }
+  step?: { height: number; x: number },
+  ways?: Ways
 ): FrameInputs {
   const J = out.joints
   // The feet rise softly and come down as feet do, so they are still off the floor while they
@@ -1637,7 +1663,7 @@ function blendPose(
     const da = sub(a, A.joints[parent])
     const db = sub(b, B.joints[parent])
     const l = lerp(len(da), len(db), u)
-    const d = turn(unit(da), unit(db), u)
+    const d = turn(unit(da), unit(db), u, ways, name)
     const o = J[parent]
     J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
   }
@@ -1652,7 +1678,9 @@ function blendPose(
           turn(
             unit(sub(A.joints['ball' + s], A.joints['foot' + s])),
             unit(sub(B.joints['ball' + s], B.joints['foot' + s])),
-            go
+            go,
+            ways,
+            'toe' + s
           ),
           len(sub(J['ball' + s], foot))
         )
@@ -1678,8 +1706,8 @@ function blendPose(
     }
   }
   out.headR = rotationMix(A.headR, B.headR, u)
-  out.footUpL = turn(unit(A.footUpL), unit(B.footUpL), u)
-  out.footUpR = turn(unit(A.footUpR), unit(B.footUpR), u)
+  out.footUpL = turn(unit(A.footUpL), unit(B.footUpL), u, ways, 'footUpL')
+  out.footUpR = turn(unit(A.footUpR), unit(B.footUpR), u, ways, 'footUpR')
   const a = A.propM
   const b = B.propM
   if (a && b) {
@@ -2125,6 +2153,8 @@ export function createPayoffSequencePlayer({
   /** The tail's run along Y, and what the last frame drew, to tell motion from blending. */
   let carry = 0
   let previous: Sample | null = null
+  /** Which way round each bone turns in the blend out of a tap. */
+  const ways: Ways = new Map()
   /** The last frame held the opening's piece, not the sport's own. */
   let opening = false
 
@@ -2212,6 +2242,7 @@ export function createPayoffSequencePlayer({
     mode = next
     clock = 0
     pending = null
+    ways.clear()
   }
 
   function heldSample(): Sample {
@@ -2375,7 +2406,9 @@ export function createPayoffSequencePlayer({
       const before = pose(s.a, poseA)
       const was = heldIn(s.a)
       const after = frame
-      frame = blendPose(before, after, s.u, blended, s.step)
+      // The moves themselves are drawn as they were approved: only a tap can meet any two poses.
+      const tapped = from !== null && clock < ENTRY
+      frame = blendPose(before, after, s.u, blended, s.step, tapped ? ways : undefined)
       const again = replays(s)
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]

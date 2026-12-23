@@ -77,8 +77,11 @@ export function play(
 }
 /** Plays up to a tap in the longest steps the player takes, for tests that judge what follows it. */
 export function playTo(player: PayoffSequencePlayer, tap: number) {
-  for (let t = 0; t < tap - 0.1; t += 0.1) player.packed(t)
-  return play(player, tap - 2 * FRAME, 2 * FRAME)
+  const lead = tap - 2 * FRAME
+  // The player moves at most 0.1 s a frame, so longer steps would leave it behind the tap.
+  const steps = Math.ceil(lead / 0.099)
+  for (let i = 0; i <= steps; i++) player.packed((lead * i) / steps)
+  return play(player, lead, 2 * FRAME)
 }
 /** Where the first broken number is, or -1. A plain loop: it runs on every float of every frame. */
 export function firstBad(block: Float32Array) {
