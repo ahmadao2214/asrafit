@@ -1131,16 +1131,17 @@ def block_dive(rig, base):
     front, rear = V(.10, .045, 0), V(-.10, .44, 0)
 
     def ground(t):
-        back = key(t, (.40, 1.72), (.68, 1.80), (.95, 1.45), (off, 1.12))
-        root = flow(t, (.40, V(0, .28, .72)), (.68, V(0, .31, .71)), (.84, V(0, .17, .73)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
+        # On the block the hips sit level with the shoulders, no higher.
+        back = key(t, (.40, 1.58), (.68, 1.61), (.95, 1.45), (off, 1.12))
+        root = flow(t, (.40, V(0, .28, .62)), (.68, V(0, .31, .61)), (.84, V(0, .17, .67)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
         p = Figure(rig, root, back, arch=.06 - .10 * smooth((t - .8) / .3))
-        p.gaze(0, key(t, (.40, 1.45), (.70, 1.35), (.95, .75), (off, .90)))
+        p.gaze(0, key(t, (.40, 1.25), (.70, 1.15), (.95, .75), (off, .90)))
         p.stand('l', front, .08 + 1.12 * smooth((t - .92) / (off - .92)), .05, V(.12, -1, .1))
         # The back foot goes first, and trails.
         gone = smooth((t - .92) / (off - .92))
         p.stand('r', rear + V(0, -.26, .36) * gone, .75 + .60 * smooth((t - .80) / .3), -.05, V(-.12, -1, .1))
         for side, s in SIDES:
-            hold = V(.19 * s, -.045, .075)
+            hold = V(.19 * s, -.045, .11)
             sh = p.j['upperarm_' + side]
             out = smooth((t - .80) / (off - .80))
             wrist = mix(hold, sh + V(-.05 * s * out, -1, .12 - .5 * (1 - out)).unit() * .52, smooth((t - .76) / .16))
