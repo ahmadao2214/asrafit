@@ -18,16 +18,15 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
  * `profile`). Today and Program draw it inside the screen on their own ground
  * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
  * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
- * The active tab wears the athlete's sport, like the screen above it; while
- * that sport is still unknown the bar waits rather than show the default's (#264).
+ * It is there while the screen above it loads: every sport paints it the same.
  */
 export function AthleteTabBar({
   state,
   navigateToTab,
 }: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
-  const { sport, scheme, sportPending } = useAthleteTheme()
+  const { sport, scheme } = useAthleteTheme()
   const routeName = state.routes[state.index]?.name ?? 'index'
-  if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName) || sportPending) return null
+  if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName)) return null
   const roles = systemRoles(sport, scheme)
   return (
     <YStack bg={roles.instrumentBackground} testID="athlete-tab-bar">

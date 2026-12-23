@@ -4,6 +4,10 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · History and Profile show their tab bar while the athlete's sport is still unknown, where it used to wait · every sport paints it the same since Ember, and a bar that pops in moves the screen (#396).
+- 2026-12-22 · Azhar · The sport mark is a loading animation, not a skeleton. The app needs skeletons too, and covers its error states · a skeleton shows the screen that is coming; the mark only says to wait (#396).
+- 2026-12-22 · Lead · Only the four tabs get a skeleton; every other full-screen wait keeps the loading mark · the tabs' layout is known before their data. A workout, a review or a check-in can turn into several different screens (#396).
+- 2026-12-22 · Lead · An athlete with no finished workout can see History's skeleton before the empty board on a slow connection · the app can't tell the two apart until the first answer arrives (#396).
 - 2026-12-22 · Builder · Whether a workout is over is read from the session's status, never from the text of a refused save · production hides that text, so the app kept retrying for ever (review of PR #492).
 - 2026-12-22 · Builder · While a check-in is on its way, Today says so in place of its card, and the check-in's own steps go to Today · the server takes it once, and a second one read as "didn't save" (review of PR #492).
 - 2026-12-22 · Builder · A slow start opens the workout if the athlete is on that screen when it lands, also after leaving and coming back · the note there says it will open (review of PR #492).
