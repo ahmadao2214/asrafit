@@ -1,6 +1,6 @@
 # Settings legal and account deletion
 
-An athlete finds Help & Support, the Privacy Policy, the Terms of Service and the full Health & Fitness Disclaimer in App Settings, and can delete their account in two steps. New journey in the settings and account deletion PR (Apple 5.1.1(v), Google Play account deletion). The flow walks both delete steps and leaves without deleting; the deletion itself is covered by `convex/__tests__/accountDeletion.test.ts`, `convex/__tests__/clerkWebhook.test.ts` and `app/__tests__/settings.test.tsx`.
+An athlete finds Help & Support, the Privacy Policy, the Terms of Service and the full Health & Fitness Disclaimer in App Settings, and can delete their account in two steps. Apple 5.1.1(v) and Google Play require in-app account deletion. The flow walks both delete steps and leaves without deleting; the deletion itself is covered by `convex/__tests__/accountDeletion.test.ts`, `convex/__tests__/clerkWebhook.test.ts` and `app/__tests__/settings.test.tsx`.
 
 ## Sub-features
 
@@ -30,7 +30,7 @@ Preconditions:
 - **Delete, step two.** It taps `delete-account-continue|Continue`, waits for `delete-account-confirm-input|Type DELETE to confirm` and asserts `Permanently delete my account` (`04-delete-confirm`).
 - **Leave.** It taps `delete-account-back|Back to what deleting removes`, then `delete-account-cancel|Keep my account`, and asserts the `Delete account` row again (`05-account-kept`).
 - **Side effect.** None: the flow never confirms the deletion.
-- **Proof.** `e2e-artifacts/settings-legal/web/<timestamp>/settings-legal/` holds the five screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
+- **Proof.** `e2e-artifacts/settings-legal/web/` holds the five screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
 
 ## Gotchas
 
