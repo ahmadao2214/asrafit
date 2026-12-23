@@ -1,10 +1,12 @@
 # One calendar for History and the schedule (#236, #260): build spec
 
-Status: design and spec approved by Azhar on 2026-12-21, with the four decisions below.
+Status: design and spec approved by Azhar on 2026-12-21, with the four decisions below. PRs 1 and 2 of 5 are merged (#456, #454). PRs 3 to 5 are not started.
 
 Prototype: https://claude.ai/artifact/JE39KmdXwssAJm3DZkVbqY (private, sample data). Code facts were read on `origin/main` at `84b63296`, and on PR #443 at `5d885df0`.
 
 ## What changes for athletes
+
+1 and 4 are live. 2 and 3 need PRs 3 to 5.
 
 1. **History is a calendar.** Finished workouts are crossed off by hand on a month. Any past month is reachable.
 2. **Any unfinished workout can move to any day**, from Week or Month. Dropping it on another workout swaps the two.
@@ -31,7 +33,7 @@ Week and Month use the same rules, and the server enforces them.
 - A workout can move to today or any later day, in any week or month.
 - On a day with another unfinished workout, the two trade places.
 - These stay put: finished workouts, the workout in progress or paused, and workouts in a locked phase.
-- A day with a finished workout takes nothing more. #443 adds this.
+- A day with a finished workout takes nothing more (since #443).
 - A missed workout can move to a free day but can't swap. A swap would put the other workout on a day that has passed. The server allows that today within a week, so it needs a new check.
 - Swaps stay within one phase, as now.
 - If a workout lands on or after a locked phase's first day, that phase is drawn from the next training day after it. Later phases follow. This is worked out when the calendar is read and nothing is stored. The check-in still sets the real dates.
@@ -98,22 +100,19 @@ Both screens use the app's current colours. One accent for every sport is a sepa
 
 ## Build order
 
-Five PRs, each with its own tests, recording and Astra review. #443 merges before PR 3.
+Five PRs, each with its own tests, recording and Astra review.
 
 | PR  | What                                                                                                                    | Needs                      |
 | --- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 1   | **History.** The calendar component, month data, Sunday streak, celebration.                                            | Backend deploy, then merge |
-| 2   | **The exact workout.** Pass the slot to the workout screen and Start.                                                   | Backend deploy, then merge |
-| 3   | **Moves and Today, server only.** New move rules, Today's order, locked-phase dates, original dates for moved workouts. | #443 and PR 2              |
+| 1   | **History.** The calendar component, month data, Sunday streak, celebration.                                            | Merged, #456               |
+| 2   | **The exact workout.** Pass the slot to the workout screen and Start.                                                   | Merged, #454               |
+| 3   | **Moves and Today, server only.** New move rules, Today's order, locked-phase dates, original dates for moved workouts. | PR 2                       |
 | 4   | **Today in the app.** The done state and the Rest day board from the server's answer.                                   | PR 3 deployed              |
 | 5   | **Modify your schedule.** Week and Month with drag, move and swap.                                                      | PRs 1 and 3                |
 
-PRs 1 and 2 don't touch each other and can be built in parallel.
-
 - **Each production backend deploy and each merge waits for Azhar.** Backend first: a new app on the old backend would have its moves refused.
 - **Deploying PR 3 changes Today for installed apps at once**, because they already show the Rest day board when the server returns no workout.
-- **PR 1 adds two database indexes** on workout sessions (by athlete and finish time, by athlete and start time). They change no stored data.
-- **Training days (#266):** PR 3 should land before that feature's step 2, since both change the same calendar code. PR 3 also updates `TRAINING_DAYS.md`, which still says moves stay within a week, so its "moved workout" rule covers other weeks.
+- **Training days (#266)** shipped first, so PR 3 builds on its dated record of days. PR 3 also updates `TRAINING_DAYS.md`, which still says moves stay within a week, so its "moved workout" rule covers other weeks.
 
 ## Notes for builders
 
@@ -135,13 +134,6 @@ PRs 1 and 2 don't touch each other and can be built in parallel.
 - PR #66 stays unmerged. Its streak counter was replaced by the current calculation.
 
 ## Done when
-
-**History**
-
-- [ ] An athlete with more than 20 workouts can open one from over two months ago, and totals match the full record.
-- [ ] A workout finished near midnight, one finished on a later day than it started, and two in one day land on the right dates.
-- [ ] Streak tests cover Sunday workouts, a short first week, a pause, 2-day and 7-day plans, and a clock change.
-- [ ] The celebration plays once per workout, and not at all with Reduce Motion.
 
 **Moves**
 

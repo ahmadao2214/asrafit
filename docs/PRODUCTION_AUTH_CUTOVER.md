@@ -76,11 +76,12 @@ Fill this in privately (password manager or the private ops note), not here.
 - Web beta: Vercel project env (`EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`,
   `EXPO_PUBLIC_CONVEX_URL`).
 - Clerk production instance: Frontend API host (custom domain
-  `clerk.<domain>`, coordinate with #252 and #258), allowed redirect URLs,
+  `clerk.<domain>`), allowed redirect URLs,
   social connections, JWT template `convex`.
 - Convex production deployment: `CLERK_JWT_ISSUER_DOMAIN`,
   `CLERK_WEBHOOK_SECRET` (webhook in `convex/http.ts`), Clerk secret key used
-  by account deletion and `scripts/clerk-cleanup.ts`.
+  by account deletion. `scripts/clerk-cleanup.ts` never uses it: it accepts only
+  a development key from `.env.local`.
 - Isolated: local `.env.local` and E2E (`wander-fit-e2e` project, never an app
   deployment), both on the development Clerk instance.
 - Not isolated: the Android `preview` channel. `preview`, `testflight` and
@@ -242,7 +243,7 @@ corrections to the earlier draft:
   production instance at its next launch, old ones included, mid-session.
   Builds on an older runtime version get no update and keep the dev key until
   they are retired. `ota:publish` refuses a production update with a dev key or
-  onto a shared deployment, so no production OTA goes out before the cutover.
+  onto a shared deployment.
 - **Old builds can't be served by trusting the old issuer.** That path is
   removed (see "Why one deployment can't trust both Clerk instances").
 
