@@ -51,7 +51,7 @@ export default function ProfilePage() {
         maxes={screen.maxes}
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
-        onChangeDays={trainingDays.facts ? trainingDays.edit : undefined}
+        onChangeDays={trainingDays.value ? trainingDays.edit : undefined}
         onEditGender={gender.edit}
         onEditExperience={experience.edit}
         onEditName={name.edit}
@@ -108,8 +108,6 @@ export default function ProfilePage() {
                 scheme={screen.scheme}
                 state={trainingDays.sheet}
                 onToggle={trainingDays.toggle}
-                onAnswer={trainingDays.answer}
-                onReask={trainingDays.reask}
                 onSave={trainingDays.save}
               />
             ) : null}

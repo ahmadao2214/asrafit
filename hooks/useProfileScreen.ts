@@ -94,9 +94,9 @@ export function useProfileScreen() {
             gender: user?.gender,
             program,
             intakes: intakeHistory ?? [],
-            trainingDays: trainingDays.facts,
+            trainingDays: trainingDays.value,
           }),
-    [loading, user?.name, user?.email, user?.gender, program, intakeHistory, trainingDays.facts]
+    [loading, user?.name, user?.email, user?.gender, program, intakeHistory, trainingDays.value]
   )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
