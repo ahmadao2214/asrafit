@@ -443,8 +443,8 @@ describe('MonthCalendar with a schedule', () => {
 
   it('keeps the page a workout was picked up on, not its own month’s page', () => {
     // January 1 is also drawn at the end of December's page
-    const held = schedule({ source: at('2027-01-01'), held: true })
-    const view = render(<Calendar schedule={held} />)
+    const view = render(<Calendar schedule={schedule()} />)
+    view.rerender(<Calendar schedule={schedule({ source: at('2027-01-01'), held: true })} />)
     fireEvent.press(view.getByTestId('calendar-next'))
     fireEvent.press(view.getByTestId('calendar-next'))
     expect(view.getByTestId('calendar-title')).toHaveTextContent('February 2027')
