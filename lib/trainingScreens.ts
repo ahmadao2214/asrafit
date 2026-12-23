@@ -8,11 +8,13 @@
  */
 import type { Phase } from '../types'
 import { normalizeExerciseOrder, savedOrderOf } from './executionOrder'
+import { dateOf, dayOf, monthGrid, monthOf } from './monthCalendar'
 import { PHASES } from './phase'
 import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
 import { countMainExercises, todayHeading } from './today'
 import type { PhaseName } from './todayScorebug'
+import { dateToDayNumber } from './weeksOnPlan'
 import type { WorkoutSlot } from './workoutSlot'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,6 +179,10 @@ export interface SeasonSession {
   /** "WED" */
   readonly day: string
   readonly date: number
+  /** "Jan", when the day is outside its week's own dates. */
+  readonly month: string | null
+  /** Local YYYY-MM-DD. */
+  readonly dateISO: string
   /** "Wed, Nov 25", for the screen reader. */
   readonly dateLabel: string
   readonly name: string
@@ -209,7 +215,9 @@ export interface SeasonWeek {
   readonly word: PhaseName
   readonly status: SeasonWeekStatus
   readonly locked: boolean
-  /** "Nov 29 – Dec 5", from its sessions' dates; null when no date is known. */
+  /** Its first date (YYYY-MM-DD); null when no date is known. */
+  readonly start: string | null
+  /** "Nov 29 – Dec 5", seven days from `start`. */
   readonly range: string | null
   /** Today falls inside `range`. */
   readonly holdsToday: boolean
@@ -259,60 +267,72 @@ export interface ProgramData {
   readonly notice?: string | null
 }
 
-/** Why a workout stays on its day: done, its phase locked, its day past, or the session under way. */
-export type ScheduleFixed = 'done' | 'locked' | 'past' | 'in-progress'
+/** Why a workout stays on its day: done, its phase locked, or the session under way. */
+export type ScheduleFixed = 'done' | 'locked' | 'in-progress'
 
-export type ScheduleDay =
-  | {
-      kind: 'rest'
-      key: string
-      day: string
-      date: number
-      /** Local YYYY-MM-DD. */
-      dateISO?: string
-      /** "Thu, Nov 26" */
-      dateLabel?: string
-      /** Today or later: a workout can be moved here. */
-      free?: boolean
-    }
-  | {
-      kind: 'session'
-      key: string
-      day: string
-      date: number
-      dateISO?: string
-      dateLabel?: string
-      name: string
-      meta: string
-      status: 'done' | 'today' | 'scheduled'
-      /** True when this workout can be moved to a free day or swapped with another workout. */
-      canMove?: boolean
-      /** Why it can't move, when it can't. */
-      fixed?: ScheduleFixed
-      templateId?: string
-      /** The plan slot, which the move mutation names. */
-      slot?: { phase: Phase; week: number; day: number }
-      /** A logged workout's session (a Redo): it opens that review. */
-      sessionId?: string
-    }
+interface ScheduleRow {
+  key: string
+  /** "THU" */
+  day: string
+  date: number
+  /** Local YYYY-MM-DD. */
+  dateISO: string
+  /** "Thu, Nov 26" */
+  dateLabel: string
+  /** Before today: nothing can move here. */
+  past: boolean
+}
+
+/** A workout on the schedule. */
+export interface ScheduleSession extends ScheduleRow {
+  kind: 'session'
+  name: string
+  meta: string
+  status: 'done' | 'today' | 'scheduled'
+  /** Why it can't move, when it can't. */
+  fixed?: ScheduleFixed
+  /** Another workout was finished on its day: no other can trade into it. */
+  besideDone?: boolean
+  templateId: string
+  /** The plan slot, which the move mutation names. */
+  slot?: WorkoutSlot
+  /** A logged workout's session (a Redo): it opens that review. */
+  sessionId?: string
+}
+
+/** One row of the schedule: a workout, or a day without one. */
+export type ScheduleDay = (ScheduleRow & { kind: 'rest' }) | ScheduleSession
 
 /** One calendar week of the schedule. */
 export interface WeekScheduleData {
   /** "Nov 22 – 28, 2026" */
   readonly title: string
-  /** "Week 4 of 4": the plan week it was opened for, else its first workout's. */
-  readonly supporting: string
+  /** "Week 4 of 4", or null when every workout this week was planned for another one. */
+  readonly supporting: string | null
   readonly days: readonly ScheduleDay[]
-  /** True while a workout is picked up with Move (the tap path). */
-  readonly moving?: boolean
-  /** The picked-up workout's day key, while `moving`. */
-  readonly movingKey?: string | null
-  /** A workout is picked up, but nothing this week can take it: no free day, no workout to swap with. */
-  readonly noTarget?: boolean
+}
+
+/** One month of the schedule, in day and month numbers (lib/monthCalendar). */
+export interface MonthScheduleData {
+  readonly today: number
+  /** The first workout's day, and the last day that can be reached from here. */
+  readonly firstDay: number
+  readonly lastDay: number
+  readonly month: number
+  /** The day whose workouts are listed under the calendar. */
+  readonly selectedDay: number | null
+  /** Every day from `firstDay`'s month to `lastDay`. */
+  readonly days: readonly ScheduleDay[]
+}
+
+/** The move under way, the same on the Week and Month views. */
+export interface ScheduleMoveState {
+  /** The workout picked up with Move, wherever it is on the calendar. */
+  readonly picked: ScheduleSession | null
   /** Why the last move didn't happen, or didn't save. */
-  readonly notice?: string | null
-  /** A move is on its way to the server; the next one waits for it. Left out where nothing saves (the workbench). */
-  readonly saving?: boolean
+  readonly notice: string | null
+  /** A move is on its way to the server; the next one waits for it. */
+  readonly saving: boolean
 }
 
 /** While the last move is still saving, a new one waits. */
@@ -321,61 +341,17 @@ export const WEEK_SAVING = 'Saving the last move…'
 /** Where a picked-up workout can go: a free day (move) or another workout (swap). */
 export interface ScheduleTarget {
   readonly kind: 'move' | 'swap'
-  /** The target row's day key. */
+  /** The key of the row that takes it. */
   readonly key: string
   /** The date the workout moves to, and its label: "Thu, Nov 26". */
   readonly dateISO: string
   readonly dateLabel: string
   /** What the target says: "Move to Thu, Nov 26" / "Swap with Upper Push/Pull". */
   readonly label: string
-  /** The same, naming the workout that moves, for screen readers. */
+  /** The same for a screen reader, with a swap's day. */
   readonly spoken: string
-  /** The swapped workout's name, on a swap. */
-  readonly swapName?: string
-}
-
-export interface MonthSelectedDay {
-  /** "Wed, Nov 25 · Today" */
-  readonly label: string
-  readonly name: string
-  /** "45 min · 5 exercises" */
-  readonly meta: string
-  readonly templateId?: string
-  /** The plan slot, which the move mutation names. */
-  readonly slot?: { phase: Phase; week: number; day: number }
-  /** A logged workout's session (a Redo): it opens that review. */
-  readonly sessionId?: string
-  /** True when this workout can be rescheduled: not done, not locked, not past. */
-  readonly canMove?: boolean
-}
-
-/** One calendar month of the schedule. */
-export interface MonthScheduleData {
-  /** "November 2026" */
-  readonly label: string
-  /** "Nov", for each date's spoken label. */
-  readonly monthShort: string
-  /** "Build phase" */
-  readonly phaseLabel: string
-  /** 0 is Sunday. */
-  readonly firstWeekday: number
-  readonly days: number
-  /** Today's date in this month, or null when today is in another month. */
-  readonly today: number | null
-  readonly done: readonly number[]
-  /** Upcoming sessions after today, by date, as a short label. */
-  readonly upcoming: Readonly<Record<number, string>>
-  /** Selected date of the month (1..31), if any. */
-  readonly selectedDate?: number | null
-  readonly selected: MonthSelectedDay | null
-  /** True while the selected workout is picked up to reschedule. */
-  readonly moving?: boolean
-  /** While moving: the free dates from today on in the selected workout's week, by date, with their ISO date. */
-  readonly dropDates?: Readonly<Record<number, string>>
-  /** While moving: where the workout can go, or why it can't go anywhere on this month. */
-  readonly moveHint?: string | null
-  /** While moving: the week's free days fall in the month before or after, so the Week view can take the move. */
-  readonly moveInWeekView?: boolean
+  /** The workout it trades places with, on a swap. */
+  readonly swap?: { readonly name: string; readonly slot: WorkoutSlot }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -442,11 +418,15 @@ export interface CalendarWorkoutInput {
   exerciseCount: number
   estimatedDurationMinutes: number
   isCompleted: boolean
+  /** The day it was done. */
+  completedOnDate?: string
   isToday?: boolean
   isInProgress?: boolean
   isLocked?: boolean
   /** The day a finished workout was planned for, when it was done on another one. */
   plannedDate?: string
+  /** An unfinished workout's own date, before the athlete moved it. */
+  movedFrom?: string
   /** A logged workout that is not one of the plan's slots (a Redo): history only. */
   loggedOnly?: boolean
   /** The session of a `loggedOnly` row; an older backend sends none. */
@@ -923,11 +903,11 @@ export function phaseUnlockWhy(phase: Phase | string): string {
 
 /**
  * Every week of the plan, Build to Sharpen, for Program's season slider and
- * its week card. A moved session stays in its plan week. A week's dates run for
- * seven days from `weekStarts`, longer when a session was moved past them; a
- * workout done early or late doesn't change them. Without `weekStarts` they run
- * from its first planned session, and a week with nothing on the calendar takes
- * them from the nearest week that has some. Weeks before the athlete's own are
+ * its week card. A moved session stays in its plan week, listed on its new date.
+ * A week's dates are always seven days from `weekStarts`, wherever its sessions
+ * were moved or done. Without `weekStarts` they run from its first planned
+ * session, and a week with nothing on the calendar takes them from the nearest
+ * week that has some. Weeks before the athlete's own are
  * done; a phase not unlocked yet locks its weeks.
  */
 export function seasonFrom(input: {
@@ -968,7 +948,7 @@ export function seasonFrom(input: {
   })
 
   // Each plan week's sessions, in date order; a slot counts once.
-  const byWeek = new Map<number, { sessions: SeasonSession[]; first: Date; last: Date }>()
+  const byWeek = new Map<number, { sessions: SeasonSession[]; first: string }>()
   const seen = new Set<string>()
   const calendar = input.calendar ?? {}
   for (const iso of Object.keys(calendar).sort()) {
@@ -981,20 +961,17 @@ export function seasonFrom(input: {
       const week = programWeek(phase, w.week, weeksPerPhase)
       // A locked session is never today's: Today can't offer it.
       const locked = !!w.isLocked || !open.includes(phase)
-      const planned = w.plannedDate ? fromISO(w.plannedDate) : date
-      const entry = byWeek.get(week) ?? {
-        sessions: [],
-        first: planned,
-        last: planned,
-      }
-      if (planned < entry.first) entry.first = planned
-      if (planned > entry.last) entry.last = planned
+      const own = ownDate(w, iso)
+      const entry = byWeek.get(week) ?? { sessions: [], first: own }
+      if (own < entry.first) entry.first = own
       entry.sessions.push({
         key: `${iso}-${week}-${w.day}`,
         templateId: w.templateId,
         slot: slotOf(w),
         day: DAY_SHORT[date.getDay()].toUpperCase(),
         date: date.getDate(),
+        month: null,
+        dateISO: iso,
         dateLabel: shortDateLabel(date),
         name: w.name,
         meta: sessionMeta({
@@ -1013,33 +990,27 @@ export function seasonFrom(input: {
     const week = i + 1
     const phase = phases[Math.floor(i / weeksPerPhase)]
     const entry = byWeek.get(week)
-    let span: { start: Date; end: Date } | null = null
-    const planned = input.weekStarts?.[i]
-    const start = planned ? fromISO(planned) : entry?.first
-    if (start) {
-      const end = addDays(start, 6)
-      span = {
-        start: entry && entry.first < start ? entry.first : start,
-        end: entry && entry.last > end ? entry.last : end,
-      }
-    } else if (dated.length > 0) {
+    let start = input.weekStarts?.[i] ?? entry?.first ?? null
+    if (!start && dated.length > 0) {
       const near = dated.reduce((a, b) => (Math.abs(b - week) < Math.abs(a - week) ? b : a))
-      const start = addDays(byWeek.get(near)!.first, 7 * (week - near))
-      span = { start, end: addDays(start, 6) }
+      start = isoDate(addDays(fromISO(byWeek.get(near)!.first), 7 * (week - near)))
     }
-    const range = span ? seasonRangeLabel(span.start, span.end) : null
-    const holdsToday = span
-      ? isoDate(span.start) <= todayISO && todayISO <= isoDate(span.end)
-      : false
+    const end = start ? addDays(fromISO(start), 6) : null
+    const holds = (iso: string) => !!start && !!end && start <= iso && iso <= isoDate(end)
     return {
       week,
       phase: phase.phase,
       word: phase.word,
       status: week < currentWeek ? 'done' : week === currentWeek ? 'current' : 'upcoming',
       locked: phase.locked,
-      range,
-      holdsToday,
-      sessions: entry?.sessions ?? [],
+      start,
+      range: start && end ? seasonRangeLabel(fromISO(start), end) : null,
+      holdsToday: holds(todayISO),
+      sessions: (entry?.sessions ?? []).map((session) =>
+        !start || holds(session.dateISO)
+          ? session
+          : { ...session, month: MONTH_SHORT[fromISO(session.dateISO).getMonth()] }
+      ),
     }
   })
 
@@ -1137,64 +1108,24 @@ export function phaseWeekOf(
 }
 
 /**
- * How many calendar weeks from today's week a plan week's schedule opens on:
- * the calendar week of its first session not done yet, or of its first
- * session when every one is done. A plan week can straddle two calendar
- * weeks (a program started midweek), so this is the calendar week where its
- * next session to train is. Null when the calendar has none of that week.
- */
-export function weekOffsetFor(input: {
-  calendar: CalendarDataInput | null | undefined
-  phase: Phase | string
-  /** The week of the whole plan, as the board lists it. */
-  planWeek: number
-  weeksPerPhase: number
-  today: Date
-}): number | null {
-  const calendar = input.calendar
-  if (!calendar) return null
-  const phaseWeek = phaseWeekOf(input.planWeek, input.phase, input.weeksPerPhase)
-  let first: string | null = null
-  let firstOpen: string | null = null
-  for (const iso of Object.keys(calendar).sort()) {
-    for (const w of calendar[iso]?.workouts ?? []) {
-      if (w.loggedOnly || String(w.phase) !== String(input.phase) || w.week !== phaseWeek) continue
-      first ??= iso
-      if (!w.isCompleted) firstOpen ??= iso
-    }
-    if (firstOpen) break
-  }
-  const date = firstOpen ?? first
-  return date ? calendarWeekOffset(input.today, fromISO(date)) : null
-}
-
-/**
- * Where Program's "Week schedule" opens for a plan week, the athlete's own
- * included: the calendar week of its first session not done yet (see
- * `weekOffsetFor`), labelled with that plan week as its phase counts it. A
- * week with nothing on the calendar yet opens as many weeks from today's as
- * it is from the athlete's own.
+ * Where "Modify your schedule" opens for a plan week: the calendar week of its
+ * first unfinished workout inside the card's dates, else of the card's first
+ * date. A week with no dates opens as many weeks from today's as it is from
+ * the athlete's own. The Week view names the plan week it was opened for.
  */
 export function planWeekSchedule(input: {
   season: SeasonData
   planWeek: number
-  calendar: CalendarDataInput | null | undefined
   weeksPerPhase: number
   today: Date
 }): { offset: number; phaseWeek: number | null } {
-  const phase = input.season.weeks[input.planWeek - 1]?.phase
-  const offset = phase
-    ? weekOffsetFor({
-        calendar: input.calendar,
-        phase,
-        planWeek: input.planWeek,
-        weeksPerPhase: input.weeksPerPhase,
-        today: input.today,
-      })
-    : null
+  const { season, planWeek, weeksPerPhase, today } = input
+  const row = season.weeks[planWeek - 1]
+  const open = row?.sessions.find((session) => session.status !== 'done' && !session.month)
+  const date = open?.dateISO ?? row?.start
   return {
-    offset: offset ?? input.planWeek - input.season.currentWeek,
-    phaseWeek: phase ? phaseWeekOf(input.planWeek, phase, input.weeksPerPhase) : null,
+    offset: date ? calendarWeekOffset(today, fromISO(date)) : planWeek - season.currentWeek,
+    phaseWeek: row ? phaseWeekOf(planWeek, row.phase, weeksPerPhase) : null,
   }
 }
 
@@ -1205,388 +1136,344 @@ export function calendarWeekOffset(today: Date, date: Date): number {
   return Math.round((to - from) / (7 * 24 * 60 * 60 * 1000))
 }
 
+/** The day a workout was planned for, whatever day it shows on. */
+function ownDate(workout: CalendarWorkoutInput, shownISO: string): string {
+  return workout.plannedDate ?? workout.movedFrom ?? shownISO
+}
+
 /**
- * One calendar week, Sunday to Saturday. A day with no session is rest; a
- * rest day from today on is free to take a workout. While a workout is picked
- * up with Move (`movingKey`), `moving` says so and `noTarget` says when
- * nothing this week can take it (see `scheduleTargets`).
+ * The schedule's rows from `from`, for `count` days: every workout, and a rest
+ * row for a day without one. The Week and Month views and the move rules all
+ * read these.
+ */
+export function scheduleDays(input: {
+  calendar: CalendarDataInput
+  from: Date
+  count: number
+  today: Date
+}): ScheduleDay[] {
+  const todayISO = isoDate(input.today)
+  return Array.from({ length: input.count }, (_, i) => addDays(input.from, i)).flatMap(
+    (date): ScheduleDay[] => {
+      const iso = isoDate(date)
+      const row: ScheduleRow = {
+        key: iso,
+        day: DAY_SHORT[date.getDay()].toUpperCase(),
+        date: date.getDate(),
+        dateISO: iso,
+        dateLabel: shortDateLabel(date),
+        past: iso < todayISO,
+      }
+      const workouts = input.calendar[iso]?.workouts ?? []
+      if (workouts.length === 0) return [{ ...row, kind: 'rest' }]
+      // Last season's finished workouts wait in a locked phase, on days they
+      // weren't done on. The server lets a move have such a day.
+      const isDone = (workout: CalendarWorkoutInput) =>
+        workout.isCompleted && !(workout.isLocked && workout.completedOnDate !== iso)
+      const hasDone = workouts.some(isDone)
+      return workouts.map((workout, index) => {
+        // A locked workout is never today's: Today can't offer it.
+        const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
+        const done = isDone(workout)
+        // The order matters: a done workout reads as done before anything else.
+        const fixed: ScheduleFixed | undefined = done
+          ? 'done'
+          : workout.isLocked
+            ? 'locked'
+            : workout.isInProgress
+              ? 'in-progress'
+              : undefined
+        return {
+          ...row,
+          kind: 'session',
+          key: index === 0 ? iso : `${iso}-${workout.templateId}-${index}`,
+          name: workout.name,
+          meta: sessionMeta({
+            minutes: workout.estimatedDurationMinutes,
+            ...(isToday ? { exerciseCount: workout.exerciseCount } : null),
+          }),
+          status: done ? 'done' : isToday ? 'today' : 'scheduled',
+          ...(fixed ? { fixed } : null),
+          ...(hasDone && !done ? { besideDone: true } : null),
+          templateId: workout.templateId,
+          ...opensOf(workout),
+        }
+      })
+    }
+  )
+}
+
+/**
+ * One calendar week, Sunday to Saturday. "Week N of M" is the plan week the
+ * card opened it for, else the week's first planned workout's: one moved here
+ * from another week doesn't rename it, and one moved away still counts.
  */
 export function weekScheduleFrom(input: {
   calendar: CalendarDataInput
   anchor: Date
   today: Date
   weeksPerPhase: number
-  /** The day key of the workout picked up with Move, if any. */
-  movingKey?: string | null
-  /**
-   * The week of its phase it was opened for, from Program's week card. A
-   * plan week can straddle two calendar weeks, so the label names the week
-   * the athlete asked for, not whichever week's workout comes first.
-   */
+  /** The week of its phase it was opened for, from Program's week card. */
   phaseWeek?: number | null
 }): WeekScheduleData {
   const start = weekStart(input.anchor)
-  const todayISO = isoDate(input.today)
-  let planWeek: { phase: string; week: number } | null = null
-  const days: ScheduleDay[] = []
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(start, i)
-    const iso = isoDate(date)
-    const day = DAY_SHORT[date.getDay()].toUpperCase()
-    const dateLabel = shortDateLabel(date)
-    const workouts = input.calendar[iso]?.workouts ?? []
-    if (workouts.length === 0) {
-      days.push({
-        kind: 'rest',
-        key: iso,
-        day,
-        date: date.getDate(),
-        dateISO: iso,
-        dateLabel,
-        free: iso >= todayISO,
-      })
-      continue
-    }
-    for (let idx = 0; idx < workouts.length; idx++) {
-      const workout = workouts[idx]
-      if (!planWeek) planWeek = { phase: String(workout.phase), week: workout.week }
-      // A locked workout is never today's: Today can't offer it.
-      const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
-      // The order matters: a done workout reads as done before anything else.
-      const fixed: ScheduleFixed | undefined = workout.isCompleted
-        ? 'done'
-        : workout.isLocked
-          ? 'locked'
-          : iso < todayISO
-            ? 'past'
-            : workout.isInProgress
-              ? 'in-progress'
-              : undefined
-      days.push({
-        kind: 'session',
-        key: idx === 0 ? iso : `${iso}-${workout.templateId}-${idx}`,
-        day,
-        date: date.getDate(),
-        dateISO: iso,
-        dateLabel,
-        name: workout.name,
-        meta: isToday
-          ? sessionMeta({
-              minutes: workout.estimatedDurationMinutes,
-              exerciseCount: workout.exerciseCount,
-            })
-          : sessionMeta({ minutes: workout.estimatedDurationMinutes }),
-        status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
-        canMove: !fixed,
-        ...(fixed ? { fixed } : {}),
-        templateId: workout.templateId,
-        ...opensOf(workout),
-      })
-    }
-  }
-  const found = planWeek as { phase: string; week: number } | null
-  const labelWeek = input.phaseWeek ?? found?.week
-  const source = input.movingKey ? movableAt(days, input.movingKey) : null
+  const from = isoDate(start)
+  const to = isoDate(addDays(start, 6))
+  const days = scheduleDays({ calendar: input.calendar, from: start, count: 7, today: input.today })
+  const planned = Object.entries(input.calendar)
+    .flatMap(([iso, { workouts }]) =>
+      workouts.filter((w) => !w.loggedOnly).map((w) => ({ own: ownDate(w, iso), week: w.week }))
+    )
+    .filter(({ own }) => own >= from && own <= to)
+    .sort((a, b) => (a.own < b.own ? -1 : a.own > b.own ? 1 : 0))
+  const week = input.phaseWeek ?? planned[0]?.week
   return {
     title: weekRangeLabel(start),
     supporting:
-      labelWeek != null ? `Week ${labelWeek} of ${input.weeksPerPhase}` : 'No sessions this week',
+      week != null
+        ? `Week ${week} of ${input.weeksPerPhase}`
+        : days.every((d) => d.kind === 'rest')
+          ? 'No sessions this week'
+          : null,
     days,
-    moving: !!source,
-    movingKey: source ? source.key : null,
-    noTarget: !!source && Object.keys(scheduleTargets(days, source.key)).length === 0,
   }
-}
-
-type SessionDay = Extract<ScheduleDay, { kind: 'session' }>
-
-/** The workout on a day key, when it can be picked up. */
-function movableAt(days: readonly ScheduleDay[], key: string): SessionDay | null {
-  const day = days.find((d) => d.key === key)
-  return day && day.kind === 'session' && day.canMove !== false && !day.fixed && day.slot
-    ? day
-    : null
-}
-
-/** How many workouts sit on each date. A swap needs the target alone on its date. */
-function workoutsPerDate(days: readonly ScheduleDay[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const d of days) {
-    if (d.kind === 'session' && d.dateISO) counts.set(d.dateISO, (counts.get(d.dateISO) ?? 0) + 1)
-  }
-  return counts
 }
 
 /**
- * Every place this week the workout on `sourceKey` can go, by the target
- * row's key: a free day from today on (move), or another workout that can
- * move itself, in the same phase and alone on its date (swap). The server
- * moves a workout only within its own Sunday-to-Saturday week and swaps
- * only within a phase; this week's rows are all one week.
+ * The months of the schedule: from the first workout's to the last one's, and
+ * always one past the month shown, so a workout can go to any month. With no
+ * day tapped, the day listed is today's workout or the month's next one.
  */
+export function monthScheduleFrom(input: {
+  calendar: CalendarDataInput
+  today: Date
+  /** The month shown (`monthOf`). */
+  month: number
+  /** The day tapped. */
+  selectedDay: number | null
+}): MonthScheduleData {
+  const { calendar, month } = input
+  const today = dayOf(input.today.getTime())
+  const used = Object.keys(calendar)
+    .filter((iso) => calendar[iso].workouts.length > 0)
+    .map(dateToDayNumber)
+  const firstDay = Math.min(today, ...used)
+  const lastMonth = Math.max(month + 1, monthOf(Math.max(today, ...used)))
+  const lastDay = monthGrid(lastMonth).last
+  const from = monthGrid(Math.min(month, monthOf(firstDay))).top
+  const start = dateOf(from)
+  // To the end of the last page, which shows days of the month after it
+  const { top, weeks } = monthGrid(lastMonth)
+  const days = scheduleDays({
+    calendar,
+    from: new Date(start.year, start.month, start.date),
+    count: top + weeks * 7 - from,
+    today: input.today,
+  })
+  const next = days.find(
+    (d) =>
+      d.kind === 'session' &&
+      !d.past &&
+      d.status !== 'done' &&
+      monthOf(dateToDayNumber(d.dateISO)) === month
+  )
+  return {
+    today,
+    firstDay,
+    lastDay,
+    month,
+    selectedDay: input.selectedDay ?? (next ? dateToDayNumber(next.dateISO) : null),
+    days,
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MOVES
+// The server has the last word (convex/workoutCalendar.ts, `planMove`). These
+// are the same rules, so the athlete is never offered a day it refuses.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** A workout that can be picked up: not done, locked or under way. */
+export function canMove(day: ScheduleDay): day is ScheduleSession {
+  return day.kind === 'session' && !day.fixed && !!day.slot
+}
+
+function sameSlot(a: WorkoutSlot, b: WorkoutSlot): boolean {
+  return a.phase === b.phase && a.week === b.week && a.day === b.day
+}
+
+/** The date a slot's workout is on. */
+function dateOfSlot(calendar: CalendarDataInput, slot: WorkoutSlot): string | undefined {
+  return Object.keys(calendar).find((iso) =>
+    calendar[iso].workouts.some((w) => !w.loggedOnly && sameSlot(slotOf(w), slot))
+  )
+}
+
+/** The picked-up workout on the calendar as it is now, or null when it can't move any more. */
+export function pickedWorkout(
+  calendar: CalendarDataInput,
+  slot: WorkoutSlot,
+  today: Date
+): ScheduleSession | null {
+  const iso = dateOfSlot(calendar, slot)
+  if (!iso) return null
+  const rows = scheduleDays({ calendar, from: fromISO(iso), count: 1, today })
+  return rows.filter(canMove).find((row) => sameSlot(row.slot!, slot)) ?? null
+}
+
+/**
+ * What one day (its rows) does with the workout `source`: takes it, or says
+ * why it won't. Its own day has nothing to say. A finished workout keeps its
+ * day to itself. A locked phase's workouts make room, so they don't count.
+ */
+function dayAnswer(rows: readonly ScheduleDay[], source: ScheduleSession): ScheduleTarget | string {
+  const [first] = rows
+  const sessions = rows.filter((row) => row.kind === 'session')
+  const done = sessions.find((row) => row.fixed === 'done')
+  if (done) return fixedReason(done)!
+  if (first.past) return `${first.dateLabel} has passed.`
+  const { dateISO, dateLabel } = first
+  const [open, another] = sessions.filter((row) => row.fixed !== 'locked')
+  if (!open) {
+    const label = `Move to ${dateLabel}`
+    return { kind: 'move', key: first.key, dateISO, dateLabel, label, spoken: label }
+  }
+  if (another) return `${dateLabel} already has two workouts.`
+  if (open.slot?.phase !== source.slot?.phase) return 'Workouts swap only within a phase.'
+  if (source.past) return 'A missed workout can only go to a free day.'
+  if (source.besideDone) {
+    return `${source.dateLabel} has a finished workout, so ${source.name} can only go to a free day.`
+  }
+  if (!canMove(open)) return fixedReason(open)!
+  const label = `Swap with ${open.name}`
+  return {
+    kind: 'swap',
+    key: open.key,
+    dateISO,
+    dateLabel,
+    label,
+    spoken: `${label}, ${dateLabel}`,
+    swap: { name: open.name, slot: open.slot! },
+  }
+}
+
+/** Every day in `days` that takes the workout `source`, by date. It need not be one of them. */
 export function scheduleTargets(
   days: readonly ScheduleDay[],
-  sourceKey: string
+  source: ScheduleSession
 ): Record<string, ScheduleTarget> {
-  const source = movableAt(days, sourceKey)
-  if (!source) return {}
-  const counts = workoutsPerDate(days)
+  const byDate = new Map<string, ScheduleDay[]>()
+  for (const day of days) byDate.set(day.dateISO, [...(byDate.get(day.dateISO) ?? []), day])
+  byDate.delete(source.dateISO)
   const targets: Record<string, ScheduleTarget> = {}
-  for (const d of days) {
-    if (d.key === source.key || !d.dateISO || d.dateISO === source.dateISO) continue
-    if (d.kind === 'rest') {
-      if (!d.free) continue
-      const label = `Move to ${d.dateLabel}`
-      targets[d.key] = {
-        kind: 'move',
-        key: d.key,
-        dateISO: d.dateISO,
-        dateLabel: d.dateLabel ?? '',
-        label,
-        spoken: `Move ${source.name} to ${d.dateLabel}`,
-      }
-      continue
-    }
-    if (!movableAt(days, d.key)) continue
-    if (d.slot?.phase !== source.slot?.phase) continue
-    if ((counts.get(d.dateISO) ?? 0) !== 1) continue
-    targets[d.key] = {
-      kind: 'swap',
-      key: d.key,
-      dateISO: d.dateISO,
-      dateLabel: d.dateLabel ?? '',
-      label: `Swap with ${d.name}`,
-      spoken: `Swap ${source.name} with ${d.name}, on ${d.dateLabel}`,
-      swapName: d.name,
-    }
+  for (const [date, rows] of byDate) {
+    const answer = dayAnswer(rows, source)
+    if (typeof answer !== 'string') targets[date] = answer
   }
   return targets
 }
 
 /** Why a workout can't be picked up, in the words a notice uses. */
-export function fixedReason(day: ScheduleDay): string | null {
-  if (day.kind !== 'session' || !day.fixed) return null
+export function fixedReason(day: ScheduleSession): string | null {
   switch (day.fixed) {
     case 'done':
       return `${day.name} is done, so it stays on its day.`
     case 'locked':
       return `${day.name} is locked until its phase opens.`
-    case 'past':
-      return `${day.name} was on a day that has passed.`
     case 'in-progress':
       return `${day.name} is in progress. Finish or end it before moving it.`
+    default:
+      return null
   }
 }
 
-/**
- * Why the workout on `sourceKey` can't go to `targetKey`, in the words a
- * notice uses; null when it can (or when the target is its own row, which
- * just puts it back).
- */
+/** Why `date` won't take the workout `source`; null when it will, or when it is its own day. */
 export function moveRefusal(
   days: readonly ScheduleDay[],
-  sourceKey: string,
-  targetKey: string
+  source: ScheduleSession,
+  date: string
 ): string | null {
-  if (sourceKey === targetKey) return null
-  if (scheduleTargets(days, sourceKey)[targetKey]) return null
-  const source = days.find((d) => d.key === sourceKey)
-  if (!source || source.kind !== 'session') return null
-  const sourceFixed = fixedReason(source)
-  if (sourceFixed) return sourceFixed
-  const target = days.find((d) => d.key === targetKey)
-  if (!target) return null
-  if (target.dateISO && target.dateISO === source.dateISO) return null
-  if (target.kind === 'rest') return `${target.dateLabel ?? 'That day'} has passed.`
-  const targetFixed = fixedReason(target)
-  if (targetFixed) return targetFixed
-  if (target.slot?.phase !== source.slot?.phase) {
-    return 'Workouts swap only within a phase.'
-  }
-  return `${target.dateLabel ?? 'That day'} already has two workouts.`
+  const rows = days.filter((day) => day.dateISO === date)
+  if (rows.length === 0 || date === source.dateISO) return null
+  const answer = dayAnswer(rows, source)
+  return typeof answer === 'string' ? answer : null
+}
+
+/** A move on its way to the server. */
+export interface ScheduleMove {
+  slot: WorkoutSlot
+  toISO: string
+  /** The workout it trades places with. */
+  swap?: WorkoutSlot
 }
 
 /**
- * The calendar as it will be once a move saves: the workout on `fromISO`
- * goes to `toISO`, and on a swap the workout there comes to `fromISO`. The
- * Week view draws this while the move saves, so it lands at once.
+ * The calendar as it will be once a move saves, so it shows at once. A locked
+ * workout gives up the day: the server draws its phase later.
  */
 export function applyScheduleMove(
   calendar: CalendarDataInput,
-  move: {
-    fromISO: string
-    toISO: string
-    templateId: string
-    swapTemplateId?: string
-  }
+  { slot, toISO, swap }: ScheduleMove
 ): CalendarDataInput {
-  const from = calendar[move.fromISO]?.workouts ?? []
-  const to = calendar[move.toISO]?.workouts ?? []
-  // The same workout can already be done on that date, where a week repeats it
-  const moving = from.find((w) => w.templateId === move.templateId && !w.isCompleted)
+  const fromISO = dateOfSlot(calendar, slot)
+  // Already there: the server's calendar can arrive before its answer
+  if (!fromISO || fromISO === toISO) return calendar
+  const from = calendar[fromISO].workouts
+  const to = calendar[toISO]?.workouts ?? []
+  const at = (workouts: readonly CalendarWorkoutInput[], wanted: WorkoutSlot) =>
+    workouts.find((w) => !w.loggedOnly && !w.isCompleted && sameSlot(slotOf(w), wanted))
+  const moving = at(from, slot)
   if (!moving) return calendar
-  const swapped = move.swapTemplateId
-    ? to.find((w) => w.templateId === move.swapTemplateId && !w.isCompleted)
-    : undefined
+  const swapped = swap ? at(to, swap) : undefined
+  const put = (workout: CalendarWorkoutInput, was: string, now: string) => {
+    const { movedFrom = was, ...rest } = workout
+    return movedFrom === now ? rest : { ...rest, movedFrom }
+  }
   return {
     ...calendar,
-    [move.fromISO]: {
-      ...calendar[move.fromISO],
-      workouts: [...from.filter((w) => w !== moving), ...(swapped ? [swapped] : [])],
+    [fromISO]: {
+      ...calendar[fromISO],
+      workouts: [
+        ...from.filter((w) => w !== moving),
+        ...(swapped ? [put(swapped, toISO, fromISO)] : []),
+      ],
     },
-    [move.toISO]: {
-      ...calendar[move.toISO],
-      workouts: [...to.filter((w) => w !== swapped), moving],
+    [toISO]: {
+      ...calendar[toISO],
+      workouts: [...to.filter((w) => w !== swapped && !w.isLocked), put(moving, fromISO, toISO)],
     },
   }
 }
 
-/** What a move that didn't save says, from the server's error. */
+/**
+ * What a move that didn't save says. The server's reason is a ConvexError's
+ * data; an older server throws it as a plain error.
+ */
 export function moveFailureNotice(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error ?? '')
-  if (/only be moved within the same week|more than \d+ days forward/i.test(message)) {
-    return "A workout moves only within its own week. It's back where it was."
-  }
-  if (/past date/i.test(message)) return "That day has passed. It's back where it was."
-  if (/completed workout|already done/i.test(message)) {
-    return "A done workout stays on its day. It's back where it was."
-  }
-  if (/same phase/i.test(message))
-    return "Workouts swap only within a phase. It's back where it was."
-  if (/locked/i.test(message)) return "That phase is still locked. It's back where it was."
-  if (/in progress/i.test(message)) {
-    return "Finish or end the workout in progress first. It's back where it was."
-  }
-  return "Couldn't save the move. It's back where it was. Try again."
+  const data = (error as { data?: unknown } | null | undefined)?.data
+  const message =
+    typeof data === 'string' ? data : error instanceof Error ? error.message : String(error ?? '')
+  const why = /missed workout/i.test(message)
+    ? 'A missed workout can only go to a free day.'
+    : /past date/i.test(message)
+      ? 'That day has passed.'
+      : /completed workout|already done/i.test(message)
+        ? 'A done workout stays on its day.'
+        : /same phase/i.test(message)
+          ? 'Workouts swap only within a phase.'
+          : /locked/i.test(message)
+            ? 'That phase is still locked.'
+            : /in progress/i.test(message)
+              ? 'Finish or end the workout in progress first.'
+              : null
+  return why
+    ? `${why} It's back where it was.`
+    : "Couldn't save the move. It's back where it was. Try again."
 }
 
 /** What a screen reader hears once a move saves. */
 export function moveDoneSpoken(sourceName: string, target: ScheduleTarget): string {
-  return target.kind === 'swap'
-    ? `Swapped ${sourceName} with ${target.swapName}.`
+  return target.swap
+    ? `Swapped ${sourceName} with ${target.swap.name}.`
     : `Moved ${sourceName} to ${target.dateLabel}.`
-}
-
-/** The month's line while a workout is picked up: the server moves it only within its own week. */
-export const MONTH_MOVE_HINT = 'Tap a free day this week (Sun–Sat) to move it.'
-/**
- * The month's line when the workout's week has no free day left from today
- * on. The Week view says the same when a picked-up workout has nowhere to go.
- */
-export const MONTH_NO_FREE_DAY = 'No free day left this week.'
-
-/**
- * One calendar month. Done dates carry a check, today is ringed, later
- * sessions carry a short label, and the selected day is the tapped date (or
- * today's session / the month's next session / the last completed session).
- */
-export function monthScheduleFrom(input: {
-  calendar: CalendarDataInput
-  anchor: Date
-  today: Date
-  phase: Phase | string
-  selectedDate?: number | null
-  /** The selected workout is picked up: free dates from today on become drop targets. */
-  moving?: boolean
-}): MonthScheduleData {
-  const year = input.anchor.getFullYear()
-  const month = input.anchor.getMonth()
-  const first = new Date(year, month, 1)
-  const days = new Date(year, month + 1, 0).getDate()
-  const todayISO = isoDate(input.today)
-  const inMonth = input.today.getFullYear() === year && input.today.getMonth() === month
-  const done: number[] = []
-  const upcoming: Record<number, string> = {}
-  const freeDates: Record<number, string> = {}
-  let defaultSelected: { date: number; detail: MonthSelectedDay } | null = null
-  let explicitSelected: { date: number; detail: MonthSelectedDay } | null = null
-  let fallbackDone: { date: number; detail: MonthSelectedDay } | null = null
-  let monthPhase: string | null = null
-
-  for (let date = 1; date <= days; date++) {
-    const d = new Date(year, month, date)
-    const iso = isoDate(d)
-    const workouts = input.calendar[iso]?.workouts ?? []
-    if (workouts.length === 0) {
-      if (input.moving && iso >= todayISO) freeDates[date] = iso
-      continue
-    }
-    if (!monthPhase) monthPhase = String(workouts[0].phase)
-    const workout = workouts.find((w) => !w.isCompleted) ?? workouts[0]
-    if (workouts.every((w) => w.isCompleted)) done.push(date)
-    else if (iso > todayISO) upcoming[date] = monthCellLabel(workout.name)
-    const isTodayISO = iso === todayISO
-    const detail: MonthSelectedDay = {
-      label: `${shortDateLabel(d)}${isTodayISO ? ' · Today' : workout.isCompleted ? ' · Done' : ''}`,
-      name: workout.name,
-      meta: sessionMeta({
-        minutes: workout.estimatedDurationMinutes,
-        exerciseCount: workout.exerciseCount,
-      }),
-      templateId: workout.templateId,
-      ...opensOf(workout),
-      // The workout under way (or paused) stays on its day, as on the Week view.
-      canMove:
-        !workout.isCompleted && !workout.isLocked && !workout.isInProgress && iso >= todayISO,
-    }
-    if (input.selectedDate === date) {
-      explicitSelected = { date, detail }
-    }
-    // Dates run in order, so today (when it has a session) is picked before any later day.
-    if (!defaultSelected && !workout.isCompleted && iso >= todayISO) {
-      defaultSelected = { date, detail }
-    }
-    if (workout.isCompleted) {
-      fallbackDone = { date, detail }
-    }
-  }
-
-  const chosen = explicitSelected ?? defaultSelected ?? fallbackDone
-  // The server moves a workout only within its own Sunday-to-Saturday week,
-  // so only the free dates in that week are drop targets.
-  const dropDates: Record<number, string> = {}
-  let moveHint: string | null = null
-  let moveInWeekView = false
-  if (input.moving && chosen?.detail.canMove) {
-    const chosenStart = weekStart(new Date(year, month, chosen.date))
-    const chosenWeek = isoDate(chosenStart)
-    for (const [date, iso] of Object.entries(freeDates)) {
-      if (isoDate(weekStart(new Date(year, month, Number(date)))) === chosenWeek) {
-        dropDates[Number(date)] = iso
-      }
-    }
-    if (Object.keys(dropDates).length > 0) {
-      moveHint = MONTH_MOVE_HINT
-    } else {
-      // The week's free days may sit in the month before or after this one;
-      // the Week view shows the whole week.
-      const freeElsewhere = Array.from({ length: 7 }, (_, i) => addDays(chosenStart, i)).some(
-        (d) =>
-          d.getMonth() !== month &&
-          isoDate(d) >= todayISO &&
-          (input.calendar[isoDate(d)]?.workouts.length ?? 0) === 0
-      )
-      moveHint = freeElsewhere
-        ? `No free day this week in ${MONTH_NAMES[month]}.`
-        : MONTH_NO_FREE_DAY
-      moveInWeekView = freeElsewhere
-    }
-  }
-  const phase = inMonth || !monthPhase ? String(input.phase) : monthPhase
-  return {
-    label: `${MONTH_NAMES[month]} ${year}`,
-    monthShort: MONTH_SHORT[month],
-    phaseLabel: `${phaseWord(phase)} phase`,
-    firstWeekday: first.getDay(),
-    days,
-    today: inMonth ? input.today.getDate() : null,
-    done,
-    upcoming,
-    selectedDate: chosen?.date ?? null,
-    selected: chosen?.detail ?? null,
-    moving: Boolean(input.moving && chosen?.detail.canMove),
-    dropDates,
-    moveHint,
-    moveInWeekView,
-  }
 }
