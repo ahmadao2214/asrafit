@@ -4,6 +4,10 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-23 · Azhar · A screen that didn't load shows the athlete's own kit, broken, in chalk or chisel tip, with a drawing for all 28 sports · picked from moving prototypes; the bug icon in a corner had no illustration at all (#396).
+- 2026-12-23 · Lead · "Try again" mends the kit for 1.6 seconds, then asks again; under Reduce Motion it asks at once · a retry that fails is back in 0.2 seconds, so without the mend a tap looks dead (#396).
+- 2026-12-23 · Lead · A failed screen draws a kettlebell while the athlete's sport is unknown · every athlete here lifts, and the AF is the loading mark (#396).
+- 2026-12-23 · Lead · The First Run and reassessment error screens share the tabs' failed screen, and "Report a bug" is plain text under the buttons · one design for one situation, and the icon said less than the words (#396).
 - 2026-12-23 · Azhar · The loading animation is Lanes: one pen draws the sport mark as three lines, in chalk on the chalkboard and a chisel-tip marker on the whiteboard. A waiting button keeps its label over a line that runs along its foot · picked from five rounds of moving prototypes; the bouncing mark looked cheap (#238).
 - 2026-12-23 · Lead · A loading screen that takes over from another within 400 ms carries the pen on at the same point · the sign-in check and the tab it opens are one wait to the athlete (#238).
 - 2026-12-23 · Lead · If sign-in outlasts the launch art, the pen starts at once from a clean board · the launch logo is smaller and higher, so carrying it on would jump (#238).

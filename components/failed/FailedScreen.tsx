@@ -77,6 +77,7 @@ export function FailedScreen({
       <YStack
         flex={1}
         mb={ART_GAP - UNDER_FLOOR}
+        testID={`${testID}-art`}
         onLayout={({ nativeEvent: { layout } }) => {
           const width = Math.round(layout.width)
           const height = Math.round(layout.height)

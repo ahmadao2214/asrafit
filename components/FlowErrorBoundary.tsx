@@ -65,7 +65,7 @@ function ErrorFallbackBody({
     <FailedScreen
       testID="error-boundary"
       title="Something went wrong"
-      message={errorMessage || "We hit a snag. Don't worry, your progress is saved."}
+      message={errorMessage || 'Your progress is saved.'}
       onRetry={onRetry}
       leave={{ label: 'Go home', onPress: handleGoHome }}
     >

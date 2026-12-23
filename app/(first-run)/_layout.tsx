@@ -45,7 +45,7 @@ export default function FirstRunLayout() {
         <FlowErrorBoundary
           flowName="first-run"
           fallbackRoute="/(first-run)"
-          errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
+          errorMessage="Your answers are saved, so you can pick up where you left off."
         >
           <FirstRunScreens scheme={scheme} />
         </FlowErrorBoundary>

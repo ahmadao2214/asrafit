@@ -19,7 +19,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: 'Something went wrong'
 - takeScreenshot: 03-workout-error
 # Only that it is there. This link fails every time, and the error is back
-# within about 0.2 s of a tap, so a flow can't tell a retry from a dead button.
+# right after the mend, so a flow can't tell a retry that ran from one that didn't.
 # app/__tests__/athlete-screen-error.test.tsx presses it.
 - assertVisible:
     id: 'screen-error-retry|Try again'

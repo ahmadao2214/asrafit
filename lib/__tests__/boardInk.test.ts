@@ -1,5 +1,6 @@
 import {
   BOARD_INK,
+  arcCurves,
   flattenPath,
   insetCorners,
   isClosed,
@@ -98,6 +99,38 @@ describe('strokeStretch', () => {
     calls.length = 0
     strokeStretch(pen, line, 5, 5, 'red', 1)
     expect(calls).toEqual([])
+  })
+})
+
+describe('arcCurves', () => {
+  /** The points along the curves, to compare with the oval they stand for. */
+  const along = ({ start, pieces }: ReturnType<typeof arcCurves>) => {
+    let [x0, y0] = start
+    return pieces.flatMap(([ax, ay, bx, by, x, y]) => {
+      const at = (t: number, p0: number, p1: number, p2: number, p3: number) =>
+        (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3
+      const points = [0.25, 0.5, 0.75, 1].map((t) => [at(t, x0, ax, bx, x), at(t, y0, ay, by, y)])
+      ;[x0, y0] = [x, y]
+      return points
+    })
+  }
+
+  it('stays on the oval', () => {
+    for (const [x, y] of along(arcCurves([5, 7], [40, 20], 0.3, 5))) {
+      expect(Math.hypot((x - 5) / 40, (y - 7) / 20)).toBeCloseTo(1, 3)
+    }
+  })
+
+  it('goes the way a canvas arc goes', () => {
+    const quarter = Math.PI / 2
+    // A quarter turn clockwise is through the lower right; anticlockwise it is the long way
+    expect(arcCurves([0, 0], [1, 1], 0, quarter).pieces).toHaveLength(1)
+    expect(arcCurves([0, 0], [1, 1], 0, quarter, true).pieces).toHaveLength(3)
+    expect(arcCurves([0, 0], [1, 1], 0, Math.PI * 2).pieces).toHaveLength(4)
+    const back = arcCurves([0, 0], [1, 1], 0, -quarter, true).pieces
+    expect(back).toHaveLength(1)
+    expect(back[0][4]).toBeCloseTo(0)
+    expect(back[0][5]).toBeCloseTo(-1)
   })
 })
 

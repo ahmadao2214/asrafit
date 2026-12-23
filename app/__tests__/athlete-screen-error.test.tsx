@@ -44,6 +44,8 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
     return { sport: 'basketball', scheme: 'whiteboard', sportPending: false }
   },
 }))
+// "Try again" mends the drawing first, unless motion is off: FailedScreen's own test
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('../../hooks/useSportScheme', () => ({
   useSportScheme: () => 'whiteboard',
 }))
