@@ -179,6 +179,7 @@ describe('useSetLog', () => {
   function setup(overrides: { order?: number[]; ended?: boolean } = {}) {
     const save = jest.fn().mockResolvedValue(undefined)
     const endedRef = { current: overrides.ended ?? false }
+    const over = { current: false }
     const start = startExecution(template, [], undefined)
     const hook = renderHook(
       ({ ready }: { ready: boolean }) =>
@@ -187,13 +188,14 @@ describe('useSetLog', () => {
           order: overrides.order ?? start.order,
           ready,
           endedRef,
+          isOver: () => over.current,
           save,
         }),
       { initialProps: { ready: false } }
     )
     act(() => hook.result.current.load(start.completions, start.warmup))
     hook.rerender({ ready: true })
-    return { ...hook, save, endedRef }
+    return { ...hook, save, endedRef, over }
   }
 
   it('logs a set against its slot and completes the exercise on its last set', () => {
@@ -321,17 +323,84 @@ describe('useSetLog', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('stays quiet when the save says the session is already completed', async () => {
+  it('tries a failed save again by itself, and tells the athlete only when it keeps failing', async () => {
     const { result, save } = setup()
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const pass = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms)
+      })
     try {
-      save.mockRejectedValueOnce(new Error('Cannot update a completed or abandoned session'))
+      save.mockRejectedValueOnce(new Error('server'))
+      act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+      await pass(AUTOSAVE_DELAY_MS)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(AUTOSAVE_DELAY_MS * 2)
+      expect(save).toHaveBeenCalledTimes(2)
+      expect(result.current.saveFailing).toBe(false)
+
+      save.mockRejectedValueOnce(new Error('server')).mockRejectedValueOnce(new Error('server'))
+      act(() => result.current.logSet(0, 1, { completed: true, skipped: false }))
+      await pass(AUTOSAVE_DELAY_MS)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(AUTOSAVE_DELAY_MS * 2)
+      expect(result.current.saveFailing).toBe(true)
+      expect(result.current.completions[0].sets.every((set) => set.completed)).toBe(true)
+
+      // The next try carries every set, and clears the line
+      await pass(AUTOSAVE_DELAY_MS * 4)
+      expect(save).toHaveBeenCalledTimes(5)
+      expect(save.mock.calls[4][0].exercises[1].sets.every((s: any) => s.completed)).toBe(true)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(120_000)
+      expect(save).toHaveBeenCalledTimes(5)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('stops trying once the workout has ended or the screen is gone', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const leave of ['end', 'unmount']) {
+        const { result, save, endedRef, unmount } = setup()
+        save.mockRejectedValue(new Error('server'))
+        act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+        await act(async () => {
+          jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+        })
+        if (leave === 'end') endedRef.current = true
+        else unmount()
+        await act(async () => {
+          jest.advanceTimersByTime(120_000)
+        })
+        expect([leave, save.mock.calls.length]).toEqual([leave, 1])
+      }
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('stays quiet, and stops, when a save fails because the session is over', async () => {
+    const { result, save, over } = setup()
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // Production hides why: only the session's own status says it
+      save.mockImplementation(async () => {
+        over.current = true
+        throw new Error('[Request ID: 0a1b2c3d4e5f6071] Server Error')
+      })
       act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
       await act(async () => {
         jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
       })
       expect(save).toHaveBeenCalledTimes(1)
       expect(error).not.toHaveBeenCalled()
+      await act(async () => {
+        jest.advanceTimersByTime(120_000)
+      })
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(result.current.saveFailing).toBe(false)
     } finally {
       error.mockRestore()
     }
@@ -351,6 +420,7 @@ describe('useSetLog and the order', () => {
           order: pending,
           ready,
           endedRef,
+          isOver: () => false,
           save,
           onOrderSaved,
         }),

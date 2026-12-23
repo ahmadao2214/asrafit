@@ -21,12 +21,14 @@ export const LOCKED_PHASE_MESSAGE = 'This phase is locked.'
  */
 export function lockedPhaseNotice(
   phase: string,
-  reassessmentPending: boolean
+  reassessmentPending: boolean,
+  /** The check-in is already on its way: nothing to start. */
+  checkInSaving = false
 ): { text: string; actionLabel?: string } {
   return reassessmentPending
     ? {
         text: `Complete your reassessment to unlock ${phaseWord(phase)} workouts`,
-        actionLabel: 'Start check-in',
+        actionLabel: checkInSaving ? undefined : 'Start check-in',
       }
     : { text: `Preview mode — complete ${phaseWord(phase === 'SPP' ? 'GPP' : 'SPP')} to unlock` }
 }
@@ -55,5 +57,5 @@ export function startErrorMessage(error: unknown): string {
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
   if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
   if (text.includes(SLOT_MOVED_MESSAGE)) return SLOT_MOVED_MESSAGE
-  return 'Failed to start workout. Please try again.'
+  return 'Couldn’t start your workout. Check your connection and try again.'
 }

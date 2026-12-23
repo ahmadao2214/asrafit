@@ -28,10 +28,25 @@ import {
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
+import {
+  FINISH_FAILED_DISCARDED,
+  FINISH_FAILED_LATER,
+  FINISH_FAILED_SETS_UNSAVED,
+  FINISH_FAILED_LATER_TITLE,
+} from '../lib/saveMessages'
+import { tellAthlete } from '../lib/tellAthlete'
+import { useOfflineLine } from './useOffline'
+import { useSlow } from './useSlow'
 import { lockedSetupLabel } from '../lib/trainingEquipment'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
+
+const FINISH_FAILURES = {
+  discarded: FINISH_FAILED_DISCARDED,
+  'sets-saved': FINISH_FAILED_LATER,
+  unsaved: FINISH_FAILED_SETS_UNSAVED,
+}
 
 /** What the summary keeps from the moment the athlete finished. */
 type FrozenFinish = Omit<Parameters<typeof finishData>[0], 'weekProgress' | 'maxes'>
@@ -48,21 +63,6 @@ export interface ExecuteNavigation {
   toCheckIn: () => void
   /** Back to the detail of the workout this session is for. */
   toWorkout: (templateId: string) => void
-}
-
-/**
- * Say the pause didn't save. `Alert.alert` does nothing on react-native-web,
- * so the web says it with the browser's alert, as a failed start does
- * (`useStartWorkout`).
- */
-function alertPauseFailed() {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-      window.alert(`${PAUSE_FAILED_TITLE}\n\n${PAUSE_FAILED_MESSAGE}`)
-    }
-    return
-  }
-  Alert.alert(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
 }
 
 function tap() {
@@ -100,7 +100,6 @@ export function useExecuteScreen(
   const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
-  const [moving, setMoving] = useState(false)
   const [pausing, setPausing] = useState(false)
   // The finish summary: the sets and the time are frozen at the moment the
   // athlete finished; the week and the stored maxes are taken as soon as they
@@ -202,29 +201,22 @@ export function useExecuteScreen(
   }, [setConflictCount, navigation])
 
   const { next } = execution
-  const goNext = useCallback(async () => {
-    if (moving || pausing) return
+  const goNext = useCallback(() => {
+    if (pausing) return
     endRest()
     if (queue.isLast) {
       showSummary()
       return
     }
-    setMoving(true)
-    try {
-      await next()
-    } catch (error) {
-      console.error('Failed to save progress:', error)
-    } finally {
-      setMoving(false)
-    }
-  }, [moving, pausing, endRest, queue.isLast, showSummary, next])
+    next()
+  }, [pausing, endRest, queue.isLast, showSummary, next])
 
   /** The filled button: log the set in hand, or move on once every set is logged. */
   const onPrimary = useCallback(() => {
     if (!exercise) return
     const entry = quickLog(sets, exercise)
     if (!entry) {
-      void goNext()
+      goNext()
       return
     }
     tap()
@@ -327,15 +319,15 @@ export function useExecuteScreen(
   /** The finger drag on Execute: one lift back or on, without logging what is left. */
   const { stepBack, stepForward } = queue
   const onPreviousLift = useCallback(() => {
-    if (moving || !stepBack()) return
+    if (!stepBack()) return
     tap()
     endRest()
-  }, [moving, stepBack, endRest])
+  }, [stepBack, endRest])
   const onNextLift = useCallback(() => {
-    if (moving || !stepForward()) return
+    if (!stepForward()) return
     tap()
     endRest()
-  }, [moving, stepForward, endRest])
+  }, [stepForward, endRest])
 
   const onReorderUpcoming = useCallback(
     (fromUpcomingIndex: number, toUpcomingIndex: number) => {
@@ -354,7 +346,7 @@ export function useExecuteScreen(
   const stayAfterFailedPause = useCallback((outcome: 'failed' | 'conflict') => {
     setPausing(false)
     setOverlay(null)
-    if (outcome === 'failed') alertPauseFailed()
+    if (outcome === 'failed') tellAthlete(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
   }, [])
   const onPauseAndExit = useCallback(async () => {
     if (pausing) return
@@ -383,13 +375,29 @@ export function useExecuteScreen(
   /**
    * Done on the summary: wait for the completion the summary started (or
    * try it again if that save failed), then go to Today, or offer the
-   * check-in when the block's time is up.
+   * check-in when the block's time is up. Once the save is slow, Done stops
+   * waiting and goes to Today: the same save carries on, and Today says so.
    */
+  const { saveState, finishInBackground } = execution
+  const offline = useOfflineLine()
+  const finishSlow = useSlow(frozen !== null && saveState === 'saving')
+  const leftSummary = useRef(false)
   const onDone = useCallback(async () => {
+    if (leftSummary.current) return
+    if (finishSlow) {
+      leftSummary.current = true
+      void finishInBackground().then((outcome) => {
+        if (outcome === 'finished') return
+        tellAthlete(FINISH_FAILED_LATER_TITLE, FINISH_FAILURES[outcome])
+      })
+      navigation.toToday()
+      return
+    }
     if (completing || completingRef.current) return
     completingRef.current = true
     setCompleting(true)
     const outcome = await complete()
+    if (leftSummary.current) return
     if (outcome.kind !== 'finished') {
       if (outcome.kind === 'reassessment') setCheckInPhase(outcome.phase)
       setCompleting(false)
@@ -397,7 +405,7 @@ export function useExecuteScreen(
       return
     }
     navigation.toToday()
-  }, [completing, complete, navigation])
+  }, [completing, complete, finishInBackground, navigation, finishSlow])
 
   // The session was completed before this visit (a reload on the summary, or
   // finished on another device): nothing is left to log here, so go to Today
@@ -406,8 +414,20 @@ export function useExecuteScreen(
     if (completedBefore) navigation.toToday()
   }, [completedBefore, navigation])
 
-  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
-    !session || !template || completedBefore
+  // Gone, or discarded here or on another device: nothing can be saved to it
+  const gone = session === null ? 'missing' : session?.status === 'abandoned' ? 'discarded' : null
+
+  const status:
+    | 'loading'
+    | 'missing'
+    | 'discarded'
+    | 'warmup'
+    | 'empty'
+    | 'finished'
+    | 'info'
+    | 'execute' = gone
+    ? gone
+    : !session || !template || completedBefore
       ? 'loading'
       : summary
         ? 'finished'
@@ -467,7 +487,8 @@ export function useExecuteScreen(
    * pauses and goes to Today.
    */
   const handleHardwareBack = useCallback(() => {
-    if (status === 'loading' || covered) {
+    if (gone) navigation.toToday()
+    else if (status === 'loading' || covered) {
       pauseUnloaded()
       navigation.toToday()
     } else if (editingSet !== null) setEditingSet(null)
@@ -477,6 +498,7 @@ export function useExecuteScreen(
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
     else navigation.toToday()
   }, [
+    gone,
     covered,
     editingSet,
     overlay,
@@ -536,7 +558,8 @@ export function useExecuteScreen(
                 paused: session.pausedAt !== undefined,
               }
             : undefined,
-          busy: moving,
+          // The offline line already says to keep the app open
+          saveFailing: execution.saveFailing && !offline,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
           onPreviousLift: !queue.isFirst ? onPreviousLift : undefined,
@@ -549,7 +572,7 @@ export function useExecuteScreen(
           onAddSet,
           onSkipRest: endRest,
           onPrimary,
-          onNext: () => void goNext(),
+          onNext: goNext,
           queue:
             overlay === 'queue'
               ? {
@@ -583,9 +606,13 @@ export function useExecuteScreen(
     finish: summary
       ? {
           data: summary,
-          finishing: completing,
-          saveState: execution.saveState,
+          finishing: completing && !finishSlow,
+          saveState,
+          slow: finishSlow,
           onDone,
+          // The save failed: pausing keeps the sets, and Today offers Resume
+          onFinishLater: saveState === 'failed' ? () => void onPauseAndExit() : undefined,
+          leaving: pausing,
           // The block's time is up, which is not the same as every session
           // done; the check-in tells which it was
           prompt:
