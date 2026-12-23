@@ -10,6 +10,7 @@ import { OFFLINE_LINE } from '../../lib/saveMessages'
 
 let mockConnection = { isWebSocketConnected: true, hasEverConnected: true }
 jest.mock('convex/react', () => ({ useConvexConnectionState: () => mockConnection }))
+jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('react-native-safe-area-context', () => {
@@ -45,7 +46,6 @@ const FIRST_RUN = {
   sport: 'basketball',
   scheme: 'whiteboard',
   step: 1,
-  boardVariant: 'stage1',
   title: 'First Run',
   primaryLabel: 'Continue',
 } as const
