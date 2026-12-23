@@ -148,7 +148,7 @@ export const TOOLS = [
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder then needs it instead of the slot.",
+      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done today: say so, do not offer it again), or none on a day with no workout (read_schedule has the next one). Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder then needs it instead of the slot.",
     inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
@@ -169,7 +169,7 @@ export const TOOLS = [
     name: 'read_schedule',
     title: 'Read the schedule',
     description:
-      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove gives the dates preview_move accepts for it, or null when it has to stay. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day. reason: bad_dates means a date that does not exist, or from is after to.',
+      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove is null when the workout has to stay; otherwise preview_move takes any date from canMove.from on, in any week or month. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day. reason: bad_dates means a date that does not exist, or from is after to.',
     inputSchema: {
       type: 'object',
       properties: { ...range, ...day },
@@ -262,7 +262,7 @@ export const TOOLS = [
     name: 'preview_move',
     title: 'Preview a move',
     description:
-      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. Take slot and the allowed dates (canMove) from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. Changes nothing. valid: false gives a reason: other_week (a workout stays in its own week, Sunday to Saturday), too_far (the last week of the program is the exception: up to 7 days past its date), past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases, no_change, bad_slot, empty_slot or no_timezone.',
+      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. It can go to any date from today on. Take slot from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. A move into the dates of a locked phase starts that phase later. Changes nothing. valid: false gives a reason: past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases (the two only trade within a phase), no_change, bad_slot, empty_slot or no_timezone.',
     inputSchema: {
       type: 'object',
       properties: { slot, date: { type: 'string', description: 'YYYY-MM-DD' }, ...timezone },

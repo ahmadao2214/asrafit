@@ -5,7 +5,8 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { SLOT_MOVED_MESSAGE, slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
 import { startDoseProfile } from './startPlan'
-import { workoutCounts } from './trainingDays'
+import { slotDates } from './slotDates'
+import { workoutCounts, type WorkoutSlot } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -138,12 +139,15 @@ export const getWeekSchedule = query({
  * Get today's workout (with focus override applied if set)
  * Returns the workout the user should focus on today
  *
- * PRIORITY ORDER:
+ * The first match wins (docs/training-calendar/SPEC.md):
  * 1. The workout in progress
  * 2. The workout picked for today (setTodayFocus)
- * 2b. An unfinished workout of this phase moved onto today on the calendar
- * 3. The first unfinished workout of the current week
- * 4. With the week finished, the scheduled slot's workout
+ * 3. An unfinished workout moved onto today on the calendar
+ * 4. The workout finished today, with `done`
+ * 5. The current phase's oldest unfinished workout planned for today or earlier
+ * Otherwise null, a rest day. Until a new athlete finishes a workout, the first
+ * one is offered before its day. A finished phase keeps showing its last
+ * workout, done, until the check-in.
  */
 export const getTodayWorkout = query({
   args: {
@@ -170,6 +174,7 @@ type TodayOptions = AthleteDay & {
  * chat connector both read today through this, so they cannot disagree. The
  * answer's `slot` is the copy it means. With `namesSlot` its sets are the ones
  * a start naming that slot gives, else the ones a start naming none gives.
+ * `done`: finished already, so there is nothing to start.
  */
 export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: TodayOptions = {}) {
   const user = await ctx.db
@@ -214,6 +219,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       return {
         ...inProgressTemplate,
         slot: completion.slotForClient(completion.openSlot(inProgressSession)),
+        done: false,
         equipmentSetup: inProgressSession.equipmentSetup,
         exercises,
         // Its session has its own
@@ -222,7 +228,6 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
         _isInProgress: true,
         _isFocusOverride: false,
         _isSlotOverride: false,
-        _isFirstIncomplete: false,
       }
     }
   }
@@ -232,7 +237,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
   const getTemplateWithExercises = async (
     template: Doc<'program_templates'>,
     held: LayoutSlot | undefined,
-    flags: { isFocusOverride?: boolean; isSlotOverride?: boolean; isFirstIncomplete?: boolean }
+    flags: { isFocusOverride?: boolean; isSlotOverride?: boolean }
   ) => {
     const equipment = workoutEquipment(user, program.equipmentSetup)
     const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
@@ -258,6 +263,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     return {
       ...template,
       slot,
+      done: slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(template._id),
       exercises,
       plannedOrder: plan.plannedOrder,
       equipmentSetup: equipment.setup,
@@ -265,7 +271,6 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       estimatedDurationMinutes: estimateSessionMinutes(exercises),
       _isFocusOverride: flags.isFocusOverride ?? false,
       _isSlotOverride: flags.isSlotOverride ?? false,
-      _isFirstIncomplete: flags.isFirstIncomplete ?? false,
     }
   }
 
@@ -298,57 +303,57 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     }
   }
 
-  // PRIORITY 2b: A workout of this phase moved onto today on the calendar,
-  // if it isn't done. The calendar shows it on today, so Today offers it too.
-  const movedToToday = overrideRecord?.dateOverrides?.find(
-    (o) => o.dateISO === todayISO && o.phase === program.currentPhase && !completion.isSlotDone(o)
-  )
-  const movedTemplate = movedToToday && completion.workoutAt(movedToToday)
-  if (movedTemplate && !isAboveLevel(program, movedTemplate)) {
-    const slot = completion.slotHolding(movedToToday, movedTemplate._id)
-    const moved = await getTemplateWithExercises(movedTemplate, slot, { isSlotOverride: true })
-    if (moved) return moved
-  }
-
-  // The layout lists this week's slots in day order, with eligible picks applied.
-  const remaining = completion.currentWeekSlots.filter((slot) => !completion.isSlotDone(slot))
-  for (const slot of remaining) {
-    const { day } = slot
+  const dates = slotDates(program, completion, day)
+  const { slots } = dates.schedule
+  const offer = async (slot: WorkoutSlot, flags: { isSlotOverride?: boolean } = {}) => {
     const template = completion.workoutAt(slot)
-    if (template) {
-      const hasSlotOverride = completion.slotOverrides.some(
-        (o) => o.phase === program.currentPhase && o.week === program.currentWeek && o.day === day
-      )
-      // isFirstIncomplete semantics:
-      // - TRUE when the first incomplete workout is NOT on the user's originally scheduled day
-      //   (e.g., user completed Day 1, so Day 2 becomes "first incomplete" but their schedule says Day 1)
-      // - FALSE when the first incomplete workout IS on the scheduled day
-      //   (e.g., Day 1 is incomplete and schedule says Day 1 - normal case)
-      // This helps UI distinguish: show "first available" badge vs "scheduled today" badge
-      const isFirstIncomplete = day !== program.currentDay
-      const workout = await getTemplateWithExercises(template, slot, {
-        isSlotOverride: hasSlotOverride,
-        isFirstIncomplete,
-      })
-      if (workout) return workout
-    }
+    if (!template) return null
+    return getTemplateWithExercises(template, completion.slotHolding(slot, template._id), {
+      isSlotOverride: completion.slotOverrides.some((o) => slotKey(o) === slotKey(slot)),
+      ...flags,
+    })
   }
 
-  if (remaining.length) return null
+  // PRIORITY 3: A workout moved onto today. One left open in the phase before
+  // counts too: the calendar shows it on today
+  const movedHere = slots.find(
+    (slot) =>
+      dates.isMoved(slot) &&
+      dates.planned(slot) === todayISO &&
+      isPhaseUnlocked(program, slot.phase) &&
+      !completion.isSlotDone(slot)
+  )
+  const moved = movedHere && (await offer(movedHere, { isSlotOverride: true }))
+  if (moved) return moved
 
-  // All workouts in current week are completed, return the scheduled slot
-  const scheduled = {
+  // PRIORITY 4: The workout finished today, the last one if there are more
+  const doneAt = (slot: WorkoutSlot) => completion.sessionFor(slot)!.completedAt!
+  const doneToday = slots
+    .filter((slot) => isPhaseUnlocked(program, slot.phase) && dates.doneOn(slot) === todayISO)
+    .sort((a, b) => doneAt(b) - doneAt(a))[0]
+  const finished = doneToday && (await offer(doneToday))
+  if (finished) return finished
+
+  // PRIORITY 5: The oldest unfinished workout of the phase that is due by now
+  const inPhase = slots.filter((slot) => slot.phase === program.currentPhase)
+  const open = inPhase
+    .filter((slot) => !completion.isSlotDone(slot))
+    .sort((a, b) => (dates.planned(a) < dates.planned(b) ? -1 : 1))
+  const isNew = completion.logged.length === 0 && !program.gppReassessmentCompletedAt
+  const isDue = (slot: WorkoutSlot) =>
+    dates.planned(slot) <= todayISO || (isNew && slot === inPhase[0] && !dates.isMoved(slot))
+  for (const slot of open.filter(isDue)) {
+    const workout = await offer(slot)
+    if (workout) return workout
+  }
+  if (open.length) return null
+
+  // The phase is finished, and the check-in is next
+  return offer({
     phase: program.currentPhase,
     week: program.currentWeek,
     day: program.currentDay,
-  }
-  const scheduledTemplate = completion.workoutAt(scheduled)
-  if (scheduledTemplate) {
-    const slot = completion.slotHolding(scheduled, scheduledTemplate._id)
-    return getTemplateWithExercises(scheduledTemplate, slot, { isSlotOverride: false })
-  }
-
-  return null
+  })
 }
 
 /**
