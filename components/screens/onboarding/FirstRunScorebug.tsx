@@ -43,6 +43,8 @@ import { ChoicePressable } from './FirstRunChoice'
 const TOUCH = 44
 /** Back's chevron. The icon's own side bearings come off, so it sits beside the step. */
 const CHEVRON = 20
+/** The bar clips what it holds, so on web a focused button's ring sits inside it. */
+const RING_INSET = -3
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
 export interface FirstRunScorebugSummary {
@@ -64,7 +66,7 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
   step: FirstRunQuestionStep
-  /** Makes the step tile the way back. */
+  /** The step tile's press. */
   onBack?: () => void
   testID?: string
   stepTestID?: string
@@ -224,6 +226,7 @@ export function FirstRunScorebug({
       paddingRight: 3,
       justifyContent: 'center',
       overflow: 'hidden',
+      outlineOffset: RING_INSET,
     } as const
     return onOpenQuestion && done && !active ? (
       <ChoicePressable
@@ -252,32 +255,7 @@ export function FirstRunScorebug({
     )
   }
 
-  // The bar in words. The cells beside it are buttons of their own.
-  const summary = `Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`
   const chevron = CHEVRON * scorebugScale(fontScale)
-  const tileShape = {
-    width: scorebugTile(fontScale),
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: String(roles.marker),
-  } as const
-  const stepText = (
-    <Text
-      testID={stepTestID}
-      fontFamily="$display"
-      fontWeight="700"
-      {...valueType}
-      maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-      letterSpacing={0.4}
-      color={tileInk}
-      style={TABULAR_NUMS}
-      numberOfLines={1}
-    >
-      {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
-    </Text>
-  )
 
   return (
     <XStack
@@ -291,35 +269,44 @@ export function FirstRunScorebug({
       borderWidth={1}
       borderColor={borderColor}
     >
-      {onBack ? (
-        <ChoicePressable
-          testID="first-run-back"
-          role="button"
-          accessibilityRole="button"
-          accessibilityLabel={`Back. ${summary}`}
-          onPress={onBack}
-          style={tileShape}
+      <ChoicePressable
+        testID="first-run-back"
+        role="button"
+        accessibilityRole="button"
+        // The way back, then the bar in words. The cells beside it are buttons of their own.
+        accessibilityLabel={`Back. Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
+        onPress={onBack}
+        style={{
+          width: scorebugTile(fontScale),
+          flexShrink: 0,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: String(roles.marker),
+          outlineOffset: RING_INSET,
+        }}
+      >
+        <ChevronLeft
+          size={chevron}
+          strokeWidth={2.75}
+          color={tileInk}
+          ml={-chevron * 0.3}
+          mr={-chevron * 0.14}
+        />
+        <Text
+          testID={stepTestID}
+          fontFamily="$display"
+          fontWeight="700"
+          {...valueType}
+          maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+          letterSpacing={0.4}
+          color={tileInk}
+          style={TABULAR_NUMS}
+          numberOfLines={1}
         >
-          <ChevronLeft
-            size={chevron}
-            strokeWidth={2.75}
-            color={tileInk}
-            ml={-chevron * 0.3}
-            mr={-chevron * 0.14}
-          />
-          {stepText}
-        </ChoicePressable>
-      ) : (
-        <View
-          testID={`${testID}-tile`}
-          accessible
-          role="img"
-          accessibilityLabel={summary}
-          style={tileShape}
-        >
-          {stepText}
-        </View>
-      )}
+          {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
+        </Text>
+      </ChoicePressable>
 
       {twoRows ? (
         <YStack flex={1} minW={0}>

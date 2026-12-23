@@ -70,12 +70,10 @@ it('keeps one stage up while the pages change under it', () => {
 })
 
 describe('the scorebug', () => {
-  it('goes back from the step tile, which still reads out the bar', () => {
+  it('goes back from the step tile', () => {
     const onBack = jest.fn()
-    render(<Page step={2} scorebug={answers} onBack={onBack} />, { wrapper })
-    const back = screen.getByRole('button', { name: /^Back\. Step 2 of 6\. Sport, Basketball\./ })
-    expect(within(back).getByText('2/6')).toBeTruthy()
-    fireEvent.press(back)
+    render(<Page step={2} onBack={onBack} />, { wrapper })
+    fireEvent.press(screen.getByText('2/6'))
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
@@ -85,6 +83,7 @@ describe('the scorebug', () => {
     const bar = within(screen.getByTestId('first-run-progress'))
     // Not the question in front, nor the one with no answer yet.
     expect(bar.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
+      expect.stringMatching(/^Back\. /),
       'Sport, Basketball. Edit',
       'Training days, 3 a week. Edit',
       'Equipment, Full gym. Edit',
@@ -98,15 +97,18 @@ describe('the scorebug', () => {
     [1, '2026-12-23', 'First game, in 1 day'],
     [1, null, 'First game, No set season'],
     [1.5, undefined, 'First game, not answered'],
-  ])('reads as one summary at %f×, with a first game on %s', (scale, seasonStart, season) => {
-    render(
-      <TextScalePreview scale={scale}>
-        <Page step={2} scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
-      </TextScalePreview>,
-      { wrapper }
-    )
-    expect(screen.getByTestId('first-run-progress-tile').props.accessibilityLabel).toBe(
-      `Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
-    )
-  })
+  ])(
+    'says Back, then the whole bar, at %f×, with a first game on %s',
+    (scale, seasonStart, season) => {
+      render(
+        <TextScalePreview scale={scale}>
+          <Page step={2} scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
+        </TextScalePreview>,
+        { wrapper }
+      )
+      expect(screen.getByTestId('first-run-back').props.accessibilityLabel).toBe(
+        `Back. Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
+      )
+    }
+  )
 })

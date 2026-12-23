@@ -9,7 +9,7 @@ Regression for #458: with Android's text size at 1.5x, the tails of "y" and "g" 
 
 ## How to get to it (user POV)
 
-On an Android 14 or later phone, raise the font size in the phone's display settings. Open AsraFit signed out and answer the intake up to "Tell us about your training". Look at "Birth month and year" and "Training experience".
+On an Android 14 or later phone, raise the font size in the phone's display settings. Open AsraFit signed out and answer the intake up to "Tell us about your training". Look at "Years of strength training" and "Birth month and year".
 
 ## Driving it with Maestro
 
