@@ -1919,10 +1919,11 @@ function blendPose(
   out: FrameInputs,
   step?: Step,
   ways?: Ways,
-  hands?: Hands
+  hands?: Hands,
+  handsU = u
 ): FrameInputs {
   const J = out.joints
-  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, u, hands[i]))
+  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, handsU, hands[i]))
   // The feet rise softly and come down as feet do, so they are still off the floor while they
   // have ground to cover. The hips only lift a little, and the legs are solved in between.
   const x = step?.x ?? 0
@@ -1941,7 +1942,7 @@ function blendPose(
     const l = lerp(len(da), len(db), u)
     const hand = palms && FINGER.test(name) && palms[name.endsWith('_l') ? 0 : 1]
     const d = hand
-      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), u))
+      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), handsU))
       : turn(unit(da), unit(db), u, ways, name)
     const o = J[parent]
     J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
@@ -2352,6 +2353,8 @@ const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
 /** The first of two things goes in the first half of a blend, and the second comes in the last. */
 const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u))
+/** Then the hands turn over between the two grips, while there is nothing in them to flip. */
+const emptyHands = (u: number) => smooth(0.2, 0.62, u)
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
@@ -2746,7 +2749,7 @@ export function createPayoffSequencePlayer({
       // The moves themselves are drawn as they were approved: only a tap can meet any two poses.
       const tapped = from !== null && clock < ENTRY
       const again = replays(s)
-      const whole = tapped && !again && s.a.clip.id in PUT_AWAY
+      const whole = tapped && s.a.clip.id in PUT_AWAY
       frame = blendPose(
         before,
         after,
@@ -2754,7 +2757,8 @@ export function createPayoffSequencePlayer({
         blended,
         s.step,
         tapped ? ways : undefined,
-        whole ? hands : undefined
+        whole ? hands : undefined,
+        again ? emptyHands(s.u) : s.u
       )
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
