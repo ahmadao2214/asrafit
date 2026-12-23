@@ -36,7 +36,7 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 - **The lacrosse ball rides in the pocket.** While it does, the player puts it where the stick is, so the two grow, shrink and blend as one. The shot is the frame it leaves.
 - **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades, and stops just after the shot. As the athlete comes back to the base they sink those 5.5 cm, and the blades close up under the shoes while the rink fades.
 - **Every stick is put away in the finish.** The base raises the hands to the chin, which would hold a stick across the face, so it shrinks into the hand while the body still holds the finish, and the arms come up after that (`PUT_AWAY` in the player, `arms` in the builder). The ball or puck stays where it was shot. After a tap these sticks also go sooner than other gear, before the arms can pull them through the body.
-- **The ice comes in before the feet are down.** Other places appear once the camera has nearly arrived. The skates have to be there when the opening jump lands.
+- **The ice comes in before the feet are down.** Other places appear once the camera has nearly arrived. The skates have to be there when the opening jump lands, and sooner still after a tap on Sharpen.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
 ## Wave 2, sports where the body does the move: ships its own move
@@ -57,7 +57,7 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 
 ## Racquetball: built and held back
 
-The kill shot passed the measurements but failed the naming test twice: 2 of 3 reviewers named the sport each time, and the third said tennis, then squash. A miss after two tries keeps today's ending ([`signature-moves/SPEC.md`](signature-moves/SPEC.md)), so Racquetball plays the Rotation chain. The line in Sharpen names its first event, or says "Bring it to game speed." when the plan can't end in time. The commit "Hold the racquetball kill back" takes the move out in one piece, so reverting it brings the move back.
+The kill shot passed the measurements but failed the naming test twice: 2 of 3 reviewers named the sport each time, and the third said tennis, then squash. A miss after two tries keeps today's ending ([`signature-moves/SPEC.md`](signature-moves/SPEC.md)), so Racquetball plays the Rotation chain. The line in Sharpen names its first event, or says "Bring it to game speed." when the plan can't end in time. The commit "Hold the racquetball kill back" takes the move out in one piece. Reverting it brings the move back, but later sports changed the same files, so the revert has conflicts to resolve.
 
 ## Known limits in Wave 1
 

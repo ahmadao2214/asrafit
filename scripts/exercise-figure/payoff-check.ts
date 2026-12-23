@@ -344,8 +344,11 @@ const constants = source('rig/constants.ts')
 const minified = (code: string) =>
   new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
 
-/** Functions that only one piece uses. */
-const OWN: Record<string, readonly string[]> = { ice_rink: ['skate'] }
+/** Functions and lists that only one piece uses. */
+const OWN: Record<string, readonly string[]> = {
+  ice_rink: ['skate'],
+  trail: ['TRAIL_STONES', 'TRAIL_TUFTS'],
+}
 
 /**
  * Minified bytes of what draws only this piece: its case, what is its own above, and its place in
@@ -362,8 +365,8 @@ export function gearCode(kind: string): number {
     `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
   )
   for (const name of OWN[kind] ?? []) {
-    const start = apparatus.findIndex((line) => line.startsWith(`function ${name}(`))
-    const end = apparatus.findIndex((line, k) => k > start && line === '}')
+    const start = apparatus.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
+    const end = apparatus.findIndex((line, k) => k > start && /^[}\]]/.test(line))
     bytes += minified(`export ${apparatus.slice(start, end + 1).join('\n')}`)
   }
   const at = constants.findIndex((line) => line.startsWith(`  ${kind}: {`))

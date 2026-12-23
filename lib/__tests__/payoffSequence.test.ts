@@ -780,6 +780,28 @@ describe('payoff gear', () => {
     expect(Math.max(...faded)).toBeLessThan(0.02)
   })
 
+  it('never lifts the skater without the skates when Sharpen is tapped', () => {
+    // Train is tapped while its jump is on the floor.
+    for (const from of ['build', 'train'] as const) {
+      const player = createPayoffSequencePlayer({ sport: 'ice-hockey' })
+      let t = playTo(player, 6)
+      player.selectPhase(from)
+      t = play(player, t, 2)
+      player.selectPhase('sharpen')
+      // How high the lower shoe is, over where it stands, while the skates are not half drawn.
+      const height = (b: Float32Array) =>
+        Math.min(...['ball_l', 'ball_r'].map((j) => apply(b, JOINT_NAMES.indexOf(j), REST[j])[2]))
+      let stands = 0
+      play(createPayoffSequencePlayer({ sport: 'ice-hockey' }), 0, 0.1, (b) => (stands = height(b)))
+      let afloat = 0
+      play(player, t, 0.7, (b) => {
+        const drawn = shown(slot(b, 2)) && b[BONE_FLOATS + SCENE_HAIR + 1] < 0.5
+        if (!drawn) afloat = Math.max(afloat, height(b) - stands)
+      })
+      expect([from, afloat < 0.035]).toEqual([from, true])
+    }
+  })
+
   it('draws goal posts as thick as their bar', () => {
     // The mouth's own paint keeps the net's cords out of it.
     const goals = [

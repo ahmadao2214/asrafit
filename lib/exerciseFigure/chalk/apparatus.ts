@@ -1376,45 +1376,6 @@ function skate(m: Geometry, side: number): void {
     )
 }
 
-/** A ramp that rises from `from` to `to` along Y. */
-function wedge(
-  m: Geometry,
-  x: number,
-  [from, to]: readonly number[],
-  height: number,
-  half: number
-): void {
-  const face = (pts: Vec3[]) => {
-    const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
-    const ids = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], MAT_NAVY))
-    // Even: the GPU takes 16-bit indices in pairs.
-    m.I.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3] ?? ids[2])
-  }
-  const [a, b] = [x - half, x + half]
-  face([
-    [a, from, 0],
-    [b, from, 0],
-    [b, to, height],
-    [a, to, height],
-  ])
-  face([
-    [b, to, 0],
-    [a, to, 0],
-    [a, to, height],
-    [b, to, height],
-  ])
-  face([
-    [b, from, 0],
-    [b, to, 0],
-    [b, to, height],
-  ])
-  face([
-    [a, to, 0],
-    [a, from, 0],
-    [a, to, height],
-  ])
-}
-
 /** Along the trail: where, which edge (-1 is the near one), and how big. */
 const TRAIL_STONES = [
   [3.1, 1, 0.07],
@@ -1863,8 +1824,27 @@ function venue(m: Geometry, kind: SportVenue): void {
       lane(m, line - 1.7, 3.9)
       floorLine(m, [0, line], [0.61, 0.04])
       slab(m, [0, 2.92, 0.02], [0.03, 0.4, 0.02], MAT_FRAME)
-      // Each pedal is a wedge under a raised heel.
-      for (const [x, y] of pedals) wedge(m, x, [y - 0.05, y + 0.17], 0.17, 0.06)
+      // Each pedal is a wedge that rises along Y, under a raised heel.
+      for (const [x, y] of pedals) {
+        // For each side: its front foot, its back foot and its top.
+        const at = [x - 0.06, x + 0.06].flatMap((sx): Vec3[] => [
+          [sx, y - 0.05, 0],
+          [sx, y + 0.17, 0],
+          [sx, y + 0.17, 0.17],
+        ])
+        for (const face of [
+          [0, 3, 5, 2],
+          [4, 1, 2, 5],
+          [3, 4, 5],
+          [1, 0, 2],
+        ]) {
+          const pts = face.map((k) => at[k])
+          const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
+          const [a, b, c, d = c] = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], MAT_NAVY))
+          // Even: the GPU takes 16-bit indices in pairs.
+          m.I.push(a, b, c, a, c, d)
+        }
+      }
     }
   }
 }
