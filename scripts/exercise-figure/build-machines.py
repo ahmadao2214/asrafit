@@ -5,7 +5,7 @@ Legs, trunk and arms are set from the technique checklist in
 docs/exercise-figure/machine-demos-spec.md. The seat and handle are then placed where the body
 puts them. Limb lengths come from a shipped clip and the solver from generate-gaps.py.
 
-    python3 scripts/exercise-figure/build-machines.py --out /tmp/machines
+    python3 scripts/exercise-figure/build-machines.py --out e2e-artifacts/machines
 
 lib/__tests__/exerciseFigureMachines.test.ts checks the shipped files.
 """
@@ -181,7 +181,7 @@ def make_clip(rig, slug, seconds, camera):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--out', type=Path, default=Path('/tmp/machines'))
+    parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--only', nargs='+', choices=sorted(MACHINES))
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
