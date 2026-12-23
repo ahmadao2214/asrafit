@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
+import { ChevronDown, ChevronRight } from '@tamagui/lucide-icons'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -490,6 +491,48 @@ describe('UnderstandingNumbersScreen', () => {
 })
 
 describe('SettingsScreen', () => {
+  it('says a switch didn’t save right under that switch, above the open MCP setup', () => {
+    const { toJSON } = render(
+      <SettingsScreen
+        sport="soccer"
+        scheme="chalkboard"
+        assistantExpanded
+        privacyError="Analytics not saved"
+        assistantError="Access not saved"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    const drawn = JSON.stringify(toJSON())
+    const order = [
+      'settings-analytics-label',
+      'settings-privacy-error',
+      'settings-assistant-row-label',
+      'settings-assistant-access-label',
+      'settings-assistant-error',
+      'settings-connector',
+    ].map((id) => drawn.indexOf(`"${id}"`))
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('points the MCP chevron down while its setup is open, so it doesn’t read as a link', () => {
+    const at = (open: boolean) => (
+      <SettingsScreen
+        sport="soccer"
+        scheme="chalkboard"
+        assistantExpanded={open}
+        onToggleAssistantExpanded={jest.fn()}
+      />
+    )
+    const rendered = render(at(false), { wrapper: AllTheProviders })
+    const trail = () =>
+      within(rendered.getByTestId('settings-assistant-row-trail', { includeHiddenElements: true }))
+    expect(trail().UNSAFE_queryByType(ChevronRight)).toBeTruthy()
+    rendered.rerender(at(true))
+    expect(trail().UNSAFE_queryByType(ChevronDown)).toBeTruthy()
+    expect(trail().UNSAFE_queryByType(ChevronRight)).toBeNull()
+  })
+
   it('clips a long email in the middle on one line, and shows it in full on a tap', () => {
     const email = 'alexandra.montgomery-okonkwo@example.com'
     const rendered = render(<SettingsScreen sport="soccer" scheme="chalkboard" email={email} />, {

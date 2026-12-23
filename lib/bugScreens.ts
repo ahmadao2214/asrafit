@@ -60,6 +60,7 @@ export const BUG_CONTROLS = {
   dialog: 'Dialog button',
   workout: 'Workout button',
   exercise: 'Exercise button',
+  // Sent by app versions from before feedback moved to the flag
   profile: 'Feedback and support',
   error: 'Error screen button',
 } as const

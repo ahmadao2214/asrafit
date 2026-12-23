@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import { Platform, Pressable } from 'react-native'
-import { ChevronRight, ExternalLink } from '@tamagui/lucide-icons'
+import { ChevronDown, ChevronRight, ExternalLink } from '@tamagui/lucide-icons'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { SPACE } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -82,7 +82,8 @@ export function RecordRow({
 }: RecordRowProps) {
   const roles = useSystemRoles()
   const isSwitch = checked !== undefined
-  const Trail = external ? ExternalLink : ChevronRight
+  // Open in place points down, so it doesn't read as a way to another screen
+  const Trail = external ? ExternalLink : expanded ? ChevronDown : ChevronRight
   const spoken =
     accessibilityLabel ??
     (isSwitch

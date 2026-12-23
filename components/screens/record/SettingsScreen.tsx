@@ -286,6 +286,12 @@ export function SettingsScreen({
                 testID={`${testID}-replay`}
               />
             ) : null}
+            {/* Each error sits under its own switch: the open MCP setup is taller than the screen */}
+            {privacyError ? (
+              <Supporting role="alert" px="$4" py="$3" testID={`${testID}-privacy-error`}>
+                {privacyError}
+              </Supporting>
+            ) : null}
             {/* One row that opens in place (#267): most athletes never need the setup */}
             {showAssistant ? (
               <RecordRow
@@ -319,6 +325,11 @@ export function SettingsScreen({
                 onPress={() => onToggleAssistant?.(!assistantOn)}
                 testID={`${testID}-assistant-access`}
               />
+            ) : null}
+            {assistantError ? (
+              <Supporting role="alert" px="$4" py="$3" testID={`${testID}-assistant-error`}>
+                {assistantError}
+              </Supporting>
             ) : null}
             {/* The prompt and steps wait for the athlete's yes */}
             {mcpOpen && !assistantRestricted && (assistantOn || !connectorAddress) ? (
@@ -387,16 +398,6 @@ export function SettingsScreen({
               </YStack>
             ) : null}
           </RecordGroup>
-          {privacyError ? (
-            <Supporting role="alert" testID={`${testID}-privacy-error`}>
-              {privacyError}
-            </Supporting>
-          ) : null}
-          {assistantError ? (
-            <Supporting role="alert" testID={`${testID}-assistant-error`}>
-              {assistantError}
-            </Supporting>
-          ) : null}
         </YStack>
       ) : null}
 

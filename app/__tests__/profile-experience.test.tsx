@@ -55,10 +55,6 @@ let mockUser: any
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => jest.fn(),
-  useSignOutFollow: () => {},
-}))
 import ProfilePage from '../(athlete)/profile'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (

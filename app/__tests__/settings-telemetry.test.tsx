@@ -46,13 +46,13 @@ jest.mock('../../lib/analytics', () => ({
 // takes seconds on a cold cache and runs a test past its time limit.
 jest.mock('@sentry/react-native', () => ({ Mask: jest.requireActual('react-native').View }))
 
-// The Delete account sheet signs out through Clerk.
 // Follows /settings#sign-out through window, which a test posing as web doesn't have
 jest.mock('../../components/SignOutButton', () => ({
   useSignOut: () => jest.fn(),
   useSignOutFollow: () => {},
 }))
 
+// The Delete account sheet signs out through Clerk
 jest.mock('@clerk/clerk-expo', () => ({
   useClerk: () => ({ signOut: jest.fn() }),
 }))

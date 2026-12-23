@@ -40,6 +40,7 @@ jest.mock('../../hooks/useAuth', () => ({
 }))
 
 import AthleteSettingsScreen from '../(athlete)/settings'
+import { TourContext } from '../../components/tour/targets'
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -86,6 +87,21 @@ describe('App settings', () => {
     expect(queryByTestId('settings-account')).toBeNull()
     expect(queryByTestId('settings-assistant-row')).toBeNull()
     expect(queryByText(/sign out/i)).toBeNull()
+  })
+
+  it('starts the app tour, and waits while it can’t start', () => {
+    const replay = jest.fn()
+    const at = (canReplay: boolean) => (
+      <TourContext.Provider value={{ active: false, canReplay, replay } as never}>
+        <AthleteSettingsScreen />
+      </TourContext.Provider>
+    )
+    const { getByTestId, rerender } = render(at(false), { wrapper })
+    fireEvent.press(getByTestId('settings-replay-tour'))
+    expect(replay).not.toHaveBeenCalled()
+    rerender(at(true))
+    fireEvent.press(getByTestId('settings-replay-tour'))
+    expect(replay).toHaveBeenCalledTimes(1)
   })
 
   it('says so when the build has no address', () => {

@@ -12,7 +12,6 @@ const mockSetMultiple = jest.fn()
 const mockSetGender = jest.fn()
 const mockSetName = jest.fn()
 const mockPush = jest.fn()
-const mockSignOut = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
@@ -75,11 +74,6 @@ let mockUser: any = {
 }
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
-}))
-
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => mockSignOut,
-  useSignOutFollow: () => {},
 }))
 
 import ProfilePage from '../(athlete)/profile'

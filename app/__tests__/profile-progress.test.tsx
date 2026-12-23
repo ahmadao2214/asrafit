@@ -19,7 +19,6 @@ const mockSetMax = jest.fn()
 const mockSetMultiple = jest.fn()
 const mockSetGender = jest.fn()
 const mockPush = jest.fn()
-const mockSignOut = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
@@ -82,11 +81,6 @@ jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
 
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => mockSignOut,
-  useSignOutFollow: () => {},
-}))
-
 import { useProfileScreen } from '../../hooks/useProfileScreen'
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
@@ -139,7 +133,6 @@ describe('Profile', () => {
     mockSetMax.mockResolvedValue(null)
     mockSetGender.mockReset().mockResolvedValue(null)
     mockPush.mockReset()
-    mockSignOut.mockReset()
   })
 
   it('shows the loading state until the program, intake and maxes arrive', () => {
