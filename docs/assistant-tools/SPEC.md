@@ -1,6 +1,6 @@
 # Everything the app can do with a plan, in the assistant: build spec
 
-Status: draft, waits for Azhar's approval. No code is written. Follows #307. Code facts were read on `origin/main` at `76314b54`. Council: Claude Opus 5.6 6.5 then 8, Gemini 4 Neon 6.5 then 9. GPT-6.3 Astra was out of usage. Both blockers Opus left in round 2 are fixed below.
+Status: approved by Azhar on 2026-12-22, with maxes saved only in the app. Follows #307. Code facts were read on `origin/main` at `76314b54`. Council: Claude Opus 5.6 6.5 then 8, Gemini 4 Neon 6.5 then 9. GPT-6.3 Astra was out of usage. Both blockers Opus left in round 2 are fixed below.
 
 ## Goal
 

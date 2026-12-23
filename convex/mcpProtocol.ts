@@ -72,7 +72,7 @@ export const TOOLS: Array<{
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. source is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), scheduled when nothing is started, and none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId and version are set only when source is in_progress; a reorder needs them.",
+      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId and version are set only when status is in_progress; a reorder needs them.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -91,7 +91,7 @@ export const TOOLS: Array<{
     name: 'read_day',
     title: 'Read a day',
     description:
-      'The workout scheduled on one calendar slot (phase, week, day; week and day start at 1), including any swap already saved, with its warm-up and main exercises as separate groups. It shows the template order, not the order of a workout already in progress; use read_today for that. locked: true means that phase is not unlocked yet; say so and do not describe it.',
+      'The workout scheduled on one calendar slot (phase, week, day; week and day start at 1), including any swap already saved, with its warm-up and main exercises as separate groups. status is not_started, in_progress, finished, or none for a slot with no workout. It shows the template order, not the order of a workout already in progress; use read_today for that. locked: true means that phase is not unlocked yet; say so and do not describe it.',
     inputSchema: {
       type: 'object',
       properties: { slot },

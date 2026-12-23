@@ -38,6 +38,8 @@ import { requireAssistantAccess } from './assistantAccess'
 import { athleteDayArgs } from './athleteClock'
 import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { slotKey } from './blockCompletion'
+import { loadProgramCompletion } from './programCompletion'
 
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
@@ -158,6 +160,14 @@ function dayExercises(
 
 const emptyDay = (): DayExercises => ({ warmup: [], main: [] })
 
+/** none: no workout there. finished: done for where the athlete is now, so not one to offer again. */
+const statusValidator = v.union(
+  v.literal('none'),
+  v.literal('not_started'),
+  v.literal('in_progress'),
+  v.literal('finished')
+)
+
 async function inProgressSession(
   ctx: QueryCtx,
   user: Doc<'users'>,
@@ -216,11 +226,18 @@ export const readDay = internalQuery({
     locked: v.boolean(),
     templateId: v.union(v.id('program_templates'), v.null()),
     name: v.union(v.string(), v.null()),
+    status: statusValidator,
     warmup: v.array(warmupItem),
     main: v.array(mainItem),
   }),
   handler: async (ctx, args) => {
-    const empty = { locked: false, templateId: null, name: null, ...emptyDay() }
+    const empty = {
+      locked: false,
+      templateId: null,
+      name: null,
+      status: 'none' as const,
+      ...emptyDay(),
+    }
     const found = await athleteProgram(ctx, args.clerkId)
     if (!found) return empty
     const { user, program } = found
@@ -234,14 +251,25 @@ export const readDay = internalQuery({
     const template = pair.templateA
     if (!template) return empty
 
-    const completed = pair.completion.sessionFor(args.slot)
+    const { completion } = pair
+    const completed = completion.sessionFor(args.slot)
+    // Weeks can repeat a workout: an open one counts only on its own slot
+    const open = completed ? null : await inProgressSession(ctx, user, template._id)
+    const openSlot = open && completion.openSlot(open)
     const session = completed?.scalingSnapshot?.prescriptions
       ? completed
-      : await inProgressSession(ctx, user, template._id)
+      : openSlot && slotKey(openSlot) === slotKey(args.slot)
+        ? open
+        : null
     return {
       locked: false,
       templateId: template._id,
       name: template.name,
+      status: completed
+        ? ('finished' as const)
+        : session
+          ? ('in_progress' as const)
+          : ('not_started' as const),
       ...dayExercises(await resolvedRows(ctx, user, program, template, session), undefined),
     }
   },
@@ -256,7 +284,7 @@ export const readToday = internalQuery({
     warmup: v.array(warmupItem),
     main: v.array(mainItem),
     /** in_progress: the workout already started, even if its calendar slot was swapped since. */
-    source: v.union(v.literal('in_progress'), v.literal('scheduled'), v.literal('none')),
+    status: statusValidator,
     sessionId: v.union(v.id('gpp_workout_sessions'), v.null()),
     version: v.union(v.string(), v.null()),
   }),
@@ -265,7 +293,7 @@ export const readToday = internalQuery({
       templateId: null,
       name: null,
       ...emptyDay(),
-      source: 'none' as const,
+      status: 'none' as const,
       sessionId: null,
       version: null,
     }
@@ -280,6 +308,11 @@ export const readToday = internalQuery({
     if (!program || !unlockedPhases(program).includes(template.phase)) return none
 
     const session = await inProgressSession(ctx, user, template._id)
+    // Today keeps showing a finished pick, and the last workout while a check-in is due
+    const completion = await loadProgramCompletion(ctx, program)
+    const done = today.slot
+      ? completion.isSlotDone(today.slot)
+      : completion.isWorkoutDone(template._id)
     // Today's rows as the app resolved them; a started workout reads its own saved choices.
     const rows = session
       ? await resolvedRows(ctx, user, program, template, session)
@@ -288,7 +321,11 @@ export const readToday = internalQuery({
       templateId: template._id,
       name: template.name,
       ...dayExercises(rows, session?.exerciseOrder),
-      source: session ? ('in_progress' as const) : ('scheduled' as const),
+      status: session
+        ? ('in_progress' as const)
+        : done
+          ? ('finished' as const)
+          : ('not_started' as const),
       sessionId: session?._id ?? null,
       version: session
         ? reorderVersion(

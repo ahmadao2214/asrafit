@@ -1,6 +1,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { ALLOWED, fixture, modules } from '../../jest/chatHandsFixture'
 
 describe('chat hands', () => {
@@ -174,9 +175,9 @@ describe('chat hands', () => {
     expect(dayAfter.name).toBe('Upper Body')
     // The started workout stays today's workout; only the calendar moved.
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ name: today.name, source: today.source }).toEqual({
+    expect({ name: today.name, status: today.status }).toEqual({
       name: 'Lower Body',
-      source: 'in_progress',
+      status: 'in_progress',
     })
 
     const stale = await t.mutation(internal.chatHands.commitSwap, {
@@ -292,8 +293,8 @@ describe('chat hands', () => {
       }
     })
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId }).toEqual({
-      source: 'in_progress',
+    expect({ status: today.status, sessionId: today.sessionId }).toEqual({
+      status: 'in_progress',
       sessionId,
     })
   })
@@ -328,8 +329,8 @@ describe('chat hands', () => {
     // The started workout belongs to SPP, which this athlete has not unlocked.
     await t.run((ctx) => ctx.db.patch(dayOne, { phase: 'SPP' }))
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId }).toEqual({
-      source: 'none',
+    expect({ status: today.status, sessionId: today.sessionId }).toEqual({
+      status: 'none',
       sessionId: null,
     })
     const preview = await t.query(internal.chatHands.previewReorder, {
@@ -352,11 +353,77 @@ describe('chat hands', () => {
     const { t, sessionId } = await fixture()
     await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId, version: today.version }).toEqual({
-      source: 'scheduled',
+    expect({ status: today.status, sessionId: today.sessionId, version: today.version }).toEqual({
+      status: 'not_started',
       sessionId: null,
       version: null,
     })
+  })
+
+  describe('a finished workout (regression: offered again as scheduled)', () => {
+    const finish = (
+      { t }: Awaited<ReturnType<typeof fixture>>,
+      templateId: Id<'program_templates'>
+    ) =>
+      t.run(async (ctx) => {
+        const program = (await ctx.db.query('user_programs').first())!
+        await ctx.db.insert('gpp_workout_sessions', {
+          userId: program.userId,
+          templateId,
+          userProgramId: program._id,
+          startedAt: Date.now(),
+          completedAt: Date.now(),
+          status: 'completed',
+          exercises: [],
+        })
+      })
+    const today = async ({ t }: Awaited<ReturnType<typeof fixture>>) => {
+      const read = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
+      return { templateId: read.templateId, status: read.status }
+    }
+
+    it('reads as finished when it was picked for today', async () => {
+      const f = await fixture()
+      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: 'abandoned' }))
+      await f.asAthlete.mutation(api.scheduleOverrides.setTodayFocus, { templateId: f.dayTwo })
+      await finish(f, f.dayTwo)
+      expect(await today(f)).toEqual({ templateId: f.dayTwo, status: 'finished' })
+    })
+
+    it('reads as finished when nothing is left before the check-in', async () => {
+      const f = await fixture()
+      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: 'abandoned' }))
+      await finish(f, f.dayOne)
+      await finish(f, f.dayTwo)
+      expect(await today(f)).toEqual({ templateId: f.dayOne, status: 'finished' })
+    })
+  })
+
+  it('reads the status of the exact day, not of another week with the same workout', async () => {
+    const { t, sessionId, dayOne } = await fixture()
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      // Eight weeks: weeks 2 and 3 hold the same workouts
+      await ctx.db.patch(program._id, { weeksPerPhase: 8 })
+      await ctx.db.patch(dayOne, { week: 2 })
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: {
+          categoryId: 2,
+          phase: 'GPP',
+          ageGroup: '18-35',
+          yearsOfExperience: 2,
+          slotKey: 'GPP-2-1',
+        },
+      })
+    })
+    const statusOf = async (week: number) =>
+      (
+        await t.query(internal.chatHands.readDay, {
+          clerkId: 'clerk_athlete',
+          slot: { phase: 'GPP', week, day: 1 },
+        })
+      ).status
+    expect([await statusOf(2), await statusOf(3)]).toEqual(['in_progress', 'not_started'])
   })
 
   describe('a restricted lift the app substitutes', () => {
@@ -432,7 +499,7 @@ describe('chat hands', () => {
         sessionId,
         exerciseOrder: [2, 1],
       })
-      expect(today.source).toBe('in_progress')
+      expect(today.status).toBe('in_progress')
       expect(today.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
       for (const read of [today, day]) {
         expect(read.main.map((row) => row.name)).toEqual(['Goblet Squat', 'Box Jump'])
@@ -485,7 +552,7 @@ describe('chat hands', () => {
     const clerkId = 'clerk_new'
     expect(await t.query(internal.chatHands.readProgram, { clerkId })).toBeNull()
     expect(await t.query(internal.chatHands.readToday, { clerkId })).toMatchObject({
-      source: 'none',
+      status: 'none',
       main: [],
     })
   })
