@@ -62,7 +62,7 @@ The change starts with the first program week that has no finished, paused or op
 
 ### Which dates a workout can move to
 
-Program only moves a workout within its Sunday to Saturday week, and the streak counts the same weeks. In the program's last week, a workout can move up to 7 days past its date. The picker lists the days Monday to Sunday. Moves to any week are approved and not built yet: `docs/training-calendar/SPEC.md`.
+Program only moves a workout within its Sunday to Saturday week, and the streak counts the same weeks. For a workout in the program's last week, the server also accepts a date up to 7 days later, but Program doesn't offer those dates. The picker lists the days Monday to Sunday. Moves to any week are approved and not built yet: `docs/training-calendar/SPEC.md`.
 
 ## Not covered
 
