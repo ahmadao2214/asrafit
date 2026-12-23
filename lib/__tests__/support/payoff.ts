@@ -14,11 +14,11 @@ export const SKIN = 40
 export const SHORTS = 14 * 4
 export const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  // Sports with no move of their own show their training category's chain.
+  // Sports with no move of their own show their training category's chain, and so does one we add later.
   ['endurance', 'lacrosse', 1],
-  ['power', 'gymnastics', 2],
+  ['power', 'new-sport', 2],
   ['rotation', 'golf', 3],
-  ['strength', 'swimming', 4],
+  ['strength', 'new-sport', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],
   ['pickleball', 'pickleball', 3],
@@ -31,6 +31,7 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['tuck', 'gymnastics', 2],
   ['shot', 'wrestling', 4],
   ['roundhouse', 'martial-arts', 4],
   ['climb', 'cross-country', 1],
@@ -64,6 +65,7 @@ export const MOVES: {
   },
   { sport: 'martial-arts', clip: 'roundhouse', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
   { sport: 'wrestling', clip: 'double_leg', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
+  { sport: 'gymnastics', clip: 'back_tuck', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
 export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps', 'cross-country']

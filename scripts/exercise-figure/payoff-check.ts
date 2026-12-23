@@ -73,6 +73,7 @@ const SPORTS: Record<
   'cross-country': { category: 1 },
   'martial-arts': { category: 4 },
   wrestling: { category: 4 },
+  gymnastics: { category: 2 },
   tennis: {
     category: 3,
     strike: 'winner',

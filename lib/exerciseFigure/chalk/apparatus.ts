@@ -85,6 +85,7 @@ const MAT_CORD = 27
 const MAT_EARTH = 40
 const MAT_GRASS = 41
 const MAT_STONE = 42
+const MAT_WATER = 43
 const MAT_TATAMI = 45
 const MAT_BORDER = 46
 
@@ -701,6 +702,7 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   trail: true,
   dojo_mat: true,
   wrestling_mat: true,
+  panel_mat: true,
 }
 
 /** Whether a clip draws any of the payoff sports' own gear or places: CHALK_GEAR_SHADER's. */
@@ -1285,6 +1287,11 @@ function venue(m: Geometry, kind: SportVenue): void {
       }
       return
     }
+    case 'panel_mat':
+      // A folding tumbling mat: its panels run along Y, in two colors.
+      for (let i = -3; i <= 3; i++)
+        slab(m, [0, i * 0.6, -0.025], [0.85, 0.3, 0.0245], i % 2 ? MAT_WATER : MAT_TATAMI)
+      return
     case 'trail': {
       const { start, grade, bend } = VENUE.trail
       const rise = (y: number) => grade * bend * Math.log1p(Math.exp((start - y) / bend))

@@ -929,6 +929,124 @@ def roundhouse(rig, base):
     return frame, land
 
 
+GRAVITY = V(0, 0, -9.81)
+
+
+def mass(j):
+    """The body's centre of mass, from its joints."""
+    parts = [(.14, j['pelvis']), (.25, j['spine_03']), (.13, j['spine_05']), (.08, j['head'])]
+    for side, _ in SIDES:
+        hip, knee, ankle = (j[n + side] for n in ('thigh_', 'calf_', 'foot_'))
+        shoulder, elbow, wrist = (j[n + side] for n in ('upperarm_', 'lowerarm_', 'hand_'))
+        parts += [(.10, mix(hip, knee, .45)), (.046, mix(knee, ankle, .45)), (.014, j['ball_' + side]),
+                  (.027, mix(shoulder, elbow, .45)), (.023, mix(elbow, wrist, .7))]
+    total = sum(w for w, _ in parts)
+    out = V(0, 0, 0)
+    for w, p in parts:
+        out = out + p * (w / total)
+    return out
+
+
+def ease_pose(rig, a, b, w):
+    """One pose turning into another, bone by bone, about the hips."""
+    return dict(joints=blend_dirs(rig, a['joints'], b['joints'], w),
+                headR=ortho([mix(p, q, w) for p, q in zip(a['headR'], b['headR'])]),
+                footUpL=slerp(a['footUpL'], b['footUpL'], w), footUpR=slerp(a['footUpR'], b['footUpR'], w), propM=None)
+
+
+def turned(s, turn, about, to):
+    """The whole body turned about a point, which moves to `to`."""
+    return dict(joints={k: to + rotate(turn, q - about) for k, q in s['joints'].items()}, headR=m.mm(turn, s['headR']),
+                footUpL=rotate(turn, s['footUpL']), footUpR=rotate(turn, s['footUpR']), propM=None)
+
+
+def airborne(rig, t, off, on, a, b, shapes, turn=None):
+    """Off the floor, nothing but gravity moves the centre of mass. `a` and `b` are the poses it leaves
+    and lands in. Each shape is (from, to, pose), and `turn` is the body's rotation at `t`."""
+    s = a
+    for start, end, pose in shapes:
+        s = ease_pose(rig, s, pose, smooth((t - start) / (end - start)))
+    T, now = on - off, t - off
+    ca, cb = mass(a['joints']), mass(b['joints'])
+    speed = (cb - ca) * (1 / T) - GRAVITY * (T / 2)
+    return turned(s, turn or m.rx(0), mass(s['joints']), ca + speed * now + GRAVITY * (now * now / 2))
+
+
+def leap(rig, base, into, land, off, on, out, crouch, arms, landed, shapes, turn):
+    """A two-foot jump: a dip and an arm swing, the flight, and the landing in the base motion's stance.
+    `out` is where each foot leaves from, `arms(t)` each hand's direction from its shoulder and its reach."""
+
+    def ground(t):
+        back = key(t, (.45, .04), (crouch, .52), (off - .10, .14), (off, -.03))
+        far = mix(out['l'], out['r'], .5)
+        root = flow(t, (.45, far + V(0, .10, .955)), (crouch, far + V(0, .22, .66)), (off - .10, far + V(0, .13, .88)),
+                    (off, far + V(0, .015, 1.075)))
+        p = Figure(rig, root, back, arch=-.04)
+        p.gaze(0, .3 * back)
+        for side, s in SIDES:
+            p.stand(side, out[side], .95 * smooth((t - (off - .13)) / .13), .10 * s)
+        return p
+
+    def swing(p, t):
+        for side, s in SIDES:
+            way, reach, palm = arms(t, side, s)
+            p.hand(side, p.j['upperarm_' + side] + way.unit() * reach, V(.6 * s, .5, -.3), None, palm, .35)
+        return p.frame()
+
+    def down(t):
+        """Landing: on the balls of the feet, then the hips and knees give."""
+        goal = base.at(into + t - land)['joints']
+        k = t - on
+        root = flow(k, (0, V(0, goal['pelvis'].y - .02, .95)), (.09, V(0, .06, .80)), (.20, V(0, .10, .70)), (.5, V(0, .06, .80)))
+        p = Figure(rig, root, key(k, (0, .14), (.12, .40), (.24, .46), (.5, .30)), arch=-.04)
+        p.gaze(0, .12)
+        for side, s in SIDES:
+            p.stand(side, landed(side, s, goal), .45 * (1 - smooth(k / .07)), .10 * s)
+        return swing(p, t)
+
+    def frame(t):
+        if t < off:
+            return swing(ground(t), t)
+        if t < on:
+            return airborne(rig, t, off, on, swing(ground(off), off), down(on), [*shapes, (on - .14, on, down(on))], turn(t))
+        return down(t)
+
+    return frame
+
+
+def back_tuck(rig, base):
+    """Gymnastics: a standing back tuck. Arms swing, the jump goes straight up, the knees come to the
+    chest and carry the body over, and it opens to land on its feet."""
+    land, off, on = 2.25, 1.0, 1.69
+    into = INTO['back_tuck']
+
+    def arms(t, side, s):
+        a = key(t, (.45, 1.2), (.62, .1), (.80, -2.2), (.90, -.9), (off, 1.42), (1.5, 1.0), (on, .15), (1.9, .25))
+        return V(.22 * s, -math.cos(a), math.sin(a)), .515, V(-s, 0, 0)
+
+    tuck = Figure(rig, V(0, 0, 0), .62, arch=.10)
+    tuck.gaze(0, .75)
+    for side, s in SIDES:
+        thigh, shin = V(.16 * s, -.84, .54), V(-.04 * s, .42, -.90)
+        tuck.limb(side, thigh, shin, V(0, -.30, -.95), V(0, -.95, .3))
+        knee = tuck.j['calf_' + side]
+        tuck.hand(side, knee + shin.unit() * .13 + V(.055 * s, -.055, 0), V(.8 * s, .2, -.5), V(-.25 * s, -.35, -.9), V(-.5 * s, .85, 0), .6)
+
+    def turn(t):
+        u = (t - off) / (on - off)
+        return m.rx(-key(u, (0, 0), (.15, .52), (.31, 1.68), (.5, 3.12), (.69, 4.56), (.86, 5.76), (1, 2 * math.pi)))
+
+    jump = leap(rig, base, into, land, off, on, dict(l=V(.12, -.38, 0), r=V(-.12, -.38, 0)), .80, arms,
+                lambda side, s, goal: V(goal['ball_' + side].x, goal['ball_' + side].y, 0),
+                [(off + .04, off + .24, tuck.frame()), ], turn)
+
+    def frame(t):
+        s = jump(t)
+        return s if t < on + .12 else settle(rig, s, base.at(into + t - land), smooth((t - on - .12) / .4), dict(l=(1, 0), r=(1, 0)))
+
+    return frame, land
+
+
 def double_leg(rig, base):
     """Wrestling: a double-leg shot at nobody. The level drops, the lead leg steps deep and its knee goes
     to the mat, the trail leg comes up outside, and the legs drive the body up."""
@@ -978,12 +1096,14 @@ def double_leg(rig, base):
             p.stand('l', V(at.x, at.y, max(at.z, 0)), 1.0 * (1 - smooth(q / .8)), .25 - .05 * q, V(.25, -1, .1))
         chest = p.j['spine_05']
         for side, s in SIDES:
-            # Hands low in the stance, out at knee height for the shot, then pulled in tight.
-            wrist = flow(t, (.5, chest + V(.15 * s, -.40, -.26)), (.78, chest + V(.17 * s, -.40, -.24)),
-                         (.98, V(.20 * s, chest.y - .50, .62)), (1.12, V(.20 * s, chest.y - .47, .56)),
-                         (1.32, V(.12 * s, chest.y - .30, .62)), (1.6, chest + V(.11 * s, -.27, -.22)))
-            palm = slerp(V(-s, 0, -.3), V(-.6 * s, .8, 0), smooth((t - 1.05) / .2))
-            p.hand(side, wrist, V(.55 * s, .35, -.8), slerp(V(-.1 * s, -1, .15), V(-.75 * s, -.6, .1), smooth((t - 1.05) / .22)), palm, .8)
+            # Hands low in the stance, out and apart at knee height, round behind the legs, then pulled in tight.
+            wrist = flow(t, (.5, chest + V(.15 * s, -.40, -.26)), (.78, chest + V(.20 * s, -.40, -.24)),
+                         (.98, V(.29 * s, chest.y - .44, .60)), (1.09, V(.27 * s, chest.y - .50, .54)),
+                         (1.20, V(.09 * s, chest.y - .50, .53)), (1.40, V(.09 * s, chest.y - .25, .60)),
+                         (1.6, chest + V(.10 * s, -.25, -.22)))
+            wrap = smooth((t - 1.04) / .15)
+            p.hand(side, wrist, V(.8 * s, .25, -.5), slerp(V(-.05 * s, -1, .1), V(-.95 * s, -.3, 0), wrap),
+                   slerp(V(-s, 0, -.2), V(-.2 * s, 1, 0), wrap), .7)
         return p.frame()
 
     def frame(t):
@@ -1025,6 +1145,7 @@ def hill(start, grade, bend):
 POSED = {
     'trail_climb': (trail_climb, 'bodyweight_squat'),
     'roundhouse': (roundhouse, 'bodyweight_squat'),
+    'back_tuck': (back_tuck, 'bodyweight_squat'),
     'double_leg': (double_leg, 'bodyweight_squat'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
@@ -1033,7 +1154,7 @@ POSED = {
 
 
 # The base motion's time at the landing, for the posed moves that settle in it. The others leave.
-INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86)
+INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86, back_tuck=2.86)
 
 
 # ---------------------------------------------------------------- assembling and checking
@@ -1158,7 +1279,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
 TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008,
-           trail_climb=.0013)
+           trail_climb=.0013, back_tuck=.0015)
 
 
 def main():

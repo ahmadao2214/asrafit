@@ -77,6 +77,7 @@ export type SportVenue =
   | 'trail'
   | 'dojo_mat'
   | 'wrestling_mat'
+  | 'panel_mat'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 

@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Sixteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Seventeen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -79,6 +79,7 @@ type SportChainId =
   | 'climb'
   | 'roundhouse'
   | 'shot'
+  | 'tuck'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -592,17 +593,25 @@ const DIRECTIONS = {
       2.6
     ),
   },
+  back_tuck: {
+    ink: LEGS,
+    // The jump: the flip is only as high as the push.
+    effort: drive(0.6, 1.08),
+    shot: riding(-98, 5, always(-0.12), always(1.12), always(2.9), 2.3),
+  },
   double_leg: {
     ink: LEGS,
     // The push off the back foot into the shot.
     effort: drive(0.62, 1.1),
+    // A little from the front, so the arms are seen to close.
     shot: riding(
-      -100,
+      -72,
       6,
       track([
-        [0.3, 1.2],
-        [0.75, 0.95],
-        [1.15, 0.2],
+        [0.3, 1.25],
+        [0.72, 1],
+        [0.98, 0.72],
+        [1.3, 0.12],
         [1.8, -0.06],
       ]),
       always(0.92),
@@ -681,6 +690,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   trail_climb: AWAY + 0.1,
   roundhouse: TOUCHDOWN + TAIL,
   double_leg: TOUCHDOWN + TAIL,
+  back_tuck: TOUCHDOWN + TAIL,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -1275,6 +1285,17 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'shot',
     held: 1.1,
   }),
+  tuck: sportChain({
+    clip: 'back_tuck',
+    opener: 'power',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    env: 'panel_mat',
+    drive: 0.72,
+    hit: 1.35,
+    strike: 'flip',
+    held: 1.35,
+  }),
   climb: sportChain({
     clip: 'trail_climb',
     opener: 'endurance',
@@ -1631,9 +1652,10 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'cross-country': 'climb',
   'martial-arts': 'roundhouse',
   wrestling: 'shot',
+  gymnastics: 'tuck',
 }
 
-/** Sixteen sports have a chain of their own. Every other gets its training category's. */
+/** Seventeen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -2121,7 +2143,12 @@ const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
   barbell: 2,
 }
 /** Places with a ground that isn't the floor's flat line. */
-const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>(['trail', 'dojo_mat', 'wrestling_mat'])
+const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
+  'trail',
+  'dojo_mat',
+  'wrestling_mat',
+  'panel_mat',
+])
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
 

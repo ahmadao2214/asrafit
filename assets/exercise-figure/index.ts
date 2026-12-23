@@ -237,6 +237,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get track_finish(): string {
     return require('./track_finish.wfm.ts').default
   },
+  get back_tuck(): string {
+    return require('./back_tuck.wfm.ts').default
+  },
   get double_leg(): string {
     return require('./double_leg.wfm.ts').default
   },
