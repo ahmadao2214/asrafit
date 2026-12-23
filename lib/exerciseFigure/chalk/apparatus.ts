@@ -1174,7 +1174,7 @@ function venue(m: Geometry, kind: SportVenue): void {
           m,
           [0.305 * (across - 1.5), y + row, 0.003],
           [0.1525, 0.15, 0.003],
-          k % 2 ? MAT_LINE : MAT_NAVY
+          k % 2 ? MAT_WHITE : MAT_NAVY
         )
       }
       return
