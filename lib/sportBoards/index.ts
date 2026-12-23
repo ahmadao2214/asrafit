@@ -95,10 +95,6 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   'general-fitness': generalFitnessBoard,
 }
 
-export function hasBespokeBoard(sport: Sport | string | null | undefined): boolean {
-  return BOARD_SPECS[resolveSportSlug(sport)] !== undefined
-}
-
 /** The bespoke board spec for a sport (aliases and unknowns resolve via resolveSportSlug). */
 export function boardSpecFor(sport: Sport | string | null | undefined): SportBoardSpec {
   return BOARD_SPECS[resolveSportSlug(sport)]

@@ -16,11 +16,3 @@ export { ExecutePauseScreen, type ExecutePauseScreenProps } from './ExecutePause
 export { SetEditScreen, type SetEditScreenProps } from './SetEditScreen'
 export { FinishStripScreen, type FinishStripScreenProps } from './FinishStripScreen'
 export { WarmupScreen, type WarmupResult, type WarmupScreenProps } from './WarmupScreen'
-export {
-  SAMPLE_LIFTS,
-  SAMPLE_MONTH,
-  SAMPLE_SCOREBUG,
-  SAMPLE_WEEK,
-  SAMPLE_WORKOUT,
-  type SampleLift,
-} from './trainingSample'

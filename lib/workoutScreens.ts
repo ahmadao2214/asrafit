@@ -8,13 +8,7 @@
  */
 import { sessionMinutes } from './historyScreen'
 import { nextSetIndex, visibleEquipment } from './workout'
-import {
-  countWord,
-  countsReps,
-  formatSetCount,
-  parseDose,
-  type DoseUnit,
-} from '../convex/doseUnits'
+import { countWord, countsReps, formatSetCount, parseDose } from '../convex/doseUnits'
 import {
   canAddSet,
   formatClock,
@@ -109,8 +103,6 @@ export interface ExerciseDetailData {
   name: string
   /** "Lower body · Barbell", or null. */
   summary: string | null
-  /** A caption card for the form demo. Always null: the live demo draws in its place. */
-  demo: { caption: string; view: string } | null
   /** "4 × 6 @ 135 lb". */
   prescription: string
   /** Read aloud for the prescription. */
@@ -307,14 +299,6 @@ export function liftsWeight(exercise: PrescribedExercise): boolean {
 /** "30s", "45 sec", "30s each side": a hold or a timed effort, counted in seconds. */
 export function isTimedReps(reps: string): boolean {
   return parseDose(reps)?.unit === 'seconds'
-}
-
-/** What a prescription counts: reps, seconds, meters, yards or steps. */
-export type RepsUnit = DoseUnit
-
-/** The unit of a prescription: "8" and "8 each side" are reps, "30s" seconds, "20 m" meters, "12 steps" steps. */
-export function repsUnit(reps: string): RepsUnit {
-  return parseDose(reps)?.unit ?? 'reps'
 }
 
 /**
@@ -746,7 +730,6 @@ export function exerciseDetailData(input: {
     context: input.workoutName,
     name: nameOf(exercise),
     summary: summary || null,
-    demo: null,
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
     prescriptionLabel: `${spokenPrescription(exercise)}${load ? ` at ${load}` : ''}`,
     terms,

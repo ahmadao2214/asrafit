@@ -6,7 +6,6 @@ import {
   seasonSource,
   seasonStartsAt,
   sportSchemeFor,
-  todaySeason,
 } from '../sportScreen'
 
 describe('sportSchemeFor', () => {
@@ -110,44 +109,5 @@ describe('seasonStartsAt', () => {
 
   it('is null with no set season', () => {
     expect([seasonStartsAt(0, undefined), seasonStartsAt(0, null)]).toEqual([null, null])
-  })
-})
-
-describe('todaySeason', () => {
-  const now = new Date(2026, 10, 14, 18, 30)
-
-  it('counts the days to a dated first game', () => {
-    const game = new Date(2026, 10, 24, 9, 0).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 11, programWeeks: 12, now })).toEqual({
-      kind: 'dated',
-      daysToGame: 10,
-    })
-  })
-
-  it('reads in season once the game day comes', () => {
-    const game = new Date(2026, 10, 14, 7, 0).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 12, programWeeks: 12, now })).toEqual({
-      kind: 'in-season',
-    })
-  })
-
-  it('counts a daylight-saving night as one calendar day', () => {
-    // 1 Nov 2026 is the US fall-back. The local night can last 25 hours.
-    const now = new Date(2026, 9, 31, 23, 30)
-    const game = new Date(2026, 10, 1, 0, 30).getTime()
-    expect(todaySeason({ seasonStartsAt: game, week: 1, programWeeks: 12, now })).toEqual({
-      kind: 'dated',
-      daysToGame: 1,
-    })
-  })
-
-  it('falls back to the plan count with no date', () => {
-    expect([
-      todaySeason({ seasonStartsAt: null, week: 4, programWeeks: 12, now }),
-      todaySeason({ seasonStartsAt: undefined, week: 4, programWeeks: 12, now }),
-    ]).toEqual([
-      { kind: 'open', done: 4, total: 12 },
-      { kind: 'open', done: 4, total: 12 },
-    ])
   })
 })

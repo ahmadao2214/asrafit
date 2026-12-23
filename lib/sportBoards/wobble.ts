@@ -284,8 +284,3 @@ export function boundsOf(pts: readonly Pt[]): Box {
 export function pathPoints(d: string): Pt[] {
   return flatten(d).flatMap((s) => s.pts)
 }
-
-/** Points of a `d` built by toD (M x yLx y…), without re-sampling. */
-export function parsePolyline(d: string): Pt[] {
-  return flatten(d).flatMap((s) => s.pts)
-}

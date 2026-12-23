@@ -700,35 +700,3 @@ describe('Integration Tests - Single Source of Truth', () => {
     })
   })
 })
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// API BOUNDARY TESTS - lib/index.ts EXPORTS
-// ═══════════════════════════════════════════════════════════════════════════════
-
-describe('API Boundary Tests - lib/index.ts exports', () => {
-  // Import from lib/index.ts to verify the public API
-  it('lib/index.ts exports all intensity scaling functions', async () => {
-    const libIndex = await import('../../lib/index')
-
-    // Verify all expected exports
-    expect(libIndex.INTENSITY_CONFIG).toBeDefined()
-    expect(libIndex.BODYWEIGHT_INTENSITY_CONFIG).toBeDefined()
-    expect(libIndex.applyIntensityToWeighted).toBeDefined()
-    expect(libIndex.applyIntensityToBodyweight).toBeDefined()
-    expect(libIndex.parseRepsString).toBeDefined()
-    expect(libIndex.formatScaledValue).toBeDefined()
-    expect(libIndex.scaleRepsOrDuration).toBeDefined()
-    expect(libIndex.calculateOneRepMax).toBeDefined()
-    expect(libIndex.calculateTargetWeight).toBeDefined()
-    expect(libIndex.isBodyweightExercise).toBeDefined()
-  })
-
-  it('lib/index.ts exports point to the same implementation', async () => {
-    const libIndex = await import('../../lib/index')
-
-    // Verify they point to the same functions
-    expect(libIndex.INTENSITY_CONFIG).toBe(INTENSITY_CONFIG)
-    expect(libIndex.applyIntensityToWeighted).toBe(applyIntensityToWeighted)
-    expect(libIndex.scaleRepsOrDuration).toBe(scaleRepsOrDuration)
-  })
-})

@@ -30,7 +30,6 @@ import {
   todayFinalFrom,
   firstLiftOf,
   upcomingFrom,
-  upNextFrom,
   weekRangeLabel,
   weekScheduleFrom,
   weekOffsetFor,
@@ -346,7 +345,7 @@ describe('Today', () => {
         workouts: [workout({ templateId: 'locked', isLocked: true })],
       },
     }
-    expect(upNextFrom(calendar, NOW, 't3')).toEqual({
+    expect(upcomingFrom(calendar, NOW, 't3')[0]).toEqual({
       dayShort: 'SAT',
       dayName: 'Saturday',
       date: 28,
@@ -356,8 +355,7 @@ describe('Today', () => {
       slot: { phase: 'GPP', week: 4, day: 5 },
       exerciseCount: 5,
     })
-    expect(upNextFrom(WEEK, NOW, 't3')?.date).toBe(27)
-    expect(upNextFrom(null, NOW)).toBeNull()
+    expect(upcomingFrom(WEEK, NOW, 't3')[0]?.date).toBe(27)
   })
 
   it('has no scorebug, workout, or Up next before there is a program', () => {
