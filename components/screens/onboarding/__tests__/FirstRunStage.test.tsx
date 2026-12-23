@@ -70,6 +70,15 @@ it('keeps one stage up while the pages change under it', () => {
 })
 
 describe('the scorebug', () => {
+  it('goes back from the step tile, which still reads out the bar', () => {
+    const onBack = jest.fn()
+    render(<Page step={2} scorebug={answers} onBack={onBack} />, { wrapper })
+    const back = screen.getByRole('button', { name: /^Back\. Step 2 of 6\. Sport, Basketball\./ })
+    expect(within(back).getByText('2/6')).toBeTruthy()
+    fireEvent.press(back)
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
   it('opens each answered question from its cell, and no other', () => {
     const onOpenQuestion = jest.fn()
     render(<Page step={2} scorebug={{ ...answers, onOpenQuestion }} />, { wrapper })

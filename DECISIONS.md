@@ -4,7 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
-- 2026-12-22 · Azhar · #448 · The court leaves the First Run's questions, and so does the mark that took its place (December 23). Only the scorebug and Back sit above a question · both took room the question needed on a phone.
+- 2026-12-22 · Azhar · #448 · The court leaves the First Run's questions, and so do the mark that took its place and Back's own row (December 23). Only the scorebug sits above a question, with Back in its step tile · they took room the question needed on a phone.
 - 2026-12-22 · Azhar · #448 · An answered scorebug cell opens its question, and later answers stay · Back was the only way to fix an early answer.
 - 2026-12-22 · Azhar · #448 · Birth month and year are two fields that open sheets, in place of the wheels, and the sheets are left out of session replays. Gender is one row titled "Gender" with no reason under it, and can still be skipped · one tap each, and a neutral age question.
 - 2026-12-22 · Azhar · #448 · The finish counts weeks, not sessions: "12 weeks to first game" when the plan ends in time, else "12-week plan". Phase dates show only on Preview Week 1 · this replaces the dates under each phase's name.

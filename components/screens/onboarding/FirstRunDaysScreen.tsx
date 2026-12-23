@@ -52,7 +52,7 @@ const NOTICE_MS = 4000
 const TILE = 52
 const TILE_GAP = 8
 /** One row at standard text: a tile and the gap under it. The seven share the room. */
-const PITCH = { min: 52, max: 68 } as const
+const PITCH = { min: 52, max: 76 } as const
 /** Kept under the week for a workout that no longer fits. */
 const DROPPED = 50
 const ROW_GAP = 4

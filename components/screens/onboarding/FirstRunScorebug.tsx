@@ -1,5 +1,6 @@
 import React from 'react'
 import { useWindowDimensions, View } from 'react-native'
+import { ChevronLeft } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
 import {
@@ -21,6 +22,7 @@ import {
   SCOREBUG_VALUE,
   scorebugHeight,
   scorebugRows,
+  scorebugScale,
   scorebugTile,
 } from '../../../lib/firstRunStage'
 import { boardSpecFor } from '../../../lib/sportBoards'
@@ -39,6 +41,8 @@ import { ChoicePressable } from './FirstRunChoice'
 
 /** The least a finger needs. */
 const TOUCH = 44
+/** Back's chevron. The icon's own side bearings come off, so it sits beside the step. */
+const CHEVRON = 20
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
 export interface FirstRunScorebugSummary {
@@ -60,6 +64,8 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
   step: FirstRunQuestionStep
+  /** Makes the step tile the way back. */
+  onBack?: () => void
   testID?: string
   stepTestID?: string
 }
@@ -78,7 +84,7 @@ interface Cell {
 /**
  * Broadcast Scorebug header for the First Run (play-final.html).
  * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
- * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question.
+ * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question, and the step tile goes back.
  */
 export function FirstRunScorebug({
   sport,
@@ -90,6 +96,7 @@ export function FirstRunScorebug({
   ageGroup,
   now,
   onOpenQuestion,
+  onBack,
   testID = 'first-run-progress',
   stepTestID = 'first-run-step',
 }: FirstRunScorebugProps) {
@@ -245,6 +252,33 @@ export function FirstRunScorebug({
     )
   }
 
+  // The bar in words. The cells beside it are buttons of their own.
+  const summary = `Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`
+  const chevron = CHEVRON * scorebugScale(fontScale)
+  const tileShape = {
+    width: scorebugTile(fontScale),
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: String(roles.marker),
+  } as const
+  const stepText = (
+    <Text
+      testID={stepTestID}
+      fontFamily="$display"
+      fontWeight="700"
+      {...valueType}
+      maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+      letterSpacing={0.4}
+      color={tileInk}
+      style={TABULAR_NUMS}
+      numberOfLines={1}
+    >
+      {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
+    </Text>
+  )
+
   return (
     <XStack
       testID={testID}
@@ -257,32 +291,35 @@ export function FirstRunScorebug({
       borderWidth={1}
       borderColor={borderColor}
     >
-      <YStack
-        testID={`${testID}-tile`}
-        // The bar in words. The cells beside it are buttons of their own.
-        accessible
-        role="img"
-        accessibilityLabel={`Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
-        width={scorebugTile(fontScale)}
-        shrink={0}
-        items="center"
-        justify="center"
-        bg={roles.marker}
-      >
-        <Text
-          testID={stepTestID}
-          fontFamily="$display"
-          fontWeight="700"
-          {...valueType}
-          maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-          letterSpacing={0.4}
-          color={tileInk}
-          style={TABULAR_NUMS}
-          numberOfLines={1}
+      {onBack ? (
+        <ChoicePressable
+          testID="first-run-back"
+          role="button"
+          accessibilityRole="button"
+          accessibilityLabel={`Back. ${summary}`}
+          onPress={onBack}
+          style={tileShape}
         >
-          {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
-        </Text>
-      </YStack>
+          <ChevronLeft
+            size={chevron}
+            strokeWidth={2.75}
+            color={tileInk}
+            ml={-chevron * 0.3}
+            mr={-chevron * 0.2}
+          />
+          {stepText}
+        </ChoicePressable>
+      ) : (
+        <View
+          testID={`${testID}-tile`}
+          accessible
+          role="img"
+          accessibilityLabel={summary}
+          style={tileShape}
+        >
+          {stepText}
+        </View>
+      )}
 
       {twoRows ? (
         <YStack flex={1} minW={0}>

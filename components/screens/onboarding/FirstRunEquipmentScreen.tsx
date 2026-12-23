@@ -38,7 +38,7 @@ const PUSH_UP_STILL = {
 const GEAR_SHEET_HEIGHT = 604
 
 /** Three choices share the room, each with its drawing as large as it goes. */
-const CARD = { min: 88, max: 168 } as const
+const CARD = { min: 88, max: 184 } as const
 const CARD_GAP = 8
 
 export interface FirstRunEquipmentScreenProps {
