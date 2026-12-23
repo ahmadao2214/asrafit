@@ -33,7 +33,7 @@ import {
   type SystemColorRoles,
 } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell, useHops } from './FirstRunShell'
+import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { useStageWindow } from './FirstRunStage'
 
@@ -221,7 +221,6 @@ export function FirstRunDaysScreen({
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const window = useStageWindow()
   const room = questionRoom(window, useSafeAreaInsets())
-  const [hops, hop] = useHops()
   const [mountedAt] = useState(() => new Date())
   const today = now ?? mountedAt
   // The days the step opened on. The stack keeps this screen mounted under the next ones, so
@@ -251,7 +250,6 @@ export function FirstRunDaysScreen({
 
   const change = (next: number[]) => {
     setNotice(null)
-    hop()
     onChangeTrainingDays(next)
   }
   const toggleDay = (day: number) => {
@@ -278,7 +276,6 @@ export function FirstRunDaysScreen({
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}
       onBack={onBack}
-      hops={hops}
       testID={testID}
     >
       <YStack>

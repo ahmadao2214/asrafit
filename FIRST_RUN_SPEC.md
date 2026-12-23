@@ -2,19 +2,17 @@
 
 What Azhar agreed on December 21 and 22, 2026. It replaces the first-week reveal planned earlier. See `SPEC.md` for the wider redesign.
 
-## The band
+## The stage
 
-The question gets the screen. One overlay stays up through steps 1–5 (`components/screens/onboarding/FirstRunStage.tsx`): the scorebug, and under it a slim band with Back at the left and one mark in the middle (`StageMark.tsx`). There is no court.
+The question gets the screen. One overlay stays up through steps 1–5 (`components/screens/onboarding/FirstRunStage.tsx`): the scorebug, and Back under it. Nothing else sits above the question: no court, no logo and no sport mark. The AF logo is on the opening screen.
 
-| Step  | Question                                                                              | The mark                                                     |
-| ----- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 1     | Sport                                                                                 | The AF logo, drawn once                                      |
-| 2     | First game                                                                            | The sport's own mark takes the logo's place, in Ember        |
-| 3–5   | Days, equipment, then years of training, birth month and year, and an optional gender | The same mark. It hops once for each answer given or changed |
-| FINAL | Your plan                                                                             | No band. One athlete performs the three phases               |
+| Step  | Question                                                                              |
+| ----- | ------------------------------------------------------------------------------------- |
+| 1     | Sport                                                                                 |
+| 2     | First game                                                                            |
+| 3–5   | Days, equipment, then years of training, birth month and year, and an optional gender |
+| FINAL | Your plan. No stage: one athlete performs the three phases                            |
 
-- The mark never loops. With Reduce Motion it is still.
-- The band folds to Back's row while the sport search is edited.
 - On a 390 × 844 phone at standard text, steps 2–5 fit without scrolling and step 1 shows all eight popular sports and the search.
 
 ## The scorebug

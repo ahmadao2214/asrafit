@@ -20,11 +20,6 @@ export const Easing = {
   bezier: () => ({ factory: () => identity }),
 }
 
-/** Entering and leaving are instant here. */
-const fade = { duration: () => fade, reduceMotion: () => fade }
-export const FadeIn = fade
-export const FadeOut = fade
-
 export const ReduceMotion = { System: 'system', Always: 'always', Never: 'never' } as const
 /** The Reduce Motion setting the app started with (off). */
 export const useReducedMotion = () => false
