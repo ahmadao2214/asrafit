@@ -356,6 +356,8 @@ describe('maxes route → ReassessmentMaxesScreen', () => {
       expect(mockPush).not.toHaveBeenCalled()
       act(() => jest.advanceTimersByTime(SLOW_SAVE_MS))
       expect(getByTestId('reassessment-maxes-error')).toHaveTextContent(STILL_SAVING_MAXES)
+      // Changing a max back couldn't stop the one already sent
+      expect(getByTestId('reassessment-maxes-back_squat-input').props.editable).toBe(false)
       fireEvent.press(getByTestId('reassessment-maxes-continue'))
       expect(mockSetMultipleMaxes).toHaveBeenCalledTimes(1)
       expect(mockPush).toHaveBeenCalledTimes(1)
@@ -363,6 +365,7 @@ describe('maxes route → ReassessmentMaxesScreen', () => {
       await act(async () => fail(new Error('server')))
       expect(mockPush).toHaveBeenCalledTimes(1)
       expect(alert.mock.calls[0][0]).toBe(notSavedTitle('Your maxes'))
+      expect(getByTestId('reassessment-maxes-back_squat-input').props.editable).toBe(true)
     } finally {
       alert.mockRestore()
       jest.useRealTimers()

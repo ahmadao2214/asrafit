@@ -25,7 +25,10 @@ export const FINISH_FAILED =
 export const STILL_FINISHING_TODAY = 'Still saving your finished workout…'
 export const FINISH_FAILED_LATER_TITLE = 'Workout not finished'
 export const FINISH_FAILED_LATER =
-  'Your finished workout didn’t save. Resume it from Today to finish it.'
+  'Your sets are saved. Resume the workout from Today to finish it.'
+/** The sets logged just before Finish couldn't be saved either. */
+export const FINISH_FAILED_SETS_UNSAVED =
+  'Your last sets may be missing. Resume the workout from Today to check them and finish it.'
 
 /** In a Profile sheet. */
 export const STILL_SAVING_SHEET = 'Still saving. You can close this, but keep the app open.'

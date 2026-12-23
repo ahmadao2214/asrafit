@@ -176,8 +176,8 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const slow = useSlow(saving)
-  /** The save in flight, and whether the athlete went on without waiting for it. */
-  const request = useRef<{ values: string; left: boolean } | null>(null)
+  /** The one save in flight, and whether the athlete went on without waiting for it. */
+  const request = useRef<{ left: boolean } | null>(null)
 
   if (loading || !pending || !answers || !current) return { kind: 'loading', sport, scheme }
 
@@ -195,37 +195,35 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
       currentMaxes: current,
       onChangeMax: (slug, value) => setEdits((prev) => ({ ...prev, [slug]: value })),
       saving: saving && !slow,
+      // A max changed back, or cleared, couldn't stop the save already sent
+      locked: saving,
       error: error ?? (slow ? STILL_SAVING_MAXES : null),
       onContinue: async () => {
-        if (!maxesReady(current, edits)) return
-        const maxes = changedMaxes(current, edits)
-        const values = JSON.stringify(maxes)
-        if (request.current?.values === values) {
-          // The same maxes are still on their way: go on without sending them
-          // again. Convex sends in order, so they land before the check-in does.
+        if (request.current) {
+          // Still on their way: go on without sending them again. Convex
+          // sends in order, so they land before the check-in does.
           if (slow) {
             request.current.left = true
             goOn(true)
           }
           return
         }
-        if (saving && !slow) return
-        const mine = { values, left: false }
+        if (!maxesReady(current, edits)) return
+        const maxes = changedMaxes(current, edits)
+        const mine = { left: false }
         request.current = mine
         setSaving(true)
         setError(null)
         try {
           if (maxes.length > 0) await setMultipleMaxes({ maxes })
-          if (request.current === mine && !mine.left) goOn(maxes.length > 0)
+          if (!mine.left) goOn(maxes.length > 0)
         } catch (e) {
           console.error('Failed to save maxes:', e)
           if (mine.left) tellAthlete(notSavedTitle('Your maxes'), TRY_FROM_PROFILE)
-          else if (request.current === mine) setError(SAVE_FAILED)
+          else setError(SAVE_FAILED)
         } finally {
-          if (request.current === mine) {
-            request.current = null
-            setSaving(false)
-          }
+          request.current = null
+          setSaving(false)
         }
       },
       // Nothing to skip once a save is on its way

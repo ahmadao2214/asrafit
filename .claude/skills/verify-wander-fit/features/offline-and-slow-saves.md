@@ -10,9 +10,9 @@ A Convex mutation waits in memory while the app is offline and is sent on reconn
 - `start-slow`: a start still going after 5 seconds says so under the button (`today-start-slow`, `workout-detail-start-slow`), unless the offline line is showing. The workout opens when the start lands.
 - `sets-not-saved`: a failed set save is sent again by itself, with a growing wait. From the second failure in a row Execute says the sets are on this device (`execute-not-saved`); it clears when one saves. Next never waits for a save.
 - `discard`: a failed discard says so in the dialog (`today-paused-discard-failed`). A slow one closes the dialog, says it is still going (`today-paused-note`) and holds Resume and Discard, because sets logged after a Resume would be refused once the discard lands.
-- `finish`: a slow finish lets Done leave for Today while the same save carries on (`finish-note`, then `today-paused-note`). A failed one offers Try again and Finish later (`finish-later`), which pauses the workout.
+- `finish`: a slow finish lets Done leave for Today while the same save carries on (`finish-note`, then `today-paused-note`). A failed one offers Try again and Finish later (`finish-later`), which pauses the workout. If the finish fails after the athlete left, its sets are saved as plain progress before Resume comes back, and an alert says whether they were.
 - `profile-sheets`: a slow save says the sheet can be closed. If it fails after that, an alert says what didn't save.
-- `check-in`: slow maxes let Continue go on. A slow check-in offers Go to Today.
+- `check-in`: slow maxes let Continue go on, and their fields stay as sent until that save settles. A slow check-in offers Go to Today.
 
 ## How to get to it (user POV)
 

@@ -2,13 +2,20 @@ import React from 'react'
 import { Alert } from 'react-native'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
-import { render, fireEvent, act } from '@testing-library/react-native'
+import { render, renderHook, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
-import { FINISH_FAILED, FINISH_FAILED_LATER_TITLE, STILL_FINISHING } from '../../lib/saveMessages'
+import { useSessionEnding } from '../../lib/endingSessions'
+import {
+  FINISH_FAILED,
+  FINISH_FAILED_LATER,
+  FINISH_FAILED_LATER_TITLE,
+  FINISH_FAILED_SETS_UNSAVED,
+  STILL_FINISHING,
+} from '../../lib/saveMessages'
 
 // Finishing a workout: the last lift leads to the finish summary, which
 // completes the session as it shows (#373). Done only waits for that save and
@@ -820,9 +827,41 @@ describe('Finishing a workout', () => {
           fireEvent.press(getByTestId('finish-primary'))
         })
         expect(alert).not.toHaveBeenCalled()
+        mockUpdateProgress.mockClear()
         await act(async () => fail(new Error('server')))
-        expect(alert.mock.calls.map(([title]) => title)).toEqual([FINISH_FAILED_LATER_TITLE])
+        // The sets logged just before Finish go out as plain progress
+        expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
+        expect(mockUpdateProgress.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
+        expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_LATER]])
       } finally {
+        alert.mockRestore()
+        error.mockRestore()
+      }
+    })
+
+    it('keeps trying to save the sets of a finish that failed, then says they may be missing', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await slow()
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-primary'))
+        })
+        mockUpdateProgress.mockClear()
+        mockUpdateProgress.mockRejectedValue(new Error('server'))
+        await act(async () => fail(new Error('server')))
+        const ending = renderHook(() => useSessionEnding('session_1'))
+        expect(ending.result.current).toBe('finishing')
+        expect(alert).not.toHaveBeenCalled()
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(22_000)
+        })
+        expect(mockUpdateProgress).toHaveBeenCalledTimes(4)
+        expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_SETS_UNSAVED]])
+        expect(ending.result.current).toBeUndefined()
+      } finally {
+        mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
         alert.mockRestore()
         error.mockRestore()
       }

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /** How a workout is ending, while the request that ends it is still on its way. */
 export type SessionEnding = 'discarding' | 'finishing'
 
-const pending = new Map<string, SessionEnding>()
+const pending = new Map<string, { ending: SessionEnding; request: Promise<unknown> }>()
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
@@ -20,9 +20,11 @@ export function trackSessionEnding(
   ending: SessionEnding,
   request: Promise<unknown>
 ): void {
-  pending.set(sessionId, ending)
+  pending.set(sessionId, { ending, request })
   notify()
   const settled = () => {
+    // A newer request for this session may have taken over
+    if (pending.get(sessionId)?.request !== request) return
     pending.delete(sessionId)
     notify()
   }
@@ -37,6 +39,6 @@ function subscribe(listener: () => void) {
 }
 
 export function useSessionEnding(sessionId: string | undefined): SessionEnding | undefined {
-  const read = () => (sessionId === undefined ? undefined : pending.get(sessionId))
+  const read = () => (sessionId === undefined ? undefined : pending.get(sessionId)?.ending)
   return useSyncExternalStore(subscribe, read, read)
 }

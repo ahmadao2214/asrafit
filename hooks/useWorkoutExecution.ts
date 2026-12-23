@@ -23,8 +23,11 @@ import { useExerciseQueue } from './useExerciseQueue'
 import { useKeepScreenAwake } from './useKeepScreenAwake'
 import { useSessionHeartbeat } from './useSessionHeartbeat'
 import { usePauseResume } from './usePauseResume'
-import { useSetLog } from './useSetLog'
+import { isConflict, isEnded, useSetLog } from './useSetLog'
 import { useWarmupSequence } from './useWarmupSequence'
+
+/** The waits before each try at keeping the sets of a finish that failed. */
+const KEEP_SETS_WAITS_MS = [0, 2000, 5000, 15_000]
 
 type ExerciseId = Id<'exercises'>
 type SetTap = { period: symbol | null; order: number }
@@ -549,6 +552,33 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
   /**
+   * The athlete left the summary with its save still going. If that save then
+   * fails, the sets logged just before it exist only here, and Resume would
+   * load a log without them: save them as plain progress. Today holds Resume
+   * until this settles.
+   */
+  const finishInBackground = useCallback((): Promise<'finished' | 'sets-saved' | 'unsaved'> => {
+    const work = (async () => {
+      const outcome = await complete()
+      if (outcome.kind !== 'failed') return 'finished'
+      for (const wait of KEEP_SETS_WAITS_MS) {
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+        try {
+          await saveProgress({ exercises: currentPayload(), exerciseOrder })
+          return 'sets-saved'
+        } catch (error) {
+          // It did finish, here or on another device
+          if (isEnded(error)) return 'finished'
+          if (isConflict(error)) break
+        }
+      }
+      return 'unsaved'
+    })()
+    if (sessionId) trackSessionEnding(sessionId, 'finishing', work)
+    return work
+  }, [complete, saveProgress, currentPayload, exerciseOrder, sessionId])
+
+  /**
    * Exit: pause the session with what is logged. The caller navigates after.
    * workout_paused goes out only when the pause saved: a failed one keeps
    * the athlete on the workout, so nothing was paused. Leaving the warm-up
@@ -651,6 +681,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     addSet,
     next,
     complete,
+    finishInBackground,
     saveState,
     pauseAndExit,
     pauseUnloaded,

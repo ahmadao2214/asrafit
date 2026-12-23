@@ -6,6 +6,7 @@ import {
   audience,
   byPerson,
   dayOf,
+  filterIssues,
   finishesIn,
   lastDays,
   launchState,
@@ -16,6 +17,7 @@ import {
   usageIn,
   usedApp,
   usedFeature,
+  workSummary,
 } from '../../public/founders/view.mjs'
 import { VERCEL_CONFIG } from '../release/deploy-web.mjs'
 
@@ -169,6 +171,145 @@ describe('founder page go/no-go', () => {
     expect(launchState([section('Step one', true)]).found).toBe(false)
   })
 
+  const go = 'Go for beta · decided Dec 22'
+
+  it('says go when a Go heading is there, with the steps left under it', () => {
+    const state = launchState([section(go, true, false, false), section(before, false)])
+    expect(state).toMatchObject({
+      found: true,
+      decided: 'go',
+      decisionTitle: go,
+      remaining: 2,
+      clear: true,
+    })
+    expect(state.sections.map((s) => s.title)).toEqual([go, before])
+  })
+
+  it('has nothing left once every step under Go is ticked', () => {
+    expect(launchState([section(go, true, true), section(before, false)])).toMatchObject({
+      decided: 'go',
+      remaining: 0,
+    })
+  })
+
+  it('counts steps under smaller headings inside Go', () => {
+    const under = { ...section('Flyers', false), rank: 3 }
+    expect(launchState([section(go, true), under, section('Later', false)]).remaining).toBe(1)
+  })
+
+  it('tells a Go with no boxes from one with every box ticked', () => {
+    const under = { ...section('Flyers', true, false), rank: 3 }
+    const goTotal = (...sections) => launchState(sections).goTotal
+    expect([
+      goTotal(section(go), section('Later', false)),
+      goTotal(section(go, true), section('Later', false)),
+      goTotal(section(go, true), under, section('Later', false)),
+    ]).toEqual([0, 1, 3])
+  })
+
+  const hold = 'Hold · decided Dec 23'
+
+  it('holds under a newer Hold, even with a Go and a fully ticked list below it', () => {
+    const state = launchState([section(hold), section(go, true), section(before, true, true)])
+    expect(state).toMatchObject({
+      found: true,
+      decided: 'hold',
+      decisionTitle: hold,
+      goTotal: 0,
+      clear: false,
+    })
+    expect(state.sections.map((s) => s.title)).toEqual([go, before])
+  })
+
+  it('holds under a Hold heading on its own', () => {
+    expect(launchState([section(hold)])).toMatchObject({
+      sections: [],
+      found: true,
+      decided: 'hold',
+      decisionTitle: hold,
+      clear: false,
+    })
+  })
+
+  const decided = (...titles) => launchState(titles.map((title) => section(title, true))).decided
+
+  it('takes every way of saying stop above Go as a hold, but not one below it', () => {
+    const titles = [
+      'Hold',
+      'On hold',
+      'Pause',
+      'Paused',
+      'No-go',
+      'No\u2011go',
+      'No\u2013go',
+      'No go',
+      'No-go for now',
+      'Stop',
+      'Not go',
+    ]
+    expect(titles.filter((title) => decided(title, go, before) !== 'hold')).toEqual([])
+    expect(decided(go, 'Hold for a week')).toBe('go')
+  })
+
+  it('takes only a spelled-out Go as a go', () => {
+    const titles = [
+      'Go',
+      'GO',
+      'Go for beta',
+      'Go for launch',
+      go,
+      'Go · decided Dec 22',
+      'Go: friends and family',
+      'Go - decided Dec 22',
+      'Go \u2013 decided Dec 22',
+      'Go \u2014 decided Dec 22',
+    ]
+    expect(titles.filter((title) => decided(title) !== 'go')).toEqual([])
+  })
+
+  it('does not take a question, another word or a small heading for a decision', () => {
+    const titles = [
+      'Go/no-go',
+      'Go / no-go',
+      'Go or no-go',
+      'Go no-go',
+      'Go, no-go',
+      'Go vs no-go',
+      'Go & no-go',
+      'Go \u2013 no-go',
+      'Go \u2013 no\u2011go',
+      'Go: no-go',
+      'Go for beta or no-go',
+      'Go?',
+      'Go for beta?',
+      'Go criteria',
+      'Go: criteria',
+      'Go to market',
+      'Go-to-market',
+      'Go live checklist',
+      'Go-live list',
+      'Go\u2011live',
+      'Go - live',
+      'Goals',
+    ]
+    expect(titles.filter((title) => decided(title))).toEqual([])
+    const small = { ...section(go, true), rank: 3 }
+    expect(launchState([section('Notes'), small]).decided).toBe(null)
+    // With nothing bigger on the page, it is the top level
+    expect(launchState([small]).decided).toBe('go')
+  })
+
+  it('still holds without a Go heading, and says how many boxes are open', () => {
+    expect(launchState([section(before, true, false), section('Flyers', false)])).toMatchObject({
+      found: true,
+      decided: null,
+      decisionTitle: '',
+      remaining: 1,
+      clear: false,
+    })
+    expect(launchState([])).toMatchObject({ found: false, decided: null, clear: false })
+  })
+
   it('lists only sections with boxes', () => {
     const { sections } = launchState([section(before, true), section('Notes')])
     expect(sections.map((s) => [s.title, s.done, s.total])).toEqual([[before, 1, 1]])
@@ -190,6 +331,44 @@ describe('founder page work', () => {
     expect(list.map((i) => i.number)).toEqual([4, 2, 1])
     expect(list[0]).toMatchObject({ greg: true, review: true, area: 'Other' })
     expect(list[1].area).toBe('Product')
+  })
+
+  const issue = (number, title, ...labels) => ({ number, title, labels })
+  const items = [
+    issue(1, 'Swap keeps the lift', 'P1', 'area:product'),
+    issue(2, 'Warm-ups', 'greg', 'area:programming'),
+    issue(3, 'Sign-in', 'P0', 'greg', 'needs review'),
+    issue(14, 'Later', 'P3', 'area:product'),
+  ]
+
+  it('sums up the lists, counting an issue once when it waits for two reasons', () => {
+    const work = {
+      issues: { items },
+      open: { items: [{ number: 5 }, { number: 6 }] },
+      merged: { items: [{ number: 7 }] },
+    }
+    expect(workSummary(work)).toEqual({
+      openIssues: 4,
+      urgentIssues: 2,
+      openPrs: 2,
+      mergedPrs: 1,
+      waitingOnFounder: 2,
+    })
+    const none = { items: [] }
+    expect(Object.values(workSummary({ issues: none, open: none, merged: none }))).toEqual([
+      0, 0, 0, 0, 0,
+    ])
+  })
+
+  it('filters by search, area and priority together', () => {
+    const found = (choice) => filterIssues(openIssues(items), choice).map((i) => i.number)
+    expect(found({})).toEqual([3, 1, 14, 2])
+    expect(found({ query: '#14' })).toEqual([14])
+    expect(found({ query: ' SWAP ' })).toEqual([1])
+    expect(found({ priority: 'P0' })).toEqual([3])
+    expect(found({ priority: 'none' })).toEqual([2])
+    expect(found({ area: 'Product', priority: 'P3' })).toEqual([14])
+    expect(found({ area: 'Product', priority: 'P0' })).toEqual([])
   })
 })
 

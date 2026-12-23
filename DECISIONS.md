@@ -4,12 +4,15 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · If a finish fails after the athlete left the summary, its sets are sent as plain progress, up to four tries, and Today holds Resume until then · the sets logged just before Finish exist only in that request (review of PR #492).
+- 2026-12-22 · Builder · In the check-in, the max fields can't change while a save of them is on its way · a max changed back or cleared couldn't stop the one already sent (review of PR #492).
 - 2026-12-22 · Builder · The offline line says "Offline. Keep the app open to save your changes." instead of the issue's wording · saves made offline wait in memory, so closing the app is what loses them (#348).
 - 2026-12-22 · Builder · The offline line shows after 4 seconds without a connection with the app in front, 8 on a launch that never connected, and pushes the screen down instead of covering it · a reconnect takes a moment, and no control should hide under it (#348).
 - 2026-12-22 · Builder · A save still going after 5 seconds is never sent again; the screen says so and lets the athlete go on · it is queued and may still land, so a second one could act twice (#348).
 - 2026-12-22 · Builder · Next on Execute no longer waits for the set save. A failed save retries by itself, and the athlete is told from the second failure in a row · offline, Next stayed busy forever, and one failure that fixes itself is no news (#348).
 - 2026-12-22 · Builder · Today holds Resume while a discard or a finish is still on its way · sets logged after a Resume would be refused once it lands (#348).
 - 2026-12-22 · Builder · A finish that fails also offers "Finish later", which pauses the workout; the Max and Gender sheets can be closed during a save · the only way on was a retry that might keep failing (#348).
+- 2026-12-22 · Azhar · App settings gets Appearance (Use device, Whiteboard, Chalkboard), kept on the device, and no sport theme switch · Ember stays the one accent (#261).
 - 2026-12-22 · Builder · After a check-in, an open workout moved into the new phase keeps its date. The new phase's workout planned there gets a free date in its own week by the rule a save of training days uses, saved like a move · one workout a date, and the athlete's own move wins (#462).
 - 2026-12-22 · Builder · When a week of the new phase has no free date for that (seven days a week, or six with two moved workouts), the phase starts the day after the last moved workout · a few days' later start loses no workout and leaves nothing to move, where a save waits a whole week because its weeks already have dates (#462).
 - 2026-12-22 · Builder · Open means open as the calendar shows it after the check-in · a later save of training days judges it the same way, so the two can't disagree (#462).
@@ -475,3 +478,4 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-22 · Lead · CI shares the Bun unit tests between four processes, one per core on the runner. The 45-second limit stays. In one process the same tests took 25 to 49 seconds, so good changes failed on slow machines. Local runs keep one process.
 - 2026-12-22 · Lead · #390 · Set edit's load field has no Done key on iPhone. React Native draws that key as a see-through bar across the screen, which covered Log Set and took its taps. The sheet rises to 92% while the number pad is open instead, so Log Set, Save without logging and Skip set stay in reach on an iPhone 17e. Android keeps its Done key and its 82% sheet.
 - 2026-12-22 · Builder · #457 · Save your plan keeps the field being typed in and its button above the keyboard together, through `revealThroughRef` on `SystemSheet`. If both don't fit, the field wins. ✓ now submits the name and password steps too, and Next moves from the name to the password.
+- 2026-12-22 · Builder · The founder page's Work tab moved into Go/no-go. A Notion heading that starts with "Go" is the decision; "Go/no-go" and "Go-live" don't count, because they only name the question.

@@ -28,7 +28,11 @@ import {
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
-import { FINISH_FAILED_LATER, FINISH_FAILED_LATER_TITLE } from '../lib/saveMessages'
+import {
+  FINISH_FAILED_LATER,
+  FINISH_FAILED_SETS_UNSAVED,
+  FINISH_FAILED_LATER_TITLE,
+} from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
 import { useSlow } from './useSlow'
 import { lockedSetupLabel } from '../lib/trainingEquipment'
@@ -366,15 +370,19 @@ export function useExecuteScreen(
    * check-in when the block's time is up. Once the save is slow, Done stops
    * waiting and goes to Today: the same save carries on, and Today says so.
    */
-  const { saveState } = execution
+  const { saveState, finishInBackground } = execution
   const finishSlow = useSlow(frozen !== null && saveState === 'saving')
   const leftSummary = useRef(false)
   const onDone = useCallback(async () => {
     if (leftSummary.current) return
     if (finishSlow) {
       leftSummary.current = true
-      void complete().then((outcome) => {
-        if (outcome.kind === 'failed') tellAthlete(FINISH_FAILED_LATER_TITLE, FINISH_FAILED_LATER)
+      void finishInBackground().then((outcome) => {
+        if (outcome === 'finished') return
+        tellAthlete(
+          FINISH_FAILED_LATER_TITLE,
+          outcome === 'sets-saved' ? FINISH_FAILED_LATER : FINISH_FAILED_SETS_UNSAVED
+        )
       })
       navigation.toToday()
       return
@@ -391,7 +399,7 @@ export function useExecuteScreen(
       return
     }
     navigation.toToday()
-  }, [completing, complete, navigation, finishSlow])
+  }, [completing, complete, finishInBackground, navigation, finishSlow])
 
   // The session was completed before this visit (a reload on the summary, or
   // finished on another device): nothing is left to log here, so go to Today

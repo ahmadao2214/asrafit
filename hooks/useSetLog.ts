@@ -19,9 +19,9 @@ export const AUTOSAVE_DELAY_MS = 2000
 export const AUTOSAVE_RETRY_MAX_MS = 30_000
 
 /** The session was finished or discarded while the save was in flight: expected, and final. */
-const isEnded = (error: unknown) => String(error).includes('completed or abandoned')
+export const isEnded = (error: unknown) => String(error).includes('completed or abandoned')
 /** Another device changed the same set. The athlete is asked; sending it again can't help. */
-const isConflict = (error: unknown) =>
+export const isConflict = (error: unknown) =>
   error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT
 
 export interface SetLogSave<TId extends string> {
