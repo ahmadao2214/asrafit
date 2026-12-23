@@ -40,7 +40,7 @@ describe('Light theme text pairs meet WCAG AA', () => {
     ['$intensityHigh9', '$intensityHigh2', 'Training Science intensity headings'],
     ['$background', '$primary', 'labels on primary buttons'],
     ['$background', '$primaryPress', 'labels on pressed primary buttons'],
-    ['$primaryText', '$background', 'action text and spinners'],
+    ['$primaryText', '$background', 'action text'],
     ['$primaryText', '$surface', 'action text on cards'],
     ['#FFFFFF', '$red11', 'Exit workout button'],
   ]

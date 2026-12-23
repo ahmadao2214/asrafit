@@ -7,7 +7,7 @@ import {
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native'
-import { Input, Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
+import { Input, Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
@@ -18,6 +18,7 @@ import { acceptanceParts, acceptanceText, LEGAL_URLS, HEALTH_DISCLAIMER } from '
 import type { AgeGroup } from '../../../types'
 import { FeedbackChoices } from '../../feedback/FeedbackParts'
 import { GoogleIcon } from '../../GoogleIcon'
+import { SmallLoadingMark } from '../../loading'
 import {
   ActionButton,
   Body,
@@ -515,10 +516,10 @@ function SavePlanSheetInner({
         ) : null}
 
         {step === 'saving' ? (
-          <XStack gap="$3" items="center" py="$4" testID={`${testID}-saving`}>
-            <Spinner color={roles.words} />
+          <YStack gap="$3" items="center" py="$4" testID={`${testID}-saving`}>
+            <SmallLoadingMark sport={sport} scheme={roles.scheme} />
             <Supporting opacity={1}>Saving your plan…</Supporting>
-          </XStack>
+          </YStack>
         ) : null}
 
         {step === 'choose' ? (

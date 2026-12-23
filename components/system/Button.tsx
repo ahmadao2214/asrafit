@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { Platform, Pressable, type GestureResponderEvent, type HostInstance } from 'react-native'
-import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
+import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { WaitBar } from '../loading/WaitBar'
 import { useScaledType } from './textScale'
 import { useSystemRoles } from './tokens'
 import { Body } from './Typography'
@@ -18,9 +19,9 @@ export interface ActionButtonProps {
   label: string
   onPress?: () => void
   disabled?: boolean
-  /** Shows a spinner (or static loading text under reduced motion) and blocks interaction while pending. */
+  /** Runs a line along the button's foot (or shows `loadingLabel` under reduced motion, at full width) and blocks interaction while pending. */
   loading?: boolean
-  /** Static label shown while loading under reduced motion. Default `"Loading..."`. */
+  /** Static label shown while loading under reduced motion. Default `"Loading…"`. */
   loadingLabel?: string
   /** Stretches to container width by default. */
   fullWidth?: boolean
@@ -41,7 +42,7 @@ export function ActionButton({
   onPress,
   disabled = false,
   loading = false,
-  loadingLabel = 'Loading...',
+  loadingLabel = 'Loading…',
   fullWidth = true,
   sport,
   scheme,
@@ -53,6 +54,7 @@ export function ActionButton({
   const [isPressed, setIsPressed] = useState(false)
   const isDisabled = disabled || loading
   const isReducedMotion = reducedMotion !== false
+  const waitsInWords = loading && isReducedMotion && fullWidth
   const type = useScaledType(TYPE_SCALE.body, MAX_FONT_SCALE.control)
 
   return (
@@ -98,48 +100,29 @@ export function ActionButton({
         gap="$2"
         pointerEvents="none"
       >
-        {loading ? (
-          isReducedMotion ? (
-            <Text
-              testID={testID ? `${testID}-loading-text` : undefined}
-              fontFamily="$body"
-              fontWeight="700"
-              fontSize={type.fontSize}
-              lineHeight={type.lineHeight}
-              maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-              text="center"
-              color={roles.buttonLabel}
-              selectable={false}
-            >
-              {loadingLabel}
-            </Text>
-          ) : (
-            <Spinner
-              size="small"
-              color={roles.buttonLabel}
-              testID={testID ? `${testID}-spinner` : undefined}
-            />
-          )
-        ) : (
-          <Text
-            fontFamily="$body"
-            fontWeight="700"
-            fontSize={type.fontSize}
-            lineHeight={type.lineHeight}
-            // The button is 48pt tall (DESIGN.md): the label stays on one line and,
-            // when a long one meets a large text size, shrinks to fit rather than wrap and clip
-            maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            text="center"
-            shrink={1}
-            color={roles.buttonLabel}
-            selectable={false}
-          >
-            {label}
-          </Text>
-        )}
+        <Text
+          testID={waitsInWords && testID ? `${testID}-loading-text` : undefined}
+          fontFamily="$body"
+          fontWeight="700"
+          fontSize={type.fontSize}
+          lineHeight={type.lineHeight}
+          // The button is 48pt tall (DESIGN.md): the label stays on one line and,
+          // when a long one meets a large text size, shrinks to fit rather than wrap and clip
+          maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          text="center"
+          shrink={1}
+          color={roles.buttonLabel}
+          selectable={false}
+        >
+          {waitsInWords ? loadingLabel : label}
+        </Text>
+        {/* A narrow button keeps its label under Reduce Motion too, where longer words may not fit */}
+        {loading && !waitsInWords ? (
+          <WaitBar color={roles.marker} testID={testID ? `${testID}-loading-bar` : undefined} />
+        ) : null}
       </XStack>
     </Pressable>
   )

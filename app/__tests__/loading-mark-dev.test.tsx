@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
 
 const mockShown = jest.fn()
+jest.mock('../../components/screens/onboarding', () => ({ SavePlanSheet: () => null }))
 jest.mock('../../components/loading', () => ({
   LoadingScreen: (props: Record<string, unknown>) => {
     mockShown(props)
@@ -37,23 +38,23 @@ describe('dev loading-mark params', () => {
     ['comma lists', { sport: 'soccer,football', scheme: 'whiteboard,chalkboard' }],
     ['repeated params', { sport: ['soccer', 'football'], scheme: ['whiteboard', 'chalkboard'] }],
   ])('steps through %s one item per round', (_name, lists) => {
-    mockParams = { ...lists, variant: 'hop', wait: '3000' }
+    mockParams = { ...lists, wait: '3000' }
     render(<LoadingMarkDevRoute />)
     expect(mockShown).toHaveBeenLastCalledWith(
-      expect.objectContaining({ markSport: 'soccer', scheme: 'whiteboard', variant: 'hop' })
+      expect.objectContaining({ markSport: 'soccer', scheme: 'whiteboard' })
     )
     act(() => jest.advanceTimersByTime(3000))
     act(() => jest.advanceTimersByTime(1500))
     expect(mockShown).toHaveBeenLastCalledWith(
-      expect.objectContaining({ markSport: 'football', scheme: 'chalkboard', variant: 'hop' })
+      expect.objectContaining({ markSport: 'football', scheme: 'chalkboard' })
     )
   })
 
-  it('takes the first of a repeated variant and wait', () => {
-    mockParams = { variant: ['lap', 'hop'], wait: ['3000', '9'] }
+  it('takes the first of a repeated wait', () => {
+    mockParams = { wait: ['3000', '9'] }
     render(<LoadingMarkDevRoute />)
     expect(mockShown).toHaveBeenLastCalledWith(
-      expect.objectContaining({ variant: 'lap', markSport: null, delayMs: LOADING_MARK_DELAY_MS })
+      expect.objectContaining({ markSport: null, delayMs: LOADING_MARK_DELAY_MS })
     )
   })
 })

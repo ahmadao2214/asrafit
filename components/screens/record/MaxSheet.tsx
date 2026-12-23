@@ -42,7 +42,7 @@ export interface MaxSheetProps {
   lastTestedLabel?: string | null
   /** The entries of a save that is in flight or failed, for a sheet opened again. */
   submitted?: readonly MaxEntry[]
-  /** Save is in flight: the button shows its spinner and takes no second press. */
+  /** Save is in flight: the button shows it is loading and takes no second press. */
   saving?: boolean
   /** Why the last save failed, in words. */
   error?: string | null
