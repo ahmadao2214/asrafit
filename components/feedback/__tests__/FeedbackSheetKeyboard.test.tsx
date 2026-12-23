@@ -227,22 +227,16 @@ describe('feedback sheets with the Android keyboard open', () => {
     }
   )
 
-  it.each(NAMES)(
-    '%s leaves room for Send when Android shrinks the portal instead',
-    (name) => {
-      openWithKeyboard(name, 450, 266, 150).expectSendReachable()
-    }
-  )
+  it.each(NAMES)('%s leaves room for Send when Android shrinks the portal instead', (name) => {
+    openWithKeyboard(name, 450, 266, 150).expectSendReachable()
+  })
 
-  it.each(NAMES)(
-    '%s keeps its snap point and fixed header where there is room',
-    (name) => {
-      const { getByTestId, snap } = openWithKeyboard(name, 800, 266)
-      const { id } = SHEETS[name]
-      expect(snap()).toBe(SHEETS[name].snap)
-      expect(within(getByTestId(`${id}-sheet-scroll`)).queryByTestId(`${id}-close`)).toBeNull()
-    }
-  )
+  it.each(NAMES)('%s keeps its snap point and fixed header where there is room', (name) => {
+    const { getByTestId, snap } = openWithKeyboard(name, 800, 266)
+    const { id } = SHEETS[name]
+    expect(snap()).toBe(SHEETS[name].snap)
+    expect(within(getByTestId(`${id}-sheet-scroll`)).queryByTestId(`${id}-close`)).toBeNull()
+  })
 
   it.each<[Name, number, number]>([
     ['Bug', 400, 400],
@@ -275,9 +269,7 @@ describe('feedback sheets with the Android keyboard open', () => {
       const { getByTestId, layout } = openWithKeyboard('Bug', pane, 252)
       emit('keyboardDidHide')
       const scrolls = () =>
-        within(getByTestId('feedback-sheet-scroll')).queryByTestId(
-          'feedback-close'
-        ) !== null
+        within(getByTestId('feedback-sheet-scroll')).queryByTestId('feedback-close') !== null
       const seen = [scrolls()]
       const step = (run: () => void) => {
         run()
@@ -361,23 +353,20 @@ describe('feedback sheets with the Android keyboard open', () => {
       check()
     })
 
-    it.each(NAMES)(
-      '%s keeps Send when it mounts with the keyboard already up',
-      (name) => {
-        const { endCoordinates } = shown(284, bar)
-        jest.spyOn(Keyboard, 'metrics').mockReturnValue(endCoordinates)
-        for (const inset of [bar, 284 + bar]) {
-          mockInsets = { top: 0, bottom: inset, left: 0, right: 0 }
-          resize(390)
-          const { getByTestId, unmount } = render(
-            <TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>
-          )
-          const scroll = getByTestId(`${SHEETS[name].id}-sheet-scroll`)
-          expect(num(styleOf(scroll).marginBottom)).toBe(284 + bar)
-          unmount()
-        }
+    it.each(NAMES)('%s keeps Send when it mounts with the keyboard already up', (name) => {
+      const { endCoordinates } = shown(284, bar)
+      jest.spyOn(Keyboard, 'metrics').mockReturnValue(endCoordinates)
+      for (const inset of [bar, 284 + bar]) {
+        mockInsets = { top: 0, bottom: inset, left: 0, right: 0 }
+        resize(390)
+        const { getByTestId, unmount } = render(
+          <TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>
+        )
+        const scroll = getByTestId(`${SHEETS[name].id}-sheet-scroll`)
+        expect(num(styleOf(scroll).marginBottom)).toBe(284 + bar)
+        unmount()
       }
-    )
+    })
   })
 
   it('catches a keyboard that opened while the sheet was mounting', () => {
@@ -849,21 +838,18 @@ describe('feedback sheets with the Android keyboard open', () => {
 describe('feedback sheets on iPhone', () => {
   afterEach(() => jest.restoreAllMocks())
 
-  it.each(NAMES)(
-    '%s insets its scroll area by the keyboard and lets its note grow',
-    (name) => {
-      jest.replaceProperty(Platform, 'OS', 'ios')
-      const { id, field, sheet } = SHEETS[name]
-      const { getByTestId, queryByTestId } = render(
-        <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
-      )
-      expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
-      expect(getByTestId(field).props.scrollEnabled).toBe(false)
-      // iOS measures the field at no more than this many lines, and would cut the rest off.
-      expect(getByTestId(field).props.numberOfLines).toBeUndefined()
-      expect(queryByTestId('caret-line-probe', { includeHiddenElements: true })).toBeNull()
-    }
-  )
+  it.each(NAMES)('%s insets its scroll area by the keyboard and lets its note grow', (name) => {
+    jest.replaceProperty(Platform, 'OS', 'ios')
+    const { id, field, sheet } = SHEETS[name]
+    const { getByTestId, queryByTestId } = render(
+      <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
+    )
+    expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
+    expect(getByTestId(field).props.scrollEnabled).toBe(false)
+    // iOS measures the field at no more than this many lines, and would cut the rest off.
+    expect(getByTestId(field).props.numberOfLines).toBeUndefined()
+    expect(queryByTestId('caret-line-probe', { includeHiddenElements: true })).toBeNull()
+  })
 
   it.each(NAMES)('%s leaves both alone on Android', (name) => {
     jest.replaceProperty(Platform, 'OS', 'android')
