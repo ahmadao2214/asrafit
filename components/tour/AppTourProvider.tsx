@@ -122,8 +122,7 @@ function AthleteTour({
   const [won, setWon] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
-    eligible &&
-    (tab === 'profile' || ((pending || won) && tab === 'program') || claiming || cursor)
+    eligible && (tab === 'profile' || ((pending || won) && tab === 'program') || claiming || cursor)
   // Without them there is no tour, and no message: the screens say what went wrong
   const program = useOptionalQuery(
     api.userPrograms.getCurrentProgramState,

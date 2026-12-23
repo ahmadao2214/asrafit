@@ -3,6 +3,7 @@ import { Redirect, Stack, useLocalSearchParams } from 'expo-router'
 import { YStack } from 'tamagui'
 import { LaunchContext } from '../../components/launch/LaunchContext'
 import { LoadingGround } from '../../components/launch/LoadingGround'
+import { FailedScreen } from '../../components/failed/FailedScreen'
 import { LoadingScreen } from '../../components/loading'
 import { SavePlanSheet } from '../../components/screens/onboarding'
 import {
@@ -12,8 +13,9 @@ import {
   SystemThemeProvider,
   useSystemRoles,
 } from '../../components/system'
+import { SportOwner } from '../../hooks/useRememberAthleteSport'
 import { useSportScheme } from '../../hooks/useSportScheme'
-import { LOADING_MARK_DELAY_MS } from '../../lib/loadingMark'
+import { LOADING_MARK_DELAY_MS, rememberAthleteSport } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, type Scheme } from '../../lib/sportTokens'
 
 /**
@@ -24,7 +26,8 @@ import { DEFAULT_SPORT, type Scheme } from '../../lib/sportTokens'
  * (`sport=soccer,football,none&scheme=chalkboard,whiteboard`) step one item
  * per round; `none` is AsraFit's AF. `view=buttons` shows waiting buttons in
  * both schemes, `view=saving` the Save sheet while it saves, and `view=launch`
- * the launch ground handing over to a tab that is still loading. It sits
+ * the launch ground handing over to a tab that is still loading. `view=failed`
+ * is a screen that didn't load, and each "Try again" goes to the next sport. It sits
  * outside the route groups, so no auth guard applies; release builds send it
  * to the root.
  */
@@ -94,6 +97,37 @@ function Launch({ scheme }: { scheme: Scheme }) {
   )
 }
 
+/** A tab that didn't load. The mend ends in the next sport's broken kit. */
+function Failed({
+  sport,
+  scheme,
+  onRetry,
+}: {
+  sport: string | null
+  scheme: Scheme
+  onRetry: () => void
+}) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    rememberAthleteSport(sport)
+    setReady(true)
+  }, [sport])
+  if (!ready) return null
+  return (
+    // No owner: this sport, whoever is signed in
+    <SportOwner.Provider value={null}>
+      <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
+        <FailedScreen
+          testID="failed"
+          title="History didn’t load"
+          message="Nothing you’ve saved is lost."
+          onRetry={onRetry}
+        />
+      </SystemThemeProvider>
+    </SportOwner.Provider>
+  )
+}
+
 /** A query param as a list: commas and repeats (`sport=soccer&sport=football`) read the same. */
 function listParam(value: string | string[] | undefined): string[] {
   return [value ?? []]
@@ -148,6 +182,8 @@ function LoadingMarkDevScreen() {
           sport={sport ?? DEFAULT_SPORT}
           scheme={scheme}
         />
+      ) : view === 'failed' ? (
+        <Failed key={round} sport={sport} scheme={scheme} onRetry={() => setRound(round + 1)} />
       ) : view === 'launch' ? (
         <Launch scheme={scheme} />
       ) : arrived ? (

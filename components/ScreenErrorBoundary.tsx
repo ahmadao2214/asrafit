@@ -1,5 +1,4 @@
 import { Component, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   Redirect,
   useIsFocused,
@@ -20,17 +19,9 @@ import {
 import { ATHLETE_HOME } from '../lib/firstRunRoutes'
 import { captureBoundaryError } from '../lib/sentry'
 import { DEFAULT_SPORT } from '../lib/sportTokens'
-import { BugAction } from './feedback/BugAction'
+import { FailedScreen } from './failed/FailedScreen'
 import { LaunchContext } from './launch/LaunchContext'
-import {
-  ActionButton,
-  Display,
-  Supporting,
-  SystemThemeProvider,
-  TabBar,
-  TextAction,
-  useSystemRoles,
-} from './system'
+import { SystemThemeProvider, TabBar, useSystemRoles } from './system'
 
 const NAMES: Record<string, string> = {
   index: 'Today',
@@ -42,9 +33,9 @@ const NAMES: Record<string, string> = {
   workout: 'This workout',
 }
 
-const SAVED = 'Nothing you’ve saved is lost. Try again, or come back in a minute.'
+const SAVED = 'Nothing you’ve saved is lost.'
 /** A set logged moments ago may still be on its way, so this speaks only for the saved ones. */
-const SAVED_WORKOUT = 'Your saved sets are safe. Try again, or go to Today and resume from there.'
+const SAVED_WORKOUT = 'Your saved sets are safe. You can resume from Today.'
 
 /** Coming back to a screen that failed is trying it again. */
 function useRetryOnReturn(retry: ErrorBoundaryProps['retry']) {
@@ -63,7 +54,6 @@ function BackLeaves({ onLeave }: { onLeave: () => void }) {
 }
 
 function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
-  const insets = useSafeAreaInsets()
   const router = useRouter()
   const roles = useSystemRoles()
   // A screen that fails while it is hidden reads the visible one's route. It
@@ -83,41 +73,24 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
   useLayoutEffect(() => finishLaunch?.(), [finishLaunch])
 
   return (
-    <YStack flex={1} bg={roles.instrumentBackground} testID="screen-error">
-      <YStack
-        flex={1}
-        justify="center"
-        gap="$5"
-        px="$4"
-        pt={insets.top + 16}
-        pb={hasTabBar ? '$4' : insets.bottom + 16}
-      >
-        <YStack gap="$2" role="alert">
-          <Display>{`${NAMES[route] ?? 'This screen'} didn’t load`}</Display>
-          <Supporting>{segments[2] === 'execute' ? SAVED_WORKOUT : SAVED}</Supporting>
-        </YStack>
-        <YStack gap="$1">
-          <ActionButton
-            label="Try again"
-            onPress={() => void retry()}
-            testID="screen-error-retry"
-          />
-          {hasTabBar ? null : (
-            <>
-              <TextAction
-                label={`Go to ${NAMES[tab === 'today' ? 'index' : tab]}`}
-                onPress={leave}
-                testID="screen-error-leave"
-              />
-              <BackLeaves onLeave={leave} />
-            </>
-          )}
-          {/* Its 44-point target is wider than the bug: pull the bug itself to the text's edge */}
-          <YStack self="flex-start" ml={-13}>
-            <BugAction control="error" testID="screen-error-report-bug" />
-          </YStack>
-        </YStack>
-      </YStack>
+    <YStack flex={1}>
+      <FailedScreen
+        testID="screen-error"
+        title={`${NAMES[route] ?? 'This screen'} didn’t load`}
+        message={segments[2] === 'execute' ? SAVED_WORKOUT : SAVED}
+        onRetry={() => void retry()}
+        hasFooter={hasTabBar}
+        leave={
+          hasTabBar
+            ? undefined
+            : {
+                label: `Go to ${NAMES[tab === 'today' ? 'index' : tab]}`,
+                onPress: leave,
+                testID: 'screen-error-leave',
+              }
+        }
+      />
+      {hasTabBar ? null : <BackLeaves onLeave={leave} />}
       {ownTabBar ? (
         <TabBar
           activeTab={tab}
