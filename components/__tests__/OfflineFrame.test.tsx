@@ -48,6 +48,8 @@ describe('OfflineFrame', () => {
       return { remove: () => {} } as never
     })
     announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation()
+    // React Native's own mock, whose calls outlive restoreAllMocks
+    announce.mockClear()
   })
   afterEach(() => {
     jest.restoreAllMocks()
