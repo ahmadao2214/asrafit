@@ -303,13 +303,18 @@ def reel_ball(turns, floor=.04):
 
 
 def setter(reel, t, out):
-    """Volleyball: the reel's ball rises off the floor. Here a setter by the net puts it up."""
+    """Volleyball: the reel's ball rises off the floor and leaves through the net. Here a setter by
+    the net puts it up, and topspin takes it over the tape and then down."""
     axes, c = reel_ball((3, 9), .105)(reel, t, out)
     T, hit = .78, reel.s['hit']
     if t < hit:
         end = reel_ball((3, 9), .105)(reel, hit, out)[1]
         u = clamp((t - hit + T) / T, 0, 1)
         c = mix(V(3.1, -1.05, 1.75), end, u) + Z * (.5 * G * T * T * u * (1 - u))
+    else:
+        a = t - hit
+        c = reel_ball((3, 9), .105)(reel, hit, out)[1]
+        c = V(c.x - .3 * a, max(-5.5, c.y - 13.5 * a), max(.105, c.z - 2 * a - 12.5 * a * a))
     return axes, c
 
 

@@ -341,16 +341,9 @@ const SLOTS: readonly { name: string; minutes: number; moves: ByCategory }[] = [
   {
     name: 'Lower Body A',
     minutes: 42,
-    moves: {
-      ...every(['front_squat', 'goblet_squat', 'jump_squat']),
-      1: ['reverse_lunge'],
-    },
+    moves: { ...every(['front_squat', 'goblet_squat', 'jump_squat']), 1: ['reverse_lunge'] },
   },
-  {
-    name: 'Upper Body A',
-    minutes: 40,
-    moves: every(['bench_press', 'push_up']),
-  },
+  { name: 'Upper Body A', minutes: 40, moves: every(['bench_press', 'push_up']) },
   {
     name: 'Power & Conditioning',
     minutes: 38,
@@ -370,11 +363,7 @@ const SLOTS: readonly { name: string; minutes: number; moves: ByCategory }[] = [
       4: ['goblet_squat', 'reverse_lunge'],
     },
   },
-  {
-    name: 'Upper Body B',
-    minutes: 40,
-    moves: every(['bench_press', 'push_up']),
-  },
+  { name: 'Upper Body B', minutes: 40, moves: every(['bench_press', 'push_up']) },
   {
     name: 'Full Body Athletic',
     minutes: 45,
@@ -497,10 +486,7 @@ export function weekChanges(
     const was = before.find((one) => one.slotIndex === session.slotIndex)
     if (was?.day === session.day) continue
     const change = was ? `was ${DAY_SHORT[was.day]}` : 'added to your week'
-    notes[session.slotIndex] = {
-      change,
-      caption: `${shortDate(session.date)}, ${change}`,
-    }
+    notes[session.slotIndex] = { change, caption: `${shortDate(session.date)}, ${change}` }
   }
   return {
     notes,

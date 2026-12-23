@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · #498 · Step 6 plays its own move for twelve more sport slugs (both Track events share one). Football's catch and Weightlifting's clean and jerk are posed here, because the football reel ends face down and the weightlifting reel has no clean. The other fifteen sports keep their category's chain (`docs/STEP6_SPORT_PAYOFF_DELTA.md`).
+- 2026-12-22 · Builder · #498 · The payoff sports' gear compiles as a second shader. One added branch in the shared one changed three pixels across the demos and the dunk, so those keep the exact text they had.
 - 2026-12-22 · Azhar · #448 · First Run's popular sports are Basketball, Soccer, Volleyball, Pickleball, Weightlifting, General Fitness, Track and Football, and a search for running finds Track. The days step shows only the days and the week's workouts, with no plan total or summary. The About step asks the years first, then the birth month, then the gender. The finish puts each phase's dates under its name.
 - 2026-12-22 · Lead · #448 · Build and Train dates run in whole weeks from the first training day so the three ranges meet with no gap, while Sharpen ends on the final scheduled workout (`lastSessionDate`) so its range never lands on or after the first game when the plan promises to finish in time (Opus review of #448 Layer 1).
 - 2026-12-22 · Builder · #448 · Four across on a phone, Weightlifting breaks by hand as "Weight-" and "lifting" · the word is wider than its tile, and Android ignores soft hyphens.

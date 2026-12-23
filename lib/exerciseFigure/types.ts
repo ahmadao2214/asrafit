@@ -123,12 +123,7 @@ export interface FigureRendererOptions<P = FigurePalette> {
   width: number
   height: number
   /** Prop signed-distance grid, 8-bit: value = clamp(d / 0.014, -1, 1) * 127 + 128. Index (i * ny + j) * nz + k. */
-  propSdf?: {
-    data: Uint8Array
-    shape: [number, number, number]
-    voxelM: number
-    ijk0: Vec3
-  }
+  propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
   /** The colours, in the renderer’s own palette format. */
   palette?: P
   /** Measure GPU time per pass (needs the `timestamp-query` device feature). Development only. */

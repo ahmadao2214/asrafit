@@ -54,13 +54,7 @@ export const BARBELL_PARTS = {
 export const BARBELL_PLATE_FROM = 0.03
 
 /** Groups, in the script's blend order. */
-export const GROUP = {
-  torso: 0,
-  arm_l: 1,
-  leg_l: 2,
-  arm_r: 3,
-  leg_r: 4,
-} as const
+export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
 /** Part kinds. `trainer` is the cross-trainer shoe, one part per foot (`trainer_dist` in the march shader). */
 export const KIND = { cone: 0, ell: 1, chain: 2, trainer: 3 } as const
 /** Tags; anything else (forearm, hand) is 0, skin. The upper arms carry a tag so a short sleeve can cover part of them. */
@@ -200,7 +194,7 @@ export const BALL_RADIUS = {
 export const VENUE = {
   volleyball_net: {
     y: -1.268,
-    x: [-1.75, 1.75],
+    x: [-1.75, 2.125],
     top: 2.24,
     bottom: 1.24,
     mesh: 0.125,
@@ -238,11 +232,7 @@ export const TRAPBAR_PLATE_FROM = 0.38
 export const TRAPBAR_PLATE_TO = 0.45
 
 /** GROUP_ATTACH: group -> (joint, k0 = 0.05, radius R). k0 is fixed at 0.05 in the shader. */
-export const GROUP_ATTACH: readonly {
-  group: number
-  joint: string
-  R: number
-}[] = [
+export const GROUP_ATTACH: readonly { group: number; joint: string; R: number }[] = [
   { group: GROUP.arm_l, joint: 'upperarm_l', R: 0.13 },
   { group: GROUP.leg_l, joint: 'thigh_l', R: 0.2 },
   { group: GROUP.arm_r, joint: 'upperarm_r', R: 0.13 },

@@ -17,7 +17,7 @@ import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/ren
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
-import { BASKETBALL_RADIUS, HOOP } from '../exerciseFigure/rig/constants'
+import { BALL_RADIUS, BASKETBALL_RADIUS, HOOP, VENUE } from '../exerciseFigure/rig/constants'
 import { SKIN_TONES } from '../exerciseFigure/skinTone'
 import { ALL_SPORTS } from '../sportTokens'
 
@@ -793,6 +793,40 @@ describe('payoff gear', () => {
       const hands = [0, 1, 2].map((r) => (joints.hand_l[r] + joints.hand_r[r]) / 2)
       expect(between(hands, centre(propM!))).toBeLessThan(0.24)
     }
+  })
+
+  it('sends every ball over the net or under the crossbar', () => {
+    const through = (
+      clip: keyof typeof PAYOFF_MOTION_BASE64,
+      y: number,
+      slotOf: 'propM' | 'prop2M'
+    ) => {
+      const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
+      const at = (t: number) => [0, 1, 2].map((r) => sampleMotion(motion, t)[slotOf]![r][3])
+      let last: number[] | null = null
+      for (let t = 1.15; t < 2.6; t += 1 / 120) {
+        const p = at(t)
+        // The strike sends it along -Y, across the plane of the net.
+        if (last && last[1] > y && p[1] <= y) return { x: p[0], z: p[2] }
+        last = p
+      }
+      return null
+    }
+    const { volleyball_net, badminton_net, tennis_net, pickleball_net, soccer_goal } = VENUE
+    const over = [
+      ['volleyball_spike', volleyball_net, 'propM', BALL_RADIUS.volleyball],
+      ['badminton_smash', badminton_net, 'prop2M', 0.03],
+      ['tennis_forehand', tennis_net, 'prop2M', BALL_RADIUS.tennis_ball],
+      ['pickleball_drop', pickleball_net, 'prop2M', BALL_RADIUS.pickleball],
+    ] as const
+    for (const [clip, net, slotOf, radius] of over) {
+      expect([clip, through(clip, net.y, slotOf)?.z]).toEqual([clip, expect.any(Number)])
+      expect(through(clip, net.y, slotOf)!.z - radius).toBeGreaterThan(net.top)
+    }
+    const goal = through('soccer_strike', soccer_goal.y, 'propM')!
+    expect(goal.z + BALL_RADIUS.soccer_ball).toBeLessThan(soccer_goal.top)
+    expect(goal.x - BALL_RADIUS.soccer_ball).toBeGreaterThan(soccer_goal.x[0])
+    expect(goal.x + BALL_RADIUS.soccer_ball).toBeLessThan(soccer_goal.x[1])
   })
 
   it('takes the court away before a net can cross the athlete', () => {
