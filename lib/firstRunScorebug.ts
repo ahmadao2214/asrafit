@@ -33,20 +33,26 @@ export interface Countdown {
   unit: 'day' | 'week'
 }
 
-/** How long until a date: days over the last two weeks, else whole weeks. Never less than a day. */
-export function countdownTo(date: string, now: Date): Countdown {
+function daysUntil(date: string, now: Date): number {
   const [y, m, d] = date.split('-').map(Number)
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const days = Math.max(1, Math.round((Date.UTC(y, m - 1, d) - today) / DAY_MS))
+  return Math.round((Date.UTC(y, m - 1, d) - today) / DAY_MS)
+}
+
+/** How long until a coming date: days over the last two weeks, else whole weeks. */
+export function countdownTo(date: string, now: Date): Countdown {
+  const days = Math.max(1, daysUntil(date, now))
   return days <= LAST_TWO_WEEKS_DAYS
     ? { count: days, unit: 'day' }
     : { count: Math.round(days / 7), unit: 'week' }
 }
 
-/** "12 WKS", "9 DAYS", "OPEN" with no set season, or a dash before an answer. */
+/** "12 WKS", "9 DAYS", "OPEN" with no set season, or a dash before an answer. An old draft's can be over. */
 export function seasonCellValue(seasonStart: string | null | undefined, now: Date): string {
   if (seasonStart === null) return 'OPEN'
   if (!seasonStart || !/^\d{4}-\d{2}-\d{2}$/.test(seasonStart)) return '—'
+  const days = daysUntil(seasonStart, now)
+  if (days <= 0) return days === 0 ? 'TODAY' : 'PAST'
   const { count, unit } = countdownTo(seasonStart, now)
   return `${count} ${unit === 'day' ? 'DAY' : 'WK'}${count === 1 ? '' : 'S'}`
 }

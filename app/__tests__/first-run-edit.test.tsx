@@ -207,12 +207,34 @@ describe('tapping an answer in the scorebug', () => {
     expect(screen.getByLabelText('Birth month, March')).toBeTruthy()
     expect(JSON.stringify(testDraft.current.current())).not.toMatch(/2001|birth/i)
 
+    // Days was skipped on the way here. It opens in its place, so Back never leads forward.
+    await tap('first-run-progress-cell-days')
+    expect(stackPath()).toEqual(['sport', 'season', 'days'])
+    await tap('first-run-back')
+    expect(stackPath()).toEqual(['sport', 'season'])
+    for (let i = 0; i < 3; i++) await tap('first-run-primary-cta')
+    expect(stackPath()).toEqual(['sport', 'season', 'days', 'equipment', 'about'])
+    expect(screen.getByLabelText('Birth month, March')).toBeTruthy()
+
     await tap('first-run-primary-cta')
     expect(stackPath().at(-1)).toBe('reveal')
     expect(answers()?.ageGroup).toBe('18-35')
     // The check is the last thing to see them.
     await tap('first-run-back')
     expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
+  })
+
+  it('opens a question once for a double tap, and in order after a relaunch', async () => {
+    await open('days', { answers: done, lastStep: 'days' }, true)
+    const cell = screen.getByTestId('first-run-progress-cell-equipment')
+    await act(async () => {
+      fireEvent.press(cell)
+      fireEvent.press(cell)
+    })
+    expect(stackPath()).toEqual(['days', 'equipment'])
+    // Season was never in this stack.
+    await tap('first-run-progress-cell-season')
+    expect(stackPath()).toEqual(['season'])
   })
 
   it('stays one edit from the finish, whichever answer it ends on', async () => {

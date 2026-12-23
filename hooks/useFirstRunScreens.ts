@@ -3,7 +3,13 @@ import { AppState, Keyboard } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 import { useQueries, useQuery, type RequestForQueries } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+  type Href,
+} from 'expo-router'
 import type {
   FirstRunAboutScreenProps,
   FirstRunDaysScreenProps,
@@ -179,10 +185,26 @@ function useLatestAnswer<T>(stored: T, write: (answer: T) => Promise<unknown>) {
   }
 }
 
+/** How many pages in the stack ask a question after this one. */
+function laterPages(routes: readonly { name: string }[], question: FirstRunQuestion): number {
+  const step = FIRST_RUN_QUESTION_STEP
+  return routes.filter(
+    ({ name }) => name in step && step[name as FirstRunQuestion] > step[question]
+  ).length
+}
+
 /** The draft, the sports list, and the sport the screens paint with. */
 function useFirstRunBase(here: FirstRunQuestion = 'about') {
   const router = useRouter()
+  const navigation = useNavigation()
   const editing = useEditing()
+  // One page change per visit: a second tap must not open the question twice.
+  const opening = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false
+    }, [])
+  )
   const scheme = useSportScheme()
   const { draft, save } = useFirstRunDraft()
   const sports = useQuery(api.sports.list)
@@ -202,13 +224,20 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
     ageGroup: draft?.answers.ageGroup ?? null,
     now,
     onOpenQuestion: (question: FirstRunQuestion) => {
+      if (opening.current) return
+      opening.current = true
       const route = STEP_ROUTES[question]
       // Still one edit: whichever question it ends on goes back to the finish.
       if (editing) router.replace(editHref(route))
-      // Back to a question still in the stack, or on to a later one.
-      else if (FIRST_RUN_QUESTION_STEP[question] < FIRST_RUN_QUESTION_STEP[here])
+      else if (FIRST_RUN_QUESTION_STEP[question] > FIRST_RUN_QUESTION_STEP[here])
+        router.push(href(route))
+      else {
+        // Back to it, and past every later question, so the stack stays in the
+        // questions' order: Android's Back and the swipe never lead forward.
+        const later = laterPages(navigation.getState()?.routes ?? [], question)
+        if (later > 1) router.dismiss(later - 1)
         router.dismissTo(href(route))
-      else router.push(href(route))
+      }
     },
   }
   const primaryLabel = editing ? 'Done' : 'Continue'

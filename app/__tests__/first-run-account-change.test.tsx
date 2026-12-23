@@ -301,6 +301,23 @@ describe('a different account', () => {
     }
   })
 
+  it('never sees the birth month and year picked before them', async () => {
+    await open('/(first-run)/about', 'ann', {})
+    await press('birth-month-field')
+    await press('birth-month-3')
+    await press('birth-year-field')
+    await press('birth-year-2001')
+    expect(screen.getByLabelText('Birth month, March')).toBeTruthy()
+
+    await becomes('ben')
+    expectFreshStart('user_ben')
+    await press('first-run-start')
+    for (let i = 0; i < 4; i++) await press('first-run-primary-cta')
+    expect(stackPath().at(-1)).toBe('about')
+    expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
+    expect(screen.getByLabelText('Birth year, not answered')).toBeTruthy()
+  })
+
   it('is left alone when the first one’s save ends late', async () => {
     let refuse!: () => void
     mockCompleteIntake.mockImplementationOnce(

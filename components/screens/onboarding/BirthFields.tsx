@@ -55,10 +55,11 @@ export function BirthFields({
   onChangeYear,
 }: BirthFieldsProps) {
   const roles = useSystemRoles()
-  const { height } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState<'month' | 'year' | null>(null)
-  const columns = useFontScale() > 1.2 ? 2 : 3
+  // "September" needs this much room, three across.
+  const columns = width / useFontScale() < 330 ? 2 : 3
   const rows = Math.ceil(MONTHS.length / columns)
   const monthSheet = SHEET_TOP + rows * (OPTION_HEIGHT + GAP) + insets.bottom + 16
   const muted = String(hexWithAlpha(roles.words, MUTED_OPACITY))
@@ -112,6 +113,7 @@ export function BirthFields({
         fontWeight="600"
         opacity={value ? 1 : MUTED_OPACITY}
         numberOfLines={1}
+        adjustsFontSizeToFit
         testID={`birth-${which}-value`}
       >
         {value ?? label}
@@ -160,6 +162,7 @@ export function BirthFields({
                     fontWeight={selected ? '700' : '500'}
                     color={selected ? 'marker' : 'words'}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
                   >
                     {label}
                   </Body>

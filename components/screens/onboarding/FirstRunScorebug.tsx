@@ -134,7 +134,9 @@ export function FirstRunScorebug({
       answer:
         seasonStart === null
           ? 'No set season'
-          : seasonStart && `in ${seasonValue.toLowerCase().replace('wk', 'week')}`,
+          : seasonStart &&
+            (/^\d/.test(seasonValue) ? 'in ' : '') +
+              seasonValue.toLowerCase().replace('wk', 'week'),
       spare: 0.92,
     },
     {
