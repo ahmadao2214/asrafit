@@ -471,7 +471,7 @@ describe('chat hands', () => {
     expect(day.warmup).toEqual([])
   })
 
-  it('refuses before intake: no age is saved yet, so the athlete can’t count as an adult', async () => {
+  it('has nothing to read before intake', async () => {
     const t = convexTest(schema, modules)
     await t.run(async (ctx) => {
       await ctx.db.insert('users', {
@@ -482,8 +482,11 @@ describe('chat hands', () => {
         assistantAccess: ALLOWED,
       })
     })
-    for (const read of [internal.chatHands.readProgram, internal.chatHands.readToday]) {
-      await expect(t.query(read, { clerkId: 'clerk_new' })).rejects.toThrow(/assistant_access_off/)
-    }
+    const clerkId = 'clerk_new'
+    expect(await t.query(internal.chatHands.readProgram, { clerkId })).toBeNull()
+    expect(await t.query(internal.chatHands.readToday, { clerkId })).toMatchObject({
+      source: 'none',
+      main: [],
+    })
   })
 })

@@ -7,8 +7,7 @@ url: ${VERIFY_URL}
 # Not now saves nothing. Once allowed it
 # shows the connector: its address, a setup prompt to copy for any MCP-capable
 # assistant, and the steps to add it by hand. Turning access off hides them
-# again (#307). Back returns to Profile. Assistant access is for adults only, so
-# this needs an 18-35 or 36+ persona (the onboarded state is 18-35).
+# again (#307). Back returns to Profile.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -206,7 +205,7 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "Skin tone, Medium dark"
 - takeScreenshot: 01e-skin-tone-default
-# The adult preview account can allow and revoke workout sharing by default.
+# The preview account can allow and revoke workout sharing by default.
 # Use the closed path for deployments where the connector is unavailable.
 - extendedWaitUntil:
     visible:
@@ -226,8 +225,8 @@ url: ${VERIFY_URL}
     when:
       true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
     commands:
-      # The section appears once the server has confirmed the athlete is an
-      # adult, as one closed row (#267). Open it: access is off for a new
+      # The section appears once the server says it can offer access, as one
+      # closed row (#267). Open it: access is off for a new
       # athlete, so there is no address and no setup prompt.
       - repeat:
           while:

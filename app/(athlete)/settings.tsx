@@ -128,7 +128,7 @@ export default function AthleteSettingsScreen() {
   // Whose sheet is open, so a change of account closes it
   const [askingUser, setAskingUser] = useState<string | null>(null)
   const asking = Boolean(user) && assistant.eligible === true && askingUser === user?._id
-  // Offered to adults only. An earlier yes stays in reach so it can be taken back.
+  // Offered when the server says it can be. An earlier yes stays in reach so it can be taken back.
   const assistantRestricted = assistant.eligible !== true && assistant.on
   const onToggleAssistant = (next: boolean) => {
     if (!next) return void assistant.revoke()
