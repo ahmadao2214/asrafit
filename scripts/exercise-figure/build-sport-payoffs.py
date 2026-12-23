@@ -1477,7 +1477,8 @@ def roundhouse(rig, base):
                 # The kicking side's arm swings down past the hip as the leg goes up.
                 sh = p.j['upperarm_r']
                 w = smooth((t - .80) / .26) * (1 - smooth((t - 1.24) / .26))
-                guard = mix(guard, sh + V(-.16, .22, -.42), w)
+                # Round the ribs on the way there and back, not through them.
+                guard = mix(guard, sh + V(-.16, .22, -.42), w) + rotate(m.rz(chest), X * -.24 * 4 * w * (1 - w))
                 along = slerp(V(.15, -.35, 1), V(-.1, .35, -.9), w)
                 p.hand(side, guard, V(-.7, .3, -.7), along, V(.9, -.2, .2), 1.0)
             else:
@@ -1661,6 +1662,13 @@ def platform_dive(rig, base):
         down = V(-.06 * s, -.02, -1)
         pike.limb(side, down, down, V(0, -.35, -.94), V(0, -1, .3))
         pike.hand(side, pike.j['upperarm_' + side] + V(-.06 * s, .42, -.80).unit() * .52, V(.5 * s, -.6, .2), None, V(0, 1, 0), .1)
+    # The arms open out wide on their way from the toes to overhead, or they would pass through the chest.
+    wide = Figure(rig, V(0, 0, 0), 1.0, arch=-.05)
+    wide.gaze(0, .8)
+    for side, s in SIDES:
+        down = V(-.06 * s, .02, -1)
+        wide.limb(side, down, down, V(0, -.28, -.95), V(0, -1, .25))
+        wide.hand(side, wide.j['upperarm_' + side] + V(.72 * s, -.62, -.22).unit() * .515, V(.3 * s, .8, .3), None, V(0, .3, -1), .1)
     straight = streamlined(rig)
     reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
     entry = tipped(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
@@ -1674,7 +1682,7 @@ def platform_dive(rig, base):
         else:
             u = (t - off) / T
             turn = key(u, (0, 0), (.22, .04), (.42, .28), (.60, 1.05), (.78, 2.25), (.92, 3.04), (1, math.pi))
-            s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .52 * T, off + .90 * T, straight)], m.rx(turn))
+            s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .46 * T, off + .74 * T, wide.frame()), (off + .62 * T, off + .92 * T, straight)], m.rx(turn))
         return s
 
     frame.floor = over_water
