@@ -40,11 +40,14 @@ url: ${VERIFY_URL}
 - takeScreenshot: 02-whats-new
 - tapOn:
     id: 'whats-new-back|Back'
+- waitForAnimationToEnd
+- takeScreenshot: 03-back-in-settings
+# On the web a covered screen still counts as visible, but only the one on top
+# can be tapped: this row answers only when Back went to App settings.
+- tapOn:
+    id: 'settings-training-science|Training Science'
 - extendedWaitUntil:
     visible:
-      id: settings-title
-    timeout: 15000
-- assertNotVisible:
-    id: whats-new-title
-- takeScreenshot: 03-back-in-settings
+      id: training-science-title
+    timeout: 30000
 - runFlow: ../subflows/_evidence-stop.yaml

@@ -140,7 +140,7 @@ Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and 
 
 ### What's new
 
-A pull request that changes something an athlete would notice adds one entry at the top of `WHATS_NEW` in `lib/whatsNew.ts`: the day it ships, a short title, and one line in words an athlete would use. No version numbers. Leave out fixes nobody would notice. The entry is part of the app, so it never names something that version doesn't have.
+A pull request that changes something an athlete would notice adds one entry at the top of `WHATS_NEW` in `lib/whatsNew.ts`: the day it ships (check it again when you merge), a short title, and one line in words an athlete would use. No version numbers. Never remove an entry or change its `id`: devices remember the newest one they opened. Leave out fixes nobody would notice. The entry is part of the app, so it never names something that version doesn't have.
 
 ### EAS builds
 

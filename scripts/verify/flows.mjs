@@ -214,7 +214,7 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match:
-      /^(app\/\(athlete\)\/whats-new\.tsx|components\/screens\/record\/WhatsNewScreen\.tsx|hooks\/useHasNewChanges\.ts)$/,
+      /^(app\/\(athlete\)\/whats-new\.tsx|components\/screens\/record\/WhatsNewScreen\.tsx|hooks\/useHasNewChanges\.ts|lib\/whatsNew(Storage(\.web)?)?\.ts)$/,
     flows: ['whats-new'],
   },
   {

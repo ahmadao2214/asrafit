@@ -38,33 +38,43 @@ describe('the list', () => {
 describe('the dot', () => {
   it('stays off for a new athlete, and on the update that adds the list', () => {
     const { kept, storage } = device()
-    expect(createWhatsNewStore(storage, 'one').hasNew()).toBe(false)
+    expect(createWhatsNewStore(storage, ['one']).hasNew()).toBe(false)
     // The next update's entry is then new, though the list was never opened
     expect(kept.get(WHATS_NEW_KEY)).toBe('one')
-    expect(createWhatsNewStore(storage, 'two').hasNew()).toBe(true)
+    expect(createWhatsNewStore(storage, ['two', 'one']).hasNew()).toBe(true)
   })
 
   it('shows until the list is opened, and stays away after a restart', () => {
     const { storage } = device('one')
-    const store = createWhatsNewStore(storage, 'two')
+    const store = createWhatsNewStore(storage, ['two', 'one'])
     const changed = jest.fn()
     store.subscribe(changed)
     expect(store.hasNew()).toBe(true)
     // Not opened: still there next time
-    expect(createWhatsNewStore(storage, 'two').hasNew()).toBe(true)
+    expect(createWhatsNewStore(storage, ['two', 'one']).hasNew()).toBe(true)
     store.open()
     store.open()
     expect(store.hasNew()).toBe(false)
     expect(changed).toHaveBeenCalledTimes(1)
-    expect(createWhatsNewStore(storage, 'two').hasNew()).toBe(false)
+    expect(createWhatsNewStore(storage, ['two', 'one']).hasNew()).toBe(false)
+  })
+
+  it('stays off through an update that is rolled back and comes again', () => {
+    const { storage } = device('two')
+    const rolledBack = createWhatsNewStore(storage, ['one'])
+    expect(rolledBack.hasNew()).toBe(false)
+    rolledBack.open()
+    expect(createWhatsNewStore(storage, ['two', 'one']).hasNew()).toBe(false)
   })
 
   it('shows none when the device can’t be read, and clears when it can’t be written', () => {
     const fail = () => {
       throw new Error('storage')
     }
-    expect(createWhatsNewStore({ getItem: fail, setItem: fail }, 'two').hasNew()).toBe(false)
-    const store = createWhatsNewStore({ getItem: () => 'one', setItem: fail }, 'two')
+    expect(createWhatsNewStore({ getItem: fail, setItem: fail }, ['two', 'one']).hasNew()).toBe(
+      false
+    )
+    const store = createWhatsNewStore({ getItem: () => 'one', setItem: fail }, ['two', 'one'])
     expect(store.hasNew()).toBe(true)
     store.open()
     expect(store.hasNew()).toBe(false)

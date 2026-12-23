@@ -1036,7 +1036,12 @@ describe('sharding and affected-flow selection', () => {
     ).toEqual(['profile-experience'])
     expect(
       selectAffectedFlows(
-        ['app/(athlete)/whats-new.tsx', 'components/screens/record/WhatsNewScreen.tsx'],
+        [
+          'app/(athlete)/whats-new.tsx',
+          'components/screens/record/WhatsNewScreen.tsx',
+          'lib/whatsNew.ts',
+          'lib/whatsNewStorage.web.ts',
+        ],
         { available }
       ).flows
     ).toEqual(['whats-new'])

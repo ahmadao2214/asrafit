@@ -21,7 +21,7 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
   useAthleteTheme: () => ({ sport: 'soccer', scheme: 'whiteboard' }),
 }))
 // A device that last opened an older entry
-jest.mock('expo-secure-store', () => ({ getItem: () => 'an-older-one', setItem: jest.fn() }))
+jest.mock('expo-secure-store', () => ({ getItem: () => 'equipment-choice', setItem: jest.fn() }))
 
 import WhatsNewPage from '../(athlete)/whats-new'
 

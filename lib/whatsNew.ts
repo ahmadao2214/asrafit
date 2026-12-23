@@ -1,5 +1,5 @@
 export interface WhatsNewEntry {
-  /** Never changes once it ships: the device remembers the newest one it opened. */
+  /** Never changes, and never leaves the list: devices remember the newest one they opened. */
   id: string
   /** The day it reached athletes, as YYYY-MM-DD. */
   date: string
@@ -54,7 +54,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     id: 'equipment-choice',
     date: '2026-12-18',
     title: 'Train with what you have',
-    line: 'Choose Gym, Home or Bodyweight on any workout.',
+    line: 'Choose Gym, Home or Bodyweight before you start a workout.',
   },
 ]
 
@@ -99,10 +99,16 @@ export interface WhatsNewStorage {
 /**
  * Whether the newest change is one this device hasn't opened. A device with
  * nothing stored is a new athlete, or one whose app just gained the list: it
- * starts from the newest, with no dot. Storage that fails costs only the dot:
- * none when it can't be read, and one that may come back when it can't be written.
+ * starts from the newest, with no dot. An id that isn't in the list is from a
+ * later version that was rolled back: no dot, and it stays stored for when that
+ * version returns. Storage that fails costs only the dot: none when it can't be
+ * read, and one that may come back when it can't be written.
  */
-export function createWhatsNewStore(storage: WhatsNewStorage, newest = WHATS_NEW[0].id) {
+export function createWhatsNewStore(
+  storage: WhatsNewStorage,
+  ids: readonly string[] = WHATS_NEW.map(({ id }) => id)
+) {
+  const [newest] = ids
   const keep = () => {
     try {
       storage.setItem(WHATS_NEW_KEY, newest)
@@ -113,7 +119,7 @@ export function createWhatsNewStore(storage: WhatsNewStorage, newest = WHATS_NEW
   const load = (): boolean => {
     try {
       const opened = storage.getItem(WHATS_NEW_KEY)
-      if (opened !== null) return opened !== newest
+      if (opened !== null) return ids.indexOf(opened) > 0
     } catch {
       return false
     }
