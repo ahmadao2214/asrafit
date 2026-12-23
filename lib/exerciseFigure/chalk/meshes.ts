@@ -54,6 +54,8 @@ function femaleMesh(base: MeshBuffers): MeshBuffers {
 
 export function meshesForClip(clip: ClipConsts, athlete: Athlete = 'standard') {
   standard ??= unpack(body)
+  // A held piece that is swapped comes from `swappedMeshes`.
+  if (clip.opens) clip = { ...clip, prop: null }
   const meshes = [athlete === 'female' ? (female ??= femaleMesh(standard)) : standard]
   if (clip.prop === 'kettlebell' && !clip.env && (!clip.prop2 || clip.prop2 === 'kettlebell')) {
     const first = (primary ??= unpack(bell))
@@ -72,4 +74,12 @@ export function meshesForClip(clip: ClipConsts, athlete: Athlete = 'standard') {
     meshes.push(equipment(clip).buffers())
   }
   return meshes
+}
+
+/** The two held pieces of a sequence that swaps them, which share a bone: only one is drawn. */
+export function swappedMeshes(clip: ClipConsts) {
+  return {
+    first: (primary ??= unpack(bell)),
+    then: equipment({ ...clip, prop2: null, env: null }).buffers(),
+  }
 }
