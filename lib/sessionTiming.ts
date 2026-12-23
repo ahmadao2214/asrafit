@@ -38,9 +38,9 @@ export const HEARTBEAT_MS = 30_000
 /**
  * How long a running session must go without a save or heartbeat before it
  * counts as left (Today, Execute's open-time check and Start on the same
- * workout pause it then). Not a few heartbeats: the workout screen stays on
- * while it runs, but the beats still stop when the athlete locks the phone,
- * the app is killed or a mobile browser drops the tab. A short limit would
+ * workout pause it then). Not a few heartbeats: the workout screen asks to
+ * stay on while it runs, but the beats still stop when the athlete locks the
+ * phone, the app is killed or a mobile browser drops the tab. A short limit would
  * take a resting athlete for gone and cut that rest out of the workout. The
  * pause point is always the last save or beat, so this limit doesn't change
  * where a session left for real is cut; it only decides how much silence

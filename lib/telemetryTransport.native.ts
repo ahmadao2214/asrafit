@@ -127,7 +127,7 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
       return id && id.length > 0 ? id : undefined
     },
     startSessionRecording() {
-      // PostHog records replay on web only; phones use Sentry (lib/sessionReplayGate.ts).
+      // PostHog records replay on web only; iPhones use Sentry (lib/sessionReplayGate.ts).
     },
     stopSessionRecording() {
       // Nothing to stop: see startSessionRecording.
