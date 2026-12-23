@@ -783,6 +783,11 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
           .map((n) => j[n][1])
       )
       need('arms clear the frame', near - 0.02 > front + 0.05, near)
+      // The monitor sits between the hands' paths. Its tilt is inside this margin.
+      const { monitor } = SKI_ERG
+      const off = sub(middle, [0, monitor.y, monitor.z])
+      const past = Math.max(...off.map((d, k) => Math.abs(d) - Math.max(monitor.half[k], 0.03)))
+      need('hands clear the monitor', past > 0.06, past)
       need('legs clear the fan', j['calf_' + s][1] - 0.08 > SKI_ERG.fan.front + 0.1, i)
       // The cord, from its collar to its pulley.
       const collar = at(grip, [0, 0, SKI_HANDLE.top + 0.01])
@@ -924,6 +929,15 @@ describe.each(ATHLETES)('ski erg, %s athlete', (athlete) => {
         'hands that hit the frame',
         'arms clear the frame',
         once(20, (f) => moveHands(f, [0, -0.2, 0])),
+      ],
+      [
+        'hands that close in on the monitor',
+        'hands clear the monitor',
+        (f) => {
+          const [x, y, z] = at(f.prop, [0, 0, 0])
+          if (z < 1.05 && f.phase < 0.4)
+            moveHands(f, [0.05 - x, SKI_ERG.monitor.y - y, SKI_ERG.monitor.z - z])
+        },
       ],
       ['knees in the fan', 'legs clear the fan', once(40, (f) => setKnees(f, 0.6))],
       [

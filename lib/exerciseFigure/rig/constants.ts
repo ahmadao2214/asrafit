@@ -187,8 +187,10 @@ export const SKI_ERG = {
   mast: { y: -0.83, half: [0.05, 0.075], fork: 1.02 },
   arm: { half: [0.024, 0.062], from: 0.03 },
   top: 2.14,
-  /** A drum facing the athlete. */
-  fan: { z: 0.33, r: 0.235, back: -0.755, front: -0.655 },
+  /** A drum facing the athlete: two covers with a pale vented band showing between them. */
+  fan: { z: 0.33, r: 0.235, back: -0.765, front: -0.635, cover: 0.034, vents: 28 },
+  /** A blank screen on a short arm, tipped up to the athlete. Halves are [x, thickness, height]. */
+  monitor: { y: -0.69, z: 1, half: [0.085, 0.016, 0.07], tilt: 0.35 },
   pulleyR: 0.034,
   cordR: 0.0055,
   /** The cords' average slope, forward of straight up, from the hands to the pulleys. */

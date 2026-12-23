@@ -426,5 +426,5 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   walking_quad_stretch: 0.35,
   // Conditioning machines
   rower: 0.336,
-  ski_erg: 0,
+  ski_erg: 0.22,
 }

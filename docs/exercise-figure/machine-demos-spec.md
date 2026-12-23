@@ -85,7 +85,7 @@ The motion format carries two moving props and one fixed object. **It doesn't ch
 - **Cranks and pedals** are one rigid piece that turns around the fixed axle. The player works out its angle from the two shoes on each frame and passes the renderer one extra position. That goes at the end of the shader's scene data, just before `viewport`, so nothing already there moves. `orbit.ts` must also move it on each frame. The pedals are round bars, so they look right at any angle. Stretching a crank between a shoe and the axle was rejected: it goes flat twice per turn and is inside out for half of it.
 - **Chain and cords** are thin tubes stretched between a moving part and the fixed machine, as on the lat pulldown. Each tube's ends are tilted to its average direction, and each handle points along its chain or cord to within 30°, so the tube doesn't go flat. The ski erg's handles can't: in a real pull the cord swings through about 90° against the hand. Its test checks the drawn cord instead, which must never be thinner than half its width.
 
-Left out on purpose: monitor, bolts, individual chain links, fan blades, logos and text.
+Left out on purpose: bolts, individual chain links, fan blades, logos and text. Monitors were on this list too, but without one a fresh reader took the ski erg for a cable machine, so it has a blank screen and a pale vented band around the fan.
 
 ### Framing
 
