@@ -40,7 +40,7 @@ Preconditions:
 - **Turn it off.** It swipes back to the switch, taps it, and asserts the off line and no `id: settings-address` (`02c-assistant-off-again`).
 - **Back.** It taps `id: "settings-back|Back"` and waits for `id: "profile-app-settings|App settings"` again (`03-back-to-profile`).
 - **Side effect.** Only on the enabled path, the persona's `users.assistantAccess` holds the last answer, turned off. It goes with the persona.
-- **Proof.** `e2e-artifacts/app-settings/web/<timestamp>/app-settings/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.
+- **Proof.** `e2e-artifacts/app-settings/web/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/app-settings/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 

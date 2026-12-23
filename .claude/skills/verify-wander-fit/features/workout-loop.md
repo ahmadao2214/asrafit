@@ -25,11 +25,11 @@ Preconditions:
 - **Log every set.** It logs each set and advances through the exercises. The Novice persona must see Knee Plank (`02b-knee-plank`). It stops at the Finish Workout button and taps it once.
 - **Finish.** It asserts `Every planned set logged.` (`03-complete`), taps `id: "finish-primary|Done"`, waits for `id: today-heading`, and asserts `Session complete` and `Resume Workout` are not visible (`04-today-after`).
 - **History.** It taps `History`, waits for `id: history-supporting` and the finished row, and asserts `1 of N this week`, `Your first workout is on the calendar.` and no `Not finished` (`05-history`).
-- **Side effect.** After Maestro passes, the runner runs `persona inspect` (`assertWorkoutLoop` in `scripts/verify/run.mjs`). It requires exactly one `completed` session with `mainExercisesNotLogged: 0`, where every prescribed main exercise including substitutions is saved at its position, completed, not skipped, and logs every set the session allocated (at least what its scaling prescribes). The program must be at GPP week 1 day 2.
-- **Proof.** `e2e-artifacts/workout-loop/web/<timestamp>/workout-loop/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/workout-loop/web/result.json` with `"status": "passed"`.
+- **Side effect.** After the flow passes, the runner runs `persona inspect` (`assertWorkoutLoop` in `scripts/verify/run.mjs`). It requires exactly one `completed` session with `mainExercisesNotLogged: 0`, where every prescribed main exercise including substitutions is saved at its position, completed, not skipped, and logs every set the session allocated (at least what its scaling prescribes). The program must be at GPP week 1 day 2.
+- **Proof.** `e2e-artifacts/workout-loop/web/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `e2e-artifacts/workout-loop/web/result.json` with `"status": "passed"`.
 
 ## Gotchas
 
 - Web reports an accessibility label as the id when there is one, so every labelled pressable (Start Workout, the phase tick, Skip, Log Set, Done) is matched by testID or label (`.maestro/flow-layout.md`).
 - The execute button is pinned under the scroll, so it is always inside the 625px web viewport; the flow needs no swipe.
-- The flow takes 4–5 minutes on web: Maestro waits for the page to settle after each of about 20 taps. That put the per-PR web job over its 10-minute budget, so it is nightly-only (`nightlyOnlyFlows` in `scripts/verify/flows.mjs`): pull request runs skip it, and main pushes, the nightly run and local `run.mjs all` keep it.
+- The longest web flow, at about 105 seconds. It is nightly-only (`nightlyOnlyFlows` in `scripts/verify/flows.mjs`): pull request runs skip it, and main pushes, the nightly run and local `run.mjs all` keep it.
