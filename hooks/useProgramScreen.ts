@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import { useMutation, useQuery } from 'convex/react'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { sayNotice } from '../components/screens/training/ScheduleMoveBar'
 import { api } from '../convex/_generated/api'
 import { useAuth } from './useAuth'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
@@ -265,8 +266,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     if (!source.slot) return
     // One move at a time: the next waits for the last to save, and says so.
     if (pending) {
-      setNotice(WEEK_SAVING)
-      AccessibilityInfo.announceForAccessibility(WEEK_SAVING)
+      sayNotice(WEEK_SAVING, setNotice)
       return
     }
     pickUp(null)
@@ -288,14 +288,14 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       setPending(null)
     }
     if (refused) {
-      setNotice(refused)
+      sayNotice(refused, setNotice)
       // The month lists the day it went back to
       setSelectedDay((day) => (day !== to ? day : monthOf(from) === monthOf(to) ? from : null))
     } else {
       // A "Saving…" from a move tried meanwhile is no longer true.
       setNotice((now) => (now === WEEK_SAVING ? null : now))
+      AccessibilityInfo.announceForAccessibility(moveDoneSpoken(source.name, target))
     }
-    AccessibilityInfo.announceForAccessibility(refused ?? moveDoneSpoken(source.name, target))
   }
   const openTemplate = (
     templateId: string | undefined,

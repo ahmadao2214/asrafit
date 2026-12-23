@@ -1165,8 +1165,11 @@ export function scheduleDays(input: {
       return workouts.map((workout, index) => {
         // A locked workout is never today's: Today can't offer it.
         const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
+        // Last season's finished workouts wait in a locked phase, on days to
+        // come. The server lets a move have such a day: locked, not done there.
+        const done = workout.isCompleted && !(workout.isLocked && iso > todayISO)
         // The order matters: a done workout reads as done before anything else.
-        const fixed: ScheduleFixed | undefined = workout.isCompleted
+        const fixed: ScheduleFixed | undefined = done
           ? 'done'
           : workout.isLocked
             ? 'locked'
@@ -1182,7 +1185,7 @@ export function scheduleDays(input: {
             minutes: workout.estimatedDurationMinutes,
             ...(isToday ? { exerciseCount: workout.exerciseCount } : null),
           }),
-          status: workout.isCompleted ? 'done' : isToday ? 'today' : 'scheduled',
+          status: done ? 'done' : isToday ? 'today' : 'scheduled',
           ...(fixed ? { fixed } : null),
           templateId: workout.templateId,
           ...opensOf(workout),
@@ -1402,7 +1405,8 @@ export function applyScheduleMove(
   { slot, toISO, swap }: ScheduleMove
 ): CalendarDataInput {
   const fromISO = dateOfSlot(calendar, slot)
-  if (!fromISO) return calendar
+  // Already there: the server's calendar can arrive before its answer
+  if (!fromISO || fromISO === toISO) return calendar
   const from = calendar[fromISO].workouts
   const to = calendar[toISO]?.workouts ?? []
   const at = (workouts: readonly CalendarWorkoutInput[], wanted: WorkoutSlot) =>

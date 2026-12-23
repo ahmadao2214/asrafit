@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AccessibilityInfo,
   PanResponder,
   Platform,
   type GestureResponderEvent,
@@ -20,6 +19,7 @@ import {
   type ScheduleSession,
   type ScheduleTarget,
 } from '../../../lib/trainingScreens'
+import { sayNotice } from './ScheduleMoveBar'
 
 /** Pick-up: the card grows this much, quickly, from its own centre. */
 const LIFT_SCALE = 1.02
@@ -136,11 +136,7 @@ export function useScheduleDrag({
   }
 
   const api = useMemo((): DragApi => {
-    /** A notice the athlete also hears: live regions don't speak on iOS. */
-    const say = (text: string) => {
-      live.current.onNotice?.(text)
-      AccessibilityInfo.announceForAccessibility(text)
-    }
+    const say = (text: string) => sayNotice(text, live.current.onNotice)
     const update = () => {
       const L = live.current
       if (!L.source) return

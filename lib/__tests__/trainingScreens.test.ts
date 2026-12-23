@@ -1296,6 +1296,41 @@ describe('scheduleDays', () => {
   })
 })
 
+describe('a second season', () => {
+  // Train is locked again; last season's finished workouts wait in it, on days to come
+  const again = (iso: string): CalendarDataInput => ({
+    ...WEEK,
+    [iso]: {
+      workouts: [
+        workout({
+          name: 'Speed',
+          phase: 'SPP',
+          week: 1,
+          day: 1,
+          isCompleted: true,
+          isLocked: true,
+        }),
+      ],
+    },
+  })
+
+  it('gives a move the day of a workout finished last season, as the server does', () => {
+    const rows = rowsOf(again('2026-11-26'))
+    expect(rows.find((d) => d.dateISO === '2026-11-26')).toMatchObject({
+      fixed: 'locked',
+      status: 'scheduled',
+    })
+    expect(scheduleTargets(rows, pick(WEEK))['2026-11-26']).toMatchObject({ kind: 'move' })
+  })
+
+  it('still keeps a day it was finished on', () => {
+    for (const iso of ['2026-11-22', '2026-11-25']) {
+      const row = rowsOf(again(iso)).find((d) => d.kind === 'session' && d.name === 'Speed')
+      expect(row).toMatchObject({ fixed: 'done', status: 'done' })
+    }
+  })
+})
+
 describe('pickedWorkout', () => {
   it('finds the workout by its slot, wherever it is on the calendar', () => {
     expect(pickedWorkout(WEEK, slotIn(4), NOW)).toMatchObject({
@@ -1484,6 +1519,12 @@ describe('applyScheduleMove', () => {
   it('takes the day from a locked workout, which the server draws later', () => {
     const next = applyScheduleMove(SEASON, { slot: slotIn(3), toISO: '2027-01-15' })
     expect(next['2027-01-15'].workouts.map((w) => w.templateId)).toEqual(['t3'])
+  })
+
+  it('shows a move once when the server has it before its answer arrives', () => {
+    const move = { slot: slotIn(3), toISO: '2026-11-28', swap: slotIn(5) }
+    const saved = applyScheduleMove(WEEK, move)
+    expect(applyScheduleMove(saved, move)).toBe(saved)
   })
 
   it('leaves the calendar alone when there is no such workout to move', () => {

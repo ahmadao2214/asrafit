@@ -82,7 +82,8 @@ export interface CalendarSchedule {
   over: number | null
   /** A workout is held: pages turn only when asked, and its own page stays drawn. */
   held: boolean
-  onHold: (day: number, event: GestureResponderEvent) => void
+  /** Left out, a slow press is a plain tap. */
+  onHold?: (day: number, event: GestureResponderEvent) => void
   onLetGo: () => void
   /** Around the pages, with the drag's handlers and the held workout's card. */
   frame: (pages: React.ReactNode) => React.ReactNode

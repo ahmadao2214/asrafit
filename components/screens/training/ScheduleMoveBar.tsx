@@ -5,10 +5,10 @@ import { Supporting, TextAction } from '../../system'
 import type { ScheduleMoveState } from '../../../lib/trainingScreens'
 import { MIN_TOUCH } from './TrainingParts'
 
-/** A notice the athlete also hears: live regions don't speak on iOS. */
+/** A notice the athlete also hears: its live region speaks, except on iOS. */
 export function sayNotice(text: string, onNotice?: (notice: string | null) => void) {
   onNotice?.(text)
-  AccessibilityInfo.announceForAccessibility(text)
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text)
 }
 
 /** Moves keyboard and screen reader focus to a control. */

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Platform,
   View,
@@ -48,7 +48,7 @@ import {
   SessionCard,
   type ScheduleView,
 } from './ProgramWeekScheduleScreen'
-import { sayNotice, useScheduleMoveBar } from './ScheduleMoveBar'
+import { focusOn, sayNotice, useScheduleMoveBar } from './ScheduleMoveBar'
 import { TrainingScreen } from './TrainingParts'
 import { useHoldResponder, useScheduleDrag, type DragSurface } from './useScheduleDrag'
 
@@ -281,11 +281,14 @@ function ProgramMonthInner({
       takes: (day) => isoOf(day) in targets,
       over: held?.over && targets[held.over] ? dateToDayNumber(held.over) : null,
       held: held !== null,
-      onHold: (day, event) => {
-        const workouts = byDay.get(day)
-        const workout = workouts?.find(canMove) ?? workouts?.[0]
-        if (workout) onLongPress(workout, event)
-      },
+      // With a workout picked up, every press on a day answers it, slow ones too
+      onHold: picked
+        ? undefined
+        : (day, event) => {
+            const workouts = byDay.get(day)
+            const workout = workouts?.find(canMove) ?? workouts?.[0]
+            if (workout) onLongPress(workout, event)
+          },
       onLetGo: onPressOut,
       frame: (pages) => (
         <View
@@ -338,6 +341,7 @@ function ProgramMonthInner({
   }, [
     byDay,
     lastDay,
+    picked,
     source,
     targets,
     held,
@@ -351,7 +355,22 @@ function ProgramMonthInner({
     testID,
   ])
 
-  const footer = useScheduleMoveBar({ picked, notice, onCancelMove, testID })
+  // Cancel leaves the screen when it is pressed: focus goes to the listed workout
+  const listedRef = useRef<unknown>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    if (cancelled.current && !picked) focusOn(listedRef.current)
+    cancelled.current = false
+  }, [picked])
+  const footer = useScheduleMoveBar({
+    picked,
+    notice,
+    onCancelMove: () => {
+      cancelled.current = true
+      onCancelMove?.()
+    },
+    testID,
+  })
   const listed = selectedDay === null ? [] : (byDay.get(selectedDay) ?? [])
   const canDrag = days.some(
     (d) => canMove(d) && monthOf(dateToDayNumber(d.dateISO)) === month && !picked
@@ -401,6 +420,7 @@ function ProgramMonthInner({
               key={workout.key}
               entry={workout}
               rowID={`${testID}-workout-${index}`}
+              openRef={index === 0 ? (node) => void (listedRef.current = node) : undefined}
               showMove={canMove(workout)}
               onMove={onPickUp ? () => onPickUp(workout) : undefined}
               onOpen={onOpenWorkout ? () => onOpenWorkout(workout) : undefined}

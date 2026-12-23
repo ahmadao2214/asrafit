@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   AccessibilityInfo,
   Dimensions,
@@ -1014,6 +1014,56 @@ describe('ProgramMonthScreen', () => {
   /** The middle of a November date: the 1st is a Sunday, and the month has five weeks. */
   const middle = (date: number) =>
     [19 + (((date - 1) % 7) + 0.5) * 52, 100 + (Math.floor((date - 1) / 7) + 0.5) * 56] as const
+
+  it('answers a slow press like a tap while a workout is picked up', () => {
+    const [onMoveTo, onCancelMove] = [jest.fn(), jest.fn()]
+    const month = (move?: typeof PICKED_WEDNESDAY) => (
+      <ProgramMonthScreen {...MONTH} move={move} onMoveTo={onMoveTo} onCancelMove={onCancelMove} />
+    )
+    // Pressable swallows the tap after a hold only when a day listens for one
+    const holds = (rendered: ReturnType<typeof render>, date: number) =>
+      rendered
+        .UNSAFE_getAllByProps({ testID: cell(date) })
+        .some((node) => typeof node.props.onLongPress === 'function')
+    const rendered = render(month(), wrap)
+    expect(holds(rendered, 27)).toBe(true)
+    rendered.rerender(month(PICKED_WEDNESDAY))
+    expect([26, 27].map((date) => holds(rendered, date))).toEqual([false, false])
+    fireEvent.press(rendered.getByTestId(cell(27)))
+    expect(onCancelMove).not.toHaveBeenCalled()
+    expect(onMoveTo).toHaveBeenCalledWith(
+      PICKED_WEDNESDAY.picked,
+      expect.objectContaining({ dateISO: '2026-11-27', kind: 'swap' })
+    )
+  })
+
+  it('puts focus back on the listed workout after Cancel', () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+      .mockImplementation(() => {})
+    function LiveMonth() {
+      const [picked, setPicked] = useState<typeof PICKED_WEDNESDAY.picked>(null)
+      return (
+        <ProgramMonthScreen
+          {...MONTH}
+          move={{ ...PICKED_WEDNESDAY, picked }}
+          onPickUp={setPicked}
+          onCancelMove={() => setPicked(null)}
+        />
+      )
+    }
+    try {
+      const rendered = render(<LiveMonth />, wrap)
+      const focused = () =>
+        (focus.mock.lastCall?.[0] as unknown as { props?: { testID?: string } })?.props?.testID
+      fireEvent.press(rendered.getByTestId('program-month-workout-0-move'))
+      expect(focused()).toBe('program-month-cancel-move')
+      fireEvent.press(rendered.getByTestId('program-month-cancel-move'))
+      expect(focused()).toBe('program-month-workout-0-open')
+    } finally {
+      focus.mockRestore()
+    }
+  })
 
   it('drags a held workout onto another to swap, and onto a free day to move', () => {
     const onMoveTo = jest.fn()
