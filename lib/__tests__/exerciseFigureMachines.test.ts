@@ -40,7 +40,7 @@ import type { ClipConsts, Vec3 } from '../exerciseFigure/types'
 
 // The scripted machine demos (#497), measured from the shipped bytes against the technique checklist
 // in docs/exercise-figure/machine-demos-spec.md. Each check has a name; the second half breaks the
-// motion on purpose, once for each fault in the spec and a few more, and expects the name back.
+// motion on purpose until every check has failed at least once, and expects the name back.
 //
 // Metres, z up. The athlete faces -y, and +x is their left.
 
@@ -198,10 +198,14 @@ const spineOf = (j: Joints) => unit(sub(mix(j.upperarm_l, j.upperarm_r, 0.5), hi
 
 // ------------------------------------------------------------------------------------ the checks
 
+/** Every check that has run, by name. */
+const CHECKS = new Set<string>()
+
 /** Collects the names of failed checks, with the first bad value. */
 function report() {
   const failed: Record<string, string> = {}
   const need = (name: string, ok: boolean, detail: number | string) => {
+    CHECKS.add(name)
     if (!ok && !(name in failed))
       failed[name] = typeof detail === 'number' ? detail.toFixed(4) : detail
   }
@@ -238,6 +242,7 @@ function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete) {
   const plateAlong: Vec3 = [0, -Math.cos(ROWER.plateAngle), Math.sin(ROWER.plateAngle)]
   const chainExit: Vec3 = [0, ...ROWER.chainExit]
 
+  // The skin is the shipped clip's own, so a fault for this check may move the handle, not the trunk.
   const barGap = ({ j, prop }: Sample, i: number) =>
     inFront(TRUNK[athlete][i], at(prop, [0, 0, 0]), spineOf(j)) - ROWER_HANDLE.r
 
@@ -411,6 +416,16 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     moveHandle(f, [0, dy - line[1], 0])
   }
 
+  /** Put a joint on the line between its neighbours, or mirror it through that line. */
+  function flatten({ j }: Sample, [a, b, c]: [string, string, string], mirror: boolean) {
+    const line = sub(j[c], j[a])
+    const on = add(j[a], mul(line, dot(sub(j[b], j[a]), line) / dot(line, line)))
+    j[b] = mirror ? sub(mul(on, 2), j[b]) : on
+  }
+  const nearCatch = (f: Sample) => f.phase < 0.03 || f.phase > 0.97
+  const LEFT_ARM: [string, string, string] = ['upperarm_l', 'lowerarm_l', 'hand_l']
+  const LEFT_LEG: [string, string, string] = ['thigh_l', 'calf_l', 'foot_l']
+
   const FAULTS: [string, string, (f: Sample, i: number) => void][] = [
     [
       'a hand off the handle',
@@ -500,10 +515,120 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
         f.prop2[1][3] = loop[0].prop2[1][3]
       },
     ],
+    [
+      'a foot through the floor',
+      'above the floor',
+      (f, i) => {
+        if (i === 30) f.j.ball_r = [f.j.ball_r[0], f.j.ball_r[1], -0.01]
+      },
+    ],
+    [
+      'a locked elbow',
+      'elbows never lock',
+      (f, i) => {
+        if (i === 10) flatten(f, LEFT_ARM, false)
+      },
+    ],
+    [
+      'a locked knee',
+      'knees never lock',
+      (f, i) => {
+        if (i === 60) flatten(f, LEFT_LEG, false)
+      },
+    ],
+    [
+      'an elbow bent backwards',
+      'elbows bend the right way',
+      (f, i) => {
+        if (i === 60) flatten(f, LEFT_ARM, true)
+      },
+    ],
+    [
+      'a knee bent backwards',
+      'knees bend the right way',
+      (f, i) => {
+        if (i === 60) flatten(f, LEFT_LEG, true)
+      },
+    ],
+    [
+      'shins tipped past vertical',
+      'shins stop at vertical',
+      (f) => {
+        if (nearCatch(f))
+          for (const s of SIDES) f.j['calf_' + s] = add(f.j['calf_' + s], [0, -0.1, 0])
+      },
+    ],
+    [
+      'a seat run off the rail',
+      'the seat stays on the rail',
+      (f, i) => {
+        if (i === 60) f.prop2[1][3] = ROWER.rail.back
+      },
+    ],
+    [
+      'a knee raised into the chain',
+      'the chain clears the legs',
+      (f, i) => {
+        if (i !== 60) return
+        const hook = at(f.prop, [0, -ROWER_HANDLE.hook, 0])
+        f.j.calf_l = mix(hook, [0, ...ROWER.chainExit], 0.5)
+      },
+    ],
+    [
+      'a handle turned across its chain',
+      'the chain never goes thin',
+      (f, i) => {
+        if (i === 60) [0, 0, 1].forEach((x, r) => (f.prop[r][1] = x))
+      },
+    ],
+    [
+      'arms bent at the catch',
+      'catch: arms straight',
+      (f) => {
+        if (nearCatch(f)) setElbows(f, 120)
+      },
+    ],
+    [
+      'an upright back at the catch',
+      'catch: leaning forward',
+      (f) => {
+        if (nearCatch(f)) leanTo(f, 5)
+      },
+    ],
+    [
+      'knees still bent at the finish',
+      'finish: legs extended',
+      (f) => {
+        if (f.phase < 0.3 || f.phase > 0.37) return
+        for (const s of SIDES) f.j['calf_' + s] = add(f.j['calf_' + s], [0, 0, 0.12])
+      },
+    ],
+    [
+      'arms still bent as the knees rise',
+      'recovery: arms before legs',
+      (f) => {
+        if (f.phase > 0.336 && f.phase < 0.85) setElbows(f, 110)
+      },
+    ],
+    [
+      'hands behind the knees as they rise',
+      'recovery: hands past the knees first',
+      (f) => {
+        if (f.phase < 0.45 || f.phase > 0.85) return
+        moveHandle(f, [0, f.j.calf_l[1] - f.j.hand_l[1] + 0.03, 0.1])
+      },
+    ],
   ]
 
   it.each(FAULTS)('catches %s', (_fault, check, edit) => {
     expect(Object.keys(checkRower(consts, broken(edit), athlete))).toContain(check)
+  })
+
+  it('has every check fail for at least one fault', () => {
+    const caught = FAULTS.flatMap(([, , edit]) =>
+      Object.keys(checkRower(consts, broken(edit), athlete))
+    )
+    expect([...CHECKS].filter((name) => !caught.includes(name))).toEqual([])
   })
 })
 
