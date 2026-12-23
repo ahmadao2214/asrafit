@@ -190,7 +190,7 @@ export const BALL_RADIUS = {
 
 /**
  * Where each payoff sport's landmark stands in the world of its motion (metres, athlete facing
- * -Y). A net is `[y, from x, to x, top, bottom]`: shorter than a court's, to fit a phone.
+ * -Y). The nets are shorter than a court's, to fit a phone.
  */
 export const VENUE = {
   volleyball_net: {

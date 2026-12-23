@@ -1,7 +1,7 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Twelve sports finish with a move of their own (basketball squats, jumps, dunks and
- * lands back in the squat). Every other sport runs its training category's chain, from motions the
+ * on one canvas. Thirteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
  * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
@@ -445,19 +445,19 @@ const DIRECTIONS = {
       3,
       track([
         [0, 0.9],
-        [0.9, 1.2],
-        [1.3, 0.75],
-        [1.75, 0.6],
+        [0.9, 0.95],
+        [1.3, 0.5],
+        [1.75, 0.25],
         [2.25, -0.25],
         [2.7, -0.25],
       ]),
       track([
         [0, 1.05],
-        [1.1, 1.62],
+        [0.6, 1.72],
       ]),
       track([
         [0, 2.5],
-        [1.1, 3.5],
+        [0.6, 3.75],
       ]),
       2.3
     ),
@@ -707,8 +707,10 @@ const hop = track([
   [HOP + 0.45, 3.25],
 ])
 const hopping: Track = (t) => hop(t % HOP)
-/** Joins the squat on its way up, at the same knee bend and hip height. */
-/** The feet hop in to the jump's width: without `hop` they are dragged there across the floor. */
+/**
+ * Joins the squat on its way up, at the same knee bend and hip height. The feet hop in to the
+ * jump's width: without `hop` they are dragged there across the floor.
+ */
 const JUMP_IN = {
   clip: 'jump_squat',
   at: 1.36,
@@ -1122,7 +1124,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 0.7,
     hit: 1.32,
     strike: 'finish',
-    held: 1.44,
+    held: 1.6,
   }),
   football: sportChain({
     clip: 'gridiron_catch',
@@ -1914,6 +1916,13 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
 }
 
 const PROP2_MATRIX = PROP_MATRIX + 16
+/** Balls that are not in the hands, up to this motion time: a blend leaves them on their own path. */
+const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
+  soccer_strike: Infinity,
+  volleyball_spike: Infinity,
+  gridiron_catch: 1.36,
+}
+const inFlight = ({ clip, time }: Moment) => time < (FLIES_UNTIL[clip.id] ?? 0)
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
@@ -2191,8 +2200,21 @@ export function createPayoffSequencePlayer({
     const vertical = Math.cos(b)
     const width = Math.max(least, height * aspect)
     const up: Vec3 = [-y * slope, x * slope, vertical]
+    // A tilted camera sees a far start higher or lower: a sport's camera climbs with its run-up.
+    const climb = chain.apart ? x * slope * s.here : 0
     block.set(
-      [x, y, 0, (s.here + off) * y, y * vertical, -x * vertical, slope, z, ...up, 2 / width],
+      [
+        x,
+        y,
+        0,
+        (s.here + off) * y,
+        y * vertical,
+        -x * vertical,
+        slope,
+        z + climb,
+        ...up,
+        2 / width,
+      ],
       BONE_FLOATS
     )
     // The ground line runs under the nearer shoe.
@@ -2201,6 +2223,8 @@ export function createPayoffSequencePlayer({
     )
     block[BONE_FLOATS + 66] = near - 0.09 * slope + width * 0.004
     block[BONE_FLOATS + 67] = width * 0.34
+    // Depth is measured from the hips (`scene.hair.z`).
+    block[BONE_FLOATS + SCENE_HAIR + 2] = -x * vertical * s.here
   }
 
   /** The hips' real travel this frame, without the slide from one motion's place to another's. */
@@ -2232,9 +2256,12 @@ export function createPayoffSequencePlayer({
       frame = blendPose(before, after, s.u, blended, s.step)
       if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
-        if (before.propM) frame.propM = carried(before, frame)
-        frame.prop2M = null
-      } else if (was !== kind && after.propM) frame.propM = carried(after, frame)
+        if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
+        // The ball it met goes with it, along its own path.
+        frame.prop2M = before.prop2M
+      } else if (was !== kind && after.propM)
+        frame.propM = inFlight(s.b) ? after.propM : carried(after, frame)
+      if (kind !== chain.prop) frame.prop2M = null
       row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
     }
     if (female) narrow(frame.joints)

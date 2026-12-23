@@ -303,11 +303,27 @@ class Reel:
 
     def frame(self, t):
         out = self.body(t)
+        if 'arms_up' in self.s:
+            arms_up(self.base.rig, out, t, *self.s['arms_up'])
         place = self.s['ball'](self, t, out) if 'ball' in self.s else None
         if place:
             axes, at = place
             out['prop2M' if 'propM' in out else 'propM'] = m.transform(axes, at)
         return out
+
+
+def arms_up(rig, f, t, a, b, c, d):
+    """Both arms thrown up in a V as the runner crosses the line: up from a to b, down from c to d."""
+    w = smooth((t - a) / (b - a)) * (1 - smooth((t - c) / (d - c)))
+    if not w:
+        return
+    p = m.Pose.__new__(m.Pose)
+    p.rig, p.j = rig, dict(f['joints'])
+    for side, s in SIDES:
+        along = V(s * .34, -.12, .93).unit()
+        p.hand(side, p.j['upperarm_' + side] + V(s * .27, -.10, .45), V(s, .3, -.2), along, V(s * -.1, -1, 0), .45)
+    names = {k for k in rig.order if any(q in k for q in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
+    f['joints'] = blend_dirs(rig, f['joints'], p.j, w, names)
 
 
 # Each ball: (axes, centre) at clip time t, in the clip's own world.
@@ -359,6 +375,21 @@ def reel_ball(turns, floor=.04):
     return place
 
 
+def returned(reel, t, out):
+    """Pickleball: the reel's ball comes in through the net. This one drops over the tape, bounces
+    once and rises to the paddle."""
+    axes, c = reel_ball((6, 5), .044)(reel, t, out)
+    hit, UP, FLOOR = reel.s['hit'], .25, .04
+    if t < hit:
+        end = reel_ball((6, 5), .044)(reel, hit, out)[1]
+        a = t - hit + UP
+        y = end.y - 2.6 * (hit - t)
+        rise = (end.z - FLOOR + .5 * G * UP * UP) / UP
+        c = V(end.x, y, FLOOR + (rise * a if a > 0 else 4.75 * -a) - .5 * G * a * a)
+        c = V(c.x, max(-5.5, c.y), max(FLOOR, c.z))
+    return axes, c
+
+
 def setter(reel, t, out):
     """Volleyball: the reel's ball rises off the floor and leaves through the net. Here a setter by
     the net puts it up, and topspin takes it over the tape and then down."""
@@ -376,16 +407,27 @@ def setter(reel, t, out):
 
 
 def shuttle(reel, t, out):
-    c, h = reel.source(t)['ball']
+    """Badminton: lifted over the net in a high arc, in view all the way down to the racquet. After
+    the smash it flies at three fifths of the reel's speed, or it is gone in two frames."""
+    hit = reel.s['hit']
+    d = t - hit
+    c, h = reel.source(hit + max(0, d) * .6)['ball']
     if not hasattr(reel, 'nudge'):
         reel.nudge = toward(reel)
-    d = t - reel.s['hit']
+    if d < 0:
+        end = reel.source(hit)['ball'][0] + reel.move + reel.nudge
+        T, start = .66, end + V(.02, -2.0, .05)
+        at = lambda q: mix(start, end, 1 + q / T) - Z * (.5 * G * q * (q + T))
+        tail = (at(d - .01) - at(d + .01)).unit()
+        side = (X - tail * X.dot(tail)).unit()
+        c = at(d)
+        return m.matrix((side, tail.cross(side), tail)), V(c.x, clamp(c.y, -5.5, 5.5), clamp(c.z, .1, 5))
     if d > 0:
         # A little flatter than the reel's, so it clears the net from this far back.
         top = reel.source(reel.s['hit'])['ball'][0].z
         c = V(c.x, c.y, top - (top - c.z) * .78)
     c = c + reel.move + reel.nudge
-    tail = Z if d < -.5 else (h * -1).unit()
+    tail = (h * -1).unit()
     side = (X - tail * X.dot(tail)).unit()
     return m.matrix((side, tail.cross(side), tail)), V(c.x, clamp(c.y, -5.5, 5.5), min(c.z, 5))
 
@@ -424,7 +466,7 @@ REELS = {
     'pickleball_drop': dict(firm=True,
         source='pickleball', first=-8, turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.3,
         clock=((0, -8), (2.25, 127), (2.8, 160)), stay=('l', 1.9), settle=(1.75, 2.25),
-        feet=dict(l=(1.8, 2.1, 0), r=(1.8, 2.25, 0)), ball=reel_ball((6, 5), .044)),
+        feet=dict(l=(1.8, 2.1, 0), r=(1.8, 2.25, 0)), ball=returned),
     'tennis_forehand': dict(firm=True, near=.0155,
         source='tennis', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.32,
         clock=((0, 5), (2.25, 140), (2.8, 173)), stay=('l', 1.9), settle=(1.75, 2.25),
@@ -444,7 +486,7 @@ REELS = {
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', into=2.0, land=2.25, hit=1.32,
         clock=((0, 14), (1.2, 86), (1.42, 97), (1.62, 104), (1.9, 109), (2.8, 111)), stay=('l', 1.66),
-        settle=(1.62, 2.2), hips=(1.6, 2.15), feet=dict(l=(1.7, 2.0, 0), r=(1.68, 2.2, 0))),
+        settle=(1.62, 2.2), hips=(1.6, 2.15), feet=dict(l=(1.7, 2.0, 0), r=(1.68, 2.2, 0)), arms_up=(1.28, 1.5, 1.84, 2.2)),
 }
 
 
@@ -495,9 +537,9 @@ def catch(rig, base):
         j = f['joints']
         mid = (j['middle_01_l'] + j['middle_01_r']) * .5
         w = smooth((t - 1.46) / .2)
-        # Between the palms overhead, then against the ribs.
+        # Between the palms overhead, then high against the chest, on the forearms.
         over = mid + V(0, -.02, .03)
-        chest = (j['hand_l'] + j['hand_r']) * .5 + V(0, -.01, -.095)
+        chest = (j['hand_l'] + j['hand_r'] + j['middle_01_l'] + j['middle_01_r']) * .25 + V(0, .085, .085)
         return mix(over, chest, w)
 
     marks = arms(grab)[0]
@@ -640,8 +682,8 @@ def block_start(rig, base):
         w = smooth((t - 1.98) / (land - 1.98))
         end = gj['pelvis']
         pel = V(0, num(t, (0, 2.86), (.45, 2.92), (.62, 2.86), (gun, 2.84), (1.0, 2.76), (1.18, 2.36), (1.34, 1.90), (1.56, 1.22), (1.80, .56), (2.02, .20), (land, end.y)),
-                num(t, (0, .74), (.40, .66), (.66, .82), (gun, .82), (1.18, .87), (1.36, .83), (1.56, .90), (1.70, .86), (1.82, .88), (2.04, .74), (land, end.z)))
-        lean = num(t, (0, .75), (.40, 1.45), (.66, 1.66), (gun, 1.66), (1.18, 1.02), (1.36, .82), (1.56, .62), (1.80, .36), (2.04, .42), (land, .5))
+                num(t, (0, .74), (.40, .64), (.66, .79), (gun, .79), (1.18, .87), (1.36, .83), (1.56, .90), (1.70, .86), (1.82, .88), (2.04, .74), (land, end.z)))
+        lean = num(t, (0, .75), (.40, 1.70), (.66, 1.95), (gun, 1.95), (1.18, 1.04), (1.36, .82), (1.56, .62), (1.80, .36), (2.04, .42), (land, .5))
         look = num(t, (0, .5), (.45, 1.15), (gun, 1.2), (1.2, .7), (1.56, .3), (land, .1))
         twist = .16 * math.sin(math.pi * clamp((t - 1.0) / .33, 0, 1)) - .16 * math.sin(math.pi * clamp((t - 1.36) / .3, 0, 1))
         p = m.Pose(rig, pel, lean, look=look, chest_twist=twist, arch=.02)
@@ -650,11 +692,11 @@ def block_start(rig, base):
             ft, ball = gj['foot_' + side], gj['ball_' + side]
             yaw = abs(math.atan2(ball.x - ft.x, -(ball.y - ft.y))) * smooth((t - 1.9) / .14) + .04
             m.jump_sole(p, side, at, toes, yaw)
-        # Hands on the line until the gun. Then each arm drives against its own leg.
+        # Fingertips on the track, just behind the line, until the gun. Then each arm drives against its own leg.
         up = smooth((t - gun) / .1)
         for side, s in SIDES:
             sh = p.j['upperarm_' + side]
-            ground = V(s * .24, 2.235, .135)
+            ground = V(s * .22, 2.30, .133)
             # +1: the hand is in front of the face. -1: behind the hip.
             swing = num(t, (gun, 0), (1.16, -s), (1.38, -s * .9), (1.60, s), (1.80, s * .7), (2.02, 0))
             front, rear = V(-.06 * s, -.34, -.02), V(.10 * s, .24, -.38)
@@ -804,7 +846,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.002, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():

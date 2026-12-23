@@ -779,15 +779,15 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       })
       return
     case 'shuttle': {
-      sphere(m, bone, [0, 0, 0], 0.017, MAT_RIM, 16, 9)
-      // The skirt: open, so its inside shows.
+      // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
+      sphere(m, bone, [0, 0, 0], 0.024, MAT_RIM, 16, 9)
       const skirt: [number, number][] = [
-        [0.012, 0.014],
-        [0.05, 0.026],
-        [0.092, 0.042],
-        [0.09, 0.038],
-        [0.05, 0.022],
-        [0.02, 0.004],
+        [0.017, 0.02],
+        [0.07, 0.036],
+        [0.129, 0.059],
+        [0.126, 0.053],
+        [0.07, 0.031],
+        [0.028, 0.006],
       ]
       lathe(m, bone, skirt, MAT_WHITE, 20)
       return

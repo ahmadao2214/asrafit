@@ -14,11 +14,13 @@ import { meshesForClip, swappedMeshes } from '../exerciseFigure/chalk/meshes'
 import { CHALK_MUSCLE_REGIONS } from '../exerciseFigure/chalk/muscles'
 import { CHALK_PALETTE_FLOATS, chalkPalette } from '../exerciseFigure/chalk/palette'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { BALL_RADIUS, BASKETBALL_RADIUS, HOOP, VENUE } from '../exerciseFigure/rig/constants'
 import { ALL_SPORTS } from '../sportTokens'
+import { CHECKED, measure } from '../../scripts/exercise-figure/payoff-check'
 import { flashSurfaces, generalFlashes, redFlashes } from './support/flashes'
 
 const FRAME = 1 / 60
@@ -108,6 +110,33 @@ const slot = (b: Float32Array, k: number) =>
   b.slice(BONE_FLOATS + 12 + k * 16, BONE_FLOATS + 28 + k * 16)
 const shown = (m: Float32Array) => m.some((v) => v !== 0)
 
+/** A GPU that swallows everything but the palette last written and the size of each mesh drawn. */
+function fakeGpu() {
+  const g = globalThis as Record<string, unknown>
+  g.GPUBufferUsage ??= { UNIFORM: 1, COPY_DST: 2, VERTEX: 32, INDEX: 64 }
+  g.GPUTextureUsage ??= { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8 }
+  const seen = { palette: new Float32Array(), drawn: [] as number[] }
+  const anything: unknown = new Proxy(() => {}, {
+    get: (_, k) =>
+      k === 'drawIndexed' ? (count: number) => void seen.drawn.push(count) : anything,
+    apply: () => anything,
+  })
+  const device = {
+    queue: {
+      writeBuffer(_b: unknown, _o: number, data: ArrayBuffer, offset: number, bytes: number) {
+        if (bytes === CHALK_PALETTE_FLOATS * 4)
+          seen.palette = new Float32Array(data.slice(offset, offset + bytes))
+      },
+      writeTexture() {},
+      submit() {},
+    },
+  }
+  const gpu = new Proxy(device, {
+    get: (d, k) => (k in d ? d[k as keyof typeof d] : anything),
+  }) as unknown as GPUDevice
+  return { gpu, seen, target: anything as GPUTextureView }
+}
+
 describe('payoff motions', () => {
   it('ships every motion a chain plays', () => {
     const shipped = { ...MOTION_BASE64, ...PAYOFF_MOTION_BASE64 }
@@ -174,6 +203,24 @@ describe('payoff motions', () => {
       Math.hypot(...move.joints[j].map((v, i) => v - goal.joints[j][i]))
     )
     expect(Math.max(...apart)).toBeLessThan(0.004)
+  })
+
+  it.each(MOVES)('$sport rests in its base without a step', ({ sport, base, into }) => {
+    // Half-way into the join the move and the base are the same pose, if the chain joins on time.
+    const player = createPayoffSequencePlayer({
+      sport,
+      categoryId: CASES.find(([, s]) => s === sport)![2],
+    })
+    let block = new Float32Array()
+    play(player, 0, PAYOFF_TIMES.land + 0.2, (b) => (block = b.slice()))
+    const goal = sampleMotion(decodeMotion(base64ToBytes(MOTION_BASE64[base])), into + 0.2)
+    const apart = (['calf_l', 'calf_r', 'pelvis'] as const).map((name) => {
+      const o = JOINT_NAMES.indexOf(name) * 16
+      const p = apply(block, o / 16, REST[name])
+      return Math.hypot(...p.map((v, i) => v - goal.joints[name][i]))
+    })
+    // The drawn knees sit up to 2 cm off the motion's own joints.
+    expect(Math.max(...apart)).toBeLessThan(0.025)
   })
 
   it('stands the lifter in the squat with the bar locked out', () => {
@@ -383,6 +430,43 @@ describe('payoff timeline', () => {
         whipped: false,
       })
     }
+  })
+})
+
+describe('payoff pass marks', () => {
+  // Foot slide, contact, grip and size, as docs/signature-moves/SPEC.md sets them.
+  it.each(CHECKED.filter((sport) => sport !== 'basketball'))(
+    '%s passes every mark',
+    (sport) => {
+      expect(measure(sport).wrong).toEqual([])
+    },
+    30_000
+  )
+
+  it('keeps the whole athlete inside the depth range and the frame, however far the run-up', () => {
+    const out: string[] = []
+    for (const [chain, sport, categoryId] of CASES.slice(5)) {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const gear = hasSportGear(player.consts)
+      const watch = (b: Float32Array, at: number) => {
+        const scene = b.subarray(BONE_FLOATS)
+        for (const name of ['head', 'pelvis', 'ball_l', 'ball_r', 'hand_l', 'hand_r'] as const) {
+          const p = apply(b, JOINT_NAMES.indexOf(name), REST[name])
+          const along = (o: number) => p[0] * scene[o] + p[1] * scene[o + 1] + p[2] * scene[o + 2]
+          // The shader's own sums, with 40 cm to spare for the body round the joint.
+          const depth = 0.5 + 0.125 * (along(4) - (gear ? scene[SCENE_HAIR + 2] : 0))
+          if (depth < 0.05 || depth > 0.95) out.push(`${chain} ${name} depth at ${at.toFixed(2)}`)
+          // 1 is the edge of the frame, at its least width on the phone's 4:5.
+          const high = (along(8) - scene[7]) * scene[11] * 0.8
+          if (!name.startsWith('hand') && Math.abs(high) > 0.97)
+            out.push(`${chain} ${name} out of the frame at ${at.toFixed(2)}`)
+        }
+      }
+      const t = play(player, 0, 6, watch)
+      player.replay()
+      play(player, t, 2, watch)
+    }
+    expect(out.slice(0, 5)).toEqual([])
   })
 })
 
@@ -626,28 +710,7 @@ describe('payoff muscle glow', () => {
   })
 
   it('fades the pigment and leaves the muscle flags whole', () => {
-    const g = globalThis as Record<string, unknown>
-    g.GPUBufferUsage ??= { UNIFORM: 1, COPY_DST: 2, VERTEX: 32, INDEX: 64 }
-    g.GPUTextureUsage ??= { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8 }
-    // A GPU that swallows everything but the last palette written.
-    const anything: unknown = new Proxy(() => {}, {
-      get: () => anything,
-      apply: () => anything,
-    })
-    let live = new Float32Array()
-    const device = {
-      queue: {
-        writeBuffer(_b: unknown, _o: number, data: ArrayBuffer, offset: number, bytes: number) {
-          if (bytes === CHALK_PALETTE_FLOATS * 4)
-            live = new Float32Array(data.slice(offset, offset + bytes))
-        },
-        writeTexture() {},
-        submit() {},
-      },
-    }
-    const gpu = new Proxy(device, {
-      get: (d, k) => (k in d ? d[k as keyof typeof d] : anything),
-    }) as unknown as GPUDevice
+    const { gpu, seen, target } = fakeGpu()
     const player = createPayoffSequencePlayer({ sport: 'basketball' })
     const palette = chalkPalette('', 'basketball', 'chalkboard')
     const before = palette.slice()
@@ -659,14 +722,14 @@ describe('payoff muscle glow', () => {
     })
     let dimmed = 0
     play(player, 0, 5, (block) => {
-      renderer.render(anything as GPUTextureView, block)
+      renderer.render(target, block)
       const { glow, primary } = player.getInk()
       if (glow > 0.1 && glow < 0.9) dimmed++
-      expect(live[7]).toBeCloseTo(Math.max(1 - glow, 0.002), 6)
-      expect(Array.from(live.subarray(8, 24))).toEqual(
+      expect(seen.palette[7]).toBeCloseTo(Math.max(1 - glow, 0.002), 6)
+      expect(Array.from(seen.palette.subarray(8, 24))).toEqual(
         CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && primary.includes(name)))
       )
-      expect(live.slice(24, 40).every((v) => v === 0)).toBe(true)
+      expect(seen.palette.slice(24, 40).every((v) => v === 0)).toBe(true)
     })
     expect(dimmed).toBeGreaterThan(20)
     // The caller's own palette is never written to.
@@ -797,6 +860,28 @@ describe('payoff gear', () => {
     expect(lowest).toBeGreaterThan(0.005)
   })
 
+  it('draws the kettlebell in the opening moves and the racquet in its own', () => {
+    const { gpu, seen, target } = fakeGpu()
+    const player = createPayoffSequencePlayer({ sport: 'tennis' })
+    const renderer = player.createRenderer(gpu, {
+      format: 'rgba8unorm',
+      width: 100,
+      height: 120,
+      palette: chalkPalette('', 'tennis', 'chalkboard'),
+    })
+    const { opening, own } = swappedMeshes(player.consts)
+    const drawnAt = (at: number, from: number) => {
+      const t = play(player, from, at - from)
+      seen.drawn = []
+      renderer.render(target, player.packed(t))
+      return seen.drawn[seen.drawn.length - 1]
+    }
+    expect(own.i.length).not.toBe(opening.i.length)
+    expect(drawnAt(1, 0)).toBe(opening.i.length)
+    expect(drawnAt(3.4, 1)).toBe(own.i.length)
+    expect(drawnAt(6, 3.4)).toBe(opening.i.length)
+  })
+
   it('empties the hands between the kettlebell and the racquet', () => {
     const player = createPayoffSequencePlayer({ sport: 'tennis' })
     const hands: boolean[] = []
@@ -833,6 +918,74 @@ describe('payoff gear', () => {
     })
   })
 
+  it("sets the sprinter's fingertips on the track, behind the line", () => {
+    const start = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.block_start))
+    for (const t of [0.45, 0.6, 0.75, 0.88]) {
+      const { joints } = sampleMotion(start, t)
+      for (const j of ['middle_03_l', 'middle_03_r'] as const) {
+        expect(joints[j][2]).toBeLessThan(0.025)
+        expect(joints[j][1]).toBeGreaterThan(VENUE.starting_blocks.line + 0.04)
+      }
+    }
+  })
+
+  it('brings the pickleball in over the net, not through it', () => {
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.pickleball_drop))
+    const { y, top } = VENUE.pickleball_net
+    let crossed = 0
+    for (let t = 0.3; t < 1.3; t += 1 / 240) {
+      const ball = sampleMotion(motion, t).prop2M!
+      if (Math.abs(ball[1][3] - y) > BALL_RADIUS.pickleball) continue
+      crossed++
+      expect(ball[2][3] - BALL_RADIUS.pickleball).toBeGreaterThan(top)
+    }
+    expect(crossed).toBeGreaterThan(3)
+  })
+
+  it('shrinks the ball once when a tap cuts the move short, and never brings it back', () => {
+    for (const sport of ['tennis', 'pickleball', 'badminton', 'baseball', 'softball']) {
+      const player = createPayoffSequencePlayer({ sport })
+      const t = play(player, 0, 3.45)
+      player.selectPhase('build')
+      const sizes: number[] = []
+      play(player, t, 0.6, (b) => sizes.push(Math.hypot(...slot(b, 1).slice(0, 3))))
+      expect(sizes[0]).toBeGreaterThan(0.8)
+      const grew = sizes.some((size, i) => i > 0 && size > sizes[i - 1] + 1e-6)
+      expect([sport, grew, sizes[sizes.length - 1]]).toEqual([sport, false, 0])
+    }
+  })
+
+  it('leaves a ball in flight on its own path when a tap cuts the move short', () => {
+    for (const [sport, clip, at] of [
+      ['soccer', 'soccer_strike', 3.4],
+      ['volleyball', 'volleyball_spike', 3.62],
+    ] as const) {
+      const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
+      const path = Array.from({ length: 700 }, (_, i) =>
+        sampleMotion(motion, i / 300)
+          .propM!.slice(0, 3)
+          .map((row) => row[3])
+      )
+      const player = createPayoffSequencePlayer({ sport })
+      const t = play(player, 0, at)
+      player.selectPhase('build')
+      let seen = 0
+      let off = 0
+      play(player, t, 0.6, (b) => {
+        const m = slot(b, 0)
+        if (!shown(m)) return
+        seen++
+        const ball = [m[12], m[13], m[14]]
+        off = Math.max(
+          off,
+          Math.min(...path.map((p) => Math.hypot(...p.map((v, i) => v - ball[i]))))
+        )
+      })
+      expect(seen).toBeGreaterThan(5)
+      expect([sport, off < 0.05]).toEqual([sport, true])
+    }
+  })
+
   it('takes the loaded bar away before the hands drop from it', () => {
     const player = createPayoffSequencePlayer({ sport: 'weightlifting' })
     let left = 0
@@ -863,7 +1016,7 @@ describe('payoff gear', () => {
     const { volleyball_net, badminton_net, tennis_net, pickleball_net, soccer_goal } = VENUE
     const over = [
       ['volleyball_spike', volleyball_net, 'propM', BALL_RADIUS.volleyball],
-      ['badminton_smash', badminton_net, 'prop2M', 0.03],
+      ['badminton_smash', badminton_net, 'prop2M', 0.06],
       ['tennis_forehand', tennis_net, 'prop2M', BALL_RADIUS.tennis_ball],
       ['pickleball_drop', pickleball_net, 'prop2M', BALL_RADIUS.pickleball],
     ] as const
@@ -878,6 +1031,16 @@ describe('payoff gear', () => {
     // In the top quarter, and with daylight under the bar: a ball that skims it looks like a miss.
     expect(goal.z).toBeGreaterThan(soccer_goal.top * 0.75)
     expect(goal.z + BALL_RADIUS.soccer_ball).toBeLessThan(soccer_goal.top - 0.15)
+  })
+
+  it('hangs the net on the bone the ball pushes, and leaves the frame alone', () => {
+    const [, { v }] = meshesForClip(createPayoffSequencePlayer({ sport: 'soccer' }).consts)
+    const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+    const give: number[] = []
+    for (let k = 32; k < bytes.length; k += VERTEX_BYTES)
+      if (bytes[k] === BONE_ENV && bytes[k + 1] === BONE_PROP2) give.push(bytes[k + 2])
+    expect(Math.max(...give)).toBeGreaterThan(200)
+    expect(give.length).toBeLessThan((v.length / VERTEX_FLOATS) * 0.9)
   })
 
   it('pushes the net back with the ball, then lets it go', () => {
