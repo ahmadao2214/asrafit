@@ -15,8 +15,6 @@ export interface Effort {
   readonly left: GlowCurve
   /** The athlete's right side, where it differs from the left. The two are never lit together then. */
   readonly right?: GlowCurve
-  /** The side a still lights when both are off at its pose. */
-  readonly stillSide?: 'left' | 'right'
 }
 
 /** Brightness of the athlete's left and right side. */
@@ -29,6 +27,7 @@ export type SideGlow = readonly [left: number, right: number]
 export const MOVING_GLOW_MAX = 0.998
 /** Seconds the glow takes from a still frame to the curve when playback starts. */
 export const RESUME_SECONDS = 0.15
+/** How finely the curves are searched, in seconds and in phase. */
 const SEARCH_STEP = 1 / 240
 
 export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {}
@@ -56,14 +55,19 @@ export function movingGlow(effort: Effort, phase: number): SideGlow {
   return [Math.min(left, MOVING_GLOW_MAX), Math.min(right, MOVING_GLOW_MAX)]
 }
 
-/** The glow of a still frame: the working side in full, or as bright as the stretch gets. */
+/**
+ * The glow of a still frame: the working side in full, or as bright as the stretch gets. Between
+ * efforts it is the side that lights next, so the glow never has to switch sides as it starts.
+ */
 export function stillGlow(effort: Effort, phase: number): SideGlow {
   const peak = Math.max(...[...effort.left, ...(effort.right ?? [])].map(([, glow]) => glow))
   const lit = effort.kind === 'stretch' ? peak : 1
   if (!effort.right) return [lit, lit]
-  const [left, right] = movingGlow(effort, phase)
-  const onLeft = left === right ? effort.stillSide !== 'right' : left > right
-  return onLeft ? [lit, 0] : [0, lit]
+  for (let ahead = 0; ahead < 1; ahead += SEARCH_STEP) {
+    const [left, right] = movingGlow(effort, phase + ahead)
+    if (left !== right) return left > right ? [lit, 0] : [0, lit]
+  }
+  return [lit, 0]
 }
 
 /**

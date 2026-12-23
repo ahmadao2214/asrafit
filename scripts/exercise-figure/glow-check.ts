@@ -9,9 +9,12 @@
  * - snaps (the default): with the pose held, each 0.02 step of glow from 0.998 to 0 moves no
  *   pixel by more than 24 of 255. An outline that switches instead of fading fails it. Both sides
  *   together, then each side alone, on every clip that lights a muscle, for both athletes. The
- *   pose is the clip's key phase and two more points of the loop, so limbs cross on screen.
+ *   pose is the clip's key phase and two more points of the loop, so limbs cross on screen. The
+ *   last is seen from another side, because athletes can turn the figure.
  * - start: the one step from a still, lit in full, to moving glow (0.998) changes under 0.1% of
  *   the pixels by more than that: stray dots, never an outline.
+ * - sides: in a few symmetrical poses, one side alone looks like both together on its own half of
+ *   the body, and like no effort on the other. The core and lower back stay lit on both.
  * - `--same-as`: every clip and all of Step 6 draw exactly what the other checkout draws.
  *   Its node_modules can be a link to this one's.
  *
@@ -30,6 +33,14 @@ import {
 import { ALL_SPORTS } from '../../lib/sportTokens'
 import { openFigure, type Figure } from './glow/browser'
 import type { DemoJob, Frame, Jump, PayoffJob } from './glow/page'
+
+/** Poses with the left and right of the body apart: legs, chest, back, arms. */
+const SYMMETRICAL = ['back_squat', 'bench_press', 'pull_up', 'overhead_press']
+/** Lights the core and lower back alone, which work on both sides at once. */
+const MIDDLE = 'pallof_press'
+/** Pixels, of front and back view together, that a resting side changes at least. The four poses
+ * above change 1,100 to 4,100. */
+const RESTING = 500
 
 const STEP = 0.02
 const TOP = 0.998
@@ -127,7 +138,8 @@ async function snaps(): Promise<string[]> {
   for (const demo of mine(lit))
     for (const [side, [left, right]] of Object.entries(SIDES))
       for (const phase of poses(demo.clip)) {
-        const frames = glows.map((g): Frame => ({ phase, glow: [left * g, right * g] }))
+        const azimuth = phase === poses(demo.clip)[2] ? 140 : 0
+        const frames = glows.map((g): Frame => ({ phase, azimuth, glow: [left * g, right * g] }))
         const [start, ...fade] = await figure.run('jumps', { ...demo, width: WIDTH, frames })
         const worst = fade.reduce((a: Jump, b: Jump) => (b.change > a.change ? b : a))
         fades++
@@ -142,6 +154,20 @@ async function snaps(): Promise<string[]> {
               `at glow ${glows[fade.indexOf(worst) + 1].toFixed(3)}, pixel ${worst.x},${worst.y}`
           )
       }
+  const symmetrical = demos.filter(({ clip }) => clip === MIDDLE || SYMMETRICAL.includes(clip))
+  for (const demo of mine(symmetrical)) {
+    const { left, right } = await figure.run('sides', {
+      ...demo,
+      width: WIDTH,
+      phase: FIGURE_KEY_PHASE[demo.clip] ?? 0,
+    })
+    const [own, other] = [left.left + right.right, Math.min(left.right, right.left)]
+    const name = `${demo.clip} (${demo.athlete})`
+    console.log(`${name}: one side alone changes ${own} pixels on its half, ${other} on the other`)
+    if (own) wrong.push(`${name}: ${own} pixels of the working side went out`)
+    if (demo.clip === MIDDLE ? left.right + right.left : other < RESTING)
+      wrong.push(`${name}: the resting side changed ${left.right} and ${right.left} pixels`)
+  }
   await figure.close()
   console.log(`${fades} fades, biggest step ${most} of 255 (limit ${LIMIT})`)
   console.log(`Leaving a still: at most ${(leaving * 100).toFixed(3)}% of pixels jump`)

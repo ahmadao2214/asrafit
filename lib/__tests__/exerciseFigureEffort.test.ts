@@ -37,6 +37,17 @@ const alternating: Effort = {
 }
 const PHASES = Array.from({ length: 400 }, (_, i) => i / 400)
 
+/** Whether the sides are ever lit at once. Between two neighbouring points of either curve, a
+ * side is lit all the way or not at all, so one look in each gap misses nothing. */
+function overlaps(effort: Effort): boolean {
+  if (!effort.right) return false
+  const points = [...effort.left, ...effort.right].map(([p]) => p).sort((a, b) => a - b)
+  return points.some((p, i) => {
+    const next = points[i + 1] ?? points[0] + 1
+    return movingGlow(effort, (p + next) / 2).every((glow) => glow > 0)
+  })
+}
+
 describe('glow curves', () => {
   it('passes through its points and joins its ends', () => {
     expect(movingGlow(both, 0.2)).toEqual([0, 0])
@@ -60,11 +71,12 @@ describe('still frames', () => {
     for (const p of PHASES) expect(stillGlow(both, p)).toEqual([1, 1])
   })
 
-  it('lights the brighter side of a one-sided move, and never neither', () => {
+  it('lights the working side of a one-sided move, or the next one to work', () => {
     expect(stillGlow(alternating, 0.1)).toEqual([1, 0])
     expect(stillGlow(alternating, 0.6)).toEqual([0, 1])
-    expect(stillGlow(alternating, 0.45)).toEqual([1, 0])
-    expect(stillGlow({ ...alternating, stillSide: 'right' }, 0.45)).toEqual([0, 1])
+    expect(stillGlow(alternating, 0.45)).toEqual([0, 1])
+    expect(stillGlow(alternating, 0.95)).toEqual([1, 0])
+    expect(stillGlow({ ...alternating, left: [[0, 0]] }, 0.1)).toEqual([0, 1])
   })
 
   it('keeps a stretch as soft as it moves', () => {
@@ -87,6 +99,12 @@ describe('from a still into the loop', () => {
       last = now
     }
     expect(glow(0.4 + RESUME_SECONDS, false)).toEqual(movingGlow(both, 0.2 + RESUME_SECONDS / 2))
+  })
+
+  it('eases out of a still held just before a side lights', () => {
+    const glow = createGlowClock(alternating, period)
+    expect(glow(0.49 * period, true)).toEqual([0, 1])
+    expect(glow(0.49 * period + FRAME, false)[1]).toBeGreaterThan(0.9)
   })
 
   it('never lights both sides at once, wherever it was held', () => {
@@ -146,10 +164,22 @@ describe('the entries', () => {
   })
 
   it('never lights both sides of a one-sided move at once', () => {
-    const bad = entries.filter(
-      ([, effort]) =>
-        effort.right && PHASES.some((p) => movingGlow(effort, p).every((glow) => glow > 0))
-    )
+    // Two curves that meet for a thousandth of the loop
+    const brief: Effort = {
+      ...alternating,
+      left: [
+        [0, 0],
+        [0.2, 1],
+        [0.5012, 0],
+      ],
+      right: [
+        [0.5001, 0],
+        [0.7, 1],
+        [0.9, 0],
+      ],
+    }
+    expect([overlaps(alternating), overlaps(brief)]).toEqual([false, true])
+    const bad = entries.filter(([, effort]) => overlaps(effort))
     expect(bad.map(([clip]) => clip)).toEqual([])
   })
 })

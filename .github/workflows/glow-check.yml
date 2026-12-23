@@ -8,6 +8,8 @@ on:
     paths:
       - 'lib/exerciseFigure/**'
       - 'assets/exercise-figure/**'
+      - 'lib/oklch.ts'
+      - 'lib/sportTokens.ts'
       - 'scripts/exercise-figure/glow-check.ts'
       - 'scripts/exercise-figure/glow/**'
       - '.github/workflows/glow-check.yml'

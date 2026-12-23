@@ -5,6 +5,7 @@ import { chalkPalette } from '../../../lib/exerciseFigure/chalk/palette'
 import { createPayoffSequencePlayer } from '../../../lib/exerciseFigure/chalk/payoffSequence'
 import { createChalkPlayer } from '../../../lib/exerciseFigure/chalk/player'
 import { BONE_FLOATS, SCENE_HAIR } from '../../../lib/exerciseFigure/chalk/renderer'
+import { createFrameInputs, sampleMotion } from '../../../lib/exerciseFigure/motion'
 import { loadPropSdf } from '../../../lib/exerciseFigure/props'
 import type { SkinTone } from '../../../lib/exerciseFigure/skinTone'
 
@@ -46,7 +47,18 @@ export interface Jump {
   y: number
 }
 
+/** `halves.left.right`: with the left side alone lit, what changed on the right half. */
+export type Halves = Record<'left' | 'right', Record<'left' | 'right', number>>
+
 const FORMAT = 'rgba8unorm'
+/** Both sides, the left alone, the right alone. */
+const SIDES = [
+  [1, 1],
+  [1, 0],
+  [0, 1],
+] as const
+/** The strip either side of the midline left out of `sides`, as a share of the frame. */
+const SPINE = 0.01
 /** A change of one colour channel, of 255, that counts towards `share`. */
 const NOTICED = 24
 let gpu: Promise<GPUDevice> | undefined
@@ -179,22 +191,43 @@ const api = {
     })
     return out
   },
-  /** Every frame as a PNG, base64. */
-  async pictures(job: DemoJob) {
-    const out: string[] = []
-    const { width } = job
-    await demo(job, async (pixels) => {
-      const height = pixels.length / 4 / width
-      const sheet = new OffscreenCanvas(width, height)
-      const image = new ImageData(new Uint8ClampedArray(pixels.buffer), width, height)
-      sheet.getContext('2d')!.putImageData(image, 0, 0)
-      const png = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())
-      let text = ''
-      for (let k = 0; k < png.length; k += 0x8000)
-        text += String.fromCharCode(...png.subarray(k, k + 0x8000))
-      out.push(btoa(text))
-    })
-    return out
+  /**
+   * Lights both sides, then the left alone, then the right alone, seen straight from the front or
+   * the back. For each half of the body: how many pixels each side alone leaves different from
+   * both together. The halves come from the hips in the recorded motion, not from the shader.
+   */
+  async sides({ phase, ...job }: Omit<DemoJob, 'frames'> & { phase: number }): Promise<Halves> {
+    const player = createChalkPlayer(job.clip, MOTION_BASE64[job.clip], { athlete: job.athlete })
+    const time = phase * player.period
+    const { joints } = sampleMotion(player.motion, time, createFrameInputs(player.motion))
+    const { thigh_l: l, thigh_r: r } = joints
+    // Turn until the picture's sideways axis runs from the right hip to the left one.
+    const look = player.packed(time)
+    const wanted = Math.atan2(l[1] - r[1], l[0] - r[0])
+    const now = Math.atan2(look[BONE_FLOATS + 1], look[BONE_FLOATS])
+    const front = ((wanted - now) * 180) / Math.PI
+    const halves: Halves = { left: { left: 0, right: 0 }, right: { left: 0, right: 0 } }
+    for (const azimuth of [front, front + 180]) {
+      const view = player.packed(time, azimuth)
+      const [x, y, , centre] = view.subarray(BONE_FLOATS)
+      const scale = view[BONE_FLOATS + 11]
+      const across = (at: readonly number[]) =>
+        (((at[0] * x + at[1] * y - centre) * scale + 1) / 2) * job.width
+      const middle = (across(l) + across(r)) / 2
+      const leftward = Math.sign(across(l) - across(r))
+      const frames = SIDES.map((glow) => ({ phase, azimuth, glow }))
+      let both = new Uint8Array()
+      await demo({ ...job, frames }, (pixels, i) => {
+        if (!i) return void (both = pixels)
+        for (let k = 0; k < pixels.length; k += 4) {
+          const out = (((k >> 2) % job.width) + 0.5 - middle) * leftward
+          if (Math.abs(out) < SPINE * job.width) continue
+          if ([0, 1, 2].some((c) => Math.abs(pixels[k + c] - both[k + c]) > NOTICED))
+            halves[i === 1 ? 'left' : 'right'][out > 0 ? 'left' : 'right']++
+        }
+      })
+    }
+    return halves
   },
   /** A fingerprint of every frame of Step 6. */
   async payoffHashes(job: PayoffJob) {
