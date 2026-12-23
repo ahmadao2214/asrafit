@@ -2009,7 +2009,7 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   gridiron_catch: 1,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
-/** A tap on the move that is playing: its ball leaves before the new one comes in. */
+/** A tap on the move that is playing: its stick and ball leave before the new ones come in. */
 const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
 /** The first of two things goes in the first half of a blend, and the second comes in the last. */
@@ -2241,7 +2241,7 @@ export function createPayoffSequencePlayer({
     const { a, b, u } = s
     // One piece leaves the hands before the next is in them.
     if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
-    if (a && a.clip.id in FLIES_UNTIL && replays(s)) return handover(u)
+    if (replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
@@ -2379,8 +2379,8 @@ export function createPayoffSequencePlayer({
       const again = replays(s)
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
-        if (moment.clip.id in FLIES_UNTIL)
-          frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
+        // It stays with its own hands: two swings can face opposite ways, and mixing them flips it.
+        if (source.propM) frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
         frame.prop2M = source.prop2M
       } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was

@@ -742,7 +742,7 @@ function plate(
       [x1, half, z1],
       [x, half, z],
     ].map((p) => m.vertex(p as Vec3, normal, bones, edge))
-    m.I.push(a, b, c, a, c, d)
+    m.I.push(a, c, b, a, d, c)
   })
 }
 

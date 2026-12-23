@@ -429,6 +429,29 @@ describe('payoff gear', () => {
     }
   })
 
+  it('turns every flat face of the gear outward, so no edge shows its inside', () => {
+    for (const [chain, sport, categoryId] of own) {
+      const { consts } = createPayoffSequencePlayer({ sport, categoryId })
+      const { v, i } = consts.opens ? swappedMeshes(consts).own : meshesForClip(consts)[1]
+      const at = (k: number, from: number) =>
+        [0, 1, 2].map((axis) => v[k * VERTEX_FLOATS + from + axis])
+      let inward = 0
+      for (let t = 0; t < i.length; t += 3) {
+        const [n, ...others] = [0, 1, 2].map((k) => at(i[t + k], 4))
+        // A round piece shares its corners between faces: only flat ones have one normal.
+        if (others.some((other) => other.some((x, axis) => Math.abs(x - n[axis]) > 1e-6))) continue
+        const [p, q, r] = [0, 1, 2].map((k) => at(i[t + k], 0))
+        const [e, f] = [q, r].map((corner) => corner.map((x, axis) => x - p[axis]))
+        const out =
+          (e[1] * f[2] - e[2] * f[1]) * n[0] +
+          (e[2] * f[0] - e[0] * f[2]) * n[1] +
+          (e[0] * f[1] - e[1] * f[0]) * n[2]
+        if (out < -1e-9) inward++
+      }
+      expect([chain, inward]).toEqual([chain, 0])
+    }
+  })
+
   it.each(own.filter(([chain]) => !['fitness', 'sprints', 'distance'].includes(chain)))(
     '%s holds its gear only through its own move',
     (_chain, sport, categoryId) => {
@@ -614,6 +637,38 @@ describe('payoff gear', () => {
       expect([sport, grew, sizes[sizes.length - 1]]).toEqual([sport, false, 0])
     }
   })
+
+  it('never flips the stick when the move is tapped again', () => {
+    // The most the stick turns in one frame while it is big enough to see, in degrees.
+    const turn = (player: PayoffSequencePlayer, from: number, seconds: number) => {
+      let last: number[] | null = null
+      let most = 0
+      play(player, from, seconds, (b) => {
+        const shaft = Array.from(slot(b, 0).slice(8, 11))
+        const size = Math.hypot(...shaft)
+        const now = size > 0.3 ? shaft.map((x) => x / size) : null
+        if (last && now) {
+          const cos = now.reduce((sum, x, k) => sum + x * last![k], 0)
+          most = Math.max(most, (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI)
+        }
+        last = now
+      })
+      return most
+    }
+    for (const sport of ['tennis', 'badminton', 'pickleball', 'baseball', 'softball']) {
+      const own = createPayoffSequencePlayer({ sport })
+      const swing = turn(own, playTo(own, 2.7), 1.6)
+      const flips: number[] = []
+      for (let tap = 2.7; tap < 4.3; tap += 0.05) {
+        const player = createPayoffSequencePlayer({ sport })
+        const t = playTo(player, tap)
+        player.selectPhase('sharpen')
+        // The arms may hurry back, but not faster than a swing. A flip is 90 degrees and more.
+        if (turn(player, t, 0.35) > Math.max(swing, 40) + 3) flips.push(+tap.toFixed(2))
+      }
+      expect([sport, flips]).toEqual([sport, []])
+    }
+  }, 30_000)
 
   it('hands one ball over to the next when the move is tapped again', () => {
     for (const [chain, sport] of own.filter(
