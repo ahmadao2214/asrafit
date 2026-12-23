@@ -49,7 +49,7 @@ From our own exercise instructions. This one has the weakest source, so Greg's r
 2. The arms push and pull in time with the pedals, with left and right opposite each other. Each handle is fully back when the pedal on its own side is 45° below straight forward, and fully forward half a turn later. This comes from Gym3D's model, so please confirm it.
 3. The hips stay level on the seat and don't rock.
 4. The body leans slightly forward and stays still, without twisting, and each elbow keeps a slight bend with its handle furthest away. From a [coach's form guide](https://www.quickanddirtytips.com/articles/7-tips-for-great-form-on-the-assault-bike-2), read on 2026-12-23. It doesn't say which arm goes with which leg.
-5. That guide wants a straighter leg than ours at the bottom of the stroke: about 20° of knee bend, where ours bends about 33°. Please say which is better.
+5. That guide wants a straighter leg than ours at the bottom of the stroke: about 20° of knee bend, where ours bends about 35°. Please say which is better.
 
 ## How the motion is made
 
@@ -68,7 +68,7 @@ Side-view tests on 2026-12-22, using our figure's limb lengths, showed why. The 
 - **Heels:** a flat foot on the 45° footplate would bend the ankle 45°, so only the ball of the foot stays on the plate. The plate ends at the ball of the foot, because our shoe doesn't bend there and its toe would cut 15 mm into a longer plate.
 - **Handle:** hands sit about 21 cm either side of center, with the handle about 66 cm high at the catch, the knees slightly in and the elbows slightly out. Lower or narrower, the female figure's arms cut into her knees. With these numbers both figures clear them, by 20 mm at the closest.
 - **Air bike seat:** about 0.95–0.97 m high, with the body leaning forward about 20°. At Gym3D's default of 1.007 m, our figure can't reach the bottom pedal. Sitting nearly upright, it can't reach the forward handle.
-- **Air bike seat, as built:** 0.99 m high and 19 cm behind the axle, with the toes 10–30° down. With the sole nearly level, as assumed above, the ankle would have to bend 60° at the top of the stroke. With the toes down it bends 28° at most, and the higher seat keeps the knee at 147° at the bottom.
+- **Air bike seat, as built:** 0.99 m high and 19 cm behind the axle, with the toes 10–30° down. With the sole nearly level, as assumed above, the ankle would have to bend 60° at the top of the stroke. With the toes down it bends 28° at most, and the higher seat keeps the knee at 145° at the bottom.
 
 A new script, `scripts/exercise-figure/build-machines.py`, generates the motion with the limb solver already in `generate-gaps.py`. It reuses that script's search for an encoding that fits 3 KB. The rower is encoded early, before its details are finished, because a second moving prop adds data and our largest clip is already 3,051 of 3,072 bytes.
 
