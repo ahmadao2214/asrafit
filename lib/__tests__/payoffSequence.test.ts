@@ -22,6 +22,7 @@ import { ALL_SPORTS } from '../sportTokens'
 import {
   FRAME,
   CASES,
+  FIELD,
   LEAVERS,
   MOVES,
   faded,
@@ -70,14 +71,55 @@ describe('payoff motions', () => {
   })
 
   it('changes only the last move: a sport opens and rests as its training category does', () => {
-    for (const [chain, sport, category] of CASES.slice(5)) {
+    for (const [chain, , category] of CASES.slice(5)) {
       if (chain === 'fitness') continue
       const [one, two, own, base] = payoffClips(chain)
       const [first, second] = payoffClips(payoffChainFor('curling', category))
-      expect([chain, one, two]).toEqual([chain, first, second])
+      // Sports played on the feet train with high knees instead of a jump.
+      expect([chain, one, two]).toEqual([
+        chain,
+        first,
+        FIELD.includes(chain) ? 'high_knees' : second,
+      ])
       expect(PAYOFF_MOTION_BASE64).toHaveProperty(own)
       expect(base).toBe(first)
     }
+  })
+
+  it.each(FIELD)('%s steps from high knees into its stance, with the front foot down', (sport) => {
+    const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
+    const ball = (b: Float32Array, s: 'l' | 'r') =>
+      apply(b, JOINT_NAMES.indexOf(`ball_${s}`), REST[`ball_${s}`])
+    const seen: { l: number[]; r: number[] }[] = []
+    play(player, 0, 2.72, (b, t) => {
+      if (t > 2.3) seen.push({ l: ball(b, 'l'), r: ball(b, 'r') })
+    })
+    const spread = (at: number[][]) =>
+      Math.max(...at.flatMap((p) => at.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+    expect(Math.max(...seen.map(({ l }) => l[2]))).toBeLessThan(0.03)
+    expect(spread(seen.map(({ l }) => l))).toBeLessThan(0.01)
+    // The other foot covers its ground in the air.
+    expect(spread(seen.map(({ r }) => r))).toBeGreaterThan(0.4)
+    expect(spread(seen.filter(({ r }) => r[2] < 0.025).map(({ r }) => r))).toBeLessThan(0.01)
+  })
+
+  it('loops high knees without a hitch when Train is tapped', () => {
+    const player = createPayoffSequencePlayer({ sport: 'lacrosse', categoryId: 1 })
+    let t = playTo(player, 5)
+    player.selectPhase('train')
+    t = play(player, t, 1)
+    const at = (b: Float32Array) =>
+      (['hand_l', 'hand_r', 'ball_l', 'ball_r', 'head'] as const).map((name) =>
+        apply(b, JOINT_NAMES.indexOf(name), REST[name])
+      )
+    const apart = (a: number[][], b: number[][]) =>
+      Math.max(...a.map((p, i) => Math.hypot(...p.map((v, k) => v - b[i][k]))))
+    const seen: number[][][] = []
+    play(player, t, 2.2, (b) => seen.push(at(b)))
+    const steps = seen.slice(1).map((now, i) => apart(now, seen[i]))
+    // Metres a frame. The motion repeats every 66 frames, to where it was.
+    expect(Math.max(...steps)).toBeLessThan(0.08)
+    expect(apart(seen[0], seen[66])).toBeLessThan(0.001)
   })
 
   it('gives Wave 1 its own move, each track event its own, and Wave 2 its category', () => {
