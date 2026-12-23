@@ -96,6 +96,12 @@ it('names the move of every sport that has its own, with a season or not', () =>
     wrestling: 'Shoot, then drive up.',
     'martial-arts': 'Turn your hip over.',
     'cross-country': 'Drive up the hill.',
+    golf: 'Split the fairway.',
+    cricket: 'Drive it through the covers.',
+    racquetball: 'Kill it low.',
+    'field-hockey': 'Rattle the backboard.',
+    'ice-hockey': 'Rip the slap shot.',
+    lacrosse: 'Fire it top corner.',
   }
   for (const endsInTime of [true, false])
     expect(

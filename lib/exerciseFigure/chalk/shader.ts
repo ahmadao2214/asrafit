@@ -40,7 +40,8 @@ function apparatusPaint(scheme: Scheme): string {
 }
 
 /**
- * Paint for materials 17..27, sRGB: seven balls and their marks, then wood, navy, white and cord.
+ * Paint for materials 17..29, sRGB: seven balls and their marks, then wood, navy, white, cord and
+ * a cricket ball's red and a racquetball's blue.
  * The gear is painted as itself on both boards; only the cords take the board's pen.
  */
 function gearColours(scheme: Scheme): string {
@@ -62,12 +63,14 @@ function gearColours(scheme: Scheme): string {
     [navy, white],
     [white, ink],
     [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
+    [[0.72, 0.13, 0.12], white],
+    [night ? [0.2, 0.56, 0.9] : [0.08, 0.38, 0.76], white],
   ].flat()
   return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }
 
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
-const CORD = ' if((m>26.5 && m<39.5) || m>42.5){return vec4f(col,1.);}\n'
+const CORD = ' if((m>26.5 && m<27.5) || m>42.5){return vec4f(col,1.);}\n'
 
 /** Paint for materials 40..47, sRGB: earth, grass, stone, water, its depths, a mat, its border and spray. */
 function placeColours(scheme: Scheme): string {
@@ -275,7 +278,7 @@ fn deform(v:In)->Out{
   let tv=tailVertex(u32(v.point.x),u32(v.point.y),a);p=tv.p;n=tv.n;
   local=transpose(mat3x3f(a[0].xyz,a[1].xyz,a[2].xyz))*(p-a[3].xyz);
  }
- if(v.joints.x<55u){
+ ${gear ? '// Skates ride the feet while there is ice, and close up under the shoe as it comes down to the floor.\n if(v.joints.x==57u && v.joints.y<55u){p=vec3f(p.xy,max(p.z,0.))*step(.5,a[0].x);}\n' : ''}if(v.joints.x<55u){
   if(v.joints.w==1u || v.joints.w==2u){
    let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
    p=grasp(p,(xf*center).xyz);

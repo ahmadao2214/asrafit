@@ -14,9 +14,9 @@
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
  * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
  * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
- * 27 cord (nets and strings, too thin for an inner outline). From 40 up they are the ground some
- * sports are played on (`placePaint`): 40 earth, 41 grass, 42 stone; and flat, with no outline: 43 water,
- * 44 the water's depths, 45 a mat, 46 its border.
+ * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red, 29 a racquetball's
+ * blue. From 40 up they are the ground some sports are played on (`placePaint`): 40 earth, 41 grass,
+ * 42 stone; and flat, with no outline: 43 water, 44 the water's depths, 45 a mat, 46 its border, 47 spray.
  */
 import { loadPropSdf } from '../props'
 import {
@@ -51,6 +51,7 @@ import {
   VENUE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
+import { JOINT_NAMES } from '../motion'
 import { add, cross, len, mul, sub, unit } from './pose'
 import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './sculpt'
 
@@ -90,6 +91,8 @@ const MAT_DEPTHS = 44
 const MAT_TATAMI = 45
 const MAT_BORDER = 46
 const MAT_SPRAY = 47
+const MAT_CHERRY = 28
+const MAT_BLUE = 29
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -582,7 +585,13 @@ function tube(
 }
 
 /** An axis-aligned slab whose faces have their own vertices, so its edges stay crisp. */
-function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
+function slab(
+  m: Geometry,
+  centre: Vec3,
+  half: Vec3,
+  mat: number,
+  bones: [number, number, number] = [BONE_ENV, BONE_ENV, 0]
+): void {
   for (let a = 0; a < 3; a++)
     for (const s of [-1, 1]) {
       const n: Vec3 = [0, 0, 0]
@@ -597,9 +606,7 @@ function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
         [1, -1],
         [1, 1],
         [-1, 1],
-      ].map(([i, j]) =>
-        m.vertex(add(o, add(mul(u, i), mul(v, j))), n, [BONE_ENV, BONE_ENV, 0], mat)
-      )
+      ].map(([i, j]) => m.vertex(add(o, add(mul(u, i), mul(v, j))), n, bones, mat))
       m.I.push(p, q, r, p, r, t)
     }
 }
@@ -695,6 +702,18 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   softball_bat: true,
   softball: true,
   football: true,
+  golf_club: true,
+  golf_ball: true,
+  cricket_bat: true,
+  cricket_ball: true,
+  racquetball_racquet: true,
+  racquetball: true,
+  field_hockey_stick: true,
+  field_hockey_ball: true,
+  ice_hockey_stick: true,
+  puck: true,
+  crosse: true,
+  lacrosse_ball: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -704,6 +723,12 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   end_zone: true,
   starting_blocks: true,
   finish_line: true,
+  golf_tee: true,
+  stumps: true,
+  front_wall: true,
+  field_hockey_goal: true,
+  ice_rink: true,
+  lacrosse_goal: true,
   loaded_bar: true,
   trail: true,
   dojo_mat: true,
@@ -987,6 +1012,127 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       }
       return
     }
+    case 'racquetball_racquet': {
+      // A wide teardrop that starts right above the hand: the strings run down almost to the grip.
+      const at = (a: number): Vec3 => [
+        0.178 * Math.sin(a) * Math.sin(Math.abs(a) / 2),
+        0,
+        0.27 - 0.19 * Math.cos(a),
+      ]
+      const line = (r: number, ...pts: Vec3[]) =>
+        tube(m, pts, r, r > 0.005 ? MAT_RIM : MAT_CORD, false, r > 0.005 ? 10 : 5, bone, [0, 1, 0])
+      line(0.0085, ...Array.from({ length: 49 }, (_, k) => at((Math.PI * (k - 24)) / 24)))
+      for (let k = 4; k < 23; k++) {
+        const [x, , z] = at(Math.acos(1 - k / 12))
+        line(0.0013, [-x, 0, z], [x, 0, z])
+      }
+      for (let k = -4; k < 5; k++) {
+        const x = k * 0.026
+        const on = Array.from({ length: 180 }, (_, i) => at((Math.PI * i) / 180)).filter(
+          (p) => p[0] > Math.abs(x)
+        )
+        line(0.0013, [x, 0, on[0][2]], [x, 0, on[on.length - 1][2]])
+      }
+      lathe(
+        m,
+        bone,
+        [
+          [-0.064, 0.004],
+          [-0.064, 0.0205],
+          [-0.05, 0.0165],
+          [0.075, 0.0152],
+          [0.09, 0.0085],
+        ],
+        MAT_NAVY,
+        14
+      )
+      return
+    }
+    case 'field_hockey_stick': {
+      // The shaft, then the J: it turns up away from the player, its flat face at the goal (+Y).
+      const hook = Array.from({ length: 11 }, (_, k): Vec3 => {
+        const a = (k / 10) * 2.75
+        return [-0.058 * (1 - Math.cos(a)), 0, 0.615 + 0.058 * Math.sin(a)]
+      })
+      tube(m, [[0, 0, 0.05], ...hook], 0.0235, MAT_WOOD, false, 14, bone, [0, 1, 0])
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.245, 0.24, 0.0185, 0.004, MAT_NAVY, 16)
+      return
+    }
+    case 'field_hockey_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.field_hockey_ball, MAT_WHITE, 24, 14)
+      return
+    case 'ice_hockey_stick': {
+      // A long shaft, and a blade that lies flat on the ice when the shaft leans at the shot's angle.
+      const [lean, up] = [0.66, 0.75]
+      const at = (toe: number, high: number): [number, number] => [
+        -up * toe - lean * high,
+        1.07 + lean * toe - up * high,
+      ]
+      plate(
+        m,
+        bone,
+        [at(-0.02, 0), at(0.29, 0), at(0.3, 0.05), at(-0.02, 0.075)],
+        0.009,
+        MAT_WHITE,
+        MAT_WHITE
+      )
+      tube(
+        m,
+        [
+          [0, 0, -0.26],
+          [0, 0, 1.05],
+        ],
+        0.0165,
+        MAT_WOOD,
+        false,
+        12,
+        bone,
+        [0, 1, 0]
+      )
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.27, -0.13, 0.019, 0.004, MAT_WHITE, 14)
+      return
+    }
+    case 'puck':
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.017, 0.017, BALL_RADIUS.puck, 0.004, MAT_STEEL, 28)
+      return
+    case 'crosse': {
+      // The shaft, the rim of the head, and a pocket that hangs behind it and holds the ball.
+      const half = (z: number) => 0.02 + 0.065 * Math.min(1, Math.max(0, (z - 0.45) / 0.22)) ** 0.8
+      const [throat, tip] = [0.46, 0.7]
+      const side = Array.from({ length: 9 }, (_, k) => throat + ((tip - throat) * k) / 8)
+      const scoop = Array.from({ length: 9 }, (_, k): Vec3 => {
+        const a = (Math.PI * (k + 1)) / 10
+        return [half(tip) * Math.cos(a), 0, tip + 0.06 * Math.sin(a)]
+      })
+      const rim: Vec3[] = [
+        ...side.map((z): Vec3 => [half(z), 0, z]),
+        ...scoop,
+        ...side.reverse().map((z): Vec3 => [-half(z), 0, z]),
+      ]
+      tube(m, rim, 0.0085, MAT_WHITE, true, 8, bone, [0, 1, 0])
+      const hang = (u: number, z: number): Vec3 => {
+        const deep = 0.052 * Math.exp(-(((z - 0.63) / 0.075) ** 2)) * (1 - u ** 4)
+        const top = z > tip ? Math.sqrt(1 - ((z - tip) / 0.06) ** 2) : 1
+        return [u * half(Math.min(z, tip)) * top, -deep, z]
+      }
+      const string = (at: (k: number) => Vec3) =>
+        tube(
+          m,
+          Array.from({ length: 11 }, (_, k) => at(k / 10)),
+          0.0032,
+          MAT_CORD,
+          false,
+          4,
+          bone
+        )
+      for (const u of [-0.66, -0.24, 0.24, 0.66]) string((k) => hang(u, 0.475 + 0.265 * k))
+      for (let z = 0.51; z < 0.745; z += 0.03) string((k) => hang(2 * k - 1, z))
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.24, 0.47, 0.0145, 0.004, MAT_NAVY, 14)
+      return
+    }
+    case 'lacrosse_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.lacrosse_ball, MAT_WHITE, 20, 12)
+      return
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
       sphere(m, bone, [0, 0, 0], 0.024, MAT_RIM, 16, 9)
@@ -1117,6 +1263,88 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         )
       return
     }
+    case 'golf_club': {
+      // The grip ends at the heel of the top hand, so it clears the other forearm as they turn over.
+      lathe(
+        m,
+        bone,
+        [
+          [0.119, 0.0068],
+          [1.03, 0.0052],
+          [1.034, 0.001],
+        ],
+        MAT_STEEL,
+        12
+      )
+      lathe(
+        m,
+        bone,
+        [
+          [-0.091, 0.006],
+          [-0.0905, 0.0158],
+          [0.12, 0.0128],
+          [0.122, 0.006],
+        ],
+        MAT_NAVY,
+        14
+      )
+      // The driver's head: flat at the face (+Y), round behind, its sole on the floor at the ball.
+      const rows = Array.from({ length: 12 }, (_, k) => Math.PI * (1 - (k + 0.5) / 12))
+      m.loft('rod', 24, rows, (phi, x, y) => ({
+        p: mul(
+          add(
+            [0, 0, 1.05],
+            [
+              0.052 * Math.sin(phi) * x,
+              Math.min(0.02, 0.062 * Math.sin(phi) * y - 0.02),
+              0.034 * Math.cos(phi),
+            ]
+          ),
+          1000
+        ),
+        b: [bone, bone, 0],
+        mat: MAT_NAVY,
+      }))
+      return
+    }
+    case 'cricket_bat': {
+      // A long handle, square shoulders, a flat face (+Y) and a spine down the back.
+      const right: [number, number][] = [
+        [0.02, 0.135],
+        [0.049, 0.165],
+        [0.054, 0.19],
+        [0.054, 0.68],
+        [0.044, 0.71],
+        [0.02, 0.72],
+      ]
+      const left = right.map(([x, z]): [number, number] => [-x, z]).reverse()
+      plate(m, bone, [...right, ...left], 0.017, MAT_WOOD, MAT_WOOD)
+      capsule(m, bone, [0, -0.012, 0.2], [0, -0.016, 0.66], 0.022, MAT_WOOD, 12)
+      lathe(
+        m,
+        bone,
+        [
+          [-0.112, 0.006],
+          [-0.11, 0.0185],
+          [0.12, 0.0165],
+          [0.16, 0.013],
+          [0.162, 0.004],
+        ],
+        MAT_RIM,
+        14
+      )
+      return
+    }
+    case 'racquetball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.racquetball, MAT_BLUE, 24, 14)
+      return
+    case 'cricket_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.cricket_ball, MAT_CHERRY, 24, 14)
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.0045, 0.0045, 0.0428, 0.002, MAT_WHITE, 24)
+      return
+    case 'golf_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.golf_ball, MAT_WHITE, 20, 12)
+      return
     default:
       sphere(m, bone, [0, 0, 0], BALL_RADIUS[kind], MAT_BALL[kind], 48, 30)
   }
@@ -1167,6 +1395,29 @@ const floorLine = (m: Geometry, [x, y]: readonly number[], [w, h]: readonly numb
 /** The two lines of a lane, along the run. */
 const lane = (m: Geometry, y: number, half = 3.4) => {
   for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, half])
+}
+
+/**
+ * A skate under one shoe, in the resting figure's own metres. Its first bone is the venue's, so it
+ * fades with the ice, and all its weight is on the second, so it goes where the foot goes.
+ */
+function skate(m: Geometry, side: number): void {
+  const [x, sole, ice] = [side * 0.1, -0.96, -0.96 - VENUE.ice_rink.blade]
+  const foot: [number, number, number] = [
+    BONE_ENV,
+    JOINT_NAMES.indexOf(side > 0 ? 'ball_l' : 'ball_r'),
+    1,
+  ]
+  slab(m, [x, -0.08, ice + 0.012], [0.004, 0.155, 0.012], MAT_STEEL, foot)
+  slab(m, [x, -0.08, ice + 0.03], [0.009, 0.14, 0.007], MAT_WHITE, foot)
+  for (const y of [-0.165, 0.025])
+    slab(
+      m,
+      [x, y, (sole + ice) / 2 + 0.018],
+      [0.016, 0.032, (sole - ice) / 2 - 0.016],
+      MAT_WHITE,
+      foot
+    )
 }
 
 /** A ramp that rises from `from` to `to` along Y. */
@@ -1526,6 +1777,143 @@ function venue(m: Geometry, kind: SportVenue): void {
             false,
             5
           )
+      return
+    }
+    case 'stumps': {
+      const { x, y, crease } = VENUE.stumps
+      for (const k of [-1, 0, 1])
+        rod(m, BONE_ENV, [x + 0.095 * k, y, 0], [0, 0, 1], 0, 0.71, 0.017, 0.007, MAT_WOOD, 12)
+      for (const k of [-1, 1])
+        rod(
+          m,
+          BONE_ENV,
+          [x + 0.0475 * k, y, 0.717],
+          [1, 0, 0],
+          -0.044,
+          0.044,
+          0.01,
+          0.004,
+          MAT_WOOD,
+          8
+        )
+      floorLine(m, [x, crease], [1.3, 0.03])
+      return
+    }
+    case 'field_hockey_goal': {
+      // Two posts and a bar, and the boards round the foot of the net that the ball rattles.
+      const { x, y, top, depth, board } = VENUE.field_hockey_goal
+      const back = y - depth
+      const post = (pts: Vec3[]) => tube(m, pts, 0.032, MAT_WHITE, false, 12)
+      for (const s of x)
+        post([
+          [s, y, 0],
+          [s, y, top],
+        ])
+      post([
+        [x[0] - 0.032, y, top],
+        [x[1] + 0.032, y, top],
+      ])
+      const middle = (x[0] + x[1]) / 2
+      slab(m, [middle, back - 0.012, board / 2], [(x[1] - x[0]) / 2, 0.012, board / 2], MAT_NAVY)
+      for (const s of x)
+        slab(m, [s, y - depth / 2, board / 2], [0.012, depth / 2, board / 2], MAT_NAVY)
+      floorLine(m, [middle, y], [(x[1] - x[0]) / 2 + 0.4, 0.03])
+      return
+    }
+    case 'ice_rink': {
+      // Low, wide and red, with a net that slopes back; the goal line, the boards, and the skates.
+      const { goal, turn, boards } = VENUE.ice_rink
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+      const on = (x: number, y: number, z: number): Vec3 => [
+        goal.x + x * cos - y * sin,
+        goal.y + x * sin + y * cos,
+        z,
+      ]
+      const { half, top, depth } = goal
+      tube(
+        m,
+        [on(-half, 0, 0), on(-half, 0, top), on(half, 0, top), on(half, 0, 0)],
+        0.032,
+        MAT_CHERRY,
+        false,
+        12,
+        BONE_ENV,
+        [-sin, cos, 0]
+      )
+      const floor = [
+        on(-half, 0, 0.02),
+        on(-half * 0.8, -depth, 0.02),
+        on(half * 0.8, -depth, 0.02),
+        on(half, 0, 0.02),
+      ]
+      tube(m, floor, 0.02, MAT_CHERRY, false, 8)
+      const cord = (...pts: Vec3[]) => tube(m, pts, 0.0042, MAT_CORD, false, 4)
+      const rear = (x: number, down: number) =>
+        on(x * (1 - 0.2 * down), -depth * (0.35 + 0.65 * down), top * (1 - down))
+      for (let k = -6; k <= 6; k++) {
+        const x = (half * k) / 6
+        cord(on(x, 0, top), rear(x, 0), rear(x, 1))
+      }
+      for (const down of [0, 0.2, 0.4, 0.6, 0.8]) {
+        const side = (s: number) => on(s * half, 0, top * (1 - down))
+        cord(side(-1), rear(-half, down), rear(half, down), side(1))
+      }
+      tube(m, [on(-half - 0.35, 0, 0.004), on(half + 0.35, 0, 0.004)], 0.014, MAT_CHERRY, false, 6)
+      const [middle, long] = [
+        (boards.from[0] + boards.from[1]) / 2,
+        (boards.from[1] - boards.from[0]) / 2,
+      ]
+      for (const z of [0.012, boards.top])
+        slab(m, [boards.x, middle, z], [0.012, long, 0.012], MAT_LINE)
+      for (const s of [-1, 1]) skate(m, s)
+      return
+    }
+    case 'lacrosse_goal': {
+      // A square mouth, a net that runs back to one point on the floor, and the crease.
+      const { x, y, top, depth, crease } = VENUE.lacrosse_goal
+      const middle = (x[0] + x[1]) / 2
+      const back: Vec3 = [middle, y - depth, 0.02]
+      const mouth = (u: number): Vec3 => {
+        // Up one post, along the bar and down the other, u from 0 to 3.
+        const [s, v] = [Math.min(2, Math.floor(u)), u - Math.min(2, Math.floor(u))]
+        if (s === 1) return [x[0] + (x[1] - x[0]) * v, y, top]
+        return [x[s / 2], y, top * (s ? 1 - v : v)]
+      }
+      tube(m, [0, 1, 2, 3].map(mouth), 0.032, MAT_WHITE, false, 12, BONE_ENV, [0, 1, 0])
+      for (let k = 1; k < 24; k++) tube(m, [mouth(k / 8), back], 0.0042, MAT_CORD, false, 4)
+      for (const u of [0.18, 0.36, 0.54, 0.72])
+        tube(
+          m,
+          [0, 1, 2, 3].map((k) => add(mul(mouth(k), 1 - u), mul(back, u))),
+          0.0042,
+          MAT_CORD,
+          false,
+          4
+        )
+      const ring = Array.from({ length: 49 }, (_, k): Vec3 => {
+        const a = (2 * Math.PI * k) / 48
+        return [middle + crease * Math.cos(a), y + crease * Math.sin(a), 0.004]
+      })
+      tube(m, ring.slice(0, 48), 0.014, MAT_LINE, true, 6)
+      return
+    }
+    case 'front_wall': {
+      // The front corner of a closed court, by its edges: a solid wall would hide the board. The
+      // side wall runs on out of the picture.
+      const { x, y, top, from } = VENUE.front_wall
+      const [middle, half] = [(x + from[0]) / 2, (x - from[0]) / 2]
+      const [along, long] = [(y + from[1]) / 2, (from[1] - y) / 2]
+      for (const z of [0.012, top]) {
+        slab(m, [middle, y, z], [half, 0.012, 0.012], MAT_LINE)
+        slab(m, [x, along, z], [0.012, long, 0.012], MAT_LINE)
+      }
+      for (const side of [from[0], x])
+        slab(m, [side, y, top / 2], [0.012, 0.012, top / 2], MAT_LINE)
+      return
+    }
+    case 'golf_tee': {
+      const { x, y, top } = VENUE.golf_tee
+      rod(m, BONE_ENV, [x, y, 0], [0, 0, 1], 0, top, 0.006, 0.002, MAT_WOOD, 10)
       return
     }
     case 'starting_blocks': {

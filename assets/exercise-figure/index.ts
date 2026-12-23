@@ -216,6 +216,24 @@ export const PAYOFF_MOTION_BASE64 = {
   get clean_and_jerk(): string {
     return require('./clean_and_jerk.wfm.ts').default
   },
+  get golf_drive(): string {
+    return require('./golf_drive.wfm.ts').default
+  },
+  get lacrosse_shot(): string {
+    return require('./lacrosse_shot.wfm.ts').default
+  },
+  get slap_shot(): string {
+    return require('./slap_shot.wfm.ts').default
+  },
+  get field_hockey_hit(): string {
+    return require('./field_hockey_hit.wfm.ts').default
+  },
+  get racquetball_kill(): string {
+    return require('./racquetball_kill.wfm.ts').default
+  },
+  get cricket_drive(): string {
+    return require('./cricket_drive.wfm.ts').default
+  },
   get gridiron_catch(): string {
     return require('./gridiron_catch.wfm.ts').default
   },

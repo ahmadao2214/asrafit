@@ -5,7 +5,7 @@ import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CHECKED, measure } from '../../scripts/exercise-figure/payoff-check'
+import { CHECKED, gearCode, measure } from '../../scripts/exercise-figure/payoff-check'
 import { CASES, play, slot, shown, waterAt } from './support/payoff'
 
 describe('payoff pass marks', () => {
@@ -25,6 +25,12 @@ describe('payoff pass marks', () => {
         .map(() => chain)
     )
     expect(odd).toEqual([])
+  })
+
+  it('counts what a place brings with it, not only its own drawing code', () => {
+    // The skates and the rink's measurements are 0.5 KB of the ice.
+    expect(gearCode('ice_rink')).toBeGreaterThan(1600)
+    expect(gearCode('golf_tee')).toBeGreaterThan(180)
   })
 
   it('keeps the whole athlete inside the depth range and the frame, however far the run-up', () => {

@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Twenty-two sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Every sport finishes with a move of its own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -86,6 +86,12 @@ type SportChainId =
   | 'block'
   | 'corner'
   | 'layout'
+  | 'golf'
+  | 'cricket'
+  | 'racquetball'
+  | 'field-hockey'
+  | 'ice-hockey'
+  | 'lacrosse'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -762,6 +768,109 @@ const DIRECTIONS = {
       2.3
     ),
   },
+  golf_drive: {
+    ink: LEGS,
+    // The turn off the back foot. The hips lead the club down.
+    effort: drive(0.76, 1.35),
+    shot: riding(-97, 14, always(0), always(1.12), always(2.95), 2.6),
+  },
+  lacrosse_shot: {
+    ink: LEGS,
+    // The step in, and the turn that throws the stick.
+    effort: drive(0.72, 1.35),
+    shot: riding(
+      -112,
+      5,
+      track([
+        [0, 0.05],
+        [1.05, 0],
+        [1.45, -0.66],
+        [1.8, -0.66],
+        [2.4, -0.45],
+      ]),
+      always(1.2),
+      track([
+        [0, 2.9],
+        [0.7, 3.1],
+        [1.45, 3.6],
+        [2.4, 3.4],
+      ]),
+      3.5
+    ),
+  },
+  slap_shot: {
+    ink: LEGS,
+    // The wind-up onto the back leg, then through the puck.
+    effort: drive(0.6, 1.35),
+    // Beside the glide, then along with the puck into the net.
+    shot: riding(
+      -112,
+      8,
+      track([
+        [0, 2.1],
+        [1.05, 0.7],
+        [1.55, -0.5],
+        [1.8, -0.5],
+        [2.4, -0.4],
+      ]),
+      always(1.1),
+      track([
+        [0, 3],
+        [0.95, 3.4],
+        [2.4, 3.3],
+      ]),
+      3.75
+    ),
+  },
+  field_hockey_hit: {
+    ink: LEGS,
+    // The step in over the ball.
+    effort: drive(0.72, 1.35),
+    // Beside the ball, then along with it into the goal.
+    shot: riding(
+      -112,
+      8,
+      track([
+        [0, 0.05],
+        [1.05, 0],
+        [1.45, -0.5],
+        [1.8, -0.5],
+        [2.4, -0.4],
+      ]),
+      always(1.1),
+      track([
+        [0, 2.9],
+        [0.7, 3.1],
+        [1.45, 3.35],
+        [2.4, 3.3],
+      ]),
+      3.2
+    ),
+  },
+  racquetball_kill: {
+    ink: LEGS,
+    // The lunge down to the ball.
+    effort: drive(0.7, 1.35),
+    // From behind the hitting shoulder, where both walls show and the ball is clear of the legs.
+    shot: riding(
+      -112,
+      7,
+      track([
+        [0, -0.42],
+        [0.9, -0.48],
+        [1.35, -0.62],
+      ]),
+      always(1.05),
+      always(2.9),
+      3.4
+    ),
+  },
+  cricket_drive: {
+    ink: LEGS,
+    // The stride onto the front foot.
+    effort: drive(0.72, 1.35),
+    shot: riding(-60, 6, always(0.22), always(1), always(2.7), 2.6),
+  },
   clean_and_jerk: {
     ink: LEGS,
     // The pull off the floor, then the dip and drive. The lockout is clean.
@@ -793,6 +902,8 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   softball_swing: TOUCHDOWN + TAIL,
   gridiron_catch: AWAY + 0.1,
   track_finish: AWAY + 0.1,
+  slap_shot: TOUCHDOWN + TAIL,
+  lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
   trail_climb: AWAY + 0.1,
   roundhouse: TOUCHDOWN + TAIL,
@@ -804,6 +915,10 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   try_dive: AWAY + 0.1,
   layout_grab: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
+  golf_drive: TOUCHDOWN + TAIL,
+  cricket_drive: TOUCHDOWN + TAIL,
+  racquetball_kill: TOUCHDOWN + TAIL,
+  field_hockey_hit: TOUCHDOWN + TAIL,
 }
 
 interface Clip extends Direction {
@@ -1528,6 +1643,84 @@ const CHAINS: Record<PayoffChainId, Chain> = {
       [LAND, TOUCHDOWN],
     ]),
   }),
+  golf: sportChain({
+    clip: 'golf_drive',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 2.08,
+    prop: 'golf_club',
+    prop2: 'golf_ball',
+    env: 'golf_tee',
+    drive: 1.05,
+    hit: 1.35,
+    strike: 'launch',
+    held: 1.37,
+  }),
+  'ice-hockey': sportChain({
+    clip: 'slap_shot',
+    opener: 'strength',
+    base: 'bodyweight_squat',
+    into: 2.5,
+    prop: 'ice_hockey_stick',
+    prop2: 'puck',
+    env: 'ice_rink',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'slapshot',
+    held: 1.37,
+  }),
+  lacrosse: sportChain({
+    clip: 'lacrosse_shot',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 2.02,
+    prop: 'crosse',
+    prop2: 'lacrosse_ball',
+    env: 'lacrosse_goal',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'outside',
+    held: 1.37,
+  }),
+  'field-hockey': sportChain({
+    clip: 'field_hockey_hit',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 2.02,
+    prop: 'field_hockey_stick',
+    prop2: 'field_hockey_ball',
+    env: 'field_hockey_goal',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'shot',
+    held: 1.37,
+  }),
+  racquetball: sportChain({
+    clip: 'racquetball_kill',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'racquetball_racquet',
+    prop2: 'racquetball',
+    env: 'front_wall',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'kill',
+    held: 1.37,
+  }),
+  cricket: sportChain({
+    clip: 'cricket_drive',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'cricket_bat',
+    prop2: 'cricket_ball',
+    env: 'stumps',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'stroke',
+    held: 1.37,
+  }),
   // General fitness finishes on the box: the shipped box jump, now under its own name.
   fitness: {
     ...POWER,
@@ -1842,9 +2035,15 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   swimming: 'block',
   rugby: 'corner',
   'ultimate-frisbee': 'layout',
+  golf: 'golf',
+  cricket: 'cricket',
+  racquetball: 'racquetball',
+  'field-hockey': 'field-hockey',
+  'ice-hockey': 'ice-hockey',
+  lacrosse: 'lacrosse',
 }
 
-/** Twenty-two sports have a chain of their own. Every other gets its training category's. */
+/** Every sport has a chain of its own. One we don't know yet gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -1879,13 +2078,21 @@ function toQuat([a, b, c]: Rows): Quat {
   return q.map((v) => v / l) as Quat
 }
 
-function rotationMix(a: Rows, b: Rows, u: number): [Vec3, Vec3, Vec3] {
-  const p = toQuat(a)
-  const q = toQuat(b)
-  const d = p.reduce((s, v, i) => s + v * q[i], 0)
-  const th = Math.acos(Math.min(1, Math.abs(d)))
+/** With `last`, what it mixed last frame, it keeps to the side it set out on. */
+function rotationMix(a: Rows, b: Rows, u: number, last?: Quat[]): [Vec3, Vec3, Vec3] {
+  let p = toQuat(a)
+  let q = toQuat(b)
+  const along = (v: Quat, w: Quat) => v.reduce((s, x, i) => s + x * w[i], 0)
+  const facing = (v: Quat, w: Quat) => (along(v, w) < 0 ? (v.map((x) => -x) as Quat) : v)
+  if (last) {
+    p = facing(p, last[0] ?? p)
+    q = facing(q, last[1] ?? p)
+    last.splice(0, 2, p, q)
+  }
+  const d = along(p, q)
+  const th = Math.acos(Math.min(1, last ? d : Math.abs(d)))
   const k0 = th < 1e-4 ? 1 - u : Math.sin((1 - u) * th) / Math.sin(th)
-  const k1 = (th < 1e-4 ? u : Math.sin(u * th) / Math.sin(th)) * (d < 0 ? -1 : 1)
+  const k1 = (th < 1e-4 ? u : Math.sin(u * th) / Math.sin(th)) * (d < 0 && !last ? -1 : 1)
   const r = p.map((v, i) => v * k0 + q[i] * k1)
   const l = Math.hypot(...r)
   const [w, x, y, z] = r.map((v) => v / l)
@@ -1902,6 +2109,22 @@ interface Way {
   long: boolean
 }
 type Ways = Map<string, Way>
+
+/** What each hand mixed last frame, left then right. */
+type Hands = [Quat[], Quat[]]
+const FINGER = /^(thumb|index|middle|ring|pinky)_/
+
+/**
+ * One hand in a blend. The hand turns as one piece and its fingers bend inside it: turned one by
+ * one, some knuckles go one way round and some the other, and a stick in the hand flips.
+ */
+function palm(A: FrameInputs, B: FrameInputs, s: 'l' | 'r', u: number, last: Quat[]) {
+  const [a, b] = [handOf(A, s), handOf(B, s)]
+  const now = rotationMix(a, b, u, last)
+  const into = (axes: Rows) => (v: Vec3) => axes.map((axis) => dot(axis as Vec3, v)) as Vec3
+  const out = (v: Vec3) => [0, 1, 2].map((r) => v.reduce((t, x, i) => t + x * now[i][r], 0)) as Vec3
+  return { a: into(a), b: into(b), out }
+}
 
 /**
  * Turn unit `a` toward unit `b`. Nearly opposite directions swing through the front.
@@ -1951,9 +2174,11 @@ function blendPose(
   u: number,
   out: FrameInputs,
   step?: { height: number; x: number },
-  ways?: Ways
+  ways?: Ways,
+  hands?: Hands
 ): FrameInputs {
   const J = out.joints
+  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, u, hands[i]))
   // The feet rise softly and come down as feet do, so they are still off the floor while they
   // have ground to cover. The hips only lift a little, and the legs are solved in between.
   const x = step?.x ?? 0
@@ -1970,7 +2195,10 @@ function blendPose(
     const da = sub(a, A.joints[parent])
     const db = sub(b, B.joints[parent])
     const l = lerp(len(da), len(db), u)
-    const d = turn(unit(da), unit(db), u, ways, name)
+    const hand = palms && FINGER.test(name) && palms[name.endsWith('_l') ? 0 : 1]
+    const d = hand
+      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), u))
+      : turn(unit(da), unit(db), u, ways, name)
     const o = J[parent]
     J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
   }
@@ -2187,6 +2415,8 @@ interface Moment {
   effort: Track
   /** Set by a tap: whether its ball was in the air. It then stays so for the whole blend. */
   flying?: boolean
+  /** Set by a tap: whether its stick had the ball. Its shot then leaves with the stick. */
+  carrying?: boolean
   /** How far it has faded into the board, 0 (drawn in full) to 1. */
   gone: number
 }
@@ -2326,9 +2556,12 @@ function writeMatrix(block: Float32Array, offset: number, m: Rows | null) {
 
 const identity = (): number[][] => [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => Number(r === c)))
 
-/** The right hand as axes: across the knuckles, out of the palm and along the fingers. */
-const handOf = ({ joints: j }: FrameInputs) =>
-  basis(sub(mix(j.middle_01_r, j.ring_01_r, 0.5), j.hand_r), sub(j.index_01_r, j.pinky_01_r))
+/** A hand as axes: across the knuckles, out of the palm and along the fingers. */
+const handOf = ({ joints: j }: FrameInputs, s: 'l' | 'r' = 'r') =>
+  basis(
+    sub(mix(j[`middle_01_${s}`], j[`ring_01_${s}`], 0.5), j[`hand_${s}`]),
+    sub(j[`index_01_${s}`], j[`pinky_01_${s}`])
+  )
 
 /** Where `from`'s prop is once the hand that holds it has moved to its place in `to`. */
 function carried(from: FrameInputs, to: FrameInputs): number[][] {
@@ -2377,6 +2610,19 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   layout_grab: 1.33,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
+/** What is put away before the arms come up to the base, which would hold it across the face. */
+const PUT_AWAY: Partial<Record<ClipId, readonly [number, number]>> = {
+  slap_shot: [1.9, 2.1],
+  golf_drive: [1.74, 1.94],
+  cricket_drive: [1.74, 1.94],
+  field_hockey_hit: [1.74, 1.94],
+  lacrosse_shot: [1.74, 1.94],
+  racquetball_kill: [1.78, 1.98],
+}
+const stillOut = ({ clip, time }: Moment) => {
+  const away = PUT_AWAY[clip.id as ClipId]
+  return away ? 1 - smooth(...away, time) : 1
+}
 /** A tap on the move that is playing: its stick and ball leave before the new ones come in. */
 const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
@@ -2386,6 +2632,14 @@ const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
 }
+/** The middle of the ball while the lacrosse stick carries it, in the stick's frame. */
+const POCKET: Vec3 = [0, -0.015, 0.63]
+const placed = (m: number[][], p: Vec3) =>
+  m.slice(0, 3).map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3])
+const inPocket = ({ propM, prop2M }: { propM?: number[][] | null; prop2M?: number[][] | null }) =>
+  Boolean(propM && prop2M) &&
+  Math.hypot(...placed(propM!, POCKET).map((v, i) => v - prop2M![i][3])) < 0.02
+const carriesBall = ({ carrying }: Moment, frame: FrameInputs) => carrying ?? inPocket(frame)
 /** The shader trims fingers that cut into these handles. */
 const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
   kettlebell: 1,
@@ -2504,6 +2758,7 @@ export function createPayoffSequencePlayer({
   let previous: Sample | null = null
   /** Which way round each bone turns in the blend out of a tap. */
   const ways: Ways = new Map()
+  const hands: Hands = [[], []]
   /** The last frame held the opening's piece, not the sport's own. */
   let opening = false
 
@@ -2586,6 +2841,7 @@ export function createPayoffSequencePlayer({
     from = {
       ...s.b,
       flying: inFlight(s.b),
+      carrying: inPocket(pose(s.b, poseB)),
       rate: Math.max(0, Math.min(3, rate)),
       framing: s.framing,
       out: hasLeft(s),
@@ -2594,6 +2850,7 @@ export function createPayoffSequencePlayer({
     clock = 0
     pending = null
     ways.clear()
+    hands.forEach((hand) => hand.splice(0))
   }
 
   function heldSample(): Sample {
@@ -2625,7 +2882,18 @@ export function createPayoffSequencePlayer({
     if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
     if (replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
-    return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
+    if (!a || !holdsProp(a)) return 0
+    // After a tap the arms take the short way down, so a long stick is gone before they get far.
+    const tapped = a.flying !== undefined && a.clip.id in PUT_AWAY
+    return 1 - smooth(0, tapped ? 0.25 : 0.65, u)
+  }
+
+  /** The same for what has been put away early. Its ball stays where it was shot. */
+  function stickAmount(s: Sample, amount: number): number {
+    const { a, b, u } = s
+    // Only one piece shows at a time, so a blend never brings back what has been put away.
+    const shown = a && holdsProp(a) && (u < 0.5 || !holdsProp(b)) ? a : b
+    return amount * (holdsProp(shown) ? stillOut(shown) : 1)
   }
 
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
@@ -2673,7 +2941,9 @@ export function createPayoffSequencePlayer({
     } else if (chain.env) {
       // The court stands still. It comes in late in the camera's move to it and goes early in the
       // move away, before the turn could bring a net across the athlete.
-      const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
+      // The ice comes sooner: the skates have to be there when the feet come down on them.
+      const early = chain.env === 'ice_rink' && !s.b.clip.loop && s.b.time < 1
+      const gone = 1 - smooth(early ? 0.35 : 0.72, early ? 0.7 : 0.97, s.framing.venue)
       if (gone < 0.998) {
         M = envM
         if (chain.env === 'soccer_goal')
@@ -2761,38 +3031,59 @@ export function createPayoffSequencePlayer({
     let row = rollAt(s.b.clip, wrap(s.b.clip, s.b.time))
     // Whose prop is in the hands: two different ones never mix.
     let kind = heldIn(s.b)
+    let carries = false
     if (s.a) {
       const before = pose(s.a, poseA)
       const was = heldIn(s.a)
       const after = frame
       // The moves themselves are drawn as they were approved: only a tap can meet any two poses.
       const tapped = from !== null && clock < ENTRY
-      frame = blendPose(before, after, s.u, blended, s.step, tapped ? ways : undefined)
       const again = replays(s)
+      const whole = tapped && !again && s.a.clip.id in PUT_AWAY
+      frame = blendPose(
+        before,
+        after,
+        s.u,
+        blended,
+        s.step,
+        tapped ? ways : undefined,
+        whole ? hands : undefined
+      )
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
         // It stays with its own hands: two swings can face opposite ways, and mixing them flips it.
         if (source.propM) frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
         frame.prop2M = source.prop2M
+        carries = carriesBall(moment, source)
       } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
         if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
         // The ball it met goes with it, along its own path.
         frame.prop2M = before.prop2M
-      } else if (was !== kind && after.propM)
+        carries = carriesBall(s.a, before)
+      } else if (was !== kind && after.propM) {
         frame.propM = inFlight(s.b) ? after.propM : carried(after, frame)
+        carries = carriesBall(s.b, after)
+      }
       if (kind !== chain.prop) frame.prop2M = null
       row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
     }
     if (female) narrow(frame.joints)
     adapt(frame, [row], 0, block)
     const amount = propAmount(s)
-    const held = frame.propM && amount > 0.002 ? frame.propM : null
+    const out = stickAmount(s, amount)
+    const held = frame.propM && out > 0.002 ? frame.propM : null
     const grip = (kind && HELD_AT[kind]) || ([0, 0, 0] as Vec3)
-    const size = chain.env === 'loaded_bar' ? 1 : amount
-    writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
+    const size = chain.env === 'loaded_bar' ? 1 : out
+    const stick = held && scaled(held, size, grip)
+    writeMatrix(block, PROP_MATRIX, stick)
     const shows = replays(s) ? handover(s.u) : amount
-    const ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    let ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    // A ball in the pocket goes where the stick goes, through a blend too, until it is shot.
+    if (ball && stick && carries && kind === 'crosse') {
+      const at = placed(stick, POCKET)
+      ball = ball.map((row, i) => (i < 3 ? [row[0], row[1], row[2], at[i]] : row))
+    }
     writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, shows, [0, 0, 0]))
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens

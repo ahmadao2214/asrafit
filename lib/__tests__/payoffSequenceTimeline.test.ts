@@ -133,18 +133,21 @@ describe('payoff timeline', () => {
     }
   )
 
-  it('keeps the ponytail calm when a move is tapped again while it plays', () => {
-    for (const [, sport, categoryId] of CASES)
+  it.each(CASES)(
+    '%s keeps the ponytail calm when its move is tapped again while it plays',
+    (_chain, sport, categoryId) => {
       for (const tap of [2.65, 3.2]) {
         const player = createPayoffSequencePlayer({ sport, categoryId, athlete: 'female' })
         const t = playTo(player, tap)
         player.selectPhase('sharpen')
         const tail = watchTail()
         play(player, t, 0.6, (b) => tail.see(b))
-        expect([sport, tap, tail.wrong().whipped]).toEqual([sport, tap, false])
+        expect([tap, tail.wrong().whipped]).toEqual([tap, false])
       }
-    // About a second alone, but it has passed 5 s on a busy Mac.
-  }, 30_000)
+    },
+    // Well under a second a sport alone, but a busy Mac has passed 5 s.
+    30_000
+  )
 
   it('films the dunk from the front of the board and never shows its back', () => {
     const player = createPayoffSequencePlayer({ sport: 'basketball' })

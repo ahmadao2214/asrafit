@@ -99,6 +99,42 @@ const SPORTS: Record<
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
   badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.024, hands: 'r' },
+  'ice-hockey': {
+    category: 4,
+    strike: 'slapshot',
+    by: 'gear',
+    radius: BALL_RADIUS.puck,
+    hands: 'lr',
+  },
+  'field-hockey': {
+    category: 1,
+    strike: 'shot',
+    by: 'gear',
+    radius: BALL_RADIUS.field_hockey_ball,
+    hands: 'lr',
+  },
+  racquetball: {
+    category: 3,
+    strike: 'kill',
+    by: 'gear',
+    radius: BALL_RADIUS.racquetball,
+    hands: 'r',
+  },
+  cricket: {
+    category: 3,
+    strike: 'stroke',
+    by: 'gear',
+    radius: BALL_RADIUS.cricket_ball,
+    hands: 'lr',
+  },
+  lacrosse: {
+    category: 1,
+    strike: 'outside',
+    by: 'gear',
+    radius: BALL_RADIUS.lacrosse_ball,
+    hands: 'lr',
+  },
+  golf: { category: 3, strike: 'launch', by: 'gear', radius: BALL_RADIUS.golf_ball, hands: 'lr' },
 }
 
 const bone = (name: string) => JOINT_NAMES.indexOf(name as (typeof JOINT_NAMES)[number])
@@ -308,20 +344,42 @@ function plants(blocks: Seen[], standing: number): Plant[] {
   return out.sort((a, b) => a.from - b.from)
 }
 
-const apparatus = readFileSync(
-  new URL('../../lib/exerciseFigure/chalk/apparatus.ts', import.meta.url),
-  'utf8'
-).split('\n')
-/** Minified bytes of the code that draws only this piece. Shared helpers, like the net's, are not counted. */
-function gearCode(kind: string): number {
+const source = (path: string) =>
+  readFileSync(new URL(`../../lib/exerciseFigure/${path}`, import.meta.url), 'utf8').split('\n')
+const apparatus = source('chalk/apparatus.ts')
+const constants = source('rig/constants.ts')
+const minified = (code: string) =>
+  new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
+
+/** Functions that only one piece uses. */
+const OWN: Record<string, readonly string[]> = { ice_rink: ['skate'] }
+
+/**
+ * Minified bytes of what draws only this piece: its case, what is its own above, and its place in
+ * VENUE. Shared helpers, like the net's, are not counted.
+ */
+export function gearCode(kind: string): number {
   const from = apparatus.findIndex((line) => line.startsWith(`    case '${kind}'`))
   if (from < 0) return 0
   let body = from
   while (/^ {4}case '.*':$/.test(apparatus[body]) && /^ {4}case '/.test(apparatus[body + 1])) body++
   let to = body + 1
   while (!/^ {4}(case '|default:)/.test(apparatus[to]) && !/^ {2}\}/.test(apparatus[to])) to++
-  const code = `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
-  return new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
+  let bytes = minified(
+    `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
+  )
+  for (const name of OWN[kind] ?? []) {
+    const start = apparatus.findIndex((line) => line.startsWith(`function ${name}(`))
+    const end = apparatus.findIndex((line, k) => k > start && line === '}')
+    bytes += minified(`export ${apparatus.slice(start, end + 1).join('\n')}`)
+  }
+  const at = constants.findIndex((line) => line.startsWith(`  ${kind}: {`))
+  if (at >= 0) {
+    let end = at
+    while (!/^ {2}(\S.*)?\},$/.test(constants[end])) end++
+    bytes += minified(`f({${constants.slice(at, end + 1).join('\n')}})`)
+  }
+  return bytes
 }
 
 const round = (v: number) => Math.round(v * 100) / 100
