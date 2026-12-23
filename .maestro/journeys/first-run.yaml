@@ -24,12 +24,7 @@ url: ${VERIFY_URL}
 - assertVisible: "1/6"
 - assertVisible:
     id: "Basketball"
-# Pickleball is the last of the eight popular tiles. Its row sits below the
-# fixed footer on the 625px web viewport, so swipe the page first.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 50%
-    duration: 800
+# Pickleball closes the first row of popular tiles, in view on the 625px web viewport.
 - tapOn:
     id: "Pickleball"
 - assertNotVisible:
@@ -62,24 +57,24 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
-# Mon, Wed and Fri come preselected. The days scroll; the plan's total and the
-# summary stay over Continue.
+# Mon, Wed and Fri come preselected.
 - extendedWaitUntil:
     visible: "Which days can you train?"
     timeout: 30000
 # Keyboard (#181): a tap adds Tuesday, and one Space takes it away again.
-# Nothing scrolls between them, so Tuesday keeps the focus.
+# Nothing scrolls between them, so Tuesday keeps the focus. A fourth day adds a
+# workout, and the week says which.
 - tapOn:
     id: "day-toggle-2|Tuesday"
 - extendedWaitUntil:
-    visible: "4 sessions a week"
+    visible: ".*, added to your week"
     timeout: 15000
-- assertVisible: "Mon / Tue / Wed / Fri"
 - inputText: " "
 - extendedWaitUntil:
-    visible: "3 sessions a week"
+    notVisible: ".*, added to your week"
     timeout: 15000
-- assertVisible: "Mon / Wed / Fri"
+- assertNotVisible: ".* before your first game"
+- assertNotVisible: ".* sessions a week"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
@@ -124,12 +119,21 @@ url: ${VERIFY_URL}
     notVisible: "1 selected"
     timeout: 15000
 - tapOn: "Continue"
-# Birth month and year, then the two experience questions, share one screen;
-# the last sits below the fold. The birth month becomes an age group on the
-# device only.
+# The two experience questions, then birth month and year, then an optional
+# gender, share one screen. The birth month becomes an age group on the device only.
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
+- tapOn:
+    id: "years-choice-new|Years of pickleball training, under 1 year"
+- tapOn:
+    id: "strength-years-choice-1-2|Years of strength training, 1–2 years"
+# The wheels sit below the fold. Swipe in the page's margin: a swipe that starts
+# on a wheel turns it.
+- swipe:
+    start: 6%, 80%
+    end: 6%, 50%
+    duration: 800
 # Both wheels start unset: the month above January, the year beside 2005.
 - tapOn:
     id: "birth-month-1|January"
@@ -142,13 +146,9 @@ url: ${VERIFY_URL}
     timeout: 15000
 - takeScreenshot: 04c-birth-check
 - swipe:
-    start: 50%, 80%
-    end: 50%, 20%
+    start: 6%, 80%
+    end: 6%, 20%
     duration: 800
-- tapOn:
-    id: "years-choice-new|Years of pickleball training, under 1 year"
-- tapOn:
-    id: "strength-years-choice-1-2|Years of strength training, 1–2 years"
 # The gender is optional and comes last (#293). It is checked on Profile at the end.
 - repeat:
     while:
@@ -157,8 +157,8 @@ url: ${VERIFY_URL}
     times: 4
     commands:
       - swipe:
-          start: 50%, 80%
-          end: 50%, 45%
+          start: 6%, 80%
+          end: 6%, 45%
           duration: 500
 - assertVisible: "Gender \\(optional\\)"
 - tapOn:
@@ -178,9 +178,9 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
-# A phase is one tap away.
+# A phase is one tap away, and says its weeks and dates.
 - tapOn:
-    id: "first-run-reveal-phase-1|Train, weeks 5 to 8, 12 sessions"
+    id: "first-run-reveal-phase-1|Train, weeks 5 to 8, .* to .*, 12 sessions"
 - extendedWaitUntil:
     visible: "Add speed."
     timeout: 15000

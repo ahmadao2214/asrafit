@@ -19,7 +19,6 @@ import { GENDER_CHOICES, GENDER_REASON } from '../../../../lib/gender'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import {
   FirstRunDaysScreen,
-  MIN_LIST,
   MIN_LIST_WITH_COURT,
   TRAINING_WEEKDAYS,
   daysLayout,
@@ -31,6 +30,7 @@ import {
   PINNED_SPORTS,
   SPORT_DISPLAY_NAMES,
   popularColumns,
+  tightLabels,
 } from '../FirstRunSportScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -359,11 +359,11 @@ describe('First Run Intake (Steps 1–5)', () => {
         'Basketball',
         'Soccer',
         'Volleyball',
+        'Pickleball',
+        'Weightlifting',
+        'General Fitness',
         'Track',
         'Football',
-        'Baseball',
-        'Tennis',
-        'Pickleball',
       ])
       expect(new Set(names).size).toBe(ALL_SPORTS.length)
       expect(names).toHaveLength(ALL_SPORTS.length)
@@ -383,6 +383,109 @@ describe('First Run Intake (Steps 1–5)', () => {
       fireEvent.changeText(getByTestId('sport-search-input'), 'Pickle')
       expect(getByText('In Popular, above: Pickleball.')).toBeTruthy()
       expect(queryByText('No sports match that search.')).toBeNull()
+    })
+
+    it('sends a search for running to Track, and to the distance sports', () => {
+      const { getByTestId, getByText, queryByTestId, queryByText } = render(
+        <FirstRunSportScreen
+          sport="basketball"
+          scheme="chalkboard"
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      for (const words of ['running', 'run', 'Runner', 'jog', ' Jogging ']) {
+        fireEvent.changeText(getByTestId('sport-search-input'), words)
+        expect(getByText('In Popular, above: Track.')).toBeTruthy()
+        expect(getByTestId('sport-row-track-distance')).toBeTruthy()
+        expect(getByTestId('sport-row-cross-country')).toBeTruthy()
+        expect(queryByTestId('sport-row-golf')).toBeNull()
+        expect(queryByText('No sports match that search.')).toBeNull()
+      }
+      fireEvent.changeText(getByTestId('sport-search-input'), '')
+      expect(queryByText(/^In Popular/)).toBeNull()
+    })
+
+    it('still points at Track when the backend has no distance sports', () => {
+      const { getByTestId } = render(
+        <FirstRunSportScreen
+          sport="basketball"
+          scheme="chalkboard"
+          availableSports={PINNED_SPORTS}
+          onSelectSport={jest.fn()}
+          onContinue={jest.fn()}
+        />,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.changeText(getByTestId('sport-search-input'), 'running')
+      expect(getByTestId('sport-search-empty')).toHaveTextContent('In Popular, above: Track.')
+    })
+
+    describe('the popular names on a phone', () => {
+      const windowModule = require('react-native/Libraries/Utilities/useWindowDimensions')
+      const showAt = (width: number, fontScale: number) => {
+        const spy = jest
+          .spyOn(windowModule, 'default')
+          .mockReturnValue({ width, height: 812, scale: 3, fontScale })
+        const view = render(
+          <FirstRunSportScreen
+            sport="weightlifting"
+            scheme="chalkboard"
+            onSelectSport={jest.fn()}
+            onContinue={jest.fn()}
+          />,
+          { wrapper: AllTheProviders }
+        )
+        spy.mockRestore()
+        return (slug: string) => {
+          const label = view.getByTestId(`sport-row-${slug}-label`)
+          return { text: label.props.children, minHeight: flatStyle(label).minHeight }
+        }
+      }
+
+      it('break on two lines four across, with the marks in their row level', () => {
+        const label = showAt(375, 1)
+        expect(label('weightlifting').text).toBe('Weight-\nlifting')
+        expect(label('general-fitness').text).toBe('General\nFitness')
+        // The second row holds two lines under every mark. The first needs one.
+        for (const slug of PINNED_SPORTS.slice(4)) expect(label(slug).minHeight).toBe(30)
+        for (const slug of PINNED_SPORTS.slice(0, 4)) expect(label(slug).minHeight).toBeUndefined()
+      })
+
+      it('stay whole two across, at large text, and on a wide window', () => {
+        for (const [width, fontScale] of [
+          [375, 1.35],
+          [375, 1.5],
+          [320, 1],
+          [1024, 1],
+        ]) {
+          const label = showAt(width, fontScale)
+          expect(label('weightlifting').text).toBe('Weightlifting')
+          expect(label('weightlifting').minHeight).toBeUndefined()
+          screen.unmount()
+        }
+      })
+
+      it('are read whole by a screen reader', () => {
+        showAt(375, 1)
+        expect(screen.getByTestId('sport-row-weightlifting').props.accessibilityLabel).toBe(
+          'Weightlifting'
+        )
+      })
+
+      it('fit their tile at every text size', () => {
+        // Bold "Weightlifting" is 76.3pt wide at 12pt, and "Basketball" 61.7pt.
+        const cut: string[] = []
+        for (const width of [320, 360, 375, 393, 430, 768])
+          for (const fontScale of [1, 1.05, 1.12, 1.24, 1.35, 1.5, 2, 3.1]) {
+            const share = popularColumns(width, fontScale) === 4 ? 0.235 : 0.485
+            const room = (Math.min(width, 640) - 32) * share - 12
+            const longest = tightLabels(width, fontScale) ? 61.7 : 76.3
+            if (longest * Math.min(fontScale, 1.5) > room) cut.push(`${width} at ${fontScale}`)
+          }
+        expect(cut).toEqual([])
+      })
     })
 
     it('leaves out a sport the backend cannot save, from the tiles and from search', () => {
@@ -518,9 +621,6 @@ describe('First Run Intake (Steps 1–5)', () => {
 
       const tuesday = getByTestId('day-toggle-2')
       expect(tuesday.props['aria-pressed']).toBe(false)
-      expect(getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
-      expect(getByTestId('training-days-list').props.children).toBe('Mon / Wed / Fri')
-      expect(flatStyle(getByTestId('training-days-summary')).fontVariant).toEqual(['tabular-nums'])
 
       fireEvent.press(tuesday)
       expect(onChangeTrainingDays).toHaveBeenLastCalledWith([1, 2, 3, 5])
@@ -541,8 +641,6 @@ describe('First Run Intake (Steps 1–5)', () => {
           onContinue={onContinue}
         />
       )
-      expect(getByTestId('training-days-summary').props.children).toBe('0 sessions a week')
-      expect(getByTestId('training-days-list').props.children).toBe('Pick at least one day')
       expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
       fireEvent.press(getByTestId('first-run-primary-cta'))
       expect(onContinue).toHaveBeenCalledTimes(1)
@@ -557,7 +655,6 @@ describe('First Run Intake (Steps 1–5)', () => {
         <FirstRunDaysScreen
           sport="soccer"
           scheme="chalkboard"
-          seasonStart={null}
           now={now}
           onContinue={jest.fn()}
           {...props}
@@ -699,30 +796,19 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(within(screen.getByTestId('day-toggle-2')).getByText('Rest')).toBeTruthy()
     })
 
-    it('keeps the total and the days in the footer, over Continue', () => {
-      show()
+    it('is only the days: no plan total, no summary of the week', () => {
+      const view = show({ scorebug: { seasonStart: '2027-03-16' } })
+      press('day-toggle-2')
+      expect(screen.queryAllByTestId(/^training-days-(page-)?runway/, hidden)).toEqual([])
+      for (const id of ['total', 'summary', 'list'])
+        expect(screen.queryByTestId(`training-days-${id}`, hidden)).toBeNull()
+      const text = collectText(view.toJSON())
+      expect(text).not.toMatch(/\d+\s*(work ?outs|sessions)|before your first|block/i)
+      expectNoForbiddenCopy(view.toJSON())
       const footer = within(screen.getByTestId('first-run-footer'))
-      const page = within(screen.getByTestId('first-run-scroll'))
-      for (const id of [
-        'training-days-runway-strip',
-        'training-days-total',
-        'training-days-summary',
-        'training-days-list',
-      ]) {
-        expect(footer.getByTestId(id, hidden)).toBeTruthy()
-        expect(page.queryByTestId(id, hidden)).toBeNull()
-      }
-      expect(footer.getByTestId('first-run-primary-cta')).toBeTruthy()
-      expect(page.getByTestId('training-days-grid')).toBeTruthy()
-    })
-
-    it('draws one column for every week of the longest plan, inside a 320pt phone', () => {
-      show({ seasonStart: '2027-12-01' })
-      const strip = screen.getByTestId('training-days-runway-strip', hidden)
-      expect(screen.getByTestId('training-days-total').props.accessibilityLabel).toMatch(/^72 /)
-      expect(strip.props.children).toHaveLength(24)
-      const gaps = Number(flatStyle(strip).gap) * 23
-      expect((320 - 2 * 16 - gaps) / 24).toBeGreaterThanOrEqual(8)
+      expect(footer.getAllByRole('button').map(({ props }) => props.testID)).toEqual([
+        'first-run-primary-cta',
+      ])
     })
 
     it('uses the plan’s own workouts once they load', () => {
@@ -751,7 +837,6 @@ describe('First Run Intake (Steps 1–5)', () => {
           )
         ).toBeTruthy()
         expect(announce).toHaveBeenCalledWith('Keep at least one day.')
-        expect(screen.getByTestId('training-days-summary').props.children).toBe('1 session a week')
         act(() => jest.advanceTimersByTime(5000))
         expect(screen.queryByText('Keep at least one day.', hidden)).toBeNull()
       } finally {
@@ -759,40 +844,21 @@ describe('First Run Intake (Steps 1–5)', () => {
         jest.useRealTimers()
       }
     })
-
-    it('counts the plan’s workouts as days change', () => {
-      const view = show({ seasonStart: '2027-03-16' })
-      const total = () => screen.getByTestId('training-days-total').props.accessibilityLabel
-      expect(total()).toBe('36 workouts before your first game')
-      expect(flatStyle(screen.getByTestId('training-days-total-count')).fontVariant).toEqual([
-        'tabular-nums',
-      ])
-      press('day-toggle-2')
-      expect(total()).toBe('48 workouts before your first game')
-      expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
-      expect(screen.getByTestId('training-days-runway-strip', hidden).props.children).toHaveLength(
-        12
-      )
-      expectNoForbiddenCopy(view.toJSON())
-      view.unmount()
-
-      const block = show({ seasonStart: null })
-      expect(screen.getByText('workouts · 12-week block')).toBeTruthy()
-      expectNoForbiddenCopy(block.toJSON())
-    })
   })
 
   describe('Step 3 on short windows and at large text', () => {
+    /** The title and two and a half rows, with the court folded away. */
+    const MIN_LIST = 120
     const NOTCH = { top: 47, bottom: 34 }
     const SE = { top: 20, bottom: 0 }
     const WEB = { top: 0, bottom: 0 }
     const CASES = [
-      // width, height, text size, insets, court folded, pinned, room for the days
-      [390, 844, 1, NOTCH, false, 'all', 226],
-      [1024, 625, 1, WEB, true, 'all', 319],
-      [320, 568, 1.35, SE, true, 'total', 185],
-      [320, 568, 1.5, SE, true, 'total', 178],
-      [667, 375, 1, WEB, true, 'none', 182],
+      // width, height, text size, insets, court folded, room for the days
+      [390, 844, 1, NOTCH, false, 367],
+      [1024, 625, 1, WEB, false, 276],
+      [320, 568, 1.35, SE, false, 217],
+      [320, 568, 1.5, SE, false, 217],
+      [667, 375, 1, WEB, true, 182],
     ] as const
 
     const hidden = { includeHiddenElements: true }
@@ -808,10 +874,9 @@ describe('First Run Intake (Steps 1–5)', () => {
 
     it.each(CASES)(
       '%i×%i at %f× leaves the days their room',
-      (width, height, fontScale, insets, collapsed, pinned, listHeight) => {
+      (width, height, fontScale, insets, collapsed, listHeight) => {
         expect(daysLayout({ width, height, fontScale }, insets)).toEqual({
           collapsed,
-          pinned,
           listHeight,
         })
         expect(listHeight).toBeGreaterThanOrEqual(collapsed ? MIN_LIST : MIN_LIST_WITH_COURT)
@@ -820,7 +885,7 @@ describe('First Run Intake (Steps 1–5)', () => {
 
     it.each(CASES)(
       '%i×%i at %f× draws every part once, in its place',
-      (width, height, fontScale, insets, collapsed, pinned) => {
+      (width, height, fontScale, insets, collapsed) => {
         windowSpy.mockReturnValue({ width, height, scale: 2, fontScale: 1 })
         mockInsets = { ...insets, left: 0, right: 0 }
         const onChangeTrainingDays = jest.fn()
@@ -850,8 +915,6 @@ describe('First Run Intake (Steps 1–5)', () => {
             expect([id, page.queryAllByTestId(id, hidden).length]).toEqual([id, inFooter ? 0 : 1])
           }
         }
-        expectIn(['training-days-runway-strip', 'training-days-total'], pinned !== 'none')
-        expectIn(['training-days-summary', 'training-days-list'], pinned === 'all')
         expectIn(['first-run-primary-cta'], true)
         expectIn(
           TRAINING_WEEKDAYS.map(({ day }) => `day-toggle-${day}`),
@@ -1056,6 +1119,23 @@ describe('First Run Intake (Steps 1–5)', () => {
       expect(queryByTestId('age-choice-18-35')).toBeNull()
       // Neutral: nothing hints at a minimum age.
       expect(queryByText(/14|minimum|old enough|at least/i)).toBeNull()
+    })
+
+    it('asks for the years first, then the birth month, then the gender', () => {
+      const { getByTestId } = render(
+        <FirstRunAboutScreen {...base} years="new" onSelectGender={jest.fn()} />,
+        { wrapper: AllTheProviders }
+      )
+      const order = [
+        'about-years-group',
+        'about-strength-years-group',
+        'about-birth',
+        'about-gender',
+      ]
+      const found = getByTestId('first-run-scroll')
+        .findAll(({ type, props }) => typeof type === 'string' && order.includes(props.testID))
+        .map(({ props }) => props.testID)
+      expect(found).toEqual(order)
     })
 
     it('asks the two experience questions apart, three answers each', () => {

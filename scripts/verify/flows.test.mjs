@@ -213,7 +213,7 @@ describe('web flows', () => {
     expect(screens).toContain('testID={`${testID}-${id}`}')
     for (const answer of ['days', 'season', 'about']) expect(screens).toContain(`id: '${answer}'`)
     expect(screens).toContain('testID={`${testID}-phase-${i}`}')
-    // The about screen is answered by id: the two wheels, then the two years rows.
+    // The about screen is answered by id: the two years rows, then the two wheels.
     expect(screens).toContain('`birth-month-${index}`')
     expect(screens).toContain('`birth-year-${options[index - 1]}`')
     expect(screens).toContain('testID={`${idPrefix}years-choice-${choice.value}`}')
@@ -230,8 +230,8 @@ describe('web flows', () => {
       'id: "Pickleball"',
       'tapOn: "No set season"',
       'id: "day-toggle-2|Tuesday"',
-      'visible: "4 sessions a week"',
-      'visible: "3 sessions a week"',
+      'visible: ".*, added to your week"',
+      'notVisible: ".*, added to your week"',
       'visible: "What can you train with?"',
       'assertVisible: "4/6"',
       'id: "first-run-equipment-home|Some equipment.*"',
@@ -239,15 +239,15 @@ describe('web flows', () => {
       'visible: "1 selected"',
       'id: "first-run-equipment-bodyweight|Bodyweight.*"',
       'visible: "Tell us about your training"',
+      'id: "years-choice-new|Years of pickleball training, under 1 year"',
+      'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
       'id: "birth-month-1|January"',
       'id: "birth-year-2005|2005"',
       'inputText: "1995"',
-      'id: "years-choice-new|Years of pickleball training, under 1 year"',
-      'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
       'id: "about-gender-female|Female"',
       'visible: "ROTATION · NOVICE"',
       'assertVisible: "36 sessions · 12-week block"',
-      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8, 12 sessions"',
+      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8, .* to .*, 12 sessions"',
       'tapOn: "Preview Week 1"',
       'assertVisible: "Your phases"',
       'tapOn: "Done"',

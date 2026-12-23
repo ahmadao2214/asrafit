@@ -9,7 +9,8 @@ import {
   type Sport,
   type SportSlug,
 } from '../../../lib/sportTokens'
-import { TYPE_SCALE } from '../../../lib/typeScale'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { SportMark } from '../../sport-icon/SportMark'
 import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
@@ -21,11 +22,11 @@ export const PINNED_SPORTS = [
   'basketball',
   'soccer',
   'volleyball',
+  'pickleball',
+  'weightlifting',
+  'general-fitness',
   'track-sprints-jumps',
   'football',
-  'baseball',
-  'tennis',
-  'pickleball',
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)
@@ -36,6 +37,47 @@ const FOUR_ACROSS_MIN_WIDTH = 350
 /** Two rows of four, or two across on a narrow phone or at larger text sizes. */
 export function popularColumns(width: number, fontScale: number): 2 | 4 {
   return width / Math.max(1, fontScale) >= FOUR_ACROSS_MIN_WIDTH ? 4 : 2
+}
+
+/** Room for "Weightlifting", the longest popular word, in a tile at standard text. */
+const LONGEST_WORD = 78
+/** A tile's padding and its border when picked, both sides. */
+const TILE_INSET = 12
+const LABEL_LINE = 15
+
+/** How much larger than standard a tile's name is drawn. */
+function labelScale(fontScale: number): number {
+  return Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE.running)
+}
+
+/** Four across on a phone: a tile there is narrower than its longest word. */
+export function tightLabels(width: number, fontScale: number): boolean {
+  if (popularColumns(width, fontScale) === 2) return false
+  const tile = (Math.min(width, STAGE_MAX_WIDTH) - STAGE_GUTTER * 2) * 0.235 - TILE_INSET
+  return tile < LONGEST_WORD * labelScale(fontScale)
+}
+
+/** Popular names that take two lines in a tight tile. One long word is broken by hand, not mid-syllable. */
+const TWO_LINE_LABELS: Partial<Record<SportSlug, string>> = {
+  weightlifting: 'Weight-\nlifting',
+  'general-fitness': 'General\nFitness',
+}
+
+/** What athletes type for a sport that its name doesn't say. */
+const RUNNING = ['running', 'runner', 'jogging', 'jogger'] as const
+const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
+  'track-sprints-jumps': RUNNING,
+  'track-distance': RUNNING,
+  'cross-country': RUNNING,
+}
+
+/** `query` is trimmed and in lower case. */
+function matchesSearch(slug: SportSlug, query: string): boolean {
+  return (
+    SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) ||
+    slug.includes(query) ||
+    !!SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
+  )
 }
 
 /** Clean display names for every seeded sport in `ALL_SPORTS`. */
@@ -89,6 +131,10 @@ type TileWidth = '23.5%' | '31.5%' | '48.5%'
 interface SportTileProps {
   slug: SportSlug
   displayName: string
+  /** The name as the tile shows it, when that isn't `displayName`. */
+  label?: string
+  /** Room kept for the name, so the marks in a row stay level. */
+  labelMinHeight?: number
   selected: boolean
   isTabStop: boolean
   size: 'large' | 'small'
@@ -104,6 +150,8 @@ interface SportTileProps {
 function SportTile({
   slug,
   displayName,
+  label = displayName,
+  labelMinHeight,
   selected,
   isTabStop,
   size,
@@ -205,13 +253,15 @@ function SportTile({
           testID={`sport-row-${slug}-label`}
           fontFamily="$body"
           fontSize={12}
-          lineHeight={15}
+          lineHeight={LABEL_LINE}
+          maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+          minH={labelMinHeight}
           fontWeight={selected ? '700' : '500'}
           color={labelColor}
           text="center"
           numberOfLines={2}
         >
-          {displayName}
+          {label}
         </Text>
       </YStack>
     </ChoicePressable>
@@ -293,15 +343,19 @@ export function FirstRunSportScreen({
   const { width, fontScale } = useWindowDimensions()
   const columns = popularColumns(width, fontScale)
   const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
-
-  const matches = (slug: SportSlug, trimmed: string) => {
-    const name = SPORT_DISPLAY_NAMES[slug].toLowerCase()
-    return name.includes(trimmed) || slug.includes(trimmed)
-  }
+  const tight = tightLabels(width, fontScale)
 
   const pinnedSports = useMemo(
     () => PINNED_SPORTS.filter((slug) => availableSports.includes(slug)),
     [availableSports]
+  )
+
+  // A row with a two-line name keeps that room under every mark in it.
+  const twoLines = LABEL_LINE * 2 * labelScale(fontScale)
+  const twoLineRows = new Set(
+    pinnedSports.flatMap((slug, i) =>
+      tight && slug in TWO_LINE_LABELS ? [Math.floor(i / columns)] : []
+    )
   )
 
   const restSports = useMemo(() => {
@@ -310,14 +364,14 @@ export function FirstRunSportScreen({
       .filter((slug) => !PINNED.has(slug))
       .sort((a, b) => SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]))
     if (!trimmed) return rest
-    return rest.filter((slug) => matches(slug, trimmed))
+    return rest.filter((slug) => matchesSearch(slug, trimmed))
   }, [availableSports, query])
 
   // A search for a pinned sport points up to its tile instead of listing it twice.
-  const searchEmpty = useMemo(() => {
+  const inPopular = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    const pinned = pinnedSports.filter((slug) => matches(slug, trimmed))
-    if (pinned.length === 0) return 'No sports match that search.'
+    const pinned = trimmed ? pinnedSports.filter((slug) => matchesSearch(slug, trimmed)) : []
+    if (pinned.length === 0) return null
     return `In Popular, above: ${pinned.map((slug) => SPORT_DISPLAY_NAMES[slug]).join(', ')}.`
   }, [pinnedSports, query])
 
@@ -343,11 +397,13 @@ export function FirstRunSportScreen({
       <YStack gap="$3" role="radiogroup" accessibilityLabel="Sports" testID="sport-radio-group">
         <Overline testID="sport-popular-label">Popular</Overline>
         <SportGrid>
-          {pinnedSports.map((slug) => (
+          {pinnedSports.map((slug, i) => (
             <SportTile
               key={slug}
               slug={slug}
               displayName={SPORT_DISPLAY_NAMES[slug]}
+              label={tight ? TWO_LINE_LABELS[slug] : undefined}
+              labelMinHeight={twoLineRows.has(Math.floor(i / columns)) ? twoLines : undefined}
               selected={slug === selectedSlug}
               isTabStop={slug === tabStopSlug}
               size="large"
@@ -391,8 +447,13 @@ export function FirstRunSportScreen({
             lineHeight: TYPE_SCALE.body.lineHeight,
           }}
         />
+        {inPopular && restSports.length > 0 ? (
+          <Supporting testID="sport-search-popular">{inPopular}</Supporting>
+        ) : null}
         {restSports.length === 0 ? (
-          <Supporting testID="sport-search-empty">{searchEmpty}</Supporting>
+          <Supporting testID="sport-search-empty">
+            {inPopular ?? 'No sports match that search.'}
+          </Supporting>
         ) : (
           <SportGrid>
             {restSports.map((slug) => (

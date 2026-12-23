@@ -1,5 +1,6 @@
 import { programShape, type SkillLevel } from '../../convex/programShape'
 import { EXERCISES } from '../../convex/seedData'
+import { trainingSchedule } from '../../convex/trainingDays'
 import { FIGURE_CLIP_BY_SLUG } from '../exerciseFigure/clips'
 import {
   seasonStartForWeeks,
@@ -73,7 +74,6 @@ describe('buildRunwaySummary', () => {
       noSeason: false,
       endsInTime: true,
       eventDate: 'Mar 16',
-      daysTail: 'before your first game',
       countLead: 'sessions to first game',
       countTail: 'Mar 16 · 12 wks',
       headline: '36 sessions to first game',
@@ -86,7 +86,6 @@ describe('buildRunwaySummary', () => {
       noSeason: true,
       endsInTime: false,
       eventDate: null,
-      daysTail: '· 12-week block',
       countLead: 'sessions',
       countTail: '12-week block',
       headline: '36 sessions · 12-week block',
@@ -94,7 +93,7 @@ describe('buildRunwaySummary', () => {
     const soon = buildRunwaySummary({ ...base, seasonStart: seasonStartForWeeks(3, NOW) })
     expect(soon.programWeeks).toBeGreaterThan(3)
     expect(soon.countTail).toBe(`${soon.programWeeks}-week block`)
-    expect(soon.daysTail).not.toMatch(/before/)
+    expect(soon.endsInTime).toBe(false)
   })
 
   it('promises no more workouts than fit before the first game', () => {
@@ -104,15 +103,15 @@ describe('buildRunwaySummary', () => {
     expect(short).toMatchObject({
       sessionCount: 42,
       programWeeks: 6,
-      daysTail: '· 6-week block',
+      endsInTime: false,
       countLead: 'sessions',
       countTail: '6-week block',
       headline: '42 sessions · 6-week block',
     })
     // The 42nd workout is on Feb 1. A game that day is too soon; the day after isn't.
-    const tail = (seasonStart: string) => buildRunwaySummary({ ...base, seasonStart }).daysTail
-    expect(tail('2027-02-01')).toBe('· 6-week block')
-    expect(tail('2027-02-02')).toBe('before your first game')
+    const fits = (seasonStart: string) => buildRunwaySummary({ ...base, seasonStart }).endsInTime
+    expect(fits('2027-02-01')).toBe(false)
+    expect(fits('2027-02-02')).toBe(true)
   })
 
   it('goes by the last workout’s own date, whatever the days', () => {
@@ -120,7 +119,7 @@ describe('buildRunwaySummary', () => {
     for (let out = 1; out <= 200; out++)
       for (const days of [[2], [1], MWF, [0, 6], EVERY_DAY]) {
         const seasonStart = toIsoDate(new Date(2026, 11, 22 + out))
-        const { sessionCount, daysTail } = buildRunwaySummary({
+        const { sessionCount, endsInTime } = buildRunwaySummary({
           sport: 'soccer',
           seasonStart,
           trainingDays: days,
@@ -128,7 +127,7 @@ describe('buildRunwaySummary', () => {
         })
         let fits = 0
         for (let i = 0; i < out; i++) if (days.includes(new Date(2026, 11, 22 + i).getDay())) fits++
-        if (daysTail.startsWith('before') !== sessionCount <= fits) wrong.push(`${out} ${days}`)
+        if (endsInTime !== sessionCount <= fits) wrong.push(`${out} ${days}`)
       }
     expect(wrong).toEqual([])
   })
@@ -253,6 +252,91 @@ describe('buildPhaseSpecs', () => {
     })
     expect(short.map(({ weeks }) => weeks)).toEqual(['Wk 1', 'Wk 2', 'Wk 3'])
     expect(short.reduce((sum, { ticks }) => sum + ticks, 0)).toBe(7)
+  })
+
+  describe('dates', () => {
+    const phases = (weeksPerPhase: number, trainingDays: readonly number[], now = NOW) =>
+      buildPhaseSpecs({
+        categoryId: 2,
+        weeksPerPhase,
+        sessionCount: weeksPerPhase * 3 * trainingDays.length,
+        equipmentPreset: 'gym',
+        trainingDays,
+        now,
+      })
+    const ranges = (...args: Parameters<typeof phases>) => phases(...args).map((p) => p.dateRange)
+
+    // No plan has fewer than two weeks a phase, so a game a week away still gets six.
+    it.each([
+      ['a week away', 1, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 2']],
+      ['six weeks away', 6, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 2']],
+      ['twelve weeks away', 12, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 16']],
+      ['not set', null, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 16']],
+    ] as const)('are the plan’s own with a first game %s', (_when, weeks, expected) => {
+      const seasonStart = weeks === null ? null : seasonStartForWeeks(weeks, NOW)
+      const { weeksPerPhase } = buildRunwaySummary({
+        sport: 'soccer',
+        seasonStart,
+        trainingDays: MWF,
+        now: NOW,
+      })
+      expect(ranges(weeksPerPhase, MWF)).toEqual(expected)
+    })
+
+    it('hold every workout of the saved calendar, and open on its phases’ first weeks', () => {
+      const KEYS = ['GPP', 'SPP', 'SSP'] as const
+      const text = (date: Date) =>
+        date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      const wrong: string[] = []
+      for (const weeksPerPhase of [2, 4, 8])
+        for (const days of [[2], [1], MWF, [0, 6], EVERY_DAY])
+          for (let day = 22; day < 29; day++) {
+            const now = new Date(2026, 11, day, 21)
+            // `completeIntake` anchors the calendar on the athlete's day.
+            const saved = trainingSchedule(
+              { currentPhase: 'GPP', createdAt: now.getTime(), weeksPerPhase },
+              { preferredTrainingDaysPerWeek: days.length, selectedTrainingDays: days }
+            )
+            const start = saved.dateOf(saved.slots[0])
+            phases(weeksPerPhase, days, now).forEach(({ dateRange, ticks }, i) => {
+              const from = new Date(start)
+              from.setDate(start.getDate() + i * weeksPerPhase * 7)
+              const to = new Date(from)
+              to.setDate(from.getDate() + weeksPerPhase * 7 - 1)
+              const dates = saved.slots
+                .filter(({ phase }) => phase === KEYS[i])
+                .map((slot) => saved.dateOf(slot))
+              const at = `${weeksPerPhase} ${days} ${day} ${KEYS[i]}`
+              if (text(dates[0]) !== dateRange.split('–')[0]) wrong.push(`${at}: opens`)
+              if (dates.some((date) => date < from || date > to)) wrong.push(`${at}: outside`)
+              if (!dateRange.endsWith(String(to.getDate()))) wrong.push(`${at}: ends`)
+              if (dates.length !== ticks) wrong.push(`${at}: sessions`)
+            })
+          }
+      expect(wrong).toEqual([])
+    })
+
+    it('name the month once inside one month', () => {
+      expect(ranges(1, MWF, new Date(2027, 5, 1))).toEqual(['Jun 2–8', 'Jun 9–15', 'Jun 16–22'])
+    })
+
+    it('keep their day over a clock change', () => {
+      // US clocks change on March 14, 2027.
+      expect(ranges(1, [1], new Date(2027, 2, 8, 23, 30))).toEqual([
+        'Mar 8–14',
+        'Mar 15–21',
+        'Mar 22–28',
+      ])
+    })
+
+    it('fall back to the default week from today', () => {
+      const plan = { categoryId: 2, weeksPerPhase: 4, sessionCount: 36 } as const
+      expect(buildPhaseSpecs({ ...plan, equipmentPreset: 'gym', now: NOW })[0].dateRange).toBe(
+        'Dec 23–Jan 19'
+      )
+      for (const { dateRange } of buildPhaseSpecs({ ...plan, equipmentPreset: 'gym' }))
+        expect(dateRange).toMatch(/^[A-Z][a-z]{2} \d+–([A-Z][a-z]{2} )?\d+$/)
+    })
   })
 })
 

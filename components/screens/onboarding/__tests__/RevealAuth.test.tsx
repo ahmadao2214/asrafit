@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { Svg } from 'react-native-svg'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -263,6 +263,30 @@ describe('FirstRunRevealScreen', () => {
       expect(value).toHaveTextContent(words)
       expect(value.props.numberOfLines).toBeUndefined()
     }
+  })
+
+  it('dates each phase under its name, and says the dates aloud', () => {
+    const plan = { now: new Date(2026, 11, 22, 9), trainingDays: [1, 3, 5] }
+    const rendered = show({ ...plan, seasonStart: '2027-03-16' })
+    const shown = () =>
+      [0, 1, 2].map((i) => {
+        const phase = rendered.getByTestId(`reveal-phase-${i}`)
+        const dates = rendered.getByTestId(`reveal-phase-${i}-dates`)
+        // Two lines, so large text wraps after the dash and cuts nothing.
+        expect(dates.props.numberOfLines).toBe(2)
+        expect(within(phase).getByText(['Build', 'Train', 'Sharpen'][i])).toBeTruthy()
+        return [dates.props.children, phase.props.accessibilityLabel]
+      })
+    expect(shown()).toEqual([
+      ['Dec 23–Jan 19', 'Build, weeks 1 to 4, Dec 23 to Jan 19, 12 sessions'],
+      ['Jan 20–Feb 16', 'Train, weeks 5 to 8, Jan 20 to Feb 16, 12 sessions'],
+      ['Feb 17–Mar 16', 'Sharpen, weeks 9 to 12, Feb 17 to Mar 16, 12 sessions'],
+    ])
+    rendered.unmount()
+
+    // Today is a training day, so the plan opens today.
+    const today = show({ ...plan, trainingDays: [2] })
+    expect(today.getByTestId('reveal-phase-0-dates')).toHaveTextContent('Dec 22–Jan 18')
   })
 
   it('names the saved gear', () => {

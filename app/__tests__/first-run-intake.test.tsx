@@ -314,11 +314,10 @@ describe('First Run season', () => {
 describe('First Run days', () => {
   it('starts on Mon/Wed/Fri, saves a toggle, and stores the days on Continue', async () => {
     await show(<FirstRunDays />)
-    expect(screen.getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
     expect(isOn(screen.getByTestId('day-toggle-1'))).toBe(true)
     await press('day-toggle-2')
     expect(answers()?.trainingDays).toEqual([1, 2, 3, 5])
-    expect(screen.getByTestId('training-days-list').props.children).toBe('Mon / Tue / Wed / Fri')
+    expect(isOn(screen.getByTestId('day-toggle-2'))).toBe(true)
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/equipment')
     expect(track.mock.calls).toEqual([

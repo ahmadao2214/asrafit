@@ -227,8 +227,8 @@ function formatDay(ms: number): string {
 }
 
 /**
- * First Run About step: birth month and year on two wheels, then years in the
- * sport and years of strength training, then an optional gender. The sport
+ * First Run About step: years in the sport and years of strength training,
+ * then birth month and year on two wheels, then an optional gender. The sport
  * answer moves the athlete.
  * The birth month becomes an age group on Continue, on the device; only the
  * group is saved. The question is neutral: nothing on it hints at a minimum
@@ -309,6 +309,19 @@ export function FirstRunAboutScreen({
       testID={testID}
     >
       <YStack gap="$4">
+        <YearsRow
+          title={sportYearsTitle(slug)}
+          answer={years}
+          roles={roles}
+          onSelect={onSelectYears}
+        />
+        <YearsRow
+          idPrefix="strength-"
+          title="Years of strength training"
+          answer={strengthTrainingExperience}
+          roles={roles}
+          onSelect={onSelectStrengthTrainingExperience}
+        />
         <YStack gap="$2" testID="about-birth">
           <SectionTitle>Birth month and year</SectionTitle>
           <XStack gap="$3">
@@ -339,20 +352,6 @@ export function FirstRunAboutScreen({
             </Supporting>
           ) : null}
         </YStack>
-
-        <YearsRow
-          title={sportYearsTitle(slug)}
-          answer={years}
-          roles={roles}
-          onSelect={onSelectYears}
-        />
-        <YearsRow
-          idPrefix="strength-"
-          title="Years of strength training"
-          answer={strengthTrainingExperience}
-          roles={roles}
-          onSelect={onSelectStrengthTrainingExperience}
-        />
         {onSelectGender ? <GenderQuestion value={gender} onSelect={onSelectGender} /> : null}
       </YStack>
     </FirstRunShell>

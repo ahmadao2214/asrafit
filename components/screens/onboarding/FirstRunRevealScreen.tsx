@@ -131,6 +131,10 @@ const CUE_FADE_MS = 140
 const BAR_FADE_MS = 240
 const LINE = 2
 const TOUCH = 44
+const PHASE_PAD = 4
+const PHASE_GAP = 6
+/** A phase's line over its name and its dates. */
+const PHASE_HEIGHT = PHASE_PAD * 2 + LINE + PHASE_GAP + 16 * 2
 const BAR_TOP = 8
 /** Back's row, with the same gap under it as over it. */
 const BAR_ROOM = BAR_TOP + TEXT_ACTION_MIN_HEIGHT + BAR_TOP
@@ -140,7 +144,7 @@ const STAGE_MIN = 0.5
 const STAGE_MAX = 0.56
 const HEADLINE = { fontSize: 36, lineHeight: 38 } as const
 /** The words under the athlete at standard text, with a headline on two lines. */
-const WORDS_HEIGHT = 16 + 4 + HEADLINE.lineHeight * 2 + 4 + 20 + 8 + TOUCH + 16
+const WORDS_HEIGHT = 16 + 4 + HEADLINE.lineHeight * 2 + 4 + 20 + 8 + PHASE_HEIGHT + 16
 
 // ─── The three phases ───────────────────────────────────────────────────────
 
@@ -174,17 +178,19 @@ function PhaseSegment({
     opacity: bar.ink.value,
   }))
   const weeks = phase.weeks.replace(/^Wks /, 'weeks ').replace(/^Wk /, 'week ').replace('–', ' to ')
+  const dates = phase.dateRange.replace('–', ' to ')
   return (
     <ChoicePressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${phase.name}, ${weeks}, ${phase.ticks} ${phase.ticks === 1 ? 'session' : 'sessions'}`}
+      accessibilityLabel={`${phase.name}, ${weeks}, ${dates}, ${phase.ticks} ${phase.ticks === 1 ? 'session' : 'sessions'}`}
       accessibilityState={{ selected }}
       aria-pressed={selected}
       onPress={onPress}
-      style={{ flex: 1, minHeight: TOUCH, justifyContent: 'center' }}
+      // From the top, so the three lines stay level when large text wraps a date.
+      style={{ flex: 1, minHeight: TOUCH, paddingVertical: PHASE_PAD }}
     >
-      <YStack gap="$1.5" pointerEvents="none">
+      <YStack gap={PHASE_GAP} pointerEvents="none">
         <View style={{ height: LINE }}>
           <View
             style={{
@@ -201,15 +207,27 @@ function PhaseSegment({
             style={[{ height: LINE, borderRadius: LINE / 2, backgroundColor: color }, drawn]}
           />
         </View>
-        <Caption
-          text="center"
-          // One weight: the words must not move as the phases take turns.
-          fontWeight="600"
-          opacity={selected ? 1 : MUTED_OPACITY}
-          numberOfLines={1}
-        >
-          {phase.name}
-        </Caption>
+        <YStack>
+          <Caption
+            text="center"
+            // One weight: the words must not move as the phases take turns.
+            fontWeight="600"
+            opacity={selected ? 1 : MUTED_OPACITY}
+            numberOfLines={1}
+          >
+            {phase.name}
+          </Caption>
+          {/* It can wrap after the dash, never cut a date off. */}
+          <Caption
+            testID={`${testID}-dates`}
+            numeric
+            text="center"
+            opacity={selected ? 1 : MUTED_OPACITY}
+            numberOfLines={2}
+          >
+            {phase.dateRange}
+          </Caption>
+        </YStack>
       </YStack>
     </ChoicePressable>
   )
@@ -428,7 +446,13 @@ function FirstRunReveal({
     now: today,
   })
   const moves = { categoryId, equipmentPreset: equipment.preset, gear: equipment.gear, skillLevel }
-  const phases = buildPhaseSpecs({ ...moves, weeksPerPhase, sessionCount })
+  const phases = buildPhaseSpecs({
+    ...moves,
+    weeksPerPhase,
+    sessionCount,
+    trainingDays,
+    now: today,
+  })
   const sessions = buildWeek1Sessions({ ...moves, trainingDays, templates, now: today })
   const phaseColors = phases.map((phase) => phaseMarker(slug, scheme, phase.name).hex)
 

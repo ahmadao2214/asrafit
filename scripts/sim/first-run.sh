@@ -73,18 +73,19 @@ ad wait 'id=season-choice-none' 5000 || fail "season"
 tap 'id=season-choice-none'
 shot 03-season
 tap 'id=first-run-primary-cta'
-ad wait 'id=training-days-summary' 5000 || fail "days"   # Mon/Wed/Fri come preselected
+ad wait 'id=day-toggle-1' 5000 || fail "days"   # Mon/Wed/Fri come preselected
 shot 04-days
 tap 'id=first-run-primary-cta'
 ad wait 'id=first-run-equipment-gym' 5000 || fail "equipment"
 tap 'id=first-run-equipment-gym'
 shot 04b-equipment
 tap 'id=first-run-primary-cta'
-ad wait 'id=birth-month-1' 5000 || fail "about"
-tap 'id=birth-month-1'  # January on the wheel. Month and year stay on device.
-turn_to_adult_year
+ad wait 'id=years-choice-new' 5000 || fail "about"
 tap 'id=years-choice-new' 500
 tap 'id=strength-years-choice-new'
+ad scroll down; ad wait 1000   # the wheels sit under the two years rows
+tap 'id=birth-month-1'  # January on the wheel. Month and year stay on device.
+turn_to_adult_year
 shot 05-about
 tap 'id=first-run-primary-cta'
 ad wait 'id=first-run-reveal-save-plan' 20000 || fail "the finish never appeared"

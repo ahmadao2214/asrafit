@@ -46,8 +46,6 @@ export interface FirstRunShellProps {
   primaryTestID?: string
   onBack?: () => void
   backLabel?: string
-  /** Stays in view over the button while the page scrolls. */
-  footerTop?: React.ReactNode
   children: React.ReactNode
   testID?: string
 }
@@ -69,7 +67,6 @@ function FirstRunShellInner({
   primaryTestID = 'first-run-primary-cta',
   onBack,
   backLabel = 'Back',
-  footerTop,
   children,
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
@@ -149,7 +146,6 @@ function FirstRunShellInner({
             self="center"
             testID="first-run-footer"
           >
-            {footerTop ? <YStack pb="$3">{footerTop}</YStack> : null}
             <ActionButton
               label={primaryLabel}
               onPress={onPrimaryPress}

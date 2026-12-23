@@ -12,7 +12,7 @@ One drawing stays up through the whole intake, and each answer adds to it. The c
 | 2     | First game                                                           | The route starts once a date is chosen. The suggested date draws nothing |
 | 3     | Days                                                                 | The chosen days are stamped on the route                                 |
 | 4     | Equipment                                                            | Stays as it is                                                           |
-| 5     | Birth month and year, years in the sport, years of strength training | The athlete moves along the route as the sport answer changes            |
+| 5     | Years in the sport, years of strength training, birth month and year | The athlete moves along the route as the sport answer changes            |
 | FINAL | Your plan                                                            | No court. One athlete performs the three phases                          |
 
 - The scorebug stays on top throughout. It grows with the athlete's text size, and puts the answers on two rows where one line can't hold them; the court gives up that height first.
@@ -25,7 +25,8 @@ One drawing stays up through the whole intake, and each answer adds to it. The c
 - **Equipment** is Bodyweight, Full gym, Some equipment, in that order. The first two take one tap. Some equipment opens the gear list; saving it shows a count and Edit. The page never grows, so Continue stays put. Only Bodyweight moves, with the app's own exercise figure doing a push-up. A device that can't draw the figure shows a still of it.
 - **Birth month and year** are two wheels. The year wheel opens beside 2005, with this year and every earlier one a turn away. Nothing is picked until the athlete picks it, and a typed year counts only when all four digits are in. They stay on the device.
 - **Experience** is two questions with three answers each: under 1, 1–2, 3+. A marker circles the answer. A new sport clears the sport answer and keeps the strength one.
-- **Your plan** shows sport, days and equipment. Each row opens its question, and Done comes straight back.
+- **Days** is only the days and where the week's workouts land. The plan's size waits for the finish.
+- **Your plan** puts each phase's dates under its name, in whole weeks from the first training day. It shows sport, days and equipment. Each row opens its question, and Done comes straight back.
 
 ## What the answers do
 

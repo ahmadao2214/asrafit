@@ -1,6 +1,6 @@
 /**
- * What the First Run shows of a plan before it is saved: the live total on the
- * days step, and the phases and first week on the finish. Pure functions only.
+ * What the First Run shows of a plan before it is saved: the week on the days
+ * step, and the size, phases and first week on the finish. Pure functions only.
  * Every number comes from `programShape`, the function `completeIntake` saves
  * with, so the screens can't promise a different plan.
  */
@@ -74,8 +74,6 @@ export interface RunwaySummary extends ProgramShape {
   event: string
   /** "Mar 15", or null with no set season. */
   eventDate: string | null
-  /** Under the count on the days step: "before your first game", or "· 12-week block". */
-  daysTail: string
   /** After the count on the finish: "sessions to first game", or "sessions". */
   countLead: string
   /** "Mar 15 · 12 wks", or "12-week block". */
@@ -122,7 +120,6 @@ export function buildRunwaySummary({
     endsInTime,
     event,
     eventDate,
-    daysTail: endsInTime ? `before your ${event.toLowerCase()}` : `· ${block}`,
     countLead: endsInTime ? `${sessions} to ${event.toLowerCase()}` : sessions,
     countTail: endsInTime ? `${eventDate} · ${shape.programWeeks} wks` : block,
     headline: endsInTime ? `${count} to ${event.toLowerCase()}` : `${count} · ${block}`,
@@ -243,22 +240,39 @@ export interface PhaseSpec {
   name: (typeof PHASE_NAMES)[number]
   /** "Wks 1–4", or "Wk 1" for a one-week phase. */
   weeks: string
+  /** "Dec 23–Jan 19", or "Dec 23–29" inside one month. Its weeks run from the first training day. */
+  dateRange: string
   /** One per session. The three add up to the whole plan. */
   ticks: number
   slug: PayoffSlug
   exerciseName: string
 }
 
+/** "Dec 23–Jan 19", or "Dec 23–29" inside one month. */
+function shortDateRange(from: Date, to: Date): string {
+  const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear()
+  return `${shortDate(from)}–${sameMonth ? to.getDate() : shortDate(to)}`
+}
+
 export function buildPhaseSpecs({
   categoryId,
   weeksPerPhase,
   sessionCount,
+  trainingDays,
+  now = new Date(),
   ...rules
 }: {
   categoryId: CategoryId
   weeksPerPhase: number
   sessionCount: number
+  /** Week 1 opens on the first of these from `now`. Defaults to the default week. */
+  trainingDays?: readonly number[]
+  now?: Date
 } & MoveRules): PhaseSpec[] {
+  const start = firstTrainingDate(trainingDays, now)
+  // By calendar day, so a clock change can't move a date.
+  const dayOfPlan = (days: number) =>
+    new Date(start.getFullYear(), start.getMonth(), start.getDate() + days)
   const each = Math.floor(sessionCount / 3)
   const over = sessionCount - each * 3
   return PHASE_NAMES.map((name, i) => {
@@ -267,6 +281,7 @@ export function buildPhaseSpecs({
     return {
       name,
       weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
+      dateRange: shortDateRange(dayOfPlan((from - 1) * 7), dayOfPlan(to * 7 - 1)),
       ticks: each + (i < over ? 1 : 0),
       ...pick(PHASE_MOVES[i][categoryId], rules),
     }
