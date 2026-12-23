@@ -25,10 +25,13 @@ const TILE_HEIGHT = 64
 /** The First Run's days question: seven tiles, Monday first, the chosen ones outlined. */
 function DayTiles({
   days,
+  disabled,
   onToggle,
   testID,
 }: {
   days: readonly number[]
+  /** A save is under way. */
+  disabled: boolean
   onToggle: (day: number) => void
   testID: string
 }) {
@@ -44,9 +47,10 @@ function DayTiles({
             testID={`${testID}-day-${day}`}
             accessibilityRole="button"
             accessibilityLabel={DAY_FULL[day]}
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             accessibilityHint={selected && days.length === 1 ? 'Keep at least one day' : undefined}
             aria-pressed={selected}
+            disabled={disabled}
             // Half the gap on each side, so a narrow phone's tiles are still 44 wide to a finger
             hitSlop={2}
             onPress={() => onToggle(day)}
@@ -55,6 +59,8 @@ function DayTiles({
               height: TILE_HEIGHT,
               borderRadius: RADIUS_ROLES.container,
               borderWidth: selected ? 2 : 1,
+              // Makes up for the thinner border, so no tile changes width on a tap
+              padding: selected ? 0 : 1,
               borderColor: selected ? String(roles.marker) : muted,
               alignItems: 'center',
               justifyContent: 'center',
@@ -110,14 +116,15 @@ export function TrainingDaysSheet({
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const fontScale = useFontScale()
-  // As tall as what is in it: the header, the tiles, a line or two and Save
-  const content = 170 + 106 * Math.max(1, fontScale) + insets.bottom
+  // As tall as what is in it: the header, the tiles, the line and Save
+  const scale = Math.min(Math.max(1, fontScale), MAX_FONT_SCALE.running)
+  const content = 170 + 106 * scale + insets.bottom
   const snap = Math.min(90, Math.ceil((100 * content) / height))
 
   // iOS has no live regions, so it is told; Android and web hear the ones below
   const heard = note ?? line
   useEffect(() => {
-    if (open && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(heard)
+    if (open && heard && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(heard)
   }, [open, heard])
 
   return (
@@ -138,9 +145,12 @@ export function TrainingDaysSheet({
           />
         }
       >
-        <DayTiles days={days} onToggle={onToggle} testID={testID} />
-        {/* On web the note is an alert, which speaks for itself */}
+        <DayTiles days={days} disabled={saving} onToggle={onToggle} testID={testID} />
+        {/* On web the note is an alert, which speaks for itself. The line is there while
+            empty, because a live region only says what changes in it. */}
         <YStack
+          // The line's room, so Save doesn't move when it shows
+          minH={24}
           accessibilityLiveRegion={Platform.OS === 'web' ? undefined : 'polite'}
           testID={`${testID}-status`}
         >

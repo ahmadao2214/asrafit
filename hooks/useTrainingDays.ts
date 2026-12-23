@@ -5,11 +5,12 @@ import {
   CANNOT_CHANGE,
   NOT_SAVED,
   STILL_SAVING,
+  TRY_AGAIN,
   chosenDays,
-  daysLine,
   keepMoves,
   sameDays,
   startMoved,
+  startsLine,
   toggleDay,
   trainingDaysValue,
   type TrainingDaysPreview,
@@ -48,8 +49,8 @@ export function useTrainingDays(userId: string | undefined) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  /** The save under way. `sent` once the server has it. */
-  const inFlight = useRef<{ sent: boolean } | null>(null)
+  /** The save under way: the start on screen when it was tapped, and if the server has it. */
+  const inFlight = useRef<{ start?: string | null; sent: boolean } | null>(null)
 
   useEffect(() => {
     inFlight.current = null
@@ -61,7 +62,12 @@ export function useTrainingDays(userId: string | undefined) {
 
   // Nothing left to change: it must not open by itself when a program is back
   useEffect(() => {
-    if (now === null) setOpen(false)
+    if (now !== null) return
+    setOpen(false)
+    // Nor may a save that hasn't gone yet go to that program
+    if (!inFlight.current || inFlight.current.sent) return
+    inFlight.current = null
+    setSaving(false)
   }, [now])
 
   const savedDays = now ? chosenDays(now) : null
@@ -92,7 +98,13 @@ export function useTrainingDays(userId: string | undefined) {
     return () => clearTimeout(timer)
   }, [saving])
 
-  const send = async (token: object, days: number[], shown: TrainingDaysPreview) => {
+  const send = async (
+    token: NonNullable<typeof inFlight.current>,
+    days: number[],
+    shown: TrainingDaysPreview
+  ) => {
+    // Without a date on screen yet, the first one that came counts as shown
+    const seen = token.start === undefined ? shown.firstWeek.startDate : token.start
     const stop = (note: string | null) => {
       if (inFlight.current !== token) return
       inFlight.current = null
@@ -100,6 +112,7 @@ export function useTrainingDays(userId: string | undefined) {
       setFailed(note !== null)
       setDraft((d) => d && { ...d, note })
     }
+    if (shown.firstWeek.startDate !== seen) return stop(startMoved(shown.firstWeek.startDate))
     try {
       let latest = shown
       // The plan can change without changing anything the sheet shows, so then
@@ -116,9 +129,9 @@ export function useTrainingDays(userId: string | undefined) {
         latest = result.preview
         if (told) setRefused({ was: told, now: latest })
         const { startDate } = latest.firstWeek
-        if (startDate !== shown.firstWeek.startDate) return stop(startMoved(startDate))
+        if (startDate !== seen) return stop(startMoved(startDate))
       }
-      stop(NOT_SAVED)
+      stop(TRY_AGAIN)
     } catch {
       stop(NOT_SAVED)
     }
@@ -159,7 +172,8 @@ export function useTrainingDays(userId: string | undefined) {
     },
     sheet: draft && {
       days: draft.days,
-      line: changed || !now ? daysLine(draft.days.length, start) : trainingDaysValue(now),
+      /** Null while there is nothing new to start. */
+      line: (changed || now?.waiting.length) && start !== undefined ? startsLine(start) : null,
       canSave: changed && !unavailable,
       saving,
       note: draft.note ?? (unavailable ? CANNOT_CHANGE : saving && slow ? STILL_SAVING : null),
@@ -171,7 +185,7 @@ export function useTrainingDays(userId: string | undefined) {
     },
     save: () => {
       if (inFlight.current || !changed) return
-      inFlight.current = { sent: false }
+      inFlight.current = { start, sent: false }
       setSaving(true)
       setFailed(false)
       setDraft((d) => d && { ...d, note: null })

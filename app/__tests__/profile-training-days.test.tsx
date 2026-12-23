@@ -156,7 +156,7 @@ describe('Change training days from Profile', () => {
     // One tap: no explanation in between
     expect(view.queryByTestId('profile-training-days-explanation')).toBeNull()
     expect(chosen()).toEqual(['Mon', 'Wed', 'Fri'])
-    expect(line()).toHaveTextContent(/^3 a week$/)
+    expect(line()).toHaveTextContent(/^$/)
     expect(save()).toBeDisabled()
   })
 
@@ -167,18 +167,18 @@ describe('Change training days from Profile', () => {
     const { view, tap, chosen, line, save } = openSheet()
     tap('Wed')
     expect(chosen()).toEqual(['Mon', 'Fri'])
-    expect(line()).toHaveTextContent(/^2 a week from Jan 21$/)
+    expect(line()).toHaveTextContent(/^Starts Jan 21$/)
     expect(save()).not.toBeDisabled()
     const words = within(view.getByTestId(`${SHEET}-dialog`))
       .getAllByText(/./)
       .map((text) => [text.props.children].flat().join(''))
-    expect(words).toEqual(['Training days', 'Close', ...'MTWTFSS', '2 a week from Jan 21', 'Save'])
+    expect(words).toEqual(['Training days', 'Close', ...'MTWTFSS', 'Starts Jan 21', 'Save'])
   })
 
   it('has nothing to save once the days are back as they were', () => {
     const { tap, line, save } = openSheet()
     tap('Wed', 'Wed')
-    expect(line()).toHaveTextContent(/^3 a week$/)
+    expect(line()).toHaveTextContent(/^$/)
     expect(save()).toBeDisabled()
   })
 
@@ -205,7 +205,7 @@ describe('Change training days from Profile', () => {
     mockNow = waitingFrom([1, 5], '2030-01-21')
     const { chosen, line, save } = openSheet()
     expect(chosen()).toEqual(['Mon', 'Fri'])
-    expect(line()).toHaveTextContent('2 a week from Jan 21')
+    expect(line()).toHaveTextContent('Starts Jan 21')
     expect(save()).toBeDisabled()
   })
 
@@ -278,8 +278,9 @@ describe('Change training days from Profile', () => {
     tap('Wed')
     await pressSave()
     expect(mockSave).not.toHaveBeenCalled()
-    // A tap during the save doesn't change what is saved
+    // A tap during the save doesn't change what is saved, and the tiles say so
     tap('Mon')
+    expect(view.getByTestId(`${SHEET}-day-1`).props.accessibilityState.disabled).toBe(true)
     mockLoading = []
     await act(async () => view.rerender(page()))
     expect(mockSave).toHaveBeenCalledTimes(1)
@@ -312,7 +313,7 @@ describe('Change training days from Profile', () => {
   })
 
   it('shows a new start before it saves', async () => {
-    const { view, tap, pressSave, note, line, isOpen } = openSheet()
+    const { view, tap, pressSave, note, isOpen } = openSheet()
     tap('Wed')
     const { preview } = mockPreview({ days: [1, 5], today: '2030-01-15' }) as any
     const later = {
@@ -329,7 +330,39 @@ describe('Change training days from Profile', () => {
     await pressSave()
     expect(mockSave.mock.calls[1][0].fingerprint).toBe('later')
     expect(isOpen()).toBe(false)
-    expect(line).toThrow()
+  })
+
+  it('does not save a start the athlete has not seen', async () => {
+    const { view, tap, pressSave, line, note, isOpen } = openSheet()
+    tap('Wed')
+    expect(line()).toHaveTextContent('Starts Jan 21')
+    // The next choice starts later, and Save is tapped before the sheet knows
+    mockLoading = ['1']
+    tap('Fri')
+    await pressSave()
+    mockPlan = { openWeeks: new Set([3]) }
+    mockLoading = []
+    await act(async () => view.rerender(page()))
+    expect(mockSave).not.toHaveBeenCalled()
+    expect(note()).toHaveTextContent('Not saved. New days now start Jan 28.')
+    await pressSave()
+    expect(mockSave).toHaveBeenCalledTimes(1)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('drops a save that has not gone when the program does', async () => {
+    mockLoading = ['1,5']
+    const { view, tap, pressSave, value } = openSheet()
+    tap('Wed')
+    await pressSave()
+    const before = mockNow
+    mockNow = null
+    await act(async () => view.rerender(page()))
+    mockNow = before
+    mockLoading = []
+    await act(async () => view.rerender(page()))
+    expect(mockSave).not.toHaveBeenCalled()
+    expect(value()).toHaveTextContent('3 a week')
   })
 
   it('says when a save hangs', async () => {
@@ -375,7 +408,7 @@ describe('Change training days from Profile', () => {
     mockPlan = { finishedWeeks: new Set([1, 2, 3, 4]) }
     const { tap, line } = openSheet()
     tap('Wed')
-    expect(line()).toHaveTextContent('2 a week after check-in')
+    expect(line()).toHaveTextContent('Starts after check-in')
   })
 
   it('drops the choice when another account signs in', () => {

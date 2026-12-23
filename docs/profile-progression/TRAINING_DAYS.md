@@ -11,9 +11,9 @@ Changed by Azhar on 2026-12-22, after the first version shipped (#468): it had t
 One short sheet, on `SystemSheet`. The Training days row on Profile opens it with one tap.
 
 - Seven weekday tiles, Monday first, as in the First Run. Tapping one adds or removes it. At least one stays on.
-- One line says how many a week and when they start: "4 a week from Dec 28".
+- One line, once the days are different: "Starts Dec 28".
 - Save. It is off until the days are different.
-- The row on Profile then says the same: "4 a week from Dec 28", until the change begins.
+- The row on Profile then says "4 a week from Dec 28", until the change begins.
 - Nothing else. No workouts, dates per day, totals, hints or questions. Program shows the workouts.
 - A failed save keeps the sheet and the choice: "Not saved. Check your connection." If the sheet was closed, the row says "Not saved".
 

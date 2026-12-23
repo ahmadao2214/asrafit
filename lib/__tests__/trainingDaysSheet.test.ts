@@ -2,8 +2,8 @@ import { api } from '../../convex/_generated/api'
 import { clock, at, dayOf, iso, set, setup, useClock } from '../../jest/trainingDaysFixture'
 import {
   chosenDays,
-  daysLine,
   keepMoves,
+  startsLine,
   toggleDay,
   trainingDaysValue,
   type TrainingDaysPreview,
@@ -32,11 +32,9 @@ const now = async ({ me }: Athlete, day: number) =>
   (await me.query(api.trainingDaysChange.getTrainingDays, dayOf(day)))!
 
 describe('Training days sheet', () => {
-  it('says how many a week, and when they start', () => {
-    expect(daysLine(3)).toBe('3 a week')
-    expect(daysLine(4, '2030-01-14')).toBe('4 a week from Jan 14')
-    // The check-in sets the date
-    expect(daysLine(1, null)).toBe('1 a week after check-in')
+  it('says when the new days start', () => {
+    expect(startsLine('2030-01-14')).toBe('Starts Jan 14')
+    expect(startsLine(null)).toBe('Starts after check-in')
   })
 
   it('keeps the last day on', () => {
@@ -75,6 +73,18 @@ describe('Training days on Profile', () => {
     expect(chosenDays(await now(athlete, 7))).toEqual([1, 5])
     clock.now = at(14)
     expect(trainingDaysValue(await now(athlete, 14))).toBe('2 a week')
+  })
+
+  it('names the days chosen last when two changes wait', () => {
+    const now = {
+      days: [1, 3, 5],
+      waiting: [
+        { days: [1, 2, 4, 6], phase: 'GPP' as const, week: 3, startDate: iso(21) },
+        { days: [1, 5], phase: 'GPP' as const, week: 4, startDate: iso(28) },
+      ],
+    }
+    expect(trainingDaysValue(now)).toBe('2 a week from Jan 28')
+    expect(chosenDays(now)).toEqual([1, 5])
   })
 
   it('waits for the check-in without a date', async () => {

@@ -1,14 +1,14 @@
 # Training days
 
-An athlete changes the days they train from Profile (#266, `docs/profile-progression/TRAINING_DAYS.md`). A short sheet has the seven days, one line that says how many a week and when they start, and Save. Finished workouts and the current week stay as they are.
+An athlete changes the days they train from Profile (#266, `docs/profile-progression/TRAINING_DAYS.md`). A short sheet has the seven days, one line that says when new ones start, and Save. Finished workouts and the current week stay as they are.
 
 ## Sub-features
 
 - `training-days-row`: the Training days row on Profile opens the sheet with one tap. Its value says a change that hasn't started ("4 a week from Dec 28"). Without a program to change, or while it is paused, the row only states the number.
-- `training-days-choose`: `TrainingDaysSheet` (`training-days-sheet`). Seven tiles, Monday first, as in the First Run. The last day stays on. The line (`training-days-sheet-line`) says "4 a week from Dec 28". **Save** is off until the days are different. **Close** changes nothing. The sheet shows no workouts; Program does.
+- `training-days-choose`: `TrainingDaysSheet` (`training-days-sheet`). Seven tiles, Monday first, as in the First Run. The last day stays on. Once the days are different, or a change is waiting, the line (`training-days-sheet-line`) says "Starts Dec 28". **Save** is off until the days are different. **Close** changes nothing. The sheet shows no workouts; Program does.
 - `training-days-moves`: a workout the athlete moved or swapped keeps its place when the new days have none for it. The sheet doesn't ask; every save answers the server's questions with `keep`.
-- `training-days-save`: the save sends back the preview's fingerprint. Tapped before the preview is here, it goes as soon as it is. If the plan changed since, the save is sent once more as the plan is now; if that moves the start date, nothing is saved and the sheet says the new date. A failed save keeps the sheet and the choice ("Not saved. Check your connection."). Closing during a save lets it finish: the row says "Saving…", then "Not saved" if it fails, and opens on the choice.
-- `training-days-check-in`: in a phase's last week the days start with the next phase, so the line says "after check-in".
+- `training-days-save`: the save sends back the preview's fingerprint. Tapped before the preview is here, it goes as soon as it is. If the plan changed since, the save is sent once more as the plan is now; if the start date is not the one on screen, nothing is saved and the sheet says the new date. A failed save keeps the sheet and the choice ("Not saved. Check your connection."). Closing during a save lets it finish: the row says "Saving…", then "Not saved" if it fails, and opens on the choice.
+- `training-days-check-in`: in a phase's last week the days start with the next phase, so the line says "Starts after check-in".
 
 ## How to get to it (user POV)
 

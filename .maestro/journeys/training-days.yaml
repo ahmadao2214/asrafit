@@ -1,8 +1,8 @@
 url: ${VERIFY_URL}
 ---
 # Change training days from Profile (#266): the row opens the sheet, a tap on a
-# day changes the count and the date it starts, and Profile, Today and Program
-# show the change. The onboarded persona trains all seven days and starts
+# day says when the new days start, and Profile, Today and Program show the
+# change. The onboarded persona trains all seven days and starts
 # today, so its first new week is week 2, a week from now.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
@@ -20,24 +20,24 @@ url: ${VERIFY_URL}
     id: 'profile-training-days|Training days, 7 a week'
 - extendedWaitUntil:
     visible:
-      id: 'training-days-sheet-line|7 a week'
+      id: 'training-days-sheet-day-1|Monday'
     timeout: 30000
 - takeScreenshot: 01-sheet
 # Closing without Save leaves the plan as it was.
 - tapOn:
     id: 'training-days-sheet-day-2|Tuesday'
 - extendedWaitUntil:
-    visible: '6 a week from .*'
+    visible: 'Starts .*'
     timeout: 15000
 - tapOn: 'Close'
 - extendedWaitUntil:
-    notVisible: '6 a week from .*'
+    notVisible: 'Starts .*'
     timeout: 15000
 - tapOn:
     id: 'profile-training-days|Training days, 7 a week'
 - extendedWaitUntil:
     visible:
-      id: 'training-days-sheet-line|7 a week'
+      id: 'training-days-sheet-day-1|Monday'
     timeout: 30000
 # Down to Monday, Wednesday and Friday.
 - tapOn:
@@ -49,7 +49,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: 'training-days-sheet-day-0|Sunday'
 - extendedWaitUntil:
-    visible: '3 a week from .*'
+    visible: 'Starts .*'
     timeout: 15000
 - takeScreenshot: 02-three-days
 - tapOn: 'Save'

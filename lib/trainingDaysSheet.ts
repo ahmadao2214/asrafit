@@ -14,6 +14,7 @@ export type { TrainingDaysPreview }
 export type TrainingDaysNow = ReturnType<typeof trainingDaysNow>
 
 export const NOT_SAVED = 'Not saved. Check your connection.'
+export const TRY_AGAIN = 'Not saved. Try again.'
 export const CANNOT_CHANGE = 'Your training days can’t be changed right now.'
 export const STILL_SAVING = 'Still saving. Check your connection.'
 
@@ -41,20 +42,16 @@ export function toggleDay(days: readonly number[], day: number): number[] {
 /** The days a new choice starts from: the last ones chosen, even if they haven't begun. */
 export const chosenDays = (now: TrainingDaysNow) => now.waiting.at(-1)?.days ?? now.days
 
-/**
- * "4 a week from Dec 28", or "4 a week after check-in" when the check-in sets
- * the date (null). Without a start, only the number.
- */
-export function daysLine(count: number, startDate?: string | null): string {
-  const from =
-    startDate === undefined ? '' : startDate ? ` from ${shortDay(startDate)}` : ' after check-in'
-  return `${count} a week${from}`
-}
+/** The sheet's one line. The check-in sets the date when there is none. */
+export const startsLine = (startDate: string | null) =>
+  startDate ? `Starts ${shortDay(startDate)}` : 'Starts after check-in'
 
-/** Profile's row: the days now, or the ones that are about to start. */
+/** Profile's row: "3 a week", or the last days chosen, "4 a week from Dec 28". */
 export function trainingDaysValue({ days, waiting }: TrainingDaysNow): string {
-  const [next] = waiting
-  return next ? daysLine(next.days.length, next.startDate) : daysLine(days.length)
+  const next = waiting.at(-1)
+  if (!next) return `${days.length} a week`
+  const from = next.startDate ? `from ${shortDay(next.startDate)}` : 'after check-in'
+  return `${next.days.length} a week ${from}`
 }
 
 /**
