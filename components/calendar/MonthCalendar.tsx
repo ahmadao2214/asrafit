@@ -80,7 +80,7 @@ export interface CalendarSchedule {
   takes: (day: number) => boolean
   /** The day under a held workout. */
   over: number | null
-  /** A workout is held: pages turn only when asked, and its own page stays drawn. */
+  /** A workout is held: pages turn only when asked, and the page it was picked up on stays drawn. */
   held: boolean
   /** Left out, a slow press is a plain tap. */
   onHold?: (day: number, event: GestureResponderEvent) => void
@@ -568,6 +568,10 @@ export function MonthCalendar({
     turn()
   }
   const step = (by: 1 | -1) => turnTo(() => onChangeMonth(month + by))
+  // The page a workout was picked up on, which can be the month beside its own
+  const held = Boolean(schedule?.held)
+  const [heldPage, setHeldPage] = useState<number | null>(held ? month : null)
+  if (held !== (heldPage !== null)) setHeldPage(held ? month : null)
   const pages = (
     <Pager
       month={month}
@@ -577,7 +581,7 @@ export function MonthCalendar({
       height={size.height}
       hidden={choosing}
       asked={asked}
-      kept={schedule?.held && schedule.source !== null ? monthOf(schedule.source) : null}
+      kept={heldPage}
       onChangeMonth={onChangeMonth}
       renderPage={(shown) => (
         <MonthPage
@@ -765,8 +769,8 @@ function Pager({
   /** Goes up each time a control asks for a month. */
   asked: number
   /**
-   * The month whose page a held workout came from. It stays drawn, because
-   * a touch dies with the view it started on, and swipes wait.
+   * The page a held workout was picked up on. It stays drawn, because a touch
+   * dies with the view it started on, and swipes wait.
    */
   kept: number | null
   onChangeMonth: (month: number) => void

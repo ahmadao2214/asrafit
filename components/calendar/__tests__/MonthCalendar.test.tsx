@@ -441,6 +441,16 @@ describe('MonthCalendar with a schedule', () => {
     expect(view.queryByTestId(day('2026-12-18'), hidden)).toBeNull()
   })
 
+  it('keeps the page a workout was picked up on, not its own month’s page', () => {
+    // January 1 is also drawn at the end of December's page
+    const held = schedule({ source: at('2027-01-01'), held: true })
+    const view = render(<Calendar schedule={held} />)
+    fireEvent.press(view.getByTestId('calendar-next'))
+    fireEvent.press(view.getByTestId('calendar-next'))
+    expect(view.getByTestId('calendar-title')).toHaveTextContent('February 2027')
+    expect(view.getByTestId(day('2026-12-18'), { includeHiddenElements: true })).toBeTruthy()
+  })
+
   it('finds the day at a point, and the point of a day', () => {
     const size = { width: 402, height: 280 }
     for (const date of ['2026-11-29', '2026-12-05', '2026-12-17', '2027-01-02']) {
