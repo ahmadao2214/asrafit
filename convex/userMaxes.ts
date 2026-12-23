@@ -4,36 +4,21 @@ import { v } from 'convex/values'
 import { countsLiftedReps } from './intensityScaling'
 
 /**
- * User Maxes - 1RM (One Rep Max) Tracking
+ * One-rep maxes (1RM), in pounds. Working loads are a percentage of them.
  *
- * Athletes need a way to establish their 1RM for key lifts to calculate intensity.
- *
- * 1RM Capture Methods (in priority order):
- * 1. user_input - Athlete entered manually (they know their max)
- * 2. calculated - Derived from workout history (Epley formula: 1RM = weight × (1 + reps/30))
- * 3. assessment - From dedicated assessment workout
- *
- * Key Lifts for 1RM Tracking:
- * - Back Squat
- * - Trap Bar Deadlift / Romanian Deadlift
- * - Bench Press / Dumbbell Bench Press
- * - Overhead Press
+ * The app saves only the maxes an athlete types (`user_input`), for the lifts
+ * in CORE_LIFT_SLUGS. `calculated` comes from calculateAndSaveMax, which the
+ * app doesn't call, and nothing writes `assessment`.
  */
 
-// Validators
 const oneRepMaxSourceValidator = v.union(
   v.literal('user_input'),
   v.literal('calculated'),
   v.literal('assessment')
 )
 
-// ─────────────────────────────────────────────────────────────────────────────
-// QUERIES
-// ─────────────────────────────────────────────────────────────────────────────
+// ── QUERIES ──
 
-/**
- * Get all 1RM records for the current user
- */
 export const getUserMaxes = query({
   args: {},
   handler: async (ctx) => {
@@ -56,7 +41,6 @@ export const getUserMaxes = query({
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .collect()
 
-    // Enrich with exercise details
     const enriched = await Promise.all(
       maxes.map(async (max) => {
         const exercise = await ctx.db.get(max.exerciseId)
@@ -72,9 +56,6 @@ export const getUserMaxes = query({
   },
 })
 
-/**
- * Get 1RM for a specific exercise
- */
 export const getMaxForExercise = query({
   args: { exerciseId: v.id('exercises') },
   handler: async (ctx, args) => {
@@ -103,9 +84,6 @@ export const getMaxForExercise = query({
   },
 })
 
-/**
- * Get 1RM for an exercise by slug
- */
 export const getMaxForExerciseBySlug = query({
   args: { exerciseSlug: v.string() },
   handler: async (ctx, args) => {
@@ -123,7 +101,6 @@ export const getMaxForExerciseBySlug = query({
       return null
     }
 
-    // Find exercise by slug
     const exercise = await ctx.db
       .query('exercises')
       .withIndex('by_slug', (q) => q.eq('slug', args.exerciseSlug))
@@ -155,7 +132,6 @@ export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'
 export const getCoreLiftExercises = query({
   args: {},
   handler: async (ctx) => {
-    // Fetch exercises by slug
     const exercises = await Promise.all(
       CORE_LIFT_SLUGS.map((slug) =>
         ctx.db
@@ -165,10 +141,8 @@ export const getCoreLiftExercises = query({
       )
     )
 
-    // Filter out any that weren't found
     const foundExercises = exercises.filter((e): e is NonNullable<typeof e> => e !== null)
 
-    // Log warning if any exercises are missing
     if (foundExercises.length < CORE_LIFT_SLUGS.length) {
       const missing = CORE_LIFT_SLUGS.filter((slug, i) => exercises[i] === null)
       console.warn(`Missing core lift exercises: ${missing.join(', ')}`)
@@ -184,7 +158,6 @@ export const getCoreLiftExercises = query({
       }))
     }
 
-    // Fetch user's maxes for these exercises
     const enriched = await Promise.all(
       foundExercises.map(async (exercise) => {
         const max = await ctx.db
@@ -226,13 +199,11 @@ export const getMaxesForExercises = query({
       return {}
     }
 
-    // Fetch all maxes for this user
     const allMaxes = await ctx.db
       .query('user_maxes')
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .collect()
 
-    // Create a map of exerciseId -> 1RM
     const maxMap: Record<string, number> = {}
     for (const max of allMaxes) {
       if (args.exerciseIds.some((id) => id === max.exerciseId)) {
@@ -244,13 +215,8 @@ export const getMaxesForExercises = query({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MUTATIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── MUTATIONS ──
 
-/**
- * Set or update a 1RM for an exercise
- */
 export const setMax = mutation({
   args: {
     exerciseId: v.id('exercises'),
@@ -273,7 +239,6 @@ export const setMax = mutation({
       throw new Error('User not found')
     }
 
-    // Validate 1RM is positive and reasonable
     if (args.oneRepMax <= 0) {
       throw new Error('1RM must be a positive number')
     }
@@ -281,7 +246,6 @@ export const setMax = mutation({
       throw new Error('1RM value seems unrealistic. Please verify your input.')
     }
 
-    // Check if max already exists for this exercise
     const existingMax = await ctx.db
       .query('user_maxes')
       .withIndex('by_user_exercise', (q) =>
@@ -292,7 +256,6 @@ export const setMax = mutation({
     const now = Date.now()
 
     if (existingMax) {
-      // Update existing record
       await ctx.db.patch(existingMax._id, {
         oneRepMax: args.oneRepMax,
         source: args.source,
@@ -302,7 +265,6 @@ export const setMax = mutation({
       return { id: existingMax._id, action: 'updated' as const }
     }
 
-    // Create new record
     const id = await ctx.db.insert('user_maxes', {
       userId: user._id,
       exerciseId: args.exerciseId,
@@ -316,9 +278,6 @@ export const setMax = mutation({
   },
 })
 
-/**
- * Set 1RM for an exercise by slug (convenience method)
- */
 export const setMaxBySlug = mutation({
   args: {
     exerciseSlug: v.string(),
@@ -341,7 +300,6 @@ export const setMaxBySlug = mutation({
       throw new Error('User not found')
     }
 
-    // Find exercise by slug
     const exercise = await ctx.db
       .query('exercises')
       .withIndex('by_slug', (q) => q.eq('slug', args.exerciseSlug))
@@ -351,7 +309,6 @@ export const setMaxBySlug = mutation({
       throw new Error(`Exercise not found: ${args.exerciseSlug}`)
     }
 
-    // Validate 1RM is positive and reasonable
     if (args.oneRepMax <= 0) {
       throw new Error('1RM must be a positive number')
     }
@@ -359,7 +316,6 @@ export const setMaxBySlug = mutation({
       throw new Error('1RM value seems unrealistic. Please verify your input.')
     }
 
-    // Check if max already exists
     const existingMax = await ctx.db
       .query('user_maxes')
       .withIndex('by_user_exercise', (q) => q.eq('userId', user._id).eq('exerciseId', exercise._id))
@@ -416,7 +372,6 @@ export const calculateAndSaveMax = mutation({
       throw new Error('User not found')
     }
 
-    // Validate inputs
     if (args.weight <= 0) {
       throw new Error('Weight must be positive')
     }
@@ -432,7 +387,6 @@ export const calculateAndSaveMax = mutation({
       throw new Error('Only sets counted in reps can estimate a max')
     }
 
-    // Calculate 1RM using Epley formula
     let oneRepMax: number
     if (args.reps === 1) {
       oneRepMax = args.weight
@@ -440,7 +394,6 @@ export const calculateAndSaveMax = mutation({
       oneRepMax = Math.round(args.weight * (1 + args.reps / 30))
     }
 
-    // Check if max already exists
     const existingMax = await ctx.db
       .query('user_maxes')
       .withIndex('by_user_exercise', (q) =>
@@ -469,7 +422,6 @@ export const calculateAndSaveMax = mutation({
           previousMax: existingMax.oneRepMax,
         }
       }
-      // New max is not higher, don't update
       return {
         id: existingMax._id,
         action: 'unchanged' as const,
@@ -479,7 +431,6 @@ export const calculateAndSaveMax = mutation({
       }
     }
 
-    // Create new record
     const id = await ctx.db.insert('user_maxes', {
       userId: user._id,
       exerciseId: args.exerciseId,
@@ -528,8 +479,7 @@ export const setMultipleMaxes = mutation({
     }> = []
 
     for (const { exerciseSlug, oneRepMax } of args.maxes) {
-      // Skip if no value provided (empty is fine - user chose not to set this)
-      // Skip if no value provided (empty is fine - user chose not to set this)
+      // An empty value is fine: the athlete chose not to set this one
       if (!oneRepMax || oneRepMax === 0) {
         results.push({ slug: exerciseSlug, action: 'skipped_empty' })
         continue
@@ -541,7 +491,6 @@ export const setMultipleMaxes = mutation({
         continue
       }
 
-      // Find exercise by slug
       const exercise = await ctx.db
         .query('exercises')
         .withIndex('by_slug', (q) => q.eq('slug', exerciseSlug))
@@ -552,7 +501,6 @@ export const setMultipleMaxes = mutation({
         continue
       }
 
-      // Check if max already exists
       const existingMax = await ctx.db
         .query('user_maxes')
         .withIndex('by_user_exercise', (q) =>
@@ -596,9 +544,6 @@ export const setMultipleMaxes = mutation({
   },
 })
 
-/**
- * Delete a 1RM record
- */
 export const deleteMax = mutation({
   args: { maxId: v.id('user_maxes') },
   handler: async (ctx, args) => {
@@ -630,9 +575,6 @@ export const deleteMax = mutation({
   },
 })
 
-/**
- * Delete all 1RM records for the current user
- */
 export const deleteAllMaxes = mutation({
   args: {},
   handler: async (ctx) => {

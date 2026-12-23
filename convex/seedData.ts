@@ -1,56 +1,9 @@
 /**
- * GPP Seed Data (MVP)
- *
- * This file contains the reference data for:
- * - GPP Categories (4)
- * - Sports (mapped to categories)
- * - Core Exercises (foundational movement library)
- *
- * Run via Convex dashboard: seed.seedAll({})
- *
- * ═══════════════════════════════════════════════════════════════════════════════
- * ARCHITECTURE DECISIONS (Confirmed)
- * ═══════════════════════════════════════════════════════════════════════════════
- *
- * 1. Workout Access Model: HYBRID
- *    - "Suggested next workout" displayed prominently
- *    - Athletes can browse any workout within unlocked phases
- *
- * 2. Phase Accessibility: SEQUENTIAL
- *    - Must complete GPP (4 weeks) → unlocks SPP
- *    - Must complete SPP (4 weeks) → unlocks SSP
- *
- * 3. Skill Level: AUTO-CALCULATED + MANUAL OVERRIDE
- *    - Initially calculated from intake assessment
- *    - Can be manually changed by athlete
- *    - Advances upon training block completion
- *
- * ═══════════════════════════════════════════════════════════════════════════════
- * FUTURE ITERATION: Re-Assessment Intake
- * ═══════════════════════════════════════════════════════════════════════════════
- *
- * After completing a training block, athletes should have the option to
- * re-take assessment questions to evaluate skill level advancement.
- *
- * Example (from co-founder):
- * - Initial intake: "Can you hold a plank for 2 minutes?" → Novice
- * - After training block: "Try around-the-worlds plank" → If successful → Moderate
- *
- * This allows the intake to serve dual purposes:
- * 1. Initial assignment (sport → category, experience → skill level)
- * 2. Progression assessment (re-evaluate after training block completion)
- *
- * Questions to think through:
- * - When should re-assessment be triggered? (After phase? After X workouts?)
- * - Should it be automatic prompt or user-initiated?
- * - How to design assessment exercises for each skill level transition?
- *
- * ═══════════════════════════════════════════════════════════════════════════════
+ * Reference data: the four GPP categories, the sports mapped to them, and the
+ * exercise library. seed.ts loads it (`npx convex run seed:seedAll`).
  */
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// GPP CATEGORIES
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── GPP CATEGORIES ──
 
 export const GPP_CATEGORIES = [
   {
@@ -87,9 +40,7 @@ export const GPP_CATEGORIES = [
   },
 ]
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// SPORTS
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── SPORTS ──
 
 export const SPORTS = [
   // Category 1: Continuous/Directional
@@ -129,12 +80,9 @@ export const SPORTS = [
   { name: 'General Fitness', gppCategoryId: 4 },
 ]
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TAGS GLOSSARY
-//
+// ── TAGS GLOSSARY ──
 // This is the reference list of valid tags for exercises.
 // Keep this updated as new exercises are added.
-// ═══════════════════════════════════════════════════════════════════════════════
 
 export const TAGS_GLOSSARY = {
   // Body Part (where the exercise primarily targets)
@@ -218,24 +166,21 @@ export const TAGS_GLOSSARY = {
 
   // Equipment Context
   equipmentContext: [
-    'bodyweight', // No equipment needed
+    'bodyweight',
   ],
 
   // Sport-Specific
   sportSpecific: [
-    'sport_specific', // Sport-specific skill drills
-    'basketball', // Basketball-specific exercises
+    'sport_specific',
+    'basketball',
   ],
 }
 
 // Flat list of all valid tags (for validation)
 export const ALL_VALID_TAGS = Object.values(TAGS_GLOSSARY).flat()
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// EQUIPMENT GLOSSARY
-//
+// ── EQUIPMENT GLOSSARY ──
 // Valid equipment names for exercises.
-// ═══════════════════════════════════════════════════════════════════════════════
 
 export const EQUIPMENT_GLOSSARY = [
   // Free Weights
@@ -274,21 +219,18 @@ export const EQUIPMENT_GLOSSARY = [
   // Bodyweight (no equipment)
   'bodyweight',
 
-  // Basketball program additions
+  // Other
   'sled', // Weighted sled for push/pull conditioning
   'ez_bar', // EZ curl bar for isolation exercises
   'trx', // TRX suspension trainer
   'tank', // Tank/prowler push-pull device
-  'basketball', // Basketball for sport-specific drills
+  'basketball',
   'bar', // Fixed bar for inverted rows
 ]
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// EXERCISES
-//
+// ── EXERCISES ──
 // Tags should use values from TAGS_GLOSSARY above.
 // Equipment should use values from EQUIPMENT_GLOSSARY above.
-// ═══════════════════════════════════════════════════════════════════════════════
 
 // Limit the one-time instruction backfill (#393, #394, #450) to the existing rows
 // reviewed for dose neutrality. Future library additions do not expand it.
@@ -418,9 +360,7 @@ const INTERVAL_CUE =
   ' Log the seconds you work each set, then rest. At RPE 6-7 you can say a short phrase. At 8 you can say only a few words.'
 
 export const EXERCISES = [
-  // ─────────────────────────────────────────────────────────────────────────────
-  // LOWER BODY - SQUAT PATTERNS
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── LOWER BODY - SQUAT PATTERNS ──
   {
     name: 'Goblet Squat',
     slug: 'goblet_squat',
@@ -484,9 +424,7 @@ export const EXERCISES = [
       'Stand on one leg with a box or bench behind you, the other leg held straight out in front of you, arms forward for balance. Sit your hips back and down until you touch the box, knee in line with your toes. Push through your whole foot to stand back up. Finish your reps, then change legs. Feel it in the thigh and glute of the standing leg. The common fault is the knee caving in or dropping onto the box: use a higher box if that happens.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // LOWER BODY - HINGE PATTERNS
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── LOWER BODY - HINGE PATTERNS ──
   {
     name: 'Romanian Deadlift',
     slug: 'romanian_deadlift',
@@ -548,9 +486,7 @@ export const EXERCISES = [
       'Set the kettlebell about 1 ft (30 cm) in front of you, feet a little wider than shoulder-width. Hinge at the hips with a flat back, grip the handle and hike the bell back between your thighs. Snap your hips forward and squeeze your glutes to float the bell to chest height, arms straight and relaxed. Let it swing back between your legs as you hinge into the next rep. Feel it in your glutes and hamstrings; the common fault is squatting the bell or lifting it with your arms instead of driving with the hips.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // LOWER BODY - LUNGE PATTERNS
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── LOWER BODY - LUNGE PATTERNS ──
   {
     name: 'Bodyweight Squat',
     slug: 'bodyweight_squat',
@@ -627,9 +563,7 @@ export const EXERCISES = [
     },
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // UPPER BODY - PUSH
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── UPPER BODY - PUSH ──
   {
     name: 'Incline Push-Up',
     slug: 'incline_push_up',
@@ -729,9 +663,7 @@ export const EXERCISES = [
       "Stand with your feet hip-width apart, a dumbbell in each hand at shoulder height. Squeeze your glutes and brace your abs. Press the dumbbells up until your arms are straight over your shoulders, then lower them back to shoulder height. Feel it in your shoulders and triceps. The common fault is leaning back and arching the low back: use lighter dumbbells if you can't stay tall.",
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // UPPER BODY - PULL
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── UPPER BODY - PULL ──
   {
     name: 'Assisted Pull-Up',
     slug: 'assisted_pull_up',
@@ -811,9 +743,7 @@ export const EXERCISES = [
       'Set a cable rope or band at face height. Hold the ends with an overhand grip, step back until there is tension, and stand tall. Pull the rope toward your face, separating your hands and driving your elbows high and wide, until your fists finish beside your ears. Feel it in the back of your shoulders and between your shoulder blades. Use a light load; the common fault is leaning back and yanking with the low back instead of the shoulders.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // CORE
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── CORE ──
   {
     name: 'Knee Plank',
     slug: 'knee_plank',
@@ -928,9 +858,7 @@ export const EXERCISES = [
       "Lie on your side with your elbow under your shoulder, forearm on the floor, legs straight and feet stacked. Lift your hips until your body makes one straight line from head to feet. Hold that line and keep breathing, then do the same on the other side. Feel it along the side of your waist nearest the floor. The common fault is the hips dropping or rolling forward: rest your bottom knee on the floor if you can't hold the line.",
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // PLYOMETRICS / POWER
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── PLYOMETRICS / POWER ──
   {
     name: 'Box Jump',
     slug: 'box_jump',
@@ -1006,9 +934,7 @@ export const EXERCISES = [
     },
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // MOBILITY / WARMUP
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── MOBILITY / WARMUP ──
   {
     name: "World's Greatest Stretch",
     slug: 'worlds_greatest_stretch',
@@ -1055,10 +981,8 @@ export const EXERCISES = [
       'Start on hands and knees with your knees under your hips. Keep your left hand on the floor and rest your right hand behind your head. Bring your right elbow toward your left wrist. Breathe out as you turn your chest and lift your elbow toward the ceiling. Keep your hips still and let the movement come from your upper back. Return slowly, then repeat on the other side.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // WARMUP PROTOCOL EXERCISES
+  // ── WARMUP PROTOCOL EXERCISES ──
   // Organized by warmup phase: foam rolling → mobility → core → walking → movement prep → power
-  // ─────────────────────────────────────────────────────────────────────────────
 
   // --- Foam Rolling (8 exercises) ---
   {
@@ -1134,7 +1058,7 @@ export const EXERCISES = [
       'Lie face down with one leg out to the side. Place foam roller under the inner thigh. Roll from knee to groin, pausing on tight spots.',
   },
 
-  // --- Mobility (6 new exercises, plus existing: worlds_greatest_stretch, 90_90_hip_stretch, cat_cow, hip_flexor_stretch, thoracic_rotation) ---
+  // --- Mobility (also: worlds_greatest_stretch, 90_90_hip_stretch, cat_cow, hip_flexor_stretch, thoracic_rotation) ---
   {
     name: 'Ankle Circles',
     slug: 'ankle_circles',
@@ -1190,7 +1114,7 @@ export const EXERCISES = [
       'Lie face down with arms out to the sides. Lift one leg and rotate it across your body toward the opposite hand. Alternate sides.',
   },
 
-  // --- Core Isometric (4 new exercises, plus existing: dead_bug, plank, bird_dog) ---
+  // --- Core Isometric (also: dead_bug, plank, bird_dog) ---
   {
     name: 'Hollow Body Hold',
     slug: 'hollow_body_hold',
@@ -1479,10 +1403,7 @@ export const EXERCISES = [
       'Perform a push-up with enough force that your hands leave the ground at the top. Land softly and immediately lower into the next rep. Scale to knees if needed.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // BASKETBALL PROGRAM EXERCISES
-  // Added for trial user (Category 2: Explosive/Vertical)
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── BASKETBALL PROGRAM EXERCISES (category 2) ──
 
   // Mobility / Warmup
   {
@@ -1769,10 +1690,8 @@ export const EXERCISES = [
       'Get low: feet wide, knees bent, hips back, chest and eyes up. Pound the ball hard with your fingertips and keep it below your waist. Use your free arm to shield the ball. Do the same work with each hand. Feel it in your legs and forearms. The common fault is standing up or looking down at the ball.',
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // BODYWEIGHT ALTERNATIVES
+  // ── BODYWEIGHT ALTERNATIVES ──
   // For athletes without specialized equipment
-  // ─────────────────────────────────────────────────────────────────────────────
   {
     name: 'Bear Crawl',
     slug: 'bear_crawl',
@@ -1858,9 +1777,7 @@ export const EXERCISES = [
     },
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // ADDITIONAL EXERCISES (From Spreadsheet)
-  // ─────────────────────────────────────────────────────────────────────────────
+  // ── ADDITIONAL EXERCISES ──
   {
     name: 'Glute Bridge',
     slug: 'glute_bridge',
@@ -1952,14 +1869,7 @@ export const EXERCISES = [
     },
   },
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // NEW EXERCISES - PHASE II EXPANSION
-  // Added for category-specific intensity programming
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // CARRY EXERCISES (NEW MOVEMENT PATTERN)
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── CARRY EXERCISES ──
   {
     name: 'Goblet Carry',
     slug: 'goblet_carry',
@@ -2079,9 +1989,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // UNILATERAL PRESS EXERCISES (Greg's Feedback)
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── UNILATERAL PRESS EXERCISES ──
   {
     name: 'Single Arm DB Floor Press',
     slug: 'sa_db_floor_press',
@@ -2145,9 +2053,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // UPPER BODY PUSH - VERTICAL
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── UPPER BODY PUSH - VERTICAL ──
   {
     name: 'Wall Push-Up',
     slug: 'wall_push_up',
@@ -2206,9 +2112,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // UPPER BODY PUSH - HORIZONTAL
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── UPPER BODY PUSH - HORIZONTAL ──
   {
     name: 'Close-Grip Bench Press',
     slug: 'close_grip_bench_press',
@@ -2231,9 +2135,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // UPPER BODY PULL - VERTICAL
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── UPPER BODY PULL - VERTICAL ──
   {
     name: 'Straight Arm Pulldown',
     slug: 'straight_arm_pulldown',
@@ -2278,9 +2180,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // UPPER BODY PULL - HORIZONTAL
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── UPPER BODY PULL - HORIZONTAL ──
   {
     name: 'Chest-Supported Row',
     slug: 'chest_supported_row',
@@ -2351,9 +2251,7 @@ export const EXERCISES = [
       'Anchor band at chest height or loop around feet. Pull band to torso, squeezing shoulder blades. Equipment-free pulling option.',
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LOWER BODY PUSH - SQUAT
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── LOWER BODY PUSH - SQUAT ──
   {
     name: 'Assisted Pistol Squat',
     slug: 'assisted_pistol_squat',
@@ -2367,9 +2265,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LOWER BODY PULL/HINGE
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── LOWER BODY PULL/HINGE ──
   {
     name: 'Conventional Deadlift',
     slug: 'conventional_deadlift',
@@ -2457,9 +2353,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ROTATION EXERCISES
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── ROTATION EXERCISES ──
   {
     name: 'Kneeling Med Ball Rotation',
     slug: 'kneeling_med_ball_rotation',
@@ -2506,9 +2400,7 @@ export const EXERCISES = [
       'Stand with feet wide. Rotate torso and reach one hand toward opposite foot, then reverse. Dynamic thoracic mobility drill.',
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // CORE - ANTI-ROTATION / ANTI-LATERAL FLEXION
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── CORE - ANTI-ROTATION / ANTI-LATERAL FLEXION ──
   {
     name: 'Knee Side Plank',
     slug: 'knee_side_plank',
@@ -2582,9 +2474,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LUNGE EXERCISES
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── LUNGE EXERCISES ──
   {
     name: 'Deficit Reverse Lunge',
     slug: 'deficit_reverse_lunge',
@@ -2670,9 +2560,7 @@ export const EXERCISES = [
     },
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // JUMP / PLYOMETRIC EXERCISES
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ── JUMP / PLYOMETRIC EXERCISES ──
   {
     name: 'Pogo Hops',
     slug: 'pogo_hops',
@@ -2795,10 +2683,7 @@ export const EXERCISES = [
   },
 ]
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// SAMPLE PROGRAM TEMPLATE
-// Example of how templates will be structured (uses exercise slugs)
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── SAMPLE PROGRAM TEMPLATE ──
 
 export const SAMPLE_TEMPLATE = {
   gppCategoryId: 1,
@@ -2811,7 +2696,7 @@ export const SAMPLE_TEMPLATE = {
     'Introduction to fundamental lower body movement patterns with emphasis on form and control.',
   estimatedDurationMinutes: 45,
   exercises: [
-    // Warmup exercises (tagged as warmup)
+    // Warmup
     {
       exerciseSlug: 'cat_cow',
       sets: 1,
@@ -2862,7 +2747,7 @@ export const SAMPLE_TEMPLATE = {
       notes: 'Maintain neutral spine',
       orderIndex: 5,
     },
-    // Cooldown (tagged as cooldown)
+    // Cooldown (marked by its note)
     {
       exerciseSlug: '90_90_hip_stretch',
       sets: 1,
@@ -2874,14 +2759,8 @@ export const SAMPLE_TEMPLATE = {
   ],
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// EXAMPLE USER PROGRAM (for testing)
-// This demonstrates the data structure for an active athlete's program
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── EXAMPLE USER PROGRAM (for testing) ──
 
-/**
- * Example intake response from a soccer player
- */
 export const EXAMPLE_INTAKE = {
   // User answers
   sportName: 'Soccer', // Maps to gppCategoryId: 1
@@ -2891,13 +2770,10 @@ export const EXAMPLE_INTAKE = {
 
   // Calculated results
   assignedGppCategoryId: 1, // Continuous/Directional (from Soccer)
-  assignedSkillLevel: 'Novice' as const, // 2 years → Novice
+  assignedSkillLevel: 'Novice' as const, // Out of date: 2 years is Moderate (skillLevelFromYears)
   intakeType: 'initial' as const,
 }
 
-/**
- * Example user program state after completing intake
- */
 export const EXAMPLE_USER_PROGRAM = {
   // From intake
   gppCategoryId: 1,
@@ -2912,26 +2788,3 @@ export const EXAMPLE_USER_PROGRAM = {
   sppUnlockedAt: undefined, // Not yet completed GPP
   sspUnlockedAt: undefined, // Not yet completed SPP
 }
-
-/**
- * What this athlete's dashboard would show:
- *
- * ┌─────────────────────────────────────────────────────────────┐
- * │  🎯 TODAY'S WORKOUT                                         │
- * │  "Lower Body Foundation - Day 1"                            │
- * │  GPP Week 1 • ~45 min                                       │
- * │  [Start Workout]                                            │
- * └─────────────────────────────────────────────────────────────┘
- * │                                                             │
- * │  📚 BROWSE TRAINING BLOCK                                   │
- * │  ┌──────────┐ ┌──────────┐ ┌──────────┐                    │
- * │  │   GPP    │ │   SPP    │ │   SSP    │                    │
- * │  │    ✓     │ │    🔒    │ │    🔒    │                    │
- * │  │ unlocked │ │  locked  │ │  locked  │                    │
- * │  └──────────┘ └──────────┘ └──────────┘                    │
- * │                                                             │
- * │  📊 PROGRESS                                                │
- * │  Week 1 of 4 • Day 1 of 4                                   │
- * │  [░░░░░░░░░░] 0% of GPP complete                            │
- * └─────────────────────────────────────────────────────────────┘
- */
