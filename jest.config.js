@@ -70,7 +70,7 @@ module.exports = {
         // Nor does Reanimated's runtime, and every button reaches it for its loading mark
         '^react-native-reanimated$': '<rootDir>/jest/reanimatedMock.tsx',
       },
-      // standard-navigation is ESM inside expo-router, which every button reaches to know
+      // standard-navigation is ESM inside expo-router, which a waiting button reaches to know
       // whether its screen is focused.
       transformIgnorePatterns: [
         'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|@sentry/.*|native-base|react-native-svg|standard-navigation|tamagui|@tamagui/.*)',
