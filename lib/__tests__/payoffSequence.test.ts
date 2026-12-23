@@ -648,7 +648,9 @@ describe('payoff gear', () => {
       const held = Boolean(player.consts.prop) || sport === 'weightlifting'
       // These places have two moving parts of their own: a board's halves, or a splash and its ring.
       const moves = ['martial-arts', 'diving', 'swimming'].includes(sport)
-      const all = [held || moves, second || moves, Boolean(player.consts.env)]
+      // Wrestling's dummy is one.
+      const first = held || moves || sport === 'wrestling'
+      const all = [first, second || moves, Boolean(player.consts.env)]
       // Rotation's two opening moves hold their own kettlebell.
       const opens = [Boolean(player.consts.opens), false, false]
       expect(seen['1.00']).toEqual(opens)
@@ -1356,6 +1358,28 @@ describe('payoff gear', () => {
       })
       expect(left).toBeLessThan(PAYOFF_TIMES.land + 0.25)
     }
+  })
+
+  it('takes the wrestling dummy off its feet and lays it on its back', () => {
+    const player = createPayoffSequencePlayer({ sport: 'wrestling', categoryId: 4 })
+    const seen: { t: number; feet: number[]; head: number[] }[] = []
+    const from = playTo(player, 2.8)
+    play(player, from, 1.4, (b, t) =>
+      seen.push({ t: from + t, feet: moved(b, 0, [0, 0, 0]), head: moved(b, 0, [0, 0, 1.375]) })
+    )
+    const at = (t: number) => seen.find((s) => s.t >= t)!
+    // It stands still until the shoulder is there, then is lifted and tipped back at once.
+    expect(Math.abs(at(2.8).feet[2])).toBeLessThan(0.002)
+    for (const end of ['feet', 'head'] as const)
+      for (const k of [0, 1, 2]) expect(at(3.1)[end][k]).toBeCloseTo(at(2.8)[end][k], 2)
+    expect(at(3.44).feet[2]).toBeGreaterThan(0.1)
+    expect(at(3.44).head[1]).toBeLessThan(at(2.8).head[1] - 0.6)
+    // It ends flat on the mat, further back than it stood.
+    const last = seen.at(-1)!
+    expect(Math.abs(last.head[2] - last.feet[2])).toBeLessThan(0.01)
+    expect(last.feet[2]).toBeGreaterThan(0.05)
+    expect(last.feet[2]).toBeLessThan(0.15)
+    expect(last.feet[1]).toBeLessThan(at(2.8).feet[1] - 0.4)
   })
 
   it('breaks the board when the foot lands', () => {

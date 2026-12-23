@@ -725,19 +725,20 @@ const DIRECTIONS = {
     ink: LEGS,
     // The push off the back foot into the shot.
     effort: drive(0.62, 1.1),
-    // A little from the front, so the arms are seen apart, and then to close.
+    // A little from the front, so both arms are seen to close. It stays wide of the athlete, on the
+    // side the dummy falls to.
     shot: riding(
-      -62,
-      6,
+      -66,
+      7,
       track([
-        [0.3, 1.5],
-        [0.72, 1.25],
-        [0.98, 0.85],
-        [1.3, 0.25],
-        [1.8, -0.06],
+        [0.3, 1.2],
+        [0.72, 0.85],
+        [0.98, 0.35],
+        [1.3, -0.35],
+        [1.8, -0.75],
       ]),
-      always(0.92),
-      always(2.4),
+      always(0.84),
+      always(2.8),
       2.2
     ),
   },
@@ -2823,6 +2824,11 @@ function splash(
 const SPLASH_FALL = 22
 const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
   dojo_mat: (t) => [boardHalf(t, 1), boardHalf(t, -1)],
+  // The motion carries the dummy, so that the arms and what they hold can't part.
+  wrestling_mat: (t) => {
+    const { motion } = loadClip('double_leg')
+    return [{ m: sampleMotion(motion, t).propM!, at: [0, 0, 0] }]
+  },
   dive_platform: (t) => splash(t, VENUE.dive_platform),
   swim_block: (t) => splash(t, VENUE.swim_block),
 }

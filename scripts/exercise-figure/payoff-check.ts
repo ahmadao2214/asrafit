@@ -355,6 +355,7 @@ const OWN: Record<string, readonly string[]> = {
   ice_rink: ['skate'],
   grass_course: ['TUFTS'],
   dojo_mat: ['boardStand'],
+  wrestling_mat: ['DUMMY', 'grapplingDummy'],
   dive_platform: ['splash'],
   swim_block: ['splash'],
 }

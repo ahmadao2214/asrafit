@@ -1435,6 +1435,76 @@ function boardStand(m: Geometry): void {
   slab(m, [x, post, 0.012], [0.15, 0.1, 0.012], MAT_NAVY)
 }
 
+/**
+ * A grappling dummy, stood at the origin: stuffed canvas, with bands round it. Each piece is rows of
+ * height, centre across, half-width and half-depth. A piece with a second side is drawn on both.
+ */
+const DUMMY: { rows: [number, number, number, number][]; both?: boolean; band?: boolean }[] = [
+  {
+    both: true,
+    rows: [
+      [0, 0.105, 0.04, 0.04],
+      [0.02, 0.105, 0.068, 0.07],
+      [0.35, 0.09, 0.056, 0.06],
+      [0.6, 0.075, 0.068, 0.072],
+      [0.68, 0.075, 0.055, 0.055],
+    ],
+  },
+  {
+    both: true,
+    band: true,
+    rows: [
+      [0.2, 0.102, 0.04, 0.04],
+      [0.2, 0.102, 0.071, 0.075],
+      [0.27, 0.101, 0.071, 0.075],
+      [0.27, 0.101, 0.04, 0.04],
+    ],
+  },
+  {
+    both: true,
+    rows: [
+      [0.86, 0.375, 0.02, 0.02],
+      [0.885, 0.365, 0.062, 0.055],
+      [0.98, 0.25, 0.072, 0.058],
+      [1.07, 0.12, 0.06, 0.055],
+    ],
+  },
+  {
+    rows: [
+      [0.56, 0, 0.1, 0.05],
+      [0.62, 0, 0.145, 0.08],
+      [0.8, 0, 0.138, 0.088],
+      [1, 0, 0.18, 0.108],
+      [1.08, 0, 0.13, 0.09],
+      [1.11, 0, 0.062, 0.062],
+      [1.14, 0, 0.066, 0.068],
+      [1.2, 0, 0.1, 0.102],
+      [1.29, 0, 0.1, 0.102],
+      [1.36, 0, 0.06, 0.06],
+      [1.375, 0, 0.01, 0.01],
+    ],
+  },
+  {
+    band: true,
+    rows: [
+      [0.74, 0, 0.1, 0.06],
+      [0.74, 0, 0.144, 0.09],
+      [0.84, 0, 0.15, 0.095],
+      [0.84, 0, 0.1, 0.06],
+    ],
+  },
+]
+function grapplingDummy(m: Geometry): void {
+  for (const { rows, both, band } of DUMMY)
+    for (const s of both ? [1, -1] : [1])
+      m.loft('rod', 22, rows, ([z, x, w, d], c, y) => ({
+        p: mul([s * x + w * c, d * y, z], 1000),
+        // It moves on the first prop's bone: `dummy()` in build-sport-payoffs.py.
+        b: [BONE_ENV, BONE_PROP, 1],
+        mat: band ? MAT_NAVY : MAT_STONE,
+      }))
+}
+
 /** Tufts on the course: where along it, and how far to the side (positive is the far side). */
 const TUFTS = [
   [4.1, -0.72],
@@ -1630,6 +1700,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         const [a, b, c, d] = [ring(i, 1.5), ring(i, 1.6), ring(i + 1, 1.6), ring(i + 1, 1.5)]
         m.I.push(a, b, c, a, c, d)
       }
+      grapplingDummy(m)
       return
     }
     case 'panel_mat':
