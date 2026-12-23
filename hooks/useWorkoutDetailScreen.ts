@@ -2,8 +2,10 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import { mainTemplateIndices, normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
 import type { WorkoutReportContext } from '../lib/feedbackReportContext'
+import { useSessionEnding } from '../lib/endingSessions'
+import { useCheckInSaving } from '../lib/pendingCheckIn'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -60,7 +62,11 @@ export function useWorkoutDetailScreen(
 ) {
   const { user } = useAuth()
   const now = useCurrentDate()
-  const { starting: isStarting, start: startWorkout } = useStartWorkout(navigation.toExecute)
+  const {
+    starting: isStarting,
+    slow: startSlow,
+    start: startWorkout,
+  } = useStartWorkout(navigation.toExecute)
   // The lift opened in a sheet, by its row id. It stays set while the sheet closes.
   const [openLiftId, setOpenLiftId] = useState<string | null>(null)
   const [liftOpen, setLiftOpen] = useState(false)
@@ -86,6 +92,7 @@ export function useWorkoutDetailScreen(
   const unlockedPhases = useQuery(api.userPrograms.getUnlockedPhases, user ? {} : 'skip')
   // A check-in that is due gates the next phase's workouts
   const reassessmentStatus = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
+  const checkInSaving = useCheckInSaving(user?._id)
   // On the athlete's clock, as Today reads it, so Start knows the same focus
   const todayWorkout = useQuery(
     api.scheduleOverrides.getTodayWorkout,
@@ -98,6 +105,8 @@ export function useWorkoutDetailScreen(
   const isCompleted = session?.status === 'completed' && redoPreview !== copy
   // Exit pauses a session, so this workout may be waiting to be resumed
   const isPaused = session?.status === 'in_progress'
+  // Finished or discarded here, with the server still to answer: Resume waits, as on Today
+  const ending = useSessionEnding(isPaused ? session._id : undefined)
   const equipment = useWorkoutEquipment(id, now, isPaused, scaled, slot)
   const { template } = equipment
   // Another workout's session, or another week's copy of this one
@@ -125,7 +134,7 @@ export function useWorkoutDetailScreen(
   const templateExercises = (dosed?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES
 
   // The main exercises' template indices, in the athlete's saved or dragged order
-  const savedOrder = session?.exerciseOrder as number[] | undefined
+  const savedOrder = savedOrderOf(template, session)
   const activeLocalOrder =
     localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
   const order = useMemo(() => {
@@ -163,7 +172,7 @@ export function useWorkoutDetailScreen(
 
   /** Start, resume or redo the workout. Only Start Workout (or Do again) calls it. */
   const start = useCallback(async () => {
-    if (!template || equipment.updating) return
+    if (!template || equipment.updating || ending) return
     // Home shows what it would change first, as Today does; Gym starts right away
     if (isCompleted && template.equipmentSetup?.mode === 'home') {
       setRedoPreview(copy)
@@ -190,6 +199,7 @@ export function useWorkoutDetailScreen(
     todayWorkout,
     pausedElsewhere,
     copy,
+    ending,
     equipment,
     session?.status,
     slot,
@@ -198,7 +208,7 @@ export function useWorkoutDetailScreen(
   const notice: WorkoutNotice | null = !template
     ? null
     : !isPhaseUnlocked
-      ? lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending)
+      ? lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending, checkInSaving)
       : moved
         ? { text: SLOT_MOVED_MESSAGE }
         : null
@@ -259,6 +269,8 @@ export function useWorkoutDetailScreen(
           reorderable: canStart && !isPaused && exercises.length > 1,
           onReorder: onReorderLifts,
           starting: isStarting || equipment.updating,
+          startSlow,
+          ending,
           equipment: canStart && equipment.control ? { ...equipment.control, order } : undefined,
           onOpenLift: (lift: LiftRow) => {
             setWarmupOpen(false)
@@ -310,6 +322,8 @@ export function useWorkoutDetailScreen(
             }),
             // Redo, where the phase and the athlete's level still allow it
             onDoAgain: isPhaseUnlocked && !template.aboveLevel ? () => void start() : undefined,
+            starting: isStarting,
+            startSlow,
           }
         : null,
   }

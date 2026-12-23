@@ -22,6 +22,8 @@ import {
   N_FCONE,
   OFF_FCONE,
   OFF_PRIM,
+  ROWER,
+  SKI_ERG,
   TRAPBAR_PLATE_R,
   TRAPBAR_SLEEVE_TO,
   V4_COUNTS,
@@ -251,6 +253,13 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
     } else if (clip.env === 'lat_machine') {
       // The base rail runs from behind the seat to the tower.
       for (const y of [LAT_MACHINE.seatY + 0.2, LAT_MACHINE.towerY]) xf(0, y, 0.02, 0.06)
+    } else if (clip.env === 'rower') {
+      for (const { y, half } of [ROWER.rearFoot, ROWER.frontFoot])
+        for (const s of [-1, 1]) xf(s * half, y, 0.02, 0.03)
+    } else if (clip.env === 'ski_erg') {
+      const { deck } = SKI_ERG
+      for (const y of [deck.back, deck.front])
+        for (const s of [-1, 1]) xf(s * deck.halfWidth, y, 0.01, 0.01)
     }
   }
   return { spheres: Float32Array.from(out), pivot }

@@ -3,6 +3,8 @@ import { Platform, Pressable, View } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import type { SessionEnding } from '../../../lib/endingSessions'
+import { STILL_DISCARDING, STILL_FINISHING_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   ActionButton,
@@ -11,6 +13,7 @@ import {
   MAX_FONT_SCALE,
   Overline,
   SectionTitle,
+  StatusNote,
   Supporting,
   SystemThemeProvider,
   TextAction,
@@ -199,6 +202,10 @@ export interface WorkoutDetailScreenProps {
   onReorder?: (fromIndex: number, toIndex: number) => void
   /** The start request is in flight. */
   starting?: boolean
+  /** Starting is slow: a line over the button says it is still going. */
+  startSlow?: boolean
+  /** This workout is being finished or discarded: Resume waits, and a line says why. */
+  ending?: SessionEnding
   onBack?: () => void
   /** A lift row: open that lift in a sheet. It never starts the workout. */
   onOpenLift?: (lift: LiftRow) => void
@@ -226,6 +233,8 @@ function WorkoutDetailInner({
   reorderable = false,
   onReorder,
   starting = false,
+  startSlow = false,
+  ending,
   onBack,
   onOpenLift,
   onOpenWarmup,
@@ -253,14 +262,26 @@ function WorkoutDetailInner({
       testID={testID}
       footer={
         data.primaryLabel ? (
-          <ActionButton
-            label={data.primaryLabel}
-            onPress={onStartWorkout}
-            loading={starting}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
+          <YStack gap="$2">
+            {ending ? (
+              <StatusNote center testID={`${testID}-ending`}>
+                {ending === 'finishing' ? STILL_FINISHING_TODAY : STILL_DISCARDING}
+              </StatusNote>
+            ) : startSlow ? (
+              <StatusNote center testID={`${testID}-start-slow`}>
+                {STILL_STARTING}
+              </StatusNote>
+            ) : null}
+            <ActionButton
+              label={data.primaryLabel}
+              onPress={onStartWorkout}
+              loading={starting}
+              disabled={ending !== undefined}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-primary`}
+            />
+          </YStack>
         ) : undefined
       }
     >

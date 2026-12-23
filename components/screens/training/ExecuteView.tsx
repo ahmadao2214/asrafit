@@ -14,6 +14,7 @@ import { View as TView, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { claimsLiftSwipe, liftSwipeOf } from '../../../lib/liftSwipe'
 import { MOTION } from '../../../lib/motion'
+import { SETS_NOT_SAVED } from '../../../lib/saveMessages'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { ExecuteData, ExecuteSetRow } from '../../../lib/workoutScreens'
@@ -28,6 +29,7 @@ import {
   GRAB_OPACITY,
   MUTED_OPACITY,
   Overline,
+  StatusNote,
   Supporting,
   TextAction,
   Title,
@@ -82,8 +84,8 @@ export interface ExecuteViewProps {
   onNext?: () => void
   /** The bug button in the header: report a problem with the lift in hand. */
   onReport?: () => void
-  /** The filled button's request is in flight. */
-  busy?: boolean
+  /** Saves keep failing: a line over the button says the latest sets are only here so far. */
+  saveFailing?: boolean
   /** Drawn over Execute: a scrim with a drawer or dialog. */
   overlay?: ReactNode
   /** Hide Execute from assistive tech while an overlay holds focus. */
@@ -532,7 +534,7 @@ export function ExecuteView({
   onPrimary,
   onNext,
   onReport,
-  busy = false,
+  saveFailing = false,
   overlay,
   hiddenFromAccessibility,
   testID,
@@ -589,14 +591,18 @@ export function ExecuteView({
         hiddenFromAccessibility={hiddenFromAccessibility}
         testID={testID}
         footer={
-          <ActionButton
-            label={data.primaryLabel}
-            onPress={onPrimary}
-            loading={busy}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
+          <YStack gap="$2">
+            {saveFailing ? (
+              <StatusNote testID={`${testID}-not-saved`}>{SETS_NOT_SAVED}</StatusNote>
+            ) : null}
+            <ActionButton
+              label={data.primaryLabel}
+              onPress={onPrimary}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-primary`}
+            />
+          </YStack>
         }
       >
         <Animated.View

@@ -1,6 +1,7 @@
 import React, { type ReactNode } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { XStack, YStack } from 'tamagui'
 import { Pencil } from '@tamagui/lucide-icons'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -78,6 +79,7 @@ function RecordShellInner({
   testID,
 }: RecordShellProps) {
   const insets = useSafeAreaInsets()
+  const keyboardOffset = useKeyboardOffset()
   const roles = useSystemRoles()
   const groundColor = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const hasTopRow = Boolean(onBack || contextLabel)
@@ -107,6 +109,7 @@ function RecordShellInner({
     <YStack flex={1} bg={groundColor} testID={testID}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={keyboardOffset}
         style={{ flex: 1 }}
         enabled={Platform.OS === 'ios'}
       >

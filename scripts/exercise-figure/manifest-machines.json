@@ -1,0 +1,49 @@
+{
+  "reference": "assets/exercise-figure/goblet.wfm",
+  "clips": {
+    "rower": {
+      "seconds": 2.8,
+      "camera": { "yaw": 74, "uc": -0.01, "zc": 0.673, "width": 3.05, "aspect": 2 },
+      "method": "Scripted by build-machines.py: a rowing stroke solved from the technique checklist in docs/exercise-figure/machine-demos-spec.md. Azhar allowed scripted motion for the three machines on 2026-12-22.",
+      "sources": [
+        {
+          "what": "Machine sizes (rail, beam, fan housing, footplates, seat and handle, simplified) and the starting point for the stroke's timing",
+          "from": "https://github.com/devteamdrew/gym3d/blob/6d4d3183bb5e8739a1fef5063fe048bd7049dfdf/src/assets/rower/index.js",
+          "license": "MIT (THIRD_PARTY_NOTICES.md)"
+        },
+        {
+          "what": "Technique: positions and order of the stroke. Facts only, no text or images copied",
+          "from": "https://www.concept2.com/training/rowing-technique",
+          "license": "Reference only"
+        },
+        {
+          "what": "Limb lengths and the closed-fist finger pose, read from the first frame of goblet.wfm. No motion is taken from it",
+          "from": "assets/exercise-figure/goblet.wfm",
+          "license": "goblet.wfm was made from the paid TricksUp pack (Fab EULA), as were the reference pose and limb lengths of every scripted clip"
+        }
+      ]
+    },
+    "ski_erg": {
+      "seconds": 2.4,
+      "camera": { "yaw": 118, "uc": -0.22, "zc": 1.08, "width": 2.42, "aspect": 1 },
+      "method": "Scripted by build-machines.py: a double-pole pull solved from the technique checklist in docs/exercise-figure/machine-demos-spec.md. Azhar allowed scripted motion for the three machines on 2026-12-22.",
+      "sources": [
+        {
+          "what": "Overall machine size with its floor stand. Everything else is judged by eye from the product photos and simplified; no model or image copied",
+          "from": "https://www.concept2.com/ergs/skierg",
+          "license": "Reference only"
+        },
+        {
+          "what": "Technique: positions, order and the 1:2 rhythm of the pull. Facts only, no text or images copied",
+          "from": "https://www.concept2.com/training/skierg-technique",
+          "license": "Reference only"
+        },
+        {
+          "what": "Limb lengths and the closed-fist finger pose, read from the first frame of goblet.wfm. No motion is taken from it",
+          "from": "assets/exercise-figure/goblet.wfm",
+          "license": "goblet.wfm was made from the paid TricksUp pack (Fab EULA), as were the reference pose and limb lengths of every scripted clip"
+        }
+      ]
+    }
+  }
+}

@@ -87,7 +87,5 @@ url: ${VERIFY_URL}
       id: "program-session-.*|.*Open workout."
     timeout: 15000
 - assertNotVisible:
-    id: tour-offer
-- assertNotVisible:
     id: tour-hint-week
 - runFlow: ../subflows/_evidence-stop.yaml

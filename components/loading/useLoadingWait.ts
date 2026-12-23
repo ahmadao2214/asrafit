@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
-import { continuesLoadingMark } from '../../lib/loadingMark'
+import { continuesLoadingMark, loadingMarkElapsed } from '../../lib/loadingMark'
 import { LaunchContext } from '../launch/LaunchContext'
 
 /**
@@ -18,6 +18,7 @@ export function useLoadingWait(message: string, delayMs: number) {
   const focused = useScreenFocused()
   // The sign-in check's mark was just up, so this is the same wait to the athlete: no blank between.
   const [carried] = useState(() => focused && continuesLoadingMark())
+  const [startMs] = useState(() => (carried ? loadingMarkElapsed() : 0))
   const [shown, setShown] = useState(carried || delayMs <= 0)
   useEffect(() => {
     if (!focused || delayMs <= 0) return
@@ -38,7 +39,8 @@ export function useLoadingWait(message: string, delayMs: number) {
   return {
     shown,
     heard,
-    carried,
+    /** How far into its drawing the mark was when this screen took it over. */
+    startMs,
     /** Unknown Reduce Motion (native's first tick) counts as reduced: nothing starts moving. */
     still: !focused || reduced !== false,
   }

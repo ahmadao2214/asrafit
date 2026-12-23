@@ -1,4 +1,3 @@
-import { workoutEquipment } from './workoutEquipment'
 /**
  * The chat hands: what a chat connector may read and change on the athlete's
  * own program (docs/adr/0001-chat-hands-stay-inside-the-program.md).
@@ -7,242 +6,178 @@ import { workoutEquipment } from './workoutEquipment'
  * convex/http.ts verified from a Clerk OAuth access token. Nothing here is
  * callable from a client, so the app's own session token cannot reach it.
  *
- * Every read, preview and write starts with requireAssistantAccess, before any
- * other query. The athlete's yes to a change (`accepted`) is separate from it.
+ * Every read, preview and write checks assistant access before any other
+ * query. The athlete's yes to a change (`accepted`) is separate from it.
  */
 import { internalMutation, internalQuery } from './_generated/server'
-import type { QueryCtx } from './_generated/server'
+import type { MutationCtx, QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
-import type { Doc, Id } from './_generated/dataModel'
-import { writeExerciseOrder } from './gppWorkoutSessions'
+import type { Id } from './_generated/dataModel'
+import { athleteDate, athleteDayArgs, athleteToday, isoDate } from './athleteClock'
+import {
+  agreed,
+  assistantAthlete,
+  athlete,
+  commitChange,
+  commitResult,
+  dayExercises,
+  dayExercisesFields,
+  hasSlot,
+  loggedLifts,
+  loggedValidator,
+  setupShown,
+  setupValidator,
+  WEEKDAYS,
+  workoutOn,
+  openSession,
+  phaseValidator,
+  previewChange,
+  refuse,
+  resolvedRows,
+  slotValidator,
+  statusValidator,
+  type Athlete,
+} from './chatHandsCore'
+import { openingOrder, writeExerciseOrder } from './gppWorkoutSessions'
+import { estimateSessionMinutes } from './intensityScaling'
+import { isPhaseUnlocked, unlockedPhasesFor } from './phaseUnlocks'
+import { loadProgramCompletion } from './programCompletion'
 import {
   applyWorkoutSwap,
   resolveSlotPair,
   swappedOverrides,
   todayWorkoutFor,
+  writeOverride,
 } from './scheduleOverrides'
 import type { WorkoutSlotRef } from './scheduleOverrides'
-import {
-  OMITTED_WRITES,
-  TOOL_NAMES,
-  isOrderOf,
-  reorderVersion,
-  swapVersion,
-} from './chatHandsVersion'
-import {
-  isWarmupExercise,
-  mainTemplateIndices,
-  normalizeExerciseOrder,
-} from '../lib/executionOrder'
-import { requireAssistantAccess } from './assistantAccess'
-import { athleteDayArgs } from './athleteClock'
-import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
+import { trainingSchedule } from './trainingDays'
+import { trainingDaysNow } from './trainingDaysChange'
+import { pendingCheckIn, sportAndSeason } from './userPrograms'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-
-const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
-
-const slotValidator = v.object({
-  phase: phaseValidator,
-  week: v.number(),
-  day: v.number(),
-})
-
-const athlete = { clerkId: v.string() }
-
-const writeResult = v.object({
-  written: v.boolean(),
-  reason: v.union(
-    v.literal('ok'),
-    v.literal('not_accepted'),
-    v.literal('stale'),
-    v.literal('no_session'),
-    v.literal('bad_order'),
-    v.literal('locked'),
-    v.literal('different_phases'),
-    v.literal('same_slot'),
-    v.literal('out_of_range')
-  ),
-})
-
-function unlockedPhases(program: Doc<'user_programs'>): Array<'GPP' | 'SPP' | 'SSP'> {
-  const phases: Array<'GPP' | 'SPP' | 'SSP'> = ['GPP']
-  if (program.sppUnlockedAt) phases.push('SPP')
-  if (program.sspUnlockedAt) phases.push('SSP')
-  return phases
-}
-
-/** A slot the program has: week within the phase's weeks, day from 1. */
-function inProgramRange(program: Doc<'user_programs'>, slot: WorkoutSlotRef): boolean {
-  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  return (
-    Number.isInteger(slot.week) &&
-    Number.isInteger(slot.day) &&
-    slot.week >= 1 &&
-    slot.week <= weeks &&
-    slot.day >= 1
-  )
-}
-
-async function programFor(ctx: QueryCtx, user: Doc<'users'>) {
-  return await ctx.db
-    .query('user_programs')
-    .withIndex('by_user', (q) => q.eq('userId', user._id))
-    .first()
-}
-
-/** The athlete past intake and their program, or null. Throws when access is off. */
-async function athleteProgram(ctx: QueryCtx, clerkId: string) {
-  const user = await requireAssistantAccess(ctx, clerkId)
-  if (!user.intakeCompletedAt) return null
-  const program = await programFor(ctx, user)
-  return program ? { user, program } : null
-}
-
-const warmupItem = v.object({ exerciseId: v.id('exercises'), name: v.string() })
-const mainItem = v.object({ index: v.number(), exerciseId: v.id('exercises'), name: v.string() })
-
-type DayExercises = {
-  warmup: Array<{ exerciseId: Id<'exercises'>; name: string }>
-  main: Array<{ index: number; exerciseId: Id<'exercises'>; name: string }>
-}
-
-type TemplateRow = Doc<'program_templates'>['exercises'][number]
-/** A template row after the app chose the exercise the athlete actually does. */
-type ResolvedRow = TemplateRow & { exercise?: Doc<'exercises'> }
-
-/**
- * The rows the athlete does, never the template's raw picks: an open
- * session's saved choices, or the exercises a start now would choose (a
- * Novice gets Box Jump where the template still says Depth Jump). Rows keep
- * template order, so template indices still address them.
- */
-async function resolvedRows(
-  ctx: QueryCtx,
-  user: Doc<'users'>,
-  program: Doc<'user_programs'>,
-  template: Doc<'program_templates'>,
-  session: Doc<'gpp_workout_sessions'> | null
-): Promise<ResolvedRow[]> {
-  if (session) {
-    const exercises = await loadTemplateExercises(ctx, [template], [session])
-    return sessionDosedRows(session, template.exercises, exercises)
-  }
-  const equipment = workoutEquipment(user, program.equipmentSetup)
-  const [exercises, profile] = await Promise.all([
-    loadTemplateExercises(ctx, [template], [], equipment),
-    athleteDoseProfile(ctx, user._id, program, template.phase),
-  ])
-  return dosedRows(template, exercises, profile, {}, equipment)
-}
-
-/**
- * A day as the workout screen runs it: warm-up first, in template order and
- * never moved, then the main exercises in the athlete's saved order. `index`
- * is the template index the app stores in exerciseOrder.
- */
-function dayExercises(
-  rows: readonly ResolvedRow[],
-  savedOrder: number[] | undefined
-): DayExercises {
-  const nameAt = (index: number) => rows[index].exercise?.name ?? 'Unknown exercise'
-  const warmup = rows.flatMap((row, index) =>
-    isWarmupExercise(row) ? [{ exerciseId: row.exerciseId, name: nameAt(index) }] : []
-  )
-  const main = normalizeExerciseOrder(savedOrder, rows).map((index) => ({
-    index,
-    exerciseId: rows[index].exerciseId,
-    name: nameAt(index),
-  }))
-  return { warmup, main }
-}
-
-const emptyDay = (): DayExercises => ({ warmup: [], main: [] })
-
-async function inProgressSession(
-  ctx: QueryCtx,
-  user: Doc<'users'>,
-  templateId: Id<'program_templates'>
-) {
-  const sessions = await ctx.db
-    .query('gpp_workout_sessions')
-    .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-    .collect()
-  return sessions.find((row) => row.templateId === templateId) ?? null
-}
-
-export const listTools = internalQuery({
-  args: {},
-  returns: v.object({
-    tools: v.array(v.string()),
-    omittedWrites: v.array(v.string()),
-  }),
-  handler: async () => ({
-    tools: [...TOOL_NAMES],
-    omittedWrites: [...OMITTED_WRITES],
-  }),
-})
+import { slotDates } from './workoutCalendar'
+import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import { phaseWord } from '../lib/sportScreen'
 
 export const readProgram = internalQuery({
-  args: athlete,
+  args: { ...athlete, ...athleteDayArgs },
   returns: v.union(
     v.null(),
     v.object({
       phase: phaseValidator,
+      phaseName: v.string(),
       week: v.number(),
+      weeksPerPhase: v.number(),
       day: v.number(),
       skillLevel: v.union(v.literal('Novice'), v.literal('Moderate'), v.literal('Advanced')),
+      sport: v.union(v.string(), v.null()),
       categoryId: v.number(),
       unlockedPhases: v.array(phaseValidator),
+      checkInDue: v.boolean(),
+      seasonStart: v.union(v.string(), v.null()),
+      trainingDays: v.array(v.string()),
+      /** Days already chosen for later; null when they start with the next phase. */
+      newTrainingDays: v.array(
+        v.object({ days: v.array(v.string()), startsOn: v.union(v.string(), v.null()) })
+      ),
+      equipment: setupValidator,
+      maxes: v.array(v.object({ name: v.string(), weightLb: v.number(), date: v.string() })),
     })
   ),
   handler: async (ctx, args) => {
-    const found = await athleteProgram(ctx, args.clerkId)
+    const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return null
-    const { program } = found
+    const { user, program } = found
+    const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
+    const { days, waiting } = trainingDaysNow(program, intake, isoDate(athleteToday(args)))
+    const names = (list: number[]) => list.map((day) => WEEKDAYS[day])
+    const dateOf = (at: number) => isoDate(athleteDate(at, args))
+    const maxes = await ctx.db
+      .query('user_maxes')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .collect()
     return {
       phase: program.currentPhase,
+      phaseName: phaseWord(program.currentPhase),
       week: program.currentWeek,
+      weeksPerPhase: program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE,
       day: program.currentDay,
       skillLevel: program.skillLevel,
+      sport: sportName,
       categoryId: program.gppCategoryId,
-      unlockedPhases: unlockedPhases(program),
+      unlockedPhases: unlockedPhasesFor(program),
+      checkInDue: (await pendingCheckIn(ctx, program)) !== undefined,
+      seasonStart: seasonStartsAt === null ? null : dateOf(seasonStartsAt),
+      trainingDays: names(days),
+      newTrainingDays: waiting.map((set) => ({ days: names(set.days), startsOn: set.startDate })),
+      equipment: setupShown(program.equipmentSetup),
+      maxes: await Promise.all(
+        maxes.map(async (max) => ({
+          name: (await ctx.db.get(max.exerciseId))?.name ?? 'Unknown exercise',
+          weightLb: max.oneRepMax,
+          date: dateOf(max.recordedAt),
+        }))
+      ),
     }
   },
 })
 
+/** What `read_today` and `read_day` both say about a workout. */
+const workoutFields = {
+  templateId: v.union(v.id('program_templates'), v.null()),
+  name: v.union(v.string(), v.null()),
+  status: statusValidator,
+  minutes: v.union(v.number(), v.null()),
+  equipment: v.union(setupValidator, v.null()),
+  ...dayExercisesFields,
+}
+const noWorkout = {
+  templateId: null,
+  name: null,
+  status: 'none' as const,
+  minutes: null,
+  equipment: null,
+  warmup: [],
+  main: [],
+}
+
 export const readDay = internalQuery({
-  args: { ...athlete, slot: slotValidator },
+  args: { ...athlete, slot: slotValidator, ...athleteDayArgs },
   returns: v.object({
     locked: v.boolean(),
-    templateId: v.union(v.id('program_templates'), v.null()),
-    name: v.union(v.string(), v.null()),
-    warmup: v.array(warmupItem),
-    main: v.array(mainItem),
+    date: v.union(v.string(), v.null()),
+    ...workoutFields,
+    /** A finished workout's own log. */
+    logged: v.union(loggedValidator, v.null()),
   }),
   handler: async (ctx, args) => {
-    const empty = { locked: false, templateId: null, name: null, ...emptyDay() }
-    const found = await athleteProgram(ctx, args.clerkId)
+    const { slot } = args
+    const empty = { ...noWorkout, locked: false, date: null, logged: null }
+    const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return empty
-    const { user, program } = found
+    const { program } = found
+    if (!isPhaseUnlocked(program, slot.phase)) return { ...empty, locked: true }
 
-    if (!unlockedPhases(program).includes(args.slot.phase)) {
-      return { ...empty, locked: true }
-    }
-    if (!inProgramRange(program, args.slot)) return empty
-
-    const pair = await resolveSlotPair(ctx, program, args.slot, args.slot)
-    const template = pair.templateA
-    if (!template) return empty
-
-    const completed = pair.completion.sessionFor(args.slot)
-    const session = completed?.scalingSnapshot?.prescriptions
-      ? completed
-      : await inProgressSession(ctx, user, template._id)
+    const completion = await loadProgramCompletion(ctx, program)
+    const workout =
+      hasSlot(found, completion, slot) &&
+      workoutOn(completion, slot, await openSession(ctx, found.user))
+    if (!workout) return empty
+    const { template, session, done, status } = workout
+    const rows = await resolvedRows(ctx, found, template, { session, week: slot.week })
+    const schedule = trainingSchedule(program, completion.intake)
     return {
       locked: false,
+      date: slotDates(program, schedule, completion, args).shown(slot),
       templateId: template._id,
       name: template.name,
-      ...dayExercises(await resolvedRows(ctx, user, program, template, session), undefined),
+      status,
+      minutes: estimateSessionMinutes(rows),
+      equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
+      ...dayExercises(
+        rows,
+        await openingOrder(ctx, found.user._id, completion, slot, template._id)
+      ),
+      logged: done ? await loggedLifts(ctx, done) : null,
     }
   },
 })
@@ -251,302 +186,209 @@ export const readDay = internalQuery({
 export const readToday = internalQuery({
   args: { ...athlete, ...athleteDayArgs },
   returns: v.object({
-    templateId: v.union(v.id('program_templates'), v.null()),
-    name: v.union(v.string(), v.null()),
-    warmup: v.array(warmupItem),
-    main: v.array(mainItem),
+    slot: v.union(slotValidator, v.null()),
     /** in_progress: the workout already started, even if its calendar slot was swapped since. */
-    source: v.union(v.literal('in_progress'), v.literal('scheduled'), v.literal('none')),
+    ...workoutFields,
     sessionId: v.union(v.id('gpp_workout_sessions'), v.null()),
-    version: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
-    const none = {
-      templateId: null,
-      name: null,
-      ...emptyDay(),
-      source: 'none' as const,
-      sessionId: null,
-      version: null,
-    }
-    const user = await requireAssistantAccess(ctx, args.clerkId)
-    const today = await todayWorkoutFor(ctx, args.clerkId, args)
-    if (!today) return none
-
-    const template = await ctx.db.get(today._id as Id<'program_templates'>)
-    if (!template) return none
+    const none = { ...noWorkout, slot: null, sessionId: null }
+    const found = await assistantAthlete(ctx, args.clerkId)
+    if (!found) return none
+    const { user, program } = found
+    const today = await todayWorkoutFor(ctx, args.clerkId, { ...args, namesSlot: true })
     // A workout left running in a phase that was locked again stays unread.
-    const program = await programFor(ctx, user)
-    if (!program || !unlockedPhases(program).includes(template.phase)) return none
+    if (!today || !isPhaseUnlocked(program, today.phase)) return none
 
-    const session = await inProgressSession(ctx, user, template._id)
-    // Today's rows as the app resolved them; a started workout reads its own saved choices.
-    const rows = session
-      ? await resolvedRows(ctx, user, program, template, session)
-      : today.exercises
+    const session = '_isInProgress' in today ? await openSession(ctx, user) : null
+    // Today keeps showing a finished pick, and the last workout while a check-in is due
+    const completion = await loadProgramCompletion(ctx, program)
+    const done = today.slot
+      ? completion.isSlotDone(today.slot)
+      : completion.isWorkoutDone(today._id)
+    const order =
+      session || !today.slot
+        ? session?.exerciseOrder
+        : await openingOrder(ctx, user._id, completion, today.slot, today._id)
     return {
-      templateId: template._id,
-      name: template.name,
-      ...dayExercises(rows, session?.exerciseOrder),
-      source: session ? ('in_progress' as const) : ('scheduled' as const),
+      slot: today.slot,
+      templateId: today._id,
+      name: today.name,
+      status: session
+        ? ('in_progress' as const)
+        : done
+          ? ('finished' as const)
+          : ('not_started' as const),
+      minutes: today.estimatedDurationMinutes,
+      equipment: setupShown(today.equipmentSetup),
+      ...dayExercises(today.exercises, order),
       sessionId: session?._id ?? null,
-      version: session
-        ? reorderVersion(
-            normalizeExerciseOrder(session.exerciseOrder, template.exercises),
-            session.startedAt
-          )
-        : null,
     }
   },
 })
 
-export const previewReorder = internalQuery({
-  args: {
-    ...athlete,
-    sessionId: v.id('gpp_workout_sessions'),
-    exerciseOrder: v.array(v.number()),
-  },
-  returns: v.object({
-    version: v.union(v.string(), v.null()),
-    warmup: v.array(warmupItem),
-    main: v.array(mainItem),
-    valid: v.boolean(),
-    /** Every main exercise's index, each to be listed once in a valid order. */
-    expectedIndexes: v.array(v.number()),
-  }),
-  handler: async (ctx, args) => {
-    const empty = { version: null, ...emptyDay(), valid: false, expectedIndexes: [] as number[] }
-    const user = await requireAssistantAccess(ctx, args.clerkId)
-    const session = await ctx.db.get(args.sessionId)
-    if (!session || session.userId !== user._id || session.status !== 'in_progress') {
-      return empty
-    }
+/** True when `order` lists every value of `allowed` exactly once, in any order. */
+function isOrderOf(order: readonly number[], allowed: readonly number[]): boolean {
+  const listed = new Set(order)
+  return (
+    order.length === allowed.length &&
+    listed.size === allowed.length &&
+    allowed.every((index) => listed.has(index))
+  )
+}
 
-    const template = await ctx.db.get(session.templateId)
-    if (!template) return empty
-    const program = await programFor(ctx, user)
-    if (!program || !unlockedPhases(program).includes(template.phase)) return empty
+/** One of the two: a workout under way, or a slot not started yet. */
+const reorderArgs = {
+  sessionId: v.optional(v.id('gpp_workout_sessions')),
+  slot: v.optional(slotValidator),
+  exerciseOrder: v.array(v.number()),
+}
+type ReorderArgs = {
+  sessionId?: Id<'gpp_workout_sessions'>
+  slot?: WorkoutSlotRef
+  exerciseOrder: number[]
+}
 
-    const expectedIndexes = mainTemplateIndices(template.exercises)
-    const valid = isOrderOf(args.exerciseOrder, expectedIndexes)
-    const rows = await resolvedRows(ctx, user, program, template, session)
-    const day = dayExercises(rows, valid ? args.exerciseOrder : undefined)
-    return {
+async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
+  const { sessionId, slot, exerciseOrder } = args
+  if (!sessionId === !slot) return refuse('session_or_slot')
+  const found = sessionId
+    ? await startedWorkout(ctx, who, sessionId)
+    : await unstartedWorkout(ctx, who, slot!)
+  if (found.reason !== undefined) return refuse(found.reason)
+  const { template, session, week, order, save } = found
+
+  const expectedIndexes = mainTemplateIndices(template.exercises)
+  if (!isOrderOf(exerciseOrder, expectedIndexes)) {
+    return refuse('bad_order', { expectedIndexes })
+  }
+  const rows = await resolvedRows(ctx, who, template, { session, week })
+  return {
+    ok: true as const,
+    shown: {
+      name: template.name,
+      ...dayExercises(rows, exerciseOrder),
       expectedIndexes,
-      version: reorderVersion(
-        normalizeExerciseOrder(session.exerciseOrder, template.exercises),
-        session.startedAt
-      ),
-      warmup: day.warmup,
-      main: valid ? day.main : [],
-      valid,
-    }
-  },
+    },
+    state: [template._id, session?.startedAt, normalizeExerciseOrder(order, template.exercises)],
+    write: (ctx: MutationCtx) => save(ctx, exerciseOrder),
+  }
+}
+
+async function startedWorkout(
+  ctx: QueryCtx,
+  { user, program }: Athlete,
+  sessionId: Id<'gpp_workout_sessions'>
+) {
+  const session = await ctx.db.get(sessionId)
+  if (!session || session.userId !== user._id || session.status !== 'in_progress') {
+    return { reason: 'no_session' }
+  }
+  const template = await ctx.db.get(session.templateId)
+  if (!template) return { reason: 'no_session' }
+  if (!isPhaseUnlocked(program, template.phase)) return { reason: 'locked' }
+  return {
+    template,
+    session,
+    week: template.week,
+    order: session.exerciseOrder,
+    // Same shape the workout screen saves: main exercises' template indices.
+    save: (ctx: MutationCtx, order: number[]) => writeExerciseOrder(ctx, session, order),
+  }
+}
+
+/** Its order waits on the slot; the app shows it and sends it at Start. */
+async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRef) {
+  const { user, program } = who
+  if (!isPhaseUnlocked(program, slot.phase)) return { reason: 'locked' }
+  const completion = await loadProgramCompletion(ctx, program)
+  const workout =
+    hasSlot(who, completion, slot) && workoutOn(completion, slot, await openSession(ctx, user))
+  if (!workout) return { reason: 'empty_slot' }
+  const { template, status } = workout
+  if (status === 'finished') return { reason: 'completed' }
+  if (status === 'in_progress') return { reason: 'in_progress' }
+  return {
+    template,
+    session: null,
+    week: slot.week,
+    order: await openingOrder(ctx, user._id, completion, slot, template._id),
+    save: (ctx: MutationCtx, exerciseOrder: number[]) => {
+      const { phase, week, day } = slot
+      const { override } = completion
+      const others = (override?.plannedOrders ?? []).filter((o) => !sameSlot(o, slot))
+      const planned = { phase, week, day, templateId: template._id, exerciseOrder }
+      return writeOverride(ctx, program, override, { plannedOrders: [...others, planned] })
+    },
+  }
+}
+
+export const previewReorder = internalQuery({
+  args: { ...athlete, ...reorderArgs },
+  handler: (ctx, args) => previewChange(ctx, 'reorder', args, planReorder),
 })
 
 export const commitReorder = internalMutation({
-  args: {
-    ...athlete,
-    sessionId: v.id('gpp_workout_sessions'),
-    exerciseOrder: v.array(v.number()),
-    version: v.string(),
-    accepted: v.boolean(),
-  },
-  returns: writeResult,
-  handler: async (ctx, args) => {
-    const user = await requireAssistantAccess(ctx, args.clerkId)
-    const session = await ctx.db.get(args.sessionId)
-    if (!session || session.userId !== user._id || session.status !== 'in_progress') {
-      return { written: false, reason: 'no_session' as const }
-    }
-
-    const template = await ctx.db.get(session.templateId)
-    const program = await programFor(ctx, user)
-    if (template && (!program || !unlockedPhases(program).includes(template.phase))) {
-      return { written: false, reason: 'locked' as const }
-    }
-    if (!template || !isOrderOf(args.exerciseOrder, mainTemplateIndices(template.exercises))) {
-      return { written: false, reason: 'bad_order' as const }
-    }
-
-    if (!args.accepted) {
-      return { written: false, reason: 'not_accepted' as const }
-    }
-
-    const current = reorderVersion(
-      normalizeExerciseOrder(session.exerciseOrder, template.exercises),
-      session.startedAt
-    )
-    if (current !== args.version) {
-      return { written: false, reason: 'stale' as const }
-    }
-
-    // Same shape the workout screen saves: main exercises' template indices.
-    await writeExerciseOrder(ctx, session, args.exerciseOrder)
-    return { written: true, reason: 'ok' as const }
-  },
+  args: { ...athlete, ...reorderArgs, ...agreed },
+  returns: commitResult,
+  handler: (ctx, args) => commitChange(ctx, 'reorder', args, planReorder),
 })
-
-const swapSide = v.object({
-  phase: phaseValidator,
-  week: v.number(),
-  day: v.number(),
-  before: v.union(v.string(), v.null()),
-  after: v.union(v.string(), v.null()),
-})
-
-const swapReason = v.union(
-  v.literal('ok'),
-  v.literal('no_program'),
-  v.literal('same_slot'),
-  v.literal('different_phases'),
-  v.literal('locked'),
-  v.literal('empty_slot'),
-  v.literal('completed'),
-  v.literal('out_of_range')
-)
 
 const sameSlot = (a: WorkoutSlotRef, b: WorkoutSlotRef) =>
   a.phase === b.phase && a.week === b.week && a.day === b.day
 
-// A completed workout can invalidate a preview without changing the schedule.
-async function swapState(
+const swapArgs = { slotA: slotValidator, slotB: slotValidator }
+
+async function planSwap(
   ctx: QueryCtx,
-  program: Doc<'user_programs'>,
-  slotA: WorkoutSlotRef,
-  slotB: WorkoutSlotRef
+  who: Athlete,
+  { slotA, slotB }: { slotA: WorkoutSlotRef; slotB: WorkoutSlotRef }
 ) {
-  const { completion, existingOverride, templateA, templateB } = await resolveSlotPair(
-    ctx,
-    program,
-    slotA,
-    slotB
-  )
-  if (!templateA || !templateB) return null
-  const completed =
+  const { user, program } = who
+  if (sameSlot(slotA, slotB)) return refuse('same_slot')
+  if (slotA.phase !== slotB.phase) return refuse('different_phases')
+  if (!isPhaseUnlocked(program, slotA.phase)) return refuse('locked')
+  const pair = await resolveSlotPair(ctx, program, slotA, slotB)
+  const { completion, existingOverride, templateA, templateB } = pair
+  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  if (Math.max(slotA.week, slotB.week) > weeks) return refuse('out_of_range')
+  const isPlanned = (slot: WorkoutSlotRef) => hasSlot(who, completion, slot)
+  if (!templateA || !templateB || !isPlanned(slotA) || !isPlanned(slotB)) {
+    return refuse('empty_slot')
+  }
+  if (
     completion.isSlotDone(slotA) ||
     completion.isSlotDone(slotB) ||
     !completion.keepsDone(swappedOverrides(completion, slotA, slotB))
+  ) {
+    return refuse('completed')
+  }
+
+  const running = await openSession(ctx, user)
+  const runningTemplate = running && (await ctx.db.get(running.templateId))
   return {
-    templateA,
-    templateB,
-    version: completed
-      ? null
-      : swapVersion(existingOverride?.updatedAt ?? null, templateA._id, templateB._id),
+    ok: true as const,
+    shown: {
+      slotA: { ...slotA, before: templateA.name, after: templateB.name },
+      slotB: { ...slotB, before: templateB.name, after: templateA.name },
+      /** A workout already started keeps running; a swap never changes it. */
+      inProgressWorkout:
+        runningTemplate && isPhaseUnlocked(program, runningTemplate.phase)
+          ? runningTemplate.name
+          : null,
+    },
+    state: [existingOverride?.updatedAt, templateA._id, templateB._id],
+    write: (ctx: MutationCtx) => applyWorkoutSwap(ctx, user, program, slotA, slotB),
   }
 }
 
 export const previewSwap = internalQuery({
-  args: { ...athlete, slotA: slotValidator, slotB: slotValidator },
-  returns: v.object({
-    valid: v.boolean(),
-    reason: swapReason,
-    version: v.union(v.string(), v.null()),
-    slotA: swapSide,
-    slotB: swapSide,
-    /** A workout already started keeps running; a swap never changes it. */
-    inProgressWorkout: v.union(v.string(), v.null()),
-  }),
-  handler: async (ctx, args) => {
-    const side = (
-      slot: WorkoutSlotRef,
-      before: string | null = null,
-      after: string | null = null
-    ) => ({
-      ...slot,
-      before,
-      after,
-    })
-    const refuse = (
-      reason:
-        | 'no_program'
-        | 'same_slot'
-        | 'different_phases'
-        | 'locked'
-        | 'empty_slot'
-        | 'completed'
-        | 'out_of_range'
-    ) => ({
-      valid: false,
-      reason,
-      version: null,
-      slotA: side(args.slotA),
-      slotB: side(args.slotB),
-      inProgressWorkout: null,
-    })
-
-    const found = await athleteProgram(ctx, args.clerkId)
-    if (!found) return refuse('no_program')
-    const { user, program } = found
-
-    if (sameSlot(args.slotA, args.slotB)) return refuse('same_slot')
-    if (args.slotA.phase !== args.slotB.phase) return refuse('different_phases')
-    if (!unlockedPhases(program).includes(args.slotA.phase)) return refuse('locked')
-    if (!inProgramRange(program, args.slotA) || !inProgramRange(program, args.slotB))
-      return refuse('out_of_range')
-
-    const state = await swapState(ctx, program, args.slotA, args.slotB)
-    if (!state) return refuse('empty_slot')
-    if (state.version === null) return refuse('completed')
-    const { templateA, templateB, version } = state
-
-    const running = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-      .first()
-    const runningTemplate = running ? await ctx.db.get(running.templateId) : null
-
-    return {
-      valid: true,
-      reason: 'ok' as const,
-      version,
-      slotA: side(args.slotA, templateA.name, templateB.name),
-      slotB: side(args.slotB, templateB.name, templateA.name),
-      inProgressWorkout: runningTemplate?.name ?? null,
-    }
-  },
+  args: { ...athlete, ...swapArgs },
+  handler: (ctx, args) => previewChange(ctx, 'swap', args, planSwap),
 })
 
 export const commitSwap = internalMutation({
-  args: {
-    ...athlete,
-    slotA: slotValidator,
-    slotB: slotValidator,
-    version: v.string(),
-    accepted: v.boolean(),
-  },
-  returns: writeResult,
-  handler: async (ctx, args) => {
-    const found = await athleteProgram(ctx, args.clerkId)
-    if (!found) {
-      return { written: false, reason: 'no_session' as const }
-    }
-    const { user, program } = found
-
-    if (sameSlot(args.slotA, args.slotB)) {
-      return { written: false, reason: 'same_slot' as const }
-    }
-    if (args.slotA.phase !== args.slotB.phase) {
-      return { written: false, reason: 'different_phases' as const }
-    }
-    if (!unlockedPhases(program).includes(args.slotA.phase)) {
-      return { written: false, reason: 'locked' as const }
-    }
-    if (!inProgramRange(program, args.slotA) || !inProgramRange(program, args.slotB)) {
-      return { written: false, reason: 'out_of_range' as const }
-    }
-
-    if (!args.accepted) {
-      return { written: false, reason: 'not_accepted' as const }
-    }
-
-    const state = await swapState(ctx, program, args.slotA, args.slotB)
-    if (!state) return { written: false, reason: 'no_session' as const }
-    if (state.version !== args.version) {
-      return { written: false, reason: 'stale' as const }
-    }
-
-    await applyWorkoutSwap(ctx, user, program, args.slotA, args.slotB)
-    return { written: true, reason: 'ok' as const }
-  },
+  args: { ...athlete, ...swapArgs, ...agreed },
+  returns: commitResult,
+  handler: (ctx, args) => commitChange(ctx, 'swap', args, planSwap),
 })

@@ -37,6 +37,7 @@ const mockReplace = jest.fn()
 let mockSession: any
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({

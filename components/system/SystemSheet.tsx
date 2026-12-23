@@ -19,7 +19,7 @@ import {
   type ScrollViewInstance,
   type ViewInstance,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWindowInsets } from '../../hooks/useWindowInsets'
 import {
   Configuration,
   ScrollView,
@@ -250,7 +250,7 @@ export function SystemSheet({
   testID,
   children,
 }: SystemSheetProps) {
-  const insets = useSafeAreaInsets()
+  const insets = useWindowInsets()
   const { animationDriver } = useConfiguration()
   const registerSheet = useContext(RegisterSheet)
   const sportOwner = useContext(SportOwner)

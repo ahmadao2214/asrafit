@@ -32,6 +32,7 @@ let mockSession: any
 const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) => (name === 'updateProgress' ? mockUpdateProgress : jest.fn()),
 }))

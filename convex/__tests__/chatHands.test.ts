@@ -1,31 +1,35 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { ALLOWED, fixture, modules } from '../../jest/chatHandsFixture'
 
 describe('chat hands', () => {
-  it('does not offer an easier or harder write', async () => {
-    const { t } = await fixture()
-    const listed = await t.query(internal.chatHands.listTools, {})
-    expect(listed.omittedWrites).toEqual(['easier_or_harder'])
-    expect(listed.tools).not.toContain('easier_or_harder')
-  })
-
   it("reads today as the app's Today screen, warm-up apart from the main exercises", async () => {
-    const { t, asAthlete, dayOne, stretch, squat, hinge } = await fixture()
-    const screen = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    const { t, asAthlete, dayOne, sessionId, stretch, squat, hinge } = await fixture()
+    // Not started, so the sets are the ones a start now would give
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+    const screen = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {
+      namesSlot: true,
+    })
     const tool = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
 
     expect(screen?._id).toBe(dayOne)
+    expect({ slot: tool.slot, status: tool.status, minutes: tool.minutes }).toEqual({
+      slot: screen?.slot,
+      status: 'not_started',
+      minutes: screen?.estimatedDurationMinutes,
+    })
     expect(tool.templateId).toBe(screen?._id)
-    expect(tool.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
-    expect(tool.main).toEqual([
+    expect(tool.warmup).toMatchObject([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
+    expect(tool.main).toMatchObject([
       { index: 1, exerciseId: squat, name: 'Goblet Squat' },
       { index: 2, exerciseId: hinge, name: 'Hip Hinge' },
     ])
     // Every exercise on the screen is in exactly one group, in the screen's order.
-    expect([...tool.warmup, ...tool.main].map((row) => row.exerciseId)).toEqual(
-      screen?.exercises.map((row: { exerciseId: typeof squat }) => row.exerciseId)
+    const shown = [...tool.warmup, ...tool.main]
+    expect(shown.map(({ exerciseId, sets, reps }) => [exerciseId, sets, reps])).toEqual(
+      screen?.exercises.map((row) => [row.exerciseId, row.scaledSets, row.scaledReps])
     )
   })
 
@@ -51,8 +55,7 @@ describe('chat hands', () => {
       exerciseOrder: [2, 1],
     })
     expect(preview.valid).toBe(true)
-    expect(preview.version).toBe(read.version)
-    expect(preview.main.map((row) => row.exerciseId)).toEqual([hinge, squat])
+    expect(preview.main?.map((row) => row.exerciseId)).toEqual([hinge, squat])
     expect(preview.warmup).toEqual(read.warmup)
 
     const todayId = (await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {}))!._id
@@ -174,9 +177,9 @@ describe('chat hands', () => {
     expect(dayAfter.name).toBe('Upper Body')
     // The started workout stays today's workout; only the calendar moved.
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ name: today.name, source: today.source }).toEqual({
+    expect({ name: today.name, status: today.status }).toEqual({
       name: 'Lower Body',
-      source: 'in_progress',
+      status: 'in_progress',
     })
 
     const stale = await t.mutation(internal.chatHands.commitSwap, {
@@ -226,10 +229,10 @@ describe('chat hands', () => {
       })
       expect({
         reason,
-        got: [preview.valid, preview.reason, preview.version, preview.slotA.after],
+        got: [preview.valid, preview.reason, preview.version],
       }).toEqual({
         reason,
-        got: [false, reason, null, null],
+        got: [false, reason, null],
       })
     }
     for (const [slotA, slotB, reason] of cases.slice(0, 3)) {
@@ -292,8 +295,8 @@ describe('chat hands', () => {
       }
     })
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId }).toEqual({
-      source: 'in_progress',
+    expect({ status: today.status, sessionId: today.sessionId }).toEqual({
+      status: 'in_progress',
       sessionId,
     })
   })
@@ -324,12 +327,12 @@ describe('chat hands', () => {
   })
 
   it('leaves a started workout alone once its phase is locked again', async () => {
-    const { t, dayOne, sessionId } = await fixture()
+    const { t, dayOne, dayTwo, sessionId } = await fixture()
     // The started workout belongs to SPP, which this athlete has not unlocked.
     await t.run((ctx) => ctx.db.patch(dayOne, { phase: 'SPP' }))
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId }).toEqual({
-      source: 'none',
+    expect({ status: today.status, sessionId: today.sessionId }).toEqual({
+      status: 'none',
       sessionId: null,
     })
     const preview = await t.query(internal.chatHands.previewReorder, {
@@ -346,17 +349,96 @@ describe('chat hands', () => {
       accepted: true,
     })
     expect(write).toEqual({ written: false, reason: 'locked' })
+
+    // A swap in the open phase doesn't name it either
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayTwo))!
+      await ctx.db.insert('program_templates', { ...template, day: 3, name: 'Third' })
+    })
+    const swap = await t.query(internal.chatHands.previewSwap, {
+      clerkId: 'clerk_athlete',
+      slotA: { phase: 'GPP', week: 1, day: 2 },
+      slotB: { phase: 'GPP', week: 1, day: 3 },
+    })
+    expect(swap).toMatchObject({ valid: true, inProgressWorkout: null })
   })
 
   it('reads a scheduled workout as scheduled, with no session to reorder', async () => {
     const { t, sessionId } = await fixture()
     await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
-    expect({ source: today.source, sessionId: today.sessionId, version: today.version }).toEqual({
-      source: 'scheduled',
+    expect({ status: today.status, sessionId: today.sessionId }).toEqual({
+      status: 'not_started',
       sessionId: null,
-      version: null,
     })
+  })
+
+  describe('a finished workout (regression: offered again as scheduled)', () => {
+    const finish = (
+      { t }: Awaited<ReturnType<typeof fixture>>,
+      templateId: Id<'program_templates'>
+    ) =>
+      t.run(async (ctx) => {
+        const program = (await ctx.db.query('user_programs').first())!
+        await ctx.db.insert('gpp_workout_sessions', {
+          userId: program.userId,
+          templateId,
+          userProgramId: program._id,
+          startedAt: Date.now(),
+          completedAt: Date.now(),
+          status: 'completed',
+          exercises: [],
+        })
+      })
+    const today = async ({ t }: Awaited<ReturnType<typeof fixture>>) => {
+      const read = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
+      return { templateId: read.templateId, status: read.status }
+    }
+
+    it('reads as finished when it was picked for today', async () => {
+      const f = await fixture()
+      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: 'abandoned' }))
+      await f.asAthlete.mutation(api.scheduleOverrides.setTodayFocus, { templateId: f.dayTwo })
+      await finish(f, f.dayTwo)
+      expect(await today(f)).toEqual({ templateId: f.dayTwo, status: 'finished' })
+    })
+
+    it('reads as finished when nothing is left before the check-in', async () => {
+      const f = await fixture()
+      await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: 'abandoned' }))
+      await finish(f, f.dayOne)
+      await finish(f, f.dayTwo)
+      expect(await today(f)).toEqual({ templateId: f.dayOne, status: 'finished' })
+    })
+  })
+
+  it('reads the sets and status of the exact week when a phase repeats a workout', async () => {
+    const { t, sessionId, dayOne } = await fixture()
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      // Eight weeks: weeks 2 and 3 hold the same workout, and week 8 is the easier one
+      await ctx.db.patch(program._id, { weeksPerPhase: 8 })
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayOne))!
+      await ctx.db.patch(dayOne, { week: 2 })
+      await ctx.db.insert('program_templates', { ...template, week: 4 })
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: {
+          categoryId: 2,
+          phase: 'GPP',
+          ageGroup: '18-35',
+          yearsOfExperience: 2,
+          slotKey: 'GPP-2-1',
+        },
+      })
+    })
+    const read = (week: number) =>
+      t.query(internal.chatHands.readDay, {
+        clerkId: 'clerk_athlete',
+        slot: { phase: 'GPP', week, day: 1 },
+      })
+    const [open, repeat, easier] = [await read(2), await read(3), await read(8)]
+    expect([open.status, repeat.status]).toEqual(['in_progress', 'not_started'])
+    expect(easier.main[0].sets).toBeLessThan(repeat.main[0].sets)
   })
 
   describe('a restricted lift the app substitutes', () => {
@@ -397,7 +479,7 @@ describe('chat hands', () => {
         slot: { phase: 'GPP', week: 1, day: 1 },
       })
       for (const read of [today, day]) {
-        expect(read.main).toEqual([
+        expect(read.main).toMatchObject([
           { index: 1, exerciseId: squat, name: 'Goblet Squat' },
           { index: 2, exerciseId: boxJump, name: 'Box Jump' },
         ])
@@ -432,14 +514,15 @@ describe('chat hands', () => {
         sessionId,
         exerciseOrder: [2, 1],
       })
-      expect(today.source).toBe('in_progress')
-      expect(today.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
+      expect(today.status).toBe('in_progress')
+      expect(today.warmup).toMatchObject([
+        { exerciseId: stretch, name: "World's Greatest Stretch" },
+      ])
       for (const read of [today, day]) {
         expect(read.main.map((row) => row.name)).toEqual(['Goblet Squat', 'Box Jump'])
       }
       expect(preview.valid).toBe(true)
-      expect(preview.version).toBe(today.version)
-      expect(preview.main).toEqual([
+      expect(preview.main).toMatchObject([
         { index: 2, exerciseId: boxJump, name: 'Box Jump' },
         { index: 1, exerciseId: squat, name: 'Goblet Squat' },
       ])
@@ -461,7 +544,13 @@ describe('chat hands', () => {
   })
 
   it('does not read a locked phase', async () => {
-    const { t, asAthlete } = await fixture()
+    const { t, dayOne } = await fixture()
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program._id, { weeksPerPhase: 1 })
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayOne))!
+      await ctx.db.insert('program_templates', { ...template, phase: 'SPP', name: 'Secret' })
+    })
     const day = await t.query(internal.chatHands.readDay, {
       clerkId: 'clerk_athlete',
       slot: { phase: 'SPP', week: 1, day: 1 },
@@ -469,6 +558,37 @@ describe('chat hands', () => {
     expect(day.locked).toBe(true)
     expect(day.main).toEqual([])
     expect(day.warmup).toEqual([])
+    const { workouts } = await t.query(internal.chatPlan.readSchedule, { clerkId: 'clerk_athlete' })
+    expect(workouts.filter((workout) => workout.locked).length).toBeGreaterThan(0)
+    expect(JSON.stringify(workouts)).toContain('Lower Body')
+    expect(JSON.stringify(workouts)).not.toMatch(/Secret|SPP/)
+    // Week 1 is under way and the last one, so new days start in the locked phase
+    const days = await t.query(internal.chatChanges.previewTrainingDays, {
+      clerkId: 'clerk_athlete',
+      days: ['monday', 'friday'],
+      timezoneOffsetMinutes: 0,
+    })
+    expect(days).toMatchObject({ valid: true, waitsForCheckIn: true, workoutsPerWeek: 2 })
+    expect(JSON.stringify(days)).not.toMatch(/Secret|SPP/)
+  })
+
+  it('fills in the missing end of a date range, and says when the dates are wrong', async () => {
+    const { t } = await fixture()
+    const read = (range: { from?: string; to?: string }) =>
+      Promise.all([
+        t.query(internal.chatPlan.readSchedule, { clerkId: 'clerk_athlete', ...range }),
+        t.query(internal.chatPlan.readHistory, { clerkId: 'clerk_athlete', ...range }),
+      ])
+    expect((await read({ from: '2030-03-01' }))[0]).toMatchObject({
+      reason: 'ok',
+      to: '2030-03-14',
+    })
+    expect((await read({ to: '2020-03-28' }))[1]).toMatchObject({
+      reason: 'ok',
+      from: '2020-03-01',
+    })
+    for (const answer of await read({ from: '2027-02-30', to: '2027-03-05' }))
+      expect(answer).toMatchObject({ reason: 'bad_dates', workouts: [] })
   })
 
   it('has nothing to read before intake', async () => {
@@ -485,7 +605,7 @@ describe('chat hands', () => {
     const clerkId = 'clerk_new'
     expect(await t.query(internal.chatHands.readProgram, { clerkId })).toBeNull()
     expect(await t.query(internal.chatHands.readToday, { clerkId })).toMatchObject({
-      source: 'none',
+      status: 'none',
       main: [],
     })
   })

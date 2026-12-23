@@ -135,6 +135,16 @@ describe('keyboard avoidance', () => {
     })
   }
 
+  it('takes either inset hook as safe-area handling, and no other', () => {
+    const read = (hook) =>
+      readTree({
+        'app/home.tsx': `export default function Home() { const insets = ${hook}(); return <View pt={insets.top} /> }`,
+      })
+    expect(findSafeAreaGaps(home, read('useSafeAreaInsets'))).toEqual([])
+    expect(findSafeAreaGaps(home, read('useWindowInsets'))).toEqual([])
+    expect(findSafeAreaGaps(home, read('useKeyboardInsets'))).toEqual(home)
+  })
+
   it('ignores unused JSX even when the value is logged', () => {
     const read = withFrame(
       'function Home() { const unused = <Frame />; console.log(unused); return <TextInput /> }'
@@ -231,6 +241,17 @@ describe('safe areas', () => {
     expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
     tree['Screen.tsx'] = tree['Screen.tsx'].replace('<View />', '<Padded />')
     expect(findSafeAreaGaps(files, readTree(tree))).toEqual([])
+  })
+
+  it('gives a screen no credit for the insets of its loading screen', () => {
+    const files = ['app/home.tsx']
+    const tree = {
+      'app/home.tsx':
+        "import { LoadingScreen } from '../LoadingScreen'\n" +
+        'export default () => (ready ? <View /> : <LoadingScreen />)',
+      'LoadingScreen.tsx': 'export const LoadingScreen = () => <SafeAreaView />',
+    }
+    expect(findSafeAreaGaps(files, readTree(tree))).toEqual(files)
   })
 
   it('fails those same routes once the insets are removed from components/', () => {

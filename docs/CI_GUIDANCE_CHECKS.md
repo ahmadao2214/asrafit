@@ -13,7 +13,7 @@ bun run test:unit -- scripts/ci/guidance-checks
 | Rule | Regression | Caught by | Still needs a person |
 |------|------------|-----------|----------------------|
 | Keyboard avoidance | A file renders `<TextInput>` without a `KeyboardAvoidingView` or `Keyboard.addListener` in the file or a component it renders | `findKeyboardGaps` | Whether the input is inside the wrapper, `behavior="padding"` on iOS only, `keyboardShouldPersistTaps`, and how it looks with the keyboard up. Check in the simulator. |
-| Safe areas | A route screen in `app/` has no `useSafeAreaInsets()` or `<SafeAreaView>` in its file or the files of components it renders | `findSafeAreaGaps` | Whether the insets are applied to the right header and footer. Check in the simulator. |
+| Safe areas | A route screen in `app/` has no `useSafeAreaInsets()`, `useWindowInsets()` or `<SafeAreaView>` in its file or the files of components it renders, not counting its `LoadingScreen` | `findSafeAreaGaps` | Whether the insets are applied to the right header and footer. Check in the simulator. |
 | Test locations | A tracked `*.test.*` file that neither `bun test` nor Jest picks up, so it never runs | `findOrphanTests` | Whether a feature has tests at all, and whether they test the right thing. |
 | New journeys | A native Maestro flow that no feature-map file covers | `findUnmappedFlows` | Whether a change is a new journey and needs a flow. Nothing detects a journey with no flow. |
 | No spinners | A file in `app/`, `components/` or `hooks/` uses `Spinner` or `ActivityIndicator` instead of the loading mark in `components/loading` (#238) | `findSpinners` | Whether a wait shows anything at all, and a spinner drawn by hand or by another library. Test files are not checked. |

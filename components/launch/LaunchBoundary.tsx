@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { AppState, Dimensions, Image, StyleSheet, View, type HostInstance } from 'react-native'
 import { useSegments } from 'expo-router'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { loadingMarkShows } from '../../lib/loadingMark'
+import { launchMarkShows } from '../../lib/loadingMark'
 import { markObserveInteractive } from '../../lib/observeRuntime'
 import { sportTheme } from '../../lib/sportTokens'
 import { LaunchArt, type ExitTarget } from './LaunchArt'
@@ -82,9 +82,9 @@ export function LaunchBoundary({
   }, [eligible, welcome, welcomeReady, reduced, moving])
 
   // The art is the first loading mark. If the wait outlasts it, the screen under
-  // it carries the mark on instead of going blank and drawing the logo again.
+  // it starts its own drawing at once instead of going blank first.
   const showsMark = visible && (drawn || reduced === true)
-  useEffect(() => (showsMark ? loadingMarkShows() : undefined), [showsMark])
+  useEffect(() => (showsMark ? launchMarkShows() : undefined), [showsMark])
 
   const screensMounted = children != null
   // Observe's Time to Interactive: the first screen's content is ready (Today

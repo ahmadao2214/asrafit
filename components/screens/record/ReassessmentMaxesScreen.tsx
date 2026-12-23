@@ -34,7 +34,9 @@ export interface ReassessmentMaxesScreenProps {
   currentMaxes?: readonly CheckInMax[]
   /** The maxes are saving: Continue shows it is loading and Skip waits. */
   saving?: boolean
-  /** Shown above the buttons when the save failed. */
+  /** The maxes in the fields are on their way, so they can't change until that settles. */
+  locked?: boolean
+  /** Shown above the buttons when the save failed, or is slow. */
   error?: string | null
   onContinue?: () => void
   onSkip?: () => void
@@ -56,6 +58,7 @@ export function ReassessmentMaxesScreen({
   onChangeMax,
   currentMaxes = maxes,
   saving = false,
+  locked = false,
   error = null,
   onContinue,
   onSkip,
@@ -103,7 +106,7 @@ export function ReassessmentMaxesScreen({
           <TextAction
             label="Skip, keep current maxes"
             onPress={onSkip}
-            disabled={saving}
+            disabled={saving || !onSkip}
             testID={`${testID}-skip`}
           />
         </>
@@ -151,6 +154,7 @@ export function ReassessmentMaxesScreen({
                       setDrafts((prev) => ({ ...prev, [max.slug]: draft }))
                       onChangeMax(max.slug, parsePounds(draft))
                     }}
+                    editable={!locked}
                     onFocus={() => setFocused(max.slug)}
                     onBlur={() => setFocused((prev) => (prev === max.slug ? null : prev))}
                     keyboardType="decimal-pad"
@@ -173,6 +177,8 @@ export function ReassessmentMaxesScreen({
                       fontVariant: ['tabular-nums'],
                       backgroundColor: 'transparent',
                       borderWidth: 0,
+                      // Not while the button spins: a quick save would blink
+                      opacity: locked && !saving ? MUTED_OPACITY : 1,
                     }}
                   />
                   <Supporting fontWeight="600">lb</Supporting>

@@ -41,6 +41,7 @@ const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
 const mockPauseSession = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     name === 'updateProgress'

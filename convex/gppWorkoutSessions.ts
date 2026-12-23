@@ -8,6 +8,7 @@ import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
+import { writeOverride } from './scheduleOverrides'
 import { requireSlot, startDoseProfile } from './startPlan'
 import { workoutCounts, type Phase as ProgramPhase } from './trainingDays'
 import { athleteDayArgs } from './athleteClock'
@@ -16,7 +17,7 @@ import { getActiveIdentity, getContinuityUser, getCurrentUser } from './authHelp
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import type { Doc, Id } from './_generated/dataModel'
-import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
+import { alignCompletionsToTemplate, isWarmupExercise, savedOrderOf } from '../lib/executionOrder'
 import {
   abandonedPause,
   activeSeconds,
@@ -295,6 +296,27 @@ async function copySession(
       )
     )
     .first()
+}
+
+/**
+ * The order a slot's workout opens in, as the app works it out from
+ * `getSessionForTemplate` and the planned order.
+ */
+export async function openingOrder(
+  ctx: QueryCtx,
+  userId: Id<'users'>,
+  completion: ProgramCompletion,
+  slot: SlotRef,
+  templateId: Id<'program_templates'>
+) {
+  const latest = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_template', (q) => q.eq('userId', userId).eq('templateId', templateId))
+    .order('desc')
+    .first()
+  const held = completion.slotHolding(slot, templateId)
+  const session = latest && held ? await copySession(ctx, completion, held, latest) : null
+  return savedOrderOf({ plannedOrder: completion.plannedOrder(slot, templateId) }, session)
 }
 
 /** Whether an open session is of this copy: the slot it will fill is this one. */
@@ -761,7 +783,7 @@ export function isMainRecord(session: Doc<'gpp_workout_sessions'>, index: number
  * they list the same rows for the same session, whatever happened to the
  * template since.
  */
-async function reviewedLifts(
+export async function reviewedLifts(
   ctx: QueryCtx,
   session: Doc<'gpp_workout_sessions'>,
   template: Doc<'program_templates'> | null
@@ -1057,22 +1079,17 @@ export const startSession = mutation({
     const { redo, cascade } = plan
     const cascadeApplied = cascade !== null
     const cascadeAffectedSlots = cascade?.affectedSlots ?? 0
-    if (cascade) {
-      const now = Date.now()
-      if (cascade.existingOverride) {
-        await ctx.db.patch(cascade.existingOverride._id, {
-          slotOverrides: cascade.slotOverrides,
-          updatedAt: now,
-        })
-      } else {
-        await ctx.db.insert('user_schedule_overrides', {
-          userId: user._id,
-          userProgramId: userProgram._id,
-          slotOverrides: cascade.slotOverrides,
-          createdAt: now,
-          updatedAt: now,
-        })
-      }
+    // Starting uses up the order set for the slot, sent or dragged over
+    const { override } = plan.completion
+    const plannedOrders = override?.plannedOrders?.filter(
+      (o) => !plan.from || slotKey(o) !== slotKey(plan.from)
+    )
+    const orderUsed = plannedOrders?.length !== override?.plannedOrders?.length
+    if (cascade || orderUsed) {
+      await writeOverride(ctx, userProgram, override, {
+        ...(cascade && { slotOverrides: cascade.slotOverrides }),
+        ...(orderUsed && { plannedOrders }),
+      })
     }
 
     // ─────────────────────────────────────────────────────────────────────────

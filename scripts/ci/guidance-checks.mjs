@@ -13,7 +13,8 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const TEXT_INPUT = /<TextInput\b/
 // A screen shell that pads for the keyboard, or the sheet that lifts itself.
 export const KEYBOARD_HANDLING = /<KeyboardAvoidingView\b|Keyboard\.addListener\(/
-export const SAFE_AREA = /\buseSafeAreaInsets\(|<SafeAreaView\b/
+// useWindowInsets (hooks/) is the window's own insets, for a sheet or overlay above the offline line.
+export const SAFE_AREA = /\buse(?:SafeArea|Window)Insets\(|<SafeAreaView\b/
 export const TEST_FILE = /\.test\.(?:[cm]?js|jsx|ts|tsx)$/
 
 const SOURCE_EXTENSIONS = ['.tsx', '.ts', '/index.tsx', '/index.ts']
@@ -56,7 +57,7 @@ function renderedNames(body, tree, handling) {
     if (ts.isCallExpression(node)) {
       const callee = node.expression.getText(tree)
       if (callee === 'Keyboard.addListener') handling.add(KEYBOARD_HANDLING)
-      if (callee === 'useSafeAreaInsets') handling.add(SAFE_AREA)
+      if (callee === 'useSafeAreaInsets' || callee === 'useWindowInsets') handling.add(SAFE_AREA)
     }
     ts.forEachChild(node, collect)
   }
@@ -163,6 +164,9 @@ function componentBodies(tree) {
   })
 }
 
+/** A wait a screen shows for a moment. Its own insets say nothing about the screen that follows. */
+const WAITS = new Set(['LoadingScreen'])
+
 // Follow only JSX references from the selected export and named re-exports.
 function reachesRenderedComponent(file, source, pattern, read, exportName, seen = new Set()) {
   const key = `${file}:${exportName}`
@@ -173,6 +177,7 @@ function reachesRenderedComponent(file, source, pattern, read, exportName, seen 
   if (component?.handling.has(pattern)) return true
   const tags = component?.tags ?? new Set()
   function follow(specifier, name) {
+    if (WAITS.has(name)) return false
     if (!/^\.{1,2}\//.test(specifier)) return false
     const next = resolveImport(file, specifier, read)
     return next !== null && reachesRenderedComponent(next, read(next), pattern, read, name, seen)

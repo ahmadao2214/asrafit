@@ -18,7 +18,7 @@
  * `scripts/exercise-figure/ponytail-gate.ts` checks every clip against these promises.
  */
 import { JOINT_NAMES } from '../motion'
-import { BARBELL_AXIS, BARBELL_CENTRE, BARBELL_PARTS } from '../rig/constants'
+import { BARBELL_AXIS, BARBELL_CENTRE, BARBELL_PARTS, ROWER, SKI_ERG } from '../rig/constants'
 import { PROP_MATRIX } from './pose'
 import type { ClipConsts, Vec3 } from '../types'
 
@@ -305,6 +305,17 @@ export function ponytailEquipment(
     capsule([-hl, 0, r], [hl, 0, r], r)
   } else if (c.env === 'stability_ball') {
     capsule([0, 0, d[0]], [0, 0, d[0]], d[0])
+  } else if (c.env === 'rower') {
+    const { rail, fan } = ROWER
+    box(
+      [0, (rail.back + rail.front) / 2, rail.top - rail.height / 2],
+      [rail.halfWidth, (rail.back - rail.front) / 2, rail.height / 2]
+    )
+    box([0, fan.y, fan.z], [fan.half, fan.r, fan.r])
+  } else if (c.env === 'ski_erg') {
+    const { mast, top, fan } = SKI_ERG
+    box([0, mast.y, top / 2], [d[2] + 0.03, mast.half[1], top / 2])
+    box([0, (fan.front + fan.back) / 2, fan.z], [fan.r, (fan.front - fan.back) / 2, fan.r])
   }
   return out
 }

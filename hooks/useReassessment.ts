@@ -23,8 +23,20 @@ import {
   type NextStep,
   type PendingCheckIn,
 } from '../lib/reassessmentFlow'
+import {
+  STILL_SAVING_CHECK_IN,
+  STILL_SAVING_CHECK_IN_OFFLINE,
+  STILL_SAVING_MAXES,
+  TRY_CHECK_IN_AGAIN,
+  TRY_FROM_PROFILE,
+  notSavedTitle,
+} from '../lib/saveMessages'
 import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
+import { tellAthlete } from '../lib/tellAthlete'
+import { trackCheckIn, useCheckInSaving } from '../lib/pendingCheckIn'
 import { useAuth } from './useAuth'
+import { useOfflineLine } from './useOffline'
+import { useSlow } from './useSlow'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
 
@@ -74,7 +86,9 @@ function useCheckInContext(hold: () => boolean) {
   const lastPending = useRef<PendingCheckIn | null>(null)
   if (pending) lastPending.current = pending
 
-  const notPending = status !== undefined && pending === null
+  // Due no longer, or already sent and still to land: either way it can't be sent from here
+  const saving = useCheckInSaving(user?._id)
+  const notPending = saving || (status !== undefined && pending === null)
   useEffect(() => {
     // Only the focused step may redirect; earlier steps stay mounted behind Step 3
     // and must not hijack navigation when Step 3 finishes and draws the next leg.
@@ -82,6 +96,7 @@ function useCheckInContext(hold: () => boolean) {
   }, [isFocused, notPending, hold, router])
 
   return {
+    athlete: user?._id,
     router,
     scheme,
     sport: resolveSportSlug(programState?.sportName),
@@ -166,6 +181,18 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   const [edits, setEdits] = useState<Record<string, number | null>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const slow = useSlow(saving)
+  /** The one save in flight, and whether the athlete went on without waiting for it. */
+  const request = useRef<{ left: boolean } | null>(null)
+  // Back leaves it too, however they went (the button, a swipe, Android's Back)
+  const isFocused = useIsFocused()
+  useEffect(() => {
+    const leave = () => {
+      if (request.current) request.current.left = true
+    }
+    if (!isFocused) leave()
+    return leave
+  }, [isFocused])
 
   if (loading || !pending || !answers || !current) return { kind: 'loading', sport, scheme }
 
@@ -182,26 +209,40 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
       maxes: current,
       currentMaxes: current,
       onChangeMax: (slug, value) => setEdits((prev) => ({ ...prev, [slug]: value })),
-      saving,
-      error,
+      saving: saving && !slow,
+      // A max changed back, or cleared, couldn't stop the save already sent
+      locked: saving,
+      error: error ?? (slow ? STILL_SAVING_MAXES : null),
       onContinue: async () => {
-        if (saving || !maxesReady(current, edits)) return
+        if (request.current) {
+          // Still on their way: go on without sending them again. Convex
+          // sends in order, so they land before the check-in does.
+          if (slow) {
+            request.current.left = true
+            goOn(true)
+          }
+          return
+        }
+        if (!maxesReady(current, edits)) return
         const maxes = changedMaxes(current, edits)
+        const mine = { left: false }
+        request.current = mine
         setSaving(true)
         setError(null)
         try {
           if (maxes.length > 0) await setMultipleMaxes({ maxes })
-          goOn(maxes.length > 0)
+          if (!mine.left) goOn(maxes.length > 0)
         } catch (e) {
           console.error('Failed to save maxes:', e)
-          setError(SAVE_FAILED)
+          if (mine.left) tellAthlete(notSavedTitle('Your maxes'), TRY_FROM_PROFILE)
+          else setError(SAVE_FAILED)
         } finally {
+          request.current = null
           setSaving(false)
         }
       },
-      onSkip: () => {
-        if (!saving) goOn(false)
-      },
+      // Nothing to skip once a save is on its way
+      onSkip: saving ? undefined : () => goOn(false),
       onBack,
     },
   }
@@ -212,13 +253,22 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   // Once the choice is saving or saved, "not pending" is the save landing, not a reason to leave.
   const held = useRef(false)
   const hold = useRef(() => held.current).current
-  const { router, scheme, sport, loading, pending } = useCheckInContext(hold)
+  const { athlete, router, scheme, sport, loading, pending } = useCheckInContext(hold)
   const onBack = useBack()
   const answers = useCheckInAnswers()
   const completeReassessment = useMutation(api.userPrograms.completeReassessment)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState<NextStep | null>(null)
+  const slow = useSlow(saving)
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
+  const offline = useOfflineLine()
 
   if (loading || !pending || !answers) return { kind: 'loading', sport, scheme }
 
@@ -236,7 +286,11 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       maxesUpdated: answers.maxesUpdated,
       skillLevelUp: skillLevelUp(pending, answers.difficulty),
       saving,
-      error,
+      error:
+        error ?? (slow ? (offline ? STILL_SAVING_CHECK_IN_OFFLINE : STILL_SAVING_CHECK_IN) : null),
+      // The server takes a check-in once, so a slow one is never sent again:
+      // the button goes to Today instead
+      canLeave: slow,
       confirmed,
       onConfirm: async () => {
         if (saving || confirmed) return
@@ -246,23 +300,29 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
         setSaving(true)
         setError(null)
         try {
-          await completeReassessment({
+          const request = completeReassessment({
             phaseDifficulty: answers.difficulty,
             energyLevel: answers.energy,
             notes: answers.notes || undefined,
             maxesUpdated: answers.maxesUpdated,
             decision: decisionOf(choice),
           })
+          trackCheckIn(athlete, request)
+          await request
           setConfirmed(choice)
         } catch (e) {
           console.error('Failed to complete reassessment:', e)
           held.current = false
-          setError(SAVE_FAILED)
+          if (left.current) tellAthlete(notSavedTitle('Your check-in'), TRY_CHECK_IN_AGAIN)
+          else setError(SAVE_FAILED)
         } finally {
           setSaving(false)
         }
       },
-      onDone: () => router.replace(TODAY_ROUTE),
+      onDone: () => {
+        left.current = saving
+        router.replace(TODAY_ROUTE)
+      },
       onBack,
     },
   }

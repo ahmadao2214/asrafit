@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { Input, Text, XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -234,6 +235,7 @@ function SignInScreenInner({
 }: Required<Pick<SignInScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<SignInScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const insets = useSafeAreaInsets()
+  const keyboardOffset = useKeyboardOffset()
   const roles = useSystemRoles()
   const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
 
@@ -344,6 +346,7 @@ function SignInScreenInner({
     <YStack testID={testID} flex={1} bg={roles.instrumentBackground}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={keyboardOffset}
         style={{ flex: 1 }}
         enabled={Platform.OS === 'ios'}
       >

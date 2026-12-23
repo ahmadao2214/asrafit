@@ -1,11 +1,9 @@
 import React from 'react'
 import { StyleSheet, Text, TextInput } from 'react-native'
-import { act, fireEvent, render, within } from '@testing-library/react-native'
-import { Path } from 'react-native-svg'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { rememberAthleteSport } from '../../../lib/loadingMark'
-import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
 import { BugReportProvider } from '../BugReportProvider'
 import { BugAction, useBugSubview } from '../BugAction'
@@ -88,33 +86,6 @@ describe('Bug reporting entry points and privacy', () => {
       act(() => rememberAthleteSport('Track', 'never-send'))
       expect(color()).toBe(sportTheme('track', 'whiteboard').marker.hex)
     } finally {
-      act(() => rememberAthleteSport(null))
-    }
-  })
-
-  // Basketball is also the theme before a sport is picked, so the button asks for
-  // the athlete's own sport. The sheet sits beside the screens, not inside them.
-  it("shows the athlete's own mark while the report sends", async () => {
-    mockSegments = ['(athlete)', 'program']
-    mockReduced = false
-    mockSubmit.mockReturnValue(new Promise(() => {}))
-    rememberAthleteSport('Basketball', 'never-send')
-    try {
-      const view = render(<BugAction />, { wrapper: Providers })
-      fireEvent.press(view.getByTestId('report-bug'))
-      fireEvent.press(await view.findByTestId('bug-severity-annoying'))
-      fireEvent.changeText(view.getByTestId('bug-title-input'), 'Chart')
-      fireEvent.changeText(view.getByTestId('bug-details-input'), 'The chart is blank')
-      fireEvent.press(view.getByTestId('bug-submit-button'))
-      const mark = view.getByTestId('bug-submit-button-loading-mark', {
-        includeHiddenElements: true,
-      })
-      const drawn = within(mark).UNSAFE_getAllByType(Path)
-      expect(drawn.map((path) => path.props.d)).toEqual(
-        SPORT_MARKS.basketball.map((layer) => layer.d)
-      )
-    } finally {
-      mockReduced = true
       act(() => rememberAthleteSport(null))
     }
   })

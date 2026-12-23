@@ -1,6 +1,7 @@
 import React from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { XStack, YStack } from 'tamagui'
 import type { BoardVariant } from '../../../lib/sportBoards'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -65,6 +66,7 @@ function FirstRunShellInner({
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
+  const keyboardOffset = useKeyboardOffset()
   const roles = useSystemRoles()
 
   return (
@@ -111,6 +113,7 @@ function FirstRunShellInner({
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={keyboardOffset}
         style={{ flex: 1 }}
         enabled={Platform.OS === 'ios'}
       >

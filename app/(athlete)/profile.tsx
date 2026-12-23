@@ -80,6 +80,7 @@ export default function ProfilePage() {
                 lifts={sheet.lifts}
                 onSave={screen.saveMaxes}
                 lastTestedLabel={sheet.lastTestedLabel}
+                submitted={sheet.submitted}
                 saving={sheet.saving}
                 error={sheet.error}
               />
@@ -92,6 +93,7 @@ export default function ProfilePage() {
               sport={screen.sport}
               scheme={screen.scheme}
               saved={gender.saved}
+              submitted={gender.submitted}
               onSave={gender.save}
               saving={gender.saving}
               error={gender.error}
