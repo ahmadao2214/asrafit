@@ -1,11 +1,18 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native'
 import { Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { hexWithAlpha, TextScalePreview } from '../../../system'
+import { hexWithAlpha, SystemSheet, TextScalePreview } from '../../../system'
 import { payoff } from '../../../../jest/payoffFigureMock'
 import { BugReporter } from '../../../feedback/BugAction'
 import { PRESSED_OPACITY } from '../FirstRunChoice'
@@ -566,6 +573,68 @@ describe('SavePlanSheet sign-up steps', () => {
     expect(getByTestId('sheet-saving')).toBeTruthy()
     expect(getByText('Saving your plan…')).toBeTruthy()
   })
+
+  it('submits the name and password steps from the keyboard', () => {
+    const onSubmitName = jest.fn()
+    const name = render(<SavePlanSheet {...base} step="name" onSubmitName={onSubmitName} />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.changeText(name.getByTestId('sheet-name'), 'Sam')
+    fireEvent(name.getByTestId('sheet-name'), 'submitEditing')
+    expect(onSubmitName).toHaveBeenCalledWith('Sam')
+    name.unmount()
+
+    const onCreateAccount = jest.fn()
+    const account = render(
+      <SavePlanSheet {...base} step="account" onCreateAccount={onCreateAccount} />,
+      { wrapper: AllTheProviders }
+    )
+    const password = account
+      .UNSAFE_getAllByType(TextInput)
+      .find((input) => input.props.testID === 'sheet-password')!
+    const focusPassword = (password.instance.focus = jest.fn())
+    fireEvent.changeText(account.getByTestId('sheet-name'), 'Sam')
+    fireEvent(account.getByTestId('sheet-name'), 'submitEditing')
+    expect(focusPassword).toHaveBeenCalledTimes(1)
+    expect(onCreateAccount).not.toHaveBeenCalled()
+    fireEvent.changeText(account.getByTestId('sheet-password'), 'a-long-password')
+    fireEvent(account.getByTestId('sheet-password'), 'submitEditing')
+    expect(onCreateAccount).toHaveBeenCalledWith({ name: 'Sam', password: 'a-long-password' })
+  })
+
+  it('ignores the keyboard on the name and password steps while submitting', () => {
+    const onSubmitName = jest.fn()
+    const onCreateAccount = jest.fn()
+    const props = { ...base, isSubmitting: true, onSubmitName, onCreateAccount }
+    const view = render(<SavePlanSheet {...props} step="name" />, { wrapper: AllTheProviders })
+    fireEvent(view.getByTestId('sheet-name'), 'submitEditing')
+    view.rerender(<SavePlanSheet {...props} step="account" />)
+    fireEvent(view.getByTestId('sheet-password'), 'submitEditing')
+    expect(onSubmitName).not.toHaveBeenCalled()
+    expect(onCreateAccount).not.toHaveBeenCalled()
+  })
+
+  // Both views share one sheet. In a shared scroll area the disclaimer opened at the form's
+  // offset, and the sheet lost track of where the form was.
+  it('gives the disclaimer and the form their own scroll areas', () => {
+    const view = render(<SavePlanSheet {...base} />, { wrapper: AllTheProviders })
+    const area = () => view.UNSAFE_getByType(ScrollView).instance
+    const form = area()
+    fireEvent.press(view.getByTestId('sheet-link-disclaimer'))
+    const disclaimer = area()
+    expect(disclaimer).not.toBe(form)
+    fireEvent.press(view.getByTestId('sheet-disclaimer-back'))
+    expect(area()).not.toBe(disclaimer)
+  })
+
+  // Each step's button has to reach the sheet, or it sits behind the keyboard (#457).
+  it.each(['choose', 'name', 'account', 'code'] as const)(
+    'gives the sheet the %s button to keep above the keyboard',
+    (step) => {
+      const view = render(<SavePlanSheet {...base} step={step} />, { wrapper: AllTheProviders })
+      expect(view.UNSAFE_getByType(SystemSheet).props.revealThroughRef?.current).toBeTruthy()
+    }
+  )
 
   it('guards email submit and Change email while isSubmitting is true', () => {
     const onSubmitEmail = jest.fn()

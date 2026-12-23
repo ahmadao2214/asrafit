@@ -7,7 +7,7 @@ import type { PhaseName, TodaySeason } from './todayScorebug'
 // Each one wraps itself in <Theme name={sportSchemeFor(scheme)}>; the app root
 // stays on light and dark, so auth and unmoved screens are untouched.
 
-/** Device scheme → sport theme. Dark is the chalkboard, anything else the whiteboard. */
+/** The app's scheme → sport theme. Dark is the chalkboard, anything else the whiteboard. */
 export function sportSchemeFor(colorScheme: string | null | undefined): SportThemeName {
   return colorScheme === 'dark' ? 'chalkboard' : 'whiteboard'
 }

@@ -6,6 +6,7 @@ import {
   ChartNoAxesColumn,
   Clipboard,
   ClipboardCheck,
+  Contrast,
   Dumbbell,
   FileText,
   HeartPulse,
@@ -24,12 +25,14 @@ import { Body, Divider, Overline, Supporting, TextAction } from '../../system'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
-/** The skin tone row's note while the athlete's choice isn't kept on the device. */
-export const SKIN_TONE_NOT_SAVED = 'Not saved on this device'
+/** A row's note while the athlete's choice isn't kept on the device. */
+export const NOT_SAVED = 'Not saved on this device'
+export const SKIN_TONE_NOT_SAVED = NOT_SAVED
 
 export type SettingsRowId =
   | 'equipment'
   | 'skin-tone'
+  | 'appearance'
   | 'support'
   | 'privacy'
   | 'terms'
@@ -59,7 +62,8 @@ export const ANALYTICS_SUPPORTING_COPY = 'App activity and workout stats.'
 export const ASSISTANT_ON_COPY =
   'Assistants you’ve signed in can read your program. Turn off to stop them.'
 export const ASSISTANT_OFF_COPY = 'Off. No assistant can read or change your program.'
-export const ASSISTANT_ADULTS_COPY = 'Turn off to withdraw permission for all connected assistants.'
+export const ASSISTANT_RESTRICTED_COPY =
+  'Turn off to withdraw permission for all connected assistants.'
 /**
  * The replay switch names its provider and what the replay is for. Each
  * platform has one recorder (lib/sessionReplayGate.ts): Sentry on iOS and
@@ -92,12 +96,16 @@ export interface SettingsScreenProps {
   skinToneLabel?: string
   /** The skin tone shown isn't kept on this device: the row says so. */
   skinToneSaveFailed?: boolean
+  /** The chosen appearance's name, e.g. "Use device". Omitted: no row. */
+  appearanceLabel?: string
+  /** The appearance shown isn't kept on this device: the row says so. */
+  appearanceSaveFailed?: boolean
   /**
    * The MCP connector address. A real build derives it from its Convex
    * URL; `null` says the build has none. Defaults to a sample for stories.
    */
   connectorAddress?: string | null
-  /** Hides the AI assistant section (no signed-in adult athlete to ask). */
+  /** Hides the AI assistant section (nobody signed in, or the server can't offer it). */
   showAssistant?: boolean
   /** The assistant section is open. It starts closed (#267). */
   assistantExpanded?: boolean
@@ -105,7 +113,7 @@ export interface SettingsScreenProps {
   assistantChecked?: boolean
   /** The athlete's saved permission. Off hides the address and setup steps. */
   assistantOn?: boolean
-  /** An earlier yes the server refuses for age: it can be taken back, and the connector stays hidden. */
+  /** An earlier yes the server can't offer now: it can be taken back, and the connector stays hidden. */
   assistantRestricted?: boolean
   /** Turning on should ask first; turning off should take effect at once. */
   onToggleAssistant?: (next: boolean) => void
@@ -142,7 +150,7 @@ export interface SettingsScreenProps {
 /**
  * App settings, in the arrangement the app already ships. Privacy, the AI
  * assistant's access and (once allowed) its connector, support and legal, then
- * delete. No theme picker, no promo, no filled button. Delete stays a row of
+ * delete. No sport theme picker, no promo, no filled button. Delete stays a row of
  * words. Sign out lives on Profile.
  */
 export function SettingsScreen({
@@ -151,6 +159,8 @@ export function SettingsScreen({
   equipmentSetup,
   skinToneLabel,
   skinToneSaveFailed = false,
+  appearanceLabel,
+  appearanceSaveFailed = false,
   connectorAddress = 'https://example.convex.site/mcp',
   showAssistant = true,
   assistantExpanded = false,
@@ -233,6 +243,28 @@ export function SettingsScreen({
           />
         </RecordGroup>
       ) : null}
+      {appearanceLabel ? (
+        <RecordGroup
+          sport={sport}
+          scheme={scheme}
+          label="Display"
+          testID={`${testID}-display-group`}
+        >
+          <RecordRow
+            icon={Contrast}
+            label="Appearance"
+            value={appearanceLabel}
+            supporting={appearanceSaveFailed ? NOT_SAVED : undefined}
+            accessibilityLabel={
+              appearanceSaveFailed
+                ? `Appearance, ${appearanceLabel}, ${NOT_SAVED.toLowerCase()}`
+                : undefined
+            }
+            onPress={open('appearance')}
+            testID={`${testID}-appearance`}
+          />
+        </RecordGroup>
+      ) : null}
       {showPrivacy ? (
         <YStack gap="$2" testID={assistantChecked ? `${testID}-access-checked` : undefined}>
           <RecordGroup
@@ -299,7 +331,7 @@ export function SettingsScreen({
                 label="Assistant access"
                 supporting={
                   assistantRestricted
-                    ? ASSISTANT_ADULTS_COPY
+                    ? ASSISTANT_RESTRICTED_COPY
                     : assistantOn
                       ? ASSISTANT_ON_COPY
                       : ASSISTANT_OFF_COPY

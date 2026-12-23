@@ -7,8 +7,7 @@ import { APP_NAME } from './appName'
  *
  * Change the version whenever the connector shares something new or the
  * disclosure's meaning changes: an older answer then no longer counts, and the
- * athlete is asked again. `.2` ended every yes from before access was limited
- * to adults.
+ * athlete is asked again.
  */
 export const ASSISTANT_ACCESS_VERSION = '2026-12-16.3'
 
@@ -18,31 +17,6 @@ export type AssistantAccess = { version: string; allowedAt: number; revokedAt?: 
 /** True only for a yes to the current disclosure that hasn't been taken back. */
 export function assistantAccessAllowed(access: AssistantAccess | null | undefined): boolean {
   return !!access && access.version === ASSISTANT_ACCESS_VERSION && access.revokedAt === undefined
-}
-
-/** Where an athlete's age group is saved. `unknown`: old rows can hold retired values. */
-export type AssistantAgeRecords = {
-  programAgeGroup: unknown
-  /** From the intake the program links to, only if it is the athlete's own. */
-  intakeAgeGroup: unknown
-  termsAcceptedAt?: number
-  /** Set with `termsAcceptedAt` when the athlete accepted the terms as 14–17. */
-  guardianConsentAcknowledgedAt?: number
-}
-
-const isAdult = (ageGroup: unknown) => ageGroup === '18-35' || ageGroup === '36+'
-
-/**
- * Assistant access is for adults during the pilot. Every record has to say
- * adult: a missing, retired ("18+") or disagreeing one counts as not adult.
- */
-export function assistantAgeEligible(records: AssistantAgeRecords): boolean {
-  const { termsAcceptedAt, guardianConsentAcknowledgedAt } = records
-  // An adult's later acceptance moves only termsAcceptedAt, so this is the last answer
-  const lastAcceptedAsYouth =
-    guardianConsentAcknowledgedAt !== undefined &&
-    guardianConsentAcknowledgedAt >= (termsAcceptedAt ?? 0)
-  return isAdult(records.programAgeGroup) && isAdult(records.intakeAgeGroup) && !lastAcceptedAsYouth
 }
 
 /** What the athlete reads before allowing access. Keep it true of convex/chatHands.ts. */

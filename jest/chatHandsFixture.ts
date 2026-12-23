@@ -5,12 +5,12 @@ import { convexModules } from './convexModules'
 
 export const modules = convexModules()
 
-/** A yes to the current assistant disclosure, as the app saves it. It counts only with an adult program and intake. */
+/** A yes to the current assistant disclosure, as the app saves it. */
 export const ALLOWED = { version: ASSISTANT_ACCESS_VERSION, allowedAt: 1 }
 
 /**
  * One athlete past intake in GPP week 1, with two days, today's session in
- * progress and assistant access allowed. An adult, as assistant access needs.
+ * progress and assistant access allowed.
  */
 export async function fixture() {
   const t = convexTest(schema, modules)

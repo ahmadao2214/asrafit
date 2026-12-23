@@ -22,7 +22,7 @@ export interface FeedbackSheetFrameProps {
   scheme?: Scheme
   defaultSnapPoint?: number
   keyboardSnapPoint?: number
-  /** Android: scroll the focused field above the keyboard (#388). Off for the Settings sheets. */
+  /** Keep the typed line and Send above the keyboard (#388, #440). Off for the Settings sheets. */
   revealFocusedInput?: boolean
   testID?: string
   children: ReactNode

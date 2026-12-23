@@ -42,6 +42,10 @@ jest.mock('../../lib/analytics', () => ({
   analytics: { pauseForOptOut: () => mockPauseForOptOut() },
 }))
 
+// With the replay switch on, the screen draws Sentry's mask. Loading the real SDK for it
+// takes seconds on a cold cache and runs a test past its time limit.
+jest.mock('@sentry/react-native', () => ({ Mask: jest.requireActual('react-native').View }))
+
 // The Delete account sheet signs out through Clerk.
 jest.mock('@clerk/clerk-expo', () => ({
   useClerk: () => ({ signOut: jest.fn() }),

@@ -935,10 +935,10 @@ export function phaseUnlockWhy(phase: Phase | string): string {
  * Every week of the plan, Build to Sharpen, for Program's season slider and
  * its week card. A week's sessions are its program slots wherever the
  * calendar put them (a moved session stays in its plan week). Its dates run
- * from its first planned session for seven days, longer when a session was
- * moved later; a workout done early or late doesn't change them. A week with
- * nothing on the calendar takes its dates from the nearest week that has
- * some. Weeks before the athlete's own are done; a phase not unlocked yet
+ * for seven days from `weekStarts`, longer when a session was moved past them; a
+ * workout done early or late doesn't change them. Without `weekStarts` they
+ * run from its first planned session, and a week with nothing on the calendar
+ * takes them from the nearest week that has some. Weeks before the athlete's own are done; a phase not unlocked yet
  * locks its weeks.
  */
 export function seasonFrom(input: {
@@ -952,6 +952,8 @@ export function seasonFrom(input: {
    * count the same weeks; the program state's when absent.
    */
   weeksPerPhase?: number
+  /** The date each week of the plan starts on, from the calendar; an older backend sends none. */
+  weekStarts?: readonly string[]
 }): SeasonData {
   const weeksPerPhase =
     input.weeksPerPhase && input.weeksPerPhase > 0
@@ -1023,9 +1025,14 @@ export function seasonFrom(input: {
     const phase = phases[Math.floor(i / weeksPerPhase)]
     const entry = byWeek.get(week)
     let span: { start: Date; end: Date } | null = null
-    if (entry) {
-      const end = addDays(entry.first, 6)
-      span = { start: entry.first, end: entry.last > end ? entry.last : end }
+    const planned = input.weekStarts?.[i]
+    const start = planned ? fromISO(planned) : entry?.first
+    if (start) {
+      const end = addDays(start, 6)
+      span = {
+        start: entry && entry.first < start ? entry.first : start,
+        end: entry && entry.last > end ? entry.last : end,
+      }
     } else if (dated.length > 0) {
       const near = dated.reduce((a, b) => (Math.abs(b - week) < Math.abs(a - week) ? b : a))
       const start = addDays(byWeek.get(near)!.first, 7 * (week - near))
@@ -1114,6 +1121,8 @@ export function programFrom(input: {
   unlockedPhases?: readonly (Phase | string)[] | null
   /** The calendar's weeks per phase; the one number the Week schedule counts with too. */
   weeksPerPhase?: number
+  /** The calendar's start date of each week of the plan. */
+  weekStarts?: readonly string[]
 }): ProgramData {
   return {
     scorebug: scorebugFrom(input.state),
@@ -1123,6 +1132,7 @@ export function programFrom(input: {
       calendar: input.calendar,
       unlockedPhases: input.unlockedPhases,
       weeksPerPhase: input.weeksPerPhase,
+      weekStarts: input.weekStarts,
     }),
     notice: input.notice ?? null,
   }

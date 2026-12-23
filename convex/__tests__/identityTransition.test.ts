@@ -973,7 +973,7 @@ async function expectNoWrites(t: TestConvex, as: Caller, a: Returning) {
   expect(await everyRow(t)).toEqual(before)
 }
 
-/** One mapped athlete on the production issuer, with the adult and deletion settings live. */
+/** One mapped athlete on the production issuer, with the deletion settings live. */
 async function verifying() {
   const t = setup()
   jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
@@ -1050,7 +1050,11 @@ describe('controlled verification: 18-pair cutover and rollback', () => {
 
       const after = await account(verifier)
       expect(after.clerkId).toBe(subject)
-      expect(after.seen).toEqual(before.seen)
+      expect(after.seen).toEqual({
+        ...before.seen,
+        // Assistant access is offered only once the cutover is open to everyone
+        'assistantAccess:status': { eligible: false, granted: true },
+      })
       await expectNoWrites(t, verifier, a)
 
       // The other 17, held subjects, a fresh sign-up and the session from before the switch

@@ -54,6 +54,8 @@ export interface ProfileFacts {
   /** Sport category name. The stored code stays off the screen. */
   category?: string | null
   daysPerWeek?: number | null
+  /** How many a week, with a change that hasn't started ("4 a week from Dec 28"). */
+  trainingDays?: string | null
   experience?: string | null
   lastAssessment?: string | null
   email?: string | null
@@ -100,6 +102,8 @@ export interface ProfileScreenProps {
   onEditMax?: (slug: CoreMax['slug']) => void
   /** With no max set, the one "Add your maxes" row opens all three lifts at once. */
   onAddMaxes?: () => void
+  /** The Training days row opens the Training days sheet; without this it only states the number. */
+  onChangeDays?: () => void
   /** The gender row shows only when this is wired. */
   onEditGender?: () => void
   /** The Experience row opens the Experience sheet; without this it explains the answer. */
@@ -162,32 +166,23 @@ function EmailRow({ email, testID }: { email: string; testID: string }) {
   )
 }
 
-export type TrainingInfoRow = 'category' | 'days' | 'experience' | 'assessment'
+export type TrainingInfoRow = 'category' | 'experience' | 'assessment'
 
 /**
  * What a Training info row explains when tapped: the athlete's value in a
  * line, then why it matters, worded as Training Science words it, and the
- * Training Science section that says more (none for training days, which no
- * section covers, so the link opens the screen's top).
+ * Training Science section that says more.
  */
 export function trainingInfoExplanation(
   row: TrainingInfoRow,
   profile: ProfileFacts
-): { lines: string[]; section?: ScienceLink } {
+): { lines: string[]; section: ScienceLink } {
   switch (row) {
     case 'category':
       return {
         lines: [`${profile.category} is your sport's training category.`, CATEGORY_WHY],
         section: 'category',
       }
-    case 'days': {
-      const days = profile.daysPerWeek ?? 0
-      return {
-        lines: [
-          `Your plan schedules ${days} ${days === 1 ? 'workout' : 'workouts'} a week, the number of days you said you can train.`,
-        ],
-      }
-    }
     case 'experience':
       return {
         lines: [`Your assessment answer: ${profile.experience}.`, EXPERIENCE_WHY],
@@ -428,6 +423,7 @@ export function ProfileScreen({
   maxes = SAMPLE_MAXES,
   onEditMax,
   onAddMaxes,
+  onChangeDays,
   onEditGender,
   onEditExperience,
   onEditName,
@@ -527,16 +523,14 @@ export function ProfileScreen({
             </>
           ) : null}
           {profile.daysPerWeek ? (
-            <>
-              <RecordRow
-                icon={CalendarDays}
-                label="Training days"
-                value={`${profile.daysPerWeek} a week`}
-                numericValue
-                {...infoRow('days', `${testID}-training-days`)}
-              />
-              {explanation('days', `${testID}-training-days`)}
-            </>
+            <RecordRow
+              icon={CalendarDays}
+              label="Training days"
+              value={profile.trainingDays ?? `${profile.daysPerWeek} a week`}
+              numericValue
+              onPress={onChangeDays}
+              testID={`${testID}-training-days`}
+            />
           ) : null}
           {profile.experience ? (
             <>

@@ -9,7 +9,6 @@ import {
   requireCurrentUser,
   requireExpectedAccount,
 } from './authHelpers'
-import { endAccessUnlessEligible } from './assistantAccess'
 import { genderValidator } from './schema'
 import { PROFILE_NAME_MAX, normalizeProfileName } from '../lib/profileName'
 
@@ -91,7 +90,6 @@ export const recordTermsAcceptance = mutation({
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx, args.expectedClerkId)
     await ctx.db.patch(user._id, termsAcceptanceFields(args.termsAcceptance, Date.now()))
-    await endAccessUnlessEligible(ctx, user._id)
   },
 })
 

@@ -18,13 +18,16 @@ jest.mock('convex/react', () => ({
         ? mockIntakes
         : name === 'getCoreLiftExercises'
           ? []
-          : undefined,
+          : name === 'getTrainingDays'
+            ? null
+            : undefined,
   useMutation: (name: string) => (name === 'changeExperience' ? mockChange : jest.fn()),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     users: { setGender: 'setGender', setName: 'setName' },
+    trainingDaysChange: { getTrainingDays: 'getTrainingDays' },
     userPrograms: {
       getCurrentProgramState: 'getCurrentProgramState',
       getProgressSummary: 'getProgressSummary',

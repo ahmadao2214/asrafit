@@ -28,7 +28,8 @@ This directory is the maintained source for verifying AsraFit on the web export.
 ## Features
 
 - [Android Back](./android-back.md) covers Android's Back button closing an open sheet first, then returning from Workout details, Settings and Training Science instead of closing the app (#446).
-- [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, allowing, declining and turning off assistant access, and the connector setup it reveals.
+- [Android large text](./android-large-text.md) covers whole letters in the shared text styles on Android above the normal text size (#458).
+- [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, choosing the app's appearance, allowing, declining and turning off assistant access, and the connector setup it reveals.
 - [App tour](./app-tour.md) covers replay from Profile, live controls, Back and return to Today. First Run covers the invitation and Skip.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
 - [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
@@ -47,6 +48,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.
 - [Signed in with no plan](./signed-in-no-plan.md) covers the First Run opener for a signed-in account with no program: `Use a different account` replaces `I have an account` (#352).
 - [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the tab bar, the week schedule with Move on unlocked days, month selection, and the system tab bar.
+- [Training days](./training-days.md) covers changing training days from Profile: the days and when they start, Save, and the new days on Profile, Today and Program (#266).
 - [Workout demo](./workout-demo.md) covers editing and logging the landing page sample workout through its summary.
 - [Workout equipment](./workout-equipment.md) covers a session-only Home setup, restoring a swap, skipping an unmatched lift, and checking saved exercises after resume.
 - [Workout exit and resume](./workout-exit-resume.md) covers X → Exit pausing the session so Today offers Resume with the logged sets intact, and Discard as its own confirmed choice.

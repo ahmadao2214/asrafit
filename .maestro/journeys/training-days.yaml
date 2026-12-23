@@ -1,0 +1,93 @@
+url: ${VERIFY_URL}
+---
+# Change training days from Profile (#266): the row opens the sheet, a tap on a
+# day says when the new days start, and Profile, Today and Program show the
+# change. The onboarded persona trains all seven days and starts
+# today, so its first new week is week 2, a week from now.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- tapOn:
+    id: 'profile-training-days|Training days, 7 a week'
+- extendedWaitUntil:
+    visible:
+      id: 'training-days-sheet-day-1|Monday'
+    timeout: 30000
+- takeScreenshot: 01-sheet
+# Closing without Save leaves the plan as it was.
+- tapOn:
+    id: 'training-days-sheet-day-2|Tuesday'
+- extendedWaitUntil:
+    visible: 'Starts .*'
+    timeout: 15000
+- tapOn: 'Close'
+- extendedWaitUntil:
+    notVisible: 'Starts .*'
+    timeout: 15000
+- tapOn:
+    id: 'profile-training-days|Training days, 7 a week'
+- extendedWaitUntil:
+    visible:
+      id: 'training-days-sheet-day-1|Monday'
+    timeout: 30000
+# Down to Monday, Wednesday and Friday.
+- tapOn:
+    id: 'training-days-sheet-day-2|Tuesday'
+- tapOn:
+    id: 'training-days-sheet-day-4|Thursday'
+- tapOn:
+    id: 'training-days-sheet-day-6|Saturday'
+- tapOn:
+    id: 'training-days-sheet-day-0|Sunday'
+- extendedWaitUntil:
+    visible: 'Starts .*'
+    timeout: 15000
+- takeScreenshot: 02-three-days
+- tapOn: 'Save'
+# Profile's row says when the new days start.
+- extendedWaitUntil:
+    visible:
+      id: 'profile-training-days|Training days, 3 a week from .*'
+    timeout: 30000
+- takeScreenshot: 03-saved
+# This week stays as is: today's workout is still there.
+- tapOn: 'Today'
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- assertVisible: 'Start Workout'
+- takeScreenshot: 04-today
+# Program's calendar: this week still has its other days, week 2 only the new
+# ones. One tick right of the slider's fixed caret is week 2.
+- tapOn:
+    id: 'tab-program|Program'
+- extendedWaitUntil:
+    visible:
+      id: 'program-week-title|This week · .*'
+    timeout: 30000
+- tapOn:
+    point: '53%,19%'
+- extendedWaitUntil:
+    visible:
+      id: 'program-week-title|Week 2 · .*'
+    timeout: 10000
+- assertVisible:
+    id: 'program-session-.*|Mon.*Open workout\.'
+- assertVisible:
+    id: 'program-session-.*|Wed.*Open workout\.'
+- assertVisible:
+    id: 'program-session-.*|Fri.*Open workout\.'
+- assertNotVisible:
+    id: '(Sun|Tue|Thu|Sat).*Open workout\.'
+- takeScreenshot: 05-program-week-2
+- runFlow: ../subflows/_evidence-stop.yaml

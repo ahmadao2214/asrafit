@@ -101,6 +101,9 @@ export function TrainingScreen({
     <YStack testID={testID} flex={1} bg={bg} position="relative">
       <YStack
         ref={contentRef as never}
+        // Always a native view. Otherwise hiding it adds one, native moves everything inside to
+        // it, and on Android a canvas (the exercise figure) loses its picture (#466).
+        collapsable={false}
         flex={1}
         aria-hidden={hiddenFromAccessibility || undefined}
         importantForAccessibility={hiddenFromAccessibility ? 'no-hide-descendants' : 'auto'}

@@ -22,6 +22,7 @@ import {
   useFontScale,
   useScaledType,
   useSystemRoles,
+  type LineSpan,
 } from '../system'
 
 /** The words-colour label above a field or a set of choices. */
@@ -35,6 +36,43 @@ export function FieldLabel({ children, nativeID }: { children: string; nativeID?
 
 /** Keeps an empty last line, or an empty draft, as a line of its own. */
 const ZERO_WIDTH_SPACE = '\u200B'
+
+type DrawnLine = TextLayoutEvent['nativeEvent']['lines'][number]
+
+/** The caret's line, or `null` when the lines were measured from another draft. */
+function findCaretLine(lines: DrawnLine[], text: string, caret: number, paddingTop: number) {
+  if (lines.map((line) => line.text).join('') !== text + ZERO_WIDTH_SPACE) return null
+  let start = 0
+  // At a wrap, the caret is drawn at the start of the next line.
+  let index = lines.findIndex((line) => {
+    if (caret < start + line.text.length) return true
+    start += line.text.length
+    return false
+  })
+  if (index < 0) {
+    index = lines.length - 1
+    start -= lines[index].text.length
+  }
+  const span = ({ y, height }: DrawnLine): LineSpan => ({
+    top: paddingTop + y,
+    bottom: paddingTop + y + height,
+  })
+  const line = lines[index]
+  const previous = lines[index - 1]
+  const next = lines[index + 1]
+  // The field may wrap one word, or one character of a long word, away from this copy.
+  const wraps = (above: DrawnLine | undefined) => above && !above.text.endsWith('\n')
+  const isBetweenWords = (above: DrawnLine) => /\s$/.test(above.text)
+  const afterWrap = previous && isBetweenWords(previous) ? line.text.search(/\s|$/) : 1
+  const beforeWrap = isBetweenWords(line) ? line.text.length - line.text.search(/\S*\s+$/) : 1
+  const neighbour =
+    wraps(previous) && caret - start <= afterWrap
+      ? previous
+      : next && wraps(line) && start + line.text.length - caret <= beforeWrap
+        ? next
+        : undefined
+  return { ...span(line), neighbour: neighbour && span(neighbour) }
+}
 
 /**
  * Tells the sheet which line of a long field the caret is on. Android has no event for
@@ -51,22 +89,14 @@ function CaretLineProbe({
   caret: number
   style: TextStyle & { paddingTop: number }
 }) {
-  const caretLineRef = useContext(SheetCaretContext)
-  const [lines, setLines] = useState<TextLayoutEvent['nativeEvent']['lines']>([])
+  const sheetCaret = useContext(SheetCaretContext)
+  const [lines, setLines] = useState<DrawnLine[]>([])
   const { paddingTop } = style
   useEffect(() => {
-    if (!caretLineRef) return
-    let end = 0
-    // At a wrap, the caret is drawn at the start of the next line.
-    const line = lines.find(({ text: drawn }) => caret < (end += drawn.length)) ?? lines.at(-1)
-    caretLineRef.current = line
-      ? { top: paddingTop + line.y, bottom: paddingTop + line.y + line.height }
-      : null
-    return () => {
-      caretLineRef.current = null
-    }
-  }, [caretLineRef, lines, caret, paddingTop])
-  if (!caretLineRef) return null
+    sheetCaret?.report(findCaretLine(lines, text, caret, paddingTop) ?? 'measuring')
+  }, [sheetCaret, lines, text, caret, paddingTop])
+  useEffect(() => () => sheetCaret?.report(null), [sheetCaret])
+  if (!sheetCaret) return null
   return (
     // Android ignores pointerEvents on text itself. Without this view, a tap on a line
     // under the probe counts as a tap outside the field, and the sheet closes the keyboard.
@@ -134,6 +164,7 @@ export function FeedbackField({
   const [initialValue] = useState(value)
   const [caret, setCaret] = useState(0)
   const tracksCaret = Platform.OS === 'android' && androidUncontrolled && multiline
+  const growsOnIOS = Platform.OS === 'ios' && multiline
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
   const stroke = focused ? 2 : 1
   const remaining = maxLength === undefined ? undefined : maxLength - value.length
@@ -155,9 +186,11 @@ export function FeedbackField({
         accessibilityLabel={label}
         aria-label={label}
         multiline={multiline}
-        // On Android this is a cap. Longer text would scroll inside the field, which then keeps
+        // On a phone this is a cap. Longer text would scroll inside the field, which then keeps
         // drags from the sheet and moves its lines. minHeight already gives four lines.
-        numberOfLines={tracksCaret ? undefined : multiline ? 4 : 1}
+        numberOfLines={tracksCaret || growsOnIOS ? undefined : multiline ? 4 : 1}
+        // iOS scrolls the sheet to the caret only if the field can't scroll itself.
+        scrollEnabled={growsOnIOS ? false : undefined}
         textAlignVertical={multiline ? 'top' : 'center'}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Pressable, useColorScheme } from 'react-native'
+import { Pressable } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { Star } from '@tamagui/lucide-icons'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import { useAppColorScheme } from '../../hooks/useAppearancePreference'
 import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import {
@@ -57,7 +58,7 @@ export function RatingFeedbackSheet({
   sport,
   scheme,
 }: RatingFeedbackSheetProps) {
-  const colorScheme = useColorScheme()
+  const colorScheme = useAppColorScheme()
   const toast = useFeedbackToast({ sport, scheme })
   const submitRating = useMutation(api.feedback?.submitRating as typeof api.feedback.submitRating)
 
@@ -105,7 +106,7 @@ export function RatingFeedbackSheet({
     try {
       const context = buildFeedbackContext({
         screenRoute,
-        colorScheme: colorScheme === 'dark' ? 'dark' : 'light',
+        colorScheme,
         programContext,
       })
 
