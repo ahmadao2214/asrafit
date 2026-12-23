@@ -13,9 +13,9 @@ Not on every pull request, and not nightly.
 
 ## How to run it
 
-You need Xcode 27.2, CocoaPods (`brew install cocoapods`), `.env.e2e` and `.env.local`. Explore needs Node 24.12+, and the script runs it through `npx`, so your own Node stays as it is.
+You need Xcode 27.2 (newer versions are untested), CocoaPods (`brew install cocoapods`), `.env.e2e` and `.env.local`. Explore needs Node 24.12+, and the script runs it through `npx`, so your own Node stays as it is.
 
-**SDK 58 compatibility:** [PR #103](https://github.com/ahmadao2214/asrafit/pull/103) merged at `27a4aab11c8eb6b5b4a027e69860593c26e670bb` with Expo 58.0.25, React Native 0.88.1 and Router 58.0.31. The upgrade resolves the old SDK 54 scene-lifecycle launch blocker without changing Xcode 27.2. The wrapper checks the installed Expo version and ad-hoc signs simulator builds so Clerk SecureStore can access the keychain. It leaves deployment targets to the upgraded native defaults.
+It needs Expo SDK 58. The wrapper checks the installed version and ad-hoc signs simulator builds, so Clerk SecureStore can reach the keychain.
 
 For AI exploration, a logged-in `claude` or `codex` executable must be on the shell's `PATH`; being logged into T3 alone does not put its bundled CLI there. Check `codex login status` (or Claude's login status) in that shell before running. Replays need neither CLI.
 
@@ -32,8 +32,7 @@ Those commands create a disposable simulator. The saved onboarded replay require
 
 | State | Account | What it covers |
 | --- | --- | --- |
-| `signed-out` | none | sign-in and sign-up |
-| `needs-intake` | a throwaway persona, deleted after | intake |
+| `signed-out` | none | the First Run and sign-in |
 | `onboarded` | the review account, `review+clerk_test@example.com` | Today, Program, History, Profile, workout detail |
 | `phase-end` | a throwaway persona, deleted after | reassessment |
 
@@ -71,31 +70,11 @@ When a screen's labels change, a replay step can stop matching. The run then sto
 
 ## Later
 
-- **The before/after review.** Explore can mark what changed between two commits (`expo-explore capture`), requiring Expo/Router 57+ and its Metro override support. SDK 58 clears the version prerequisite; this integration has not yet validated automatic capture.
+- **The before/after review.** Explore can mark what changed between two commits (`expo-explore capture`), requiring Expo/Router 57+ and its Metro override support. SDK 58 clears the version prerequisite; automatic capture is untested.
 - **Android.** Native Android validation remains unproven; verify the local SDK/emulator before planning an Android sweep.
 
-## Local validation — November 13, 2026
+## Last known state
 
-The original SDK 54 Release simulator binary built on the no-space external volume and passed the E2E-host/secret scan. Explore 0.23.0 passed model preflight with the existing Codex ChatGPT login (`gpt-6.1-sol`) after Claude preflight failed. It created a local iPhone 17 Pro, installed/launched the app twice, reported zero screens and a launch blocker, and deleted its simulator. A separate local launch reproduced the UIKit scene-lifecycle error. No cloud simulator or EAS build was used for Explore. At that point no replay was saved because there was no successful observed path.
+The last recorded runs are from November 14, 2026. The saved replay, `.expo-explore/replays/onboarded.json`, covered seven screens read-only. It taps workout names that have since changed, so expect to record it again.
 
-The SDK 58 upgrade independently proves signed native athlete navigation and coach smoke coverage; it is not an Explore baseline. Its durable review account now has an in-progress workout: do not complete, delete or reset it during a sweep. Legacy warmup-containing templates also expose an unrelated detail-to-execution exercise-order mismatch; visual coverage must not be reported as acceptance of that transfer. The upgrade seeded 36 skill-level templates on E2E without resetting the account. `seed:seedAll` alone does not seed templates; broader generation is a separate E2E data change, not an implicit review step.
-
-At resumption the internal disk had about 148 MiB free, below the wrapper's 3 GiB simulator reserve. External build space does not remove that requirement. Reclaim internal space safely before building/running a fresh Explore simulator; do not bypass the guard or delete another thread's simulator/cache.
-
-### Attached pilot — November 14 UTC
-
-The accepted SDK 58 Release bundle passed the E2E-host/secret scan, and its existing signed-in iPhone 18 Pro was reused through the T3-bound controller after the upgrade session released ownership. No new simulator, app build, account provisioning, credential input, upload or paid service was used. Explore 0.23.0's black-box engine ran with the actual T3 controller 0.21.36 and Codex `gpt-6.1-sol` local login.
-
-The pilot recorded 11 observed screen states, 17 observations and 28 action attempts, including all four athlete tabs, workout/exercise detail and Training Science sections. It is a **failed/partial pilot, not an accepted baseline**: native `back --in-app` failed with `in-app back control is not available`. The adapter stopped further controller commands and its diagnostic was inspected without retrying input. Native back gestures are now rejected locally before dispatch; subsequent runs must use observed tab/back-button labels.
-
-Failed-pilot evidence is under `/Volumes/wander-fit-review/app/e2e-artifacts/explore/20261114-attached-onboarded/` (`screen-map.json`, `artifacts/`, `attached-run.json`). After explicit approval to resume, the adapter's missing image-frame IDs were also fixed: named captures require these IDs. Fresh relaunches avoid carrying prior navigation and scroll state into a replay.
-
-The observed-action replay then finished all 20 planned steps: 12 successful actions, seven named screens and eight variants/captures (including the expanded Understanding Your Numbers section), no failed actions and no open gaps. Explore's schema/artifact validation returned no problems. Evidence: `/Volumes/wander-fit-review/app/e2e-artifacts/explore/20261114-attached-onboarded-replay-verified/`. The model was not used for replay. The report still has `partial` coverage because other controls remain unexplored; this is a verified **scoped read-only baseline**, not proof of every app screen, coach coverage, execution correctness or the other account states.
-
-A fresh model sweep with the fixed frame IDs and native back disabled also finished, but its Upper Body exercise-detail path could not dismiss an unlabeled control under the semantic-only policy. Its report explicitly lists the resulting coverage gaps. Prefer the verified Lower Body replay for the initial baseline; do not loosen account-safety guards or call the model sweep exhaustive.
-
-Maestro parent #69 and journeys #76–#88 remain unchanged. This adds a local visual map/replay alongside their assertions, not a replacement or another blocking CI job. No release workflow, cloud simulator allowance, build credit policy or production backend configuration changes are included.
-
-### Final wrapper build validation
-
-The final wrapper completed its local SDK 58 Release simulator build with exit 0 and produced `e2e-artifacts/explore/build/Build/Products/Release-iphonesimulator/asrafit.app` in the external validation checkout. Its log is `/Volumes/wander-fit-review/explore-build-validation/build-final-wrapper.log`. This validates the final Node 24 prebuild/build path and bundle checks, not a fresh-install runtime: this new binary was not launched. The accepted attached replay above used the independently validated upgrade binary. Final unit validation passed all 60 Jest suites / 2,186 tests and typecheck; the attached-only replay guard also has failing-before/passing-after subprocess coverage. Sol's scoped recheck approved that guard.
+Never complete, delete or reset a workout on the review account during a sweep.

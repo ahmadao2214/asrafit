@@ -54,7 +54,7 @@ export {
 export { athletePointAt, drawEase, pointAlong, progressAt } from './timing'
 export { seededRandom, sample, flatten, wobble, toD, boundsOf, pathPoints } from './wobble'
 
-/** The five Gate 2 pilot sports (featured in the compact Pilot Contact Sheet). */
+/** A sample of five sports, for checks that don't need them all. */
 export const PILOT_SPORTS = [
   'basketball',
   'soccer',
@@ -63,7 +63,7 @@ export const PILOT_SPORTS = [
   'swimming',
 ] as const satisfies readonly SportSlug[]
 
-/** Every seeded sport has its own bespoke declarative board spec (Decision 1B). */
+/** Every seeded sport has its own bespoke declarative board spec. */
 export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   basketball: basketballBoard,
   soccer: soccerBoard,

@@ -1,5 +1,5 @@
 /**
- * Type scale for the athlete app (design audit F08), in points.
+ * Type scale for the athlete app, in points.
  * The role components in components/system/Typography.tsx read these values.
  */
 export const TYPE_SCALE = {

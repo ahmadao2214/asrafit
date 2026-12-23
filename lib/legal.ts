@@ -55,10 +55,8 @@ export function legalUrl(page: LegalPage, raw = process.env.EXPO_PUBLIC_SITE_URL
 
 /**
  * The full Health & Fitness Disclaimer, shown in App Settings and in the
- * First Run's Save your plan sheet. Working draft
- * (plans/legal-compliance/drafts/HEALTH_AND_FITNESS_DISCLAIMER.md, section 2):
- * it still needs attorney review before launch. Bump `disclaimerVersion` when
- * it changes.
+ * First Run's Save your plan sheet. Working draft: it still needs attorney
+ * review before launch. Bump `disclaimerVersion` when it changes.
  */
 export const HEALTH_DISCLAIMER = {
   title: 'Health & Fitness Disclaimer',

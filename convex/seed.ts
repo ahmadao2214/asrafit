@@ -12,16 +12,11 @@ import {
 import { Id } from './_generated/dataModel'
 
 /**
- * Seed Functions
- *
- * These mutations populate the database with reference data.
- * Run from Convex dashboard: seed.seedAll({})
+ * Fills the database with reference data. Start with seed.seedAll({}).
  * Every function here is internal: run it from the Convex dashboard or `npx convex run`, never from the app.
  */
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SEED ALL REFERENCE DATA
-// ─────────────────────────────────────────────────────────────────────────────
+// ── SEED ALL REFERENCE DATA ──
 
 /**
  * Seeds all reference data (categories, sports, exercises)
@@ -36,7 +31,6 @@ export const seedAll = internalMutation({
       exercises: { created: 0, skipped: 0 },
     }
 
-    // Seed GPP Categories
     for (const category of GPP_CATEGORIES) {
       const existing = await ctx.db
         .query('gpp_categories')
@@ -51,7 +45,6 @@ export const seedAll = internalMutation({
       }
     }
 
-    // Seed Sports
     for (const sport of SPORTS) {
       const existing = await ctx.db
         .query('sports')
@@ -66,7 +59,6 @@ export const seedAll = internalMutation({
       }
     }
 
-    // Seed Exercises
     for (const exercise of EXERCISES) {
       const existing = await ctx.db
         .query('exercises')
@@ -88,13 +80,8 @@ export const seedAll = internalMutation({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// INDIVIDUAL SEED FUNCTIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── INDIVIDUAL SEED FUNCTIONS ──
 
-/**
- * Seed only GPP categories
- */
 export const seedCategories = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -119,9 +106,6 @@ export const seedCategories = internalMutation({
   },
 })
 
-/**
- * Seed only sports
- */
 export const seedSports = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -146,9 +130,6 @@ export const seedSports = internalMutation({
   },
 })
 
-/**
- * Seed only exercises
- */
 export const seedExercises = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -285,9 +266,7 @@ export const syncExerciseProgressions = internalMutation({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SAMPLE TEMPLATE SEEDING
-// ─────────────────────────────────────────────────────────────────────────────
+// ── SAMPLE TEMPLATE SEEDING ──
 
 /**
  * Seed a sample program template (for testing)
@@ -296,7 +275,6 @@ export const syncExerciseProgressions = internalMutation({
 export const seedSampleTemplate = internalMutation({
   args: {},
   handler: async (ctx) => {
-    // Helper to get exercise ID by slug
     const getExerciseId = async (slug: string): Promise<Id<'exercises'>> => {
       const exercise = await ctx.db
         .query('exercises')
@@ -310,7 +288,6 @@ export const seedSampleTemplate = internalMutation({
       return exercise._id
     }
 
-    // Check if template already exists
     const existing = await ctx.db
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
@@ -327,14 +304,13 @@ export const seedSampleTemplate = internalMutation({
       return { message: 'Sample template already exists', id: existing._id }
     }
 
-    // Resolve exercise slugs to IDs
     const exercises = await Promise.all(
       SAMPLE_TEMPLATE.exercises.map(async (e) => ({
         exerciseId: await getExerciseId(e.exerciseSlug),
         sets: e.sets,
         reps: e.reps,
         tempo: e.tempo,
-        restSeconds: e.restSeconds, // Updated field name
+        restSeconds: e.restSeconds,
         notes: e.notes,
         orderIndex: e.orderIndex,
       }))
@@ -348,7 +324,7 @@ export const seedSampleTemplate = internalMutation({
       day: SAMPLE_TEMPLATE.day,
       name: SAMPLE_TEMPLATE.name,
       description: SAMPLE_TEMPLATE.description,
-      estimatedDurationMinutes: SAMPLE_TEMPLATE.estimatedDurationMinutes, // Updated field name
+      estimatedDurationMinutes: SAMPLE_TEMPLATE.estimatedDurationMinutes,
       exercises,
     })
 
@@ -363,7 +339,6 @@ export const seedSampleTemplate = internalMutation({
 export const seedAllSkillLevelTemplates = internalMutation({
   args: {},
   handler: async (ctx) => {
-    // Helper to get exercise ID by slug
     const getExerciseId = async (slug: string): Promise<Id<'exercises'>> => {
       const exercise = await ctx.db
         .query('exercises')
@@ -379,7 +354,7 @@ export const seedAllSkillLevelTemplates = internalMutation({
 
     const results: { created: number; skipped: number } = { created: 0, skipped: 0 }
     const skillLevels = ['Novice', 'Moderate', 'Advanced'] as const
-    const gppCategories = [1, 2, 3, 4] // All 4 GPP categories
+    const gppCategories = [1, 2, 3, 4]
 
     // Base exercises for lower body day (warmup + main + cooldown)
     const lowerBodyExercises = [
@@ -582,7 +557,6 @@ export const seedAllSkillLevelTemplates = internalMutation({
       notes: 'Cooldown',
     }
 
-    // Create templates for all combinations
     for (const categoryId of gppCategories) {
       for (const skillLevel of skillLevels) {
         // Day 1: Lower Body
@@ -604,7 +578,6 @@ export const seedAllSkillLevelTemplates = internalMutation({
           }))
         )
 
-        // Check and create Day 1
         const existingDay1 = await ctx.db
           .query('program_templates')
           .withIndex('by_assignment', (q) =>
@@ -746,23 +719,12 @@ export const seedAllSkillLevelTemplates = internalMutation({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// BASKETBALL PROGRAM SEEDING (PRE-34)
-// Category 2: Explosive/Vertical - Trial User Program
-// ─────────────────────────────────────────────────────────────────────────────
+// ── BASKETBALL PROGRAM SEEDING ──
 
-/**
- * Seed basketball program templates for trial user
- * Week 1, Days 1-3 for Category 2 (Explosive/Vertical), Moderate skill level
- *
- * Uses new schema fields:
- * - intensityPercent: for "@ 65%" prescriptions
- * - section: for warmup/main/circuit/finisher grouping
- */
+/** Seeds category 2 (Explosive/Vertical), Moderate, week 1, days 1-3. */
 export const seedBasketballProgram = internalMutation({
   args: {},
   handler: async (ctx) => {
-    // Helper to get exercise ID by slug
     const getExerciseId = async (slug: string): Promise<Id<'exercises'>> => {
       const exercise = await ctx.db
         .query('exercises')
@@ -784,9 +746,7 @@ export const seedBasketballProgram = internalMutation({
     const skillLevel = 'Moderate' as const
     const week = 1
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // DAY 1: Lower Push
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── DAY 1: Lower Push ──
     const day1Exercises = [
       // WARMUP
       {
@@ -868,7 +828,6 @@ export const seedBasketballProgram = internalMutation({
       }))
     )
 
-    // Check and create Day 1
     const existingDay1 = await ctx.db
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
@@ -899,9 +858,7 @@ export const seedBasketballProgram = internalMutation({
       results.skipped++
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // DAY 2: Upper Push/Pull
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── DAY 2: Upper Push/Pull ──
     const day2Exercises = [
       // WARMUP
       {
@@ -1060,7 +1017,6 @@ export const seedBasketballProgram = internalMutation({
       }))
     )
 
-    // Check and create Day 2
     const existingDay2 = await ctx.db
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
@@ -1091,9 +1047,7 @@ export const seedBasketballProgram = internalMutation({
       results.skipped++
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // DAY 3: Lower Hinge
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── DAY 3: Lower Hinge ──
     const day3Exercises = [
       // WARMUP
       {
@@ -1195,7 +1149,6 @@ export const seedBasketballProgram = internalMutation({
       }))
     )
 
-    // Check and create Day 3
     const existingDay3 = await ctx.db
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
@@ -1247,7 +1200,6 @@ export const seedExampleUserProgram = internalMutation({
     userId: v.id('users'),
   },
   handler: async (ctx, args) => {
-    // Get the sport for Soccer
     const sport = await ctx.db
       .query('sports')
       .withIndex('by_name', (q) => q.eq('name', EXAMPLE_INTAKE.sportName))
@@ -1257,7 +1209,6 @@ export const seedExampleUserProgram = internalMutation({
       throw new Error(`Sport not found: ${EXAMPLE_INTAKE.sportName}. Run seedSports first.`)
     }
 
-    // Check if user already has a program
     const existingProgram = await ctx.db
       .query('user_programs')
       .withIndex('by_user', (q) => q.eq('userId', args.userId))
@@ -1273,7 +1224,6 @@ export const seedExampleUserProgram = internalMutation({
 
     const now = Date.now()
 
-    // 1. Create intake_responses record
     const intakeResponseId = await ctx.db.insert('intake_responses', {
       userId: args.userId,
       sportId: sport._id,
@@ -1287,7 +1237,6 @@ export const seedExampleUserProgram = internalMutation({
       completedAt: now,
     })
 
-    // 2. Create user_programs record
     const programId = await ctx.db.insert('user_programs', {
       userId: args.userId,
       intakeResponseId,
@@ -1302,7 +1251,6 @@ export const seedExampleUserProgram = internalMutation({
       updatedAt: now,
     })
 
-    // 3. Create user_progress record (starting fresh)
     const progressId = await ctx.db.insert('user_progress', {
       userId: args.userId,
       userProgramId: programId,
@@ -1310,14 +1258,13 @@ export const seedExampleUserProgram = internalMutation({
       weeksCompleted: 0,
       blocksCompleted: 0,
       uniqueExercisesPerformed: [],
-      totalExercisesInCategory: EXERCISES.length, // Will be refined later
+      totalExercisesInCategory: EXERCISES.length,
       averageWorkoutsPerWeek: 0,
       currentStreak: 0,
       longestStreak: 0,
       updatedAt: now,
     })
 
-    // 4. Mark intake complete on user
     await ctx.db.patch(args.userId, {
       intakeCompletedAt: now,
     })
@@ -1332,13 +1279,8 @@ export const seedExampleUserProgram = internalMutation({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// UTILITY FUNCTIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── UTILITY FUNCTIONS ──
 
-/**
- * Get exercise ID by slug (utility for template creation)
- */
 export const getExerciseIdBySlug = internalQuery({
   args: { slug: v.string() },
   handler: async (ctx, args) => {
@@ -1351,9 +1293,6 @@ export const getExerciseIdBySlug = internalQuery({
   },
 })
 
-/**
- * Get all exercise slugs (for reference when creating templates)
- */
 export const getAllExerciseSlugs = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -1423,7 +1362,6 @@ export const clearAllData = internalMutation({
       results[table] = docs.length
     }
 
-    // Reset intakeCompletedAt on all users
     const users = await ctx.db.query('users').collect()
     for (const user of users) {
       if (user.intakeCompletedAt) {

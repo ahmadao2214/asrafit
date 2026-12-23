@@ -1,8 +1,8 @@
 /**
  * Maps Profile's Convex data (`userPrograms.getCurrentProgramState`,
  * `userPrograms.getIntakeHistory`, `userMaxes.getCoreLiftExercises`) onto the
- * props of `ProfileScreen` and `MaxSheet`. Pure, so the node Jest project can
- * test it.
+ * props of `ProfileScreen` and `MaxSheet`. Pure, so it is tested without
+ * React Native.
  */
 import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'

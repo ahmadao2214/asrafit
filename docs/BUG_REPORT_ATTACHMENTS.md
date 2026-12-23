@@ -1,8 +1,8 @@
 # Bug report screenshots and recordings: decision memo (#268)
 
-Status: **proposed, waiting on Azhar.** Nothing here is built. The context half of #268 (screen, control, workout, exercise and set; a screen picker from Profile; a preview of what's sent; the bug icon) is on main.
+Status: **approved 2026-12-19, not started** ([answers on #268](https://github.com/ahmadao2214/asrafit/issues/268)). The context half of #268 (screen, control, workout, exercise and set; a screen picker from Profile; a preview of what's sent; the bug icon) is on main.
 
-Attachments need native modules (one paid build), Convex file storage and a schema change (an optional `attachments` field on `bug_reports`). Each of those waits for Azhar's approval.
+Attachments need native modules (one paid build), Convex file storage and a schema change (an optional `attachments` field on `bug_reports`). The schema change and the module are approved. The paid build needs its own yes when it's time.
 
 ## What reports hold today
 
@@ -36,12 +36,13 @@ Hold back for now: the screenshot-taken offer (iOS only tells the app that a scr
 ## Copy that would change
 
 - Sheet subtitle, from "Text only. Leave out names, email addresses, sign-in codes and health information." to something like: "You can attach a screenshot of this screen. Check it first, and leave out names, email addresses, sign-in codes and health information."
+- The error screen has its own wording of that line (`components/RootErrorBoundary.tsx`).
 - Privacy policy, the Feedback line: add "adults can attach a screenshot or screen recording they choose", who sees it, the 90-day retention and deletion with the account. If the current notice still rules out screen recording, update that language as part of #309. Per the policy's own promise, publish the new version before the build that collects attachments.
 - App Store and Play data answers: "Photos or videos" and "Other user content", collected, linked to the account, not used for tracking.
 
-## Decisions for Azhar
+## Decided
 
-1. Screenshot first, with recordings by upload later: yes or no?
-2. Adults only, gated like replay (recommended), or the same rules for 14–17s too?
-3. Retention of 90 days after upload: OK?
-4. The schema change (an optional `attachments` field on `bug_reports`) and the native build that adds a view-capture module (`react-native-view-shot`) and later `expo-image-picker`.
+1. Screenshots first, recordings by upload later.
+2. Adults only, the same rule as session replay.
+3. Attachments are deleted 90 days after upload.
+4. An optional `attachments` field on `bug_reports`, and a native build that adds `react-native-view-shot` and later `expo-image-picker`.

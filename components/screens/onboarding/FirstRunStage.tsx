@@ -10,14 +10,9 @@ import { useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
 import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
-import {
-  STAGE_BACK_HEIGHT,
-  STAGE_GUTTER,
-  STAGE_MAX_WIDTH,
-  type StageWindow,
-} from '../../../lib/firstRunStage'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH, type StageWindow } from '../../../lib/firstRunStage'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { SystemThemeProvider, TextAction, useFontScale, useSystemRoles } from '../../system'
+import { SystemThemeProvider, useFontScale, useSystemRoles } from '../../system'
 import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
 
 export interface FirstRunStageState {
@@ -26,10 +21,9 @@ export interface FirstRunStageState {
   step: FirstRunQuestionStep
   scorebug: FirstRunScorebugSummary
   onBack?: () => void
-  backLabel: string
 }
 
-function StageBody({ sport, scheme, step, scorebug, onBack, backLabel }: FirstRunStageState) {
+function StageBody({ sport, scheme, step, scorebug, onBack }: FirstRunStageState) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
 
@@ -42,26 +36,16 @@ function StageBody({ sport, scheme, step, scorebug, onBack, backLabel }: FirstRu
       pb={8}
       width="100%"
     >
-      <YStack width="100%" maxW={STAGE_MAX_WIDTH - STAGE_GUTTER * 2} self="center" gap={8}>
+      <YStack width="100%" maxW={STAGE_MAX_WIDTH - STAGE_GUTTER * 2} self="center">
         <FirstRunScorebug
           sport={sport}
           scheme={scheme}
           step={step}
           {...scorebug}
+          onBack={onBack}
           testID="first-run-progress"
           stepTestID="first-run-step"
         />
-        <View style={{ height: STAGE_BACK_HEIGHT, alignItems: 'flex-start' }}>
-          {onBack ? (
-            <TextAction
-              label={backLabel}
-              onPress={onBack}
-              sport={sport}
-              scheme={scheme}
-              testID="first-run-back"
-            />
-          ) : null}
-        </View>
       </YStack>
     </YStack>
   )
@@ -124,7 +108,7 @@ export const useFirstRunStage = () => useContext(StageContext)
 
 /**
  * Holds one stage over the First Run's pages. The pages slide or fade
- * underneath; the scorebug and Back stay.
+ * underneath; the scorebug stays.
  */
 export function FirstRunStageProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(createStageStore)

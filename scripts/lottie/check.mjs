@@ -11,8 +11,8 @@
 //   node scripts/lottie/check.mjs soccer     # just these slugs
 //
 // Native players (lottie-ios, lottie-android) can't run here; the simulator
-// pass covers those. Structural checks run in Jest: lib/__tests__/sportAnimations.test.ts;
-// the pixel checks themselves live in frameChecks.mjs, tested in Jest too.
+// pass covers those. Structural checks are in lib/__tests__/sportAnimations.test.ts;
+// the pixel checks themselves live in frameChecks.mjs, which has its own test.
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

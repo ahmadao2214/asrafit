@@ -3,9 +3,10 @@
 //
 //   node scripts/exercise-figure/encode-motion.mjs <data dir>/<clip> <out dir> [--tol-mm 0.4]
 //
-// Reads <clip>/clip.json and <clip>/inputs.json (written by the figure's dump_inputs.py)
-// and writes <out dir>/<clip>.wfm plus <out dir>/<clip>.wfm.ts, a module exporting the
-// same bytes as base64 so the app imports it without a Metro asset rule.
+// Reads <clip>/clip.json and <clip>/inputs.json (written by the Python
+// scripts in this folder, such as extract-fbx.py) and writes <out dir>/<clip>.wfm plus <out dir>/<clip>.wfm.ts,
+// a module exporting the same bytes as base64 so the app imports it without a
+// Metro asset rule.
 // Format: docs/exercise-figure/motion-format.md.
 
 import fs from 'node:fs'

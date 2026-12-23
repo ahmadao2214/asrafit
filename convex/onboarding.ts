@@ -30,36 +30,12 @@ export const finishAppTour = mutation({
 })
 
 /**
- * Onboarding - Educational Flow After Intake
- *
- * Manages the onboarding flow state that runs after intake completion.
- * The onboarding explains GPP/SPP/SSP phases and builds user investment.
- *
- * FLOW:
- * 1. User completes intake → intakeCompletedAt is set
- * 2. User enters onboarding → onboardingProgress tracks current screen
- * 3. User completes OR skips → onboardingCompletedAt is set
- * 4. User can revisit from settings (onboardingProgress resets, completedAt preserved)
- *
- * SCREENS (10 total):
- * 0: Welcome to Your Journey
- * 1: The Three Phases (overview)
- * 2: Why This Works
- * 3: GPP Explained
- * 4: SPP Explained
- * 5: SSP Explained
- * 6: Your Personal Timeline
- * 7: Commitment (tap and hold)
- * 8: Unlock Progression
- * 9: Your First Workout Preview
+ * Everything below served a ten-screen flow after intake that explained the
+ * phases. Its screens are gone: the app calls only the two functions above.
  */
 
-// Total number of onboarding screens
 export const TOTAL_ONBOARDING_SCREENS = 10
 
-/**
- * Get the current onboarding state for the authenticated user
- */
 export const getOnboardingState = query({
   args: {},
   handler: async (ctx) => {
@@ -93,13 +69,6 @@ export const getOnboardingState = query({
   },
 })
 
-/**
- * Check if the user should see the onboarding flow
- * Returns true if:
- * - User is authenticated
- * - Intake is completed
- * - Onboarding is NOT completed
- */
 export const shouldShowOnboarding = query({
   args: {},
   handler: async (ctx) => {
@@ -117,7 +86,6 @@ export const shouldShowOnboarding = query({
       return false
     }
 
-    // Must have completed intake but NOT completed onboarding
     const intakeComplete = user.intakeCompletedAt != null
     const onboardingComplete = user.onboardingCompletedAt != null
 
@@ -146,7 +114,6 @@ export const startOnboarding = mutation({
       throw new Error('User not found')
     }
 
-    // Only initialize if not already started
     if (user.onboardingProgress === undefined) {
       await ctx.db.patch(user._id, {
         onboardingProgress: 0,
@@ -160,9 +127,6 @@ export const startOnboarding = mutation({
   },
 })
 
-/**
- * Advance to a specific screen in the onboarding flow
- */
 export const advanceOnboarding = mutation({
   args: {
     screenIndex: v.number(),
@@ -182,7 +146,6 @@ export const advanceOnboarding = mutation({
       throw new Error('User not found')
     }
 
-    // Validate screen index
     if (screenIndex < 0 || screenIndex >= TOTAL_ONBOARDING_SCREENS) {
       throw new Error(
         `Invalid screen index: ${screenIndex}. Must be 0-${TOTAL_ONBOARDING_SCREENS - 1}`
@@ -235,9 +198,6 @@ export const skipOnboarding = mutation({
   },
 })
 
-/**
- * Complete the onboarding flow normally (not skipped)
- */
 export const completeOnboarding = mutation({
   args: {},
   handler: async (ctx) => {
@@ -273,7 +233,6 @@ export const completeOnboarding = mutation({
 /**
  * Reset onboarding progress for revisit flow
  * Keeps completedAt intact but resets progress to 0
- * Used when user wants to review the onboarding from settings
  */
 export const resetOnboardingForRevisit = mutation({
   args: {},

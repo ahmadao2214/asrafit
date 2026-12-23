@@ -1,7 +1,7 @@
 /**
  * Chalk mesh: the sculpted body, built once from lofted rings.
  *
- * Ported from the approved Round 3D prototype (`engine/pipeline/sculpt.mjs`). Every number and
+ * Ported from the approved Round 3D prototype (not in this repo). Every number and
  * every operation follows the prototype, so the buffers match it byte for byte.
  *
  * Vertex layout, 52 bytes (13 x f32), the hybrid shader's `skin` input:

@@ -17,7 +17,7 @@ import {
   useSystemRoles,
 } from '../../system'
 
-/** First Run uses the approved outline. Alternate compositions are for the design book. */
+/** The app draws `mark`, the default. No screen passes the other two. */
 export type SplashDirection = 'mark' | 'word' | 'play'
 
 const TAGLINE_LEAD = 'Earn your spot.'

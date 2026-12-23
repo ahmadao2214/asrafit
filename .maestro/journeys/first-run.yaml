@@ -46,12 +46,12 @@ url: ${VERIFY_URL}
 - inputText: " "
 - extendedWaitUntil:
     visible:
-      id: "Step 2 of 6.*First game, in .*"
+      id: "Back. Step 2 of 6.*First game, in .*"
     timeout: 15000
 - inputText: " "
 - extendedWaitUntil:
     visible:
-      id: "Step 2 of 6.*First game, No set season.*"
+      id: "Back. Step 2 of 6.*First game, No set season.*"
     timeout: 15000
 - assertNotVisible:
     id: "report-bug|Report a bug"

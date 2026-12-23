@@ -5,8 +5,8 @@
 //
 // Every mark sits on a 100-unit grid. Balls are real spheres, turned a little
 // and projected, so a seam curves the way it does on the ball. A ball drawn
-// dead-on and symmetric reads as a badge. The soccer and football numbers were
-// picked by Azhar on 2026-11-29 (docs/design/onboarding-choices-2026-11-28.md).
+// dead-on and symmetric reads as a badge. The soccer and football numbers are
+// the owner's picks.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 

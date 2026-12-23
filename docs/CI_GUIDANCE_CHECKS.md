@@ -39,7 +39,6 @@ The keyboard fixtures replace only the wrapper in `SignInScreen.tsx` and expect 
 
 - Both layout checks scan source files and follow relative imports for JSX tag identifiers, resolving explicit named re-exports. They inspect the selected top-level component and local components it renders. Nested functions and conditional branches inside one component are treated as a single body. The keyboard check recognizes literal `<TextInput>` tags. Review the rendered hierarchy to confirm that the wrapper surrounds each input and that the layout applies the insets in the right places.
 - Playwright web journeys, Maestro flows and the simulator were not run for this change. It reads files only.
-- `AGENTS.md` still describes "a Tamagui Sheet" in the sheet section, and `components/system/SystemSheet.tsx` renders that `<Sheet>` directly.
 
 ## Related pull requests
 

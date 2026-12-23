@@ -1,7 +1,11 @@
 # Clerk User Cleanup
 
 The Clerk **Development** instance (`electric-leopard-75`) is capped at 100 users. When it fills up,
-every new sign-up fails. `scripts/clerk-cleanup.ts` finds and deletes junk users in bulk.
+every new sign-up in local development and tests fails. The released app uses the production
+instance and isn't affected. `scripts/clerk-cleanup.ts` finds and deletes junk users in bulk.
+
+Don't run it while accounts are still being moved between Clerk instances (#303). See
+[Production sign-in cutover](PRODUCTION_AUTH_CUTOVER.md).
 
 ## Setup
 
@@ -15,7 +19,7 @@ The script refuses to run with anything other than an `sk_test_` key.
 npx tsx scripts/clerk-cleanup.ts                     # dry run: table + count vs. the 100 cap
 npx tsx scripts/clerk-cleanup.ts --delete            # delete every flagged user
 npx tsx scripts/clerk-cleanup.ts --pick              # choose users by number ("1-5, 9" or "flagged")
-npx tsx scripts/clerk-cleanup.ts --delete --keep cofounder@gmail.com
+npx tsx scripts/clerk-cleanup.ts --delete --keep someone@example.com
 npx tsx scripts/clerk-cleanup.ts --delete --skip-convex-users   # leave users with Convex rows alone
 npx tsx scripts/clerk-cleanup.ts --env-file ../wander-fit-app/.env.local
 ```
@@ -47,8 +51,9 @@ is always kept, as is anything passed with `--keep`.
 
 ## Convex rows left behind
 
-Deleting a Clerk user does **not** delete its row in the Convex `users` table (there is no Clerk
-webhook). The script reads the dev deployment's `users` table with `npx convex data users`
+This script does **not** delete a user's row in the Convex `users` table. Clerk's `user.deleted`
+webhook does (`POST /clerk-webhook` in `convex/http.ts`), but only on a deployment that holds that
+instance's webhook secret. The script reads the dev deployment's `users` table with `npx convex data users`
 (read-only) and reports:
 
 - which flagged / deleted Clerk users still have a Convex row (`Convex` column, and a list after deleting)
@@ -56,47 +61,29 @@ webhook). The script reads the dev deployment's `users` table with `npx convex d
 
 It never modifies Convex.
 
-### Proposed cleanup (not implemented yet)
+### Removing them
 
-Orphaned rows are harmless to sign-ups, so there's no rush. When we do clean them:
+Orphaned rows are harmless to sign-ups, so there's no rush. `internal.users.purgeAthleteRecords`
+deletes an athlete's rows, in batches. It has no dry run and doesn't check Clerk, so use only ids from
+the script's orphan list.
 
-1. Back up the dev deployment: `npx convex export --path ./convex-backup.zip`.
-2. Add an `internalMutation` (internal, so it can't be called from the app) that takes one `clerkId`
-   and a `dryRun` flag, and **refuses** unless the `clerkId` is absent from Clerk (pass in the
-   script's orphan list; don't trust a hand-typed id):
+**The purge can't be undone, and on the wrong deployment it deletes real athletes.** The script compares
+one Clerk instance with one Convex deployment. If the two don't belong together, every live athlete is
+listed as orphaned.
 
-   ```ts
-   export const deleteOrphanedUser = internalMutation({
-     args: { clerkId: v.string(), dryRun: v.boolean() },
-     handler: async (ctx, { clerkId, dryRun }) => {
-       const user = await ctx.db.query("users").withIndex("by_clerk", (q) => q.eq("clerkId", clerkId)).first();
-       if (!user) return null;
-       // Trainer-owned data affects other users: stop and handle it by hand
-       const trainerOwned =
-         (await ctx.db.query("workouts").withIndex("by_trainer", (q) => q.eq("trainerId", user._id)).first()) ??
-         (await ctx.db.query("users").withIndex("by_trainer", (q) => q.eq("trainerId", user._id)).first());
-       if (trainerOwned) throw new Error(`${clerkId} owns trainer data; clean up manually`);
-       const byUser = ["user_maxes", "intake_responses", "user_programs", "gpp_workout_sessions",
-         "user_progress", "user_schedule_overrides"] as const;
-       const docs = [
-         ...(await Promise.all(byUser.map((t) =>
-           ctx.db.query(t).withIndex("by_user", (q) => q.eq("userId", user._id)).collect()))).flat(),
-         ...(await ctx.db.query("workouts").withIndex("by_client", (q) => q.eq("clientId", user._id)).collect()),
-         ...(await ctx.db.query("workoutSessions").withIndex("by_client", (q) => q.eq("clientId", user._id)).collect()),
-         ...(await ctx.db.query("trainerClientRelationships").withIndex("by_client", (q) => q.eq("clientId", user._id)).collect()),
-       ];
-       if (!dryRun) {
-         for (const doc of docs) await ctx.db.delete(doc._id);
-         await ctx.db.delete(user._id);
-       }
-       return { userId: user._id, dependentDocs: docs.length, dryRun };
-     },
-   });
-   ```
+1. Find the deployment the script read: `CONVEX_DEPLOYMENT` in its env file (`.env.local`, or the
+   `--env-file` you passed). A value already set in your shell wins over the file.
+   Use that name, without its `dev:` prefix, as `<name>` below. A bare `npx convex run` can pick a different one. Never use `--prod`.
+2. Check that it trusts the development Clerk instance:
+   `npx convex env get CLERK_JWT_ISSUER_DOMAIN --deployment <name>` must name `electric-leopard-75`.
+   If it doesn't, stop.
+3. Look at the orphan count. If most rows are orphaned, stop: the script probably compared the wrong pair.
+4. Back up: `npx convex export --path ~/convex-backup.zip --deployment <name>`. Keep the file outside
+   this repo. It holds athletes' data and the repo is public.
+5. For each orphan:
+   `npx convex run --deployment <name> users:purgeAthleteRecords '{"clerkId":"user_..."}'`.
 
-3. Run it with `dryRun: true` for each orphan, review the counts, then with `dryRun: false`:
-   `npx convex run admin:deleteOrphanedUser '{"clerkId":"user_...","dryRun":true}'`.
-4. The Clerk `user.deleted` webhook (`POST /clerk-webhook` in `convex/http.ts`) now removes an athlete's rows automatically, through `internal.users.purgeAthleteRecords`. It refuses accounts that own trainer data, which stay a manual job.
+It refuses accounts that own trainer data. Those stay a manual job.
 
 ## Legacy invitations
 

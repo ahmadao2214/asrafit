@@ -319,7 +319,7 @@ export const fixUserOnboardingState = internalMutation({
  * 4. user_maxes for core lifts
  * 5. Marks user's intake + onboarding as complete
  *
- * Usage: npx convex run debug:setupReassessmentTest '{"userEmail": "sebianmagrow@icloud.com"}'
+ * Usage: npx convex run debug:setupReassessmentTest '{"userEmail": "athlete@example.com"}'
  */
 export const setupReassessmentTest = internalMutation({
   args: {
@@ -533,11 +533,11 @@ export const setupReassessmentTest = internalMutation({
       sessions: sessionsCreated,
       maxes: coreMaxes,
       instructions: [
-        '1. Greg logs in with sebianmagrow@icloud.com',
-        "2. He'll see his scheduled workout (GPP Week 4, Day 3 - last workout)",
-        '3. He starts and completes the workout',
+        `1. The athlete logs in as ${args.userEmail}`,
+        '2. They see their scheduled workout (GPP Week 4, Day 3 - last workout)',
+        '3. They start and complete the workout',
         '4. After completion, the reassessment prompt appears',
-        "5. He can dismiss it → dashboard shows 'Phase Assessment Ready' banner",
+        "5. They can dismiss it → dashboard shows 'Phase Assessment Ready' banner",
         '6. Clicking banner (or starting check-in) → 4-screen flow:',
         '   - Celebration → Self-Assessment → Maxes → Results',
         '7. With Novice + 91.7% completion + easy/just_right → skill upgrades to Moderate',
@@ -552,7 +552,7 @@ export const setupReassessmentTest = internalMutation({
  * the last workout and the reassessment is pending (not yet completed).
  * Next-phase workouts should be blocked until reassessment is done.
  *
- * Usage: npx convex run debug:setupReassessmentBlocked '{"userEmail": "sebianmagrow@icloud.com"}' --prod
+ * Usage: npx convex run debug:setupReassessmentBlocked '{"userEmail": "athlete@example.com"}'
  */
 export const setupReassessmentBlocked = internalMutation({
   args: {
@@ -759,11 +759,11 @@ export const setupReassessmentBlocked = internalMutation({
       },
       sessionsCreated: sessionsCreated.length,
       instructions: [
-        "1. Greg's GPP phase is marked as complete",
+        '1. The GPP phase is marked as complete',
         "2. reassessmentPendingForPhase = 'GPP' is set",
         "3. Dashboard should show 'Phase Assessment Ready' banner",
         '4. SPP workouts should be BLOCKED until reassessment is completed',
-        '5. Greg must complete the 4-screen reassessment flow to unlock SPP',
+        '5. The athlete must complete the 4-screen reassessment flow to unlock SPP',
       ],
     }
   },

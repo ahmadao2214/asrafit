@@ -180,7 +180,7 @@ export function TrainingScienceScreen({
   onBack,
   testID = 'training-science',
 }: TrainingScienceScreenProps) {
-  // Understanding your numbers is its own screen, so a link never opens it here
+  // Understanding your numbers replaces this screen, so a link never opens it here
   const linkedSection = initialSection ? linkSection(initialSection) : null
   const linked =
     linkedSection === 'numbers' || (linkedSection === 'category' && !categoryName)

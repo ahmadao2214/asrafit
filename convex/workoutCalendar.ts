@@ -44,9 +44,7 @@ import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
  * - Completing a workout → shows on the day it was completed, and only there
  */
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DATE HELPERS (duplicated from lib for server-side use)
-// ─────────────────────────────────────────────────────────────────────────────
+// ── DATE HELPERS ──
 
 function startOfDay(date: Date): Date {
   const result = new Date(date)
@@ -160,13 +158,7 @@ export function slotDates(
   return { planned, shown }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// QUERIES
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MUTATIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── MOVES AND CALENDAR QUERIES ──
 
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
@@ -293,13 +285,10 @@ export async function saveMove(
 /**
  * Move a workout to a specific calendar date
  *
- * Allows dragging a workout to any day of the week, including non-training days.
+ * The date can be any day in the workout's move window (see moveWindow), a
+ * non-training day included.
  * If the target date already has a workout, they are swapped.
- *
- * @param sourcePhase - The phase of the workout being moved
- * @param sourceWeek - The week of the workout being moved
- * @param sourceDay - The day (within week) of the workout being moved
- * @param targetDateISO - The target date in YYYY-MM-DD format
+ * `targetDateISO` is YYYY-MM-DD.
  */
 export const moveWorkoutToDate = mutation({
   args: {
@@ -392,7 +381,6 @@ export const getProgramCalendarMeta = query({
 
     const programStartDate = calendarStart(program)
 
-    // Calculate program end date
     const programEndDate = schedule.dateOf(schedule.lastSlot)
 
     const totalWorkouts = schedule.slots.length
@@ -405,7 +393,6 @@ export const getProgramCalendarMeta = query({
 
     const completedWorkouts = completedSessions.length
 
-    // Determine unlocked phases
     const unlockedPhases: Phase[] = ['GPP']
     if (program.sppUnlockedAt) unlockedPhases.push('SPP')
     if (program.sspUnlockedAt) unlockedPhases.push('SSP')
@@ -434,7 +421,7 @@ export const getProgramCalendarMeta = query({
  * This eliminates loading when scrolling between weeks/months.
  *
  * Returns:
- * - All workout dates for the program (12 weeks, all phases)
+ * - All workout dates for the program (all three phases)
  * - Completion status
  * - Phase information for color coding
  * - Program metadata (start/end dates, progress)
@@ -447,7 +434,6 @@ export const getFullProgramCalendar = query({
       return null
     }
 
-    // Get user's program
     const program = await ctx.db
       .query('user_programs')
       .withIndex('by_user', (q) => q.eq('userId', user._id))
@@ -457,7 +443,6 @@ export const getFullProgramCalendar = query({
       return null
     }
 
-    // Get intake response for training days
     const intakeResponse = await ctx.db.get(program.intakeResponseId)
     if (!intakeResponse || intakeResponse.userId !== user._id) {
       return null
@@ -473,10 +458,9 @@ export const getFullProgramCalendar = query({
 
     const programStartDate = calendarStart(program)
 
-    // Calculate program end date (last workout of SSP)
+    // The last workout of SSP
     const programEndDate = schedule.dateOf(schedule.lastSlot)
 
-    // Get schedule overrides
     const scheduleOverride = await ctx.db
       .query('user_schedule_overrides')
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
@@ -487,7 +471,6 @@ export const getFullProgramCalendar = query({
 
     const { templates } = completion
 
-    // Check for in-progress session
     const inProgressSession = await ctx.db
       .query('gpp_workout_sessions')
       .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
@@ -547,16 +530,13 @@ export const getFullProgramCalendar = query({
     // Which date each slot appears on
     const dates = slotDates(program, schedule, completion, args)
 
-    // Determine unlocked phases
     const unlockedPhases: Phase[] = ['GPP']
     if (program.sppUnlockedAt) unlockedPhases.push('SPP')
     if (program.sspUnlockedAt) unlockedPhases.push('SSP')
 
-    // Today's info
     const today = athleteToday(args)
     const todayISO = formatDateISO(today)
 
-    // Current slot
     const currentSlot: WorkoutSlot = {
       phase: program.currentPhase as Phase,
       week: program.currentWeek,
@@ -566,7 +546,6 @@ export const getFullProgramCalendar = query({
     const inProgressSlot = inProgressSession ? completion.openSlot(inProgressSession) : undefined
     const inProgressSlotKey = inProgressSlot && slotKey(inProgressSlot)
 
-    // Build calendar data
     const calendarData: Record<
       string,
       {
@@ -709,7 +688,7 @@ export const getFullProgramCalendar = query({
       programStartDate: formatDateISO(programStartDate),
       programEndDate: formatDateISO(programEndDate),
       trainingDays,
-      weeksPerPhase: schedule.weeksPerPhase, // Include in response for UI to use
+      weeksPerPhase: schedule.weeksPerPhase,
       // The first date of each week of the program, in program order
       weekStarts: PHASES.flatMap((phase) =>
         Array.from({ length: schedule.weeksPerPhase }, (_, i) =>
@@ -723,7 +702,7 @@ export const getFullProgramCalendar = query({
       currentDay: program.currentDay,
       unlockedPhases,
       todayFocusTemplateId: scheduleOverride?.todayFocusTemplateId?.toString(),
-      gppCategoryId: program.gppCategoryId, // Category for consistent color scheme
+      gppCategoryId: program.gppCategoryId,
     }
   },
 })

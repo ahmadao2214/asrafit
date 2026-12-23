@@ -8,9 +8,6 @@
  *   readouts       two tabular numbers, each digit in a fixed cell
  *   ticker         one key and one line ("TIP-OFF  Back Squat first")
  *   warm-up row    PRE-GAME only: opens the warm-up sheet over Today
- *
- * Chosen by the owner on 2026-11-30 after trying three directions in a lab
- * (DESIGN.md, Today).
  */
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -379,7 +376,7 @@ export function Scoreboard({
         overflow="hidden"
         onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       >
-        {/* A finished workout needs no tag: the readouts already say what it took (owner, 2026-12-02) */}
+        {/* A finished workout needs no tag: the readouts already say what it took */}
         {status !== 'final' ? (
           <XStack
             px="$4"

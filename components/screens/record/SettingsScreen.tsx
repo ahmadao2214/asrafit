@@ -102,7 +102,7 @@ export interface SettingsScreenProps {
   appearanceSaveFailed?: boolean
   /**
    * The MCP connector address. A real build derives it from its Convex
-   * URL; `null` says the build has none. Defaults to a sample for stories.
+   * URL; `null` says the build has none. Defaults to a sample.
    */
   connectorAddress?: string | null
   /** Hides the AI assistant section (nobody signed in, or the server can't offer it). */
@@ -148,10 +148,10 @@ export interface SettingsScreenProps {
 }
 
 /**
- * App settings, in the arrangement the app already ships. Privacy, the AI
- * assistant's access and (once allowed) its connector, support and legal, then
- * delete. No sport theme picker, no promo, no filled button. Delete stays a row of
- * words. Sign out lives on Profile.
+ * App settings: training equipment, the figure's skin tone, appearance, privacy,
+ * the AI assistant's access and (once allowed) its connector, support and legal,
+ * then delete. No sport theme picker, no promo, no filled button. Delete stays a
+ * row of words. Sign out lives on Profile.
  */
 export function SettingsScreen({
   sport,

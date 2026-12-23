@@ -9,81 +9,12 @@ Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** ski
 - **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask *"what breaks if this is gone?"* and *"what on this screen already does this job?"* If nothing breaks or another element already does it, delete it.
 - **Inspect real pixels before shipping:** Check the rendered screen (simulator or web export) with a squint test for mismatched baselines, stacked `+` icons, or duplicate cues — passing unit tests alone does not prove visual restraint.
 
-## Keyboard Input Handling
+## Keyboard and safe areas
 
-Wrap any screen with input fields in `KeyboardAvoidingView` so the keyboard doesn't hide them:
-
-```tsx
-import { KeyboardAvoidingView, Platform } from 'react-native'
-
-<KeyboardAvoidingView
-  behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-  style={{ flex: 1 }}
-  enabled={Platform.OS === 'ios'}
->
-  <ScrollView
-    keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{ flexGrow: 1 }}
-  >
-    {/* Your content with inputs */}
-  </ScrollView>
-</KeyboardAvoidingView>
-```
-
-- `behavior="padding"` on iOS only.
-- `keyboardShouldPersistTaps="handled"` on the ScrollView, so a tap outside an input dismisses the keyboard.
-- Reference implementation: `/components/screens/onboarding/SignInScreen.tsx` (the route file `/app/(auth)/sign-in.tsx` only renders it)
+- Wrap any screen with input fields in `KeyboardAvoidingView` (`behavior="padding"` and `enabled` on iOS only), around a `ScrollView` with `keyboardShouldPersistTaps="handled"`. Example: `/components/screens/onboarding/SignInScreen.tsx`.
+- Build sheets on `/components/system/SystemSheet.tsx`. It already handles the keyboard, the safe area and Android Back. Don't build another raw Tamagui `Sheet`.
+- Add `useSafeAreaInsets()` to the padding at the top of a header and the bottom of a footer. Examples: `/components/screens/record/RecordShell.tsx`, `/components/screens/training/ExecuteQueueScreen.tsx`. Something that covers the whole window (a modal or a sheet) uses `useWindowInsets()` instead, so it also clears the status bar while the offline line is showing.
 - Route files in `app/` are thin. The screen component or shell they render owns the keyboard and safe-area handling: `FirstRunShell`, `RecordShell` and `SystemSheet` already do it for the screens built on them.
-
-### Sheet Components with Inputs
-
-For a Tamagui Sheet with input fields, raise the snap point while the keyboard is visible:
-
-```tsx
-import { Keyboard, Platform } from 'react-native'
-
-const [isKeyboardVisible, setIsKeyboardVisible] = useState(false)
-
-useEffect(() => {
-  if (Platform.OS === 'web') return
-  const showSub = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true))
-  const hideSub = Keyboard.addListener('keyboardDidHide', () => setIsKeyboardVisible(false))
-  return () => { showSub.remove(); hideSub.remove() }
-}, [])
-
-const snapPoints = isKeyboardVisible ? [85] : [55]
-
-<Sheet snapPoints={snapPoints}>
-  <Sheet.Frame>
-    <ScrollView keyboardShouldPersistTaps="handled">
-      {/* content with inputs */}
-    </ScrollView>
-  </Sheet.Frame>
-</Sheet>
-```
-
-Reference implementation: `/components/system/SystemSheet.tsx`
-
-## Safe Area Insets
-
-Every screen accounts for device safe areas (notch, Dynamic Island, home indicator):
-
-```tsx
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
-// Inside component:
-const insets = useSafeAreaInsets()
-
-// Header padding:
-pt={insets.top + 16}  // 16px additional padding below safe area
-
-// Footer/bottom padding:
-pb={insets.bottom + 16}  // 16px additional padding above home indicator
-```
-
-**Reference implementations:**
-- Header and footer with safe area: `/components/screens/record/RecordShell.tsx`
-- Execution screen: `/components/screens/training/ExecuteQueueScreen.tsx`
 
 ## 1RM Core Lifts
 
@@ -110,15 +41,9 @@ Workouts can be reordered, so template names are descriptive and carry no day nu
 
 ## Component Patterns
 
-### Tamagui Stack Components
-Use `YStack` for vertical layouts, `XStack` for horizontal:
-```tsx
-<YStack gap="$4" px="$4">
-  <XStack items="center" justify="space-between">
-    {/* content */}
-  </XStack>
-</YStack>
-```
+### Tamagui
+
+Use `YStack` for vertical layouts and `XStack` for horizontal.
 
 The Tamagui v4 config sets `onlyAllowShorthands: true`, so longhand style props that have a shorthand **don't typecheck** (they still work at runtime, which is how they slip in). Use `items`/`justify`/`self`/`content` (align/justify), `bg`, `rounded`, `text` (textAlign), `p*`/`m*`, `t`/`b`/`l`/`r`, `z`, `minW`/`maxW`/`minH`/`maxH`, `grow`/`shrink`. Colors passed through variables or helpers should be typed `ColorTokens` (from `tamagui`), not `string`.
 
@@ -136,30 +61,9 @@ if (data === undefined) {
 
 ## Convex Patterns
 
-### Queries with auth check
-```tsx
-const data = useQuery(
-  api.module.queryName,
-  user ? { /* args */ } : "skip"
-)
-```
-
-### Mutations with loading state
-```tsx
-const [isLoading, setIsLoading] = useState(false)
-const mutation = useMutation(api.module.mutationName)
-
-const handleAction = async () => {
-  setIsLoading(true)
-  try {
-    await mutation({ /* args */ })
-  } catch (error) {
-    console.error('Failed:', error)
-  } finally {
-    setIsLoading(false)
-  }
-}
-```
+- A query that needs a signed-in user passes `"skip"` until the user is loaded: `useQuery(api.module.queryName, user ? { /* args */ } : "skip")`.
+- A button that calls a mutation shows that it is working and clears that state in `finally`, so a failed save never leaves it stuck.
+- Never push a branch's functions to the shared `wander-fit-e2e` dev deployment. It breaks CI runs that are using it. A pull request that changes the backend gets its own preview deployment.
 
 ## Testing Requirements
 
@@ -202,81 +106,20 @@ Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Comp
 - A Vitest test from an older branch converts with `node scripts/codemods/vitest-to-jest.mjs <file>`. It is safe to run again, and `--check` lists files that still need it.
 
 ### Test File Locations
-- **Components**: `components/<area>/__tests__/<ComponentName>.test.tsx` (e.g. `components/workout/__tests__/`), or `components/__tests__/` for top-level components
+- **Components**: `components/<area>/__tests__/<ComponentName>.test.tsx` (e.g. `components/screens/training/__tests__/`), or `components/__tests__/` for top-level components
 - **Screens**: `app/__tests__/<screen-name>.test.tsx`
 - **Lib/Utils**: `lib/__tests__/<module-name>.test.ts`
 - **Hook logic**: `hooks/__tests__/<hook-name>.test.ts`
 - **Convex functions**: `convex/__tests__/<module-name>.test.ts`
 
-### Test Setup Pattern (Jest component/screen test)
+### Writing a test
 
-```tsx
-import React from 'react'
-import { render, fireEvent } from '@testing-library/react-native'
-import { TamaguiProvider } from 'tamagui'
-import config from '../../tamagui.config'
+Copy the setup from the nearest example rather than starting from scratch. A component or screen test renders inside `TamaguiProvider` and mocks `convex/react`, `expo-router`, `react-native-safe-area-context` and `useAuth` as needed. Cover interactions, conditional rendering, and the loading and error states.
 
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return <TamaguiProvider config={config}>{children}</TamaguiProvider>
-}
-
-describe('ComponentName', () => {
-  it('renders correctly', () => {
-    const { getByText } = render(
-      <ComponentName />,
-      { wrapper: AllTheProviders }
-    )
-    expect(getByText('Expected text')).toBeTruthy()
-  })
-})
-```
-
-### Mocking Common Dependencies
-
-```tsx
-// Mock Convex
-jest.mock('convex/react', () => ({
-  useQuery: jest.fn(),
-  useMutation: jest.fn(),
-}))
-
-// Mock Expo Router
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
-}))
-
-// Mock Safe Area
-jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
-}))
-
-// Mock Auth
-jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: { id: 'test-user', name: 'Test User' },
-    isLoading: false,
-  }),
-}))
-```
-
-### What to Test
-- Component renders without crashing
-- User interactions (press, input changes)
-- Conditional rendering based on props/state
-- Loading and error states
-- Data transformations and business logic
-
-### Logic Test Pattern (lib / hooks / convex)
-
-```ts
-import { calculateSomething } from '../calculations'
-
-describe('calculateSomething', () => {
-  it('returns the expected value', () => {
-    expect(calculateSomething(2)).toBe(4)
-  })
-})
-```
+- Component: `components/system/__tests__/TypographyButton.test.tsx`
+- Screen: `app/__tests__/training-science.test.tsx`
+- Lib: `lib/__tests__/calculations.test.ts`
+- Convex: `convex/__tests__/userMaxes.test.ts`, and with `convex-test`: `convex/__tests__/authGuards.test.ts`
 
 ### Running Tests
 ```bash
@@ -290,13 +133,7 @@ bun run test:ci                  # CI mode: bun test --randomize, then jest --ci
 bun run typecheck                # tsgo --noEmit over the whole project, tests included (typecheck:tsc for tsc fallback)
 ```
 
-Before opening a PR, `bun run test:ci` and `bun run typecheck` should both pass; CI blocks on both. In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`; the lockfile is `bun.lock`).
-
-**Reference implementations:**
-- Component tests: `components/system/__tests__/TypographyButton.test.tsx`
-- Screen tests: `app/__tests__/training-science.test.tsx`
-- Lib tests: `lib/__tests__/calculations.test.ts`
-- Convex tests: `convex/__tests__/userMaxes.test.ts`, and with `convex-test`: `convex/__tests__/authGuards.test.ts`
+Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
 
 ### EAS builds
 

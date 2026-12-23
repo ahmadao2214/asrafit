@@ -6,10 +6,6 @@ import {
   type AuthInputState,
 } from '../authState'
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TEST HELPERS
-// ═══════════════════════════════════════════════════════════════════════════════
-
 interface MockConvexUser {
   _id: string
   role?: string
@@ -28,10 +24,6 @@ const createInput = (overrides: Partial<AuthInputState> = {}): AuthInputState =>
   convexUser: undefined,
   ...overrides,
 })
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// COMPUTE AUTH STATE TESTS - LOADING STATES
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('computeAuthState - Loading States', () => {
   it('returns isLoading: true when Clerk is loading', () => {
@@ -76,10 +68,6 @@ describe('computeAuthState - Loading States', () => {
   })
 })
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// COMPUTE AUTH STATE TESTS - AUTHENTICATION STATES
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('computeAuthState - Authentication States', () => {
   it('returns isAuthenticated: false when no Clerk user', () => {
     const input = createInput({
@@ -120,10 +108,6 @@ describe('computeAuthState - Authentication States', () => {
     expect(result.user).toEqual(convexUser)
   })
 })
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// COMPUTE AUTH STATE TESTS - INTAKE STATE
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('computeAuthState - Intake State', () => {
   it('returns needsIntake: true for client role without intakeCompletedAt', () => {
@@ -169,10 +153,6 @@ describe('computeAuthState - Intake State', () => {
   })
 })
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// COMPUTE AUTH STATE TESTS - ROLE
-// ═══════════════════════════════════════════════════════════════════════════════
-
 describe('computeAuthState - Role', () => {
   it("returns role 'client' for client users", () => {
     const input = createInput({
@@ -207,10 +187,6 @@ describe('computeAuthState - Role', () => {
     expect(result.role).toBe('client')
   })
 })
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// HELPER FUNCTION TESTS
-// ═══════════════════════════════════════════════════════════════════════════════
 
 describe('isTrainer', () => {
   it("returns true for 'trainer' role", () => {

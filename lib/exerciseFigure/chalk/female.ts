@@ -1,7 +1,7 @@
 // The female athlete: the sculpted body reshaped in bind space, and the same recorded joints with
 // the shoulders brought in. Hands, feet, hips and equipment stay where the recording put them, so
-// every grip and landing carries over. Ported unchanged from the landing page (#340,
-// gallery/asrafit-33/source/female.ts) so the app and the landing page draw the same woman.
+// every grip and landing carries over. Ported unchanged from the landing page's source (not in
+// this repo) so the app and the landing page draw the same woman.
 import { base64ToBytes } from '../motion'
 import type { Vec3 } from '../types'
 
