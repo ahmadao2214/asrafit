@@ -23,6 +23,14 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
 // A device that last opened an older entry
 jest.mock('expo-secure-store', () => ({ getItem: () => 'equipment-choice', setItem: jest.fn() }))
 
+// Opening the list lasts as long as the app runs, so each test starts the app again
+let mockStore: typeof import('../../lib/whatsNewStorage').whatsNewStore
+jest.mock('../../lib/whatsNewStorage', () => ({
+  get whatsNewStore() {
+    return mockStore
+  },
+}))
+
 import WhatsNewPage from '../(athlete)/whats-new'
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -34,7 +42,12 @@ function Row() {
 }
 
 describe('What’s new', () => {
-  beforeEach(() => jest.clearAllMocks())
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.isolateModules(() => {
+      mockStore = jest.requireActual('../../lib/whatsNewStorage').whatsNewStore
+    })
+  })
 
   it('marks the App settings row until the list is opened', () => {
     const settings = render(<Row />, { wrapper })
