@@ -11,8 +11,11 @@ An athlete can ask Claude or ChatGPT about their plan, and change it, wherever t
 | # | Question | Recommendation | Why |
 |---|----------|----------------|-----|
 | 1 | Can the assistant read the prescribed sets and reps? | Yes, read-only | "What's my workout today?" has no full answer without them. |
-| 2 | Can it read weights, maxes or logged sets? | No | Nothing on the list needs them, and they are the most personal training numbers. Past workouts show what was done, not how heavy. |
+| 2a | Can it read weights, maxes and logged sets? | Open: Azhar asked why not | Nothing technical stops it. Leaving them out was a cautious default. With them the assistant can answer "what did I squat last week?". Without them less is shared. |
+| 2b | Can it change sets and reps, or log sets? | Open: Azhar asked why not | The app works prescribed sets and reps out from level, age group, week and exercise, and has no screen to edit them. Logging what was done is different: the app has that, and saves it to the open workout. |
 | 3 | May we add one optional database field for an order set before starting? | Yes | The phone forgets that order today when the screen closes, so the assistant has nowhere to save it. No existing data changes. |
+
+The field in decision 3 is `plannedOrders` on `user_schedule_overrides`: an optional list of `{ phase, week, day, templateId, exerciseOrder }`. It holds "do these exercises in this order" for a workout that hasn't started.
 
 ## Fixes
 
@@ -81,14 +84,27 @@ One limit remains: an order dragged on the phone before starting is still not vi
 
 New tools go in their own files beside `convex/chatHands.ts`, which is already 552 lines.
 
-**Estimated size:** 3,000 to 4,000 lines, about half of them tests. Any large overrun gets explained in the pull request.
+**Estimated size:** 2,300 to 3,000 lines, about a third of them tests. Any large overrun gets explained in the pull request.
+
+## Tests: only what could break something
+
+A test stays only if it would catch a real mistake that nothing else catches. Rules the app already tests are not tested again through a tool.
+
+| Test | Catches |
+|------|---------|
+| One test over the whole tool list: access off refuses every tool | A new tool that skips permission |
+| One test over the whole tool list: a token reaches only its own athlete | Reading someone else's plan |
+| One test over the read tools: a locked phase shows no workout names or exercises | Leaking a locked phase |
+| Per new save (move, training days, equipment, today's pick, early order): saves after a yes, refuses without one, refuses a stale preview | A change the athlete didn't agree to |
+| Finished workout: the picked one, and the check-in one | The two bugs being fixed |
+| `read_today` and `read_schedule` match the app's own queries | The assistant and the app disagreeing |
+| Early order: Start uses it, and it is ignored once the slot holds another workout | The one new stored field |
+
+Not written: a test per description or label, per bad argument (the validators already refuse those), per refusal reason the shared app function already tests, or per field returned.
 
 ## Done when
 
 - `bun run test:ci` and `bun run typecheck` pass.
-- Every tool has tests for: access off, another athlete's data, a locked phase and bad arguments. Every save also has tests for: no yes, stale preview and success.
-- A test compares `read_today`, `read_schedule` and `read_history` with what the app's own queries return for the same athlete.
-- A test proves no tool returns weights, maxes, age group or gender.
 - An Opus reviewer that did not write the code finds no way around permission or the athlete's yes.
 - The pull request has a recording that plays on Azhar's phone: assistant changes made on a test account, then seen in the app.
 
