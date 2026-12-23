@@ -623,6 +623,8 @@ interface Chain {
   prop: PropKind
   prop2?: PropKind
   env: EnvKind
+  /** The third move starts somewhere else: the opening moves are stood there (`standAtStart`). */
+  apart?: boolean
   /** What the opening moves hold, where the sport's own move holds something else. */
   opens?: 'kettlebell'
   open: [Segment, Segment, Segment, Segment]
@@ -779,8 +781,8 @@ const OPENERS = {
         // Still in flight as the next move takes over.
         time: track([
           [1.3, 0.46],
-          [1.45, 0.51],
-          [1.64, 0.6],
+          [1.5, 0.51],
+          [1.74, 0.6],
           [2.3, 0.95],
           [2.7, 1.08],
         ]),
@@ -862,6 +864,7 @@ function sportChain(move: SportMove): Chain {
     prop: move.prop ?? null,
     prop2: move.prop2,
     opens: move.opener === 'rotation' ? 'kettlebell' : undefined,
+    apart: true,
     env: move.env,
     open: [
       one,
@@ -1115,7 +1118,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   // General fitness finishes on the box: the shipped box jump, now under its own name.
   fitness: {
     ...POWER,
-    open: POWER.open.map((s, i) => (i === 3 ? { ...s, hop: 0.06 } : s)) as Chain['open'],
+    open: POWER.open.map((s, i) => (i > 1 ? { ...s, hop: 0.06 } : s)) as Chain['open'],
   },
   power: POWER,
   basketball: {
@@ -1525,13 +1528,23 @@ function blendPose(
     const hip = J['thigh' + s]
     const knee = J['calf' + s]
     const foot = J['foot' + s]
-    const toe = sub(J['ball' + s], foot)
+    // In a hop the foot lifts before it travels, and has arrived before it comes down.
+    const go = step ? smooth(0.2, 0.93, x) : u
+    const toe = step
+      ? mul(
+          turn(
+            unit(sub(A.joints['ball' + s], A.joints['foot' + s])),
+            unit(sub(B.joints['ball' + s], B.joints['foot' + s])),
+            go
+          ),
+          len(sub(J['ball' + s], foot))
+        )
+      : sub(J['ball' + s], foot)
     const thigh = len(sub(knee, hip))
     const shin = len(sub(foot, knee))
     const from = A.joints['foot' + s]
     const onto = B.joints['foot' + s]
-    // In a hop the foot lifts before it travels, and has arrived before it comes down.
-    const foothold = mix(from, onto, step ? smooth(0.14, 0.93, x) : u)
+    const foothold = mix(from, onto, go)
     // A foot that is already where it is going stays down.
     foothold[2] += over * sat(Math.hypot(onto[0] - from[0], onto[1] - from[1]) / 0.1)
     const to = sub(foothold, hip)
@@ -1892,7 +1905,7 @@ export function createPayoffSequencePlayer({
   const chain = CHAINS[chainId]
   const female = athlete === 'female'
   for (const s of chain.open) loadClip(s.clip)
-  const open = chain.open[2].hop ? standAtStart(chain.open) : chain.open
+  const open = chain.apart ? standAtStart(chain.open) : chain.open
 
   const landingAt = LAND - chain.sharpenFrom
   const sharpen = chain.open.slice(2).map((s, i): Segment => {

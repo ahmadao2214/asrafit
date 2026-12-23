@@ -718,7 +718,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(volleyball_spike=.0014, badminton_smash=.0018, gridiron_catch=.002, clean_and_jerk=.0012)
+TOL = dict(volleyball_spike=.0014, badminton_smash=.0018, gridiron_catch=.002, clean_and_jerk=.0008)
 
 
 def main():
