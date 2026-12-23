@@ -33,6 +33,7 @@ import {
 } from 'tamagui'
 import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { SportOwner } from '../../hooks/useRememberAthleteSport'
 import { suspendSessionReplay } from '../../lib/sessionReplay'
 import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
 import {
@@ -258,6 +259,7 @@ export function SystemSheet({
   const insets = useSafeAreaInsets()
   const { animationDriver } = useConfiguration()
   const registerSheet = useContext(RegisterSheet)
+  const sportOwner = useContext(SportOwner)
   useEffect(() => {
     if (open) return registerSheet?.()
   }, [open, registerSheet])
@@ -649,111 +651,114 @@ export function SystemSheet({
           is a portal host at the app root, outside the screen's
           SystemThemeProvider, so the children would read the default
           chalkboard roles. Re-provide the sheet's own theme here so its
-          content follows the same scheme as its frame.
+          content follows the same scheme as its frame. SportOwner too, so a
+          waiting button in the sheet still knows the athlete's sport.
         */}
-        <SystemThemeProvider sport={sport} scheme={scheme}>
-          {open ? (
-            // Native twin of the frame's data-ph-no-capture
-            <ReplayMask style={{ flex: 1, width: '100%' }}>
-              <YStack
-                ref={dialogRef as never}
-                testID={testID ? `${testID}-dialog` : undefined}
-                role="dialog"
-                aria-modal
-                aria-label={title ?? 'Sheet'}
-                accessibilityViewIsModal
-                tabIndex={Platform.OS === 'web' ? -1 : undefined}
-                flex={1}
-                width="100%"
-              >
-                {isTight ? null : header}
-
-                <ScrollView
-                  key={revealFocusedInput ? 'form' : 'text'}
-                  ref={scrollViewRef as never}
-                  {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
-                  {...(avoidKeyboard
-                    ? {
-                        ref: scrollRef as never,
-                        scrollEventThrottle: 16,
-                        onScroll: (event) => {
-                          scrollOffset.current = event.nativeEvent.contentOffset.y
-                        },
-                        onScrollBeginDrag: () => {
-                          hasDragged.current = true
-                          cancelReveal()
-                        },
-                        // Focus bubbles up from the fields. It doesn't fire again for a tap
-                        // in the field that already has it.
-                        onFocus: () => {
-                          hasDragged.current = false
-                          if (revealThroughRef) scheduleReveal()
-                        },
-                        onLayout: (event) => {
-                          scrollHeight.current = event.nativeEvent.layout.height
-                          scheduleReveal()
-                        },
-                        // An error under the field pushes the button down.
-                        onContentSizeChange: revealThroughRef ? scheduleReveal : undefined,
-                      }
-                    : null)}
-                  {...(revealsThrough
-                    ? {
-                        ref: scrollRef as never,
-                        scrollEventThrottle: 16,
-                        onScroll: (event) => {
-                          scrollOffset.current = event.nativeEvent.contentOffset.y
-                        },
-                        onScrollBeginDrag: () => {
-                          hasDragged.current = true
-                        },
-                        onFocus: () => {
-                          hasDragged.current = false
-                          revealThrough(announcedHeight.current)
-                        },
-                        onLayout: (event) => {
-                          scrollHeight.current = event.nativeEvent.layout.height
-                          revealThrough(keyboard?.height ?? 0)
-                        },
-                        // An error under the field pushes the button down.
-                        onContentSizeChange: () => revealThrough(keyboard?.height ?? 0),
-                      }
-                    : null)}
-                  testID={testID ? `${testID}-scroll` : undefined}
-                  automaticallyAdjustKeyboardInsets={revealFocusedInput && Platform.OS === 'ios'}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
+        <SportOwner.Provider value={sportOwner}>
+          <SystemThemeProvider sport={sport} scheme={scheme}>
+            {open ? (
+              // Native twin of the frame's data-ph-no-capture
+              <ReplayMask style={{ flex: 1, width: '100%' }}>
+                <YStack
+                  ref={dialogRef as never}
+                  testID={testID ? `${testID}-dialog` : undefined}
+                  role="dialog"
+                  aria-modal
+                  aria-label={title ?? 'Sheet'}
+                  accessibilityViewIsModal
+                  tabIndex={Platform.OS === 'web' ? -1 : undefined}
+                  flex={1}
+                  width="100%"
                 >
-                  {isTight ? header : null}
-                  <YStack
-                    testID={testID ? `${testID}-content` : undefined}
-                    pb={isTight ? 0 : keyboardInset || footer ? 16 : insets.bottom + 16}
-                    gap="$4"
+                  {isTight ? null : header}
+
+                  <ScrollView
+                    key={revealFocusedInput ? 'form' : 'text'}
+                    ref={scrollViewRef as never}
+                    {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
+                    {...(avoidKeyboard
+                      ? {
+                          ref: scrollRef as never,
+                          scrollEventThrottle: 16,
+                          onScroll: (event) => {
+                            scrollOffset.current = event.nativeEvent.contentOffset.y
+                          },
+                          onScrollBeginDrag: () => {
+                            hasDragged.current = true
+                            cancelReveal()
+                          },
+                          // Focus bubbles up from the fields. It doesn't fire again for a tap
+                          // in the field that already has it.
+                          onFocus: () => {
+                            hasDragged.current = false
+                            if (revealThroughRef) scheduleReveal()
+                          },
+                          onLayout: (event) => {
+                            scrollHeight.current = event.nativeEvent.layout.height
+                            scheduleReveal()
+                          },
+                          // An error under the field pushes the button down.
+                          onContentSizeChange: revealThroughRef ? scheduleReveal : undefined,
+                        }
+                      : null)}
+                    {...(revealsThrough
+                      ? {
+                          ref: scrollRef as never,
+                          scrollEventThrottle: 16,
+                          onScroll: (event) => {
+                            scrollOffset.current = event.nativeEvent.contentOffset.y
+                          },
+                          onScrollBeginDrag: () => {
+                            hasDragged.current = true
+                          },
+                          onFocus: () => {
+                            hasDragged.current = false
+                            revealThrough(announcedHeight.current)
+                          },
+                          onLayout: (event) => {
+                            scrollHeight.current = event.nativeEvent.layout.height
+                            revealThrough(keyboard?.height ?? 0)
+                          },
+                          // An error under the field pushes the button down.
+                          onContentSizeChange: () => revealThrough(keyboard?.height ?? 0),
+                        }
+                      : null)}
+                    testID={testID ? `${testID}-scroll` : undefined}
+                    automaticallyAdjustKeyboardInsets={revealFocusedInput && Platform.OS === 'ios'}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
                   >
-                    <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
-                      {children}
-                    </SheetCaretContext.Provider>
-                  </YStack>
-                </ScrollView>
-                {footer ? (
-                  // The line says the list goes on underneath
-                  <YStack
-                    testID={testID ? `${testID}-footer` : undefined}
-                    mx={-SPACE[4]}
-                    px="$4"
-                    pt="$3"
-                    pb={insets.bottom + 16}
-                    gap="$3"
-                    borderTopWidth={1}
-                    borderColor={mutedColor}
-                  >
-                    {footer}
-                  </YStack>
-                ) : null}
-              </YStack>
-            </ReplayMask>
-          ) : null}
-        </SystemThemeProvider>
+                    {isTight ? header : null}
+                    <YStack
+                      testID={testID ? `${testID}-content` : undefined}
+                      pb={isTight ? 0 : keyboardInset || footer ? 16 : insets.bottom + 16}
+                      gap="$4"
+                    >
+                      <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
+                        {children}
+                      </SheetCaretContext.Provider>
+                    </YStack>
+                  </ScrollView>
+                  {footer ? (
+                    // The line says the list goes on underneath
+                    <YStack
+                      testID={testID ? `${testID}-footer` : undefined}
+                      mx={-SPACE[4]}
+                      px="$4"
+                      pt="$3"
+                      pb={insets.bottom + 16}
+                      gap="$3"
+                      borderTopWidth={1}
+                      borderColor={mutedColor}
+                    >
+                      {footer}
+                    </YStack>
+                  ) : null}
+                </YStack>
+              </ReplayMask>
+            ) : null}
+          </SystemThemeProvider>
+        </SportOwner.Provider>
       </Sheet.Frame>
       {/*
         The ground below the sheet, seen when a drag or spring lifts it past its snap point.

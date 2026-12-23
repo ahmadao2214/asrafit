@@ -172,7 +172,7 @@ export function RatingFeedbackSheet({
         <ActionButton
           label="Send rating"
           loading={isSubmitting}
-          loadingLabel="Sending..."
+          loadingLabel="Sending…"
           disabled={isSubmitting || stars === 0}
           onPress={handleSubmit}
           testID="rating-submit-button"

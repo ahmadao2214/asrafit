@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · A waiting button hops a solid mark in the label's colour from its first frame, without the draw-in · the tint and thin lines don't read at 22pt, and most button waits end before a drawing would (#238).
+- 2026-12-22 · Builder · A button with no known sport hops the AsraFit AF. A Basketball theme counts as no sport unless the athlete's own sport is known to be basketball · Basketball is also the theme of every screen before a sport is picked (#238).
+- 2026-12-22 · Builder · A loading screen that takes over from another within 400 ms carries the mark on, with no blank and no second drawing · the sign-in check and the tab it opens are one wait to the athlete (#238).
 - 2026-12-22 · Builder · After a check-in, an open workout moved into the new phase keeps its date. The new phase's workout planned there gets a free date in its own week by the rule a save of training days uses, saved like a move · one workout a date, and the athlete's own move wins (#462).
 - 2026-12-22 · Builder · When a week of the new phase has no free date for that (seven days a week, or six with two moved workouts), the phase starts the day after the last moved workout · a few days' later start loses no workout and leaves nothing to move, where a save waits a whole week because its weeks already have dates (#462).
 - 2026-12-22 · Builder · Open means open as the calendar shows it after the check-in · a later save of training days judges it the same way, so the two can't disagree (#462).

@@ -253,7 +253,7 @@ export function BugReportSheet({
       <ActionButton
         label="Send bug report"
         loading={isSubmitting}
-        loadingLabel="Sending..."
+        loadingLabel="Sending…"
         disabled={!canSubmit}
         onPress={handleSubmit}
         testID="bug-submit-button"

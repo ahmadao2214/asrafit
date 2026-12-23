@@ -2,11 +2,11 @@
 
 ## UI Craft: AI for UI First (Subtract Before Adding)
 
-Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** skills (`emil-unslop-design`, `emil-ui-review`, `emil-design-foundations`, `emil-ui-polish` in `~/.claude/skills/`). Apply them *before* `impeccable` or any other design skill — including on small iterative fixes, not just new screens.
+Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** skills (`emil-unslop-design`, `emil-ui-review`, `emil-design-foundations`, `emil-ui-polish` in `~/.claude/skills/`). Apply them _before_ `impeccable` or any other design skill — including on small iterative fixes, not just new screens.
 
 - **One control per action:** Never place two controls or two visual cues on the same screen or inside the same tappable container that perform the exact same action (e.g., never pair a pencil icon and an inline "+ load" label inside one tappable set row, and never ship two Share buttons for the same payload).
 - **One signal per state:** Don't stack redundant words beside an unambiguous glyph (e.g., a checkmark alone means Done visually; keep `"Done"` in `accessibilityLabel` for VoiceOver, and only add a word when the glyph is ambiguous, like `"Skipped"`).
-- **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask *"what breaks if this is gone?"* and *"what on this screen already does this job?"* If nothing breaks or another element already does it, delete it.
+- **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask _"what breaks if this is gone?"_ and _"what on this screen already does this job?"_ If nothing breaks or another element already does it, delete it.
 - **Inspect real pixels before shipping:** Check the rendered screen (simulator or web export) with a squint test for mismatched baselines, stacked `+` icons, or duplicate cues — passing unit tests alone does not prove visual restraint.
 
 ## Keyboard Input Handling
@@ -16,15 +16,12 @@ Wrap any screen with input fields in `KeyboardAvoidingView` so the keyboard does
 ```tsx
 import { KeyboardAvoidingView, Platform } from 'react-native'
 
-<KeyboardAvoidingView
+;<KeyboardAvoidingView
   behavior={Platform.OS === 'ios' ? 'padding' : undefined}
   style={{ flex: 1 }}
   enabled={Platform.OS === 'ios'}
 >
-  <ScrollView
-    keyboardShouldPersistTaps="handled"
-    contentContainerStyle={{ flexGrow: 1 }}
-  >
+  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
     {/* Your content with inputs */}
   </ScrollView>
 </KeyboardAvoidingView>
@@ -82,6 +79,7 @@ pb={insets.bottom + 16}  // 16px additional padding above home indicator
 ```
 
 **Reference implementations:**
+
 - Header and footer with safe area: `/components/screens/record/RecordShell.tsx`
 - Execution screen: `/components/screens/training/ExecuteQueueScreen.tsx`
 
@@ -89,29 +87,33 @@ pb={insets.bottom + 16}  // 16px additional padding above home indicator
 
 The app tracks 1RM (One Rep Max) for these core compound lifts, defined in `/convex/userMaxes.ts` (`CORE_LIFT_SLUGS`):
 
-| Slug | Name | Notes |
-|------|------|-------|
-| `back_squat` | Back Squat | Lower body primary |
-| `bench_press` | Bench Press | Upper body push. "Chest press" means Bench Press in this app. |
-| `trap_bar_deadlift` | Trap Bar Deadlift | Posterior chain primary |
+| Slug                | Name              | Notes                                                         |
+| ------------------- | ----------------- | ------------------------------------------------------------- |
+| `back_squat`        | Back Squat        | Lower body primary                                            |
+| `bench_press`       | Bench Press       | Upper body push. "Chest press" means Bench Press in this app. |
+| `trap_bar_deadlift` | Trap Bar Deadlift | Posterior chain primary                                       |
 
 ## Workout Template Naming
 
 Workouts can be reordered, so template names are descriptive and carry no day numbers:
 
 **Good:**
+
 - "Lower Body Foundation"
 - "Upper Push/Pull"
 - "Power & Conditioning"
 
 **Avoid:**
+
 - "Lower Body Foundation - Day 1"
 - "Day 2: Upper Body"
 
 ## Component Patterns
 
 ### Tamagui Stack Components
+
 Use `YStack` for vertical layouts, `XStack` for horizontal:
+
 ```tsx
 <YStack gap="$4" px="$4">
   <XStack items="center" justify="space-between">
@@ -123,28 +125,30 @@ Use `YStack` for vertical layouts, `XStack` for horizontal:
 The Tamagui v4 config sets `onlyAllowShorthands: true`, so longhand style props that have a shorthand **don't typecheck** (they still work at runtime, which is how they slip in). Use `items`/`justify`/`self`/`content` (align/justify), `bg`, `rounded`, `text` (textAlign), `p*`/`m*`, `t`/`b`/`l`/`r`, `z`, `minW`/`maxW`/`minH`/`maxH`, `grow`/`shrink`. Colors passed through variables or helpers should be typed `ColorTokens` (from `tamagui`), not `string`.
 
 ### Loading States
+
+The app has one loading animation, the sport mark that draws once and hops, and no spinners. `scripts/ci/guidance-checks.test.mjs` fails on `Spinner` from Tamagui and on `ActivityIndicator`.
+
 ```tsx
+import { LoadingScreen } from '../../components/loading'
+
 if (data === undefined) {
-  return (
-    <YStack flex={1} items="center" justify="center" gap="$4">
-      <Spinner size="large" color="$primary" />
-      <Text>Loading...</Text>
-    </YStack>
-  )
+  return <LoadingScreen scheme={scheme} message="Loading workout…" />
 }
 ```
+
+- A button that waits: `<ActionButton loading loadingLabel="Saving…" />`.
+- Beside a line of words: `InlineLoadingMark` from `components/loading`.
 
 ## Convex Patterns
 
 ### Queries with auth check
+
 ```tsx
-const data = useQuery(
-  api.module.queryName,
-  user ? { /* args */ } : "skip"
-)
+const data = useQuery(api.module.queryName, user ? {/* args */} : 'skip')
 ```
 
 ### Mutations with loading state
+
 ```tsx
 const [isLoading, setIsLoading] = useState(false)
 const mutation = useMutation(api.module.mutationName)
@@ -152,7 +156,7 @@ const mutation = useMutation(api.module.mutationName)
 const handleAction = async () => {
   setIsLoading(true)
   try {
-    await mutation({ /* args */ })
+    await mutation({/* args */})
   } catch (error) {
     console.error('Failed:', error)
   } finally {
@@ -186,11 +190,11 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 
 Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
-| Runner | Directories | File type | Environment |
-|--------|-------------|-----------|-------------|
-| `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Bun, no React Native runtime. One process for all files locally, four in CI, so module state and globals are shared between files. |
-| Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
-| Jest `react-native` project | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
+| Runner                                      | Directories                                                                                                                            | File type                               | Environment                                                                                                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs`               | Bun, no React Native runtime. One process for all files locally, four in CI, so module state and globals are shared between files.                                                                                         |
+| Jest `node` project                         | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`)                                                                 | `*.test.ts`, `*.test.mjs`               | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
+| Jest `react-native` project                 | `app/**/__tests__/`, `components/**/__tests__/`                                                                                        | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`.                                                                                                                                                 |
 
 - A new Node test goes to `bun test` by default. Use `JEST_NODE_FILES` for tests that require Jest or launch Chromium. Document the reason beside the entry.
 - Under `bun test` files share a process (one locally, four in CI). Restore what you change in `afterEach` (`jest.useRealTimers()`, `globalThis` properties, spies), and don't rely on two `Date.now()` calls differing: fast runs land in the same millisecond, so step the clock with fake timers.
@@ -202,6 +206,7 @@ Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Comp
 - A Vitest test from an older branch converts with `node scripts/codemods/vitest-to-jest.mjs <file>`. It is safe to run again, and `--check` lists files that still need it.
 
 ### Test File Locations
+
 - **Components**: `components/<area>/__tests__/<ComponentName>.test.tsx` (e.g. `components/workout/__tests__/`), or `components/__tests__/` for top-level components
 - **Screens**: `app/__tests__/<screen-name>.test.tsx`
 - **Lib/Utils**: `lib/__tests__/<module-name>.test.ts`
@@ -222,10 +227,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
 
 describe('ComponentName', () => {
   it('renders correctly', () => {
-    const { getByText } = render(
-      <ComponentName />,
-      { wrapper: AllTheProviders }
-    )
+    const { getByText } = render(<ComponentName />, { wrapper: AllTheProviders })
     expect(getByText('Expected text')).toBeTruthy()
   })
 })
@@ -260,6 +262,7 @@ jest.mock('../../hooks/useAuth', () => ({
 ```
 
 ### What to Test
+
 - Component renders without crashing
 - User interactions (press, input changes)
 - Conditional rendering based on props/state
@@ -279,6 +282,7 @@ describe('calculateSomething', () => {
 ```
 
 ### Running Tests
+
 ```bash
 bun run test                     # every test once: bun test, then Jest
 bun run test -- <pattern>        # routes matching file(s) to bun test and/or Jest automatically
@@ -293,6 +297,7 @@ bun run typecheck                # tsgo --noEmit over the whole project, tests i
 Before opening a PR, `bun run test:ci` and `bun run typecheck` should both pass; CI blocks on both. In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`; the lockfile is `bun.lock`).
 
 **Reference implementations:**
+
 - Component tests: `components/system/__tests__/TypographyButton.test.tsx`
 - Screen tests: `app/__tests__/training-science.test.tsx`
 - Lib tests: `lib/__tests__/calculations.test.ts`

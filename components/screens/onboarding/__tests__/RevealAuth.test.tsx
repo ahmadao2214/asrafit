@@ -7,10 +7,11 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import { Svg } from 'react-native-svg'
+import { Path, Svg } from 'react-native-svg'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import { SPORT_MARKS } from '../../../../lib/sportMarks'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha, SystemSheet } from '../../../system'
 import { BugReporter } from '../../../feedback/BugAction'
@@ -473,6 +474,21 @@ describe('SavePlanSheet sign-up steps', () => {
     })
     expect(getByTestId('sheet-saving')).toBeTruthy()
     expect(getByText('Saving your plan…')).toBeTruthy()
+  })
+
+  it('hops the sport just picked beside the saving words, basketball included', () => {
+    const hidden = { includeHiddenElements: true }
+    const view = render(<SavePlanSheet {...base} sport="soccer" step="saving" />, {
+      wrapper: AllTheProviders,
+    })
+    const drawn = () =>
+      view
+        .getByTestId('loading-mark', hidden)
+        .findAllByType(Path)
+        .map((path) => path.props.d)
+    expect(drawn()).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
+    view.rerender(<SavePlanSheet {...base} sport="basketball" step="saving" />)
+    expect(drawn()).toEqual(SPORT_MARKS.basketball.map((layer) => layer.d))
   })
 
   it('submits the name and password steps from the keyboard', () => {

@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import { Platform, Pressable, type GestureResponderEvent, type HostInstance } from 'react-native'
-import { Spinner, Text, XStack, YStack, type ColorTokens } from 'tamagui'
+import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import type { Scheme, Sport } from '../../lib/sportTokens'
+import { DEFAULT_SPORT, type Scheme, type Sport } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { InlineLoadingMark } from '../loading/InlineLoadingMark'
 import { useScaledType } from './textScale'
 import { useSystemRoles } from './tokens'
 import { Body } from './Typography'
@@ -18,9 +19,9 @@ export interface ActionButtonProps {
   label: string
   onPress?: () => void
   disabled?: boolean
-  /** Shows a spinner (or static loading text under reduced motion) and blocks interaction while pending. */
+  /** Shows the loading mark (or static loading text under reduced motion, at full width) and blocks interaction while pending. */
   loading?: boolean
-  /** Static label shown while loading under reduced motion. Default `"Loading..."`. */
+  /** Static label shown while loading under reduced motion. Default `"Loading…"`. */
   loadingLabel?: string
   /** Stretches to container width by default. */
   fullWidth?: boolean
@@ -41,7 +42,7 @@ export function ActionButton({
   onPress,
   disabled = false,
   loading = false,
-  loadingLabel = 'Loading...',
+  loadingLabel = 'Loading…',
   fullWidth = true,
   sport,
   scheme,
@@ -98,48 +99,69 @@ export function ActionButton({
         gap="$2"
         pointerEvents="none"
       >
+        {/* The label keeps its place while loading, so the button never changes width. */}
+        <Text
+          fontFamily="$body"
+          fontWeight="700"
+          fontSize={type.fontSize}
+          lineHeight={type.lineHeight}
+          // The button is 48pt tall (DESIGN.md): the label stays on one line and,
+          // when a long one meets a large text size, shrinks to fit rather than wrap and clip
+          maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          text="center"
+          shrink={1}
+          color={roles.buttonLabel}
+          selectable={false}
+          opacity={loading ? 0 : 1}
+          aria-hidden={loading || undefined}
+        >
+          {label}
+        </Text>
         {loading ? (
-          isReducedMotion ? (
-            <Text
-              testID={testID ? `${testID}-loading-text` : undefined}
-              fontFamily="$body"
-              fontWeight="700"
-              fontSize={type.fontSize}
-              lineHeight={type.lineHeight}
-              maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-              text="center"
-              color={roles.buttonLabel}
-              selectable={false}
-            >
-              {loadingLabel}
-            </Text>
-          ) : (
-            <Spinner
-              size="small"
-              color={roles.buttonLabel}
-              testID={testID ? `${testID}-spinner` : undefined}
-            />
-          )
-        ) : (
-          <Text
-            fontFamily="$body"
-            fontWeight="700"
-            fontSize={type.fontSize}
-            lineHeight={type.lineHeight}
-            // The button is 48pt tall (DESIGN.md): the label stays on one line and,
-            // when a long one meets a large text size, shrinks to fit rather than wrap and clip
-            maxFontSizeMultiplier={MAX_FONT_SCALE.control}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            text="center"
-            shrink={1}
-            color={roles.buttonLabel}
-            selectable={false}
+          <XStack
+            position="absolute"
+            t={0}
+            b={0}
+            l={0}
+            r={0}
+            px="$2"
+            items="center"
+            justify="center"
           >
-            {label}
-          </Text>
-        )}
+            {isReducedMotion && fullWidth ? (
+              <Text
+                testID={testID ? `${testID}-loading-text` : undefined}
+                fontFamily="$body"
+                fontWeight="700"
+                fontSize={type.fontSize}
+                lineHeight={type.lineHeight}
+                maxFontSizeMultiplier={MAX_FONT_SCALE.control}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                text="center"
+                shrink={1}
+                color={roles.buttonLabel}
+                selectable={false}
+              >
+                {loadingLabel}
+              </Text>
+            ) : (
+              // Also a narrow button under Reduce Motion, where the words may not fit: held still.
+              <InlineLoadingMark
+                // Basketball is also the theme of every screen with no sport yet,
+                // so only another sport counts as the athlete's own here.
+                sport={roles.sport === DEFAULT_SPORT ? undefined : roles.sport}
+                color={roles.buttonLabel}
+                ground={roles.buttonFace}
+                testID={testID ? `${testID}-loading-mark` : undefined}
+              />
+            )}
+          </XStack>
+        ) : null}
       </XStack>
     </Pressable>
   )

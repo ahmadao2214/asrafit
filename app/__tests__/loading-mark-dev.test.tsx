@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
 
 const mockShown = jest.fn()
+jest.mock('../../components/screens/onboarding', () => ({ SavePlanSheet: () => null }))
 jest.mock('../../components/loading', () => ({
   LoadingScreen: (props: Record<string, unknown>) => {
     mockShown(props)

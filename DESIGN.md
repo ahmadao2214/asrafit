@@ -168,6 +168,8 @@ One filled button is the one action on the screen. A second action is text in th
 
 The face is `theme.button`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14. A control is at least 44pt tall.
 
+While it waits, the button keeps its size and the loading mark hops in the label’s colour in place of the label: the athlete’s sport, or the AsraFit AF when no sport is known. Under Reduce Motion it shows words instead, such as “Saving…”. The app has no spinners.
+
 ```tsx
 const theme = sportTheme('basketball', 'chalkboard')
 

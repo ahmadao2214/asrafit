@@ -168,7 +168,7 @@ export function FeatureRequestSheet({
       <ActionButton
         label="Send idea"
         loading={isSubmitting}
-        loadingLabel="Sending..."
+        loadingLabel="Sending…"
         disabled={!canSubmit}
         onPress={handleSubmit}
         testID="feature-submit-button"

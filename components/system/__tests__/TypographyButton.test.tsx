@@ -1,8 +1,11 @@
 import React from 'react'
 import { StyleSheet } from 'react-native'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
+import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
+import { rememberAthleteSport } from '../../../lib/loadingMark'
+import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
@@ -29,6 +32,8 @@ import {
   Title,
 } from '../Typography'
 import { ActionButton, TextAction } from '../Button'
+
+const HIDDEN = { includeHiddenElements: true }
 
 jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: jest.fn(() => false),
@@ -251,7 +256,7 @@ describe('components/system/Button', () => {
 
   it('fires onPress on ActionButton and blocks onPress when disabled or loading', () => {
     const onPress = jest.fn()
-    const { getByTestId, rerender, queryByText } = render(
+    const { getByTestId, queryByTestId, rerender, queryByText } = render(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} />
       </SystemThemeProvider>,
@@ -275,12 +280,12 @@ describe('components/system/Button', () => {
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
       </SystemThemeProvider>
     )
-    expect(getByTestId('act-btn-spinner')).toBeTruthy()
+    expect(getByTestId('act-btn-loading-mark', HIDDEN)).toBeTruthy()
     expect(queryByText('Log Set')).toBeNull()
     fireEvent.press(getByTestId('act-btn'))
     expect(onPress).toHaveBeenCalledTimes(1)
 
-    // Under reduced motion (true or unresolved null), show static loading text with no spinner.
+    // Under reduced motion (true or unresolved null), show static loading text with no mark.
     for (const pref of [true, null] as const) {
       mockUseReducedMotion.mockReturnValue(pref)
       rerender(
@@ -288,7 +293,8 @@ describe('components/system/Button', () => {
           <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
         </SystemThemeProvider>
       )
-      expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading...')
+      expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading…')
+      expect(queryByTestId('act-btn-loading-mark', HIDDEN)).toBeNull()
       expect(queryByText('Log Set')).toBeNull()
       expect(getByTestId('act-btn').props.accessibilityState).toEqual({
         disabled: true,
@@ -297,6 +303,56 @@ describe('components/system/Button', () => {
       fireEvent.press(getByTestId('act-btn'))
       expect(onPress).toHaveBeenCalledTimes(1)
     }
+  })
+
+  describe('the loading mark in ActionButton', () => {
+    const waiting = (props: Partial<React.ComponentProps<typeof ActionButton>>, sport: string) => (
+      <SystemThemeProvider sport={sport} scheme="whiteboard">
+        <ActionButton testID="btn" label="Save" {...props} />
+      </SystemThemeProvider>
+    )
+    beforeEach(() => mockUseReducedMotion.mockReturnValue(false))
+    afterEach(() => rememberAthleteSport(null))
+
+    it('draws nothing until the button is loading', () => {
+      const view = render(waiting({}, 'soccer'), { wrapper: AllTheProviders })
+      expect(view.UNSAFE_queryAllByType(Path)).toEqual([])
+    })
+
+    it("hops the sport's mark in the label's colour", () => {
+      const view = render(waiting({ loading: true }, 'soccer'), { wrapper: AllTheProviders })
+      const paths = view.UNSAFE_getAllByType(Path)
+      expect(paths.map((path) => path.props.d)).toEqual(SPORT_MARKS.soccer.map((l) => l.d))
+      expect(paths[0].props.fill).toBe(sportTheme('soccer', 'whiteboard').chalk.hex)
+    })
+
+    it('hops the AsraFit mark when no sport is known, then the remembered one', () => {
+      const view = render(waiting({ loading: true }, 'basketball'), { wrapper: AllTheProviders })
+      const drawn = () => view.UNSAFE_getAllByType(Path).map((path) => path.props.d)
+      expect(drawn()[0]).toMatch(/^M12 77L42 23L55 23L60 77/)
+      act(() => rememberAthleteSport('Basketball'))
+      expect(drawn()).toEqual(SPORT_MARKS.basketball.map((layer) => layer.d))
+    })
+
+    it('keeps the label in place but unseen, so the button keeps its width', () => {
+      const view = render(waiting({ loading: true, fullWidth: false }, 'soccer'), {
+        wrapper: AllTheProviders,
+      })
+      expect(view.queryByText('Save')).toBeNull()
+      const label = view.getByText('Save', HIDDEN)
+      expect(StyleSheet.flatten(label.props.style).opacity).toBe(0)
+      expect(StyleSheet.flatten(view.getByTestId('btn').props.style).height).toBe(48)
+      expect(view.getByTestId('btn').props.accessibilityState.busy).toBe(true)
+    })
+  })
+
+  it('holds the mark still in a narrow button under Reduce Motion, where the words may not fit', () => {
+    mockUseReducedMotion.mockReturnValue(true)
+    const view = render(<ActionButton testID="btn" label="Save" fullWidth={false} loading />, {
+      wrapper: AllTheProviders,
+    })
+    expect(view.getByTestId('btn-loading-mark', HIDDEN)).toBeTruthy()
+    expect(view.queryByTestId('btn-loading-text')).toBeNull()
   })
 
   it('scales on pressIn normally and disables press scale transform when reduced motion is enabled', () => {

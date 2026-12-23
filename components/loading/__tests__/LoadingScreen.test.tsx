@@ -9,6 +9,7 @@ import {
   LOADING_MARK_DELAY_MS,
   LOADING_MARK_VARIANTS,
   rememberAthleteSport,
+  resetLoadingMarkHandover,
 } from '../../../lib/loadingMark'
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
@@ -127,6 +128,7 @@ beforeEach(() => {
   mockAnimation.cancels = 0
   mockAnimation.delays = []
   rememberAthleteSport(null)
+  resetLoadingMarkHandover()
 })
 
 afterEach(() => {
@@ -192,6 +194,50 @@ describe('LoadingScreen', () => {
     renderIt(<LoadingScreen scheme="whiteboard" markSport="football" delayMs={0} />)
     const line = screen.getByTestId('loading-mark-ground', HIDDEN)
     expect(flatStyle(line.props.style).opacity).toBeCloseTo(0.4)
+  })
+
+  describe('when another loading screen takes over', () => {
+    const screenFor = (testID: string, scheme: 'chalkboard' | 'whiteboard') => (
+      <TamaguiProvider config={config}>
+        <LoadingScreen key={testID} testID={testID} scheme={scheme} />
+      </TamaguiProvider>
+    )
+
+    it('carries the sport mark on at once, hopping, without a second drawing', () => {
+      rememberAthleteSport('Soccer')
+      const view = render(screenFor('guard', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+      view.rerender(screenFor('tab', 'whiteboard'))
+      expect(screen.getByTestId('tab')).toBeTruthy()
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(mockAnimation.repeats).toBe(2)
+      expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+    })
+
+    it('holds the finished logo across a redirect, which leaves a short gap', () => {
+      const view = render(screenFor('root', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      view.unmount()
+      act(() => jest.advanceTimersByTime(100))
+      render(screenFor('tab', 'chalkboard'))
+      expect(screen.UNSAFE_getByType(Image).props.source).toEqual(
+        require('../../../assets/images/splash-icon.png')
+      )
+    })
+
+    it('waits out the delay as usual after a mark that never showed, or left a while ago', () => {
+      const early = render(screenFor('root', 'chalkboard'))
+      early.unmount()
+      const late = render(screenFor('tab', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      late.unmount()
+      act(() => jest.advanceTimersByTime(1000))
+      render(screenFor('later', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+    })
   })
 
   it('says Loading… when the caller names nothing', () => {

@@ -15,6 +15,8 @@ import {
   DEFAULT_LOADING_MARK,
   LOADING_MARK_DELAY_MS,
   LOADING_MARK_FADE_MS,
+  continuesLoadingMark,
+  loadingMarkShows,
   loadingSport,
   type LoadingMarkVariant,
 } from '../../lib/loadingMark'
@@ -86,7 +88,9 @@ function LoadingInner({
   // Tabs and earlier stack screens stay mounted behind the focused one. A wait
   // back there neither counts down, moves nor speaks until its screen is focused.
   const focused = useScreenFocused()
-  const [shown, setShown] = useState(delayMs <= 0)
+  // A wait carried over from the last screen's mark: no blank, no second drawing.
+  const [carried] = useState(() => focused && continuesLoadingMark())
+  const [shown, setShown] = useState(carried || delayMs <= 0)
   useEffect(() => {
     if (!focused || delayMs <= 0) return
     const timer = setTimeout(() => setShown(true), delayMs)
@@ -115,6 +119,7 @@ function LoadingInner({
   // regions, so the status is announced when it shows on the focused screen,
   // and again if the athlete comes back to a wait that is still going.
   const heard = shown && focused
+  useEffect(() => (heard ? loadingMarkShows() : undefined), [heard])
   useEffect(() => {
     if (heard && !web) AccessibilityInfo.announceForAccessibility(message)
   }, [heard, message, web])
@@ -142,14 +147,14 @@ function LoadingInner({
           (sport ? (
             <SportLoadingMark
               sport={sport}
-              variant={variant}
+              variant={carried && variant === 'draw-hop' ? 'hop' : variant}
               color={sportTheme(sport, roles.scheme).marker.hex}
               words={roles.words}
               ground={groundColor}
               still={still}
             />
           ) : (
-            <LoadingLogo scheme={roles.scheme} still={still} />
+            <LoadingLogo scheme={roles.scheme} still={still || carried} />
           ))}
         <Body text="center">{web && !heard ? '' : message}</Body>
       </Animated.View>
@@ -162,7 +167,8 @@ function LoadingInner({
  * Every full-screen wait on the athlete's screens (#238): the instrument
  * ground, then, after a short delay, the athlete's sport mark moving over one
  * line of words. Fast loads show only the ground. Under Reduce Motion the mark
- * is still. The mark stops the moment the content replaces this screen.
+ * is still. The mark stops the moment the content replaces this screen; when
+ * another loading screen replaces it, the mark carries on there.
  */
 export function LoadingScreen({
   message = 'Loading…',
