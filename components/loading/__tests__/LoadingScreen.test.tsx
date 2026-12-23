@@ -221,9 +221,9 @@ describe('LoadingScreen', () => {
       view.unmount()
       act(() => jest.advanceTimersByTime(100))
       render(screenFor('tab', 'chalkboard'))
-      expect(screen.UNSAFE_getByType(Image).props.source).toEqual(
-        require('../../../assets/images/splash-icon.png')
-      )
+      act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad?.())
+      expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
+      expect(mockAnimation.drawings).toBe(0)
     })
 
     it('waits out the delay as usual after a mark that never showed, or left a while ago', () => {

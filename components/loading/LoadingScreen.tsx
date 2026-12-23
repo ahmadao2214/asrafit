@@ -22,7 +22,7 @@ import {
 } from '../../lib/loadingMark'
 import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../lib/sportTokens'
 import { Body, SystemThemeProvider, useSystemRoles } from '../system'
-import { SplashMark, splashSource, useSplashDraw } from '../launch/SplashMark'
+import { LAUNCH_DRAW_MS, SplashMark, splashSource, useSplashDraw } from '../launch/SplashMark'
 import { hopHeight, SportLoadingMark } from './SportLoadingMark'
 
 export interface LoadingScreenProps {
@@ -55,7 +55,21 @@ function AnimatedLogo({ scheme }: { scheme: Scheme }) {
   return <SplashMark size={112} scheme={scheme} ms={ms} onLoad={inkReady} />
 }
 
-function LoadingLogo({ scheme, still }: { scheme: Scheme; still: boolean }) {
+/** The last frame of the drawing, on the same artwork: an Image would load again and blink. */
+function DrawnLogo({ scheme }: { scheme: Scheme }) {
+  const ms = useSharedValue(LAUNCH_DRAW_MS)
+  return <SplashMark size={112} scheme={scheme} ms={ms} />
+}
+
+function LoadingLogo({
+  scheme,
+  still,
+  carried,
+}: {
+  scheme: Scheme
+  still: boolean
+  carried: boolean
+}) {
   // Match the height of Draw into Hop so a late sport never moves the status.
   return (
     <View
@@ -63,7 +77,9 @@ function LoadingLogo({ scheme, still }: { scheme: Scheme; still: boolean }) {
       aria-hidden
       style={{ height: hopHeight(), justifyContent: 'center', pointerEvents: 'none' }}
     >
-      {still ? (
+      {carried ? (
+        <DrawnLogo scheme={scheme} />
+      ) : still ? (
         <Image source={splashSource(scheme)} fadeDuration={0} style={{ width: 112, height: 112 }} />
       ) : (
         <AnimatedLogo scheme={scheme} />
@@ -154,7 +170,7 @@ function LoadingInner({
               still={still}
             />
           ) : (
-            <LoadingLogo scheme={roles.scheme} still={still || carried} />
+            <LoadingLogo scheme={roles.scheme} still={still} carried={carried} />
           ))}
         <Body text="center">{web && !heard ? '' : message}</Body>
       </Animated.View>
