@@ -4,7 +4,11 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
-import { LOADING_MARK_DELAY_MS, rememberAthleteSport } from '../../lib/loadingMark'
+import {
+  LOADING_MARK_DELAY_MS,
+  rememberAthleteSport,
+  resetLoadingMarkHandover,
+} from '../../lib/loadingMark'
 import { SPORT_MARKS } from '../../lib/sportMarks'
 import { sportTheme } from '../../lib/sportTokens'
 
@@ -136,6 +140,7 @@ beforeEach(() => {
   mockCanGoBack = true
   mockParams = {}
   mockScheme = 'whiteboard'
+  resetLoadingMarkHandover()
 })
 
 import CheckInRoute from '../(reassessment)/celebration'
