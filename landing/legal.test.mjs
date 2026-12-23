@@ -131,16 +131,24 @@ describe('policy and support pages', () => {
     expect(standalone('terms/2026-12-19')).toContain('href="/privacy/2026-12-19"')
   })
 
-  it('distinguishes Clerk identity sharing from adult-only workout access', () => {
-    expect(html('terms')).toContain('eligible adults may use the AsraFit connector')
+  it('keeps the adults-only assistant policy as accepted', () => {
+    expect(standalone('privacy/2026-12-21')).toContain('Only eligible adults can turn on')
+    expect(standalone('terms/2026-12-21')).toContain(
+      'eligible adults may use the AsraFit connector'
+    )
+  })
+
+  it('distinguishes Clerk identity sharing from workout access, which every athlete can turn on', () => {
+    expect(html('terms')).toContain('you may use the AsraFit connector')
     const privacy = html('privacy')
     expect(privacy).toContain('including athletes aged 14–17, can sign in through Clerk')
     expect(privacy).toContain(
       'receives your account ID even if <strong>Assistant access</strong> is off'
     )
-    expect(privacy).toContain('an assistant can’t read them, preview changes or save edits')
-    expect(privacy).toContain('Only eligible adults can turn on <strong>Assistant access</strong>')
-    expect(privacy).not.toContain('limit sign-in to adults')
+    expect(privacy).toContain('ChatGPT also receives your email address')
+    expect(privacy).toContain('Workout sharing starts off for everyone')
+    expect(privacy).toContain('including if you’re 14–17')
+    expect(privacy).not.toMatch(/eligible adult|limit sign-in to adults/)
     expect(privacy).toContain('permission applies to your whole AsraFit account')
     expect(privacy).toContain('turn off <strong>Assistant access</strong>')
     expect(privacy).toContain('The switch leaves their sign-ins in place')

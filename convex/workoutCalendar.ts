@@ -3,7 +3,13 @@ import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { calendarStart, type ScheduleProgram } from './blockCompletion'
-import { PHASES, trainingSchedule, type Phase, type WorkoutSlot } from './trainingDays'
+import {
+  PHASES,
+  trainingSchedule,
+  weekStartDate,
+  type Phase,
+  type WorkoutSlot,
+} from './trainingDays'
 import { loadProgramCompletion } from './programCompletion'
 import { MAX_DAY_SKEW_MS } from './userPrograms'
 import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
@@ -761,6 +767,12 @@ export const getFullProgramCalendar = query({
       programEndDate: formatDateISO(programEndDate),
       trainingDays,
       weeksPerPhase: schedule.weeksPerPhase, // Include in response for UI to use
+      // The first date of each week of the program, in program order
+      weekStarts: PHASES.flatMap((phase) =>
+        Array.from({ length: schedule.weeksPerPhase }, (_, i) =>
+          weekStartDate(program, schedule, { phase, week: i + 1 })
+        )
+      ),
       totalWorkouts,
       completedWorkouts: completion.sessions.length,
       currentPhase: program.currentPhase,

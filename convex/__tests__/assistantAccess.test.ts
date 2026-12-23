@@ -1,10 +1,6 @@
 import { api, internal } from '../_generated/api'
 import { TOOL_NAMES } from '../chatHandsVersion'
-import {
-  ASSISTANT_ACCESS_VERSION,
-  assistantAccessAllowed,
-  assistantAgeEligible,
-} from '../../lib/assistantAccess'
+import { ASSISTANT_ACCESS_VERSION, assistantAccessAllowed } from '../../lib/assistantAccess'
 import { fixture } from '../../jest/chatHandsFixture'
 
 const version = ASSISTANT_ACCESS_VERSION
@@ -50,7 +46,7 @@ describe('assistant access', () => {
       granted: false,
     })
     await expect(asAthlete.mutation(api.assistantAccess.allow, { version })).rejects.toThrow(
-      /assistant_adults_only/
+      /assistant_unavailable/
     )
     expect(await saved()).toBeNull()
   })
@@ -141,161 +137,45 @@ describe('assistant access', () => {
   })
 })
 
-describe('assistant access is for adults', () => {
+describe('assistant access is for every athlete', () => {
   const read = ({ t }: Pick<Fixture, 't'>) =>
     t.query(internal.chatHands.readProgram, { clerkId: 'clerk_athlete' })
-
-  it('needs every age record to say adult', () => {
-    const ok = (programAgeGroup: unknown, intakeAgeGroup: unknown, terms = {}) =>
-      assistantAgeEligible({ programAgeGroup, intakeAgeGroup, ...terms })
-    expect(ok('18-35', '18-35')).toBe(true)
-    expect(ok('36+', '18-35')).toBe(true)
-    for (const other of ['14-17', '10-13', '18+', '', null, undefined]) {
-      expect({ other, program: ok(other, '18-35'), intake: ok('18-35', other) }).toEqual({
-        other,
-        program: false,
-        intake: false,
-      })
-    }
-  })
-
-  it('follows the last terms answer, not an older one', () => {
-    const ok = (terms: { termsAcceptedAt?: number; guardianConsentAcknowledgedAt?: number }) =>
-      assistantAgeEligible({ programAgeGroup: '18-35', intakeAgeGroup: '18-35', ...terms })
-    expect(ok({ termsAcceptedAt: 5 })).toBe(true)
-    expect(ok({ termsAcceptedAt: 5, guardianConsentAcknowledgedAt: 5 })).toBe(false)
-    expect(ok({ guardianConsentAcknowledgedAt: 5 })).toBe(false)
-    expect(ok({ termsAcceptedAt: 9, guardianConsentAcknowledgedAt: 5 })).toBe(true)
-  })
 
   it.each<[string, Age, Age]>([
     ['is 14-17', '14-17', '14-17'],
     ['has no age saved', undefined, undefined],
-    ['has an adult program and a 14-17 intake', '18-35', '14-17'],
-    ['has a 14-17 program and an adult intake', '14-17', '18-35'],
-    ['has a program with no age', undefined, '18-35'],
-    ['has an intake with no age', '18-35', undefined],
-  ])('refuses a yes, and ignores a saved one, when the athlete %s', async (_, program, intake) => {
-    const f = await fixture()
+    ['has ages that disagree', '18-35', '14-17'],
+    ['is an adult', '36+', '36+'],
+  ])('is off until an athlete who %s turns it on', async (_, program, intake) => {
+    const f = await unanswered()
     await setAges(f, program, intake)
-    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
-    expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
-      eligible: false,
-      granted: true,
+    // The last terms answer doesn't matter either
+    await f.asAthlete.mutation(api.users.recordTermsAcceptance, {
+      termsAcceptance: { termsVersion: 'v', ageGroup: '14-17' },
     })
-
-    const g = await unanswered()
-    await setAges(g, program, intake)
-    await expect(g.asAthlete.mutation(api.assistantAccess.allow, { version })).rejects.toThrow(
-      /assistant_adults_only/
-    )
-    expect(await g.saved()).toBeNull()
-  })
-
-  it('refuses without a program, and when the linked intake is gone or another athlete’s', async () => {
-    const gone = await fixture()
-    await gone.t.run(async (ctx) => {
-      await ctx.db.delete((await ctx.db.query('intake_responses').first())!._id)
-    })
-    await expect(read(gone)).rejects.toThrow(/assistant_access_off/)
-
-    const borrowed = await fixture()
-    await borrowed.t.run(async (ctx) => {
-      const other = await ctx.db.insert('users', {
-        email: 'other@example.com',
-        name: 'Other',
-        clerkId: 'clerk_other',
-        createdAt: 1,
-      })
-      const intake = (await ctx.db.query('intake_responses').first())!
-      await ctx.db.patch(intake._id, { userId: other })
-    })
-    await expect(read(borrowed)).rejects.toThrow(/assistant_access_off/)
-
-    const bare = await fixture()
-    await bare.t.run(async (ctx) => {
-      await ctx.db.delete((await ctx.db.query('user_programs').first())!._id)
-    })
-    await expect(read(bare)).rejects.toThrow(/assistant_access_off/)
-  })
-
-  it('offers access to an adult, and to nobody signed out', async () => {
-    const f = await fixture()
     expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
       eligible: true,
-      granted: true,
-    })
-    expect(await f.t.query(api.assistantAccess.status, {})).toEqual({
-      eligible: false,
       granted: false,
     })
-  })
+    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
 
-  it('still lets an athlete under 18 take back a yes', async () => {
-    const f = await unanswered()
     await f.asAthlete.mutation(api.assistantAccess.allow, { version })
-    await setAges(f, '14-17', '14-17')
+    expect(await read(f)).not.toBeNull()
     await f.asAthlete.mutation(api.assistantAccess.revoke, {})
-    expect(await f.saved()).toMatchObject({ revokedAt: expect.any(Number) })
+    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
   })
 
-  /** Back to an adult profile: the old yes stays off until the athlete gives a new one. */
-  async function expectNewYesNeeded(f: Awaited<ReturnType<typeof unanswered>>) {
-    expect(await f.saved()).toMatchObject({ revokedAt: expect.any(Number) })
-    expect(await f.asAthlete.query(api.assistantAccess.status, {})).toEqual({
-      eligible: true,
+  it('offers nothing to anyone signed out', async () => {
+    const { t } = await fixture()
+    expect(await t.query(api.assistantAccess.status, {})).toEqual({
+      eligible: false,
       granted: false,
     })
-    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
-    await f.asAthlete.mutation(api.assistantAccess.allow, { version })
-    expect(await read(f)).not.toBeNull()
-  }
-
-  const terms = (f: Fixture, ageGroup: '14-17' | '18-35') =>
-    f.asAthlete.mutation(api.users.recordTermsAcceptance, {
-      termsAcceptance: { termsVersion: 'v', ageGroup },
-    })
-
-  it('ends the yes when the athlete accepts the terms as 14-17 over a kept adult program', async () => {
-    const f = await unanswered()
-    await f.asAthlete.mutation(api.assistantAccess.allow, { version })
-    await terms(f, '18-35')
-    expect(await read(f)).not.toBeNull()
-
-    await terms(f, '14-17')
-    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
-    await f.t.run(async (ctx) => {
-      const user = (await ctx.db.query('users').first())!
-      // A later adult answer, without relying on the clock moving on
-      await ctx.db.patch(user._id, { termsAcceptedAt: user.termsAcceptedAt! + 1 })
-    })
-    await expectNewYesNeeded(f)
   })
 
-  it('ends the yes when a new intake answers 14-17', async () => {
-    const f = await unanswered()
-    await f.asAthlete.mutation(api.assistantAccess.allow, { version })
-    const sportId = await f.t.run(async (ctx) => (await ctx.db.query('sports').first())!._id)
-    const answer = (ageGroup: '14-17' | '18-35') =>
-      f.asAthlete.mutation(api.userPrograms.completeIntake, {
-        sportId,
-        yearsOfExperience: 0,
-        preferredTrainingDaysPerWeek: 3,
-        ageGroup,
-        intakeType: 'reassessment',
-      })
-    await answer('18-35')
-    expect(await read(f)).not.toBeNull()
-    await answer('14-17')
-    await expect(read(f)).rejects.toThrow(/assistant_access_off/)
-    await answer('18-35')
-    await expectNewYesNeeded(f)
-  })
-
-  it('ends the yes when the program is deleted', async () => {
-    const f = await unanswered()
-    await f.asAthlete.mutation(api.assistantAccess.allow, { version })
+  it('has nothing to read once the program is deleted', async () => {
+    const f = await fixture()
     await f.asAthlete.mutation(api.userPrograms.deleteProgram, {})
-    expect(await f.saved()).toMatchObject({ revokedAt: expect.any(Number) })
+    expect(await read(f)).toBeNull()
   })
 })

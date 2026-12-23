@@ -62,7 +62,8 @@ export const ANALYTICS_SUPPORTING_COPY = 'App activity and workout stats.'
 export const ASSISTANT_ON_COPY =
   'Assistants you’ve signed in can read your program. Turn off to stop them.'
 export const ASSISTANT_OFF_COPY = 'Off. No assistant can read or change your program.'
-export const ASSISTANT_ADULTS_COPY = 'Turn off to withdraw permission for all connected assistants.'
+export const ASSISTANT_RESTRICTED_COPY =
+  'Turn off to withdraw permission for all connected assistants.'
 /**
  * The replay switch names its provider and what the replay is for. Each
  * platform has one recorder (lib/sessionReplayGate.ts): Sentry on iOS and
@@ -104,7 +105,7 @@ export interface SettingsScreenProps {
    * URL; `null` says the build has none. Defaults to a sample for stories.
    */
   connectorAddress?: string | null
-  /** Hides the AI assistant section (no signed-in adult athlete to ask). */
+  /** Hides the AI assistant section (nobody signed in, or the server can't offer it). */
   showAssistant?: boolean
   /** The assistant section is open. It starts closed (#267). */
   assistantExpanded?: boolean
@@ -112,7 +113,7 @@ export interface SettingsScreenProps {
   assistantChecked?: boolean
   /** The athlete's saved permission. Off hides the address and setup steps. */
   assistantOn?: boolean
-  /** An earlier yes the server refuses for age: it can be taken back, and the connector stays hidden. */
+  /** An earlier yes the server can't offer now: it can be taken back, and the connector stays hidden. */
   assistantRestricted?: boolean
   /** Turning on should ask first; turning off should take effect at once. */
   onToggleAssistant?: (next: boolean) => void
@@ -330,7 +331,7 @@ export function SettingsScreen({
                 label="Assistant access"
                 supporting={
                   assistantRestricted
-                    ? ASSISTANT_ADULTS_COPY
+                    ? ASSISTANT_RESTRICTED_COPY
                     : assistantOn
                       ? ASSISTANT_ON_COPY
                       : ASSISTANT_OFF_COPY

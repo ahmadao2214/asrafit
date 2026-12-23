@@ -47,6 +47,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.
 - [Signed in with no plan](./signed-in-no-plan.md) covers the First Run opener for a signed-in account with no program: `Use a different account` replaces `I have an account` (#352).
 - [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the tab bar, the week schedule with Move on unlocked days, month selection, and the system tab bar.
+- [Training days](./training-days.md) covers changing training days from Profile: each day's workout and date on every tap, Cancel, Save, and the new days on Profile, Today and Program (#266).
 - [Workout demo](./workout-demo.md) covers editing and logging the landing page sample workout through its summary.
 - [Workout equipment](./workout-equipment.md) covers a session-only Home setup, restoring a swap, skipping an unmatched lift, and checking saved exercises after resume.
 - [Workout exit and resume](./workout-exit-resume.md) covers X → Exit pausing the session so Today offers Resume with the logged sets intact, and Discard as its own confirmed choice.

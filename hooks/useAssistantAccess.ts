@@ -13,8 +13,8 @@ const STATUS = { status: { query: api.assistantAccess.status, args: {} } }
  * The athlete's assistant permission. `on` is what the server has saved, never
  * a guess: a failed or pending turn-off still reads as on.
  *
- * `eligible` is the server's adult check: true or false, and undefined while it
- * loads or when the server can't say. Only true may offer access.
+ * `eligible` says whether the server can offer access: true or false, and
+ * undefined while it loads or when the server can't say. Only true may offer it.
  */
 export function useAssistantAccess(access: AssistantAccess | undefined) {
   const allowAccess = useMutation(api.assistantAccess.allow)

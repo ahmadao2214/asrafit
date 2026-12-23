@@ -72,8 +72,9 @@ export function calendarStart(program: ScheduleProgram): Date {
  * startedAt, the phases after it follow on, and earlier phases keep theirs.
  * A phase that starts early is placed right after the phase before it
  * instead, so phases never share dates (Today still offers it right away).
- * `previousEnd` is when the phase before it ends, if the athlete's days say
- * later than its anchor does (see daysAfterCheckIn in trainingDays.ts).
+ * `previousEnd` is when the phase before it ends, if the athlete's days or
+ * moved workouts say later than its anchor does (see daysAfterCheckIn in
+ * trainingDays.ts).
  */
 export function anchorsAfterCheckIn(
   program: ScheduleProgram,

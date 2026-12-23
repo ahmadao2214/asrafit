@@ -7,7 +7,7 @@ import { ASSISTANT_ACCESS_VERSION, ASSISTANT_DISCLOSURE } from '../../lib/assist
 
 const mockAllow = jest.fn()
 const mockRevoke = jest.fn()
-// The server's adult check: an error is a server from before the check existed
+// Whether the server can offer access: an error is a server from before the query existed
 let mockGranted = false
 let mockEligible: boolean | undefined | Error = true
 let mockUser: { _id: string; assistantAccess?: object } = { _id: 'user_1' }
@@ -227,7 +227,7 @@ describe('App settings: assistant access', () => {
   it.each([
     [new Error('network'), /still off/],
     [new ConvexError('assistant_disclosure_outdated'), /Update AsraFit/],
-    [new ConvexError('assistant_adults_only'), /still off/],
+    [new ConvexError('assistant_unavailable'), /still off/],
   ])('keeps the sheet open and says why when allowing fails', async (failure, words) => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     mockAllow.mockRejectedValue(failure)
@@ -239,7 +239,7 @@ describe('App settings: assistant access', () => {
   })
 
   it.each([
-    ['is not an adult', false],
+    ['cannot be offered access', false],
     ['is still being checked', undefined],
     ['cannot be checked by an older server', new Error('Could not find public function')],
   ])('offers nothing when the athlete %s', (_, eligible) => {
@@ -250,7 +250,7 @@ describe('App settings: assistant access', () => {
     expect(screen.queryByTestId('settings-address')).toBeNull()
   })
 
-  it('closes the open sheet when the athlete stops being eligible', async () => {
+  it('closes the open sheet when access stops being offered', async () => {
     const screen = openAssistant(render(ui))
     await press(screen, 'settings-assistant-access')
     expect(screen.getByTestId('assistant-access-allow')).toBeTruthy()
@@ -264,7 +264,7 @@ describe('App settings: assistant access', () => {
     expect(screen.UNSAFE_getByType(AssistantAccessSheet).props.open).toBe(false)
   })
 
-  it('only lets an athlete under 18 take back an earlier yes', async () => {
+  it('only lets an athlete take back an earlier yes where access is not offered', async () => {
     mockEligible = false
     mockGranted = true
     mockUser = { _id: 'user_1', assistantAccess: ALLOWED }
