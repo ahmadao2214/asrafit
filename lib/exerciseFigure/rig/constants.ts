@@ -85,6 +85,9 @@ export const PROP_KIND_ID = {
   trapbar: 5,
   dowel: 6,
   cable_bar: 7,
+  // 8 is the basketball in #448.
+  rower_handle: 9,
+  rower_seat: 10,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -102,6 +105,8 @@ export const ENV_KIND_ID = {
   stability_ball: 8,
   wall: 9,
   lat_machine: 10,
+  // 11 is the hoop in #448.
+  rower: 12,
 } as const
 
 /**
@@ -127,6 +132,46 @@ export const LAT_MACHINE = {
   towerY: -0.82,
   pulleyR: 0.055,
 } as const
+
+/**
+ * Air rower, in its own frame: origin on the floor at mid-length, athlete facing -Y, so the fan is
+ * at -Y and the rail runs back to +Y. Sizes start from Gym3D's rower (MIT, THIRD_PARTY_NOTICES.md),
+ * simplified. envDims = [seat top, ball of the foot forward of the origin, its height on the plate,
+ * its distance from the centre line]; build-machines.py places the athlete against this frame.
+ */
+export const ROWER = {
+  rail: { back: 1.21, front: -0.2, halfWidth: 0.038, top: 0.345, height: 0.105 },
+  /** Rail nose, foot of the slope, top of the slope, end of the head beam: [y, z] of its centre line. */
+  beam: [
+    [-0.12, 0.2925],
+    [-0.2, 0.2925],
+    [-0.9, 0.61],
+    [-1.0, 0.61],
+  ],
+  beamHalf: [0.045, 0.052],
+  tower: { y: -0.745, half: [0.036, 0.034], top: 0.72 },
+  /** Where the chain meets the tower, [y, z]. */
+  chainExit: [-0.725, 0.645],
+  fan: { y: -0.99, z: 0.64, r: 0.241, half: 0.1 },
+  frontFoot: { y: -1.1, half: 0.29 },
+  rearFoot: { y: 1.15, half: 0.18 },
+  /** Heel-to-toe angle of the footplates. The plate stops at the ball: the drawn shoe can't bend. */
+  plateAngle: Math.PI / 4,
+  plate: { length: 0.225, halfWidth: 0.058, half: 0.011 },
+} as const
+
+/** The rower's handle: centred at the origin, bar along local X, chain leaving along local -Y. */
+export const ROWER_HANDLE = {
+  halfLen: 0.275,
+  r: 0.014,
+  gripFrom: 0.13,
+  /** Where the chain hooks on, forward of the bar. */
+  hook: 0.06,
+  chainR: 0.0065,
+} as const
+
+/** The rower's sliding seat: origin at the middle of its top surface. */
+export const ROWER_SEAT = { half: [0.155, 0.135, 0.022], carriage: [0.05, 0.1] } as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
 export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const
