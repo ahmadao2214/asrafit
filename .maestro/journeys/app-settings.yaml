@@ -2,7 +2,8 @@ url: ${VERIFY_URL}
 ---
 # Profile leads with the athlete's name and program position, and offers max
 # entry. Profile → App settings saves Training equipment, then chooses the
-# exercise figure's skin tone and restores the default (#250). It keeps
+# exercise figure's skin tone and restores the default (#250), then switches
+# Appearance, reloads to find it kept, and goes back to the device's (#261). It keeps
 # assistant access off until the athlete reads what is shared and allows it.
 # Not now saves nothing. Once allowed it
 # shows the connector: its address, a setup prompt to copy for any MCP-capable
@@ -205,6 +206,90 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "Skin tone, Medium dark"
 - takeScreenshot: 01e-skin-tone-default
+# Display > Appearance (#261). A new device follows its own light or dark. Each
+# choice repaints the app at once, and the screenshots show it. The row's value
+# is checked by its label alone, as with the skin tone above.
+- repeat:
+    while:
+      notVisible:
+        id: "Appearance, Use device"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 50%
+          duration: 500
+- assertVisible:
+    id: "Appearance, Use device"
+- tapOn:
+    id: "settings-appearance|Appearance, Use device"
+- extendedWaitUntil:
+    visible:
+      id: "settings-appearance-chalkboard|Chalkboard.*"
+    timeout: 15000
+- tapOn:
+    id: "settings-appearance-whiteboard|Whiteboard.*"
+- takeScreenshot: 01f-appearance-whiteboard
+- tapOn:
+    id: "settings-appearance-chalkboard|Chalkboard.*"
+- takeScreenshot: 01g-appearance-chalkboard
+- tapOn:
+    id: "settings-appearance-done|Done"
+- extendedWaitUntil:
+    notVisible:
+      id: "settings-appearance-chalkboard|Chalkboard.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "Appearance, Chalkboard"
+    timeout: 15000
+# Reload: opening the URL loads the app again, as a relaunch would, so the board
+# must come back from this browser. Profile wears it too.
+- openLink: ${output.signOutUrl}
+- extendedWaitUntil:
+    visible:
+      id: "profile-app-settings|App settings"
+    timeout: 90000
+- takeScreenshot: 01h-appearance-profile-after-reload
+- tapOn:
+    id: "profile-app-settings|App settings"
+- extendedWaitUntil:
+    visible:
+      id: settings-title
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: "Appearance, Chalkboard"
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 50%
+          duration: 500
+- assertVisible:
+    id: "Appearance, Chalkboard"
+- assertNotVisible:
+    id: "Appearance, Use device"
+- tapOn:
+    id: "settings-appearance|Appearance, Chalkboard"
+- extendedWaitUntil:
+    visible:
+      id: "settings-appearance-system|Use device.*"
+    timeout: 15000
+- tapOn:
+    id: "settings-appearance-system|Use device.*"
+- tapOn:
+    id: "settings-appearance-done|Done"
+- extendedWaitUntil:
+    notVisible:
+      id: "settings-appearance-chalkboard|Chalkboard.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "Appearance, Use device"
+    timeout: 15000
+- takeScreenshot: 01i-appearance-use-device
 # The preview account can allow and revoke workout sharing by default.
 # Use the closed path for deployments where the connector is unavailable.
 - extendedWaitUntil:

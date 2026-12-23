@@ -1,7 +1,7 @@
 import '../tamagui-web.css'
 
 import { useMemo, useState } from 'react'
-import { useColorScheme, View } from 'react-native'
+import { View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, ThemeProvider, SplashScreen, Stack } from 'expo-router'
@@ -9,6 +9,7 @@ import { LaunchBoundary } from '../components/launch/LaunchBoundary'
 import { initSentry } from '../lib/sentry'
 import { OBSERVE_FILTERED_PARAMS } from '../lib/observe'
 import { configureObserve, wrapObserveRoot } from '../lib/observeRuntime'
+import { useAppColorScheme } from '../hooks/useAppearancePreference'
 import { primeReducedMotion } from '../hooks/useReducedMotion'
 import { sportTheme } from '../lib/sportTokens'
 
@@ -99,7 +100,7 @@ function RootLayoutNav() {
     require('../components/feedback/BugReportProvider') as typeof import('../components/feedback/BugReportProvider')
   const { TelemetryLifecycle } =
     require('../components/TelemetryLifecycle') as typeof import('../components/TelemetryLifecycle')
-  const colorScheme = useColorScheme()
+  const colorScheme = useAppColorScheme()
   const navigationTheme = useMemo(() => {
     // React Navigation paints the ground behind every screen and transition.
     // Its stock white and black were the old theme showing between screens.

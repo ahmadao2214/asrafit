@@ -8,6 +8,19 @@ jest.mock('../../lib/sentry', () => ({
   captureBoundaryError: (...args: unknown[]) => mockCaptureBoundaryError(...args),
 }))
 
+const mockDevice = { scheme: 'light' }
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+  __esModule: true,
+  default: () => mockDevice.scheme,
+}))
+const mockStatusBar = jest.fn()
+jest.mock('expo-status-bar', () => ({
+  StatusBar: ({ style }: { style: string }) => {
+    mockStatusBar(style)
+    return null
+  },
+}))
+
 jest.mock('expo-router', () => {
   const ReactLocal = require('react')
   const { Text: RNText } = require('react-native')
@@ -17,11 +30,14 @@ jest.mock('expo-router', () => {
   }
 })
 
+import { appearanceStore } from '../../lib/appearanceStorage'
 import { RootErrorBoundary } from '../RootErrorBoundary'
 
 describe('RootErrorBoundary', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockDevice.scheme = 'light'
+    appearanceStore.choose('system')
   })
 
   it('reports the error to Sentry and delegates to Expo Router ErrorBoundary in dev', () => {
@@ -92,5 +108,23 @@ describe('RootErrorBoundary', () => {
 
     fireEvent.press(getByText('Try again'))
     expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['whiteboard', 'dark', 'dark'],
+    ['chalkboard', 'light', 'light'],
+    ['system', 'light', 'dark'],
+    ['system', 'dark', 'light'],
+  ] as const)('on %s with a %s device, gives the status bar %s icons', (choice, device, icons) => {
+    mockDevice.scheme = device
+    appearanceStore.choose(choice)
+    render(
+      <RootErrorBoundary
+        error={new Error('Root crash')}
+        retry={jest.fn()}
+        forceProductionFallback
+      />
+    )
+    expect(mockStatusBar).toHaveBeenLastCalledWith(icons)
   })
 })
