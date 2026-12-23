@@ -1298,7 +1298,7 @@ describe('scheduleDays', () => {
 
 describe('a second season', () => {
   // Train is locked again; last season's finished workouts wait in it, on days to come
-  const again = (iso: string): CalendarDataInput => ({
+  const again = (iso: string, completedOnDate = '2026-05-04'): CalendarDataInput => ({
     ...WEEK,
     [iso]: {
       workouts: [
@@ -1309,6 +1309,7 @@ describe('a second season', () => {
           day: 1,
           isCompleted: true,
           isLocked: true,
+          completedOnDate,
         }),
       ],
     },
@@ -1321,11 +1322,19 @@ describe('a second season', () => {
       status: 'scheduled',
     })
     expect(scheduleTargets(rows, pick(WEEK))['2026-11-26']).toMatchObject({ kind: 'move' })
+    // Today too: a missed workout can go there
+    const missed = {
+      ...again('2026-11-25'),
+      '2026-11-24': { workouts: [workout({ templateId: 't2', name: 'Missed', day: 2 })] },
+    }
+    expect(scheduleTargets(rowsOf(missed), pick(missed, slotIn(2)))['2026-11-25']).toMatchObject({
+      kind: 'move',
+    })
   })
 
   it('still keeps a day it was finished on', () => {
     for (const iso of ['2026-11-22', '2026-11-25']) {
-      const row = rowsOf(again(iso)).find((d) => d.kind === 'session' && d.name === 'Speed')
+      const row = rowsOf(again(iso, iso)).find((d) => d.kind === 'session' && d.name === 'Speed')
       expect(row).toMatchObject({ fixed: 'done', status: 'done' })
     }
   })

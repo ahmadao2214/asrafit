@@ -418,6 +418,8 @@ export interface CalendarWorkoutInput {
   exerciseCount: number
   estimatedDurationMinutes: number
   isCompleted: boolean
+  /** The day it was done. */
+  completedOnDate?: string
   isToday?: boolean
   isInProgress?: boolean
   isLocked?: boolean
@@ -1164,10 +1166,10 @@ export function scheduleDays(input: {
       }
       const workouts = input.calendar[iso]?.workouts ?? []
       if (workouts.length === 0) return [{ ...row, kind: 'rest' }]
-      // Last season's finished workouts wait in a locked phase, on days to
-      // come. The server lets a move have such a day: locked, not done there.
+      // Last season's finished workouts wait in a locked phase, on days they
+      // weren't done on. The server lets a move have such a day.
       const isDone = (workout: CalendarWorkoutInput) =>
-        workout.isCompleted && !(workout.isLocked && iso > todayISO)
+        workout.isCompleted && !(workout.isLocked && workout.completedOnDate !== iso)
       const hasDone = workouts.some(isDone)
       return workouts.map((workout, index) => {
         // A locked workout is never today's: Today can't offer it.
