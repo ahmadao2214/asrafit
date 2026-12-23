@@ -1,9 +1,8 @@
 /**
  * A small stand-in for react-native-reanimated in screen tests (its native
  * worklets runtime doesn't load under Jest). Animations jump to their end
- * value, so a test sees each screen's settled frame.
- *
- *   jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+ * value, so a test sees each screen's settled frame. jest.config.js maps
+ * react-native-reanimated here, so a test only mocks it to change something.
  */
 import { createElement, useRef, type ComponentType } from 'react'
 import { Text, View } from 'react-native'

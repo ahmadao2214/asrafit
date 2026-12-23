@@ -4,7 +4,7 @@ import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused, useRouter } from 'expo-router'
 import { YStack } from 'tamagui'
-import { LoadingScreen } from '../../components/loading'
+import { TodaySkeleton } from '../../components/screens/training/TodaySkeleton'
 import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
@@ -17,15 +17,10 @@ import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScree
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme } from '../../lib/sportTokens'
 import type { Phase } from '../../types'
 
-/** Loading and signed-out states, on the instrument ground. */
-function TodayStatus({ signedOut }: { signedOut: boolean }) {
+/** The signed-out state, on the instrument ground. */
+function TodaySignedOut() {
   const roles = useSystemRoles()
   const router = useRouter()
-  if (!signedOut) {
-    return (
-      <LoadingScreen scheme={roles.scheme} message="Loading your program…" testID="today-status" />
-    )
-  }
   return (
     <YStack
       flex={1}
@@ -130,10 +125,11 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
     !model.locked &&
     model.startPending
   const { startButtonRef, waitingForStart } = useTodayLaunch(model.status, pendingStart)
-  if (waitingForStart || model.status === 'loading' || model.status === 'signed-out') {
+  if (waitingForStart || model.status === 'loading') return <TodaySkeleton scheme={scheme} />
+  if (model.status === 'signed-out') {
     return (
       <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
-        <TodayStatus signedOut={model.status === 'signed-out'} />
+        <TodaySignedOut />
       </SystemThemeProvider>
     )
   }

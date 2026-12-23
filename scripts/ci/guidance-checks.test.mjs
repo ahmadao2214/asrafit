@@ -11,6 +11,7 @@ import {
   findMissingDocPaths,
   findOrphanTests,
   findSafeAreaGaps,
+  findSpinners,
   findUnmappedFlows,
   readRepoFile,
   root,
@@ -256,6 +257,29 @@ describe('safe areas', () => {
     const stillFailing = findSafeAreaGaps(tracked, readRepoFile)
     expect(Object.keys(SAFE_AREA_EXEMPT).sort()).toEqual(stillFailing.sort())
     expect(Object.keys(KEYBOARD_EXEMPT)).toEqual(findKeyboardGaps(uiFiles, readRepoFile))
+  })
+})
+
+describe('no spinners', () => {
+  it('reports a spinner however it is imported, and ignores comments and copy', () => {
+    const tree = {
+      'components/Tamagui.tsx': "import { Spinner, Text } from 'tamagui'",
+      'components/Renamed.tsx': "import { Spinner as Wait } from 'tamagui'",
+      'app/native.tsx': "import { ActivityIndicator } from 'react-native'",
+      'app/namespace.tsx':
+        "import * as RN from 'react-native'\nexport default () => <RN.ActivityIndicator />",
+      'hooks/useWait.ts': "const { ActivityIndicator } = require('react-native')",
+      'components/Mark.tsx': "// not a Spinner\nexport const Mark = () => <Text>{'Spinner'}</Text>",
+    }
+    expect(findSpinners(Object.keys(tree), readTree(tree))).toEqual(Object.keys(tree).slice(0, -1))
+  })
+
+  it('finds none in the app: every wait uses components/loading', () => {
+    const files = tracked.filter(
+      (file) => /^(?:app|components|hooks)\/.+\.tsx?$/.test(file) && !file.includes('/__tests__/')
+    )
+    expect(files.length).toBeGreaterThan(100)
+    expect(findSpinners(files, readRepoFile)).toEqual([])
   })
 })
 

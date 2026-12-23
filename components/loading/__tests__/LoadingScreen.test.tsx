@@ -9,9 +9,11 @@ import {
   LOADING_MARK_DELAY_MS,
   LOADING_MARK_VARIANTS,
   rememberAthleteSport,
+  resetLoadingMarkHandover,
 } from '../../../lib/loadingMark'
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
+import { InlineLoadingMark } from '../InlineLoadingMark'
 import { LoadingScreen } from '../LoadingScreen'
 import { FirstRunLoading } from '../../screens/onboarding/FirstRunLoading'
 
@@ -23,6 +25,8 @@ const mockAnimation = {
   repeats: 0,
   cancels: 0,
   delays: [] as number[],
+  /** False: the drawing was cut short, as when the content arrives in the middle of it. */
+  finishes: true,
   /** Animations Reanimated would skip if Reduce Motion was on when the app started. */
   followsStartup: 0,
 }
@@ -35,9 +39,14 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     ...actual,
-    withTiming: (to: number, config: { duration: number; reduceMotion?: string }) => {
+    withTiming: (
+      to: number,
+      config: { duration: number; reduceMotion?: string },
+      callback?: (finished?: boolean) => void
+    ) => {
       follow(config.reduceMotion)
       if (to === 660 && config.duration === 660) mockAnimation.drawings += 1
+      callback?.(mockAnimation.finishes)
       return to
     },
     withRepeat: <T,>(
@@ -125,8 +134,10 @@ beforeEach(() => {
   mockAnimation.drawings = 0
   mockAnimation.repeats = 0
   mockAnimation.cancels = 0
+  mockAnimation.finishes = true
   mockAnimation.delays = []
   rememberAthleteSport(null)
+  resetLoadingMarkHandover()
 })
 
 afterEach(() => {
@@ -194,6 +205,61 @@ describe('LoadingScreen', () => {
     expect(flatStyle(line.props.style).opacity).toBeCloseTo(0.4)
   })
 
+  describe('when another loading screen takes over', () => {
+    const screenFor = (testID: string, scheme: 'chalkboard' | 'whiteboard') => (
+      <TamaguiProvider config={config}>
+        <LoadingScreen key={testID} testID={testID} scheme={scheme} />
+      </TamaguiProvider>
+    )
+
+    it('carries the sport mark on at once, hopping, without a second drawing', () => {
+      rememberAthleteSport('Soccer')
+      const view = render(screenFor('guard', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+      view.rerender(screenFor('tab', 'whiteboard'))
+      expect(screen.getByTestId('tab')).toBeTruthy()
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(mockAnimation.repeats).toBe(2)
+      expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
+    })
+
+    it('carries the finished logo across a redirect, hopping, without a second drawing', () => {
+      const view = render(screenFor('root', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      view.unmount()
+      act(() => jest.advanceTimersByTime(100))
+      render(screenFor('tab', 'chalkboard'))
+      act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad?.())
+      expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
+      expect(mockAnimation.drawings).toBe(0)
+      expect(mockAnimation.repeats).toBe(1)
+    })
+
+    it('holds the carried logo still under Reduce Motion', () => {
+      mockReduced = true
+      const view = render(screenFor('root', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      view.unmount()
+      render(screenFor('tab', 'chalkboard'))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(mockAnimation.repeats).toBe(0)
+    })
+
+    it('waits out the delay as usual after a mark that never showed, or left a while ago', () => {
+      const early = render(screenFor('root', 'chalkboard'))
+      early.unmount()
+      const late = render(screenFor('tab', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      late.unmount()
+      act(() => jest.advanceTimersByTime(1000))
+      render(screenFor('later', 'chalkboard'))
+      expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+    })
+  })
+
   it('says Loading… when the caller names nothing', () => {
     renderIt(<LoadingScreen scheme="whiteboard" />)
     expect(screen.getByText('Loading…', HIDDEN)).toBeTruthy()
@@ -215,7 +281,7 @@ describe('LoadingScreen', () => {
   })
 
   it.each(['chalkboard', 'whiteboard'] as const)(
-    'draws the %s splash logo once, then holds it until unmount',
+    'draws the %s splash logo once, then hops it until unmount',
     (scheme) => {
       const view = renderIt(<LoadingScreen scheme={scheme} delayMs={0} />)
       const ink = screen.UNSAFE_getByType(SvgImage)
@@ -229,7 +295,7 @@ describe('LoadingScreen', () => {
       act(() => ink.props.onLoad())
       act(() => ink.props.onLoad())
       expect(mockAnimation.drawings).toBe(1)
-      expect(mockAnimation.repeats).toBe(0)
+      expect(mockAnimation.repeats).toBe(1)
       view.rerender(
         <TamaguiProvider config={config}>
           <LoadingScreen scheme={scheme} delayMs={0} />
@@ -238,9 +304,18 @@ describe('LoadingScreen', () => {
       expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
       const before = mockAnimation.cancels
       view.unmount()
-      expect(mockAnimation.cancels).toBeGreaterThan(before)
+      // the drawing and the hop
+      expect(mockAnimation.cancels).toBe(before + 2)
     }
   )
+
+  it('never starts the hop from a drawing that was cut short', () => {
+    mockAnimation.finishes = false
+    renderIt(<LoadingScreen scheme="chalkboard" delayMs={0} />)
+    act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad())
+    expect(mockAnimation.drawings).toBe(1)
+    expect(mockAnimation.repeats).toBe(0)
+  })
 
   it.each([true, null])('shows a complete logo when Reduce Motion is %s', (reduced) => {
     mockReduced = reduced
@@ -273,7 +348,8 @@ describe('LoadingScreen', () => {
     act(() => rememberAthleteSport('Soccer'))
     expect(mockAnimation.cancels).toBeGreaterThan(before)
     expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
-    expect(mockAnimation.repeats).toBe(1)
+    // the logo's hop, then the sport's
+    expect(mockAnimation.repeats).toBe(2)
     expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
   })
 
@@ -510,5 +586,39 @@ describe('LoadingScreen', () => {
     view.unmount()
     act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
     expect(mockAnimation.repeats).toBe(0)
+  })
+})
+
+describe('InlineLoadingMark', () => {
+  const mark = () => (
+    <TamaguiProvider config={config}>
+      <InlineLoadingMark color="#fff" ground="#000" />
+    </TamaguiProvider>
+  )
+
+  it('hops from its first frame', () => {
+    render(mark())
+    expect(mockAnimation.repeats).toBe(1)
+  })
+
+  it.each([true, null])('starts nothing when Reduce Motion is %s', (reduced) => {
+    mockReduced = reduced
+    render(mark())
+    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+    expect(mockAnimation.repeats).toBe(0)
+  })
+
+  it('stops on a tab the athlete has left, and hops again on return', () => {
+    mockFocused = true
+    const view = render(mark())
+    expect(mockAnimation.repeats).toBe(1)
+    const before = mockAnimation.cancels
+    mockFocused = false
+    view.rerender(mark())
+    expect(mockAnimation.cancels).toBeGreaterThan(before)
+    expect(mockAnimation.repeats).toBe(1)
+    mockFocused = true
+    view.rerender(mark())
+    expect(mockAnimation.repeats).toBe(2)
   })
 })

@@ -83,6 +83,36 @@ export function rememberedAthleteSport(owner: string | null = null): SportSlug |
 }
 
 /**
+ * One wait can cross screens: the launch route or the sign-in check hands over
+ * to a tab that is still loading its own data. The next loading screen carries
+ * the mark on instead of going blank for the delay and drawing it again.
+ * The gap covers a redirect, which leaves a few frames between the two.
+ */
+const LOADING_MARK_HANDOVER_MS = 400
+let marksShowing = 0
+let markLeftAt = -Infinity
+
+/** Call when a loading screen's mark shows; the returned function says it has gone. */
+export function loadingMarkShows(): () => void {
+  marksShowing += 1
+  return () => {
+    marksShowing -= 1
+    markLeftAt = Date.now()
+  }
+}
+
+/** True when a loading screen mounts straight after, or over, another one's mark. */
+export function continuesLoadingMark(): boolean {
+  return marksShowing > 0 || Date.now() - markLeftAt < LOADING_MARK_HANDOVER_MS
+}
+
+/** Tests only: forget the last mark between cases. */
+export function resetLoadingMarkHandover(): void {
+  marksShowing = 0
+  markLeftAt = -Infinity
+}
+
+/**
  * How the mark turns while it hops, after the First Run families: a ball
  * spins its seams, an oval flips end over end, anything else rocks.
  */

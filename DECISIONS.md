@@ -9,6 +9,15 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-22 · Builder · When the app tour can't load, there is no tour and no message · the screens say what went wrong, and nobody misses a tour (#396).
 - 2026-12-22 · Builder · Sentry gets one event for each failed Convex request, by its request ID, however many screens throw it · one failure looked like several (#396).
 - 2026-12-22 · Builder · Jest compiles `standard-navigation` · Expo Router needs it, and a test of the real tabs can't load without it (#396).
+- 2026-12-22 · Lead · History and Profile show their tab bar while the athlete's sport is still unknown, where it used to wait · every sport paints it the same since Ember, and a bar that pops in moves the screen (#396).
+- 2026-12-22 · Azhar · The sport mark is a loading animation, not a skeleton. The app needs skeletons too, and covers its error states · a skeleton shows the screen that is coming; the mark only says to wait (#396).
+- 2026-12-22 · Lead · Only the four tabs get a skeleton; every other full-screen wait keeps the loading mark · the tabs' layout is known before their data. A workout, a review or a check-in can turn into several different screens (#396).
+- 2026-12-22 · Lead · An athlete with no finished workout can see History's skeleton before the empty board on a slow connection · the app can't tell the two apart until the first answer arrives (#396).
+- 2026-12-22 · Lead · With no sport known, the full-screen AsraFit logo hops after it draws, like the sport marks, where it used to draw once and hold · a long sign-in looked frozen, and Azhar asked for the loading animation on every wait (#238).
+- 2026-12-22 · Lead · The launch art counts as the first loading mark, so a sign-in that outlasts its 3 seconds carries the logo on, with no blank · the screen went empty for half a second and drew the logo again (#238).
+- 2026-12-22 · Builder · A waiting button hops a solid mark in the label's colour from its first frame, without the draw-in · the tint and thin lines don't read at 22pt, and most button waits end before a drawing would (#238).
+- 2026-12-22 · Builder · A button with no known sport hops the AsraFit AF. A Basketball theme counts as no sport unless the athlete's own sport is known to be basketball · Basketball is also the theme of every screen before a sport is picked (#238).
+- 2026-12-22 · Builder · A loading screen that takes over from another within 400 ms carries the mark on, with no blank and no second drawing · the sign-in check and the tab it opens are one wait to the athlete (#238).
 - 2026-12-22 · Owner · The Training days sheet shows only the days, when they start and Save; the workouts, totals, hints and questions are gone · too much copy, and the workouts don't belong on that screen (#266).
 - 2026-12-22 · Lead · A workout the athlete moved keeps its place when new days have none for it, without asking · it was their own choice, and Program can move it again (#266).
 - 2026-12-22 · Lead · The Training days row opens the sheet with one tap, like Experience, and its value carries the start date and a save that failed · the paragraph in between said the same thing again (#266).

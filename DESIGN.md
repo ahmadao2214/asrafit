@@ -168,6 +168,8 @@ One filled button is the one action on the screen. A second action is text in th
 
 The face is `theme.button`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14. A control is at least 44pt tall.
 
+While it waits, the button keeps its size and the loading mark hops in the label’s colour in place of the label: the athlete’s sport, or the AsraFit AF when no sport is known. Under Reduce Motion it shows words instead, such as “Saving…”. The app has no spinners.
+
 ```tsx
 const theme = sportTheme('basketball', 'chalkboard')
 
@@ -211,6 +213,16 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - Program's Week Ruler is a tape under a fixed caret, weeks 34 pt apart, with an 18 pt fade at both edges over the marks only (the words ride above it). It moves only under the finger: a trail, broad when slow and sleek when fast, wipes up behind in 270 ms, a landed week traces its Double Pass tally in 210 ms, and a release snaps with a 220 ms ease-out (`cubic-bezier(0.23, 1, 0.32, 1)`), which never overshoots, even retargeted mid-flight. Opening the screen, keyboard and screen-reader steps move it with no motion. Nothing runs at rest. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
 
 One quiet move per action. The First Run trip, and the first-game payoff, are the only moments that may run longer than a single leg.
+
+## Loading
+
+A wait shows one thing, and nothing at all for its first 450 ms (`LOADING_MARK_DELAY_MS`), so a fast load never flashes.
+
+- **Skeleton**: Today, Program, History and Profile, whose layout is known before the data. Built from `components/loading/Skeleton.tsx`, on the screen's own frame, ground and spacing, so the content lands where its shape was. Shapes are the words colour at 0.12, outlines at 0.18; no accent and no shimmer sweep. They breathe between full and half strength, and stand still under Reduce Motion.
+- **Loading mark**: every other full-screen wait (`LoadingScreen`).
+- A screen that already has its content keeps it while it refreshes.
+- A screen reader hears one line ("Loading your history…"), never the shapes.
+- Change a tab's layout and you change its skeleton in the same pull request.
 
 ## Instrument screen
 

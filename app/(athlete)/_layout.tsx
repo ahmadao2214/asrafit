@@ -17,12 +17,11 @@ export const unstable_settings = { screenErrorBoundary: ScreenErrorBoundary }
  * `profile`). Today and Program draw it inside the screen on their own ground
  * (DESIGN.md: the tab bar has no fill and sits on the screen's ground), and
  * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
- * The active tab wears the athlete's sport, like the screen above it; while
- * that sport is still unknown the bar waits rather than show the default's (#264).
+ * It is there while the screen above it loads: every sport paints it the same.
  */
 export function AthleteTabBar(props: AthleteTabBarProps) {
-  const { sport, scheme, sportPending } = useAthleteTheme()
-  return sportPending ? null : <LayoutTabBar {...props} sport={sport} scheme={scheme} />
+  const { sport, scheme } = useAthleteTheme()
+  return <LayoutTabBar {...props} sport={sport} scheme={scheme} />
 }
 
 /**

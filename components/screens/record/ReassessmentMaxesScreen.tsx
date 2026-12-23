@@ -32,7 +32,7 @@ export interface ReassessmentMaxesScreenProps {
   onChangeMax: (slug: CheckInMax['slug'], value: number | null) => void
   /** The values the athlete started this step with, shown as `Current … · 1RM`. */
   currentMaxes?: readonly CheckInMax[]
-  /** The maxes are saving: Continue shows its spinner and Skip waits. */
+  /** The maxes are saving: Continue shows it is loading and Skip waits. */
   saving?: boolean
   /** Shown above the buttons when the save failed. */
   error?: string | null

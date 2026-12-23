@@ -1,6 +1,6 @@
-// Checks for four AGENTS.md rules that used to be prose only (issue #280):
-// keyboard avoidance, safe areas, orphan tests and journeys without a
-// feature-map entry. Every function here is pure: it takes file lists and a
+// Checks for AGENTS.md rules that used to be prose only (issue #280): keyboard
+// avoidance, safe areas, orphan tests, journeys without a feature-map entry and
+// no spinners. Every function here is pure: it takes file lists and a
 // `read` callback, so guidance-checks.test.mjs can run it on fixtures and on
 // the repo. What each check cannot see is listed in docs/CI_GUIDANCE_CHECKS.md.
 import fs from 'node:fs'
@@ -263,6 +263,24 @@ export function findSafeAreaGaps(files, read, exempt = {}) {
   )
 }
 
+/**
+ * Files that name a platform spinner: Tamagui's `Spinner` or React Native's
+ * `ActivityIndicator`, imported, renamed or reached through a namespace. The
+ * app's one loading animation is in components/loading. Comments and strings
+ * don't count.
+ */
+export function findSpinners(files, read) {
+  return files.filter((file) => {
+    const source = read(file)
+    if (source === null || !/Spinner|ActivityIndicator/.test(source)) return false
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const names = (node) =>
+      (ts.isIdentifier(node) && ['Spinner', 'ActivityIndicator'].includes(node.text)) ||
+      ts.forEachChild(node, names) === true
+    return names(tree)
+  })
+}
+
 // Tracked test files that no runner picks up, so they never run.
 export function findOrphanTests(trackedFiles, ownedFiles) {
   const owned = new Set(ownedFiles)
@@ -302,7 +320,6 @@ export const KEYBOARD_EXEMPT = {
 // Route files with nothing to inset.
 export const SAFE_AREA_EXEMPT = {
   'app/(auth)/google-save-callback.tsx': 'renders only <Redirect>',
-  'app/dev/loading-mark.tsx': 'dev-only full-bleed loading mark preview with centered content',
   'app/index.tsx': 'renders only <Redirect> or the full-bleed LoadingGround',
 }
 

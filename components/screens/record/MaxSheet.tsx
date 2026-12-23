@@ -40,7 +40,7 @@ export interface MaxSheetProps {
   onSave?: (entries: MaxEntry[]) => void
   /** e.g. `Sep 28`, for a single saved lift. */
   lastTestedLabel?: string | null
-  /** Save is in flight: the button shows its spinner and takes no second press. */
+  /** Save is in flight: the button shows it is loading and takes no second press. */
   saving?: boolean
   /** Why the last save failed, in words. */
   error?: string | null

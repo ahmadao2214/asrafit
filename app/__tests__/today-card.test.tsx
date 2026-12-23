@@ -240,10 +240,10 @@ describe('Today route', () => {
       </BugReporter.Provider>
     )
     mockAccount = 'loading'
-    const { getByText, queryByRole, getByRole, rerender } = render(route(), {
+    const { getByText, getByTestId, queryByRole, getByRole, rerender } = render(route(), {
       wrapper: AllTheProviders,
     })
-    expect(getByText('Loading your program…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
+    expect(getByTestId('today-loading')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockAccount = 'failed'
     rerender(route())

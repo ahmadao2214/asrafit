@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import Animated, {
@@ -32,17 +32,28 @@ import {
 } from '../../lib/loadingMark'
 import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
 import type { SportSlug } from '../../lib/sportTokens'
-import { SportMark, sportMarkWeights } from '../sport-icon/SportMark'
+import outlines from '../../assets/images/brand/outline.json'
+import { MarkDrawing, sportMarkWeights, type SportMarkFinish } from '../sport-icon/SportMark'
 
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 
-const DEFAULT_MARK_SIZE = 72
+export const DEFAULT_MARK_SIZE = 72
 export function hopHeight(size = DEFAULT_MARK_SIZE) {
   return size * 1.6
 }
 
+const [stem, hole, ...arms] = outlines.map(
+  ({ points }) => 'M' + points.map((point) => point.join(' ')).join('L') + 'Z'
+)
+/** The AsraFit AF as mark layers, from the brand outline: the A with its hole, then the F. */
+const ASRAFIT_MARK: readonly SportMarkLayer[] = [
+  { kind: 'body', d: stem + hole, evenOdd: true },
+  ...arms.map((d) => ({ kind: 'body', d }) as const),
+]
+
 export interface SportLoadingMarkProps {
-  sport: SportSlug
+  /** Null draws the AsraFit AF, for a wait before the sport is known. */
+  sport: SportSlug | null
   variant: LoadingMarkVariant
   /** The mark's width and height, points. */
   size?: number
@@ -52,6 +63,8 @@ export interface SportLoadingMarkProps {
   words: string
   /** The screen's ground. */
   ground: string
+  /** `solid` for a mark too small for its tint to read. The draw-in is always the tint. */
+  finish?: SportMarkFinish
   /** Reduce Motion: draw the finished mark and move nothing. */
   still: boolean
   testID?: string
@@ -112,8 +125,8 @@ function useClocks(variant: LoadingMarkVariant, still: boolean): Clocks {
 }
 
 /**
- * The full-screen loading mark (#238): the sport's own picker mark, moving.
- * Decoration only: the words under it carry the status.
+ * The loading mark (#238): the sport's own picker mark, moving. Decoration
+ * only: the words beside it, or the button it sits in, carry the status.
  */
 export function SportLoadingMark({
   sport,
@@ -122,9 +135,11 @@ export function SportLoadingMark({
   color,
   words,
   ground,
+  finish = 'tint',
   still,
   testID = 'loading-mark',
 }: SportLoadingMarkProps) {
+  const layers = sport ? SPORT_MARKS[sport] : ASRAFIT_MARK
   const { t, intro } = useClocks(variant, still)
   const hops = variant === 'hop' || variant === 'draw-hop'
   const box = hops
@@ -138,20 +153,21 @@ export function SportLoadingMark({
     >
       {hops ? (
         <HopMark
-          sport={sport}
+          layers={layers}
           t={t}
           intro={variant === 'draw-hop' && !still ? intro : null}
-          family={hopFamily(sport)}
+          family={sport ? hopFamily(sport) : 'tilt'}
+          finish={finish}
           size={size}
           color={color}
           words={words}
           ground={ground}
         />
       ) : variant === 'draw' ? (
-        <DrawMark t={t} sport={sport} size={size * 1.1} color={color} still={still} />
+        <DrawMark t={t} layers={layers} size={size * 1.1} color={color} still={still} />
       ) : (
         <LapMark
-          sport={sport}
+          layers={layers}
           t={t}
           size={size * 1.25}
           color={color}
@@ -166,7 +182,7 @@ export function SportLoadingMark({
 
 interface PartProps {
   t: SharedValue<number>
-  sport: SportSlug
+  layers: readonly SportMarkLayer[]
   size: number
   color: string
 }
@@ -177,10 +193,11 @@ interface PartProps {
  * the hop rests, so the first hop leaves from the finished drawing.
  */
 function HopMark({
-  sport,
+  layers,
   t,
   intro,
   family,
+  finish,
   size,
   color,
   words,
@@ -188,19 +205,71 @@ function HopMark({
 }: PartProps & {
   intro: SharedValue<number> | null
   family: HopFamily
+  finish: SportMarkFinish
   words: string
   ground: string
 }) {
-  const layers = SPORT_MARKS[sport]
+  const footroom = useMemo(() => markFootroom(layers), [layers])
+  return (
+    <HopFrame t={t} intro={intro} family={family} size={size} footroom={footroom} line={words}>
+      {intro ? (
+        <DrawInMark intro={intro} layers={layers} size={size} color={color} />
+      ) : (
+        <MarkDrawing layers={layers} size={size} finish={finish} color={color} ground={ground} />
+      )}
+    </HopFrame>
+  )
+}
+
+/** The hop's clock, for a drawing that keeps its own time before it (the AsraFit logo). */
+export function hopLoop() {
+  'worklet'
+  return withRepeat(
+    withTiming(1, { duration: LOADING_LOOP_MS.hop, easing: Easing.linear, reduceMotion }),
+    -1,
+    false,
+    undefined,
+    reduceMotion
+  )
+}
+
+/** Where the AsraFit drawing's lowest point sits above the bottom of its grid, as a share of it. */
+export const ASRAFIT_FOOTROOM = markFootroom(ASRAFIT_MARK)
+
+/** Moves any drawing through the hop, set down on its ground line. */
+export function HopFrame({
+  t,
+  intro = null,
+  family,
+  size,
+  footroom,
+  hop = size,
+  line,
+  children,
+}: {
+  t: SharedValue<number>
+  /** 0 → 1 while the drawing writes in: the line draws out with it. */
+  intro?: Readonly<SharedValue<number>> | null
+  family: HopFamily
+  /** The drawing's width and height, points. */
+  size: number
+  /** The empty share of the drawing under its lowest point. */
+  footroom: number
+  /** The size the hop's height is a share of, when the drawing carries a wide margin. */
+  hop?: number
+  /** The ground line's colour. */
+  line: string
+  children: ReactNode
+}) {
   // set the drawing itself, not its grid square, down on the line
-  const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
+  const rest = footroom * size
   const body = useAnimatedStyle(() => {
     const pose = hopPose(t.value, family)
-    // squash around the bottom edge, not the centre
-    const sink = ((1 - pose.scaleY) * size) / 2
+    // squash around the drawing's lowest point, not the centre
+    const sink = (1 - pose.scaleY) * (size / 2 - rest)
     return {
       transform: [
-        { translateY: rest - pose.lift * size + sink },
+        { translateY: rest - pose.lift * hop + sink },
         { scaleX: pose.scaleX },
         { scaleY: pose.scaleY },
       ],
@@ -220,13 +289,7 @@ function HopMark({
   return (
     <View style={{ alignItems: 'center' }}>
       <Animated.View style={[{ width: size, height: size }, body]}>
-        <Animated.View style={[{ width: size, height: size }, spin]}>
-          {intro ? (
-            <DrawInMark intro={intro} layers={layers} size={size} color={color} />
-          ) : (
-            <SportMark sport={sport} size={size} finish="tint" color={color} ground={ground} />
-          )}
-        </Animated.View>
+        <Animated.View style={[{ width: size, height: size }, spin]}>{children}</Animated.View>
       </Animated.View>
       <Animated.View
         testID="loading-mark-ground"
@@ -236,7 +299,7 @@ function HopMark({
             height: 2,
             borderRadius: 1,
             marginTop: 4,
-            backgroundColor: words,
+            backgroundColor: line,
           },
           shadow,
         ]}
@@ -350,8 +413,7 @@ function DrawInLayer({
 }
 
 /** Draw: the outline writes in like chalk, the seams follow, it holds, then wipes. */
-function DrawMark({ t, sport, size, color, still }: PartProps & { still: boolean }) {
-  const layers = SPORT_MARKS[sport]
+function DrawMark({ t, layers, size, color, still }: PartProps & { still: boolean }) {
   // a chalk line, a little heavier than the picker's, so the stroke reads as it moves
   const base = sportMarkWeights(size)
   const weights = { outline: base.outline * 1.5, seam: base.seam * 1.4, fine: base.fine * 1.4 }
@@ -420,7 +482,7 @@ function DrawLayer({
 /** Lap: the mark holds still in the words while the sport's pen runs laps around it. */
 function LapMark({
   t,
-  sport,
+  layers,
   size,
   color,
   words,
@@ -457,7 +519,7 @@ function LapMark({
           </Svg>
         </Animated.View>
       )}
-      <SportMark sport={sport} size={inner} color={still ? color : words} ground={ground} />
+      <MarkDrawing layers={layers} size={inner} color={still ? color : words} ground={ground} />
     </View>
   )
 }
