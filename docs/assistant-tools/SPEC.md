@@ -1,6 +1,6 @@
 # Everything the app can do with a plan, in the assistant: build spec
 
-Status: draft, waits for Azhar's approval. No code is written. Follows #307. Code facts were read on `origin/main` at `76314b54`. Changed after council round 1.
+Status: draft, waits for Azhar's approval. No code is written. Follows #307. Code facts were read on `origin/main` at `76314b54`. Council: Claude Opus 5.6 6.5 then 8, Gemini 4 Neon 6.5 then 9. GPT-6.3 Astra was out of usage. Both blockers Opus left in round 2 are fixed below.
 
 ## Goal
 
@@ -50,7 +50,7 @@ Each has a preview that saves nothing and a save that needs the athlete's yes an
 | `preview_reorder` / `commit_reorder` | Extended | Takes a started workout, or a slot that hasn't started |
 | `preview_move` / `commit_move` | New | Moves a workout to a date, or trades places if the date is taken |
 | `preview_training_days` / `commit_training_days` | New | Changes the weekly training days. The preview takes the athlete's keep-or-plan answers and lists what is still open |
-| `preview_equipment` / `commit_equipment` | New | Sets Gym, Home with gear, or Bodyweight. Shows what changes in the next workout not yet started, including lifts with no replacement. Unknown gear is refused |
+| `preview_equipment` / `commit_equipment` | New | Sets Gym, Home with gear, or Bodyweight. It applies to every later workout. Shows what changes in the next one not yet started, including lifts with no replacement. Unknown gear is refused |
 | `preview_today` / `commit_today` | New | Picks a different unfinished workout for today, or clears the pick |
 
 ## Rules
@@ -64,21 +64,22 @@ Each has a preview that saves nothing and a save that needs the athlete's yes an
 **A yes covers exactly what was shown**
 
 - One helper makes every version from the tool, all its arguments and the state it was worked out from. That includes the training-days answers and the proposed order, which today's versions leave out.
-- One guard runs in every save: permission, yes, version. A mismatch is `stale` and saves nothing.
-- A save never reports success when nothing was saved. `commit_today` refuses when a workout is in progress, or when Today would show another copy of that workout.
+- One guard runs in every save: permission, yes, version. It runs before any "nothing to change" shortcut. A mismatch is `stale`, saves nothing and returns only the reason.
+- A save never reports success when nothing was saved. `commit_today` refuses unless Today would then show that exact workout. The app's own Start still gets the success it relies on for a repeated workout.
 
 **One set of rules for the app and the assistant**
 
 - Move, equipment, today's pick and training days each have one shared function that returns a typed reason. The app's mutation turns the reason into the message it shows today. The assistant gets the reason, not "The tool failed".
 - The move function refuses dates that don't exist, which the app's code accepts today.
 - It also refuses trading a missed workout with a later one, a rule already approved in `docs/training-calendar/SPEC.md`. The later calendar work changes this one function.
-- The assistant's calls take today from the server's clock and the athlete's time zone, not from a date the assistant sends.
+- Every preview and save that depends on today requires `timezoneOffsetMinutes`, and works out today from the server's clock. A missing or impossible offset is refused, never treated as UTC. The database stores no time zone. Reads keep the optional date and offset they take now.
+- Swap keeps its own rules, so it can still put another workout in a missed slot. Move can't.
 
 **An order set before starting**
 
 - The server never applies it by itself. The updated app shows it on the workout page and Today, and sends it when the athlete starts. Older app versions ignore it, so they never show one order and run another.
 - It wins over the order left by an abandoned workout. Dragging in the app wins over it, including dragging back to the original order.
-- It counts only while its slot holds the same workout. Starting clears it, and so does the check-in.
+- It counts only while its slot holds the same workout. Starting clears it on the slot the athlete opened, even if the workout then moves to today's slot. The check-in clears it too.
 
 ## Stays in the app
 
@@ -100,7 +101,7 @@ One limit remains: an order dragged on the phone is not visible to the assistant
 2. One table of tools in place of the three lists kept today, one version helper, one save guard.
 3. Extended reads.
 4. `read_schedule`, `read_history`, `read_exercise`.
-5. Shared move function, with the app's existing move tests unchanged, then the move tools.
+5. Shared move function, then the move tools. The existing move tests stay unchanged, except `athleteDay.test.ts:303`. It trades a missed workout on some weekdays, so it gets a fixed one.
 6. Training days, equipment and today's pick tools.
 7. Order before starting: the field, the app, then the tools.
 8. Permission screen, policy, docs and the existing App settings flow.
@@ -120,20 +121,20 @@ A test stays only if it catches a real mistake that nothing else catches.
 | Access off refuses every tool (`mcp.test.ts`) | A new tool that skips permission |
 | Gender never leaves (`mcp.test.ts`), plus typed notes | Sharing something the athlete didn't agree to |
 | Locked phase stays unread (`chatHands.test.ts`), plus the new reads and the training-days preview | Leaking a locked phase |
-| `read_today` matches the app (`chatHands.test.ts`), plus sets and status | The assistant and the app disagreeing |
+| `read_today` matches the query the app sends, with its slot (`chatHands.test.ts`), plus sets and status | The assistant and the app disagreeing |
 
 **New tests**
 
 | Test | Catches |
 |------|---------|
 | Finished workout: the picked one, and the check-in one | The two live bugs |
-| One table over every save: no yes, changed arguments and changed state save nothing, then a yes saves | A change the athlete didn't agree to |
+| One table over every save: no yes, changed arguments and changed state save nothing, then a yes saves. It includes picking a workout for today while another is in progress | A change the athlete didn't agree to |
 | `read_day` in an easier week and a repeated week | Wrong sets, or another week's status |
 | Training days: an open question blocks the save, and answering it saves | Saving a choice nobody made |
 | Move refuses a date that doesn't exist, and a missed workout trading places | Bad dates in the plan |
 | Early order: Start sends it from both screens, dragging back wins, the check-in clears it | The one new field |
 
-**Not written:** a separate cross-athlete test for each tool, since every tool finds the athlete from the verified sign-in and the existing test covers it. Also no test per description, per returned field, or per refusal reason the app already tests. The existing check that lists bad arguments for every tool shrinks to one example.
+**Not written:** a separate cross-athlete test for each tool, since every tool finds the athlete from the verified sign-in and the existing test covers it. Also no test per description, per returned field, or per refusal reason the app already tests. The existing check that lists bad arguments for every tool shrinks to two: a date change with no time zone, and unknown gear.
 
 ## Done when
 
@@ -151,6 +152,6 @@ A test stays only if it catches a real mistake that nothing else catches.
 
 ## Risks
 
-- **Moving workouts** touches code the app relies on. The existing tests must pass without edits.
+- **Moving workouts** touches code the app relies on. Apart from the one test named above, the existing tests must pass without edits.
 - **#448** (first intake redesign) also edits `convex/schema.ts` and `convex/userPrograms.ts`. Whichever merges second updates first.
 - **More tools can confuse an assistant,** swap and move most of all. Names and descriptions are tried in Claude and ChatGPT before release, with ten everyday questions such as "Move Thursday to Saturday".
