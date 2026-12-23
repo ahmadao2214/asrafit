@@ -28,6 +28,9 @@ const TRAINING_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
+/** How long each seeded workout lasted */
+const SESSION_MS = 45 * 60 * 1000
+
 /** Noon UTC on each day of the two Sunday-to-Saturday weeks (UTC) before `now`'s week */
 function twoWeeksOnPlanBefore(now: number): number[] {
   const today = Math.floor(now / MS_PER_DAY)
@@ -208,13 +211,16 @@ export const provision = internalMutation({
       currentWeek,
       currentDay,
       // phase-end: the GPP block ran its full length with nothing logged,
-      // and the check-in is pending, as advanceToNextDay leaves it
+      // and the check-in is pending, as advanceToNextDay leaves it.
+      // The other two start with their first finished workout, so it counts.
       phaseStartDate:
         args.state === 'phase-end'
           ? now - weeksPerPhase * 7 * MS_PER_DAY
           : repeatedWeek
-            ? now - 14 * MS_PER_DAY
-            : now,
+            ? now - 14 * MS_PER_DAY - SESSION_MS
+            : args.state === 'with-history'
+              ? now - SESSION_MS
+              : now,
       ...(args.state === 'phase-end' ? { reassessmentPendingForPhase: 'GPP' as const } : {}),
       // The calendar counts from here: week 3 day 1 is today, not in two weeks
       createdAt: repeatedWeek ? now - 14 * MS_PER_DAY : now,
@@ -245,7 +251,7 @@ export const provision = internalMutation({
         )
       }
       const completedSession = (completedAt: number) => {
-        const startedAt = completedAt - 45 * 60 * 1000
+        const startedAt = completedAt - SESSION_MS
         return ctx.db.insert('gpp_workout_sessions', {
           userId,
           templateId: template._id,
@@ -313,7 +319,7 @@ export const provision = internalMutation({
           userId,
           templateId: template._id,
           userProgramId,
-          startedAt: completedAt - 45 * 60 * 1000,
+          startedAt: completedAt - SESSION_MS,
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',
