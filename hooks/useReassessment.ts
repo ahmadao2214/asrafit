@@ -87,7 +87,7 @@ function useCheckInContext(hold: () => boolean) {
   if (pending) lastPending.current = pending
 
   // Due no longer, or already sent and still to land: either way it can't be sent from here
-  const saving = useCheckInSaving()
+  const saving = useCheckInSaving(user?._id)
   const notPending = saving || (status !== undefined && pending === null)
   useEffect(() => {
     // Only the focused step may redirect; earlier steps stay mounted behind Step 3
@@ -96,6 +96,7 @@ function useCheckInContext(hold: () => boolean) {
   }, [isFocused, notPending, hold, router])
 
   return {
+    athlete: user?._id,
     router,
     scheme,
     sport: resolveSportSlug(programState?.sportName),
@@ -252,7 +253,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   // Once the choice is saving or saved, "not pending" is the save landing, not a reason to leave.
   const held = useRef(false)
   const hold = useRef(() => held.current).current
-  const { router, scheme, sport, loading, pending } = useCheckInContext(hold)
+  const { athlete, router, scheme, sport, loading, pending } = useCheckInContext(hold)
   const onBack = useBack()
   const answers = useCheckInAnswers()
   const completeReassessment = useMutation(api.userPrograms.completeReassessment)
@@ -306,7 +307,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
             maxesUpdated: answers.maxesUpdated,
             decision: decisionOf(choice),
           })
-          trackCheckIn(request)
+          trackCheckIn(athlete, request)
           await request
           setConfirmed(choice)
         } catch (e) {

@@ -687,7 +687,7 @@ describe('Today route', () => {
   it('does not offer the check-in again while the one sent is still saving', async () => {
     mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
     let fail!: (error: Error) => void
-    trackCheckIn(new Promise((_, reject) => (fail = reject)))
+    trackCheckIn('user_1', new Promise((_, reject) => (fail = reject)))
     const { getByTestId, queryByText, queryByTestId } = render(<AthleteDashboard />, {
       wrapper: AllTheProviders,
     })
@@ -696,6 +696,16 @@ describe('Today route', () => {
     await act(async () => fail(new Error('server')))
     expect(queryByTestId('today-check-in-saving')).toBeNull()
     expect(queryByText('Start check-in')).toBeTruthy()
+  })
+
+  it("offers the check-in while another athlete's is still saving", async () => {
+    mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+    let land!: () => void
+    trackCheckIn('user_2', new Promise<void>((resolve) => (land = resolve)))
+    const { getByText, queryByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    expect(getByText('Start check-in')).toBeTruthy()
+    expect(queryByTestId('today-check-in-saving')).toBeNull()
+    await act(async () => land())
   })
 
   describe('sport theme', () => {

@@ -152,7 +152,7 @@ export function useTodayScreen(): TodayScreenModel {
   // Discarded or finished here, with the server still to answer (lib/endingSessions)
   const ending = useSessionEnding(activeSession?._id)
   // A check-in sent and still to land: it isn't offered again
-  const checkInSaving = useCheckInSaving()
+  const checkInSaving = useCheckInSaving(user?._id)
   const discardRequest = useRef(false)
   const discardSlow = useSlow(ending === 'discarding')
   // Don't hold the athlete in the dialog: Today says it is still going

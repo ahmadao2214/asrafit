@@ -92,7 +92,7 @@ export function useWorkoutDetailScreen(
   const unlockedPhases = useQuery(api.userPrograms.getUnlockedPhases, user ? {} : 'skip')
   // A check-in that is due gates the next phase's workouts
   const reassessmentStatus = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
-  const checkInSaving = useCheckInSaving()
+  const checkInSaving = useCheckInSaving(user?._id)
   // On the athlete's clock, as Today reads it, so Start knows the same focus
   const todayWorkout = useQuery(
     api.scheduleOverrides.getTodayWorkout,
