@@ -26,11 +26,7 @@ export function Provider({ children, ...rest }: Omit<TamaguiProviderProps, 'conf
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <TamaguiProvider
-          config={config}
-          defaultTheme={colorScheme}
-          {...rest}
-        >
+        <TamaguiProvider config={config} defaultTheme={colorScheme} {...rest}>
           <ToastProvider
             swipeDirection="horizontal"
             duration={6000}
