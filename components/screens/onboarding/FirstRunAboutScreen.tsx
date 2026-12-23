@@ -20,7 +20,7 @@ import {
 } from '../../system'
 import { BirthFields } from './BirthFields'
 import { ChoicePressable, MarkerStroke } from './FirstRunChoice'
-import { FirstRunShell, useHops } from './FirstRunShell'
+import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 
 export interface FirstRunAboutScreenProps {
@@ -258,14 +258,6 @@ export function FirstRunAboutScreen({
 }: FirstRunAboutScreenProps) {
   const slug = resolveSportSlug(sport)
   const roles = useSystemRoles({ sport: slug, scheme })
-  const [hops, hop] = useHops()
-  /** Answers, and hops the mark when the answer is a new one. */
-  const answers =
-    <T,>(was: T, onAnswer: (next: T & string) => void) =>
-    (next: T & string) => {
-      if (next !== was) hop()
-      onAnswer(next)
-    }
 
   if (restrictedUntil) {
     return (
@@ -297,7 +289,6 @@ export function FirstRunAboutScreen({
       scheme={scheme}
       step={FIRST_RUN_QUESTION_STEP.about}
       scorebug={{ ...scorebug, trainingDays, ageGroup: ageGroup ?? null }}
-      hops={hops}
       title="Tell us about your training"
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
@@ -311,7 +302,7 @@ export function FirstRunAboutScreen({
           options={YEARS_OPTIONS}
           answer={years}
           roles={roles}
-          onSelect={answers(years, onSelectYears)}
+          onSelect={onSelectYears}
           groupID="about-years-group"
           choiceID="years-choice"
         />
@@ -320,7 +311,7 @@ export function FirstRunAboutScreen({
           options={YEARS_OPTIONS}
           answer={strengthTrainingExperience}
           roles={roles}
-          onSelect={answers(strengthTrainingExperience, onSelectStrengthTrainingExperience)}
+          onSelect={onSelectStrengthTrainingExperience}
           groupID="about-strength-years-group"
           choiceID="strength-years-choice"
         />
@@ -331,8 +322,8 @@ export function FirstRunAboutScreen({
             scheme={scheme}
             month={birthMonth}
             year={birthYear}
-            onChangeMonth={answers(birthMonth, onChangeBirthMonth)}
-            onChangeYear={answers(birthYear, onChangeBirthYear)}
+            onChangeMonth={onChangeBirthMonth}
+            onChangeYear={onChangeBirthYear}
           />
           {birthError ? (
             <Supporting testID="birth-error" opacity={1} color="words" role="alert">
@@ -350,7 +341,7 @@ export function FirstRunAboutScreen({
               answer={gender}
               roles={roles}
               small
-              onSelect={answers(gender, onSelectGender)}
+              onSelect={onSelectGender}
               groupID="about-gender"
               choiceID="about-gender"
             />

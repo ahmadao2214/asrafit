@@ -2,26 +2,16 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useState,
   useSyncExternalStore,
 } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
-import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
 import {
   STAGE_BACK_HEIGHT,
-  STAGE_BAND,
   STAGE_GUTTER,
   STAGE_MAX_WIDTH,
   type StageWindow,
@@ -29,54 +19,19 @@ import {
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SystemThemeProvider, TextAction, useFontScale, useSystemRoles } from '../../system'
 import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
-import { StageMark } from './StageMark'
 
 export interface FirstRunStageState {
   sport: Sport | string
   scheme: Scheme
   step: FirstRunQuestionStep
   scorebug: FirstRunScorebugSummary
-  /** How many times this page's answer has been given or changed. Each one hops the mark. */
-  hops: number
-  /** The band folds away while a field is being edited. */
-  collapsed: boolean
   onBack?: () => void
   backLabel: string
 }
 
-const RESIZE_MS = 240
-
-/** A height that glides to each new value, or jumps with Reduce Motion. */
-export function useStageHeight(target: number): SharedValue<number> {
-  const reduced = useReducedMotion()
-  const height = useSharedValue(target)
-  useEffect(() => {
-    height.value =
-      reduced === false
-        ? withTiming(target, { duration: RESIZE_MS, easing: Easing.bezier(0.45, 0, 0.25, 1) })
-        : target
-  }, [target, reduced, height])
-  return height
-}
-
-function StageBody({
-  sport,
-  scheme,
-  step,
-  scorebug,
-  hops,
-  collapsed,
-  onBack,
-  backLabel,
-}: FirstRunStageState) {
+function StageBody({ sport, scheme, step, scorebug, onBack, backLabel }: FirstRunStageState) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
-  const height = useStageHeight(collapsed ? STAGE_BACK_HEIGHT : STAGE_BAND)
-  const band = useAnimatedStyle(() => ({ height: height.value }))
-  // The mark goes as the band folds, so it never crowds Back's row.
-  const mark = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - (2 * (STAGE_BAND - height.value)) / (STAGE_BAND - STAGE_BACK_HEIGHT)),
-  }))
 
   return (
     <YStack
@@ -96,34 +51,17 @@ function StageBody({
           testID="first-run-progress"
           stepTestID="first-run-step"
         />
-        <Animated.View style={[{ justifyContent: 'center' }, band]}>
-          <Animated.View
-            style={[
-              {
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                bottom: 0,
-                alignItems: 'center',
-              },
-              mark,
-            ]}
-            pointerEvents="none"
-          >
-            <StageMark sport={sport} scheme={scheme} step={step} hops={hops} />
-          </Animated.View>
+        <View style={{ height: STAGE_BACK_HEIGHT, alignItems: 'flex-start' }}>
           {onBack ? (
-            <View style={{ alignSelf: 'flex-start' }}>
-              <TextAction
-                label={backLabel}
-                onPress={onBack}
-                sport={sport}
-                scheme={scheme}
-                testID="first-run-back"
-              />
-            </View>
+            <TextAction
+              label={backLabel}
+              onPress={onBack}
+              sport={sport}
+              scheme={scheme}
+              testID="first-run-back"
+            />
           ) : null}
-        </Animated.View>
+        </View>
       </YStack>
     </YStack>
   )
@@ -186,7 +124,7 @@ export const useFirstRunStage = () => useContext(StageContext)
 
 /**
  * Holds one stage over the First Run's pages. The pages slide or fade
- * underneath; the scorebug, Back and the mark stay.
+ * underneath; the scorebug and Back stay.
  */
 export function FirstRunStageProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(createStageStore)
