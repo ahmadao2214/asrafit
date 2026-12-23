@@ -964,8 +964,19 @@ def golfer(rig):
         stand(rig, f, 'r', TRAIL, QUARTER + 1.1 * up, .95 * up)
         g, d = calm(n, 0, 2.5), calm(n, 1, 2).unit()
         g = g - Z * .115
-        f['stick'] = g, d
+        # The recorded golfer is slimmer: on this body the trail elbow sinks into the chest and the
+        # shoulders sit at the ears. So the shoulders come down, and at address and through the ball
+        # the hands hang further out and lower, with the club flatter so its head stays off the floor.
+        room = flow(n, (GOLF_FROM, X), (120, X), (190, X * 0), (235, X * 0), (258, X), (272, X), (292, X * 0)).x
+        across = (j['upperarm_l'] - j['upperarm_r']).unit()
+        out = V(across.y, -across.x, 0).unit()
+        flat, tip = V(d.x, d.y, 0).unit(), d.z + .06 / 1.05 * room * smooth(-d.z / .6)
+        f['stick'] = g + (out * .045 - Z * .06) * room, flat * math.sqrt(1 - tip * tip) + Z * tip
+        for s in 'lr':
+            collar = j['clavicle_' + s]
+            j['upperarm_' + s] = collar + (j['upperarm_' + s] - collar - Z * .045).unit() * rig.length['upperarm_' + s]
         f['elbow'] = {s: src['lowerarm_' + s] - src['upperarm_' + s] for s in 'lr'}
+        f['elbow']['r'] = f['elbow']['r'] + (out * .16 - across * .13) * room
         # As the hands turn over, just past the ball, the trail elbow gives the grip room to pass.
         f['elbow']['r'] = f['elbow']['r'] - X * (.055 * math.exp(-((n - 275) / 7) ** 2))
         frames.append(f)

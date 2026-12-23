@@ -367,7 +367,7 @@ export const VENUE = {
   /** The mouth, the point on the floor its net runs back to, and the crease round it. */
   lacrosse_goal: { x: [-0.95, 0.35], y: -1.95, top: 1.45, depth: 1.1, crease: 0.95 },
   /** Under the ball, by the front heel. */
-  golf_tee: { x: -0.659, y: -0.037, top: 0.065 },
+  golf_tee: { x: -0.791, y: -0.054, top: 0.065 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
