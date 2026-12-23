@@ -253,6 +253,17 @@ describe('decodeMotion rejects bad files', () => {
     const badEnv = v3Bytes.slice()
     badEnv[extOff + 1] = 99
     expect(() => decodeMotion(badEnv)).toThrow('wfm: unknown env kind 99')
+
+    // Numbers held for the basketball and the hoop on another branch
+    const heldProp = v3Bytes.slice()
+    heldProp[9] = 8
+    expect(() => decodeMotion(heldProp)).toThrow('wfm: unknown prop kind 8')
+    const heldProp2 = v3Bytes.slice()
+    heldProp2[extOff] = 8
+    expect(() => decodeMotion(heldProp2)).toThrow('wfm: unknown prop2 kind 8')
+    const heldEnv = v3Bytes.slice()
+    heldEnv[extOff + 1] = 11
+    expect(() => decodeMotion(heldEnv)).toThrow('wfm: unknown env kind 11')
     expect(() => decodeMotion(v3Bytes.slice(0, extOff + 1))).toThrow('wfm: file is truncated')
     expect(() => decodeMotion(v3Bytes.slice(0, extOff + 10))).toThrow('wfm: file is truncated')
 
@@ -287,8 +298,8 @@ describe('decodeMotion rejects bad files', () => {
 describe('all shipped Wave 1 + pilot motions (.wfm v2 & v3)', () => {
   const allClips = Object.keys(MOTION_BASE64)
 
-  it('ships 177 motions, each matching its .wfm file and fitting in 3 KB', () => {
-    expect(allClips.length).toBe(177)
+  it('ships 178 motions, each matching its .wfm file and fitting in 3 KB', () => {
+    expect(allClips.length).toBe(178)
     for (const clip of allClips) {
       const disk = new Uint8Array(
         fs.readFileSync(path.join(ROOT, `assets/exercise-figure/${clip}.wfm`))

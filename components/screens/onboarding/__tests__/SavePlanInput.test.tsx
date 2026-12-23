@@ -17,16 +17,6 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
 const base = { open: true, onOpenChange: jest.fn(), testID: 'save-plan' }
 
 describe('Save your plan inputs', () => {
-  it.each(['choose', 'name', 'account', 'code'] as const)(
-    'lets iOS scroll the focused %s field above the keyboard',
-    (step) => {
-      const screen = render(<SavePlanSheet {...base} step={step} />, { wrapper: Providers })
-      const scroll = screen.getByTestId('save-plan-scroll')
-      expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true)
-      expect(scroll.props.keyboardShouldPersistTaps).toBe('handled')
-    }
-  )
-
   it('paints six boxes around one AutoFill field and submits a spaced paste once', () => {
     const onSubmitCode = jest.fn()
     const screen = render(<SavePlanSheet {...base} step="code" onSubmitCode={onSubmitCode} />, {

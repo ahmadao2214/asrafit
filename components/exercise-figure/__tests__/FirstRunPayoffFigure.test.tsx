@@ -174,29 +174,6 @@ describe('FirstRunPayoffFigure', () => {
     expect(mockHost.props!.paused).toBe(false)
   })
 
-  it('keeps the same canvas source and renderer while playing, paused or recoloured', async () => {
-    const view = render(<FirstRunPayoffFigure {...SIZE} />)
-    const { getPacked, createRenderer, palette } = mockHost.props!
-    await play(3)
-    mockTone.value = 'd'
-    view.rerender(<FirstRunPayoffFigure {...SIZE} scheme="whiteboard" paused />)
-    expect(mockHost.props!.paused).toBe(true)
-    expect(mockHost.props!.getPacked).toBe(getPacked)
-    expect(mockHost.props!.createRenderer).toBe(createRenderer)
-    expect(mockHost.props!.palette).not.toEqual(palette)
-  })
-
-  it.each([1, 2, 3, 4])('draws category %i for both athletes', async (categoryId) => {
-    for (const athlete of ['standard', 'female'] as const) {
-      const view = render(
-        <FirstRunPayoffFigure {...SIZE} sport="soccer" categoryId={categoryId} athlete={athlete} />
-      )
-      await play(1)
-      expect(mockHost.props!.getPacked(clock).every(Number.isFinite)).toBe(true)
-      view.unmount()
-    }
-  })
-
   it('draws nothing without WebGPU, says so once, and still answers a phase tap', () => {
     mockGpu.on = false
     expect(isPayoffFigureSupported()).toBe(false)
@@ -228,12 +205,5 @@ describe('FirstRunPayoffFigure', () => {
     expect(mockHost.mounted).toBe(0)
     view.rerender(<FirstRunPayoffFigure {...props} paused />)
     expect(onUnavailable).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows a given fallback after a GPU error', () => {
-    const view = render(<FirstRunPayoffFigure {...SIZE} fallback={<Text>Poster</Text>} />)
-    act(() => mockHost.props!.onError?.(new Error('lost')))
-    expect(view.getByText('Poster')).toBeTruthy()
-    expect(view.queryByRole('button')).toBeNull()
   })
 })

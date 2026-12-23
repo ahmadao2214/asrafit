@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { EQUIPMENT_CHOICES, FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
-import { STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
+import { STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { HOME_GEAR, type EquipmentPreset } from '../../../lib/trainingEquipment'
 import { ExerciseDemoFigure } from '../../exercise-figure/ExerciseDemoFigure'
@@ -22,10 +22,11 @@ import {
   type SystemColorRoles,
 } from '../../system'
 import { OPENS_SHEET, useRadioNavigation } from '../../system/useRadioNavigation'
-import { GearArt, RackArt } from './EquipmentArt'
+import { GEAR_SHAPE, GearArt, RACK_SHAPE, RackArt } from './EquipmentArt'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell } from './FirstRunShell'
+import { FirstRunShell, useHops } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
+import { useStageWindow } from './FirstRunStage'
 
 /** The figure's own frames, for a device that can't draw it live. */
 const PUSH_UP_STILL = {
@@ -35,6 +36,10 @@ const PUSH_UP_STILL = {
 
 /** The gear sheet's heading, four rows of tiles and Save. */
 const GEAR_SHEET_HEIGHT = 604
+
+/** Three choices share the room, each with its drawing as large as it goes. */
+const CARD = { min: 88, max: 148 } as const
+const CARD_GAP = 8
 
 export interface FirstRunEquipmentScreenProps {
   sport: Sport | string
@@ -85,12 +90,16 @@ export function FirstRunEquipmentScreen({
     paper: String(roles.instrumentBackground),
     pen: String(roles.marker),
   }
-  // As tall as the gear needs, so the court stays in sight behind it. Larger text gets the full height.
+  // As tall as the gear needs. Larger text gets the full height.
   const gearSnap =
     fontScale > 1
       ? 88
       : Math.min(88, Math.ceil(((GEAR_SHEET_HEIGHT + insets.bottom) / height) * 100))
-  const artWidth = Math.round((Math.min(width, STAGE_MAX_WIDTH) - 32) * 0.31)
+  const room = questionRoom(useStageWindow(), insets)
+  const cardHeight = shareRoom(room - CARD_GAP * 2, 3, CARD.min, CARD.max)
+  const artHeight = cardHeight - 16
+  const artWidth = Math.round((Math.min(width, STAGE_MAX_WIDTH) - 32) * 0.4)
+  const [hops, hop] = useHops()
 
   const drawing: Record<EquipmentPreset, React.ReactNode> = {
     bodyweight: (
@@ -99,7 +108,7 @@ export function FirstRunEquipmentScreen({
         sport={slug}
         scheme={scheme}
         width={artWidth}
-        maxHeight={72}
+        maxHeight={artHeight}
         holdOpeningPose={preset !== 'bodyweight' || !active}
         hideCanvasFromAccessibility
         fallback={
@@ -113,8 +122,8 @@ export function FirstRunEquipmentScreen({
         }
       />
     ),
-    gym: <RackArt {...art} width={Math.min(artWidth, 112)} />,
-    home: <GearArt {...art} item="dumbbell" width={Math.min(artWidth, 100)} />,
+    gym: <RackArt {...art} width={Math.min(artWidth, artHeight * RACK_SHAPE)} />,
+    home: <GearArt {...art} item="dumbbell" width={Math.min(artWidth, artHeight * GEAR_SHAPE)} />,
   }
 
   return (
@@ -127,6 +136,7 @@ export function FirstRunEquipmentScreen({
         title="What can you train with?"
         primaryLabel={primaryLabel}
         onPrimaryPress={onContinue}
+        hops={hops}
         primaryDisabled={preset === 'home' && gear.length === 0}
         onBack={onBack}
         testID={testID}
@@ -150,9 +160,14 @@ export function FirstRunEquipmentScreen({
                 hint={hint}
                 counted={counted}
                 selected={selected}
-                onSelect={() => (value === 'home' ? setPicking(true) : onSelectPreset(value))}
+                onSelect={() => {
+                  if (value === 'home') return setPicking(true)
+                  if (value !== preset) hop()
+                  onSelectPreset(value)
+                }}
                 roles={roles}
                 artWidth={artWidth}
+                height={cardHeight}
               >
                 {drawing[value]}
               </EquipmentChoice>
@@ -186,6 +201,7 @@ export function FirstRunEquipmentScreen({
           saved={gear}
           onSave={(next) => {
             setPicking(false)
+            if (preset !== 'home' || next.join() !== gear.join()) hop()
             onSaveGear(next)
           }}
         />
@@ -204,6 +220,7 @@ function EquipmentChoice({
   onSelect,
   roles,
   artWidth,
+  height,
   children,
 }: {
   value: EquipmentPreset
@@ -215,6 +232,7 @@ function EquipmentChoice({
   onSelect: () => void
   roles: SystemColorRoles
   artWidth: number
+  height: number
   children: React.ReactNode
 }) {
   const { rowRef, webProps } = useRadioNavigation(selected, onSelect)
@@ -234,7 +252,7 @@ function EquipmentChoice({
       {...webProps}
       {...(value === 'home' ? OPENS_SHEET : null)}
       style={{
-        minHeight: 88,
+        minHeight: height,
         flexDirection: 'row',
         alignItems: 'center',
         borderRadius: RADIUS_ROLES.container,
@@ -249,7 +267,7 @@ function EquipmentChoice({
     >
       <YStack
         width={artWidth}
-        height={72}
+        height={height - 16}
         items="center"
         justify="center"
         pointerEvents="none"

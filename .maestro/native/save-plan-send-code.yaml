@@ -39,17 +39,22 @@ appId: com.offseason.asrafit
     id: strength-years-choice-new
 - scrollUntilVisible:
     element:
-      id: birth-year-input
+      id: birth-month-field
     direction: DOWN
 - tapOn:
+    id: birth-month-field
+- tapOn:
     id: birth-month-1
-# The year wheel is one adjustable control, so its rows have no ids here. It opens beside
-# 2005, and a swipe up turns it to an earlier year.
-- swipe:
-    from:
-      id: birth-year-input
-    direction: UP
-    duration: 400
+- waitForAnimationToEnd
+- tapOn:
+    id: birth-year-field
+- scrollUntilVisible:
+    element:
+      id: birth-year-2001
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: birth-year-2001
 - waitForAnimationToEnd
 - tapOn: "Continue"
 - scrollUntilVisible:

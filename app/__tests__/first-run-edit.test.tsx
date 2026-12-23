@@ -41,6 +41,7 @@ import FirstRunDays from '../(first-run)/days'
 import FirstRunEquipment from '../(first-run)/equipment'
 import FirstRunAbout from '../(first-run)/about'
 import FirstRunReveal from '../(first-run)/reveal'
+import { FirstRunStageProvider } from '../../components/screens/onboarding/FirstRunStage'
 /* eslint-enable import/first */
 
 const PAGES: Record<string, React.ComponentType> = {
@@ -92,11 +93,12 @@ const answerValue = async (id: string) => {
 const answers = () => testDraft.current.current()?.answers
 const track = jest.spyOn(analytics, 'track')
 
-async function open(route: string, seed: Parameters<typeof testDraft.seed>[0]) {
+async function open(route: string, seed: Parameters<typeof testDraft.seed>[0], staged = false) {
   testDraft.reset()
   await testDraft.seed(seed)
   stack.set([stack.entry(`/(first-run)/${route}`)])
-  render(<StackApp pages={PAGES} />, { wrapper })
+  const app = <StackApp pages={PAGES} />
+  render(staged ? <FirstRunStageProvider>{app}</FirstRunStageProvider> : app, { wrapper })
   await settle()
   track.mockClear()
 }
@@ -161,19 +163,6 @@ describe('editing from the finish', () => {
     }
   })
 
-  it('changes the first game and comes back', async () => {
-    await open('reveal', { answers: done, lastStep: 'reveal' })
-    expect(await answerValue('season')).toBe('No set season')
-    await editAnswer('season')
-    expect(stackPath()).toEqual(['reveal', 'season?edit'])
-    expect(front().getByText('Done')).toBeTruthy()
-    await press('season-choice-none')
-    await press('first-run-primary-cta')
-    expect(stackPath()).toEqual(['reveal?edit'])
-    expect(await answerValue('season')).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/)
-    expect(track).not.toHaveBeenCalled()
-  })
-
   it('adds a gender from the finish, which changes the athlete and not the draft', async () => {
     clearFirstRunGender()
     await open('reveal', { answers: done, lastStep: 'reveal' })
@@ -185,6 +174,78 @@ describe('editing from the finish', () => {
     expect(stackPath()).toEqual(['reveal?edit'])
     expect(await answerValue('about')).toBe('18–35 · 1–2 years · Female')
     expect(JSON.stringify(testDraft.current.current())).not.toMatch(/gender|female/i)
+    expect(track).not.toHaveBeenCalled()
+  })
+})
+
+describe('tapping an answer in the scorebug', () => {
+  /** On the page in front, or on the stage and sheets over it. */
+  const tap = async (id: string) => {
+    await act(async () => {
+      fireEvent.press(front().queryByTestId(id) ?? screen.getByTestId(id))
+    })
+    await settle()
+  }
+  const { ageGroup: _group, ageCheck: _check, ...unchecked } = done
+
+  it('goes back to that answer and on again, with nothing lost and the birth picks in memory only', async () => {
+    await open('sport', { answers: unchecked, lastStep: 'sport' }, true)
+    for (let i = 0; i < 4; i++) await tap('first-run-primary-cta')
+    expect(stackPath()).toEqual(['sport', 'season', 'days', 'equipment', 'about'])
+    await tap('birth-month-field')
+    await tap('birth-month-3')
+    await tap('birth-year-field')
+    await tap('birth-year-2001')
+
+    await tap('first-run-progress-cell-season')
+    expect(stackPath()).toEqual(['sport', 'season'])
+    expect(answers()).toMatchObject(unchecked)
+    // The later answers still show, and still open.
+    await tap('first-run-progress-cell-equipment')
+    expect(stackPath()).toEqual(['sport', 'season', 'equipment'])
+    await tap('first-run-primary-cta')
+    expect(screen.getByLabelText('Birth month, March')).toBeTruthy()
+    expect(JSON.stringify(testDraft.current.current())).not.toMatch(/2001|birth/i)
+
+    // Days was skipped on the way here. It opens in its place, so Back never leads forward.
+    await tap('first-run-progress-cell-days')
+    expect(stackPath()).toEqual(['sport', 'season', 'days'])
+    await tap('first-run-back')
+    expect(stackPath()).toEqual(['sport', 'season'])
+    for (let i = 0; i < 3; i++) await tap('first-run-primary-cta')
+    expect(stackPath()).toEqual(['sport', 'season', 'days', 'equipment', 'about'])
+    expect(screen.getByLabelText('Birth month, March')).toBeTruthy()
+
+    await tap('first-run-primary-cta')
+    expect(stackPath().at(-1)).toBe('reveal')
+    expect(answers()?.ageGroup).toBe('18-35')
+    // The check is the last thing to see them.
+    await tap('first-run-back')
+    expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
+  })
+
+  it('opens a question once for a double tap, and in order after a relaunch', async () => {
+    await open('days', { answers: done, lastStep: 'days' }, true)
+    const cell = screen.getByTestId('first-run-progress-cell-equipment')
+    await act(async () => {
+      fireEvent.press(cell)
+      fireEvent.press(cell)
+    })
+    expect(stackPath()).toEqual(['days', 'equipment'])
+    // Season was never in this stack.
+    await tap('first-run-progress-cell-season')
+    expect(stackPath()).toEqual(['season'])
+  })
+
+  it('stays one edit from the finish, whichever answer it ends on', async () => {
+    await open('reveal', { answers: done, lastStep: 'reveal' }, true)
+    await editAnswer('days')
+    await tap('first-run-progress-cell-equipment')
+    expect(stackPath()).toEqual(['reveal', 'equipment?edit'])
+    await tap('first-run-equipment-bodyweight')
+    await tap('first-run-primary-cta')
+    expect(stackPath()).toEqual(['reveal?edit'])
+    expect(answers()?.equipmentPreset).toBe('bodyweight')
     expect(track).not.toHaveBeenCalled()
   })
 })

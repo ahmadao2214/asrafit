@@ -18,29 +18,27 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
-import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
+import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
 import {
-  STAGE_ASPECT,
+  STAGE_BACK_HEIGHT,
+  STAGE_BAND,
   STAGE_GUTTER,
   STAGE_MAX_WIDTH,
-  stageDrawnHeight,
-  stageLayout,
   type StageWindow,
 } from '../../../lib/firstRunStage'
-import type { TripStep, TripTarget } from '../../../lib/sportBoards/trip'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { TripBoard } from '../../board/TripBoard'
 import { SystemThemeProvider, TextAction, useFontScale, useSystemRoles } from '../../system'
 import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScorebug'
+import { StageMark } from './StageMark'
 
 export interface FirstRunStageState {
   sport: Sport | string
   scheme: Scheme
-  step: TripStep
+  step: FirstRunQuestionStep
   scorebug: FirstRunScorebugSummary
-  trip: TripTarget
-  rings: number
-  /** The court folds away while a field is being edited. */
+  /** How many times this page's answer has been given or changed. Each one hops the mark. */
+  hops: number
+  /** The band folds away while a field is being edited. */
   collapsed: boolean
   onBack?: () => void
   backLabel: string
@@ -48,14 +46,10 @@ export interface FirstRunStageState {
 
 const RESIZE_MS = 240
 
-/**
- * A height that glides to each new value, or jumps with Reduce Motion. A page
- * that arrives while the court is another size starts `from` that size, so the
- * two move together.
- */
-export function useStageHeight(target: number, from = target): SharedValue<number> {
+/** A height that glides to each new value, or jumps with Reduce Motion. */
+export function useStageHeight(target: number): SharedValue<number> {
   const reduced = useReducedMotion()
-  const height = useSharedValue(reduced === false ? from : target)
+  const height = useSharedValue(target)
   useEffect(() => {
     height.value =
       reduced === false
@@ -70,28 +64,19 @@ function StageBody({
   scheme,
   step,
   scorebug,
-  trip,
-  rings,
+  hops,
   collapsed,
   onBack,
   backLabel,
 }: FirstRunStageState) {
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
-  const window = useStageWindow()
-  const { court } = stageLayout(window, step, collapsed)
-  const drawn = stageDrawnHeight(window)
-  const drawnWidth = drawn * STAGE_ASPECT
-  const height = useStageHeight(court)
-  const slot = useAnimatedStyle(() => ({ height: height.value }))
-  // Scaled from one drawing, so growing and folding never lay the court out again.
-  const scaled = useAnimatedStyle(() => {
-    const s = height.value / drawn
-    return {
-      opacity: Math.min(1, s * 3),
-      transform: [{ translateY: (height.value - drawn) / 2 }, { scale: Math.max(0.01, s) }],
-    }
-  })
+  const height = useStageHeight(collapsed ? STAGE_BACK_HEIGHT : STAGE_BAND)
+  const band = useAnimatedStyle(() => ({ height: height.value }))
+  // The mark goes as the band folds, so it never crowds Back's row.
+  const mark = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - (2 * (STAGE_BAND - height.value)) / (STAGE_BAND - STAGE_BACK_HEIGHT)),
+  }))
 
   return (
     <YStack
@@ -107,33 +92,28 @@ function StageBody({
           sport={sport}
           scheme={scheme}
           step={step}
-          totalSteps={FIRST_RUN_TOTAL_STEPS}
           {...scorebug}
           testID="first-run-progress"
           stepTestID="first-run-step"
         />
-        <View style={{ minHeight: 44 }}>
+        <Animated.View style={[{ justifyContent: 'center' }, band]}>
           <Animated.View
-            style={[{ width: '100%', alignItems: 'center', overflow: 'hidden' }, slot]}
-            aria-hidden={collapsed}
-            accessibilityElementsHidden={collapsed}
-            importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}
+            style={[
+              {
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                alignItems: 'center',
+              },
+              mark,
+            ]}
+            pointerEvents="none"
           >
-            <Animated.View style={[{ width: drawnWidth, height: drawn }, scaled]}>
-              <TripBoard
-                sport={sport}
-                scheme={scheme}
-                trip={trip}
-                dayMarks={scorebug.trainingDays}
-                rings={rings}
-                width={drawnWidth}
-                height={drawn}
-                testID="first-run-board"
-              />
-            </Animated.View>
+            <StageMark sport={sport} scheme={scheme} step={step} hops={hops} />
           </Animated.View>
           {onBack ? (
-            <View style={{ position: 'absolute', left: 0, top: 0 }}>
+            <View style={{ alignSelf: 'flex-start' }}>
               <TextAction
                 label={backLabel}
                 onPress={onBack}
@@ -143,7 +123,7 @@ function StageBody({
               />
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       </YStack>
     </YStack>
   )
@@ -163,8 +143,17 @@ export function useStageWindow(): StageWindow {
   return { width, height, fontScale: useFontScale() }
 }
 
+interface BirthPicks {
+  month: string
+  year: string
+}
+const NO_BIRTH: BirthPicks = { month: '', year: '' }
+
 /** What the page in front has put on the stage. */
 interface StageStore {
+  /** The birth month and year picked but not yet checked. In memory only. */
+  getBirth: () => BirthPicks
+  setBirth: (next: BirthPicks) => void
   get: () => FirstRunStageState | null
   set: (next: FirstRunStageState | null) => void
   subscribe: (listener: () => void) => () => void
@@ -172,8 +161,13 @@ interface StageStore {
 
 function createStageStore(): StageStore {
   let state: FirstRunStageState | null = null
+  let birth = NO_BIRTH
   const listeners = new Set<() => void>()
   return {
+    getBirth: () => birth,
+    setBirth: (next) => {
+      birth = next
+    },
     get: () => state,
     set: (next) => {
       if (next === state) return
@@ -192,7 +186,7 @@ export const useFirstRunStage = () => useContext(StageContext)
 
 /**
  * Holds one stage over the First Run's pages. The pages slide or fade
- * underneath; the scorebug and the court stay, and move on with each answer.
+ * underneath; the scorebug, Back and the mark stay.
  */
 export function FirstRunStageProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(createStageStore)
@@ -226,13 +220,33 @@ export function StagePublisher({ store, state }: { store: StageStore; state: Fir
   return null
 }
 
-/** The opening screen has no stage. */
+/**
+ * The birth month and year, kept while the athlete looks back at an earlier
+ * answer. In this store's memory only: never in the draft, analytics or a log.
+ * The check, the opening screen and the finish each forget them.
+ */
+export function useBirthPicks(): [picks: BirthPicks, set: (next: Partial<BirthPicks>) => void] {
+  const store = useFirstRunStage()
+  const [picks, setPicks] = useState(store?.getBirth() ?? NO_BIRTH)
+  const set = (next: Partial<BirthPicks>) => {
+    setPicks((was) => ({ ...was, ...next }))
+    store?.setBirth({ ...store.getBirth(), ...next })
+  }
+  return [picks, set]
+}
+
+/** The opening screen and the finish have no stage. */
 export function ClearFirstRunStage() {
   const store = useFirstRunStage()
   return store ? <StageClearer store={store} /> : null
 }
 
 function StageClearer({ store }: { store: StageStore }) {
-  useFocusEffect(useCallback(() => store.set(null), [store]))
+  useFocusEffect(
+    useCallback(() => {
+      store.set(null)
+      store.setBirth(NO_BIRTH)
+    }, [store])
+  )
   return null
 }

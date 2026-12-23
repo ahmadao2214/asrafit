@@ -15,7 +15,8 @@ const SKELETON_ID = 1
 const HEADER_BYTES = 11 + 13 * 4
 const LEN_Q = 2 ** -14
 const LEN_EG_K = 8
-const PROP_KINDS: PropKind[] = [
+/** By file number. An `undefined` place is reserved for a shape on another branch and is rejected. */
+const PROP_KINDS: (PropKind | undefined)[] = [
   null,
   'kettlebell',
   'barbell',
@@ -24,8 +25,11 @@ const PROP_KINDS: PropKind[] = [
   'trapbar',
   'dowel',
   'cable_bar',
+  undefined, // basketball (#448)
+  'rower_handle',
+  'rower_seat',
 ]
-const ENV_KINDS: EnvKind[] = [
+const ENV_KINDS: (EnvKind | undefined)[] = [
   null,
   'bench',
   'box',
@@ -37,6 +41,8 @@ const ENV_KINDS: EnvKind[] = [
   'stability_ball',
   'wall',
   'lat_machine',
+  undefined, // hoop (#448)
+  'rower',
 ]
 
 export const MODE_POS = 0
@@ -177,8 +183,8 @@ export function decodeMotion(bytes: Uint8Array): Motion {
   if (fps === 0 || frameCount === 0 || loopFrames === 0) throw new Error('wfm: empty clip')
   if (loopFrames > frameCount) throw new Error('wfm: loop is longer than the clip')
   const propIndex = bytes[9]
-  const maxPropIdx = version === WFM_VERSION ? 2 : PROP_KINDS.length - 1
-  if (propIndex > maxPropIdx) throw new Error(`wfm: unknown prop kind ${propIndex}`)
+  const prop = version === WFM_VERSION && propIndex > 2 ? undefined : PROP_KINDS[propIndex]
+  if (prop === undefined) throw new Error(`wfm: unknown prop kind ${propIndex}`)
   if (bytes[10] !== SKELETON_ID) throw new Error(`wfm: unknown skeleton ${bytes[10]}`)
   const f = (i: number) => dv.getFloat32(11 + 4 * i, true)
   const v3 = (i: number): Vec3 => [f(i), f(i + 1), f(i + 2)]
@@ -217,10 +223,12 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     if (bytes.length < bodyOffset + 2) throw new Error('wfm: file is truncated (v3 header)')
     const prop2Index = bytes[bodyOffset++]
     const envIndex = bytes[bodyOffset++]
-    if (prop2Index >= PROP_KINDS.length) throw new Error(`wfm: unknown prop2 kind ${prop2Index}`)
-    if (envIndex >= ENV_KINDS.length) throw new Error(`wfm: unknown env kind ${envIndex}`)
-    prop2 = PROP_KINDS[prop2Index]
-    env = ENV_KINDS[envIndex]
+    const prop2Kind = PROP_KINDS[prop2Index]
+    const envKind = ENV_KINDS[envIndex]
+    if (prop2Kind === undefined) throw new Error(`wfm: unknown prop2 kind ${prop2Index}`)
+    if (envKind === undefined) throw new Error(`wfm: unknown env kind ${envIndex}`)
+    prop2 = prop2Kind
+    env = envKind
     if (env !== null) {
       if (bytes.length < bodyOffset + 64) throw new Error('wfm: file is truncated (v3 env)')
       envM = [
@@ -280,7 +288,9 @@ export function decodeMotion(bytes: Uint8Array): Motion {
                   ? d0 > 0
                   : env === 'lat_machine'
                     ? d0 > 0 && d1 > d0 && d2 > d1 && d3 > 0
-                    : true
+                    : env === 'rower'
+                      ? d0 > 0 && d1 > 0 && d2 > 0 && d3 > 0
+                      : true
       if (!dimsOk) throw new Error('wfm: bad env dims')
     }
   }
@@ -289,7 +299,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     clip,
     fps,
     frameCount,
-    prop: PROP_KINDS[propIndex],
+    prop,
     ...(version === WFM_VERSION_V3 ? { prop2, env, envM, envDims } : {}),
     camera: { right, dir, up, uc, zc, ortho, aspect },
     jointNames: [...JOINT_NAMES],
@@ -401,7 +411,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     return { mode: 'own', ch, rot: readRot() }
   }
 
-  const prop: PropOp | null = consts.prop !== null ? readProp() : null
+  const propOp: PropOp | null = consts.prop !== null ? readProp() : null
   const prop2Op: PropOp | null = version === WFM_VERSION_V3 && prop2 !== null ? readProp() : null
 
   return {
@@ -415,7 +425,7 @@ export function decodeMotion(bytes: Uint8Array): Motion {
     head,
     footUpL,
     footUpR,
-    prop,
+    prop: propOp,
     prop2: prop2Op,
     scratch: {
       vals: new Float64Array(chStart.length),

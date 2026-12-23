@@ -34,6 +34,7 @@ const stackRouter = {
   replace: (to: Target) => stack.set([...stack.entries.slice(0, -1), stack.entry(to)]),
   back: () => stack.set(stack.entries.slice(0, -1)),
   canGoBack: () => stack.entries.length > 1,
+  dismiss: (count = 1) => stack.set(stack.entries.slice(0, -count)),
   // Pops to the page, or takes this page's place when it isn't in the stack.
   dismissTo: (to: Target) => {
     const target = stack.entry(to)
@@ -56,6 +57,11 @@ export function stackRouterMock() {
   return {
     useFocusEffect: useStackFocus,
     useRouter: () => stackRouter,
+    useNavigation: () => ({
+      getState: () => ({
+        routes: stack.entries.map(({ pathname }) => ({ name: pathname.split('/').at(-1) })),
+      }),
+    }),
     useLocalSearchParams: () => useContext(StackPage)?.params ?? {},
     Redirect: ({ href }: { href: Target }) => {
       useStackFocus(() => stackRouter.replace(href))

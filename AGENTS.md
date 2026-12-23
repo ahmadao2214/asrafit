@@ -184,14 +184,13 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 
 ### Two Test Runners: `bun test` and Jest
 
-Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with three projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
+Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
 | Runner | Directories | File type | Environment |
 |--------|-------------|-----------|-------------|
 | `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Bun, no React Native runtime. One process for all files locally, four in CI, so module state and globals are shared between files. |
 | Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
 | Jest `react-native` project | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
-| Jest `browser` project | `components/**/__tests__/` | `*.browser.test.tsx` | `jest-expo/web` in jsdom: the real React Native Web, set up in `jest/browserSetup.ts`. Only for what the browser does differently, such as a key press going down and up. Everything else belongs in `react-native`. |
 
 - A new Node test goes to `bun test` by default. Use `JEST_NODE_FILES` for tests that require Jest or launch Chromium. Document the reason beside the entry.
 - Under `bun test` files share a process (one locally, four in CI). Restore what you change in `afterEach` (`jest.useRealTimers()`, `globalThis` properties, spies), and don't rely on two `Date.now()` calls differing: fast runs land in the same millisecond, so step the clock with fake timers.

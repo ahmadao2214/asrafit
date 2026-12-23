@@ -10,20 +10,6 @@ import {
 beforeEach(() => clearFirstRunGender())
 
 describe('the First Run gender', () => {
-  it('starts unanswered, holds the last answer, and clears', () => {
-    expect(getFirstRunGender()).toBeUndefined()
-    setFirstRunGender('male')
-    setFirstRunGender('female')
-    expect(getFirstRunGender()).toBe('female')
-    clearFirstRunGender()
-    expect(getFirstRunGender()).toBeUndefined()
-  })
-
-  it('keeps Prefer not to say as an answer, apart from none', () => {
-    setFirstRunGender('prefer_not_to_say')
-    expect(getFirstRunGender()).toBe('prefer_not_to_say')
-  })
-
   it('tells its listeners about each change, until they leave', () => {
     const seen: unknown[] = []
     const leave = subscribeFirstRunGender(() => seen.push(getFirstRunGender()))

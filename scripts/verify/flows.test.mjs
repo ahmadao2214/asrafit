@@ -164,7 +164,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/FirstRunDaysScreen.tsx'),
       read('components/screens/onboarding/FirstRunEquipmentScreen.tsx'),
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
-      read('components/screens/onboarding/BirthMonthWheel.tsx'),
+      read('components/screens/onboarding/BirthFields.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
@@ -213,12 +213,14 @@ describe('web flows', () => {
     expect(screens).toContain('testID={`${testID}-${id}`}')
     for (const answer of ['days', 'season', 'about']) expect(screens).toContain(`id: '${answer}'`)
     expect(screens).toContain('testID={`${testID}-phase-${i}`}')
-    // The about screen is answered by id: the two years rows, then the two wheels.
-    expect(screens).toContain('`birth-month-${index}`')
-    expect(screens).toContain('`birth-year-${options[index - 1]}`')
-    expect(screens).toContain('testID={`${idPrefix}years-choice-${choice.value}`}')
-    expect(screens).toContain('idPrefix="strength-"')
-    expect(screens).toContain('testIDPrefix="about-gender"')
+    // The about screen is answered by id: the two years rows, then the birth fields
+    // and their sheets.
+    expect(screens).toContain('testID={`birth-${which}-field`}')
+    expect(screens).toContain('testID={`birth-month-${value}`}')
+    expect(screens).toContain('testID={`birth-year-${value}`}')
+    expect(screens).toContain('testID={`${choiceID}-${option.value}`}')
+    for (const row of ['years-choice', 'strength-years-choice', 'about-gender'])
+      expect(screens).toContain(`choiceID="${row}"`)
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
@@ -229,6 +231,8 @@ describe('web flows', () => {
       'id: "Basketball"',
       'id: "Pickleball"',
       'tapOn: "No set season"',
+      'id: "Step 2 of 6.*First game, in .*"',
+      'id: "Step 2 of 6.*First game, No set season.*"',
       'id: "day-toggle-2|Tuesday"',
       'visible: ".*, added to your week"',
       'notVisible: ".*, added to your week"',
@@ -241,13 +245,15 @@ describe('web flows', () => {
       'visible: "Tell us about your training"',
       'id: "years-choice-new|Years of pickleball training, under 1 year"',
       'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
+      'id: "Equipment, Bodyweight. Edit"',
+      'id: "birth-month-field|Birth month, not answered"',
       'id: "birth-month-1|January"',
-      'id: "birth-year-2005|2005"',
-      'inputText: "1995"',
-      'id: "about-gender-female|Female"',
+      'id: "birth-year-field|Birth year, not answered"',
+      'id: "birth-year-2001|2001"',
+      'id: "about-gender-female|Gender, Female"',
       'visible: "ROTATION · NOVICE"',
-      'assertVisible: "36 sessions · 12-week block"',
-      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8, .* to .*, 12 sessions"',
+      'assertVisible: "12-week plan"',
+      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8"',
       'tapOn: "Preview Week 1"',
       'assertVisible: "Your phases"',
       'tapOn: "Done"',

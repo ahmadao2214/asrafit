@@ -23,13 +23,21 @@ import {
 export type YearsChoice = 'new' | '1-2' | '3+'
 
 /** Years training for their sport, as three choices. */
-export const YEARS_CHOICES: readonly { value: YearsChoice; label: string; years: number }[] = [
+export const YEARS_CHOICES: readonly {
+  value: YearsChoice
+  label: string
+  years: number
+}[] = [
   { value: 'new', label: 'New to training', years: 0 },
   { value: '1-2', label: '1–2 years', years: 1 },
   { value: '3+', label: '3+ years', years: 3 },
 ]
 
-export const AGE_GROUP_CHOICES: readonly { value: AgeGroup; label: string; range: string }[] = [
+export const AGE_GROUP_CHOICES: readonly {
+  value: AgeGroup
+  label: string
+  range: string
+}[] = [
   { value: '14-17', label: 'Youth', range: '14–17' },
   { value: '18-35', label: 'Performance', range: '18–35' },
   { value: '36+', label: 'Vitality', range: '36+' },
@@ -37,16 +45,6 @@ export const AGE_GROUP_CHOICES: readonly { value: AgeGroup; label: string; range
 
 /** Mon, Wed, Fri (0 = Sunday … 6 = Saturday, as `completeIntake` expects). */
 export const DEFAULT_TRAINING_DAYS: readonly number[] = [1, 3, 5]
-
-/**
- * Rings on the First Run athlete. Choosing an age adds one.
- * A year of training adds another, and three years adds two. New adds none.
- */
-export function intakeRings(ageGroup?: AgeGroup | null, years?: YearsChoice | null): number {
-  const age = ageGroup ? 1 : 0
-  const exp = years === '3+' ? 2 : years === '1-2' ? 1 : 0
-  return age + exp
-}
 
 /** The season picker reaches 12 months out. */
 export const MAX_SEASON_WEEKS = 52

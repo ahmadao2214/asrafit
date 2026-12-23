@@ -12,18 +12,15 @@ import { Text, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import {
   buildWeekdaySchedule,
-  DEFAULT_CATEGORY,
   weekChanges,
-  type CategoryId,
   type Week1Session,
   type WeekdayRow,
   type WeekTemplate,
 } from '../../../lib/firstRunPayoff'
-import { stageLayout, type StageWindow } from '../../../lib/firstRunStage'
-import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
+import { questionRoom, shareRoom } from '../../../lib/firstRunStage'
+import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DAY_FULL, DAY_SHORT, WEEK_ORDER } from '../../../lib/firstRunStory'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { EquipmentPreset } from '../../../lib/trainingEquipment'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import {
   Body,
@@ -35,9 +32,8 @@ import {
   systemRoles,
   type SystemColorRoles,
 } from '../../system'
-import { ACTION_BUTTON_HEIGHT } from '../../system/Button'
 import { ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell } from './FirstRunShell'
+import { FirstRunShell, useHops } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { useStageWindow } from './FirstRunStage'
 
@@ -55,41 +51,13 @@ const NOTICE_MS = 4000
 
 const TILE = 52
 const TILE_GAP = 8
-/** One row at standard text: a 48pt tile and the gap under it. */
-const PITCH = 52
+/** One row at standard text: a tile and the gap under it. The seven share the room. */
+const PITCH = { min: 52, max: 68 } as const
+/** Kept under the week for a workout that no longer fits. */
+const DROPPED = 50
 const ROW_GAP = 4
 const SLIDE_MS = 220
 const OUT = Easing.out(Easing.quad)
-
-/** With less room than this for the days, the court folds away: the title and two and a half rows. */
-export const MIN_LIST_WITH_COURT = 180
-/** The shell's footer: rule, padding, and Continue. */
-const FOOTER_RULE = 1
-const FOOTER_TOP = SPACE[3]
-const FOOTER_BOTTOM = 16
-
-export interface DaysLayout {
-  /** The court folds away. */
-  collapsed: boolean
-  /** About how tall the scrolling page is, at its shortest. */
-  listHeight: number
-}
-
-/** Makes room for the days on a short window or at large text: the court folds away. */
-export function daysLayout(
-  window: StageWindow,
-  insets: { top: number; bottom: number }
-): DaysLayout {
-  const footer = FOOTER_RULE + FOOTER_TOP + ACTION_BUTTON_HEIGHT + FOOTER_BOTTOM + insets.bottom
-  const at = (collapsed: boolean): DaysLayout => ({
-    collapsed,
-    listHeight: Math.round(
-      window.height - insets.top - stageLayout(window, 3, collapsed).total - footer
-    ),
-  })
-  const standard = at(false)
-  return standard.listHeight >= MIN_LIST_WITH_COURT ? standard : at(true)
-}
 
 export interface FirstRunDaysScreenProps {
   sport: Sport | string
@@ -101,9 +69,6 @@ export interface FirstRunDaysScreenProps {
   onContinue: () => void
   onBack?: () => void
   primaryLabel?: string
-  /** The sport's training category, which picks the week's exercises. */
-  categoryId?: CategoryId
-  equipmentPreset?: EquipmentPreset
   /** The plan's real first week, once loaded. The rows stand on their own without it. */
   templates?: readonly WeekTemplate[] | null
   now?: Date
@@ -184,7 +149,8 @@ function WorkoutCard({
           adjustsFontSizeToFit
           testID={`day-workout-${session.day}-caption`}
         >
-          {change ?? `${session.dateLabel} · ~${session.minutes} min`}
+          {/* No length: it depends on the level, which Step 5 asks. */}
+          {change ?? session.dateLabel}
         </Caption>
       )}
     </Animated.View>
@@ -235,8 +201,7 @@ function DroppedWorkouts({ names }: { names: readonly string[] }) {
  * rows as days go on and off. One that moved says where it was, and one that no
  * longer fits is struck through under the week, against the days the athlete
  * came to the step with. A selected day is a marker outline, never a filled
- * marker. The last selected day stays on. The court folds away when the window
- * is too short to leave the days room (`daysLayout`).
+ * marker. The last selected day stays on.
  */
 export function FirstRunDaysScreen({
   sport,
@@ -247,8 +212,6 @@ export function FirstRunDaysScreen({
   onContinue,
   onBack,
   primaryLabel = 'Continue',
-  categoryId = DEFAULT_CATEGORY,
-  equipmentPreset = 'gym',
   templates,
   now,
   testID = 'first-run-days-screen',
@@ -257,8 +220,8 @@ export function FirstRunDaysScreen({
   const roles = systemRoles(slug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const window = useStageWindow()
-  const insets = useSafeAreaInsets()
-  const { collapsed } = daysLayout(window, insets)
+  const room = questionRoom(window, useSafeAreaInsets())
+  const [hops, hop] = useHops()
   const [mountedAt] = useState(() => new Date())
   const today = now ?? mountedAt
   // The days the step opened on. The stack keeps this screen mounted under the next ones, so
@@ -269,13 +232,15 @@ export function FirstRunDaysScreen({
     latestDays.current = trainingDays
   }, [trainingDays])
   useFocusEffect(useCallback(() => setBaseline(latestDays.current), []))
-  const plan = { categoryId, equipmentPreset, templates, now: today }
+  const plan = { templates, now: today }
   const rows = buildWeekdaySchedule({ ...plan, trainingDays })
   const { notes, dropped } = weekChanges(
     sessionsOf(buildWeekdaySchedule({ ...plan, trainingDays: baseline })),
     sessionsOf(rows)
   )
-  const pitch = Math.round(PITCH * Math.min(Math.max(window.fontScale, 1), MAX_FONT_SCALE.running))
+  // Larger text needs a taller row than its share.
+  const least = PITCH.min * Math.min(Math.max(window.fontScale, 1), MAX_FONT_SCALE.running)
+  const pitch = shareRoom(room - DROPPED, 7, least, Math.max(least, PITCH.max))
 
   const [notice, setNotice] = useState<{ day: number } | null>(null)
   useEffect(() => {
@@ -284,6 +249,11 @@ export function FirstRunDaysScreen({
     return () => clearTimeout(timer)
   }, [notice])
 
+  const change = (next: number[]) => {
+    setNotice(null)
+    hop()
+    onChangeTrainingDays(next)
+  }
   const toggleDay = (day: number) => {
     if (trainingDays.includes(day)) {
       if (trainingDays.length === 1) {
@@ -291,12 +261,10 @@ export function FirstRunDaysScreen({
         AccessibilityInfo.announceForAccessibility(KEEP_ONE)
         return
       }
-      setNotice(null)
-      onChangeTrainingDays(trainingDays.filter((d) => d !== day))
+      change(trainingDays.filter((d) => d !== day))
       return
     }
-    setNotice(null)
-    onChangeTrainingDays([...trainingDays, day].sort((a, b) => a - b))
+    change([...trainingDays, day].sort((a, b) => a - b))
   }
 
   return (
@@ -310,7 +278,7 @@ export function FirstRunDaysScreen({
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}
       onBack={onBack}
-      collapsed={collapsed}
+      hops={hops}
       testID={testID}
     >
       <YStack>
@@ -329,7 +297,7 @@ export function FirstRunDaysScreen({
                 accessibilityState={{ selected }}
                 accessibilityValue={{
                   text: session
-                    ? `${session.name}, ${session.dateLabel}, about ${session.minutes} minutes${note ? `, ${note.change}` : ''}`
+                    ? `${session.name}, ${session.dateLabel}${note ? `, ${note.change}` : ''}`
                     : 'Rest',
                 }}
                 accessibilityHint={lastDay ? 'Keep at least one day' : undefined}
@@ -374,7 +342,7 @@ export function FirstRunDaysScreen({
                   </View>
                   {/* A workout lies over this room, from the layer below. */}
                   <YStack flex={1} justify="center" px={12}>
-                    {session ? null : <Supporting>Rest</Supporting>}
+                    {session ? null : <Supporting text="left">Rest</Supporting>}
                   </YStack>
                 </XStack>
               </ChoicePressable>

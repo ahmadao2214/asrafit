@@ -1,9 +1,11 @@
 import { chalkPalette } from '../../exerciseFigure/chalk/palette'
+import { SUPPORTING_TINT } from '../../exerciseFigure/chalk/payoffSequence'
 import { SKIN_TONES } from '../../exerciseFigure/skinTone'
 
 /**
  * Counts flashes the way WCAG 2.3.1 does, for anything that fades the muscle marker over the
- * athlete. The marker fades over the shorts, the jersey and every skin tone, on both boards.
+ * athlete. The marker fades over the shorts, the jersey and every skin tone, on both boards, and the
+ * core's weaker tint over the jersey.
  */
 export interface GlowAt {
   at: number
@@ -12,19 +14,24 @@ export interface GlowAt {
 export interface Surface {
   marker: Float32Array
   under: Float32Array
+  /** How much of the marker shows at full glow. */
+  share: number
 }
 
 /** Offsets in the chalk palette (`chalkPalette`): the skin, its shadow, the jersey and the shorts. */
 const UNDER = [40, 44, 48, 52, 56, 60]
+const JERSEY = [48, 52]
 
 export const flashSurfaces = (): Surface[] =>
   (['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
     SKIN_TONES.flatMap((tone) => {
       const palette = chalkPalette('', 'basketball', scheme, tone)
-      return UNDER.map((at) => ({
+      const over = (share: number) => (at: number) => ({
         marker: palette.slice(4, 7),
         under: palette.slice(at, at + 3),
-      }))
+        share,
+      })
+      return [...UNDER.map(over(1)), ...JERSEY.map(over(SUPPORTING_TINT))]
     })
   )
 
@@ -71,9 +78,9 @@ function turns<T>(
 }
 
 const linearAt =
-  ({ marker, under }: Surface) =>
+  ({ marker, under, share }: Surface) =>
   (glow: number) =>
-    [0, 1, 2].map((i) => toLinear(under[i] * (1 - glow) + marker[i] * glow))
+    [0, 1, 2].map((i) => toLinear(under[i] * (1 - glow * share) + marker[i] * glow * share))
 
 /** General flashes: the luminance moves by at least 0.10. */
 export const generalFlashes = (samples: readonly GlowAt[], surface: Surface): number => {

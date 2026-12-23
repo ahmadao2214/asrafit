@@ -86,19 +86,21 @@ export const PROP_KIND_ID = {
   dowel: 6,
   cable_bar: 7,
   basketball: 8,
-  soccer_ball: 9,
-  volleyball: 10,
-  pickleball_paddle: 11,
-  pickleball: 12,
-  tennis_racquet: 13,
-  tennis_ball: 14,
-  badminton_racquet: 15,
-  shuttle: 16,
-  baseball_bat: 17,
-  baseball: 18,
-  softball_bat: 19,
-  softball: 20,
-  football: 21,
+  rower_handle: 9,
+  rower_seat: 10,
+  soccer_ball: 11,
+  volleyball: 12,
+  pickleball_paddle: 13,
+  pickleball: 14,
+  tennis_racquet: 15,
+  tennis_ball: 16,
+  badminton_racquet: 17,
+  shuttle: 18,
+  baseball_bat: 19,
+  baseball: 20,
+  softball_bat: 21,
+  softball: 22,
+  football: 23,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -117,16 +119,17 @@ export const ENV_KIND_ID = {
   wall: 9,
   lat_machine: 10,
   hoop: 11,
-  soccer_goal: 12,
-  volleyball_net: 13,
-  pickleball_net: 14,
-  tennis_net: 15,
-  badminton_net: 16,
-  home_plate: 17,
-  end_zone: 18,
-  finish_line: 19,
-  loaded_bar: 20,
-  starting_blocks: 21,
+  rower: 12,
+  soccer_goal: 13,
+  volleyball_net: 14,
+  pickleball_net: 15,
+  tennis_net: 16,
+  badminton_net: 17,
+  home_plate: 18,
+  end_zone: 19,
+  finish_line: 20,
+  loaded_bar: 21,
+  starting_blocks: 22,
 } as const
 
 /**
@@ -152,6 +155,46 @@ export const LAT_MACHINE = {
   towerY: -0.82,
   pulleyR: 0.055,
 } as const
+
+/**
+ * Air rower, in its own frame: origin on the floor at mid-length, athlete facing -Y, so the fan is
+ * at -Y and the rail runs back to +Y. Sizes start from Gym3D's rower (MIT, THIRD_PARTY_NOTICES.md),
+ * simplified. envDims = [seat top, ball of the foot forward of the origin, its height on the plate,
+ * its distance from the centre line]; build-machines.py places the athlete against this frame.
+ */
+export const ROWER = {
+  rail: { back: 1.21, front: -0.2, halfWidth: 0.038, top: 0.345, height: 0.105 },
+  /** Rail nose, foot of the slope, top of the slope, end of the head beam: [y, z] of its centre line. */
+  beam: [
+    [-0.12, 0.2925],
+    [-0.2, 0.2925],
+    [-0.9, 0.61],
+    [-1.0, 0.61],
+  ],
+  beamHalf: [0.045, 0.052],
+  tower: { y: -0.745, half: [0.036, 0.034], top: 0.72 },
+  /** Where the chain meets the tower, [y, z]. */
+  chainExit: [-0.725, 0.645],
+  fan: { y: -0.99, z: 0.64, r: 0.241, half: 0.1 },
+  frontFoot: { y: -1.1, half: 0.29 },
+  rearFoot: { y: 1.15, half: 0.18 },
+  /** Heel-to-toe angle of the footplates. The plate stops at the ball: the drawn shoe can't bend. */
+  plateAngle: Math.PI / 4,
+  plate: { length: 0.225, halfWidth: 0.058, half: 0.011 },
+} as const
+
+/** The rower's handle: centred at the origin, bar along local X, chain leaving along local -Y. */
+export const ROWER_HANDLE = {
+  halfLen: 0.275,
+  r: 0.014,
+  gripFrom: 0.13,
+  /** Where the chain hooks on, forward of the bar. */
+  hook: 0.06,
+  chainR: 0.0065,
+} as const
+
+/** The rower's sliding seat: origin at the middle of its top surface. */
+export const ROWER_SEAT = { half: [0.155, 0.135, 0.022], carriage: [0.05, 0.1] } as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
 export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const
@@ -190,7 +233,7 @@ export const BALL_RADIUS = {
 
 /**
  * Where each payoff sport's landmark stands in the world of its motion (metres, athlete facing
- * -Y). A net is `[y, from x, to x, top, bottom]`: shorter than a court's, to fit a phone.
+ * -Y). The nets are shorter than a court's, to fit a phone.
  */
 export const VENUE = {
   volleyball_net: {

@@ -120,6 +120,9 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
  * `scene.tail`. At 0 every value is computed exactly as before she existed.
  * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
+ * The gear program's depth range reaches 5 m each way, not 4: a long run-up starts that far out, and
+ * so does the goal seen from behind the ball. That program also keeps a flat foot's
+ * toe bend off exactly zero, where a software renderer returned a wrong angle and folded the toe.
  * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
  * as in every exercise demo) to 1 (no pigment, edge or contour at all).
  * `scene.hair.z` and `.w` do the same for the athlete's left and right side (`effort.ts`). Either
@@ -286,7 +289,7 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-   let bend=clamp(atan2(-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
    if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
@@ -296,7 +299,7 @@ fn deform(v:In)->Out{
    p.z=max(p.z,level+.00035);
   }
  }
- out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+.125*dot(p,scene.dir.xyz),1.);
+ out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+${gear ? '.1' : '.125'}*dot(p,scene.dir.xyz),1.);
  out.normal=vec3f(dot(n,scene.right.xyz),dot(n,scene.up.xyz),dot(n,scene.dir.xyz));
  let prim=dot(v.m0,paint.primary[0])+dot(v.m1,paint.primary[1])+dot(v.m2,paint.primary[2])+dot(v.m3,paint.primary[3]);
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
@@ -475,7 +478,8 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
  }
  // Upper back should not leak over the anterior armhole.
  if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
- let support=mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe);
+ // The payoff sets hatch.w: a solid tint by that much. Everywhere else it is 0, and the hatching stands.
+ let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);
  let band=vec3f(.034,.029,.025);
  // Slopes are taken before the side at rest is cut away, so the cut draws no edge of its own.
  let ds=clamp(select(fwidth(help),fwidth(middle.y),resting)*.47,.025,.32);

@@ -1,6 +1,6 @@
 import React from 'react'
-import { Text } from 'react-native'
-import { render, within } from '@testing-library/react-native'
+import { Platform, Text } from 'react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { buildFinishClapDeck } from '../../lib/workoutScreens'
@@ -120,6 +120,37 @@ describe('Replay masks on screens that may be recorded', () => {
     const { getByTestId, queryByTestId } = draw()
     expect(getByTestId(content, HIDDEN)).toBeTruthy()
     expect(queryByTestId('replay-mask', HIDDEN)).toBeNull()
+  })
+})
+
+describe('The birth month and year sheets', () => {
+  const PICKS = [
+    ['birth-month-3', 'birth-month-field'],
+    ['birth-year-2001', 'birth-year-field'],
+  ]
+
+  it.each(PICKS)('keep %s behind the native mask', (pick, field) => {
+    process.env[FLAG] = '1'
+    const view = about()
+    fireEvent.press(view.getByTestId(field, HIDDEN))
+    const masks = view.getAllByTestId('replay-mask', HIDDEN)
+    expect(masks.some((mask) => within(mask).queryByTestId(pick, HIDDEN))).toBe(true)
+  })
+
+  it.each(PICKS)('leave %s out of the web recorder’s page', (pick, field) => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    const dom = globalThis as { HTMLElement?: unknown }
+    dom.HTMLElement = class {}
+    try {
+      const view = about()
+      fireEvent.press(view.getByTestId(field, HIDDEN))
+      let node = view.getByTestId(pick, HIDDEN).parent
+      while (node && node.props.dataSet?.phNoCapture !== 'true') node = node.parent
+      expect(node).not.toBeNull()
+    } finally {
+      os.restore()
+      delete dom.HTMLElement
+    }
   })
 })
 
