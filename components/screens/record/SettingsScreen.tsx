@@ -148,9 +148,10 @@ export interface SettingsScreenProps {
 }
 
 /**
- * App settings: privacy, the AI assistant's access and (once allowed) its
- * connector, support and legal, then delete. No sport theme picker, no promo,
- * no filled button. Delete stays a row of words. Sign out lives on Profile.
+ * App settings: training equipment, the figure's skin tone, appearance, privacy,
+ * the AI assistant's access and (once allowed) its connector, support and legal,
+ * then delete. No sport theme picker, no promo, no filled button. Delete stays a
+ * row of words. Sign out lives on Profile.
  */
 export function SettingsScreen({
   sport,

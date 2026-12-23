@@ -19,7 +19,7 @@ import Animated, {
 /**
  * The drawing settles onto the welcome mark or hands off to Today.
  *
- * The timings are in DESIGN.md, "App icon and launch".
+ * The draw and exit durations are in DESIGN.md, "App icon and launch".
  * The parent owns eligibility, Reduce Motion, the ready signal and unmounting; this component
  * only draws. `exitTo` undefined = draw/hold, object = Daybreak + Handoff onto that button,
  * null = Daybreak only. Both exits run 180 ms; the parent unmounts afterwards.

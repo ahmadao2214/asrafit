@@ -4,10 +4,11 @@
 //   node scripts/brand-assets/build.mjs            write assets/images/*
 //   node scripts/brand-assets/build.mjs --check    fail if any file is out of date
 //
-// The approved identity: the R01 "Starting line" AF in the Basketball Chalkboard
-// colours (DESIGN.md, "App icon and launch"). The icon is the filled mark. The
-// splash is the chalk outline only, drawn by a seeded generator, so the grain
-// is the same on every run.
+// The approved identity: the R01 "Starting line" AF. Its colours are fixed here,
+// not read from the theme: the F stays copper until a native build redraws it
+// (DESIGN.md, "App icon and launch"). The icon is the filled mark. The splash is
+// the chalk outline only, drawn by a seeded generator, so the grain is the same
+// on every run.
 //
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
