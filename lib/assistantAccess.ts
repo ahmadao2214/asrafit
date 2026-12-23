@@ -9,7 +9,7 @@ import { APP_NAME } from './appName'
  * disclosure's meaning changes: an older answer then no longer counts, and the
  * athlete is asked again.
  */
-export const ASSISTANT_ACCESS_VERSION = '2026-12-16.3'
+export const ASSISTANT_ACCESS_VERSION = '2026-12-22.1'
 
 /** The last answer. Nothing else about an assistant is kept. */
 export type AssistantAccess = { version: string; allowedAt: number; revokedAt?: number }
@@ -19,17 +19,17 @@ export function assistantAccessAllowed(access: AssistantAccess | null | undefine
   return !!access && access.version === ASSISTANT_ACCESS_VERSION && access.revokedAt === undefined
 }
 
-/** What the athlete reads before allowing access. Keep it true of convex/chatHands.ts. */
+/** What the athlete reads before allowing access. Keep it true of the tools in convex/mcpProtocol.ts. */
 export const ASSISTANT_DISCLOSURE = [
   {
     id: 'reads',
     heading: 'What it can read',
-    body: 'Your training phase, week and day, skill level and sport category. Your workouts: the exercises, their order, and which ones you’ve started or finished. It can’t read sets, reps, weights or your maxes.',
+    body: 'Your plan: sport, level, season start, training days, equipment, and every workout’s date, exercises, sets, reps and weights. Your training record: your maxes, your finished workouts, and the reps, weight, time and effort you logged. It can’t read notes you typed, your gender or your age group.',
   },
   {
     id: 'changes',
     heading: 'What it can change',
-    body: 'The order of today’s exercises, and which days two workouts fall on. It’s told to show you each change and wait for your yes.',
+    body: 'Your training days, which day a workout is on, today’s workout, the order of exercises, and your equipment. It’s told to show you each change and wait for your yes. It can’t log sets, save a max or start a workout.',
   },
   {
     id: 'recipient',

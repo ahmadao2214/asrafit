@@ -56,7 +56,7 @@ export function unauthorizedHeader(env: McpEnv, error?: 'invalid_token'): string
   const resource = resourceUrl(env)
   const params = resource
     ? [`resource_metadata="${resourceMetadataUrl(resource)}"`, `scope="${SCOPES.join(' ')}"`]
-    : ['realm="wander-fit"']
+    : ['realm="asrafit"']
   if (error) params.unshift(`error="${error}"`)
   return `Bearer ${params.join(', ')}`
 }

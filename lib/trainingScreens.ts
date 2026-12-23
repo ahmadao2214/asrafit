@@ -7,7 +7,7 @@
  * function writes a fixed number of weeks.
  */
 import type { Phase } from '../types'
-import { normalizeExerciseOrder } from './executionOrder'
+import { normalizeExerciseOrder, savedOrderOf } from './executionOrder'
 import { PHASES } from './phase'
 import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
@@ -414,6 +414,8 @@ export interface TodayWorkoutInput {
   exercises: readonly PrescriptionInput[]
   /** The copy it is (an older backend sends none). */
   slot?: WorkoutSlot | null
+  /** An order set for it before starting. */
+  plannedOrder?: number[]
 }
 
 /** `api.gppWorkoutSessions.getCurrentSession` (and `getSessionForTemplate`). */
@@ -697,15 +699,15 @@ export interface TodaySessionInput {
   completedAt?: number
   totalDurationSeconds?: number
   exercises?: readonly { completed: boolean; skipped?: boolean }[]
-  exerciseOrder?: readonly number[]
+  exerciseOrder?: number[]
 }
 
 /** The first main lift in the order the session runs (a saved order wins over the template's). */
 export function firstLiftOf(
-  workout: Pick<TodayWorkoutInput, 'exercises'>,
-  session?: Pick<TodaySessionInput, 'exerciseOrder'> | null
+  workout: Pick<TodayWorkoutInput, 'exercises' | 'plannedOrder'>,
+  session?: Partial<Pick<TodaySessionInput, 'status' | 'exerciseOrder'>> | null
 ): string | null {
-  const order = normalizeExerciseOrder(session?.exerciseOrder, workout.exercises)
+  const order = normalizeExerciseOrder(savedOrderOf(workout, session), workout.exercises)
   for (const index of order) {
     const ex = workout.exercises[index]
     if (ex && isMain(ex)) return ex.exercise?.name ?? null

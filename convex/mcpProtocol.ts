@@ -5,8 +5,9 @@
  * message and gets one JSON response. No Convex imports here, so the protocol
  * can be tested without a database. `convex/http.ts` supplies `callTool`.
  */
+import { HOME_GEAR } from '../lib/trainingEquipment'
 
-export const SERVER_INFO = { name: 'wander-fit', version: '0.1.0' } as const
+export const SERVER_INFO = { name: 'asrafit', version: '0.2.0' } as const
 
 /** Newest first. A client asking for a version not listed gets the newest. */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
@@ -14,12 +15,14 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 export const INSTRUCTIONS = [
   "AsraFit is the athlete's own training program. The app built it from intake, and it stays the coach.",
   'State a phase, week, day, workout, or exercise only when a tool returned it in this turn. Never guess one.',
-  'This connection does not return sets, reps, or weights, so do not state them. The athlete sees those in the app.',
+  'The app calls the phases Build (GPP), Train (SPP) and Sharpen (SSP). Use those names with the athlete.',
+  'Sets, reps, target weights and maxes come from the app. Report them as returned; do not work out your own. All weights are in pounds.',
   'If a tool says assistant access is off, tell the athlete where to turn it on and stop. Do not call another tool until they say it is on.',
   'If read_program returns no program, say intake is not finished and stop. Do not invent a program.',
-  'To change a day: call the preview tool, show the athlete the day as it will look, and wait for a clear yes.',
-  'Call a commit tool with accepted: true only after that yes. If it returns stale, read the day again and show the new preview.',
-  'Logging sets, choosing easier or harder versions, and changing phase or skill stay in the app.',
+  'To change anything: call the preview tool, show the athlete what it returned, and wait for a clear yes.',
+  'Call the matching commit tool with the same arguments, version unchanged, and accepted: true only after that yes. If it returns stale, something changed since: preview again and show the new result. Any other reason means nothing was saved: say so.',
+  'Dates and weekdays come from the tools. Do not work out which date a weekday falls on; read_schedule lists them.',
+  'These stay in the app: logging sets, saving a max, starting or finishing a workout, changing sets, reps or weights, easier or harder versions, skill level, phase, and the check-in.',
 ].join('\n')
 
 const phase = { type: 'string', enum: ['GPP', 'SPP', 'SSP'] } as const
@@ -34,7 +37,78 @@ const slot = {
   additionalProperties: false,
 } as const
 
-const noArgs = { type: 'object', properties: {}, additionalProperties: false } as const
+/** Optional on a read. Without them a read uses the UTC day. */
+const day = {
+  today: { type: 'string', description: "Athlete's local date (YYYY-MM-DD), if known." },
+  timezoneOffsetMinutes: {
+    type: 'integer',
+    description:
+      'UTC minus local time in minutes (480 for UTC−8). Supply when known so dates match the app.',
+  },
+} as const
+
+const range = {
+  from: { type: 'string', description: 'First date (YYYY-MM-DD)' },
+  to: { type: 'string', description: 'Last date (YYYY-MM-DD), included' },
+} as const
+
+/** Required on a change that depends on today: the server never assumes UTC. */
+const timezone = {
+  timezoneOffsetMinutes: {
+    type: 'integer',
+    minimum: -840,
+    maximum: 720,
+    description:
+      "UTC minus the athlete's local time, in minutes (480 for UTC−8, -120 for UTC+2). Ask for their time zone or city if you don't know it; never guess.",
+  },
+} as const
+
+const reorder = {
+  sessionId: { type: 'string' },
+  slot,
+  exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
+} as const
+
+const trainingDays = {
+  days: {
+    type: 'array',
+    items: {
+      type: 'string',
+      enum: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+    },
+    minItems: 1,
+    maxItems: 7,
+    description: 'Every weekday the athlete wants to train, not only the ones that change',
+  },
+  answers: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: "The question's id" },
+        answer: { type: 'string', enum: ['keep', 'plan'] },
+      },
+      required: ['id', 'answer'],
+      additionalProperties: false,
+    },
+    description: "The athlete's answers to the preview's questions",
+  },
+} as const
+
+const equipment = {
+  setup: { type: 'string', enum: ['gym', 'home', 'bodyweight'] },
+  gear: {
+    type: 'array',
+    items: { type: 'string', enum: HOME_GEAR },
+    description: 'All the gear the athlete has, for home only',
+  },
+} as const
+
+/** What a save takes beside its preview's arguments. */
+const agreed = {
+  version: { type: 'string', description: 'From the preview the athlete said yes to' },
+  accepted: { type: 'boolean', description: "true only after the athlete's yes to that preview" },
+} as const
 
 const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const
 const write = {
@@ -44,58 +118,86 @@ const write = {
   openWorldHint: false,
 } as const
 
-export type ToolName =
-  | 'read_program'
-  | 'read_today'
-  | 'read_day'
-  | 'preview_reorder'
-  | 'commit_reorder'
-  | 'preview_swap'
-  | 'commit_swap'
-
-export const TOOLS: Array<{
-  name: ToolName
+type Tool = {
+  name: `${'read' | 'preview' | 'commit'}_${string}`
   title: string
   description: string
-  inputSchema: object
+  inputSchema: {
+    type: 'object'
+    properties: object
+    required?: readonly string[]
+    additionalProperties: false
+  }
   annotations: object
-}> = [
+}
+
+/**
+ * The one list of tools. `convex/http.ts` maps each name to its function, and
+ * a call passes on only the arguments named here.
+ */
+export const TOOLS = [
   {
     name: 'read_program',
     title: 'Read program',
     description:
-      "The athlete's current phase, week, day, skill level, and which phases are unlocked. Returns program: null when intake is not finished.",
-    inputSchema: noArgs,
+      "The athlete's plan: sport, skill level, current phase, week and day, weeks per phase, unlocked phases, season start, training days (newTrainingDays: ones already chosen that start later; startsOn is null when that is with the next phase), equipment, and their maxes for the main lifts. checkInDue: true means the phase is finished and the athlete has to do the check-in in the app before the next one opens. Returns program: null when intake is not finished.",
+    inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
   {
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. source is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), scheduled when nothing is started, and none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId and version are set only when source is in_progress; a reorder needs them.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        today: { type: 'string', description: "Athlete's local date (YYYY-MM-DD), if known." },
-        timezoneOffsetMinutes: {
-          type: 'integer',
-          description:
-            'UTC minus local time in minutes (480 for UTC−8). Supply when known so focus picks use the same day as the app.',
-        },
-      },
-      additionalProperties: false,
-    },
+      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder then needs it instead of the slot.",
+    inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
   {
     name: 'read_day',
     title: 'Read a day',
     description:
-      'The workout scheduled on one calendar slot (phase, week, day; week and day start at 1), including any swap already saved, with its warm-up and main exercises as separate groups. It shows the template order, not the order of a workout already in progress; use read_today for that. locked: true means that phase is not unlocked yet; say so and do not describe it.',
+      'The workout on one slot of the plan (phase, week, day; week and day start at 1), with its date, and the same details as read_today. It includes any swap or move already saved. A finished workout also has logged: the sets the athlete recorded for each lift. status is not_started, in_progress, finished, or none for a slot with no workout. locked: true means that phase is not unlocked yet; say so and do not describe it.',
     inputSchema: {
       type: 'object',
-      properties: { slot },
+      properties: { slot, ...day },
       required: ['slot'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_schedule',
+    title: 'Read the schedule',
+    description:
+      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove gives the dates preview_move accepts for it, or null when it has to stay. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day. reason: bad_dates means a date that does not exist, or from is after to.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...range, ...day },
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_history',
+    title: 'Read past workouts',
+    description:
+      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. reason: bad_dates means a date that does not exist, or from is after to. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the number of weeks in a row with every planned workout done.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...range, ...day },
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'read_exercise',
+    title: 'Read form tips',
+    description:
+      "The app's own form tips for one exercise. Take exerciseId from another tool's answer.",
+    inputSchema: {
+      type: 'object',
+      properties: { exerciseId: { type: 'string' } },
+      required: ['exerciseId'],
       additionalProperties: false,
     },
     annotations: read,
@@ -104,14 +206,11 @@ export const TOOLS: Array<{
     name: 'preview_reorder',
     title: 'Preview a reorder',
     description:
-      "Shows today's in-progress workout with its main exercises in a new order. exerciseOrder lists the index of every main exercise from read_today, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false means the list was wrong; expectedIndexes lists the indexes it must contain. Otherwise show the result and ask the athlete to accept. version is an opaque token for the current order; pass it to commit_reorder unchanged.",
+      "Shows a workout with its main exercises in a new order. Name the workout by sessionId (from read_today) when it is in progress, or by slot when it hasn't started; never both. exerciseOrder lists the index of every main exercise from read_today or read_day, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false gives a reason: bad_order (expectedIndexes lists the indexes it must contain), session_or_slot, no_session, in_progress (use its sessionId), completed, locked, empty_slot or no_program. Otherwise show the result and ask the athlete to accept. Pass version to commit_reorder unchanged.",
     inputSchema: {
       type: 'object',
-      properties: {
-        sessionId: { type: 'string' },
-        exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
-      },
-      required: ['sessionId', 'exerciseOrder'],
+      properties: reorder,
+      required: ['exerciseOrder'],
       additionalProperties: false,
     },
     annotations: read,
@@ -120,16 +219,11 @@ export const TOOLS: Array<{
     name: 'commit_reorder',
     title: 'Save a reorder',
     description:
-      'Saves the main-exercise order the athlete accepted. Pass the same exerciseOrder and the version from preview_reorder. accepted must be true only after the athlete said yes to that preview. reason: stale means the day changed; read it again.',
+      'Saves the main-exercise order the athlete accepted. Pass the same arguments and the version from preview_reorder. A workout not started yet opens in this order in the app, where the athlete can still drag it; moving another workout into that slot later drops the order.',
     inputSchema: {
       type: 'object',
-      properties: {
-        sessionId: { type: 'string' },
-        exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
-        version: { type: 'string' },
-        accepted: { type: 'boolean' },
-      },
-      required: ['sessionId', 'exerciseOrder', 'version', 'accepted'],
+      properties: { ...reorder, ...agreed },
+      required: ['exerciseOrder', 'version', 'accepted'],
       additionalProperties: false,
     },
     annotations: write,
@@ -157,15 +251,125 @@ export const TOOLS: Array<{
       properties: {
         slotA: slot,
         slotB: slot,
-        version: { type: 'string' },
-        accepted: { type: 'boolean' },
+        ...agreed,
       },
       required: ['slotA', 'slotB', 'version', 'accepted'],
       additionalProperties: false,
     },
     annotations: write,
   },
-]
+  {
+    name: 'preview_move',
+    title: 'Preview a move',
+    description:
+      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. Take slot and the allowed dates (canMove) from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. Changes nothing. valid: false gives a reason: other_week (a workout stays in its own week, Sunday to Saturday), too_far (the last week of the program is the exception: up to 7 days past its date), past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases, no_change, bad_slot, empty_slot or no_timezone.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, date: { type: 'string', description: 'YYYY-MM-DD' }, ...timezone },
+      required: ['slot', 'date', 'timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_move',
+    title: 'Save a move',
+    description:
+      'Saves the move the athlete accepted. Pass the same arguments and the version from preview_move.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slot,
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        ...timezone,
+        ...agreed,
+      },
+      required: ['slot', 'date', 'timezoneOffsetMinutes', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_training_days',
+    title: 'Preview new training days',
+    description:
+      "Shows what training on other weekdays would do, from the first week it can start in. firstWeek lists that week's workouts; movedOrSwapped lists workouts that stay where the athlete put them. waitsForCheckIn: true means the new days start with the next phase, after the check-in in the app. Changes nothing. reason: unanswered means a workout the athlete moved or swapped doesn't fit: ask each of the questions (keep leaves their change in place, plan follows the new days; each answer shows the week it gives), then preview again with every answer. Other reasons: bad_days, bad_answers, no_change, program_paused, no_program or no_timezone. Never answer a question for the athlete.",
+    inputSchema: {
+      type: 'object',
+      properties: { ...trainingDays, ...timezone },
+      required: ['days', 'timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_training_days',
+    title: 'Save new training days',
+    description:
+      'Saves the training days the athlete accepted. Pass the same arguments, answers included, and the version from preview_training_days.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...trainingDays, ...timezone, ...agreed },
+      required: ['days', 'timezoneOffsetMinutes', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_equipment',
+    title: 'Preview an equipment change',
+    description:
+      "Shows what training with other equipment would do: gym, home with the gear listed, or bodyweight. It applies to every workout not started yet, until the athlete changes it back, so say so. nextWorkout.changes lists the exercises that differ in the next one: before and after, and stillNeeds when there is no replacement for gear they don't have; null means they can't be listed. Changes nothing. valid: false gives a reason: unknown_gear (only the listed gear exists), no_gear (home needs at least one; with none it is bodyweight), gear_only_at_home, no_change or no_program.",
+    inputSchema: {
+      type: 'object',
+      properties: equipment,
+      required: ['setup'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_equipment',
+    title: 'Save an equipment change',
+    description:
+      'Saves the equipment the athlete accepted. Pass the same arguments and the version from preview_equipment.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...equipment, ...agreed },
+      required: ['setup', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_today',
+    title: 'Preview a pick for today',
+    description:
+      'Shows what picking another unfinished workout for today would do. The pick is for the date returned only and moves nothing by itself. When the athlete starts a workout planned for later, the app moves it up to today and each workout between one later, so say so; to change the plan itself use preview_move or preview_swap. Leave out slot to clear a pick and go back to the plan. before and after are what Today shows. Changes nothing. valid: false gives a reason: in_progress (finish or end the open workout first), completed, locked, empty_slot, above_level, other_copy (the same workout has an earlier unfinished week, which Today would show instead: offer that one), moved, unavailable, no_change, no_program or no_timezone.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, ...timezone },
+      required: ['timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_today',
+    title: 'Save a pick for today',
+    description:
+      'Saves the pick for today the athlete accepted, or clears it. Pass the same arguments and the version from preview_today.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, ...timezone, ...agreed },
+      required: ['timezoneOffsetMinutes', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+] as const satisfies readonly Tool[]
+
+export type ToolName = (typeof TOOLS)[number]['name']
 
 const TOOL_SET = new Set<string>(TOOLS.map((tool) => tool.name))
 

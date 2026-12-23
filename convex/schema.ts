@@ -750,6 +750,21 @@ export default defineSchema({
       )
     ),
 
+    // Exercise orders set before a workout starts (by an assistant). One counts
+    // only while its slot holds this workout. The app shows it and sends it at
+    // Start; the server never applies it. Cleared at Start and at the check-in
+    plannedOrders: v.optional(
+      v.array(
+        v.object({
+          phase: phaseValidator,
+          week: v.number(),
+          day: v.number(),
+          templateId: v.id('program_templates'),
+          exerciseOrder: v.array(v.number()), // Main exercises' template indices
+        })
+      )
+    ),
+
     createdAt: v.number(),
     updatedAt: v.number(),
   })
