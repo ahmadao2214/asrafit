@@ -22,7 +22,8 @@ type SignInResource = NonNullable<ReturnType<typeof useSignIn>['signIn']>
 export type EmailCodeSignIn = Pick<
   SignInResource,
   'create' | 'prepareFirstFactor' | 'attemptFirstFactor'
->
+> &
+  Partial<Pick<SignInResource, 'identifier' | 'firstFactorVerification'>>
 
 export type SendCodeResult = { ok: true } | { ok: false; error: string }
 export type VerifyCodeResult = { ok: true; sessionId: string } | { ok: false; error: string }
@@ -79,21 +80,37 @@ export function verifyCodeErrorMessage(err: unknown): string {
   }
 }
 
-/** Starts a sign-in for `email` and sends the 6-digit code to it. */
+/** When the last code sent runs out. Each code gets a new time. */
+const codeExpiry = (signIn: Partial<Pick<SignInResource, 'firstFactorVerification'>>) =>
+  signIn.firstFactorVerification?.expireAt?.getTime()
+
+/**
+ * Starts a sign-in for `email` and sends the 6-digit code to it.
+ *
+ * On a phone Clerk resolves a request that never left it with whatever it had:
+ * nothing, or the sign-in from an earlier try, for another address or with the
+ * code already sent. Neither may read as "sent".
+ */
 export async function sendSignInCode(
   signIn: EmailCodeSignIn,
   email: string
 ): Promise<SendCodeResult> {
   try {
+    const { identifier: before } = signIn
+    const expiryBefore = codeExpiry(signIn)
     const attempt = await signIn.create({ identifier: email })
-    // On a phone Clerk resolves a request that never left it, with nothing started
-    if (attempt.status === null) return { ok: false, error: SEND_CODE_FALLBACK }
+    const unchanged =
+      !!before && attempt.identifier === before && before.toLowerCase() !== email.toLowerCase()
+    if (attempt.status === null || unchanged) return { ok: false, error: SEND_CODE_FALLBACK }
     const factor = attempt.supportedFirstFactors?.find((f) => f.strategy === 'email_code')
     if (!factor || !('emailAddressId' in factor)) return { ok: false, error: NO_EMAIL_CODE }
-    await signIn.prepareFirstFactor({
+    const prepared = await signIn.prepareFirstFactor({
       strategy: 'email_code',
       emailAddressId: factor.emailAddressId,
     })
+    const expiry = codeExpiry(prepared)
+    if (expiry !== undefined && expiry === expiryBefore)
+      return { ok: false, error: SEND_CODE_FALLBACK }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: sendCodeErrorMessage(err) }

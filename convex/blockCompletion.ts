@@ -11,8 +11,9 @@ import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMappin
  * other phases still do, so past phases stay done on the calendar. The start
  * decides, not the finish: a workout left open over a check-in belongs to the
  * block it began in, and advanceFinishedWorkout doesn't move the program for
- * it either. Past performance ("last time you did this") reads sessions directly and is
- * not affected.
+ * it either. One gap: while SSP is being repeated, sessions of the other
+ * phases count from any cycle (see cycleStartedAt). Past performance ("last
+ * time you did this") reads sessions directly and is not affected.
  */
 export type BlockSession = {
   status: string

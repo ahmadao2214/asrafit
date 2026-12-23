@@ -5,9 +5,8 @@ import { useRouter } from 'expo-router'
 import { Button } from 'tamagui'
 import { LogOut } from '@tamagui/lucide-icons'
 import { rememberAthleteSport } from '../lib/loadingMark'
-import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../lib/saveMessages'
+import { signOutOrSay } from '../lib/signOut'
 import { createSignOutFollow, type SignOutNode } from '../lib/signOutScroll'
-import { tellAthlete } from '../lib/tellAthlete'
 import { useSystemRoles } from './system'
 
 function toSignOutNode(element: HTMLElement): SignOutNode {
@@ -96,32 +95,16 @@ export function useSignOutFollow(find: () => HTMLElement | null) {
 
 /** Signs out with Clerk, then opens the First Run. */
 export function useSignOut() {
-  // Use `useClerk()` to access the `signOut()` function
-  const { signOut, session } = useClerk()
+  const clerk = useClerk()
   const router = useRouter()
 
   return useCallback(async () => {
-    try {
-      // On a phone Clerk signs out here even when its server never hears it, and
-      // the next launch would sign this athlete back in. Ask it something first.
-      const heard = !session || (await session.getToken({ skipCache: true }).catch(() => true))
-      if (!heard) {
-        tellAthlete(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
-        return
-      }
-      await signOut()
-      // The next account, or the First Run, must not see this athlete's sport.
-      rememberAthleteSport(null)
-      // Signed out means the First Run, where "I have an account" leads back
-      // to sign-in. Going straight there skips the root's loading state.
-      router.replace('/(first-run)')
-    } catch (err) {
-      // See https://clerk.com/docs/custom-flows/error-handling
-      // for more info on error handling
-      console.error('Sign out error:', JSON.stringify(err, null, 2))
-      tellAthlete(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
-    }
-  }, [signOut, session, router])
+    if (!(await signOutOrSay(clerk))) return
+    // The next account, or the First Run, must not see this athlete's sport.
+    rememberAthleteSport(null)
+    // Redirect to the First Run opening
+    router.replace('/(first-run)')
+  }, [clerk, router])
 }
 
 export const SignOutButton = () => {

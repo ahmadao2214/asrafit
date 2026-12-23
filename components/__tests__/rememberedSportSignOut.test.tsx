@@ -3,6 +3,7 @@ import { Text } from 'react-native'
 import { act, render, renderHook } from '@testing-library/react-native'
 import { rememberAthleteSport, rememberedAthleteSport } from '../../lib/loadingMark'
 import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../../lib/saveMessages'
+import { SIGN_OUT_CHECK_MS } from '../../lib/signOut'
 
 // The loading mark remembers the athlete's sport (#238). It must be forgotten
 // when the session ends, even though the athlete's screens (whose hooks also
@@ -100,6 +101,29 @@ describe('signing out without a connection', () => {
     expect(mockSignOut).not.toHaveBeenCalled()
     expect(mockReplace).not.toHaveBeenCalled()
     expect(mockTell).toHaveBeenCalledWith(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
+  })
+
+  it('says so when no answer comes in time, and a late one signs nobody out', async () => {
+    jest.useFakeTimers()
+    try {
+      let answer!: (token: string) => void
+      mockGetToken.mockClear()
+      mockGetToken.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      mockSignOut.mockClear()
+      mockTell.mockClear()
+      const { result } = renderHook(() => useSignOut())
+      const taps = [result.current(), result.current()]
+      await act(async () => {
+        jest.advanceTimersByTime(SIGN_OUT_CHECK_MS)
+        await Promise.all(taps)
+      })
+      expect(mockGetToken).toHaveBeenCalledTimes(1)
+      expect(mockTell).toHaveBeenCalledTimes(1)
+      await act(async () => answer('token'))
+      expect(mockSignOut).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('on the web, where Clerk refuses it, says so too', async () => {

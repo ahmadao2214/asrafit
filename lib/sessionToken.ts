@@ -15,7 +15,7 @@ function isRefusal(error: unknown): boolean {
  *
  * "No token yet" and "signed out" are different states, but Convex reads both
  * as null and never asks again after the first one. On a phone Clerk also
- * returns null, not an error, for any failed request. So one refresh missed in
+ * returns null, not an error, for a request that got no answer. So one refresh missed in
  * a gym with no signal left the app on its loading screen until it was
  * restarted. Here null means signed out only: while `signedIn` holds, a failed
  * fetch is tried again until it gives a token or Clerk refuses it.

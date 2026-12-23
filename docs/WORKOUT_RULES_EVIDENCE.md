@@ -49,7 +49,7 @@ Source of truth: `convex/gppWorkoutSessions.ts`, `lib/sessionTiming.ts`.
 
 The schedules run atomic mutations in every serial order within their bounds. The old client sends an advance after its own successful finish. The heartbeat examples move the stored times back to make an idle session.
 
-Run the model with `TLA_JAR=<tla2tools.jar> bash scripts/models/workout-exit/run.sh`. It takes a few seconds, needs Java, and isn't in CI. It assumes a save sent on the way out reaches the server: the app being killed first is not covered.
+Run the model with `TLA_JAR=<tla2tools.jar> bash scripts/models/workout-exit/run.sh`. It takes a few seconds, needs Java, and isn't in CI. It assumes a save sent on the way out reaches the server: the app being killed first is not covered. Finish, set conflicts between devices and the save sent when the app is put away aren't in it either.
 
 Not covered: three or more devices, more than one set per device, exercise reordering during a race, discarding a workout during a race, and network behavior of the app's own Convex client.
 

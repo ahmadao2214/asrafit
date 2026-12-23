@@ -74,6 +74,40 @@ describe('sendSignInCode', () => {
     })
   })
 
+  // The same resource, as Clerk keeps it between tries
+  const afterACodeTo = (identifier: string) => {
+    const signIn = Object.assign(fakeSignIn(), {
+      identifier,
+      status: 'needs_first_factor',
+      supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'idn_1' }],
+      firstFactorVerification: { expireAt: new Date(1_000) },
+    })
+    signIn.create.mockImplementation(async () => signIn)
+    signIn.prepareFirstFactor.mockImplementation(async () => signIn)
+    return signIn as unknown as typeof signIn & EmailCodeSignIn
+  }
+
+  it("doesn't take the sign-in of an earlier address for a new one that never went out", async () => {
+    const signIn = afterACodeTo('first@example.com')
+    await expect(sendSignInCode(signIn, 'second@example.com')).resolves.toEqual({
+      ok: false,
+      error: SEND_CODE_FALLBACK,
+    })
+    expect(signIn.prepareFirstFactor).not.toHaveBeenCalled()
+  })
+
+  it("doesn't take the last code for a new one when Resend never went out", async () => {
+    const signIn = afterACodeTo('runner@example.com')
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: SEND_CODE_FALLBACK,
+    })
+    signIn.prepareFirstFactor.mockImplementation(async () =>
+      Object.assign(signIn, { firstFactorVerification: { expireAt: new Date(2_000) } })
+    )
+    await expect(sendSignInCode(signIn, 'Runner@example.com')).resolves.toEqual({ ok: true })
+  })
+
   it('treats missing factors as no email-code factor', async () => {
     const signIn = fakeSignIn({
       create: jest.fn().mockResolvedValue({ supportedFirstFactors: null }),

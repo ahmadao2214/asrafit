@@ -184,7 +184,7 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   const slow = useSlow(saving)
   /** The one save in flight, and whether the athlete went on without waiting for it. */
   const request = useRef<{ left: boolean } | null>(null)
-  /** Saved in this check-in. Back from step 3 shows them as current, with nothing changed. */
+  /** Saved on this visit to the step. Back from step 3 shows them as current, with nothing changed. */
   const saved = useRef(false)
   // Back leaves it too, however they went (the button, a swipe, Android's Back)
   const isFocused = useIsFocused()

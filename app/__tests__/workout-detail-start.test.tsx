@@ -701,7 +701,7 @@ describe('Workout detail', () => {
     expect(await start()).toBeUndefined()
   })
 
-  it('shows the order a paused workout is in, not one dragged here before it started', () => {
+  it('shows the order a workout was done in, not one dragged here before it started', () => {
     const { getByTestId, getAllByTestId, rerender } = renderRoute()
     const lifts = () =>
       getAllByTestId(/^workout-detail-lift-(goblet_squat|romanian_deadlift)$/).map(
@@ -716,6 +716,10 @@ describe('Workout detail', () => {
     expect(lifts()).toEqual([...planned].reverse())
     // Started elsewhere, or put back in order during the workout
     mockQueries.getSessionForTemplate = { status: 'in_progress', exerciseOrder: [1, 2] }
+    rerender(<WorkoutDetailRoute />)
+    expect(lifts()).toEqual(planned)
+    // Nor does it come back when that workout is over
+    mockQueries.getSessionForTemplate = { status: 'abandoned', exerciseOrder: [1, 2] }
     rerender(<WorkoutDetailRoute />)
     expect(lifts()).toEqual(planned)
   })

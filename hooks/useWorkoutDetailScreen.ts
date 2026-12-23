@@ -107,12 +107,18 @@ export function useWorkoutDetailScreen(
   // A workout paused elsewhere has to be resumed or discarded first
   const currentSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
+  const sessionId = session?._id
+  const sessionStatus = session?.status
   const copy = `${id}:${slot ? slotKey(slot) : ''}`
   const isCompleted = session?.status === 'completed' && redoPreview !== copy
   // Exit pauses a session, so this workout may be waiting to be resumed
   const isPaused = session?.status === 'in_progress'
   // Finished or discarded here, with the server still to answer: Resume waits, as on Today
   const ending = useSessionEnding(isPaused ? session._id : undefined)
+  // An order dragged here is for the next start: once a workout has it, that one's own counts
+  useEffect(() => {
+    if (sessionStatus === 'in_progress' || sessionStatus === 'completed') setLocalOrder(null)
+  }, [sessionId, sessionStatus])
   const equipment = useWorkoutEquipment(id, now, isPaused, scaled, slot)
   const { template } = equipment
   // Another workout's session, or another week's copy of this one
@@ -142,9 +148,7 @@ export function useWorkoutDetailScreen(
   // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = savedOrderOf(template, session)
   const activeLocalOrder =
-    localOrder && template && localOrder.copy === copy && !isPaused && !isCompleted
-      ? localOrder.order
-      : undefined
+    localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
   const order = useMemo(() => {
     const raw = activeLocalOrder ?? savedOrder
     return raw
