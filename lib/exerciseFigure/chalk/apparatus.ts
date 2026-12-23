@@ -7,7 +7,8 @@
  * stability ball, wall) follow the analytic shapes the ray-marched renderer draws
  * (`renderer/figureWgsl.ts`: `prop_sdf_local`, `env_sdf_mat`), meshed with the same lofts.
  *
- * Bones: 55 = the prop (propM), 56 = the second prop (prop2M), 57 = the environment (envM).
+ * Bones: 55 = the prop (propM), 56 = the second prop (prop2M), 57 = the environment (envM), 58 = the
+ * air bike's cranks (crank.ts).
  * Each piece is in its bind space, metres. Materials: 6 dark iron, 7 bright steel, 8 pad /
  * surface, 9 frame. From 10 up they are the ball's and the hoop's own paint (`apparatusPaint` in
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
@@ -17,6 +18,8 @@
  */
 import { loadPropSdf } from '../props'
 import {
+  AIR_BIKE,
+  AIR_BIKE_ARM,
   BALL_RADIUS,
   BARBELL_CENTRE,
   BASKETBALL_RADIUS,
@@ -52,6 +55,7 @@ import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './scu
 export const BONE_PROP = 55
 export const BONE_PROP2 = 56
 export const BONE_ENV = 57
+export const BONE_CRANK = 58
 
 const MAT_IRON = 6
 const MAT_STEEL = 7
@@ -194,6 +198,20 @@ function rod(
     b: [bone, bone, 0],
     mat,
   }))
+}
+
+/** A wire hoop of radius `R` about `c`, facing along x. */
+function hoop(m: Geometry, bone: number, c: Vec3, R: number, r: number, mat: number): void {
+  // Rows go round the hoop, backwards so the wire's normals face out.
+  const rows = Array.from({ length: 49 }, (_, i) => (-i / 48) * 2 * Math.PI)
+  m.loft('hoop', 8, rows, (a, x, y) => {
+    const out = R + x * r
+    return {
+      p: mul(add(c, [y * r, Math.cos(a) * out, Math.sin(a) * out]), 1000),
+      b: [bone, bone, 0],
+      mat,
+    }
+  })
 }
 
 /** The shader's capsule (segment `p`..`q`, radius `r`) as a rod with half-round ends. */
@@ -404,6 +422,21 @@ function skiHandle(m: Geometry, bone: number): void {
   rod(m, bone, o, up, top - 0.004, top + 0.012, r * 0.72, 0.004, MAT_STEEL, 12)
 }
 
+/** The left arm, or its mirror image on the second prop: a bent tube with a grip pointing outward. */
+function airBikeArm(m: Geometry, bone: number): void {
+  const { x, half, bend, grip, hub } = AIR_BIKE_ARM
+  const s = bone === BONE_PROP2 ? -1 : 1
+  const [gx, gy, gz] = grip.at
+  const out: Vec3 = [s, 0, 0]
+  rod(m, bone, [s * x, 0, 0], out, -hub.half, hub.half, hub.r, 0.005, MAT_IRON, 24)
+  strut(m, [0, 0], bend, half, MAT_FRAME, s * x, bone)
+  strut(m, bend, [gy + 0.012, gz], half, MAT_FRAME, s * x, bone)
+  rod(m, bone, [s * x, bend[0], bend[1]], out, -half[0], half[0], half[1], 0.006, MAT_FRAME, 20)
+  const o: Vec3 = [s * gx, gy, gz]
+  rod(m, bone, o, out, x - gx, grip.half + 0.004, grip.r - 0.003, 0.002, MAT_STEEL, 16)
+  rod(m, bone, o, out, -grip.half + 0.01, grip.half, grip.r, 0.005, MAT_PAD, 20)
+}
+
 function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
@@ -427,6 +460,7 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   else if (kind === 'rower_handle') rowerHandle(m, bone)
   else if (kind === 'rower_seat') rowerSeat(m, bone)
   else if (kind === 'ski_handle') skiHandle(m, bone)
+  else if (kind === 'air_bike_arm') airBikeArm(m, bone)
   else if (kind) gear(m, kind, bone)
 }
 
@@ -493,11 +527,13 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
   } else if (kind === 'lat_machine') {
     latMachine(m, d)
   } else if (kind === 'hoop') {
-    hoop(m)
+    basketballHoop(m)
   } else if (kind === 'rower') {
     rower(m, d)
   } else if (kind === 'ski_erg') {
     skiErg(m, d)
+  } else if (kind === 'air_bike') {
+    airBike(m, d)
   } else if (kind) {
     venue(m, kind)
   }
@@ -558,7 +594,7 @@ function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
     }
 }
 
-function hoop(m: Geometry): void {
+function basketballHoop(m: Geometry): void {
   const [x, y, z] = HOOP.rim
   const { rimRadius, board, pole } = HOOP
   const centre: Vec3 = [...board.centre]
@@ -1244,16 +1280,18 @@ function strut(
   [y1, z1]: readonly number[],
   half: readonly number[],
   mat: number,
-  x = 0
+  x = 0,
+  bone = BONE_ENV
 ): void {
   const c: Vec3 = [x, (y0 + y1) / 2, (z0 + z1) / 2]
   const long = Math.hypot(y1 - y0, z1 - z0) / 2
   // The box is built standing: its length along z, tipped over to the strut's direction.
-  box(m, c, [half[0], half[1], long], 0.007, mat, {
+  const turn = {
     pivot: c,
     angle: Math.atan2(-(y1 - y0), z1 - z0),
-    axis: 'x',
-  })
+    axis: 'x' as const,
+  }
+  box(m, c, [half[0], half[1], long], 0.007, mat, turn, bone)
 }
 
 function rower(m: Geometry, [, ballForward, ballZ, footX]: readonly number[]): void {
@@ -1421,6 +1459,106 @@ function skiErg(m: Geometry, [pulleyZ, pulleyForward, pulleyX, deckZ]: readonly 
       m.V[k].n = k - start < 12 ? [u, v, 0] : [u, v * cos, v * sin]
     }
   }
+}
+
+function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly number[]): void {
+  const E = BONE_ENV
+  const { seat, fan, frontFoot, rearFoot, spine, beamHalf, housing, crank, pedal } = AIR_BIKE
+  const { post, monitor, pivot } = AIR_BIKE
+  const across: Vec3 = [1, 0, 0]
+  // Feet, the spine between them, the seat tube and the stay behind it.
+  for (const { y, half } of [frontFoot, rearFoot])
+    box(m, [0, y, 0.024], [half, 0.034, 0.024], 0.007, MAT_IRON)
+  for (let i = 1; i < spine.length; i++) strut(m, spine[i - 1], spine[i], beamHalf, MAT_FRAME)
+  const [padY, padLong, padWide] = seat.pad
+  const [noseY, noseLong, noseWide] = seat.nose
+  const under = seatZ - 2 * seat.half
+  const foot = [0.04, axleZ - 0.03]
+  const top = [padY - 0.04, under - 0.01]
+  strut(m, foot, top, beamHalf, MAT_FRAME)
+  const part = (t: number) => foot.map((v, k) => v + (top[k] - v) * t)
+  strut(m, part(0.55), top, [0.019, 0.022], MAT_STEEL)
+  strut(m, part(0.4), [rearFoot.y - 0.02, 0.05], beamHalf, MAT_FRAME)
+  box(m, [0, padY, seatZ - seat.half], [padWide, padLong, seat.half], 0.022, MAT_PAD)
+  box(m, [0, noseY, seatZ - seat.half], [noseWide, noseLong, seat.half - 0.004], 0.02, MAT_PAD)
+  // The fan stands side-on: a pale wheel of blades between two wire guards.
+  const o: Vec3 = [0, fan.y, fan.z]
+  rod(m, E, o, across, -fan.half + 0.012, fan.half - 0.012, fan.r - 0.02, 0.006, MAT_IRON, 48)
+  for (const s of [-1, 1]) {
+    const face = s * (fan.half - 0.012)
+    for (let k = 0; k < fan.spokes; k++) {
+      const a = (k / fan.spokes) * 2 * Math.PI
+      const at = (r: number, turn: number): Vec3 => [
+        face,
+        fan.y + Math.cos(a + turn) * r,
+        fan.z + Math.sin(a + turn) * r,
+      ]
+      capsule(m, E, at(fan.r * 0.2, 0), at(fan.r - 0.012, 0.2), 0.0055, MAT_STEEL, 8)
+    }
+    hoop(m, E, [s * (fan.half - 0.008), fan.y, fan.z], fan.r - 0.006, 0.011, MAT_STEEL)
+    hoop(m, E, [s * (fan.half - 0.008), fan.y, fan.z], fan.r * 0.6, 0.006, MAT_STEEL)
+    rod(m, E, o, [s, 0, 0], fan.half - 0.014, fan.half + 0.008, fan.r * 0.21, 0.005, MAT_FRAME, 28)
+    // A post beside the fan carries this side's arm and one leg of the monitor's stand.
+    const x = s * post.x
+    strut(m, [frontFoot.y, 0.03], pivot, post.half, MAT_FRAME, x)
+    strut(m, pivot, post.bar, post.half, MAT_FRAME, x)
+    rod(m, E, [0, ...pivot], [s, 0, 0], post.x - 0.02, AIR_BIKE_ARM.x, 0.016, 0.003, MAT_STEEL, 16)
+    rod(
+      m,
+      E,
+      [0, 0, axleZ],
+      [s, 0, 0],
+      housing.half - 0.002,
+      housing.half + 0.004,
+      0.09,
+      0.003,
+      MAT_FRAME,
+      32
+    )
+    // Crank and pedal, on the piece that turns: the left pedal starts at the top.
+    const z = s * crankLength
+    box(
+      m,
+      [s * crank.x, 0, z / 2],
+      [...crank.half, crankLength / 2 + crank.half[1]],
+      0.006,
+      MAT_STEEL,
+      undefined,
+      BONE_CRANK
+    )
+    const from = crank.x - pedalX
+    rod(
+      m,
+      BONE_CRANK,
+      [s * pedalX, 0, z],
+      [s, 0, 0],
+      from,
+      pedal.half,
+      pedal.r,
+      0.004,
+      MAT_STEEL,
+      16
+    )
+  }
+  box(m, [0, ...post.bar], [post.x + 0.016, 0.022, 0.018], 0.006, MAT_FRAME)
+  rod(m, E, [0, 0, axleZ], across, -housing.half, housing.half, housing.r, 0.01, MAT_IRON, 40)
+  rod(m, BONE_CRANK, [0, 0, 0], across, -crank.x, crank.x, 0.013, 0.002, MAT_STEEL, 16)
+  const tip = {
+    pivot: [0, monitor.y, monitor.z] as Vec3,
+    angle: monitor.tilt,
+    axis: 'x' as const,
+  }
+  const [sw, st, sh] = monitor.half
+  strut(m, post.bar, [monitor.y - 0.01, monitor.z], [0.018, 0.016], MAT_FRAME)
+  box(m, tip.pivot, [sw, st, sh], 0.006, MAT_IRON, tip)
+  box(
+    m,
+    [0, monitor.y + st, monitor.z + 0.008],
+    [sw - 0.014, 0.004, sh - 0.02],
+    0.002,
+    MAT_STEEL,
+    tip
+  )
 }
 
 /**

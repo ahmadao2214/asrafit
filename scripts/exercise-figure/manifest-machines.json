@@ -44,6 +44,28 @@
           "license": "goblet.wfm was made from the paid TricksUp pack (Fab EULA), as were the reference pose and limb lengths of every scripted clip"
         }
       ]
+    },
+    "air_bike": {
+      "seconds": 1.5,
+      "camera": { "yaw": 68, "uc": -0.17, "zc": 0.94, "width": 2.12, "aspect": 1 },
+      "method": "Scripted by build-machines.py: a seated pedal turn with the arms pushing and pulling in time, solved from the technique checklist in docs/exercise-figure/machine-demos-spec.md. Azhar allowed scripted motion for the three machines on 2026-12-22.",
+      "sources": [
+        {
+          "what": "Starting sizes of the frame, fan, cranks and arms, and how the arms swing in time with the pedals. Simplified and redrawn; no mesh copied",
+          "from": "https://github.com/devteamdrew/gym3d/blob/6d4d3183bb5e8739a1fef5063fe048bd7049dfdf/src/assets/air-bike/index.js",
+          "license": "MIT (THIRD_PARTY_NOTICES.md)"
+        },
+        {
+          "what": "Technique: forward lean, still torso, and a slight bend at the knee and elbow when each is furthest out. Facts only, no text or images copied",
+          "from": "https://www.quickanddirtytips.com/articles/7-tips-for-great-form-on-the-assault-bike-2",
+          "license": "Reference only"
+        },
+        {
+          "what": "Limb lengths and the closed-fist finger pose, read from the first frame of goblet.wfm. No motion is taken from it",
+          "from": "assets/exercise-figure/goblet.wfm",
+          "license": "goblet.wfm was made from the paid TricksUp pack (Fab EULA), as were the reference pose and limb lengths of every scripted clip"
+        }
+      ]
     }
   }
 }

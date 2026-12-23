@@ -10,11 +10,14 @@ import { CHALK_GEAR_SHADER, CHALK_SHADER } from './shader'
 
 export { BONE_FLOATS }
 // Camera axes, three equipment transforms, dimensions, flags, the athlete (`hair`), the
-// ponytail's chain points and the viewport. The player writes all but the viewport.
-export const SCENE_FLOATS = 12 + 3 * 16 + 12 + 4 + TAIL_POINTS * 4
+// ponytail's chain points, the air bike's cranks and the viewport. The player writes all but the
+// viewport.
+export const SCENE_FLOATS = 12 + 3 * 16 + 12 + 4 + TAIL_POINTS * 4 + 16
 /** Scene offsets the player writes for the female athlete. */
 export const SCENE_HAIR = 68
 export const SCENE_TAIL = 72
+/** Where the air bike's cranks are. Zero in every other clip, which has nothing on that bone. */
+export const SCENE_CRANK = SCENE_TAIL + TAIL_POINTS * 4
 
 /** First pass skins the mesh. The second resolves its color, material and
  * depth samples together, keeping fine outlines at phone scale. */

@@ -10,7 +10,7 @@ import { useFirstRunEntryGuard } from '../../hooks/useFirstRunEntryGuard'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { ATHLETE_HOME } from '../../lib/firstRunRoutes'
-import { DEFAULT_SPORT, sportTheme } from '../../lib/sportTokens'
+import { DEFAULT_SPORT, sportTheme, type Scheme } from '../../lib/sportTokens'
 
 /** Between questions: a slide on iOS, a crossfade on web, nothing with Reduce Motion. */
 export function pageTurn(
@@ -35,14 +35,8 @@ export function pageTurn(
  * ground; the stack's ground only shows between pages.
  */
 export default function FirstRunLayout() {
-  const reduced = useReducedMotion()
   const scheme = useSportScheme()
   const isDark = scheme === 'chalkboard'
-  const ground = sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex
-  const entry = useFirstRunEntryGuard()
-
-  if (entry === 'wait') return <FirstRunLoading scheme={scheme} />
-  if (entry === 'leave') return <Redirect href={ATHLETE_HOME as Href} />
 
   // Never in a session replay: the answers are about the athlete
   return (
@@ -52,27 +46,40 @@ export default function FirstRunLayout() {
         <FlowErrorBoundary
           flowName="first-run"
           fallbackRoute="/(first-run)"
-          errorMessage="Something went wrong building your plan. Your answers are saved, so let's pick up again."
+          errorMessage="Your answers are saved, so you can pick up where you left off."
         >
-          <FirstRunStageProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: pageTurn(Platform.OS, reduced),
-                contentStyle: { backgroundColor: ground },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="sport" />
-              <Stack.Screen name="season" />
-              <Stack.Screen name="days" />
-              <Stack.Screen name="equipment" />
-              <Stack.Screen name="about" />
-              <Stack.Screen name="reveal" />
-            </Stack>
-          </FirstRunStageProvider>
+          <FirstRunScreens scheme={scheme} />
         </FlowErrorBoundary>
       </Theme>
     </ReplayExcludedSurface>
+  )
+}
+
+/** Inside the error boundary: the guard reads the program of an account that finished the intake. */
+function FirstRunScreens({ scheme }: { scheme: Scheme }) {
+  const reduced = useReducedMotion()
+  const entry = useFirstRunEntryGuard()
+
+  if (entry === 'wait') return <FirstRunLoading scheme={scheme} />
+  if (entry === 'leave') return <Redirect href={ATHLETE_HOME as Href} />
+
+  return (
+    <FirstRunStageProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: pageTurn(Platform.OS, reduced),
+          contentStyle: { backgroundColor: sportTheme(DEFAULT_SPORT, scheme).boardSurface.hex },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="sport" />
+        <Stack.Screen name="season" />
+        <Stack.Screen name="days" />
+        <Stack.Screen name="equipment" />
+        <Stack.Screen name="about" />
+        <Stack.Screen name="reveal" />
+      </Stack>
+    </FirstRunStageProvider>
   )
 }

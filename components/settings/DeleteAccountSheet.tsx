@@ -164,7 +164,7 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
           <ActionButton
             label="Permanently delete my account"
             loading={isDeleting}
-            loadingLabel="Deleting..."
+            loadingLabel="Deleting…"
             disabled={!confirmed || isDeleting}
             onPress={handleDelete}
             testID="delete-account-submit"

@@ -104,6 +104,14 @@ jobs:
           path: e2e-artifacts/signed-in-no-plan/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload screen-error evidence
+        if: always() && hashFiles('e2e-artifacts/screen-error/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-screen-error
+          path: e2e-artifacts/screen-error/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload first-run evidence
         if: always() && hashFiles('e2e-artifacts/first-run/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7
