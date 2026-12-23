@@ -38,6 +38,8 @@ import {
   ROWER,
   ROWER_HANDLE,
   ROWER_SEAT,
+  SKI_ERG,
+  SKI_HANDLE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
 import { add, cross, len, mul, sub, unit } from './pose'
@@ -375,6 +377,16 @@ function rowerSeat(m: Geometry, bone: number): void {
   box(m, [0, 0, -2 * h - 0.02], [cw, cl, 0.024], 0.006, MAT_IRON, undefined, bone)
 }
 
+/** A ski-pole grip: a rubber stem with a flared foot below the fist and a collar for the cord. */
+function skiHandle(m: Geometry, bone: number): void {
+  const { r, top, bottom, footR } = SKI_HANDLE
+  const o: Vec3 = [0, 0, 0]
+  const up: Vec3 = [0, 0, 1]
+  rod(m, bone, o, up, bottom + 0.004, top, r, 0.004, MAT_PAD, 16)
+  rod(m, bone, o, up, bottom - 0.004, bottom + 0.012, footR, 0.005, MAT_PAD, 20)
+  rod(m, bone, o, up, top - 0.004, top + 0.012, r * 0.72, 0.004, MAT_STEEL, 12)
+}
+
 function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
@@ -397,6 +409,7 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   else if (kind === 'basketball') basketball(m, bone)
   else if (kind === 'rower_handle') rowerHandle(m, bone)
   else if (kind === 'rower_seat') rowerSeat(m, bone)
+  else if (kind === 'ski_handle') skiHandle(m, bone)
 }
 
 function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
@@ -465,6 +478,8 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     hoop(m)
   } else if (kind === 'rower') {
     rower(m, d)
+  } else if (kind === 'ski_erg') {
+    skiErg(m, d)
   }
 }
 
@@ -702,6 +717,109 @@ function rower(m: Geometry, [, ballForward, ballZ, footX]: readonly number[]): v
   }
   const [axleY, axleZ] = at(-0.1, 0.035)
   rod(m, E, [0, axleY, axleZ], [1, 0, 0], -footX - 0.03, footX + 0.03, 0.018, 0.004, MAT_FRAME, 16)
+}
+
+function skiErg(m: Geometry, [pulleyZ, pulleyForward, pulleyX, deckZ]: readonly number[]): void {
+  const E = BONE_ENV
+  const { deck, mast, arm, top, fan, monitor, pulleyR, cordR, cordSlope } = SKI_ERG
+  box(
+    m,
+    [0, (deck.back + deck.front) / 2, deckZ / 2],
+    [deck.halfWidth, (deck.back - deck.front) / 2, deckZ / 2],
+    0.006,
+    MAT_IRON
+  )
+  // The post, and the two arms of the Y with a crossbar between their tops.
+  const [mx, my] = mast.half
+  box(m, [0, mast.y, (deckZ + mast.fork) / 2], [mx, my, (mast.fork - deckZ) / 2], 0.007, MAT_FRAME)
+  const rise = top - mast.fork + 0.06
+  const spread = pulleyX - arm.from
+  for (const s of [-1, 1]) {
+    const c: Vec3 = [s * (arm.from + spread / 2), mast.y, top - rise / 2]
+    box(m, c, [arm.half[0], arm.half[1], Math.hypot(rise, spread) / 2], 0.007, MAT_FRAME, {
+      pivot: c,
+      angle: -s * Math.atan2(spread, rise),
+    })
+  }
+  box(m, [0, mast.y, top], [pulleyX + 0.03, 0.05, 0.016], 0.006, MAT_IRON)
+  // Fan housing on the post, facing the athlete: a pale core between two covers, with vents across
+  // it, then guard rings and a hub on the front. Without the band it reads as a weight plate.
+  const o: Vec3 = [0, 0, fan.z]
+  const y: Vec3 = [0, 1, 0]
+  const band = [fan.back + fan.cover, fan.front - fan.cover]
+  rod(m, E, o, y, fan.back, band[0], fan.r, 0.012, MAT_IRON, 48)
+  rod(m, E, o, y, band[1], fan.front, fan.r, 0.012, MAT_IRON, 48)
+  rod(m, E, o, y, band[0] - 0.004, band[1] + 0.004, fan.r - 0.014, 0.002, MAT_STEEL, 48)
+  for (let k = 0; k < fan.vents; k++) {
+    const a = (k / fan.vents) * 2 * Math.PI
+    const at: Vec3 = [Math.sin(a) * (fan.r - 0.012), 0, fan.z + Math.cos(a) * (fan.r - 0.012)]
+    rod(m, E, at, y, band[0] - 0.004, band[1] + 0.004, 0.006, 0.001, MAT_IRON, 6)
+  }
+  for (const [n, r] of [0.8, 0.7, 0.5, 0.4].entries())
+    rod(
+      m,
+      E,
+      o,
+      y,
+      fan.front - 0.004,
+      fan.front + 0.003 * (n + 1),
+      fan.r * r,
+      0.002,
+      n % 2 ? MAT_IRON : MAT_STEEL,
+      48
+    )
+  rod(m, E, o, y, fan.front, fan.front + 0.03, fan.r * 0.2, 0.004, MAT_FRAME, 28)
+  // The monitor and its arm.
+  const tip = { pivot: [0, monitor.y, monitor.z] as Vec3, angle: monitor.tilt, axis: 'x' as const }
+  const [sw, st, sh] = monitor.half
+  box(m, tip.pivot, [sw, st, sh], 0.006, MAT_IRON, tip)
+  box(
+    m,
+    [0, monitor.y + st, monitor.z + 0.008],
+    [sw - 0.014, 0.004, sh - 0.02],
+    0.002,
+    MAT_STEEL,
+    tip
+  )
+  strut(m, [mast.y, monitor.z - 0.05], [monitor.y - st, monitor.z - 0.02], [0.018, 0.014], MAT_IRON)
+  // Each cord is one taut span from the collar of a handle to its pulley, a ring on each. The rings
+  // face along the handle and along the cords' average slope, so the span never goes flat.
+  const [sin, cos] = [Math.sin(cordSlope), Math.cos(cordSlope)]
+  for (const [bone, s] of [
+    [BONE_PROP, 1],
+    [BONE_PROP2, -1],
+  ]) {
+    const x0 = s * pulleyX
+    box(m, [x0, -(pulleyForward + 0.06), pulleyZ], [0.022, 0.06, 0.03], 0.006, MAT_IRON)
+    rod(
+      m,
+      E,
+      [x0, -pulleyForward, pulleyZ + pulleyR * 0.5],
+      [1, 0, 0],
+      -0.013,
+      0.013,
+      pulleyR,
+      0.005,
+      MAT_STEEL,
+      24
+    )
+    const start = m.V.length
+    m.loft('cord', 12, [bone, E], (end, u, v) => ({
+      p: mul(
+        end === E
+          ? [x0 + u * cordR, -pulleyForward + v * cos * cordR, pulleyZ + v * sin * cordR]
+          : [u * cordR, v * cordR, SKI_HANDLE.top + 0.01],
+        1000
+      ),
+      b: [end, end, 0],
+      mat: MAT_STEEL,
+    }))
+    for (let k = start; k < m.V.length; k++) {
+      const t = ((k - start) % 12) * (Math.PI / 6)
+      const [u, v] = [Math.cos(t), Math.sin(t)]
+      m.V[k].n = k - start < 12 ? [u, v, 0] : [u, v * cos, v * sin]
+    }
+  }
 }
 
 /**

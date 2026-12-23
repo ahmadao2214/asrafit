@@ -34,7 +34,7 @@ From [Concept2's rowing technique](https://www.concept2.com/training/rowing-tech
 
 ### Ski Erg
 
-From [Concept2's SkiErg technique](https://www.concept2.com/blog/skierg-technique) and our own exercise instructions.
+From Concept2's [blog](https://www.concept2.com/blog/skierg-technique) and [training page](https://www.concept2.com/training/skierg-technique), and our own exercise instructions.
 
 1. **Top:** standing tall, hands slightly above the eyes or head, arms bent.
 2. **Pull:** the trunk crunches forward and the knees bend while the handles come down.
@@ -80,12 +80,12 @@ The motion format carries two moving props and one fixed object. **It doesn't ch
 | Air Bike | frame, seat, fan cage | left arm | right arm | cranks and pedals, see below |
 
 - **Rower sizes** start from Gym3D's model (MIT).
-- **Ski Erg sizes** start from Concept2's published product dimensions, checked before that PR starts. Gym3D has no ski erg.
+- **Ski Erg sizes** start from Concept2's published product dimensions, checked before that PR starts. Gym3D has no ski erg. Checked on 2026-12-22: the floor stand is 60 × 127 × 216 cm.
 - **Air Bike sizes and arm swing** start from Gym3D's model (MIT), except the seat height above.
 - **Cranks and pedals** are one rigid piece that turns around the fixed axle. The player works out its angle from the two shoes on each frame and passes the renderer one extra position. That goes at the end of the shader's scene data, just before `viewport`, so nothing already there moves. `orbit.ts` must also move it on each frame. The pedals are round bars, so they look right at any angle. Stretching a crank between a shoe and the axle was rejected: it goes flat twice per turn and is inside out for half of it.
-- **Chain and cords** are thin tubes stretched between a moving part and the fixed machine, as on the lat pulldown. Each tube's ends are tilted to its average direction, and each handle points along its chain or cord to within 30°, so the tube doesn't go flat.
+- **Chain and cords** are thin tubes stretched between a moving part and the fixed machine, as on the lat pulldown. Each tube's ends are tilted to its average direction, and each handle points along its chain or cord to within 30°, so the tube doesn't go flat. The ski erg's handles can't: in a real pull the cord swings through about 90° against the hand. Its test checks the drawn cord instead, which must never be thinner than half its width.
 
-Left out on purpose: monitor, bolts, individual chain links, fan blades, logos and text.
+Left out on purpose: bolts, individual chain links, fan blades, logos and text. Monitors were on this list too, but without one a fresh reader took the ski erg for a cable machine, so it has a blank screen and a pale vented band around the fan.
 
 ### Framing
 
@@ -151,7 +151,13 @@ Add `lib/__tests__/exerciseFigureMachines.test.ts`, which decodes each shipped c
 - Feet stay planted within 4 mm.
 - Top: hands between eye level and 10 cm above the crown, elbows 90–150°, trunk no more than 10° forward, knees at least 165°.
 - Bottom: hands 5–15 cm below the hip joint and within 10 cm in front of or behind it. Elbows 115–170°, trunk 30–60° forward, knees 130–160°. Start with the hands 10 cm below the joint.
-- The trunk leads: it has bent at least 10° from the top pose before the elbows open 10°.
+- The trunk starts the pull: it has bent at least 10° by the time the hands have dropped 20 cm, and 20° by the time the elbows start to open.
+- The wrists stay within 25° of straight.
+- The hips hinge first: the trunk has bent at least 10° before the knees bend 10°.
+- The pull takes 28–40% of the loop. Concept2 asks for a return twice as long as the pull.
+- The cords, handles and fingers stay outside the drawn body.
+
+The trunk comes back up about 12° while the hands finish the pull, as in Concept2's video. Greg, please confirm.
 
 **Air Bike**
 
