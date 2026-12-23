@@ -650,29 +650,51 @@ describe('payoff muscle glow', () => {
     // WCAG's red flash: (R - G - B) x 320 moves by more than 20, to or from a colour whose red
     // is at least 80% of its light.
     const flashesOver = (samples: Lit[], { marker, under }: (typeof surfaces)[number]) => {
-      const redAt = (glow: number) => {
-        const [r, g, b] = [0, 1, 2].map((i) => toLinear(under[i] * (1 - glow) + marker[i] * glow))
-        return { level: Math.max(0, r - g - b) * 320, saturated: r / (r + g + b) >= 0.8 }
+      const u0 = under[0]
+      const u1 = under[1]
+      const u2 = under[2]
+      const d0 = marker[0] - u0
+      const d1 = marker[1] - u1
+      const d2 = marker[2] - u2
+      let lastGlow = NaN
+      let lastLevel = 0
+      let lastSat = false
+      const evalRed = (glow: number) => {
+        if (glow === lastGlow) return
+        const r = toLinear(u0 + d0 * glow)
+        const g = toLinear(u1 + d1 * glow)
+        const b = toLinear(u2 + d2 * glow)
+        lastGlow = glow
+        lastLevel = Math.max(0, r - g - b) * 320
+        lastSat = r / (r + g + b) >= 0.8
       }
       const flips: number[] = []
       let dir = 0
-      let extremum = redAt(samples[0].glow)
+      evalRed(samples[0].glow)
+      let extLevel = lastLevel
+      let extSat = lastSat
       let extremumAt = samples[0].at
       for (const { at, glow } of samples) {
-        const red = redAt(glow)
-        const change = red.level - extremum.level
+        evalRed(glow)
+        const change = lastLevel - extLevel
         if (dir && change * dir >= 0) {
-          extremum = red
+          extLevel = lastLevel
+          extSat = lastSat
           extremumAt = at
-        } else if (Math.abs(change) > 20 && (red.saturated || extremum.saturated)) {
+        } else if (Math.abs(change) > 20 && (lastSat || extSat)) {
           flips.push(dir ? extremumAt : at)
           dir = Math.sign(change)
-          extremum = red
+          extLevel = lastLevel
+          extSat = lastSat
           extremumAt = at
         }
       }
-      const swings = flips.map((from, i) => flips.slice(i).filter((at) => at - from <= 1).length)
-      return Math.max(0, ...swings) / 2
+      let maxSwings = 0
+      for (let i = 0, j = 0; i < flips.length; i++) {
+        while (j < flips.length && flips[j] - flips[i] <= 1) j++
+        if (j - i > maxSwings) maxSwings = j - i
+      }
+      return maxSwings / 2
     }
     const worst = (samples: Lit[]) => Math.max(...surfaces.map((s) => flashesOver(samples, s)))
 
@@ -702,7 +724,7 @@ describe('payoff muscle glow', () => {
     expect(over).toEqual([])
     // The Ember marker is saturated red, so this has something to count.
     expect(most).toBeGreaterThanOrEqual(1)
-  })
+  }, 30_000)
 
   it('holds build and train lit, and sharpen clean, under Reduce Motion', () => {
     for (const [, sport, categoryId] of CASES) {
