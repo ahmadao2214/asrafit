@@ -540,27 +540,35 @@ def pocketed(along, out, flight):
 
 
 # VENUE.front_wall.y in the app's constants.
-FRONT_WALL = -1.45
+FRONT_WALL = -1.75
 
 
-def killed(along, out, radius, drop, away):
-    """Racquetball: the last shot goes past to the front wall, drops off it for `drop` seconds, and
-    is hit out of the air into the bottom of the wall. It rolls back out."""
+def killed(along, out, radius, off, rise, speed):
+    """Racquetball: the last shot goes past to the front wall and comes off it at `off`, falls, bounces
+    once and is hit at the top of that low bounce, `rise` seconds later. It goes flat into the bottom
+    of the wall at `speed`, and dies in front of it."""
     still = waiting(along, out, radius, ZERO)
     wall = FRONT_WALL + radius
 
     def place(reel, t, _):
         axes, _ = still(reel, 0, _)
         mark, a = reel.mark, t - reel.s['hit']
-        high = mark.z + .5 * G * drop * drop
-        if a < -drop:
-            c = V(mark.x, wall + 6 * (-drop - a), high + 1.2 * (a + drop))
+        fall = math.sqrt(2 * (off.z - radius) / G)
+        back = rise + fall
+        if a < -back:
+            # In from beside the athlete, and it leaves the wall at the angle it came in at.
+            b = a + back
+            c = V(off.x - 1.2 * b, wall - 6.5 * b, off.z - .9 * b)
         elif a < 0:
-            c = V(mark.x, mark.y + (mark.y - wall) / drop * a, high - .5 * G * (a + drop) ** 2)
+            c = mix(mark, V(off.x, wall, 0), -a / back)
+            lift = 2 * (mark.z - radius) / rise
+            b = a + rise
+            c = V(c.x, c.y, radius + (lift * b - .5 * lift / rise * b * b if b > 0 else fall * fall * G / 2 - .5 * G * (a + back) ** 2))
         else:
-            c = V(mark.x + away.x * a, mark.y + away.y * a, max(radius, mark.z + away.z * a))
-            if c.y < wall:
-                c = V(c.x, wall + (wall - c.y) * .2, radius)
+            T = (mark.y - wall) / speed
+            b = max(0, a - T)
+            z = mark.z + (radius + .05 - mark.z) * min(1, a / T) if not b else radius + max(0, .05 + .5 * b - .5 * G * b * b)
+            c = V(mark.x + .1 * min(1, a / T), wall + max(0, mark.y - wall - speed * a) + .38 * (1 - math.exp(-3.2 * b)), z)
         return axes, V(c.x, min(c.y, 4), c.z)
     return place
 
@@ -866,14 +874,14 @@ def kill_shot(rig):
     return strokes(rig, dict(
         hit=1.35, face=(0, -1, 0),
         hands=dict(r=Grip(0, 0)),
-        root=((0, .08, .22, .86), (.5, .10, .24, .82), (.8, .08, .12, .76), (1.1, .04, -.04, .62), (1.35, .02, -.12, .54), (1.6, .02, -.15, .56), (2.0, .03, -.15, .66), (2.4, .04, -.15, .70)),
+        root=((0, .08, .22, .86), (.5, .10, .24, .82), (.8, .08, .12, .76), (1.1, .04, -.06, .62), (1.35, .02, -.20, .54), (1.6, .02, -.21, .56), (2.0, .03, -.17, .66), (2.4, .04, -.15, .70)),
         hips=((0, -1.45, .3, 0), (.5, -1.65, .35, 0), (.9, -1.6, .45, .05), (1.15, -1.3, .5, .1), (1.35, -.95, .5, .08), (1.65, -.6, .4, 0), (2.4, -.55, .25, 0)),
-        chest=((0, -1.45, .4, 0), (.5, -1.95, .42, 0), (.9, -2.05, .55, .05), (1.15, -1.65, .80, .06), (1.35, -1.05, 1.05, .02), (1.52, -.6, .95, 0), (1.78, -.35, .62, 0), (2.4, -.4, .28, 0)),
+        chest=((0, -1.45, .4, 0), (.5, -1.95, .42, 0), (.9, -2.05, .55, .05), (1.15, -1.55, .80, .06), (1.35, -.80, 1.02, .02), (1.52, -.5, .92, 0), (1.78, -.35, .62, 0), (2.4, -.4, .28, 0)),
         head=((0, -.5, .2, 0), (.9, -.7, .4, 0), (1.2, -.95, .75, 0), (1.38, -.95, .85, 0), (1.65, -.4, .5, 0), (2.4, -.3, .12, 0)),
         foot_l=((0, -.02, .02, -1.4, 0, 0), (.55, -.02, .02, -1.4, 0, 0), (.64, -.02, .0, -1.35, .2, .01), (.82, -.03, -.26, -1.05, .05, .10), (.99, -.04, -.53, -.82, -.12, .012), (1.04, -.04, -.54, -.80, 0, 0), (2.4, -.04, -.54, -.80, 0, 0)),
         foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.3, .5, 0), (1.65, 0, .42, -.9, .85, 0), (2.4, 0, .42, -.8, .85, 0)),
-        grip=((0, -.34, .02, 1.02), (.5, -.24, .46, 1.28), (.85, -.14, .44, 1.32), (1.10, -.28, .36, 1.0), (1.23, -.50, .12, .68), (1.35, -.52, -.28, .45), (1.44, -.44, -.66, .50), (1.56, -.14, -.92, .74), (1.74, .14, -.90, .92), (2.0, .06, -.82, .88), (2.4, .02, -.78, .84)),
-        along=((0, -.2, -.5, .8), (.5, -.1, .15, 1), (.85, .05, .1, 1), (1.10, .05, .55, .8), (1.23, -.45, .85, -.25), (1.35, -.85, -.10, -.50), (1.44, -.30, -.93, -.2), (1.56, .55, -.80, .2), (1.74, .72, -.35, .5), (2.0, .5, -.8, .15), (2.4, .4, -.9, 0)),
+        grip=((0, -.34, .02, 1.02), (.5, -.24, .46, 1.28), (.85, -.14, .44, 1.32), (1.10, -.30, .32, 1.0), (1.23, -.53, -.12, .68), (1.35, -.45, -.72, .445), (1.44, -.30, -.96, .52), (1.56, -.06, -1.0, .70), (1.74, .12, -.94, .82), (2.0, .06, -.84, .84), (2.4, .02, -.78, .84)),
+        along=((0, -.2, -.5, .8), (.5, -.1, .15, 1), (.85, .05, .1, 1), (1.10, .05, .55, .8), (1.23, -.55, .75, -.25), (1.35, -.80, -.12, -.55), (1.44, -.35, -.90, -.2), (1.56, .45, -.88, .0), (1.74, .62, -.78, .06), (2.0, .5, -.85, .0), (2.4, .4, -.9, 0)),
         pole_l=((0, .3, .3, -.9), (1.35, .6, -.5, .3), (1.7, .9, .3, .2), (2.4, .9, .4, -.3)),
         pole_r=((0, 0, .6, -.7), (.55, .2, .95, -.15), (.85, .1, .9, -.3), (1.1, 0, .6, -.8), (1.35, .2, .5, -.8), (1.6, -.8, .1, -.4), (2.4, -.8, .2, -.6)),
         free=dict(l=((0, -.40, -.12, 1.02), (.55, -.42, -.30, 1.02), (.95, -.34, -.62, .92), (1.2, -.02, -.80, .80), (1.38, .26, -.62, .76), (1.65, .44, -.22, .80), (2.4, .40, -.25, .92))),
@@ -1054,20 +1062,20 @@ REELS = {
     'golf_drive': dict(
         pose=golfer, first=GOLF_FROM, base='lunge', into=2.08, land=2.25, hit=1.35,
         clock=((0, 88), (.52, 108), (1.02, 208), (1.1, 218), (1.35, 269), (1.46, 284), (1.8, 318), (2.8, 330)),
-        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.72, 2.1, 0), r=(1.8, 2.25, 0)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.72, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=waiting(1.05, .02, .032, V(1.2, -34, 11))),
     'cricket_drive': dict(
         pose=cover_drive, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
-        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=bowled(.585, .017, .042, 6.2, .3, COVER * 9.5)),
     'racquetball_kill': dict(
         pose=kill_shot, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
         stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
-        arms=(1.95, 2.25),
-        ball=killed(.33, .002, .034, .62, V(.3, -21, -2.4))),
+        arms=(1.92, 2.25),
+        ball=killed(.33, .002, .034, V(0, 0, .9), .2, 14)),
     'field_hockey_hit': dict(
         pose=low_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
-        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=scored(.67, .025, .04, V(4.8, -15, 1.5), HOCKEY_GOAL)),
     'slap_shot': dict(
         pose=slap_shot, base='bodyweight_squat', into=2.5, land=2.25, far=True, hit=1.35, clock=((0, 0), (2.4, 144)),
@@ -1075,7 +1083,7 @@ REELS = {
         ball=slapped(1.13, -.15, .05, 24, -.05, .45)),
     'lacrosse_shot': dict(
         pose=overhand_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
-        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=pocketed(.63, -.015, .07)),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
@@ -1507,7 +1515,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(lacrosse_shot=.0014, slap_shot=.0014, field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(lacrosse_shot=.0014, slap_shot=.0014, field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.003, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():

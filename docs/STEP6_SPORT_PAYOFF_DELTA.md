@@ -28,7 +28,7 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | --- | --- | --- | --- | --- |
 | Golf | Driver off the tee | `golf_drive` | Driver, ball, tee | Split the fairway. |
 | Cricket | Cover drive | `cricket_drive` | Bat, ball, wicket, crease | Drive it through the covers. |
-| Racquetball | Kill shot | `racquetball_kill` | Short racquet, blue ball, front corner of the court | Kill it low. |
+| Racquetball | Kill shot | `racquetball_kill` | Teardrop racquet, blue ball, front corner of a closed court | Kill it low. |
 | Field Hockey | Hit on goal | `field_hockey_hit` | Short hooked stick, ball, half-size goal with boards | Rattle the backboard. |
 | Ice Hockey | Slap shot | `slap_shot` | Skates, long stick, puck, red net on its goal line, boards | Rip the slap shot. |
 | Lacrosse | Overhand shot | `lacrosse_shot` | Lacrosse stick, ball, goal and crease | Fire it top corner. |
@@ -36,7 +36,9 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 - **Golf is a recorded swing** from the website reel. The others are posed here. No reel shows a cover drive or a racquetball kill, and the stick sports' reels are hand-keyed for another camera.
 - **The lacrosse ball rides in the pocket.** While it does, the player puts it where the stick is, so the two grow, shrink and blend as one. The shot is the frame it leaves.
 - **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades, and stops just after the shot. As the athlete comes back to the base they sink those 5.5 cm, and the blades close up under the shoes while the rink fades.
-- **The racquetball racquet and the ice hockey stick are put away early.** The base raises the hands to the chin, which would hold them across the face, so they shrink into the hand just before the arms come up (`PUT_AWAY` in the player, `arms` in the builder). The ball or puck stays where it was shot.
+- **Every stick is put away in the finish.** The base raises the hands to the chin, which would hold a stick across the face, so it shrinks into the hand while the body still holds the finish, and the arms come up after that (`PUT_AWAY` in the player, `arms` in the builder). The ball or puck stays where it was shot. After a tap these sticks also go sooner than other gear, before the arms can pull them through the body.
+- **The racquetball stays in front of the athlete.** It comes off the front wall, bounces once, is hit at the shins ahead of the front foot, and dies at the foot of the same wall. The court is drawn by its edges, seen from behind the hitting shoulder.
+- **The ice comes in before the feet are down.** Other places appear once the camera has nearly arrived. The skates have to be there when the opening jump lands.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
 ## Wave 2: still on the category chain
@@ -72,4 +74,4 @@ The planned first move is the first one #498 lists for each sport. The line in S
 3. Keep what stands around the athlete low, or to one side: a gantry reads as a hurdle and two pylons read as goalposts. Add its gear to `chalk/apparatus.ts`, its paint to `gearPaint` in `chalk/shader.ts`, and its chain to `chalk/payoffSequence.ts`.
 4. Add its line to `SHARPEN_LINES` in `lib/firstRunPayoff.ts`, and its row to `CASES` in `lib/__tests__/support/payoff.ts`. `payoffSequenceGlow.test.ts` holds every chain to three flashes a second, on both boards and all five skin tones.
 5. Name its opener in `CHAINS`: the two opening moves and the stance at the end belong to the training category. A move that ends in a run sets `leaves`: its camera stops, the athlete runs on, and the sport goes in `LEAVERS` in `lib/__tests__/support/payoff.ts`.
-6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, contact, grip and size on what the player draws. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequenceMarks.test.ts` runs the same measurements in CI.
+6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, contact, grip and size on what the player draws. Size is the motion file plus the code and constants that only this sport's gear and place use. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequenceMarks.test.ts` runs the same measurements in CI.

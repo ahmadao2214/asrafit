@@ -368,7 +368,7 @@ export const VENUE = {
   /** The mouth, the point on the floor its net runs back to, and the crease round it. */
   lacrosse_goal: { x: [-0.95, 0.35], y: -1.95, top: 1.45, depth: 1.1, crease: 0.95 },
   /** The front corner of the court: the wall the ball hits, and the side wall far from the camera. */
-  front_wall: { x: 0.9, y: -1.45, top: 1.5, from: [-1.3, 1.6] },
+  front_wall: { x: 0.9, y: -1.75, top: 2.1, from: [-1, 2.6] },
   /** Under the ball, by the front heel. */
   golf_tee: { x: -0.659, y: -0.037, top: 0.065 },
 } as const

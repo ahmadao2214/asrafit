@@ -12,7 +12,7 @@ import { BONE_ENV, BONE_PROP, BONE_PROP2, hasSportGear } from '../exerciseFigure
 import { meshesForClip, swappedMeshes } from '../exerciseFigure/chalk/meshes'
 import { chalkPalette } from '../exerciseFigure/chalk/palette'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
-import { BONE_FLOATS } from '../exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
@@ -397,6 +397,16 @@ describe('payoff apparatus', () => {
   })
 })
 
+/** The sports that hit or shoot with something in the hands, and their training category. */
+const EQUIPMENT = [
+  ['golf', 3],
+  ['cricket', 3],
+  ['racquetball', 3],
+  ['field-hockey', 1],
+  ['ice-hockey', 4],
+  ['lacrosse', 1],
+] as const
+
 describe('payoff gear', () => {
   const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
 
@@ -535,22 +545,38 @@ describe('payoff gear', () => {
     expect(ball('cricket_drive', 1.5)[1]).toBeLessThan(ball('cricket_drive', 1.36)[1] - 0.6)
   })
 
-  it('drops the racquetball off the front wall, and kills it into the bottom of the same wall', () => {
+  it('bounces the racquetball once off the front wall, and kills it into the bottom of that wall', () => {
     const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.racquetball_kill))
     const ball = (t: number) => sampleMotion(motion, t).prop2M!.map((row) => row[3])
-    let furthest = 0
-    let low = Infinity
-    for (let t = 0; t < 2.4; t += 1 / 240) {
-      const [, y, z] = ball(t)
-      furthest = Math.min(furthest, y)
-      if (t > 1.36 && y < VENUE.front_wall.y + 0.1) low = Math.min(low, z)
-    }
+    const wall = VENUE.front_wall.y + BALL_RADIUS.racquetball
+    const floor = BALL_RADIUS.racquetball
+    const path = Array.from({ length: 480 }, (_, k) => ({ t: k / 240, at: ball(k / 240) }))
     // It touches the wall and never goes through it.
-    expect(furthest).toBeLessThan(VENUE.front_wall.y + 0.08)
-    expect(furthest).toBeGreaterThan(VENUE.front_wall.y)
-    // Hit at the shins, and into the wall a hand's width off the floor.
+    expect(Math.abs(Math.min(...path.map(({ at }) => at[1])) - wall)).toBeLessThan(0.02)
+
+    const before = path.filter(({ t }) => t > 0.45 && t < 1.34)
+    const off = before.reduce((a, b) => (b.at[1] < a.at[1] ? b : a))
+    // Off the wall at hip height, never hanging, one bounce between the wall and the racquet.
+    expect(off.at[2]).toBeGreaterThan(0.6)
+    const speeds = before
+      .slice(1)
+      .map(({ at }, k) => 240 * Math.hypot(...at.map((x, c) => x - before[k].at[c])))
+    expect(Math.min(...speeds)).toBeGreaterThan(1)
+    const low = before.filter(({ t }) => t > off.t).reduce((a, b) => (b.at[2] < a.at[2] ? b : a))
+    expect(Math.abs(low.at[2] - floor)).toBeLessThan(0.015)
+    expect(low.at[1]).toBeGreaterThan(wall + 0.5)
+    expect(low.at[1]).toBeLessThan(ball(1.35)[1] - 0.2)
+
+    // Hit at the shins, in front of the leading foot.
+    const { joints } = sampleMotion(motion, 1.35)
     expect(ball(1.35)[2]).toBeLessThan(0.35)
-    expect(low).toBeLessThan(0.15)
+    expect(ball(1.35)[1]).toBeLessThan(joints.ball_l[1] - 0.1)
+    // Into the wall just above the floor. It dies there and never comes back to the athlete.
+    const after = path.filter(({ t }) => t > 1.35)
+    const met = after.reduce((a, b) => (b.at[1] < a.at[1] ? b : a))
+    expect(met.at[2]).toBeLessThan(0.15)
+    const back = after.filter(({ t }) => t > met.t).map(({ at }) => at[1])
+    expect(Math.max(...back)).toBeLessThan(wall + 0.5)
   })
 
   it('puts the field hockey ball between the posts, onto the boards', () => {
@@ -625,17 +651,89 @@ describe('payoff gear', () => {
     expect(puck(2.3).high).toBeLessThan(0.1)
   })
 
-  it('puts the racquet and the hockey stick away before the arms could hold them at the face', () => {
-    for (const [sport, categoryId] of [
-      ['racquetball', 3],
-      ['ice-hockey', 4],
-    ] as const) {
+  it('puts the stick away in the finish, before the arms could hold it at the face', () => {
+    for (const [sport, categoryId] of EQUIPMENT) {
+      const whole = createPayoffSequencePlayer({ sport, categoryId })
       const player = createPayoffSequencePlayer({ sport, categoryId })
-      const held: boolean[] = []
-      const from = playTo(player, PAYOFF_TIMES.land - 0.4)
-      play(player, from, 0.38, (b) => held.push(shown(slot(b, 0))))
-      // In the hands on the way up, and gone a moment before they arrive.
-      expect([sport, held[0], held.at(-1)]).toEqual([sport, true, false])
+      const size = (b: Float32Array) => Math.hypot(...slot(b, 0).slice(0, 3))
+      // Whole at the top of the finish.
+      expect([sport, size(whole.packed(playTo(whole, 3.8)))]).toEqual([sport, expect.closeTo(1, 2)])
+      let most = 0
+      play(player, playTo(player, 4.25), 0.27, (b) => {
+        most = Math.max(most, size(b))
+      })
+      // Gone for good: the blend to the first move's own piece must not bring it back.
+      expect([sport, most < 0.01]).toEqual([sport, true])
+    }
+  })
+
+  it('takes the stick away at once when a tap leads to a move that holds nothing', () => {
+    for (const sport of ['field-hockey', 'ice-hockey', 'lacrosse']) {
+      const player = createPayoffSequencePlayer({ sport })
+      const t = playTo(player, 3.7)
+      player.selectPhase('train')
+      // The arms are a quarter of the way there. Any later and it cuts through the body.
+      let left = true
+      play(player, t, 0.12, (b) => {
+        left = shown(slot(b, 0))
+      })
+      expect([sport, left]).toEqual([sport, false])
+    }
+  })
+
+  it('keeps the lacrosse ball in the stick when a tap comes just before the shot', () => {
+    for (const at of [3.25, 3.3, 3.35, 3.4]) {
+      const player = createPayoffSequencePlayer({ sport: 'lacrosse' })
+      const t = playTo(player, at)
+      player.replay()
+      let last: Float32Array | null = null
+      let most = 0
+      play(player, t, 0.3, (b) => {
+        const ball = slot(b, 1).slice()
+        if (last && Math.hypot(...ball.slice(0, 3)) > 0.1)
+          most = Math.max(most, Math.hypot(...[12, 13, 14].map((k) => ball[k] - last![k])))
+        last = ball
+      })
+      // The shot itself is 0.45 m a frame.
+      expect([at, most < 0.4]).toEqual([at, true])
+    }
+  })
+
+  it('has the ice and the skates there before the feet come down on them', () => {
+    const player = createPayoffSequencePlayer({ sport: 'ice-hockey' })
+    const faded: number[] = []
+    const t = play(player, playTo(player, 2.5), 0.17)
+    play(player, t, 0.3, (b) => faded.push(b[BONE_FLOATS + SCENE_HAIR + 1]))
+    expect(Math.max(...faded)).toBeLessThan(0.02)
+  })
+
+  it('draws goal posts as thick as their bar', () => {
+    // The mouth's own paint keeps the net's cords out of it.
+    const goals = [
+      ['lacrosse', VENUE.lacrosse_goal.top, 26],
+      ['ice-hockey', VENUE.ice_rink.goal.top, 28],
+    ] as const
+    for (const [sport, top, paint] of goals) {
+      const { v, i } = meshesForClip(createPayoffSequencePlayer({ sport }).consts)[1]
+      const at = (k: number) => [0, 1, 2].map((axis) => v[k * VERTEX_FLOATS + axis])
+      // Where the long edges of each post cross half its height.
+      const cut: number[][] = []
+      for (let t = 0; t < i.length; t += 3) {
+        if (v[i[t] * VERTEX_FLOATS + 3] !== paint) continue
+        for (let e = 0; e < 3; e++) {
+          const [a, b] = [at(i[t + e]), at(i[t + ((e + 1) % 3)])]
+          if (a[2] > 0.1 || b[2] < top - 0.1) continue
+          const u = (top / 2 - a[2]) / (b[2] - a[2])
+          cut.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u])
+        }
+      }
+      const left = Math.min(...cut.map(([x]) => x))
+      const post = cut.filter(([x]) => x < left + 0.1)
+      const wide = [0, 1].map((axis) => {
+        const along = post.map((p) => p[axis])
+        return Math.max(...along) - Math.min(...along)
+      })
+      expect([sport, Math.min(...wide) > 0.05]).toEqual([sport, true])
     }
   })
 
@@ -837,7 +935,14 @@ describe('payoff gear', () => {
       })
       return most
     }
-    for (const sport of ['tennis', 'badminton', 'pickleball', 'baseball', 'softball']) {
+    for (const sport of [
+      'tennis',
+      'badminton',
+      'pickleball',
+      'baseball',
+      'softball',
+      ...EQUIPMENT.map(([sport]) => sport),
+    ]) {
       const own = createPayoffSequencePlayer({ sport })
       const swing = turn(own, playTo(own, 2.7), 1.6)
       const flips: number[] = []

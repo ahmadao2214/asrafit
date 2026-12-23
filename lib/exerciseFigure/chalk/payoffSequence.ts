@@ -678,7 +678,19 @@ const DIRECTIONS = {
     ink: LEGS,
     // The lunge down to the ball.
     effort: drive(0.7, 1.35),
-    shot: riding(-84, 7, always(-0.25), always(1.1), always(3), 3),
+    // From behind the hitting shoulder, where both walls show and the ball is clear of the legs.
+    shot: riding(
+      -112,
+      7,
+      track([
+        [0, -0.42],
+        [0.9, -0.48],
+        [1.35, -0.62],
+      ]),
+      always(1.05),
+      always(2.9),
+      3.4
+    ),
   },
   cricket_drive: {
     ink: LEGS,
@@ -2201,7 +2213,11 @@ const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNT
 /** What is put away before the arms come up to the base, which would hold it across the face. */
 const PUT_AWAY: Partial<Record<ClipId, readonly [number, number]>> = {
   slap_shot: [1.9, 2.1],
-  racquetball_kill: [1.98, 2.16],
+  golf_drive: [1.74, 1.94],
+  cricket_drive: [1.74, 1.94],
+  field_hockey_hit: [1.74, 1.94],
+  lacrosse_shot: [1.74, 1.94],
+  racquetball_kill: [1.78, 1.98],
 }
 const stillOut = ({ clip, time }: Moment) => {
   const away = PUT_AWAY[clip.id as ClipId]
@@ -2450,8 +2466,10 @@ export function createPayoffSequencePlayer({
     if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
     if (replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
-    // After a tap the arms can go anywhere, so it is gone before they get far.
-    return a && holdsProp(a) ? 1 - smooth(0, a.flying === undefined ? 0.65 : 0.25, u) : 0
+    if (!a || !holdsProp(a)) return 0
+    // After a tap the arms take the short way down, so a long stick is gone before they get far.
+    const tapped = a.flying !== undefined && a.clip.id in PUT_AWAY
+    return 1 - smooth(0, tapped ? 0.25 : 0.65, u)
   }
 
   /** The same for what has been put away early. Its ball stays where it was shot. */

@@ -4,9 +4,6 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
-- 2026-12-23 · Builder · #498 · Ice Hockey stays in the picture: a short glide, the slap shot into a net, and back to the base like the other stick sports · only the runs leave, and the puck needs somewhere to go.
-- 2026-12-23 · Builder · #498 · The two hockey goals and the lacrosse goal are smaller than real ones, the lacrosse crease is drawn to the same scale, and the ice hockey net is turned toward the shot · a full-size goal this close would fill a phone.
-- 2026-12-23 · Builder · #498 · Golf is the website's recorded swing; Cricket, Racquetball, Field Hockey, Ice Hockey and Lacrosse are posed from keys · no reel shows a cover drive or a racquetball kill, and the stick sports' reels are hand-keyed for another camera.
 - 2026-12-22 · Lead · #498 · Tennis, Pickleball and Football show the ball arriving, from a camera set further back; the shuttle is drawn 1.4 times its real size · blind reviewers misread those clips when the ball was in shot for only two or three frames.
 - 2026-12-22 · Azhar · #498 · All 12 sports of the first wave are built together in #502, and foot slide is not judged in the 0.3 s fade after a Sharpen tap · the plan is `docs/signature-moves/SPEC.md`.
 - 2026-12-22 · Lead · #498 · Only the last move belongs to the sport: the two opening moves and the resting stance are the training category's, kettlebell included · it is the agreed plan, and #502 had put a jump squat in front of every sport.
