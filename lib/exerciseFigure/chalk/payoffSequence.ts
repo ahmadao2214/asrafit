@@ -984,6 +984,9 @@ function standAtStart(open: Chain['open']): Chain['open'] {
   return [{ ...one, shift: one.shift + by }, { ...two, shift: two.shift + by }, own, base]
 }
 
+/** The box, along the way the athlete faces: how far to move its centre, and half its depth, metres. */
+const BOX = { y: -0.2, half: 0.215 }
+
 const POWER: Chain = {
   prop: null,
   env: 'box',
@@ -2034,7 +2037,14 @@ export function createPayoffSequencePlayer({
 
   // The apparatus belongs to one motion: the hoop to the dunk, the box to the box jump.
   const envClip = chain.env === 'box' ? loadClip('box_jump') : null
-  const envM = envClip?.motion.consts.envM ?? identity()
+  const envM = (envClip?.motion.consts.envM ?? identity()).map((row) => row.slice())
+  let envDims = envClip?.motion.consts.envDims ?? null
+  if (envDims) {
+    // The demo's box is 82 cm deep and reaches back past the athlete's feet. This one starts in front.
+    const [width, , ...rest] = envDims
+    envDims = [width, BOX.half, ...rest]
+    envM[1][3] += BOX.y
+  }
   const consts: ClipConsts = {
     ...loadClip(chain.open[0].clip).motion.consts,
     clip: `payoff_${chainId}`,
@@ -2044,7 +2054,7 @@ export function createPayoffSequencePlayer({
     opens: chain.opens,
     env: chain.env,
     envM,
-    envDims: envClip?.motion.consts.envDims ?? null,
+    envDims,
   }
   /** What a motion holds here, or null. */
   const heldIn = ({ clip }: Moment): PropKind => {
@@ -2191,12 +2201,12 @@ export function createPayoffSequencePlayer({
   }
 
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
-  function netPush(ball: number[][] | null): number[][] {
+  function netPush(ball: number[][] | null, amount: number): number[][] {
     const M = identity()
     if (ball) {
       const { corner } = VENUE.soccer_goal
       const near = (ball[0][3] - corner[0]) ** 2 + (ball[2][3] - corner[1]) ** 2
-      M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09)
+      M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09) * amount
     }
     return M
   }
@@ -2238,7 +2248,8 @@ export function createPayoffSequencePlayer({
       const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
       if (gone < 0.998) {
         M = envM
-        if (chain.env === 'soccer_goal') writeMatrix(block, PROP2_MATRIX, netPush(held))
+        if (chain.env === 'soccer_goal')
+          writeMatrix(block, PROP2_MATRIX, netPush(held, propAmount(s)))
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone
       }
     }
