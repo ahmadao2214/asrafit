@@ -636,6 +636,7 @@ export const getWorkoutWithScaling = query({
         ...row,
         equipmentNeeds: equipmentNeeds(row.exercise),
       })),
+      plannedOrder: plan.plannedOrder,
       equipmentSetup: equipment.setup,
       // Only the Home options this workout's lifts or their replacements can use
       equipmentGear: relevantHomeGear(

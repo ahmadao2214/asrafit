@@ -8,7 +8,7 @@
  */
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { mutation, query, type QueryCtx } from './_generated/server'
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { athleteDayArgs, athleteToday, isoDate, possibleDay, type AthleteDay } from './athleteClock'
 import { getCurrentUser, requireCurrentUser } from './authHelpers'
 import { slotKey, type SlotRef } from './blockCompletion'
@@ -127,7 +127,7 @@ export const areTrainingDays = (days: readonly number[]) =>
   days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6)
 
 /** A short check that two answers are the same. Not a security measure (FNV-1a, twice). */
-function fingerprintOf(value: unknown): string {
+export function fingerprintOf(value: unknown): string {
   const text = JSON.stringify(value)
   const hash = (seed: number) => {
     let h = seed
@@ -783,7 +783,7 @@ const fromWeekday = (days: readonly number[], start: number) =>
 export type TrainingDaysPreview = ReturnType<typeof planTrainingDaysChange>['preview']
 
 /** The athlete's program and what is done in it, or why there is none to change. */
-async function loadAthlete(ctx: QueryCtx, user: Doc<'users'> | null) {
+export async function loadAthlete(ctx: QueryCtx, user: Doc<'users'> | null) {
   if (!user) return { reason: 'signed_out' as const }
   const program = await ctx.db
     .query('user_programs')
@@ -799,7 +799,7 @@ async function loadAthlete(ctx: QueryCtx, user: Doc<'users'> | null) {
 /** The athlete's date. An impossible one would let a change reach a week under way. */
 const todayFor = (day: AthleteDay) => isoDate(athleteToday(possibleDay(day)))
 
-async function planFor(
+export async function planFor(
   ctx: QueryCtx,
   {
     user,
@@ -853,6 +853,26 @@ async function planFor(
   }
 }
 
+/** Saves a change planned in the same transaction. */
+export async function writePlan(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  { write, completion }: Pick<Awaited<ReturnType<typeof planFor>>, 'write' | 'completion'>
+) {
+  if (!write) return
+  const now = Date.now()
+  await ctx.db.patch(program._id, { ...write.program, updatedAt: now })
+  const { override } = completion
+  const overrides = 'overrides' in write ? write.overrides : undefined
+  if (
+    override &&
+    overrides &&
+    JSON.stringify([overrides.slotOverrides, overrides.dateOverrides]) !==
+      JSON.stringify([override.slotOverrides, override.dateOverrides ?? []])
+  )
+    await ctx.db.patch(override._id, { ...overrides, updatedAt: now })
+}
+
 /**
  * The athlete's training days now, and any change already waiting. Null when
  * signed out or without a program.
@@ -866,18 +886,20 @@ export const getTrainingDays = query({
   },
 })
 
+/** Answers to the preview's `conflicts`, by id. */
+export const answersValidator = v.optional(
+  v.array(v.object({ id: v.string(), answer: v.union(v.literal('keep'), v.literal('plan')) }))
+)
+
 const choiceArgs = {
   /** One to seven different days, 0=Sun to 6=Sat, in any order. */
   days: v.array(v.number()),
-  /** Answers to the preview's `conflicts`, by id. */
-  answers: v.optional(
-    v.array(v.object({ id: v.string(), answer: v.union(v.literal('keep'), v.literal('plan')) }))
-  ),
+  answers: answersValidator,
   ...athleteDayArgs,
 }
 
 /** Far more than the one question a week a preview can ask. */
-const MAX_ANSWERS = 50
+export const MAX_ANSWERS = 50
 
 /** What saving these days would do. Pass the answers so far to get what is left to ask. */
 export const previewTrainingDays = query({
@@ -914,17 +936,7 @@ export const saveTrainingDays = mutation({
     if (preview.fingerprint !== args.fingerprint) return { status: 'stale' as const, preview }
     if (preview.conflicts.length > 0) return { status: 'unanswered' as const, preview }
 
-    const now = Date.now()
-    await ctx.db.patch(program._id, { ...write.program, updatedAt: now })
-    const { override } = completion
-    const overrides = 'overrides' in write ? write.overrides : undefined
-    if (
-      override &&
-      overrides &&
-      JSON.stringify([overrides.slotOverrides, overrides.dateOverrides]) !==
-        JSON.stringify([override.slotOverrides, override.dateOverrides ?? []])
-    )
-      await ctx.db.patch(override._id, { ...overrides, updatedAt: now })
+    await writePlan(ctx, program, { write, completion })
     const changed = { ...program, ...write.program }
     return { ...saved, trainingDays: trainingDaysNow(changed, intake, todayFor(args)) }
   },

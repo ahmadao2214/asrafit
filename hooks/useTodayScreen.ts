@@ -10,7 +10,7 @@ import { useStartWorkout } from './useStartWorkout'
 import { useTodaysWorkout } from './useTodaysWorkout'
 import { analytics } from '../lib/analytics'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
-import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
 import { EXECUTE_ENTRY_DIRECT, lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import {
@@ -255,9 +255,9 @@ export function useTodayScreen(): TodayScreenModel {
           openWorkout()
           return
         }
-        // In the order an earlier session of this workout saved, as the detail would start it
+        // In the order the detail would open and start it in
         const order = normalizeExerciseOrder(
-          todaySession?.exerciseOrder as number[] | undefined,
+          savedOrderOf(todayWorkout, todaySession),
           templateExercises
         )
         void start({

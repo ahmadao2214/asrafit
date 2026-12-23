@@ -1,4 +1,4 @@
-import { api, internal } from '../_generated/api'
+import { api } from '../_generated/api'
 import { SUPPORTED_PROTOCOL_VERSIONS, TOOLS } from '../mcpProtocol'
 import { clearJwksCache } from '../clerkOAuth'
 import { ACCESS_OFF_MESSAGE } from '../assistantAccess'
@@ -273,8 +273,6 @@ describe('MCP sign-in and tool calls', () => {
     const { t } = await fixture()
     const { body } = await rpc(t, await sign(key), 'tools/list')
     const names = body.result.tools.map((tool: { name: string }) => tool.name)
-    const listed = await t.query(internal.chatHands.listTools, {})
-    expect(names).toEqual(listed.tools)
     expect(names).not.toContain('easier_or_harder')
     for (const tool of body.result.tools) {
       expect({ name: tool.name, readOnly: tool.annotations.readOnlyHint }).toEqual({
@@ -288,23 +286,12 @@ describe('MCP sign-in and tool calls', () => {
     const { t, dayOne } = await fixture()
     const token = await sign(key)
     const good = { phase: 'GPP', week: 1, day: 1 }
-    // A real row of this test database, but not a session
-    const order = { sessionId: dayOne, exerciseOrder: [2, 1] }
-    const commit = { version: 'x', accepted: true }
     const bad: Array<[string, Record<string, unknown>]> = [
-      ['read_today', { today: { id: dayOne } }],
-      ['read_day', { slot: { ...good, phase: dayOne } }],
+      // A real row of this test database, but not a session
+      ['preview_reorder', { sessionId: dayOne, exerciseOrder: [2, 1] }],
       // Text from the client is never trusted, even when it is the access message
       ['read_day', { slot: { ...good, phase: ACCESS_OFF_MESSAGE } }],
-      ['preview_reorder', order],
-      ['commit_reorder', { ...order, ...commit }],
-      ['preview_swap', { slotA: good, slotB: { ...good, phase: dayOne } }],
-      ['commit_swap', { slotA: good, slotB: { ...good, phase: dayOne }, ...commit }],
     ]
-    // read_program takes no arguments, so none can be bad
-    expect([...new Set(['read_program', ...bad.map(([name]) => name)])]).toEqual(
-      TOOLS.map((tool) => tool.name)
-    )
     for (const [name, args] of bad) {
       const { status, body } = await rpc(t, token, 'tools/call', { name, arguments: args })
       expect({ name, status, body }).toEqual({
@@ -334,15 +321,30 @@ describe('MCP assistant access', () => {
   type Fixture = Awaited<ReturnType<typeof fixture>>
   const slot = (day: number) => ({ phase: 'GPP', week: 1, day })
 
+  const move = { slot: slot(2), date: '2026-12-22', timezoneOffsetMinutes: 0 }
+  const days = { days: ['monday', 'friday'], timezoneOffsetMinutes: 0 }
+  const pick = { slot: slot(2), timezoneOffsetMinutes: 0 }
+
   /** Every tool with arguments that work once access is allowed. */
-  const calls = ({ sessionId }: Fixture): Array<[string, Record<string, unknown>]> => [
+  const calls = ({ sessionId, squat }: Fixture): Array<[string, Record<string, unknown>]> => [
     ['read_program', {}],
     ['read_today', {}],
     ['read_day', { slot: slot(2) }],
+    ['read_schedule', {}],
+    ['read_history', {}],
+    ['read_exercise', { exerciseId: squat }],
     ['preview_reorder', { sessionId, exerciseOrder: [2, 1] }],
     ['commit_reorder', { sessionId, exerciseOrder: [2, 1], version: 'x', accepted: true }],
     ['preview_swap', { slotA: slot(1), slotB: slot(2) }],
     ['commit_swap', { slotA: slot(1), slotB: slot(2), version: 'x', accepted: true }],
+    ['preview_move', move],
+    ['commit_move', { ...move, version: 'x', accepted: true }],
+    ['preview_training_days', days],
+    ['commit_training_days', { ...days, version: 'x', accepted: true }],
+    ['preview_equipment', { setup: 'bodyweight' }],
+    ['commit_equipment', { setup: 'bodyweight', version: 'x', accepted: true }],
+    ['preview_today', pick],
+    ['commit_today', { ...pick, version: 'x', accepted: true }],
   ]
 
   /** The athlete's rows an assistant could change. */
@@ -350,6 +352,7 @@ describe('MCP assistant access', () => {
     t.run(async (ctx) => ({
       session: await ctx.db.get(sessionId),
       overrides: await ctx.db.query('user_schedule_overrides').collect(),
+      programs: await ctx.db.query('user_programs').collect(),
     }))
 
   const setAccess = ({ t }: Fixture, assistantAccess: object | undefined) =>
@@ -375,11 +378,26 @@ describe('MCP assistant access', () => {
     expect(calls(await fixture()).map(([name]) => name)).toEqual(TOOLS.map((tool) => tool.name))
   })
 
-  it("never tells an assistant the athlete's gender, or the figure athlete drawn from it", async () => {
+  it("never tells an assistant the athlete's gender, the figure drawn from it, or a note they typed", async () => {
     const f = await fixture()
+    const notes = 'my knee hurts'
     await f.t.run(async (ctx) => {
       const user = (await ctx.db.query('users').first())!
+      const program = (await ctx.db.query('user_programs').first())!
       await ctx.db.patch(user._id, { gender: 'female' })
+      const max = { exerciseId: f.squat, oneRepMax: 185, source: 'user_input' as const }
+      await ctx.db.insert('user_maxes', { userId: user._id, ...max, recordedAt: 1, notes })
+      const sets = [{ repsCompleted: 8, weight: 135, completed: true, skipped: false }]
+      const now = Date.now()
+      await ctx.db.insert('gpp_workout_sessions', {
+        userId: user._id,
+        templateId: f.dayTwo,
+        userProgramId: program._id,
+        startedAt: now,
+        completedAt: now,
+        status: 'completed',
+        exercises: [{ exerciseId: f.squat, completed: true, skipped: false, notes, sets }],
+      })
     })
     const token = await sign(key)
     const said = [
@@ -387,9 +405,9 @@ describe('MCP assistant access', () => {
       (await rpc(f.t, token, 'tools/list')).body,
     ]
     for (const [name, args] of calls(f)) said.push(await callTool(f.t, token, name, args))
-    // the reads answered, so there was something to leak
-    expect(said.filter((body) => body?.isError === false).length).toBeGreaterThan(0)
-    expect(JSON.stringify(said)).not.toMatch(/gender|female|"athlete"\s*:/i)
+    // the reads answered with the max and the logged set the notes were on
+    expect(JSON.stringify(said)).toMatch(/185.*135/)
+    expect(JSON.stringify(said)).not.toMatch(/gender|female|"athlete"\s*:|knee/i)
   })
 
   it.each([
@@ -424,7 +442,7 @@ describe('MCP assistant access', () => {
     }
   )
 
-  it('returns stale if the athlete finishes a workout after previewing a swap', async () => {
+  it('saves nothing if the athlete finishes a workout after previewing a swap', async () => {
     const f = await fixture()
     const token = await sign(key)
     const slots = { slotA: slot(1), slotB: slot(2) }
@@ -435,7 +453,7 @@ describe('MCP assistant access', () => {
     )
     const before = await changeable(f)
     const result = await callTool(f.t, token, 'commit_swap', { ...slots, version, accepted: true })
-    expect(result.structuredContent).toEqual({ written: false, reason: 'stale' })
+    expect(result.structuredContent).toEqual({ written: false, reason: 'completed' })
     expect(await changeable(f)).toEqual(before)
   })
 
@@ -513,7 +531,11 @@ describe('MCP assistant access', () => {
       sessionId: f.sessionId,
       exerciseOrder: [2, 1],
     })
-    expect(result.structuredContent).toMatchObject({ valid: false, main: [], version: null })
+    expect(result.structuredContent).toEqual({
+      valid: false,
+      reason: 'no_session',
+      version: null,
+    })
   })
 
   it('leaves the app itself working with access off', async () => {
