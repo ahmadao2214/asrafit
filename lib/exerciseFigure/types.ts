@@ -65,7 +65,8 @@ export type SportVenue =
   | 'badminton_net'
   | 'home_plate'
   | 'end_zone'
-  | 'finish_gantry'
+  | 'starting_blocks'
+  | 'finish_line'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 
@@ -92,6 +93,8 @@ export interface ClipConsts {
   prop: PropKind
   /** Optional secondary moving prop (v3 .wfm; null on v2). */
   prop2?: PropKind
+  /** Held in place of `prop` for part of the sequence. Only the plan payoff swaps. */
+  opens?: 'kettlebell'
   /** Optional static environment prop (v3 .wfm; null on v2). */
   env?: EnvKind
   /** Static 4x4 row-major world transform of `env` (v3 .wfm). */

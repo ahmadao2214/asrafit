@@ -322,7 +322,7 @@ describe('First Run reveal', () => {
     })
 
     it.each([
-      ['soccer to its own move', 'soccer', null, 'Put it upper 90.'],
+      ['soccer to its own move', 'soccer', null, 'Put it in the upper 90.'],
       [
         'a sport without one to its first game',
         'lacrosse',

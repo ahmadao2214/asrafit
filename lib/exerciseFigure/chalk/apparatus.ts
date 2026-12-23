@@ -442,7 +442,9 @@ function tube(
   closed = false,
   N = 10,
   bone = BONE_ENV,
-  across?: Vec3
+  across?: Vec3,
+  /** How far each point follows the second prop's bone, 0 to 1. */
+  give?: (p: Vec3) => number
 ): void {
   const n = pts.length
   const rows = closed ? [...pts.keys(), 0] : [...pts.keys()]
@@ -454,7 +456,7 @@ function tube(
     const v = cross(t, u)
     return {
       p: mul(add(pts[k], add(mul(u, r * x), mul(v, r * y))), 1000),
-      b: [bone, bone, 0],
+      b: give ? [bone, BONE_PROP2, give(pts[k])] : [bone, bone, 0],
       mat,
     }
   })
@@ -893,6 +895,50 @@ function net(m: Geometry, { y, x: [from, to], top, bottom, mesh }: Net, tape: nu
 const floorLine = (m: Geometry, [x, y]: readonly number[], [w, h]: readonly number[]) =>
   slab(m, [x, y, 0.002], [w, h, 0.002], MAT_LINE)
 
+/** The two lines of a lane, along the run. */
+const lane = (m: Geometry, y: number) => {
+  for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, 3.4])
+}
+
+/** A ramp that rises from `from` to `to` along Y. */
+function wedge(
+  m: Geometry,
+  x: number,
+  [from, to]: readonly number[],
+  height: number,
+  half: number
+): void {
+  const face = (pts: Vec3[]) => {
+    const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
+    const ids = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], MAT_NAVY))
+    // Even: the GPU takes 16-bit indices in pairs.
+    m.I.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3] ?? ids[2])
+  }
+  const [a, b] = [x - half, x + half]
+  face([
+    [a, from, 0],
+    [b, from, 0],
+    [b, to, height],
+    [a, to, height],
+  ])
+  face([
+    [b, to, 0],
+    [a, to, 0],
+    [a, to, height],
+    [b, to, height],
+  ])
+  face([
+    [b, from, 0],
+    [b, to, 0],
+    [b, to, height],
+  ])
+  face([
+    [a, to, 0],
+    [a, from, 0],
+    [a, to, height],
+  ])
+}
+
 function venue(m: Geometry, kind: SportVenue): void {
   switch (kind) {
     case 'soccer_goal': {
@@ -909,16 +955,32 @@ function venue(m: Geometry, kind: SportVenue): void {
         [from - 0.05, y, top],
         [to + 0.05, y, top],
       ])
-      const cord = (pts: Vec3[]) => tube(m, pts, 0.0042, MAT_CORD, false, 4)
       const n = 16
       const roof = y - depth * 0.45
+      // The net around the corner hangs on its own bone, so the ball can push it back.
+      const [cx, cz] = VENUE.soccer_goal.corner
+      const give = (p: Vec3) =>
+        p[1] < roof + 0.01 ? Math.exp(-((p[0] - cx) ** 2 + (p[2] - cz) ** 2) / 0.12) : 0
+      const cord = (pts: Vec3[], pieces = 1) => {
+        const fine = pts.flatMap((p, k) =>
+          k
+            ? Array.from({ length: pieces }, (_, i) =>
+                add(pts[k - 1], mul(sub(p, pts[k - 1]), (i + 1) / pieces))
+              )
+            : [p]
+        )
+        tube(m, fine, 0.0042, MAT_CORD, false, 4, BONE_ENV, undefined, give)
+      }
       for (let k = 0; k <= n; k++) {
         const s = from + ((to - from) * k) / n
-        cord([
-          [s, y, top],
-          [s, roof, top],
-          [s, back, 0.02],
-        ])
+        cord(
+          [
+            [s, y, top],
+            [s, roof, top],
+            [s, back, 0.02],
+          ],
+          6
+        )
       }
       for (let k = 1; k <= 13; k++) {
         const u = k / 13
@@ -928,10 +990,13 @@ function venue(m: Geometry, kind: SportVenue): void {
           [from, y, z],
           [from, at, z],
         ])
-        cord([
-          [from, at, z],
-          [to, at, z],
-        ])
+        cord(
+          [
+            [from, at, z],
+            [to, at, z],
+          ],
+          12
+        )
         cord([
           [to, at, z],
           [to, y, z],
@@ -988,32 +1053,40 @@ function venue(m: Geometry, kind: SportVenue): void {
     }
     case 'end_zone': {
       const { y } = VENUE.end_zone
-      floorLine(m, [0, y], [2.4, 0.06])
-      for (const x of [-1.15, 1.15]) slab(m, [x, y - 0.12, 0.23], [0.055, 0.055, 0.23], MAT_RIM)
+      // The front corner of the end zone: its goal line, its sideline and the one pylon where they
+      // meet. A pylon on each side of the athlete looks like a small set of goalposts.
+      const side = 1.5
+      floorLine(m, [side - 2, y], [2, 0.06])
+      floorLine(m, [side, y - 1.9], [0.06, 1.96])
+      slab(m, [side, y, 0.23], [0.055, 0.055, 0.23], MAT_RIM)
       return
     }
     case 'loaded_bar':
       barOrDumbbell(m, BONE_ENV, false)
       return
-    case 'finish_gantry': {
-      const { y, x, top } = VENUE.finish_gantry
-      // One post, on the far side: a near one would cross in front of the runner.
-      tube(
-        m,
-        [
-          [x, y, 0.01],
-          [x, y, top],
-        ],
-        0.04,
-        MAT_NAVY,
-        false,
-        14
-      )
-      slab(m, [x, y, 0.015], [0.16, 0.2, 0.015], MAT_NAVY)
-      // The lane.
-      for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, 3.4])
-      slab(m, [0, y, top], [x + 0.06, 0.045, 0.15], MAT_RIM)
-      floorLine(m, [0, y], [x + 0.1, 0.05])
+    case 'finish_line': {
+      const { y } = VENUE.finish_line
+      lane(m, y)
+      // Two rows of checks. Nothing stands up or crosses overhead: that looks like a hurdle.
+      for (let k = 0; k < 8; k++) {
+        const across = k >> 1
+        const row = (k + across) % 2 ? 0.15 : -0.15
+        slab(
+          m,
+          [0.305 * (across - 1.5), y + row, 0.003],
+          [0.1525, 0.15, 0.003],
+          k % 2 ? MAT_LINE : MAT_NAVY
+        )
+      }
+      return
+    }
+    case 'starting_blocks': {
+      const { pedals, line } = VENUE.starting_blocks
+      lane(m, line - 1.2)
+      floorLine(m, [0, line], [0.61, 0.04])
+      slab(m, [0, 2.92, 0.02], [0.03, 0.4, 0.02], MAT_FRAME)
+      // Each pedal is a wedge under a raised heel.
+      for (const [x, y] of pedals) wedge(m, x, [y - 0.05, y + 0.17], 0.17, 0.06)
     }
   }
 }

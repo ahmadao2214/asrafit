@@ -170,7 +170,7 @@ export function FirstRunPayoffFigure({
     void pose
     return (t: number) => player.packed(t)
   }, [player, pose])
-  const propSdf = useMemo(() => loadPropSdf(player.consts.prop), [player])
+  const propSdf = useMemo(() => loadPropSdf(player.consts.opens ?? player.consts.prop), [player])
   const tone = useActiveSkinTone()
   // The player inks the working muscles itself, frame by frame, over a figure with none.
   const palette = useMemo(() => chalkPalette('', sport, scheme, tone), [sport, scheme, tone])
