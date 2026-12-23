@@ -50,6 +50,8 @@ export interface FirstRunShellProps {
   onBack?: () => void
   backLabel?: string
   children: React.ReactNode
+  /** For a page that scrolls itself. */
+  scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
   testID?: string
 }
 
@@ -70,6 +72,7 @@ function FirstRunShellInner({
   onBack,
   backLabel = 'Back',
   children,
+  scrollRef,
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
@@ -109,6 +112,7 @@ function FirstRunShellInner({
         enabled={Platform.OS === 'ios'}
       >
         <ScrollView
+          ref={scrollRef}
           testID="first-run-scroll"
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"

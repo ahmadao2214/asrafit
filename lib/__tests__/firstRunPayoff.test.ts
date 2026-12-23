@@ -176,17 +176,13 @@ describe('the first week', () => {
 
   it('uses the real workouts, and fills any gap with its own', () => {
     const templates = [
-      { day: 3, name: 'Power - Foundation', estimatedDurationMinutes: 31 },
-      { day: 1, name: 'Lower Body A - Foundation', estimatedDurationMinutes: 24.6 },
+      { day: 3, name: 'Power - Foundation' },
+      { day: 1, name: 'Lower Body A - Foundation' },
       // A row that is not a workout.
       { _id: 'soccer', name: 'Soccer' } as never,
     ]
     const sessions = buildWeek1Sessions({ trainingDays: MWF, templates, now: NOW })
-    expect(sessions.map(({ name, minutes }) => [name, minutes])).toEqual([
-      ['Lower Body A', 25],
-      ['Upper Body A', 40],
-      ['Power', 31],
-    ])
+    expect(sessions.map(({ name }) => name)).toEqual(['Lower Body A', 'Upper Body A', 'Power'])
   })
 
   it('lists Monday to Sunday, all rest with no days', () => {

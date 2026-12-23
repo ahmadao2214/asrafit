@@ -234,18 +234,17 @@ export interface WeekTemplate {
   /** 1 for the week's first workout. */
   day: number
   name: string
-  estimatedDurationMinutes: number
 }
 
 /** The week's workouts while the real ones are loading, or can't be. */
 const SLOTS = [
-  { name: 'Lower Body A', minutes: 42 },
-  { name: 'Upper Body A', minutes: 40 },
-  { name: 'Power & Conditioning', minutes: 38 },
-  { name: 'Lower Body B', minutes: 42 },
-  { name: 'Upper Body B', minutes: 40 },
-  { name: 'Full Body Athletic', minutes: 45 },
-  { name: 'Active Recovery', minutes: 38 },
+  'Lower Body A',
+  'Upper Body A',
+  'Power & Conditioning',
+  'Lower Body B',
+  'Upper Body B',
+  'Full Body Athletic',
+  'Active Recovery',
 ] as const
 
 export interface Week1Session {
@@ -254,7 +253,6 @@ export interface Week1Session {
   /** 0 for the week's first workout. */
   slotIndex: number
   name: string
-  minutes: number
   date: Date
   /** "Wed, Dec 23". */
   dateLabel: string
@@ -272,12 +270,7 @@ interface WeekInput {
 
 function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekTemplate {
   return (
-    !!row &&
-    Number.isInteger(row.day) &&
-    typeof row.name === 'string' &&
-    row.name.trim() !== '' &&
-    typeof row.estimatedDurationMinutes === 'number' &&
-    row.estimatedDurationMinutes > 0
+    !!row && Number.isInteger(row.day) && typeof row.name === 'string' && row.name.trim() !== ''
   )
 }
 
@@ -289,14 +282,12 @@ function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekT
 export function buildWeek1Sessions({ trainingDays, templates, now }: WeekInput): Week1Session[] {
   const rows = (templates ?? []).filter(isTemplate)
   return firstWeekDates(trainingDays, now).map((date, slotIndex) => {
-    const slot = SLOTS[slotIndex]
     const real = rows.find((row) => row.day === slotIndex + 1)
     const whenWord = dayLabel(date, now)
     return {
       day: date.getDay(),
       slotIndex,
-      name: real ? workoutShortName(real.name) : slot.name,
-      minutes: real ? Math.round(real.estimatedDurationMinutes) : slot.minutes,
+      name: real ? workoutShortName(real.name) : SLOTS[slotIndex],
       date,
       dateLabel: date.toLocaleDateString('en-US', {
         weekday: 'short',

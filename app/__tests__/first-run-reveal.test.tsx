@@ -150,7 +150,6 @@ describe('the plan’s first week, asked of the server', () => {
     await openWeek()
     for (const [i, name] of ['Lower Body A', 'Upper Body A', 'Power & Conditioning'].entries())
       expect(at(`workout-${i}`)).toHaveTextContent(name, { exact: false })
-    expect(at('workout-0')).toHaveTextContent('~42 min', { exact: false })
     expect(screen.getByTestId('first-run-reveal-save-plan')).toBeTruthy()
   })
 })
@@ -371,7 +370,8 @@ describe('First Run reveal', () => {
       await open()
       await openWeek()
       expect(at('workout-1')).toHaveTextContent('Push & Pull', { exact: false })
-      expect(at('workout-1')).toHaveTextContent('~26 min', { exact: false })
+      // The template's length is not the one this athlete's plan will have.
+      expect(at('workout-1')).not.toHaveTextContent('min', { exact: false })
     })
   })
 
