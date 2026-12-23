@@ -83,7 +83,7 @@ export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {
   bicycle_crunch: { kind: 'rep', left: [[0.046, 1], [0.096, 0.4], [0.223, 0.4], [0.273, 1], [0.542, 1], [0.591, 0.4], [0.719, 0.4], [0.769, 1]] },
   woodchop: { kind: 'rep', left: [[0.048, 0.4], [0.117, 1], [0.651, 1], [0.721, 0.4]] },
   kneeling_med_ball_rotation: { kind: 'rep', left: [[0.02, 0.4], [0.12, 0.4], [0.22, 1], [0.42, 1], [0.52, 0.4], [0.62, 0.4], [0.72, 1], [0.92, 1]] },
-  inchworm: { kind: 'rep', left: [[0.04, 0.4], [0.18, 0.4], [0.36, 1], [0.6, 1], [0.72, 0.4], [0.82, 0.4], [0.88, 1], [0.95, 1]] },
+  inchworm: { kind: 'rep', left: [[0.03, 0], [0.1, 0.4], [0.2, 0.4], [0.36, 1], [0.6, 1], [0.72, 0.4], [0.9, 0.4], [0.97, 0]] },
   rower: { kind: 'rep', left: [[0.062, 1], [0.293, 1], [0.364, 0], [0.99, 0]] },
   ski_erg: { kind: 'rep', left: [[0.023, 0], [0.106, 1], [0.25, 1], [0.333, 0]] },
   // Jumps and throws: full on the push or the throw, off in flight, dimmed on the catch
