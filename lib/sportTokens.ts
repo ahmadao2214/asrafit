@@ -18,7 +18,6 @@ export const ALL_SPORTS = [
   'volleyball',
   'tennis',
   'badminton',
-  'racquetball',
   'pickleball',
   'lacrosse',
   'field-hockey',
