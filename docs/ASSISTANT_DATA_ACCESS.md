@@ -52,7 +52,9 @@ What an assistant can change, each with the athlete's yes to a preview: training
 
 If a tool shares or changes something new, update `ASSISTANT_DISCLOSURE` and bump `ASSISTANT_ACCESS_VERSION` in `lib/assistantAccess.ts`. Every earlier yes stops counting until the athlete agrees to the new text. A test fails if the tool list changes without this.
 
-## Before release
+## Each time the disclosure or a client changes
+
+The connector is live in production. Not tested there yet: a change saved through ChatGPT, a live exercise reorder, and disposable accounts instead of the owner's (#307).
 
 1. Publish and check `/privacy/2026-12-22.1` and `/terms/2026-12-22.1` before the backend or app update. On an open deployment with an HTTPS issuer, deploying the backend makes MCP discovery and the opt-in available immediately. A previous grant to the current disclosure version still counts.
 2. Configure the clients first on a test instance. In [Clerk OAuth applications](https://dashboard.clerk.com/~/oauth-applications), keep a consent page available. Under **Settings → Client onboarding**, publish [Client ID Metadata Document support](https://clerk.com/docs/guides/configure/auth-strategies/oauth/client-id-metadata-documents). For compatible clients, use **Applications → Add application → Pre-register CIMD client** with the client's published metadata URL and `openid`. Add `email` for ChatGPT only: its default setup asks for `email`, and Clerk refuses the whole sign-in with `invalid_scope` without it. Turn on **Include Audience** too, or the backend refuses every token. The settings page has its own **Save** bar, so reload to check the change stuck. Check the client name, redirect URL and metadata status. This works with unknown clients blocked and dynamic registration off.

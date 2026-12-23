@@ -25,15 +25,15 @@ One of the three stretches of a program, in order: GPP, then SPP, then SSP.
 _Avoid_: block, stage
 
 **GPP**:
-General Physical Preparedness. The first phase, building general fitness and movement quality.
+General Physical Preparedness, shown to athletes as **Build**. The first phase, building general fitness and movement quality.
 _Avoid_: General Physical Preparation, foundation phase
 
 **SPP**:
-Specific Physical Preparedness. The second phase, shifting training toward the demands of the athlete's sport.
+Specific Physical Preparedness, shown to athletes as **Train**. The second phase, shifting training toward the demands of the athlete's sport.
 _Avoid_: Specific Preparation, Specific Preparation Phase
 
 **SSP**:
-Sport-Specific Preparedness. The third phase, sharpening the athlete for the season itself.
+Sport-Specific Preparedness, shown to athletes as **Sharpen**. The third phase, sharpening the athlete for the season itself.
 _Avoid_: Sport-Specific Preparation, peak phase
 
 ### Chat
@@ -43,11 +43,11 @@ The assignment intake produces for an athlete: category, skill, phase, and the p
 _Avoid_: routine, plan, when those words mean a workout the chat authored
 
 **Day**:
-One prescribed workout on the athlete's calendar. The first change a chat may make is inside a day the app already shows.
+One prescribed workout on the athlete's calendar.
 _Avoid_: exercise library, movement bank
 
 **Hands**:
-The named actions a chat can call on the athlete's own program. The first connection is the one the athlete uses from Claude on the phone.
+The named actions a chat can call on the athlete's own program. `docs/ASSISTANT_DATA_ACCESS.md` lists what they read and change.
 
 **Acceptance**:
 The athlete's yes to a day as the chat showed it. The day changes only after that yes. A yes does not apply if the day changed after the chat read it.
@@ -57,7 +57,7 @@ _Avoid_: save, preview
 A phase the athlete can already open. GPP is unlocked from the start. SPP and SSP unlock in order. The chat can read and change days only in an unlocked phase.
 
 **Intake slice**:
-The slice after the first connection. The chat submits answers the athlete stated, and the app recomputes the program.
+A later slice, not started. The chat submits answers the athlete stated, and the app recomputes the program.
 _Avoid_: the chat assigning a phase
 
 **Athlete-added movement**:
