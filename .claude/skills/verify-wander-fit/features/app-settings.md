@@ -51,7 +51,7 @@ Preconditions:
 - The skin-tone preview figure is hidden from assistive tech, and the flow does not assert how it draws. The tone's colors are covered by `lib/__tests__/exerciseFigureSkinTone.test.ts`; a look at the screenshots is the visual check.
 - A fresh launch clears local storage, so each run starts on the default tone. The choice is not on the persona and `persona inspect` cannot see it.
 - Check the Appearance row by its label alone too (`id: "Appearance, Chalkboard"`): its testID is the same for every choice. The flow has no selector for the board itself, so the screenshots are the visual check. `app/__tests__/settings-appearance.test.tsx` checks the board, the navigation ground, the status bar, a changing device setting and failed saves.
-- No persona state is 14–17, so the flow cannot verify a youth refusal specifically. `app/__tests__/settings-assistant.test.tsx` covers it, and `convex/__tests__/assistantAccess.test.ts` and `mcp.test.ts` cover the server's refusal.
+- Any athlete can turn on assistant access, whatever their age. No persona state is 14–17, so `convex/__tests__/assistantAccess.test.ts` and `mcp.test.ts` cover that age group.
 - Profile scrolls inside a React Native `ScrollView`, which Maestro web's `scroll` doesn't move. The flow opens `/profile#sign-out` instead of scrolling to reach the App settings row (`.maestro/flow-layout.md`).
 - The flow proves the switch, not the server's refusal: that needs a signed-in assistant and is covered by `convex/__tests__/mcp.test.ts` (MCP assistant access).
 - The steps run past the 625px viewport inside a `ScrollView`, so the flow swipes to reach the last one and swipes back before tapping Back.
