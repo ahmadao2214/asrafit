@@ -192,4 +192,5 @@ export const MOTION_BASE64: Record<string, string> = {
   walking_quad_stretch: require('./walking_quad_stretch.wfm.ts').default,
   // Conditioning machines (scripted: scripts/exercise-figure/build-machines.py)
   rower: require('./rower.wfm.ts').default,
+  ski_erg: require('./ski_erg.wfm.ts').default,
 }

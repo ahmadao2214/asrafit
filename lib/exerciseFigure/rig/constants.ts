@@ -88,6 +88,7 @@ export const PROP_KIND_ID = {
   // 8 is the basketball in #448.
   rower_handle: 9,
   rower_seat: 10,
+  ski_handle: 11,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -107,6 +108,7 @@ export const ENV_KIND_ID = {
   lat_machine: 10,
   // 11 is the hoop in #448.
   rower: 12,
+  ski_erg: 13,
 } as const
 
 /**
@@ -172,6 +174,31 @@ export const ROWER_HANDLE = {
 
 /** The rower's sliding seat: origin at the middle of its top surface. */
 export const ROWER_SEAT = { half: [0.155, 0.135, 0.022], carriage: [0.05, 0.1] } as const
+
+/**
+ * Ski ergometer, in its own frame: origin on the floor under the athlete's hips, athlete facing -Y
+ * towards it. Overall sizes follow Concept2's published floor-stand figures (2.16 m tall on a 0.6 by
+ * 1.27 m platform); the rest is judged from product photos and simplified. envDims = [pulley height,
+ * how far the pulleys are in front of the origin, their distance from the centre line, platform top].
+ */
+export const SKI_ERG = {
+  deck: { back: 0.36, front: -0.91, halfWidth: 0.3 },
+  /** Lower post, then two arms that open into a Y up to the pulleys. Halves are [x, y]. */
+  mast: { y: -0.83, half: [0.05, 0.075], fork: 1.02 },
+  arm: { half: [0.024, 0.062], from: 0.03 },
+  top: 2.14,
+  /** A drum facing the athlete: two covers with a pale vented band showing between them. */
+  fan: { z: 0.33, r: 0.235, back: -0.765, front: -0.635, cover: 0.034, vents: 28 },
+  /** A blank screen on a short arm, tipped up to the athlete. Halves are [x, thickness, height]. */
+  monitor: { y: -0.69, z: 1, half: [0.085, 0.016, 0.07], tilt: 0.35 },
+  pulleyR: 0.034,
+  cordR: 0.0055,
+  /** The cords' average slope, forward of straight up, from the hands to the pulleys. */
+  cordSlope: 0.47,
+} as const
+
+/** One ski handle: origin at the middle of the grip, cord leaving along local +Z, foot at the bottom. */
+export const SKI_HANDLE = { r: 0.015, top: 0.062, bottom: -0.07, footR: 0.029 } as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
 export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const

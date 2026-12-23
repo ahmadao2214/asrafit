@@ -212,13 +212,15 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   walking_quad_stretch: 'walking_quad_stretch',
   // Conditioning machines
   rower: 'rower',
+  ski_erg: 'ski_erg',
 }
 
 /**
- * No recorded motion demonstrates these conditioning machines (#394). The rower's was scripted;
- * these two follow it (#497). Leave the demo hidden until an accurate clip ships. See exerciseFigureCoverage.test.ts.
+ * No recorded motion demonstrates this machine (#394). The rower's and ski erg's were scripted, and
+ * this one follows them (#497). Leave the demo hidden until an accurate clip ships. See
+ * exerciseFigureCoverage.test.ts.
  */
-export const FIGURE_MOTION_PENDING: readonly string[] = ['air_bike', 'ski_erg']
+export const FIGURE_MOTION_PENDING: readonly string[] = ['air_bike']
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {
@@ -424,4 +426,5 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   walking_quad_stretch: 0.35,
   // Conditioning machines
   rower: 0.336,
+  ski_erg: 0.22,
 }
