@@ -159,7 +159,7 @@ describe('Step 3, the days', () => {
     expect(rows.map(({ props }) => props['aria-pressed'])).toEqual(
       TRAINING_WEEKDAYS.map(({ day }) => [1, 3, 5].includes(day))
     )
-    expect(says(3)).toMatch(/^Lower Body A, Wed, Dec 23, about \d+ minutes$/)
+    expect(says(3)).toBe('Lower Body A, Wed, Dec 23')
     expect(says(4)).toBe('Rest')
   })
 
@@ -169,7 +169,7 @@ describe('Step 3, the days', () => {
       .mockImplementation(() => {})
     render(<Days />, { wrapper })
     press('day-toggle-2')
-    expect(says(2)).toMatch(/^Lower Body A, Tue, Dec 22, about \d+ minutes, was Wed$/)
+    expect(says(2)).toBe('Lower Body A, Tue, Dec 22, was Wed')
     expect(says(1)).toMatch(/, added to your week$/)
     press('day-toggle-2')
     press('day-toggle-1')

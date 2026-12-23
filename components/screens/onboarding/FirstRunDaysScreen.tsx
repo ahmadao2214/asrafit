@@ -149,7 +149,8 @@ function WorkoutCard({
           adjustsFontSizeToFit
           testID={`day-workout-${session.day}-caption`}
         >
-          {change ?? `${session.dateLabel} · ~${session.minutes} min`}
+          {/* No length: it depends on the level, which Step 5 asks. */}
+          {change ?? session.dateLabel}
         </Caption>
       )}
     </Animated.View>
@@ -296,7 +297,7 @@ export function FirstRunDaysScreen({
                 accessibilityState={{ selected }}
                 accessibilityValue={{
                   text: session
-                    ? `${session.name}, ${session.dateLabel}, about ${session.minutes} minutes${note ? `, ${note.change}` : ''}`
+                    ? `${session.name}, ${session.dateLabel}${note ? `, ${note.change}` : ''}`
                     : 'Rest',
                 }}
                 accessibilityHint={lastDay ? 'Keep at least one day' : undefined}

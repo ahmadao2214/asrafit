@@ -172,38 +172,45 @@ export function BirthFields({
 
       <SystemSheet {...sheet('year')} snapPoints={[80]}>
         <ReplayExcludedSurface style={{ width: '100%' }}>
-          {Array.from({ length: BIRTH_YEAR_SPAN + 1 }, (_, i) => String(thisYear - i)).map(
-            (value) => {
-              const selected = value === year
-              return (
-                // A plain press: a hundred animated ones would slow the sheet down.
-                <Pressable
-                  key={value}
-                  testID={`birth-year-${value}`}
-                  role="button"
-                  accessibilityRole="button"
-                  accessibilityLabel={value}
-                  accessibilityState={{ selected }}
-                  aria-pressed={selected}
-                  onPress={pick(onChangeYear, value)}
-                  style={({ pressed }) => ({
-                    minHeight: OPTION_HEIGHT,
-                    justifyContent: 'center',
-                    opacity: pressed ? PRESSED_OPACITY : 1,
-                  })}
-                >
-                  <Body
-                    numeric
-                    text="left"
-                    fontWeight={selected ? '700' : '500'}
-                    color={selected ? 'marker' : 'words'}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+            {Array.from({ length: BIRTH_YEAR_SPAN + 1 }, (_, i) => String(thisYear - i)).map(
+              (value) => {
+                const selected = value === year
+                return (
+                  // A plain press: a hundred animated ones would slow the sheet down.
+                  <Pressable
+                    key={value}
+                    testID={`birth-year-${value}`}
+                    role="button"
+                    accessibilityRole="button"
+                    accessibilityLabel={value}
+                    accessibilityState={{ selected }}
+                    aria-pressed={selected}
+                    onPress={pick(onChangeYear, value)}
+                    style={({ pressed }) => ({
+                      flexGrow: 1,
+                      flexBasis: columns === 3 ? '22%' : '30%',
+                      minHeight: OPTION_HEIGHT,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: RADIUS_ROLES.control,
+                      borderWidth: selected ? 2 : 1,
+                      borderColor: selected ? pen : muted,
+                      opacity: pressed ? PRESSED_OPACITY : 1,
+                    })}
                   >
-                    {value}
-                  </Body>
-                </Pressable>
-              )
-            }
-          )}
+                    <Body
+                      numeric
+                      fontWeight={selected ? '700' : '500'}
+                      color={selected ? 'marker' : 'words'}
+                    >
+                      {value}
+                    </Body>
+                  </Pressable>
+                )
+              }
+            )}
+          </View>
         </ReplayExcludedSurface>
       </SystemSheet>
     </>
