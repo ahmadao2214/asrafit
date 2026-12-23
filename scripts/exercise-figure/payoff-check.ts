@@ -75,6 +75,8 @@ const SPORTS: Record<
   wrestling: { category: 4 },
   gymnastics: { category: 2 },
   cheerleading: { category: 2, hands: 'r' },
+  diving: { category: 2 },
+  swimming: { category: 4 },
   tennis: {
     category: 3,
     strike: 'winner',
@@ -214,6 +216,8 @@ interface Seen {
   feet: Record<'l' | 'r', Vec3>
   /** Faded out: a run has left the picture, and the base has yet to come in. */
   gone: boolean
+  /** The floor ends at y 0, over water. */
+  open: boolean
 }
 
 interface Plant {
@@ -235,8 +239,9 @@ function plants(blocks: Seen[], standing: number): Plant[] {
       if (run.length > 1) out.push({ foot: side, from: run[0].t, to: run[run.length - 1].t, cm })
       run = []
     }
-    for (const { t, feet, gone } of blocks) {
-      if (feet[side][2] - standing < PLANTED && !gone) run.push({ t, p: feet[side] })
+    for (const { t, feet, gone, open } of blocks) {
+      const over = open && feet[side][1] < 0
+      if (feet[side][2] - standing < PLANTED && !gone && !over) run.push({ t, p: feet[side] })
       else close()
     }
     close()
@@ -299,6 +304,7 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
           t,
           feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') },
           gone: block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9,
+          open: block[BONE_FLOATS + 64] === 3,
         })
         const { beat } = player.getPhaseInfo()
         if (Number.isNaN(struck) && beat === spec.strike) struck = t

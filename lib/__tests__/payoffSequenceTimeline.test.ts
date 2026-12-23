@@ -2,6 +2,7 @@ import {
   PAYOFF_PHASES,
   PAYOFF_TIMES,
   createPayoffSequencePlayer,
+  type PayoffSequencePlayer,
 } from '../exerciseFigure/chalk/payoffSequence'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
@@ -16,13 +17,14 @@ import {
   yaw,
   slot,
   shown,
+  waterAt,
 } from './support/payoff'
 
 /**
  * Every bone stays a rotation, and the hips never jump on screen. Someone who sprints out of the
  * picture crosses it at up to 7.4 m/s, or 0.124 m a frame.
  */
-function watchBody(leaves: boolean) {
+function watchBody(player: PayoffSequencePlayer, leaves: boolean) {
   const pelvis = JOINT_NAMES.indexOf('pelvis') * 16
   let last: number | null = null
   let step = 0
@@ -43,7 +45,8 @@ function watchBody(leaves: boolean) {
         step = Math.max(step, Math.abs(at - last) / (running ? 0.13 : 0.05))
       }
       last = at
-      low = Math.min(low, z)
+      // Under the water is where a dive goes.
+      if (waterAt(player, b) === -Infinity) low = Math.min(low, z)
     },
     wrong: () => ({
       skewed: skew > 1e-5,
@@ -96,7 +99,7 @@ describe('payoff timeline', () => {
         const { glow } = player.getInk()
         if (!(glow >= 0 && glow <= 1)) bad ??= `${label} glow ${glow}`
       }
-      const body = watchBody(LEAVERS.includes(sport))
+      const body = watchBody(player, LEAVERS.includes(sport))
       const tail = athlete === 'female' ? watchTail() : null
       const opening = check('open')
       let t = play(player, 0, 8, (block, at) => {

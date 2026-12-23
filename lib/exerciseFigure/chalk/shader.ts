@@ -218,7 +218,7 @@ fn grasp(pt:vec3f,anchor:vec3f)->vec3f{
    p+=u*max(0.,r+space-dot(d,u))*(1.-smoothstep(r+.009,r+.018,length(d)));
   }
  }
- return vec3f(p.xy,max(.0003,p.z));
+ return vec3f(p.xy,max(${gear ? 'select(.0003,-9.,scene.flags.x==3. && p.y<0.)' : '.0003'},p.z));
 }
 struct In {
  @location(0) point:vec4f, @location(1) normal:vec4f, @location(2) joints:vec4u,
@@ -300,7 +300,7 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+${gear ? '   if(scene.flags.x==3. && p.y<0.){level=-9.;}\n' : ''}   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
    if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);

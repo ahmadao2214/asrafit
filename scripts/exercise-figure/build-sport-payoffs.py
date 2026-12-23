@@ -1047,6 +1047,129 @@ def back_tuck(rig, base):
     return frame, land
 
 
+def over_water(y):
+    """The deck ends at y 0. Past its edge there is no floor to stand on."""
+    return 0 if y > -.05 else -9
+
+
+def streamlined(rig):
+    """One straight line from the hands to the toes, stood upright: each dive turns it over."""
+    p = Figure(rig, V(0, 0, 0), .05, arch=.03)
+    p.gaze(0, .10)
+    for side, s in SIDES:
+        down = V(-.075 * s, .02, -1)
+        p.limb(side, down, down, V(0, -.22, -.97), V(0, -1, .2))
+        p.hand(side, p.j['upperarm_' + side] + V(-.24 * s, -.04, 1).unit() * .525, V(.8 * s, .4, 0), V(-.10 * s, 0, 1), V(0, -1, 0), .1)
+    return p.frame()
+
+
+def splash(t, entry, water, y, high):
+    """It waits under the water, comes up where the hands go in, and falls back."""
+    k = t - entry
+    up = smooth(k / .09) * (1 - smooth((k - .13) / .26))
+    # Before and after it is far below, so it doesn't show where the water fades out.
+    down = .75 + 6 * (1 - smooth((k + .1) / .05) * (1 - smooth((k - .39) / .05)))
+    return m.transform((X, Y, Z), V(0, y, water - down + (down + high) * up))
+
+
+def through_one_hole(s, before, k, way):
+    """In the water the body follows its hands: from the pose `s` it slides along its own length, `way`,
+    for `k` seconds, starting at the speed it fell in with."""
+    fell = (mass(s['joints']) - mass(before['joints'])) * FPS
+    along = way.unit() * (max(0, fell.dot(way.unit())) * k + 4.9 * k * k)
+    return {**s, 'joints': {name: q + along for name, q in s['joints'].items()}}
+
+
+def platform_dive(rig, base):
+    """Diving: a forward dive in pike. Off both feet, the hands go to the toes at the top, the body opens
+    out and goes in hands first."""
+    WATER, off, on = -1.7, .74, 1.60
+    toes = dict(l=V(.075, .045, 0), r=V(-.075, .045, 0))
+
+    def ground(t):
+        back = key(t, (.40, .20), (.57, .50), (.66, .30), (off, .10))
+        root = flow(t, (.40, V(0, .16, .88)), (.57, V(0, .20, .70)), (.66, V(0, .13, .86)), (off, V(0, -.02, 1.07)))
+        p = Figure(rig, root, back, arch=-.03)
+        p.gaze(0, .15)
+        a = key(t, (.40, .9), (.57, -.35), (.66, .7), (off, 1.40))
+        for side, s in SIDES:
+            p.stand(side, toes[side], .95 * smooth((t - (off - .12)) / .12), .08 * s)
+            p.hand(side, p.j['upperarm_' + side] + V(.16 * s, -math.cos(a), math.sin(a)).unit() * .515, V(.6 * s, .5, -.3), None,
+                   V(-s, 0, 0), .15)
+        return p.frame()
+
+    pike = Figure(rig, V(0, 0, 0), 2.05, arch=.10)
+    pike.gaze(0, 1.75)
+    for side, s in SIDES:
+        down = V(-.06 * s, -.02, -1)
+        pike.limb(side, down, down, V(0, -.35, -.94), V(0, -1, .3))
+        pike.hand(side, pike.j['upperarm_' + side] + V(-.06 * s, .42, -.80).unit() * .52, V(.5 * s, -.6, .2), None, V(0, 1, 0), .1)
+    straight = streamlined(rig)
+    reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
+    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
+    T = on - off
+
+    def frame(t):
+        if t > on:
+            s = through_one_hole(frame(on), frame(on - 1 / FPS), t - on, V(0, 0, -1))
+        elif t < off:
+            s = ground(t)
+        else:
+            u = (t - off) / T
+            turn = key(u, (0, 0), (.22, .04), (.42, .28), (.60, 1.05), (.78, 2.25), (.92, 3.04), (1, math.pi))
+            s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .52 * T, off + .90 * T, straight)], m.rx(turn))
+        return {**s, 'propM': splash(t, on, WATER, -1.38, .02)}
+
+    frame.floor = over_water
+    return frame, AWAY
+
+
+def block_dive(rig, base):
+    """Swimming: a track start. Hands on the block's edge, both legs drive, and the body stretches out flat
+    over the water and slides in behind the hands."""
+    WATER, off, on = -.75, 1.16, 1.62
+    front, rear = V(.10, .045, 0), V(-.10, .44, 0)
+
+    def ground(t):
+        back = key(t, (.40, 1.72), (.68, 1.80), (.95, 1.45), (off, 1.12))
+        root = flow(t, (.40, V(0, .28, .72)), (.68, V(0, .31, .71)), (.84, V(0, .17, .73)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
+        p = Figure(rig, root, back, arch=.06 - .10 * smooth((t - .8) / .3))
+        p.gaze(0, key(t, (.40, 1.45), (.70, 1.35), (.95, .75), (off, .90)))
+        p.stand('l', front, .08 + 1.12 * smooth((t - .92) / (off - .92)), .05, V(.12, -1, .1))
+        # The back foot goes first, and trails.
+        gone = smooth((t - .92) / (off - .92))
+        p.stand('r', rear + V(0, -.26, .36) * gone, .75 + .60 * smooth((t - .80) / .3), -.05, V(-.12, -1, .1))
+        for side, s in SIDES:
+            hold = V(.19 * s, -.045, .075)
+            sh = p.j['upperarm_' + side]
+            out = smooth((t - .80) / (off - .80))
+            wrist = mix(hold, sh + V(-.05 * s * out, -1, .12 - .5 * (1 - out)).unit() * .52, smooth((t - .76) / .16))
+            p.hand(side, wrist, V(.8 * s, .3, .2), slerp(V(0, -.15, -1), V(0, -1, .1), out), slerp(V(0, 1, 0), V(0, 0, -1), out), .5 * (1 - out) + .1)
+        return p.frame()
+
+    straight = streamlined(rig)
+    dip, start = .68, 1.05
+    tilt = math.pi / 2 + dip
+    reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
+    leaning = turned(straight, m.rx(start), mass(straight['joints']), V(0, 0, 0))
+    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -2.50, WATER + reach * math.sin(dip)))
+    T = on - off
+
+    def frame(t):
+        if t > on:
+            s = through_one_hole(frame(on), frame(on - 1 / FPS), t - on, V(0, -math.cos(dip), -math.sin(dip)))
+        elif t < off:
+            s = ground(t)
+        else:
+            u = (t - off) / T
+            turn = key(u, (0, start), (.25, 1.22), (.5, 1.50), (.75, 1.85), (1, tilt)) - start
+            s = airborne(rig, t, off, on, ground(off), entry, [(off, off + .45 * T, leaning)], m.rx(turn))
+        return {**s, 'propM': splash(t, on, WATER, -2.50 - reach * math.cos(dip) + .04, 0)}
+
+    frame.floor = over_water
+    return frame, AWAY
+
+
 def poms(s):
     """A pom-pom in each fist, turning with the hand."""
     out = dict(s)
@@ -1191,6 +1314,8 @@ POSED = {
     'roundhouse': (roundhouse, 'bodyweight_squat'),
     'back_tuck': (back_tuck, 'bodyweight_squat'),
     'toe_touch': (toe_touch, 'bodyweight_squat'),
+    'platform_dive': (platform_dive, 'bodyweight_squat'),
+    'block_dive': (block_dive, 'bodyweight_squat'),
     'double_leg': (double_leg, 'bodyweight_squat'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
@@ -1252,7 +1377,8 @@ def pin(rig, frames, land, floor=None):
             if d.length() < 1e-5:
                 continue
             j = f['joints']
-            d += Z * (floor(j[name].y + d.y) - floor(j[name].y))
+            step = floor(j[name].y + d.y) - floor(j[name].y)
+            d += Z * (step if abs(step) < 1 else 0)   # not off the end of a deck
             hip, knee, foot = j['thigh_' + side], j['calf_' + side], j['foot_' + side]
             shoe = j[name] - foot
             knee, foot = m.ik(hip, foot + d, knee - hip, rig.length['calf_' + side], rig.length['foot_' + side])
@@ -1287,7 +1413,7 @@ ENCODE = """
 import { writeFileSync } from 'node:fs'
 import { base64Module, defaultPlan, encodeMotion, JOINT_ORDER, PARENT, norm, sub } from './scripts/exercise-figure/motion-codec.mjs'
 import { base64ToBytes, decodeMotion, createFrameInputs, sampleMotion } from './lib/exerciseFigure/motion'
-const [name, land, base, into, tol, after] = process.argv.slice(1)
+const [name, land, base, into, tol, after, water] = process.argv.slice(1)
 const clip = JSON.parse(await Bun.stdin.text())
 const { frames } = clip
 const { bytes } = encodeMotion(clip, { tol: Number(tol), plan: defaultPlan(clip) })
@@ -1300,12 +1426,14 @@ for (let i = 0; i <= Math.round(end * fps); i++) {
   sampleMotion(motion, i / fps, s)
   for (const j of JOINT_ORDER) { const e = 1000 * norm(sub(frames[i].joints[j], s.joints[j])); if (e > worst[0]) worst = [e, j]; finite &&= s.joints[j].every(Number.isFinite) }
   for (const k of ['propM', 'prop2M']) if (frames[i][k]) prop = Math.max(prop, 1000 * norm(sub(at(frames[i][k]), at(s[k]))))
-  for (const [ball, up] of [[s.joints.ball_l, s.footUpL], [s.joints.ball_r, s.footUpR]]) { const z = 1000 * (ball[2] - up[2] * .0075); if (z < sole[0]) sole = [z, i / fps] }
+  // Past the deck's edge a dive has no floor.
+  const floor = (j) => !water || s.joints[j][1] > -.05
+  for (const [ball, up] of [['ball_l', s.footUpL], ['ball_r', s.footUpR]].filter(([j]) => floor(j)).map(([j, up]) => [s.joints[j], up])) { const z = 1000 * (ball[2] - up[2] * .0075); if (z < sole[0]) sole = [z, i / fps] }
   if (i > 1) for (const j of ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'calf_l', 'calf_r', 'lowerarm_l', 'lowerarm_r']) {
     const a = frames[i - 2].joints[j], b = frames[i - 1].joints[j], c = frames[i].joints[j]
     const q = 100 * norm(a.map((v, k) => c[k] - 2 * b[k] + v)); if (q > jerk[0]) jerk = [q, j, i / fps]
     if (j.startsWith('foot')) { const n = j.replace('foot', 'ball'), p = frames[i - 1].joints[n], r = frames[i].joints[n]
-      if (Math.max(p[2], r[2]) < .013) { const d = 100 * Math.hypot(r[0] - p[0], r[1] - p[1]); if (d > slide[0]) slide = [d, n, i / fps] } }
+      if (floor(n) && Math.max(p[2], r[2]) < .013) { const d = 100 * Math.hypot(r[0] - p[0], r[1] - p[1]); if (d > slide[0]) slide = [d, n, i / fps] } }
   }
 }
 let join = null
@@ -1353,7 +1481,8 @@ def main():
         consts = dict(clip=name, fps=FPS, prop='medball' if frames[0]['propM'] else None, camera=camera)
         if 'prop2M' in frames[0]:
             consts['prop2'] = 'medball'
-        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into or ''), str(TOL.get(name, .0008)), str(TAIL if into else AFTER)],
+        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into or ''), str(TOL.get(name, .0008)), str(TAIL if into else AFTER),
+                        'water' if getattr(frame, 'floor', None) is over_water else ''],
                        input=json.dumps(dict(name=name, consts=consts, frames=frames), allow_nan=False), text=True, cwd=REPO, check=True)
 
 

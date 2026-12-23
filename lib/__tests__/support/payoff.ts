@@ -7,6 +7,7 @@ import {
 import { CHALK_PALETTE_FLOATS, chalkPalette } from '../../exerciseFigure/chalk/palette'
 import { BONE_FLOATS, SCENE_HAIR } from '../../exerciseFigure/chalk/renderer'
 import { apply } from '../../exerciseFigure/chalk/pose'
+import { VENUE } from '../../exerciseFigure/rig/constants'
 
 export const FRAME = 1 / 60
 /** Offsets of the lit skin, its shadow and the shorts in the chalk palette (`chalkPalette`). */
@@ -31,6 +32,8 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['block', 'swimming', 4],
+  ['platform', 'diving', 2],
   ['toetouch', 'cheerleading', 2],
   ['tuck', 'gymnastics', 2],
   ['shot', 'wrestling', 4],
@@ -70,7 +73,14 @@ export const MOVES: {
   { sport: 'cheerleading', clip: 'toe_touch', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
-export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps', 'cross-country']
+export const LEAVERS = [
+  'football',
+  'track-distance',
+  'track-sprints-jumps',
+  'cross-country',
+  'diving',
+  'swimming',
+]
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */
@@ -101,6 +111,9 @@ export const slot = (b: Float32Array, k: number) =>
   b.slice(BONE_FLOATS + 12 + k * 16, BONE_FLOATS + 28 + k * 16)
 /** How far the athlete has faded into the board, 0 (drawn in full) to 1. */
 export const faded = (b: Float32Array) => b[BONE_FLOATS + SCENE_HAIR + 2]
+/** How high the water stands when the place has some and its floor is open, or -Infinity. */
+export const waterAt = ({ consts: { env } }: PayoffSequencePlayer, b: Float32Array) =>
+  b[BONE_FLOATS + 64] === 3 ? VENUE[env as 'dive_platform' | 'swim_block'].water : -Infinity
 export const shown = (m: Float32Array) => m.some((v) => v !== 0)
 
 /** A GPU that swallows everything but the palette last written and the size of each mesh drawn. */

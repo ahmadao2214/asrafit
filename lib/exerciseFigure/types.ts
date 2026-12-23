@@ -42,6 +42,7 @@ export type SportGear =
   | 'badminton_racquet'
   | 'shuttle'
   | 'pom_pom'
+  | 'splash'
   | 'baseball_bat'
   | 'baseball'
   | 'softball_bat'
@@ -79,6 +80,8 @@ export type SportVenue =
   | 'dojo_mat'
   | 'wrestling_mat'
   | 'panel_mat'
+  | 'dive_platform'
+  | 'swim_block'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 

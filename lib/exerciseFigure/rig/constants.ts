@@ -106,6 +106,7 @@ export const PROP_KIND_ID = {
   football: 113,
   // The six stick-and-ball sports of this wave take 114 to 120.
   pom_pom: 121,
+  splash: 122,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -142,6 +143,8 @@ export const ENV_KIND_ID = {
   dojo_mat: 122,
   wrestling_mat: 123,
   panel_mat: 124,
+  dive_platform: 125,
+  swim_block: 126,
 } as const
 
 /**
@@ -313,6 +316,9 @@ export const BALL_RADIUS = {
  * -Y). The nets are shorter than a court's, to fit a phone.
  */
 export const VENUE = {
+  /** The deck's top is the floor and it ends at y 0. This is how far down the water is. */
+  dive_platform: { water: -1.7 },
+  swim_block: { water: -0.75 },
   volleyball_net: {
     y: -1.268,
     x: [-1.75, 2.375],

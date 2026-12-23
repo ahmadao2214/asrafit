@@ -28,6 +28,7 @@ import {
   playTo,
   slot,
   shown,
+  waterAt,
   fakeGpu,
 } from './support/payoff'
 
@@ -85,7 +86,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(10)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(8)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -128,10 +129,12 @@ describe('payoff motions', () => {
       let first = NaN
       play(player, 0, 5, (b, at) => {
         const now = faded(b)
-        // The rearmost joint on screen, in half-widths of the picture: past 1 is out of it.
+        // The rearmost joint on screen, in half-widths of the picture: past 1 is out of it, and so
+        // is a joint under the water.
         const rear = Math.min(
           ...JOINT_NAMES.map((name, k) => {
             const p = apply(b, k, REST[name])
+            if (p[2] < waterAt(player, b)) return Infinity
             const right = p[0] * b[BONE_FLOATS] + p[1] * b[BONE_FLOATS + 1]
             return (right - b[BONE_FLOATS + 3]) * b[BONE_FLOATS + 11]
           })
@@ -161,8 +164,9 @@ describe('payoff motions', () => {
             const drawn = faded(b) < 0.98
             const half = 1 / b[BONE_FLOATS + 11]
             if (drawn && last !== null) slide = Math.max(slide, Math.abs(at - last))
-            // Drawn in full, yet out of the picture.
-            if (faded(b) < 0.02 && Math.abs(at) > half) away++
+            // Drawn in full, yet out of the picture or under the water.
+            const under = b[o + 2] < waterAt(player, b)
+            if (faded(b) < 0.02 && (under || Math.abs(at) > half)) away++
             last = drawn ? at : null
           })
           const at = `${sport} ${tap.toFixed(2)} ${phase}`
@@ -228,7 +232,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(17)
+    expect(getters.length).toBe(19)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -241,6 +245,8 @@ describe('payoff motions', () => {
         const pose = sampleMotion(motion, t)
         for (const j of ['ball_l', 'ball_r']) {
           const [x, y, z] = pose.joints[j]
+          // A dive goes in past the edge of its deck, which ends at y 0.
+          if (clip.endsWith('_dive') && y < 0) continue
           if (z < 0) bad.push(`${clip} ${j} under the floor at ${t.toFixed(2)}`)
           const was = last?.joints[j]
           if (was && z < 0.0095 && was[2] < 0.0095 && Math.hypot(x - was[0], y - was[1]) > 0.014)

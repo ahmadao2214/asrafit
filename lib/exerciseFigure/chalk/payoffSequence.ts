@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Eighteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Twenty sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -81,6 +81,8 @@ type SportChainId =
   | 'shot'
   | 'tuck'
   | 'toetouch'
+  | 'platform'
+  | 'block'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -594,6 +596,52 @@ const DIRECTIONS = {
       2.6
     ),
   },
+  platform_dive: {
+    ink: LEGS,
+    effort: drive(0.36, 0.8),
+    // Down with the diver, until the water has them.
+    shot: riding(
+      -98,
+      5,
+      track([
+        [0.4, -0.25],
+        [0.9, -0.5],
+        [1.6, -0.95],
+      ]),
+      track([
+        [0.5, 0.95],
+        [0.95, 0.9],
+        [1.6, -0.55],
+        [1.9, -0.65],
+      ]),
+      track([
+        [0.4, 2.7],
+        [0.95, 3.1],
+      ]),
+      2.4
+    ),
+  },
+  block_dive: {
+    ink: LEGS,
+    effort: drive(0.72, 1.18),
+    shot: riding(
+      -98,
+      5,
+      track([
+        [0.5, -0.35],
+        [0.95, -0.5],
+        [1.6, -2.15],
+        [1.9, -2.5],
+      ]),
+      track([
+        [0.5, 0.42],
+        [1.1, 0.4],
+        [1.7, 0.05],
+      ]),
+      always(2.5),
+      2.9
+    ),
+  },
   toe_touch: {
     ink: LEGS,
     effort: drive(0.6, 1.05),
@@ -699,6 +747,8 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   double_leg: TOUCHDOWN + TAIL,
   back_tuck: TOUCHDOWN + TAIL,
   toe_touch: TOUCHDOWN + TAIL,
+  platform_dive: AWAY + 0.1,
+  block_dive: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -709,8 +759,9 @@ interface Clip extends Direction {
   /** Seconds in the loop, or in the one-shot performance. */
   duration: number
   loop: boolean
-  /** The hips' place along the run, by motion time. */
+  /** The hips' place along the run, by motion time, and their height. */
   hips: Track
+  high: Track
 }
 
 const clips = new Map<ClipId, Clip>()
@@ -728,21 +779,23 @@ function loadClip(id: ClipId): Clip {
   const motion = decodeMotion(base64ToBytes(data))
   const { fps } = motion.consts
   const frame = createFrameInputs(motion)
-  const along = Array.from(
-    { length: motion.loopFrames },
-    (_, i) => sampleMotion(motion, i / fps, frame).joints.pelvis[1]
-  )
+  const hips = Array.from({ length: motion.loopFrames }, (_, i) => {
+    const [, y, z] = sampleMotion(motion, i / fps, frame).joints.pelvis
+    return [y, z]
+  })
+  const read = (axis: 0 | 1) => (t: number) => {
+    const s = t * fps
+    const i = Math.floor(s)
+    return lerp(hips[i % hips.length][axis], hips[(i + 1) % hips.length][axis], s - i)
+  }
   clip = {
     id,
     motion,
     rolls: rollTable(motion),
     duration: performed ?? motion.loopFrames / fps,
     loop,
-    hips: (t) => {
-      const s = t * fps
-      const i = Math.floor(s)
-      return lerp(along[i % along.length], along[(i + 1) % along.length], s - i)
-    },
+    hips: read(0),
+    high: read(1),
     ...DIRECTIONS[id],
   }
   clips.set(id, clip)
@@ -1316,6 +1369,32 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'jump',
     held: 1.27,
   }),
+  platform: sportChain({
+    clip: 'platform_dive',
+    opener: 'power',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    leaves: true,
+    prop: 'splash',
+    env: 'dive_platform',
+    drive: 0.36,
+    hit: 1.08,
+    strike: 'dive',
+    held: 1.08,
+  }),
+  block: sportChain({
+    clip: 'block_dive',
+    opener: 'strength',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    leaves: true,
+    prop: 'splash',
+    env: 'swim_block',
+    drive: 0.72,
+    hit: 1.34,
+    strike: 'dive',
+    held: 1.36,
+  }),
   climb: sportChain({
     clip: 'trail_climb',
     opener: 'endurance',
@@ -1674,9 +1753,11 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   wrestling: 'shot',
   gymnastics: 'tuck',
   cheerleading: 'toetouch',
+  diving: 'platform',
+  swimming: 'block',
 }
 
-/** Eighteen sports have a chain of their own. Every other gets its training category's. */
+/** Twenty sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -1899,9 +1980,12 @@ function createTailClock() {
      * between two motions recorded in different places is not motion the hair should feel.
      */
     write(block: Float32Array, dt: number, carry: number) {
+      tail.setFloor(block[BONE_FLOATS + 64] !== OVER_WATER)
       cur.set(block.subarray(0, BONE_FLOATS))
       for (let b = 13; b < BONE_FLOATS; b += 16) cur[b] += carry
-      if (!live || !(dt >= 0) || dt > MAX_GAP) {
+      // Out of the water and back on the floor in one frame: the hair starts again too.
+      const moved = Math.abs(cur[h + 14] - last[h + 14]) > 1
+      if (!live || !(dt >= 0) || dt > MAX_GAP || moved) {
         prev.set(cur)
         tail.reset(prev)
         for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
@@ -2142,11 +2226,20 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
 }
 
 const PROP2_MATRIX = PROP_MATRIX + 16
+/** The scene's equipment flag for a place whose floor ends over water (`scene.flags.x`). */
+const OVER_WATER = 3
+/** How high the water of a place stands, where it has any. */
+const waterOf = (env: EnvKind): number | null => {
+  const place = env && env in VENUE ? VENUE[env as keyof typeof VENUE] : {}
+  return 'water' in place ? place.water : null
+}
 /** Balls that are not in the hands, up to this motion time: a blend leaves them on their own path. */
 const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
   volleyball_spike: Infinity,
   gridiron_catch: 1,
+  platform_dive: Infinity,
+  block_dive: Infinity,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
 /** A tap on the move that is playing: its ball leaves before the new one comes in. */
@@ -2169,6 +2262,8 @@ const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
   'dojo_mat',
   'wrestling_mat',
   'panel_mat',
+  'dive_platform',
+  'swim_block',
 ])
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
@@ -2338,10 +2433,12 @@ export function createPayoffSequencePlayer({
 
   const now = (at = clock) => sampleChain(chains[mode], at, from)
 
-  /** Whether a run has taken the hips past the edge of the picture. */
+  /** Whether the hips are past the edge of the picture, or under the water. */
   function hasLeft({ b, framing: { yaw, off, width, height } }: Sample) {
     const across = Math.abs(off * Math.sin((yaw * Math.PI) / 180))
-    return !b.clip.loop && across > Math.max(width, height * aspect) / 2
+    if (b.clip.loop) return false
+    const under = b.clip.high(wrap(b.clip, b.time)) < (waterOf(chain.env) ?? -Infinity)
+    return under || across > Math.max(width, height * aspect) / 2
   }
 
   /** Leave whatever is playing, mid-motion, and blend into the next chain. */
@@ -2443,6 +2540,8 @@ export function createPayoffSequencePlayer({
         M = envM
         if (chain.env === 'soccer_goal')
           writeMatrix(block, PROP2_MATRIX, netPush(held, propAmount(s)))
+        // Past the deck's edge there is no floor to hold hands and shoes up.
+        if (waterOf(chain.env) !== null) block[flags] = OVER_WATER
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone
       }
     }

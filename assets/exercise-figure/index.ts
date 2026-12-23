@@ -240,8 +240,14 @@ export const PAYOFF_MOTION_BASE64 = {
   get back_tuck(): string {
     return require('./back_tuck.wfm.ts').default
   },
+  get block_dive(): string {
+    return require('./block_dive.wfm.ts').default
+  },
   get double_leg(): string {
     return require('./double_leg.wfm.ts').default
+  },
+  get platform_dive(): string {
+    return require('./platform_dive.wfm.ts').default
   },
   get roundhouse(): string {
     return require('./roundhouse.wfm.ts').default
