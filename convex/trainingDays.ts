@@ -231,6 +231,19 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
 export type TrainingSchedule = ReturnType<typeof trainingSchedule>
 
 /**
+ * The date a week shows as its first, in the Training days sheet and on
+ * Program: its first workout under the first days, so the list runs from that
+ * weekday. Once days have changed, weeks have a recorded start and keep to it,
+ * so going back to the days before puts every workout back where it was.
+ */
+export const weekStartDate = (
+  program: DaysProgram,
+  schedule: TrainingSchedule,
+  week: ProgramWeek
+) =>
+  isoDate(daySetAt(program, week) ? schedule.weekStart(week) : schedule.dateOf({ ...week, day: 1 }))
+
+/**
  * Whether the athlete's own program has this slot. The catalog holds seven
  * days for every week; the program holds the workouts that week's days plan.
  * Every slot a client names is checked here. Without the athlete's own intake

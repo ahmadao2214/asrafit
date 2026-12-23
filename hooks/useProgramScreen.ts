@@ -193,6 +193,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     notice: programNotice({ welcome, kept, next, upNextName }),
     unlockedPhases: calendar.unlockedPhases,
     weeksPerPhase,
+    weekStarts: calendar.weekStarts,
   })
   const currentWeek = board.season.currentWeek
   const scrubbedWeek = scrubbed && scrubbed.from === currentWeek ? scrubbed.week : null

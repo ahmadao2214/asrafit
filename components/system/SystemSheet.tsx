@@ -34,7 +34,7 @@ import {
 import { useAndroidBackSheet } from '../../hooks/useAndroidBackSheet'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { suspendSessionReplay } from '../../lib/sessionReplay'
-import { RADIUS_ROLES } from '../../lib/spaceScale'
+import { RADIUS_ROLES, SPACE } from '../../lib/spaceScale'
 import {
   MUTED_ALPHA,
   resolveSportSlug,
@@ -218,6 +218,10 @@ export interface SystemSheetProps {
    */
   revealThroughRef?: RefObject<ViewInstance | null>
   dismissOnSnapToBottom?: boolean
+  /** Stays in view under the scroll area, over the home indicator. Not for a sheet with inputs. */
+  footer?: ReactNode
+  /** The scroll area, for a caller that has to bring new content into view. */
+  scrollViewRef?: RefObject<ScrollViewInstance | null>
   testID?: string
   children: ReactNode
 }
@@ -246,6 +250,8 @@ export function SystemSheet({
   revealFocusedInput = false,
   revealThroughRef,
   dismissOnSnapToBottom = true,
+  footer,
+  scrollViewRef,
   testID,
   children,
 }: SystemSheetProps) {
@@ -664,6 +670,7 @@ export function SystemSheet({
 
                 <ScrollView
                   key={revealFocusedInput ? 'form' : 'text'}
+                  ref={scrollViewRef as never}
                   {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
                   {...(avoidKeyboard
                     ? {
@@ -720,7 +727,7 @@ export function SystemSheet({
                   {isTight ? header : null}
                   <YStack
                     testID={testID ? `${testID}-content` : undefined}
-                    pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
+                    pb={isTight ? 0 : keyboardInset || footer ? 16 : insets.bottom + 16}
                     gap="$4"
                   >
                     <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
@@ -728,6 +735,21 @@ export function SystemSheet({
                     </SheetCaretContext.Provider>
                   </YStack>
                 </ScrollView>
+                {footer ? (
+                  // The line says the list goes on underneath
+                  <YStack
+                    testID={testID ? `${testID}-footer` : undefined}
+                    mx={-SPACE[4]}
+                    px="$4"
+                    pt="$3"
+                    pb={insets.bottom + 16}
+                    gap="$3"
+                    borderTopWidth={1}
+                    borderColor={mutedColor}
+                  >
+                    {footer}
+                  </YStack>
+                ) : null}
               </YStack>
             </ReplayMask>
           ) : null}

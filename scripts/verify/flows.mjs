@@ -92,6 +92,7 @@ export const FLOW_DURATION_SECONDS = {
   'settings-legal': 35,
   'settings-telemetry': 33,
   profile: 30,
+  'training-days': 40,
   'profile-experience': 30,
   'sign-in': 28,
   'signed-in-no-plan': 25,
@@ -159,6 +160,7 @@ const PROFILE_FLOWS = [
   'settings-legal',
   'settings-telemetry',
   'sign-in',
+  'training-days',
 ]
 
 const ROUTE_FLOW_RULES = [
@@ -209,6 +211,11 @@ const ROUTE_FLOW_RULES = [
   {
     match: /^components\/screens\/record\/MaxSheet\.tsx$/,
     flows: ['profile'],
+  },
+  {
+    match:
+      /^(components\/screens\/record\/TrainingDaysSheet\.tsx|hooks\/useTrainingDays\.ts|lib\/trainingDaysSheet\.ts)$/,
+    flows: ['training-days'],
   },
   {
     match: /^components\/screens\/record\/ExperienceSheet\.tsx$/,

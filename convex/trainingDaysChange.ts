@@ -23,6 +23,7 @@ import {
   parseDate,
   PHASES,
   trainingSchedule,
+  weekStartDate,
   type DaysIntake,
   type DaysProgram,
   type Phase,
@@ -190,7 +191,7 @@ function firstNewWeek(
   for (let week = from; week <= schedule.weeksPerPhase; week++) {
     const slots = slotsOf(week)
     const dates = [
-      startDateOf(program, schedule, { phase, week }),
+      weekStartDate(program, schedule, { phase, week }),
       ...slots.map((slot) => isoDate(schedule.dateOf(slot))),
       ...slots.flatMap((slot) => moved.get(slotKey(slot)) ?? []),
     ]
@@ -199,15 +200,6 @@ function firstNewWeek(
   }
   return undefined
 }
-
-/**
- * The date a new week starts on: its first workout under the first days, so the
- * list runs from that weekday. Once days have changed, weeks have a recorded
- * start and keep to it, so going back to the days before puts every workout
- * back where it was.
- */
-const startDateOf = (program: DaysProgram, schedule: TrainingSchedule, week: ProgramWeek) =>
-  isoDate(daySetAt(program, week) ? schedule.weekStart(week) : schedule.dateOf({ ...week, day: 1 }))
 
 /**
  * The slots that traded workouts with this one, itself first: the shortest
@@ -655,7 +647,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
   const schedule = trainingSchedule(program, intake)
   const phase = program.currentPhase
   const startingAt = (first: ProgramWeek) => {
-    const startDate = startDateOf(program, schedule, first)
+    const startDate = weekStartDate(program, schedule, first)
     // A phase begun by a check-in can start in a week already trained in, and
     // the streak judges that week by the days before it
     const checkInAt =

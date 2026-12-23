@@ -577,6 +577,24 @@ describe('saving a change', () => {
     expect((await s.today(16))?.name).toBe('W2D2')
   })
 
+  it('gives Program the same week the sheet names, also when it starts on a rest day', async () => {
+    // Weeks run Friday to Thursday, and the new days leave Friday out
+    const s = await setup(undefined, { start: 10, days: [1, 5] })
+    await s.train('W1D1', 11)
+    const weekStarts = [11, 18, 25, 32, 39].map(iso)
+    expect((await s.calendar(11)).weekStarts.slice(0, 5)).toEqual(weekStarts)
+    const args = { days: [1, 3], ...dayOf(11) }
+    const shown = await s.me.query(api.trainingDaysChange.previewTrainingDays, args)
+    if (shown.status !== 'ready') throw new Error(shown.status)
+    const { firstWeek, fingerprint } = shown.preview
+    expect(firstWeek).toMatchObject({ week: 2, startDate: iso(18), endDate: iso(24) })
+    await s.me.mutation(api.trainingDaysChange.saveTrainingDays, { ...args, fingerprint })
+    const after = await s.calendar(11)
+    expect(after.weekStarts).toHaveLength(12)
+    expect(after.weekStarts.slice(0, 5)).toEqual(weekStarts)
+    expect((await s.lines(11))[2]).toBe('21 W2D1')
+  })
+
   it('three workouts, then four: the check-in comes after 14', async () => {
     const s = await athlete()
     await s.trainAll(WEEKS_1_AND_2.slice(0, 5))
