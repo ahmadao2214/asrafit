@@ -379,7 +379,8 @@ describe('buildPhaseSpecs', () => {
         const [y, m, d] = seasonStart.split('-').map(Number)
         const game = new Date(y, m - 1, d)
         const end = sharpenEnd(sharpen.dateRange, now)
-        if (end >= game) bad.push(`${now.toDateString()} ${days} ${seasonStart}: ${sharpen.dateRange}`)
+        if (end >= game)
+          bad.push(`${now.toDateString()} ${days} ${seasonStart}: ${sharpen.dateRange}`)
       }
       expect(bad).toEqual([])
     })
