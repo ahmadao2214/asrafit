@@ -24,6 +24,9 @@ export interface VerificationEventResult {
 let initialized = false
 let activeConfig: ResolvedSentryConfig | null = null
 const reportedBoundaryErrors = new WeakSet<Error>()
+const reportedRequests = new Set<string>()
+/** Screens that share a failed request throw it together, so a short memory is enough. */
+const MAX_REPORTED_REQUESTS = 50
 
 function readRuntimeEnv(): ResolvedSentryConfig {
   const isDev = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production'
@@ -131,7 +134,8 @@ export function setSentryAthleteContext(pseudonymousId: string | null | undefine
 
 /**
  * Captures an error caught by a React / Expo Router error boundary.
- * Deduplicates by Error instance so remounts do not send duplicate events.
+ * Deduplicates by Error instance and by Convex request, so remounts and screens
+ * that share a failed query do not send duplicate events.
  */
 export function captureBoundaryError(
   error: Error,
@@ -139,6 +143,9 @@ export function captureBoundaryError(
 ): string | undefined {
   if (!isSentryEnabled()) return undefined
   if (reportedBoundaryErrors.has(error)) return undefined
+  // One failed Convex query throws a new Error in every screen that asked for it
+  const request = /\[Request ID: ([^\]]+)\]/.exec(error.message)?.[1]
+  if (request && reportedRequests.has(request)) return undefined
 
   let eventId: string | undefined
   Sentry.withScope((scope) => {
@@ -154,6 +161,10 @@ export function captureBoundaryError(
     eventId = Sentry.captureException(error)
   })
   reportedBoundaryErrors.add(error)
+  if (request) {
+    if (reportedRequests.size >= MAX_REPORTED_REQUESTS) reportedRequests.clear()
+    reportedRequests.add(request)
+  }
   return eventId
 }
 

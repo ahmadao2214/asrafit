@@ -44,7 +44,7 @@ export function observeConsent({
 
 /**
  * Route params Observe may export as they are: fixed navigation tokens and
- * labels the app writes itself. `variant`, `sport`, `scheme` and `wait` are
+ * labels the app writes itself. `view`, `sport`, `scheme` and `wait` are
  * the dev-only loading lab's settings (app/dev/loading-mark.tsx).
  */
 export const OBSERVE_SAFE_PARAMS = [
@@ -55,7 +55,7 @@ export const OBSERVE_SAFE_PARAMS = [
   'next',
   'sheet',
   'welcome',
-  'variant',
+  'view',
   'sport',
   'scheme',
   'wait',

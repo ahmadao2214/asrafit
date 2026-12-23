@@ -2,13 +2,13 @@ import { useTodayLaunch } from '../../components/launch/LaunchContext'
 import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
-import { useIsFocused } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { YStack } from 'tamagui'
 import { TodaySkeleton } from '../../components/screens/training/TodaySkeleton'
 import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
-import { Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
+import { ActionButton, Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
@@ -20,6 +20,7 @@ import type { Phase } from '../../types'
 /** The signed-out state, on the instrument ground. */
 function TodaySignedOut() {
   const roles = useSystemRoles()
+  const router = useRouter()
   return (
     <YStack
       flex={1}
@@ -30,7 +31,13 @@ function TodaySignedOut() {
       px="$4"
       testID="today-status"
     >
-      <Body>Error loading user data</Body>
+      <Body>Your account didn’t load.</Body>
+      {/* The root finds the account again, or opens the First Run for someone signed out */}
+      <ActionButton
+        label="Try again"
+        onPress={() => router.replace('/')}
+        testID="today-status-retry"
+      />
       <SignOutButton />
       <BugAction />
     </YStack>

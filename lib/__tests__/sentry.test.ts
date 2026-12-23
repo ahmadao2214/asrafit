@@ -139,6 +139,20 @@ describe('lib/sentry runtime wrapper', () => {
     })
   })
 
+  it('reports a failed Convex query once, however many screens asked for it', () => {
+    process.env.EXPO_PUBLIC_SENTRY_DSN = 'https://public@o1.ingest.sentry.io/2'
+    process.env.EXPO_PUBLIC_SENTRY_ENABLE_IN_DEV = 'true'
+    initSentry()
+    const failure = (request: string) =>
+      new Error(`[CONVEX Q(users:me)] [Request ID: ${request}] Server Error`)
+    captureBoundaryError(failure('aaa'), { boundary: 'screen' })
+    captureBoundaryError(failure('aaa'), { boundary: 'tab-bar' })
+    expect(mockCaptureException).toHaveBeenCalledTimes(1)
+    // The retry that failed again is news
+    captureBoundaryError(failure('bbb'), { boundary: 'screen' })
+    expect(mockCaptureException).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses to report queued when no Sentry client or transport is active', () => {
     process.env.EXPO_PUBLIC_SENTRY_DSN = 'https://public@o1.ingest.sentry.io/2'
     process.env.EXPO_PUBLIC_SENTRY_ENABLE_IN_DEV = 'true'

@@ -14,6 +14,7 @@ import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha, SystemSheet } from '../../../system'
 import { payoff } from '../../../../jest/payoffFigureMock'
+import { LanesMark } from '../../../loading/LanesMark'
 import { BugReporter } from '../../../feedback/BugAction'
 import { PRESSED_OPACITY } from '../FirstRunChoice'
 import { FirstRunLoading } from '../FirstRunLoading'
@@ -488,6 +489,28 @@ describe('SavePlanSheet sign-up steps', () => {
     })
     expect(getByTestId('sheet-saving')).toBeTruthy()
     expect(getByText('Saving your plan…')).toBeTruthy()
+  })
+
+  it('draws the sport just picked over the saving words, basketball included', () => {
+    const view = render(<SavePlanSheet {...base} sport="soccer" step="saving" />, {
+      wrapper: AllTheProviders,
+    })
+    expect(view.UNSAFE_getByType(LanesMark).props.sport).toBe('soccer')
+    view.rerender(<SavePlanSheet {...base} sport="basketball" step="saving" />)
+    expect(view.UNSAFE_getByType(LanesMark).props.sport).toBe('basketball')
+  })
+
+  it.each([
+    ['sheet-submit', {}],
+    ['sheet-signed-in', { signedInAs: 'a@b.co' }],
+    ['sheet-name-continue', { step: 'name' }],
+    ['sheet-create', { step: 'account' }],
+    ['sheet-verify', { step: 'code' }],
+  ] as const)('shows that %s is sending', (button, props) => {
+    const view = render(<SavePlanSheet {...base} {...props} sport="soccer" isSubmitting />, {
+      wrapper: AllTheProviders,
+    })
+    expect(view.getByTestId(`${button}-loading-bar`, { includeHiddenElements: true })).toBeTruthy()
   })
 
   it('submits the name and password steps from the keyboard', () => {

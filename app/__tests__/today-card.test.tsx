@@ -261,7 +261,9 @@ describe('Today route', () => {
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockAccount = 'failed'
     rerender(route())
-    expect(getByText('Error loading user data')).toBeTruthy()
+    expect(getByText('Your account didn’t load.')).toBeTruthy()
+    fireEvent.press(getByText('Try again'))
+    expect(mockReplace).toHaveBeenCalledWith('/')
     fireEvent.press(getByRole('button', { name: /report/i }))
     expect(open).toHaveBeenCalledWith({ screen: 'today', control: 'screen' })
   })

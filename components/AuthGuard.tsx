@@ -28,7 +28,7 @@ export function AuthGuard({
 }: AuthGuardProps) {
   const { isAuthenticated, isLoading, user, needsSetup } = useAuth()
 
-  // Show loading spinner while determining auth state
+  // Show the loading mark while determining auth state
   if (isLoading) {
     return <LoadingGround />
   }

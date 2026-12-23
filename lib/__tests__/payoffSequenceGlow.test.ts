@@ -216,7 +216,7 @@ describe('payoff muscle glow', () => {
   it('climbs with the distance runner, so the run-up stays level in the frame', () => {
     const player = createPayoffSequencePlayer({ sport: 'track-distance' })
     const heights: number[] = []
-    play(player, 0, 4.2, (b, at) => {
+    play(player, 0, 3.9, (b, at) => {
       if (at < 2.6) return
       const scene = b.subarray(BONE_FLOATS)
       const p = apply(b, JOINT_NAMES.indexOf('pelvis'), REST.pelvis)
@@ -249,6 +249,11 @@ describe('payoff muscle glow', () => {
       'fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}'
     )
     expect(CHALK_SHADER.match(/let fades=sideFade\(\);/g)).toHaveLength(2)
+    // The gear program keeps how far the athlete has left in the same place, so it reads no sides there.
+    expect(CHALK_GEAR_SHADER).toContain('fn sideFade()->vec2f{return vec2f(paint.marker.w);}')
+    expect(CHALK_GEAR_SHADER).toContain(
+      'out.gone=select(scene.hair.z,scene.hair.y,v.joints.x==57u);'
+    )
     expect(CHALK_SHADER).toContain(
       'let fade=min(fades.x,fades.y);\n let glow=1.-clamp(fade,0.,1.);'
     )

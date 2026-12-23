@@ -5,15 +5,17 @@
 
 Most sports are retargeted from the website's reels, which were posed on this skeleton at 60 Hz
 (metres, z up, the target along +X). PAYOFF_SOURCE is the folder that holds them; it is only read.
-`gridiron_catch` and `clean_and_jerk` are posed here: football's reel ends face down in a dive,
-and weightlifting's has no clean.
+`gridiron_catch`, `block_start` and `clean_and_jerk` are posed here: football's reel ends face down
+in a dive, track's has no block start and weightlifting's has no clean. The runs take their strides
+from the shipped `sprint` motion.
 
 What the retarget does to each reel:
   1. picks a window and turns it so the finish faces -Y, like every shipped motion;
   2. moves it so the foot that stays down at the finish stands where the base motion's does;
   3. rebuilds each bone at the base motion's length and solves the legs back to their contacts;
   4. settles onto the *moving* base motion, one foot step at a time, so the clip runs into the
-     base with no hitch. From `land` seconds on it is that motion, for as long as the player blends;
+     base with no hitch. From `land` seconds on it is that motion, for as long as the player blends.
+     A run with an `exit` skips this: the athlete is out of the picture before the base fades in;
   5. returns to its first frame (the codec's curves are periodic). The player never shows that part.
 Equipment is saved as `prop` (what is held, or the ball) and `prop2` (the ball that is hit).
 """
@@ -32,6 +34,8 @@ REPO = HERE.parents[1]
 SOURCE = Path(os.environ.get('PAYOFF_SOURCE', '/Volumes/OWC Express 1M2/wanderfit-redesign/gallery'))
 FPS = 60
 TAIL = .45     # the base motion's own frames after the landing, for the player's blend
+AWAY = 2.08    # when a run has left the picture
+AFTER = .1     # its frames after that
 CLOSE = 26     # frames of the way back to frame 0
 
 
@@ -225,7 +229,8 @@ class Reel:
         self.first = spec.get('first', 0)
         self.turn = m.rz(spec['turn'])
         self.clock = curve(spec['clock'])
-        self.land = spec['land']
+        self.exit = spec.get('exit')
+        self.land = self.exit or spec['land']
         r = lambda q: rotate(self.turn, V(*q))
         self.raw = []
         for f in raw:
@@ -237,10 +242,13 @@ class Reel:
                 g['ball'] = [r(f['ball'][k:k + 3]) for k in range(0, len(f['ball']), 3)]
                 g['tick'] = f['ball'][0]
             self.raw.append(g)
-        side, at = spec['stay']
-        here = self.source(at)['joints']['ball_' + side]
-        there = base.at(self.goal(at))['joints']['ball_' + side]
-        self.move = V(there.x - here.x, there.y - here.y, 0)
+        if self.exit:
+            self.move = V(*spec['move'])
+        else:
+            side, at = spec['stay']
+            here = self.source(at)['joints']['ball_' + side]
+            there = base.at(self.goal(at))['joints']['ball_' + side]
+            self.move = V(there.x - here.x, there.y - here.y, 0)
         # A racquet stays where the hand has it at contact. The reels let it creep in the fingers.
         self.grip = self.held(self.source(spec['hit'])) if spec.get('firm') else None
 
@@ -269,14 +277,15 @@ class Reel:
     def body(self, t):
         rig, s = self.base.rig, self.source(t)
         src = {k: q + self.move for k, q in s['joints'].items()}
-        goal = self.base.at(self.goal(t)) if t > self.land - 1.2 else None
+        goal = self.base.at(self.goal(t)) if not self.exit and t > self.land - 1.2 else None
         ease = lambda a, b: smooth((t - a) / (b - a)) if goal else 0
-        w = ease(*self.s['settle'])
+        settle = self.s.get('settle', (0, 1))
+        w = ease(*settle)
         to = goal['joints'] if goal else src
-        body = blend_dirs(rig, {**src, 'pelvis': mix(src['pelvis'], to['pelvis'], ease(*self.s.get('hips', self.s['settle'])))}, to, w)
+        body = blend_dirs(rig, {**src, 'pelvis': mix(src['pelvis'], to['pelvis'], ease(*self.s.get('hips', settle)))}, to, w)
         out = dict(joints=body, headR=ortho([mix(p, q, w) for p, q in zip(s['headR'], goal['headR'] if goal else s['headR'])]))
         for side, _ in SIDES:
-            a, b, lift = self.s['feet'][side]
+            a, b, lift = self.s['feet'][side] if goal else (0, 1, 0)
             k = ease(a, b)
             ball = mix(src['ball_' + side], to['ball_' + side], k)
             far = math.hypot(*(to['ball_' + side] - src['ball_' + side])[:2])
@@ -303,27 +312,11 @@ class Reel:
 
     def frame(self, t):
         out = self.body(t)
-        if 'arms_up' in self.s:
-            arms_up(self.base.rig, out, t, *self.s['arms_up'])
         place = self.s['ball'](self, t, out) if 'ball' in self.s else None
         if place:
             axes, at = place
             out['prop2M' if 'propM' in out else 'propM'] = m.transform(axes, at)
         return out
-
-
-def arms_up(rig, f, t, a, b, c, d):
-    """Both arms thrown up in a V as the runner crosses the line: up from a to b, down from c to d."""
-    w = smooth((t - a) / (b - a)) * (1 - smooth((t - c) / (d - c)))
-    if not w:
-        return
-    p = m.Pose.__new__(m.Pose)
-    p.rig, p.j = rig, dict(f['joints'])
-    for side, s in SIDES:
-        along = V(s * .34, -.12, .93).unit()
-        p.hand(side, p.j['upperarm_' + side] + V(s * .27, -.10, .45), V(s, .3, -.2), along, V(s * -.1, -1, 0), .45)
-    names = {k for k in rig.order if any(q in k for q in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
-    f['joints'] = blend_dirs(rig, f['joints'], p.j, w, names)
 
 
 # Each ball: (axes, centre) at clip time t, in the clip's own world.
@@ -488,93 +481,182 @@ REELS = {
         source='softball', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.32,
         clock=((0, 1), (2.25, 136), (2.8, 158)), stay=('l', 1.9), settle=(1.74, 2.25),
         feet=dict(l=(1.72, 2.1, 0), r=(1.75, 2.25, 0)), ball=pitched(.565, .068, 5.8, 8, 4.4)),
+    # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
-        source='track', turn=QUARTER, base='lunge', into=2.0, land=2.25, hit=1.32,
-        clock=((0, 14), (1.2, 86), (1.42, 97), (1.62, 104), (1.9, 109), (2.8, 111)), stay=('l', 1.66),
-        settle=(1.62, 2.2), hips=(1.6, 2.15), feet=dict(l=(1.7, 2.0, 0), r=(1.68, 2.2, 0)), arms_up=(1.28, 1.5, 1.84, 2.2)),
+        source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
+        clock=((0, 14), (2.6, 170))),
 }
 
 
-# ---------------------------------------------------------------- the two posed here
+# ---------------------------------------------------------------- the ones posed here
 
-def catch(rig, base):
-    """Football: the dunk's two-foot takeoff under a high pass, both hands, tucked before landing."""
-    squat = base.at(dunk.SQUAT_BOTTOM)
-    land = 2.0
-    grab = 1.36
-    ball_at = {}
+LEAN, SPEED = 0, 7.4      # the sprint motion's own ground speed, metres a second
 
-    def pose(t):
-        frame, _, _ = dunk.dunk(rig, min(t, land), squat)
-        if t >= land:
-            f = base.at(dunk.SQUAT_BOTTOM + t - land)
-            return f
-        return frame
+
+class Runner:
+    """The app's own sprint motion, taken off its treadmill. `drive` tips the whole body forward,
+    as out of the blocks, and a slower run takes shorter steps."""
+
+    def __init__(self):
+        self.base = Base('sprint')
+        self.rig = self.base.rig
+
+    def at(self, phase, y, speed=SPEED, drive=0):
+        s = self.base.at(phase % .5)
+        j, hip = s['joints'], s['joints']['pelvis']
+        tip = m.rx(drive)
+        lower = .5 * (1 - math.cos(drive))
+        root = V(hip.x, y, hip.z - lower)
+        body = {k: root + rotate(tip, q - hip) for k, q in j.items()}
+        # The eyes come up sooner than the chest does.
+        up = m.rx(drive * .45)
+        for k in ('neck_02', 'head'):
+            body[k] = body[self.rig.parents[k]] + rotate(up, j[k] - j[self.rig.parents[k]])
+        out = dict(joints=body, headR=m.mm(up, s['headR']))
+        for side, _ in SIDES:
+            ball = j['ball_' + side]
+            behind = .42 * math.sin(drive)
+            target = V(ball.x, y + (ball.y - hip.y) * speed / SPEED + behind, ball.z)
+            shoe = rotate(m.rx(drive * .5), j['foot_' + side] - ball)
+            plant(self.rig, body, side, target, shoe, forward(j, side))
+            out['footUp' + side.upper()] = rotate(m.rx(drive * .5), s['footUp' + side.upper()])
+        return out
+
+
+def forward(j, side):
+    """The way a knee bends: always ahead of the leg, and as far out as the source has it."""
+    hip, knee, ankle = (j[n + side] for n in ('thigh_', 'calf_', 'foot_'))
+    line = (ankle - hip).unit()
+    off = knee - hip - line * (knee - hip).dot(line)
+    return V(off.x, -max(.05, math.hypot(off.y, off.z)), 0)
+
+
+def level(rig, base):
+    """The runner's bones with `base`'s even shoulders and hips: the sprint is caught mid-stride."""
+    for j, length in rig.length.items():
+        base.rig.length[j] = length
+        base.rig.offset[j] = base.rig.offset[j].unit() * length
+    for side, _ in SIDES:
+        base.rig.shoe[side] = base.rig.shoe[side].unit() * rig.length['ball_' + side]
+        hand = base.rig.hand[side]
+        for f in m.FINGERS:
+            root, *rest = (f'{f}_0{i}_{side}' for i in (1, 2, 3))
+            shift = hand[root].unit() * rig.length[root] - hand[root]
+            for k in (root, *rest):
+                hand[k] = hand[k] + shift
+    return base.rig
+
+
+def plant(rig, body, side, ball, shoe, bend):
+    """Puts a leg's ball of the foot at `ball`, with the ankle `shoe` away from it."""
+    knee, ankle = m.ik(body['thigh_' + side], ball + shoe, bend, rig.length['calf_' + side], rig.length['foot_' + side])
+    body['calf_' + side], body['foot_' + side], body['ball_' + side] = knee, ankle, ankle - shoe
+
+
+def travel(keys, exit):
+    """Metres covered by each 1/240 s, from `(seconds, metres a second)` keys."""
+    far, out = 0, []
+    for i in range(round((exit + 1) * 240)):
+        out.append(far)
+        far += flow(i / 240, *((t, V(v, 0, 0)) for t, v in keys)).x / 240
+    return lambda t: out[max(0, min(len(out) - 1, round(t * 240)))]
+
+def touchdown(rig, base):
+    """Football: at a run down the sideline, eyes back over the shoulder for a pass thrown from
+    behind, taken in stride, tucked, over the goal line and away."""
+    run, exit = Runner(), AWAY
+    rig = level(run.rig, base)
+    RATE, PACE, GRAB = .9, 5.6, 1.0
+    start = VENUE_LINE + PACE * 1.42
+    # Football players carry on the side away from the field: the arm nearer the camera.
+    look = lambda t: flow(t, (.1, X * 0), (.42, X), (GRAB - .04, X), (GRAB + .26, X * 0)).x
+
+    def body(t):
+        f = run.at(.18 + t * RATE, start - PACE * t, PACE / RATE)
+        j = f['joints']
+        w = look(t)
+        # The chest opens a little toward the ball and the head turns right round to it.
+        for i, name in enumerate(('spine_03', 'spine_04', 'spine_05')):
+            twist(rig, f, name, m.rz(-.12 * w))
+        gaze = m.mm(m.rz(-1.25 * w), m.rx(-.42 * w))
+        neck, was = j['neck_01'], {k: j[k] for k in ('neck_02', 'head')}
+        for k, u in (('neck_02', .5), ('head', 1)):
+            parent = rig.parents[k]
+            j[k] = j[parent] + rotate(m.rx(-.42 * w * u), was[k] - (was['neck_02'] if k == 'head' else neck))
+        f['headR'] = m.mm(gaze, f['headR'])
+        return f
 
     def arms(t):
-        f = pose(t)
-        j = dict(f['joints'])
-        if t >= land + .25:
-            return f, None
-        # Rebuild both arms from the shoulders: run, reach, take it, tuck it.
+        f = body(t)
+        j = f['joints']
         p = m.Pose.__new__(m.Pose)
-        p.rig, p.j = rig, j
-        up = lambda *keys: flow(t, *keys)
-        pump = math.sin(math.tau * (t + .02) / .92)
-        run = 1 - smooth((t - .55) / .2)
+        p.rig, p.j = rig, dict(j)
+        chest = (j['upperarm_l'] + j['upperarm_r']) * .5
         for side, s in SIDES:
-            swing = s * pump
-            free = V(.10 * s, -.10 - .24 * swing, -.36 + .10 * abs(swing))
-            reach = up((.55, V(.10 * s, .10, -.42)), (.74, V(.16 * s, .26, -.42)), (dunk.TAKEOFF, V(.10 * s, -.30, .16)),
-                       (1.14, V(.02 * s, -.22, .45)), (grab, V(-.014 * s, -.20, .485)), (1.5, V(-.05 * s, -.30, .30)),
-                       (1.66, V(-.06 * s, -.27, -.14)), (1.82, V(-.05 * s if s > 0 else .02, -.24, -.24)), (land, V(-.05 * s if s > 0 else .02, -.24, -.24)))
-            wrist = j['upperarm_' + side] + mix(reach, free, run)
-            along = up((.55, V(0, -.8, -.5)), (.74, V(0, .4, -.9)), (dunk.TAKEOFF, V(0, -.5, .85)), (1.14, V(-.05 * s, -.35, .94)),
-                       (grab, V(-.10 * s, -.22, .97)), (1.5, V(-.25 * s, -.7, .7)), (1.66, V(-.62 * s, -.75, .25)), (land, V(-.75 * s, -.62, .2))).unit()
-            palm = up((.55, V(-s, 0, 0)), (dunk.TAKEOFF, V(-.8 * s, -.6, 0)), (grab, V(-.62 * s, -.78, 0)), (1.5, V(-.6 * s, -.2, .5)),
-                      (1.66, V(-.3 * s, .75, .3)), (land, V(-.2 * s, .95, .1))).unit()
-            pole = up((.55, V(.4 * s, 1, -.3)), (dunk.TAKEOFF, V(.9 * s, -.1, -.6)), (grab, V(.9 * s, -.5, -.2)), (1.66, V(.75 * s, .3, -.8)), (land, V(.6 * s, .3, -.9)))
-            m.Pose.hand(p, side, wrist, pole, along, palm, .34)
-        out = dict(f, joints=j)
-        return out, p
+            sh = j['upperarm_' + side]
+            keys = [(.70, V(.10 * s, -.30, -.12)), (GRAB - .06, V(.085 * s, -.43, .13)), (GRAB, V(.085 * s, -.43, .11)), (GRAB + .12, V(.10 * s, -.36, -.06))]
+            along = [(.70, V(0, -.8, .6)), (GRAB, V(-.12 * s, -.72, .68)), (GRAB + .12, V(-.2 * s, -.9, .3))]
+            # Open palms, little fingers together, turned up and back to the ball.
+            palm = [(.70, V(-s, 0, .4)), (GRAB, V(-.22 * s, .62, .72)), (GRAB + .12, V(-.4 * s, .4, .8))]
+            wrist = chest + flow(t, *keys)
+            if s < 0:
+                # The right arm brings it in to the ribs: elbow back, forearm level.
+                along += [(GRAB + .34, V(.22, -.95, .12)), (exit + 1, V(.22, -.95, .12))]
+                palm += [(GRAB + .34, V(.92, .25, .30)), (exit + 1, V(.92, .25, .30))]
+                wrist = mix(wrist, sh + V(.045, -.20, -.25), smooth((t - GRAB - .08) / .24))
+            p.hand(side, wrist, V(.55 * s, .35, -1), flow(t, *along).unit(), flow(t, *palm).unit(), .2)
+        reach = smooth((t - .58) / .24)
+        names = lambda q: {k for k in rig.order if k.endswith('_' + q) and any(n in k for n in ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
+        # The left arm goes back to running once the ball is tucked. The right one keeps it.
+        j2 = blend_dirs(rig, j, p.j, reach * (1 - smooth((t - GRAB - .2) / .24)), names('l'))
+        f['joints'] = blend_dirs(rig, j2, p.j, reach, names('r'))
+        return f
 
     def held(f, t):
         j = f['joints']
-        mid = (j['middle_01_l'] + j['middle_01_r']) * .5
-        w = smooth((t - 1.46) / .2)
-        # Between the palms overhead, then high against the chest, on the forearms.
-        over = mid + V(0, -.02, .03)
-        chest = (j['hand_l'] + j['hand_r'] + j['middle_01_l'] + j['middle_01_r']) * .25 + V(0, .085, .085)
-        return mix(over, chest, w)
+        mid = (j['middle_01_l'] + j['middle_01_r'] + j['hand_l'] + j['hand_r']) * .25
+        palms = mid + V(0, .060, .096)
+        # Tucked: point in the crook of the elbow, the hand over the other point.
+        elbow, hand = j['lowerarm_r'], (j['hand_r'] + j['middle_01_r']) * .5
+        fore = (hand - elbow).unit()
+        inside = (X - fore * X.dot(fore)).unit()
+        tucked = elbow + fore * .175 + inside * .075 + Z * .03
+        w = smooth((t - GRAB - .1) / .22)
+        d = slerp(V(0, -1, -.35), fore, w)
+        return mix(palms, tucked, w), d
 
-    marks = arms(grab)[0]
-    mark = held(marks, grab)
+    mark, nose = held(arms(GRAB), GRAB)
 
     def frame(t):
-        f, p = arms(t)
-        if p is None:
-            f = base.at(dunk.SQUAT_BOTTOM + t - land)
-        if t > 1.80:
-            # Arms settle onto the base while the ball is hugged in.
-            goal = base.at(dunk.SQUAT_BOTTOM + t - land)
-            w = smooth((t - 1.80) / .2)
-            names = {k for k in rig.order if any(q in k for q in ('arm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky'))}
-            f = dict(f, joints=blend_dirs(rig, f['joints'], goal['joints'], w, names))
-        if t < grab:
-            a = grab - t
-            c = mark + V(0, -3.4 * a, .9 * a - .5 * 4 * a * a)
-            d = V(0, -3.4, .9 - 4 * a).unit() * -1
+        f = arms(t)
+        if t < GRAB:
+            # Thrown from well behind the athlete: it comes down over the shoulder.
+            a = GRAB - t
+            c = mark + V(-.10 * a, 9.2 * a, 5.2 * a - .5 * G * a * a)
+            d = V(.1, -9.2, -5.2 + G * a).unit()
+            d = slerp(d, nose, smooth((t - GRAB + .06) / .06))
         else:
-            c = held(f, t)
-            d = V(0, 1, -.15).unit()
-        w = smooth((t - 1.44) / .26)
-        d = slerp(d, V(1, -.12, .22).unit(), w)
+            c, d = held(f, t)
         side = (Z - d * Z.dot(d)).unit()
-        c = V(c.x, max(-5.5, c.y), max(.2, c.z))
         f['propM'] = m.transform(m.matrix((side.cross(d), side, d)), c)
         return f
 
-    return frame, land
+    return frame, exit
+
+
+VENUE_LINE = -1.7   # `VENUE.end_zone.y`
+
+
+def twist(rig, f, name, r):
+    """Turns everything above a spine joint about it."""
+    j = f['joints']
+    pivot = j[name]
+    above = {name}
+    for k in rig.order:
+        if rig.parents[k] in above:
+            above.add(k)
+            j[k] = pivot + rotate(r, j[k] - pivot)
+    f['headR'] = m.mm(r, f['headR'])
 
 
 def clean_and_jerk(rig, base):
@@ -582,21 +664,22 @@ def clean_and_jerk(rig, base):
     land, into = 2.25, 2.86
     WIDTH, R = .335, .193
     # Bar centre by time: a plate's radius off the floor, close to the shins, thighs and chest.
-    bar_y = ((0, -.115), (.12, -.115), (.36, -.075), (.52, -.13), (.62, -.20), (.74, -.215), (.90, -.215), (1.06, -.205), (1.20, -.17), (1.32, -.05), (1.42, -.015), (2.0, -.02), (2.25, -.02), (2.7, -.02))
-    hips = ((0, .452), (.12, .457), (.36, .70), (.52, .955), (.60, .93), (.76, .70), (.94, .925), (1.04, .925), (1.14, .82), (1.24, .96), (1.40, .775), (1.72, .785), (2.02, .93), (2.25, .95))
-    lean = ((0, .92), (.12, .92), (.36, .80), (.50, .02), (.58, -.08), (.76, .14), (.94, .03), (1.14, .05), (1.24, -.03), (1.40, .02), (2.25, .03))
-    back = ((0, .20), (.12, .20), (.36, .20), (.52, -.01), (.76, .06), (.94, -.01), (1.14, .01), (1.40, -.01), (2.25, 0))
+    bar_y = ((0, -.165), (.12, -.165), (.26, -.166), (.38, -.155), (.52, -.145), (.62, -.20), (.74, -.215), (.90, -.215), (1.06, -.205), (1.20, -.17), (1.32, -.05), (1.42, -.015), (2.0, -.02), (2.25, -.02), (2.7, -.02))
+    hips = ((0, .445), (.12, .462), (.24, .605), (.36, .74), (.52, .955), (.60, .93), (.76, .70), (.94, .925), (1.04, .925), (1.14, .82), (1.24, .96), (1.40, .775), (1.72, .785), (2.02, .93), (2.25, .95))
+    lean = ((0, 1.0), (.12, 1.06), (.24, 1.09), (.36, .94), (.50, .05), (.58, -.08), (.76, .14), (.94, .03), (1.14, .05), (1.24, -.03), (1.40, .02), (2.25, .03))
+    back = ((0, .20), (.12, .23), (.24, .29), (.36, .275), (.52, -.01), (.76, .06), (.94, -.01), (1.14, .01), (1.40, -.01), (2.25, 0))
     num = lambda t, keys: flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
     rack = V(0, -.205, .035)
 
     def bar(t, p):
         shoulders = (p.j['upperarm_l'] + p.j['upperarm_r']) * .5
-        floor = V(0, -.115, R)
         low = V(0, num(t, bar_y), num(t, ((0, R), (.12, R), (.36, .53), (.52, 1.02), (.62, 1.23), (.70, 1.27), (.80, 1.2))))
         racked = shoulders + rack
         over = shoulders + V(0, .015, .575)
         a = mix(low, racked, smooth((t - .56) / .16))
-        return mix(a, over, smooth((t - 1.18) / .2)) if t > .1 else mix(floor, low, 1)
+        # Straight up past the face, then back over the crown.
+        up, back = smooth((t - 1.18) / .2), smooth((t - 1.27) / .15)
+        return V(0, lerp(a.y, over.y, back), lerp(a.z, over.z, up))
 
     def frame(t):
         # After the landing the legs are the base motion's own; the bar stays locked out until the
@@ -629,8 +712,8 @@ def clean_and_jerk(rig, base):
             # The elbows whip round the bar, then drop under it before the drive.
             turned = clamp((t - .52) / .2, 0, 1)
             press = smooth((t - 1.18) / .16)
-            pole = flow(t, (.52, V(s * .9, .55, 0)), (.60, V(s, .1, -.35)), (.70, V(s * .75, -.7, -.45)), (.82, V(s * .1, -1, -.15)),
-                        (1.02, V(s * .1, -1, -.25)), (1.18, V(s * .1, -1, -.7)), (1.28, V(s * .8, -.6, -.7)),
+            pole = flow(t, (.52, V(s * .9, .55, 0)), (.60, V(s, .1, -.35)), (.70, V(s * .75, -.7, -.45)), (.82, V(s * .1, -1, -.45)),
+                        (1.02, V(s * .1, -1, -.5)), (1.18, V(s * .1, -1, -.7)), (1.28, V(s * .8, -.6, -.7)),
                         (1.40, V(s * .8, .25, -.7)))
             sh = p.j['upperarm_' + side]
             # The hand turns about the bar: fingers down, then forward, then up.
@@ -652,85 +735,59 @@ def clean_and_jerk(rig, base):
 
 
 def block_start(rig, base):
-    """Track sprints: into the blocks, set, out low, two driving steps, then a jump stop."""
-    land, into, gun = 2.25, 2.2, .92
-    goal_at = lambda t: base.at(into + t - land)
-    # Shoe positions under the ankle: in the blocks, each step, and the stop.
+    """Track sprints: down in the blocks, a short set, out low, and up into the app's own sprint."""
+    run, exit, gun = Runner(), AWAY, .70
+    rig = level(run.rig, base)
     L0, R0 = V(.10, 2.68, .05), V(-.10, 3.06, .07)
-    R1, L1 = V(-.10, 1.62, .004), V(.10, .78, .004)
     num = lambda t, *keys: flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
+    far = travel(((gun, 0), (gun + .06, 1.6), (gun + .30, 4.0), (gun + .55, 5.3), (gun + .85, 6.4), (gun + 1.3, 7.2)), exit)
+    speed = lambda t: num(t, (gun, 3.6), (gun + .30, 4.0), (gun + .55, 5.3), (gun + .85, 6.4), (gun + 1.3, 7.2))
+    HIPS = 2.86
+    # The left foot leaves its block at this moment, .41 through the sprint's stride.
+    off = gun + .30
 
-    def foot(t, side, goal):
-        ft, ball = goal['foot_' + side], goal['ball_' + side]
-        end = V(ft.x, ft.y, .004)
-        if side == 'l':
-            if t < 1.18:
-                return L0, num(t, (0, .62), (gun, .62), (1.18, 1.05))
-            if t < 1.62:
-                return m.step(t, 1.18, 1.56, L0, L1, .20), num(t, (1.18, 1.05), (1.34, .95), (1.54, .30), (1.62, .22))
-            if t < 1.80:
-                return L1, num(t, (1.62, .22), (1.70, .35), (1.80, .85))
-            return m.step(t, 1.80, 2.04, L1, end, .13), num(t, (1.80, .85), (2.0, .1), (2.06, 0))
-        if t < 1.0:
-            return R0, num(t, (0, .72), (gun, .72), (1.0, .95))
-        if t < 1.36:
-            return m.step(t, 1.0, 1.32, R0, R1, .17), num(t, (1.0, .95), (1.14, .9), (1.30, .35), (1.36, .30))
-        if t < 1.56:
-            return R1, num(t, (1.36, .30), (1.44, .40), (1.56, .95))
-        return m.step(t, 1.56, 2.02, R1, end, .24), num(t, (1.56, .95), (1.78, .6), (1.98, .1), (2.04, 0))
+    def ready(t):
+        """On your marks, then set: hips level with the shoulders, no higher."""
+        u = smooth((t - .34) / .22)
+        p = m.Pose(rig, V(0, lerp(2.93, HIPS, u), lerp(.565, .665, u)), lerp(1.36, 1.55, u), look=lerp(.62, .85, u), arch=.03)
+        for side, s in SIDES:
+            at, toes = (L0, lerp(.70, .62, u)) if s > 0 else (R0, lerp(.95, .82, u))
+            m.jump_sole(p, side, at, toes, .03)
+            sh = p.j['upperarm_' + side]
+            wrist = V(s * .23, 2.32, .172)
+            p.hand(side, wrist, V(s * .5, 1, .1), V(s * .10, -.2, -1), V(0, .9, -.3), .1)
+        return p.frame()
 
     def frame(t):
-        goal = goal_at(t)
-        gj = goal['joints']
-        if t >= land:
-            return goal
-        w = smooth((t - 1.98) / (land - 1.98))
-        end = gj['pelvis']
-        pel = V(0, num(t, (0, 2.86), (.45, 2.92), (.62, 2.86), (gun, 2.84), (1.0, 2.76), (1.18, 2.36), (1.34, 1.90), (1.56, 1.22), (1.80, .56), (2.02, .20), (land, end.y)),
-                num(t, (0, .74), (.40, .64), (.66, .79), (gun, .79), (1.18, .87), (1.36, .83), (1.56, .90), (1.70, .86), (1.82, .88), (2.04, .74), (land, end.z)))
-        lean = num(t, (0, .75), (.40, 1.70), (.66, 1.95), (gun, 1.95), (1.18, 1.04), (1.36, .82), (1.56, .62), (1.80, .36), (2.04, .42), (land, .5))
-        look = num(t, (0, .5), (.45, 1.15), (gun, 1.2), (1.2, .7), (1.56, .3), (land, .1))
-        twist = .16 * math.sin(math.pi * clamp((t - 1.0) / .33, 0, 1)) - .16 * math.sin(math.pi * clamp((t - 1.36) / .3, 0, 1))
-        p = m.Pose(rig, pel, lean, look=look, chest_twist=twist, arch=.02)
-        for side, s in SIDES:
-            at, toes = foot(t, side, gj)
-            ft, ball = gj['foot_' + side], gj['ball_' + side]
-            yaw = abs(math.atan2(ball.x - ft.x, -(ball.y - ft.y))) * smooth((t - 1.9) / .14) + .04
-            m.jump_sole(p, side, at, toes, yaw)
-        # Fingertips on the track, just behind the line, until the gun. Then each arm drives against its own leg.
-        up = smooth((t - gun) / .1)
-        for side, s in SIDES:
-            sh = p.j['upperarm_' + side]
-            ground = V(s * .22, 2.30, .133)
-            # +1: the hand is in front of the face. -1: behind the hip.
-            swing = num(t, (gun, 0), (1.16, -s), (1.38, -s * .9), (1.60, s), (1.80, s * .7), (2.02, 0))
-            front, rear = V(-.06 * s, -.34, -.02), V(.10 * s, .24, -.38)
-            free = sh + mix(rear, front, .5 + .5 * swing)
-            reach = 1 - smooth((t + .0) / .42) if t < .42 else 0
-            wrist = mix(mix(ground, sh + V(.10 * s, -.22, -.38), reach), free, up)
-            pole = mix(V(s * .9, .5, .1), V(s * .45, 1, -.5), up)
-            along = slerp(V(s * .12, -.28, -1), mix(V(-.1 * s, .1, -1), V(-.1 * s, -.55, .85), .5 + .5 * swing), up)
-            palm = slerp(V(0, .9, -.3), V(-s, 0, 0), up)
-            p.hand(side, wrist, pole, along, palm, mix(V(.55, 0, 0), V(.45, 0, 0), up).x)
-        f = p.frame()
-        joints = blend_dirs(rig, f['joints'], gj, w)
-        out = dict(f, joints=joints, headR=ortho([mix(a, b, w) for a, b in zip(f['headR'], goal['headR'])]))
-        for side, _ in SIDES:
-            # Turning each bone moves the feet a little: put the legs back on them.
-            k = 'footUp' + side.upper()
-            out[k] = slerp(f[k], goal[k], w)
-            shoe = slerp(f['joints']['ball_' + side] - f['joints']['foot_' + side], gj['ball_' + side] - gj['foot_' + side], w) * rig.length['ball_' + side]
-            ball = mix(f['joints']['ball_' + side], gj['ball_' + side], w)
-            knee, ankle = m.ik(joints['thigh_' + side], ball - shoe, joints['calf_' + side] - joints['thigh_' + side], rig.length['calf_' + side], rig.length['foot_' + side])
-            joints['calf_' + side], joints['foot_' + side], joints['ball_' + side] = knee, ankle, ankle + shoe
+        s = ready(t)
+        if t <= gun:
+            return s
+        drive = num(t, (gun, .62), (off, .58), (off + .3, .40), (off + .6, .20), (off + .95, .04), (exit, 0))
+        r = run.at(.41 + t - off, HIPS - far(t), speed(t), drive)
+        w = smooth((t - gun) / .24)
+        a, b = s['joints'], r['joints']
+        body = blend_dirs(rig, {**a, 'pelvis': mix(a['pelvis'] + V(0, -far(t), 0), b['pelvis'], w)}, b, w)
+        out = dict(joints=body, headR=ortho([mix(p, q, w) for p, q in zip(s['headR'], r['headR'])]))
+        for side, sign in SIDES:
+            key = 'footUp' + side.upper()
+            hold = off if sign > 0 else gun + .05
+            k = smooth((t - hold) / (.10 if sign > 0 else .20))
+            # Each shoe stays on its block until it has pushed, heel rising, then joins the stride.
+            tip = num(t, (gun, 0), (off, .42)) if sign > 0 else 0
+            pushed = rotate(m.rx(tip), a['foot_' + side] - a['ball_' + side])
+            stride = b['foot_' + side] - b['ball_' + side]
+            shoe = slerp(pushed, stride, k) * rig.length['ball_' + side]
+            ball = mix(a['ball_' + side], b['ball_' + side], k) + Z * (.05 * math.sin(math.pi * k))
+            plant(rig, body, side, ball, shoe, mix(forward(a, side), forward(b, side), w))
+            out[key] = slerp(rotate(m.rx(tip), s[key]), r[key], k)
         return out
 
-    return frame, land
+    return frame, exit
 
 
 POSED = {
     'block_start': (block_start, 'bodyweight_squat'),
-    'gridiron_catch': (catch, 'bodyweight_squat'),
+    'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
 }
 
@@ -749,7 +806,7 @@ SPREAD = 9     # frames over which a correction fades in or out
 def pin(rig, frames, land):
     """Holds each foot still for as long as it is on the floor. From the landing on it stands where
     the base motion has it."""
-    land = round(land * FPS)
+    land = round(land * FPS) if land else len(frames)
     for side, _ in SIDES:
         name = 'ball_' + side
         at = [f['joints'][name] for f in frames]
@@ -791,9 +848,9 @@ def pin(rig, frames, land):
     return frames
 
 
-def assemble(rig, frame, land):
-    play = round((land + TAIL) * FPS)
-    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], land)
+def assemble(rig, frame, land, leaves):
+    play = round((land + (AFTER if leaves else TAIL)) * FPS)
+    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], None if leaves else land)
     last, first = frames[-1], frames[0]
     for i in range(1, CLOSE):
         w = smooth(i / CLOSE)
@@ -818,13 +875,13 @@ ENCODE = """
 import { writeFileSync } from 'node:fs'
 import { base64Module, defaultPlan, encodeMotion, JOINT_ORDER, PARENT, norm, sub } from './scripts/exercise-figure/motion-codec.mjs'
 import { base64ToBytes, decodeMotion, createFrameInputs, sampleMotion } from './lib/exerciseFigure/motion'
-const [name, land, base, into, tol] = process.argv.slice(1)
+const [name, land, base, into, tol, after] = process.argv.slice(1)
 const clip = JSON.parse(await Bun.stdin.text())
 const { frames } = clip
 const { bytes } = encodeMotion(clip, { tol: Number(tol), plan: defaultPlan(clip) })
 const motion = decodeMotion(base64ToBytes(Buffer.from(bytes).toString('base64')))
 const s = createFrameInputs(motion)
-const fps = clip.consts.fps, end = Number(land) + .45
+const fps = clip.consts.fps, end = Number(land) + Number(after)
 let worst = [0, ''], prop = 0, sole = [Infinity, 0], jerk = [0, '', 0], slide = [0, '', 0], finite = true
 const at = (m) => m.slice(0, 3).map((r) => r[3])
 for (let i = 0; i <= Math.round(end * fps); i++) {
@@ -839,9 +896,12 @@ for (let i = 0; i <= Math.round(end * fps); i++) {
       if (Math.max(p[2], r[2]) < .013) { const d = 100 * Math.hypot(r[0] - p[0], r[1] - p[1]); if (d > slide[0]) slide = [d, n, i / fps] } }
   }
 }
-const b = decodeMotion(base64ToBytes((await import('./assets/exercise-figure/' + base + '.wfm.ts')).default))
-sampleMotion(motion, Number(land), s); const q = sampleMotion(b, Number(into))
-const join = Math.max(...JOINT_ORDER.map((j) => 1000 * norm(sub(s.joints[j], q.joints[j]))))
+let join = null
+if (into) {
+  const b = decodeMotion(base64ToBytes((await import('./assets/exercise-figure/' + base + '.wfm.ts')).default))
+  sampleMotion(motion, Number(land), s); const q = sampleMotion(b, Number(into))
+  join = Math.max(...JOINT_ORDER.map((j) => 1000 * norm(sub(s.joints[j], q.joints[j]))))
+}
 const r = (x) => typeof x === 'number' ? Math.round(x * 100) / 100 : x
 console.log(name, JSON.stringify({ bytes: bytes.length, jointMm: worst.map(r), propMm: r(prop), lowestSoleMm: sole.map(r), accelCm: jerk.map(r), slideCmPerFrame: slide.map(r), joinMm: r(join) }))
 if (!finite || worst[0] > 4 || sole[0] < -25) throw Error(name + ' failed its checks')
@@ -868,18 +928,19 @@ def main():
         base = bases.get(base_name) or bases.setdefault(base_name, Base(base_name))
         if spec:
             reel = Reel(spec, base)
-            frame, land, into = reel.frame, spec['land'], spec['into']
+            frame, land, into = reel.frame, reel.land, spec.get('into')
             print(name, 'moved', [round(c, 3) for c in reel.move])
         else:
             frame, land = POSED[name][0](base.rig, base)
-            into = {'gridiron_catch': dunk.SQUAT_BOTTOM, 'clean_and_jerk': 2.86, 'block_start': 2.2}[name]
-        frames = assemble(base.rig, frame, land)
+            into = 2.86 if name == 'clean_and_jerk' else None
+        rig = base.rig if spec or into else Runner().rig
+        frames = assemble(rig, frame, land, into is None)
         camera = dict(right=(0, -1, 0), dir=(-1, 0, 0), up=(0, 0, 1), uc=0, zc=1.2, ortho=4, aspect=1)
         # The file only says "a ball-like prop": the player knows each sport's equipment.
         consts = dict(clip=name, fps=FPS, prop='medball' if frames[0]['propM'] else None, camera=camera)
         if 'prop2M' in frames[0]:
             consts['prop2'] = 'medball'
-        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into), str(TOL.get(name, .0008))],
+        subprocess.run(['bun', '-e', ENCODE, name, str(land), base_name, str(into or ''), str(TOL.get(name, .0008)), str(TAIL if into else AFTER)],
                        input=json.dumps(dict(name=name, consts=consts, frames=frames), allow_nan=False), text=True, cwd=REPO, check=True)
 
 
