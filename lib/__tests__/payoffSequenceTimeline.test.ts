@@ -137,7 +137,8 @@ describe('payoff timeline', () => {
         play(player, t, 0.6, (b) => tail.see(b))
         expect([sport, tap, tail.wrong().whipped]).toEqual([sport, tap, false])
       }
-  })
+    // About a second alone, but it has passed 5 s on a busy Mac.
+  }, 30_000)
 
   it('films the dunk from the front of the board and never shows its back', () => {
     const player = createPayoffSequencePlayer({ sport: 'basketball' })

@@ -68,7 +68,7 @@ Lowering and stretches were approved on 2026-12-23 on a phone page with every cl
 
 **Timing comes from the movement, not from `FIGURE_KEY_PHASE`.** That value marks the clearest still pose. It holds the barbell bench press at lockout and the dumbbell bench at the bottom, and 79 of the 176 clips share the value 0.35. A script in `scripts/exercise-figure/` proposes the points from the joint positions: hip height, elbow and knee angle, hand height, foot contact. It lists the clips it can't read confidently, and those are timed by hand.
 
-**The glow travels with each frame.** `player.ts` writes a left and a right fade into `scene.hair.z` and `scene.hair.w`, which nothing uses today. Zero means fully lit, so a clip without an entry draws exactly as it does now. Step 6 keeps fading through the palette. The shader takes the larger of the two fades, and only one is ever in use. The player is told when it is drawing a still, because today it can't tell.
+**The glow travels with each frame.** `player.ts` writes a left and a right fade into `scene.hair.z` and `scene.hair.w`. Zero means fully lit, so a clip without an entry draws exactly as it does now. Step 6 keeps fading through the palette. The exercise demos' shader takes the larger of the two fades, and only one is ever in use. The shader for the sports' own gear reads the palette alone, because there `scene.hair.z` is how far the athlete has run out of the picture. The player is told when it is drawing a still, because today it can't tell.
 
 **Stills.** A one-sided still lights whichever side is brighter at that frame, drawn at full (0.5 for stretches). If both are off at that frame, it lights the side that works next, so a still is never blank. When playback starts again, the glow eases from the still to the curve over 0.5 s instead of jumping. If the still's side is not the next one to light, it reaches zero before the other side starts. Every demo begins this way, because the app holds a still until it knows the Reduce Motion setting.
 
@@ -103,7 +103,7 @@ Step 6 keeps its own glow and must not change.
 2. Compare brightness and fade length on six clips: back squat, trap bar deadlift, Nordic curl, pogo hops, hip flexor stretch, reverse lunge. The muscle outline almost disappears at 0.4, so check that dimmed still reads as working.
 3. Publish the phone page: every clip moving, grouped by kind, uncertain ones first. Each shows its working side and peak moment in words, because no automated check can say whether the timing looks right. A test does catch a table entry that stops matching the script. Ten clips are timed by hand. Inchworm is timed by hand, because its hamstrings and core work at different moments.
 4. Azhar approves the values and timing. Greg gets the same page.
-5. Merge. All 163 go live together.
+5. Merge. All of them go live together.
 
 **To undo it:** revert PR 2. Clips without an entry draw as they do today.
 
