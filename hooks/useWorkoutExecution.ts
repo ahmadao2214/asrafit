@@ -687,7 +687,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     template,
     lastCompletedSession,
     isInitialized,
-    /** Compute active workout seconds on demand (for summary; no live Execute clock). */
+    /** Compute active workout seconds on demand (for the summary). Execute's header has its own live clock. */
     elapsedSecondsNow,
     warmup: { ...warmup, finish: finishWarmup },
     queue,

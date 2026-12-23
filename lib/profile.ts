@@ -2,8 +2,8 @@ import type { Phase } from '../types'
 import { PHASES } from './phase'
 
 /**
- * Baseline facts on Profile, in words rather than stat tiles (design audit
- * F06: Profile holds settings and baseline information, not a scoreboard).
+ * Baseline facts on Profile, in words rather than stat tiles: Profile holds
+ * settings and baseline information, not a scoreboard.
  */
 
 /**
@@ -25,8 +25,7 @@ export function trainingDaysLabel(daysPerWeek: number): string {
 
 /**
  * Weeks per phase when the program doesn't say. Mirrors
- * DEFAULT_WEEKS_PER_PHASE in convex/weekMapping.ts; lib doesn't import from
- * convex, so keep the two in step.
+ * DEFAULT_WEEKS_PER_PHASE in convex/weekMapping.ts; keep the two in step.
  */
 const DEFAULT_WEEKS_PER_PHASE = 4
 

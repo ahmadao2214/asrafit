@@ -39,11 +39,11 @@ class AnalyticsPostHog extends PostHog {
 }
 
 /**
- * Native (iOS / Android) pure-JS PostHog transport (ADR 0005 — Phase 1).
+ * Native (iOS / Android) pure-JS PostHog transport.
  *
  * - Zero native modules: uses `persistence: 'memory'` so no `expo-file-system`
  *   or `async-storage` native dependency is needed, and `enableSessionReplay: false`.
- * - Disables unused feature flag preloading and remote config polling (S3).
+ * - Disables unused feature flag preloading and remote config polling.
  * - Uses an in-memory capture gate driven by Convex `users.analyticsOptOut` so
  *   synthetic `$opt_in` events are never emitted and opt-out survives `reset()`.
  * - Sentry owns error/crash tracking, so PostHog error tracking stays off.
@@ -127,10 +127,10 @@ export function createTelemetryTransport(config: TelemetryTransportConfig): Tele
       return id && id.length > 0 ? id : undefined
     },
     startSessionRecording() {
-      // Native session replay is deferred to Phase 2 (ADR 0005 / Q4-4A).
+      // PostHog records replay on web only; phones use Sentry (lib/sessionReplayGate.ts).
     },
     stopSessionRecording() {
-      // Native session replay is deferred to Phase 2 (ADR 0005 / Q4-4A).
+      // Nothing to stop: see startSessionRecording.
     },
   }
 }

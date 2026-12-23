@@ -229,7 +229,7 @@ export function isCanonicalAnalyticsEvent(event: string): event is CanonicalAnal
 }
 
 function sanitizeFieldValue(key: string, value: unknown): TelemetryPrimitive | undefined {
-  // Validate strictly-constrained fields BEFORE generic primitive handling (S7)
+  // Validate strictly-constrained fields BEFORE generic primitive handling
   const enumSet = ENUM_PROPERTY_VALUES[key]
   if (enumSet) {
     if (typeof value !== 'string') return undefined

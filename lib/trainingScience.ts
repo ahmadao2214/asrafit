@@ -1,8 +1,7 @@
 /**
  * Training Science's personal facts: the athlete's sport category and phase,
- * from `userPrograms.getCurrentProgramState`. The copy moved here from the old
- * `app/(athlete)/training-science/index.tsx`. Pure, so the node Jest project
- * can test it.
+ * from `userPrograms.getCurrentProgramState`. Pure, so it is tested without
+ * React Native.
  */
 import type { PhaseWord } from '../components/screens/record/TrainingScienceScreen'
 import { phaseWord } from './sportScreen'

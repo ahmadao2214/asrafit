@@ -1,7 +1,7 @@
 import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, SportBoardSpec, TintZone } from '../types'
 
-// Vertical court from play-reference.html: hoop and backboard at the top.
+// Vertical court: hoop and backboard at the top.
 // 1 ft = k board units.
 const k = 6.32
 const L = 12

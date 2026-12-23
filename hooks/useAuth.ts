@@ -12,8 +12,8 @@ import { computeAuthState } from '../lib/authState'
  *
  * Everyone is an athlete. Accounts created before the trainer screens were
  * removed may still carry role "trainer"; for them needsIntake stays false
- * (the root index checks intakeCompletedAt). A new athlete's account and
- * program are saved together at the end of the First Run.
+ * (the root index goes by whether there is a program). A new athlete's
+ * account and program are saved together at the end of the First Run.
  *
  * Key states:
  * - isLoading: Auth state is being determined
@@ -69,22 +69,15 @@ export function useAuth() {
     needsSetup: authState.needsSetup,
     needsIntake: authState.needsIntake,
     clerkUser,
-    // Helper functions
     hasCompletedIntake: !!authState.user?.intakeCompletedAt,
   }
 }
 
-/**
- * Check if user has completed intake
- */
 export function useHasCompletedIntake() {
   const { user } = useAuth()
   return !!user?.intakeCompletedAt
 }
 
-/**
- * Get the current user
- */
 export function useCurrentUser() {
   const { user } = useAuth()
   return user

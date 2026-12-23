@@ -277,7 +277,7 @@ export function reassessmentSummary(completed: number, planned: number): string 
   return `You trained ${completed} of ${planned} planned sessions in this phase.`
 }
 
-/** Only a block with every planned session trained is called complete (design audit F04). */
+/** Only a block with every planned session trained is called complete. */
 export function isBlockFinished(completed: number, planned: number): boolean {
   return planned > 0 && completed >= planned
 }
@@ -300,8 +300,8 @@ export interface NextStepContext {
 }
 
 /**
- * What the last step says comes next. The check-in always moves on (owner,
- * 2026-12-02): there is no Repeat choice, so this is a statement, not a pick.
+ * What the last step says comes next. The check-in always moves on: there is no
+ * Repeat choice, so this is a statement, not a pick.
  */
 export function nextStepLine(ctx: NextStepContext): { label: string; supporting: string } {
   const draws = ctx.isFullCycleComplete
@@ -311,7 +311,6 @@ export function nextStepLine(ctx: NextStepContext): { label: string; supporting:
   return { label: `Move on to ${ctx.nextPhase}`, supporting: `${draws}${raise}` }
 }
 
-/** The confirm button's label. */
 export function confirmLabel(nextPhase: PhaseName): string {
   return `Confirm & start ${nextPhase}`
 }

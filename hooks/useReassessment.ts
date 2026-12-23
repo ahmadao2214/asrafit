@@ -294,7 +294,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       confirmed,
       onConfirm: async () => {
         if (saving || confirmed) return
-        // The check-in always moves on: there is no Repeat choice (owner, 2026-12-02)
+        // The check-in always moves on: there is no Repeat choice
         const choice: NextStep = 'move-on'
         held.current = true
         setSaving(true)

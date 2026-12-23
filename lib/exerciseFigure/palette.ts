@@ -1,6 +1,7 @@
 /**
- * The exercise figure's colours: Chalk-Rub Pastel, derived from the athlete's sport and scheme
- * (docs/exercise-figure/README.md, "Colour"). Pure: no React, no GPU.
+ * The earlier exercise figure's colours: Chalk-Rub Pastel, derived from a sport and scheme. The
+ * app's figure takes its colours from `chalk/palette.ts`, which shares `hexRgb`. Pure: no React,
+ * no GPU.
  *
  * The renderer takes these as a uniform (`FigureRenderer.setPalette`), so a sport, scheme or
  * earned-kit change never recompiles a shader.
@@ -118,7 +119,7 @@ export function jerseySkinDeltaE(
 }
 
 /**
- * The figure's colours for a sport (slug, display name or legacy alias) on a scheme:
+ * The earlier figure's colours for a sport (slug, display name or legacy alias) on a scheme:
  * the accent as the kit, with `overrides` (earned kit) applied last.
  */
 export function deriveFigurePalette(

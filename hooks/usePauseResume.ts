@@ -33,9 +33,8 @@ export type PauseReason = 'exit' | 'left_open'
  * - an Exit (or a pause with no reason): it stands, even on a focused,
  *   visible screen, until the athlete acts on the workout here (`claim`) or
  *   opens the session afresh. Regaining focus or the foreground doesn't
- *   count: an iOS alert, a call screen or Face ID, or a display waking on
- *   the web, does that with nobody there. Otherwise a workout screen left
- *   open on a second device would undo every Exit.
+ *   count: an alert or a waking display does that with nobody there, so a
+ *   workout screen left open on a second device would undo every Exit.
  */
 export function usePauseResume<TSessionId, TProgress>({
   session,
@@ -73,10 +72,10 @@ export function usePauseResume<TSessionId, TProgress>({
   // jump from one pause straight to another (a phone locked between them gets
   // only the latest state on unlock), and each is judged on its own.
   // `claimedPausedAtRef` is the pause the athlete may end here; it is resumed
-  // once the athlete is on this screen (`canResume`: focused, in the
-  // foreground, not a hidden tab). A resume that fails is forgotten, so the
-  // next call (a heartbeat, a return to the screen) tries again. Never after
-  // this screen's own Exit (`endedRef`): that pause stands until Resume.
+  // once `canResume` says they are on this screen. A resume that fails is
+  // forgotten, so the next call (a heartbeat, a return to the screen) tries
+  // again. Never after this screen's own Exit (`endedRef`): that pause stands
+  // until Resume.
   const claimedPausedAtRef = useRef<number | undefined>(undefined)
   const resumedPausedAtRef = useRef<number | undefined>(undefined)
   const openedRef = useRef(false)
@@ -197,16 +196,15 @@ export function usePauseResume<TSessionId, TProgress>({
    * On failure it resolves false and the autosave is armed again, so the
    * caller keeps the athlete on the workout with nothing left unsaved.
    *
-   * A pause that hasn't settled within `timeoutMs` counts as failed the
-   * same way. If it lands after that, the server holds a pause the athlete
-   * never got (they stayed on the workout): it is resumed straight away, so
-   * the paused stretch is left out of the clock as on any resume, and the
-   * save is armed again so the late pause's older sets don't stand.
-   * `updateProgress` accepts a paused session, and `completeSession` clears
-   * a pause, so even a resume that fails leaves nothing stuck: Finish still
-   * completes it, and a later Exit pauses it again (the first pausedAt is
-   * kept). A late pause that lands while a later Exit is in flight waits
-   * for that Exit: kept if it pauses, resumed if it fails too.
+   * A pause that hasn't settled within `timeoutMs` counts as failed the same
+   * way. If it lands after that, the athlete is still on the workout, so it is
+   * resumed straight away (the clock leaves the paused stretch out, as on any
+   * resume) and the save is armed again, so the late pause's older sets don't
+   * stand. Even a resume that fails leaves nothing stuck:
+   * `updateProgress` accepts a paused session, `completeSession` clears a
+   * pause, and a later Exit pauses it again (the first pausedAt is kept). A
+   * late pause that lands while a later Exit is in flight waits for that Exit:
+   * kept if it pauses, resumed if it fails too.
    */
   const pause = useCallback(
     async (progress: TProgress): Promise<boolean> => {
