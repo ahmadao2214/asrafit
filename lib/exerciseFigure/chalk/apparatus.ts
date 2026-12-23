@@ -35,6 +35,9 @@ import {
   CABLE_BAR_RADIUS,
   CABLE_RADIUS,
   LAT_MACHINE,
+  ROWER,
+  ROWER_HANDLE,
+  ROWER_SEAT,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
 import { add, cross, len, mul, sub, unit } from './pose'
@@ -201,7 +204,8 @@ function sphere(m: Geometry, bone: number, c: Vec3, r: number, mat: number, N = 
 
 /**
  * A rounded box: half extents `[w, h, l]` about `[x, y, z]`, edge radius `e`. `turn`, when
- * given, rotates the finished box about the y axis through `pivot` (incline bench backrest).
+ * given, rotates the finished box through `pivot` about the y axis (incline bench backrest), or
+ * about the x axis (rower beam and footplates).
  */
 function box(
   m: Geometry,
@@ -209,7 +213,8 @@ function box(
   [w, h, l]: Vec3,
   e: number,
   mat: number,
-  turn?: { pivot: Vec3; angle: number }
+  turn?: { pivot: Vec3; angle: number; axis?: 'x' | 'y' },
+  bone = BONE_ENV
 ): void {
   const ring: [number, number][] = [
     [-l, e],
@@ -234,9 +239,14 @@ function box(
     if (turn) {
       // backrest frame -> bench frame: x' = x cos - z sin, z' = x sin + z cos about the pivot
       const q = sub(p, turn.pivot)
-      p = add(turn.pivot, [q[0] * ca - q[2] * sa, q[1], q[0] * sa + q[2] * ca])
+      p = add(
+        turn.pivot,
+        turn.axis === 'x'
+          ? [q[0], q[1] * ca - q[2] * sa, q[1] * sa + q[2] * ca]
+          : [q[0] * ca - q[2] * sa, q[1], q[0] * sa + q[2] * ca]
+      )
     }
-    return { p: mul(p, 1000), b: [BONE_ENV, BONE_ENV, 0], mat }
+    return { p: mul(p, 1000), b: [bone, bone, 0], mat }
   })
 }
 
@@ -319,6 +329,52 @@ function basketball(m: Geometry, bone: number): void {
   })
 }
 
+/** Two rubber grips on a bar, and a yoke that gathers them to the chain. */
+function rowerHandle(m: Geometry, bone: number): void {
+  const { halfLen, r, gripFrom, hook, chainR } = ROWER_HANDLE
+  rod(
+    m,
+    bone,
+    [0, 0, 0],
+    [1, 0, 0],
+    -halfLen + 0.01,
+    halfLen - 0.01,
+    r - 0.002,
+    0.003,
+    MAT_STEEL,
+    16
+  )
+  for (const s of [-1, 1]) {
+    rod(m, bone, [0, 0, 0], [s, 0, 0], gripFrom, halfLen, r + 0.002, 0.005, MAT_PAD, 16)
+    capsule(m, bone, [s * 0.075, 0, 0], [0, -hook, 0], 0.008, MAT_FRAME, 12)
+  }
+  // One taut span from the yoke to the tower, a ring on each. Both rings face along Y, within a few
+  // degrees of the chain at every point of the stroke.
+  const start = m.V.length
+  m.loft('chain', 12, [bone, BONE_ENV], (end, x, z) => ({
+    p: mul(
+      end === BONE_ENV
+        ? [x * chainR, ROWER.chainExit[0], ROWER.chainExit[1] + z * chainR]
+        : [x * chainR, -hook, z * chainR],
+      1000
+    ),
+    b: [end, end, 0],
+    mat: MAT_STEEL,
+  }))
+  // The ends live in two bones' spaces, so the loft can't work out which way the span faces.
+  for (let k = start; k < m.V.length; k++) {
+    const t = ((k - start) % 12) * (Math.PI / 6)
+    m.V[k].n = [Math.cos(t), 0, Math.sin(t)]
+  }
+}
+
+function rowerSeat(m: Geometry, bone: number): void {
+  const [w, l, h] = ROWER_SEAT.half
+  const [cw, cl] = ROWER_SEAT.carriage
+  box(m, [0, 0, -h], [w, l, h], 0.018, MAT_PAD, undefined, bone)
+  box(m, [0, 0, -2 * h - 0.02], [cw, cl, 0.024], 0.006, MAT_IRON, undefined, bone)
+}
+
 function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
@@ -339,6 +395,8 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
     )
   else if (kind === 'cable_bar') cableBar(m, bone)
   else if (kind === 'basketball') basketball(m, bone)
+  else if (kind === 'rower_handle') rowerHandle(m, bone)
+  else if (kind === 'rower_seat') rowerSeat(m, bone)
 }
 
 function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
@@ -405,6 +463,8 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     latMachine(m, d)
   } else if (kind === 'hoop') {
     hoop(m)
+  } else if (kind === 'rower') {
+    rower(m, d)
   }
 }
 
@@ -559,6 +619,89 @@ function latMachine(m: Geometry, [seatZ, padZ, pulleyZ, padOffset]: readonly num
   // Thigh pad: an arm from the tower between the knees, and a roller across both thighs.
   box(m, [0, (towerY + padY) * 0.5, padZ], [0.025, (padY - towerY) * 0.5, 0.025], 0.006, MAT_FRAME)
   rod(m, E, [0, padY, padZ], [1, 0, 0], -padHalfLen, padHalfLen, padR, 0.02, MAT_PAD, 28)
+}
+
+/** A box beam between two points of the machine's middle plane, [y, z] each. */
+function strut(
+  m: Geometry,
+  [y0, z0]: readonly number[],
+  [y1, z1]: readonly number[],
+  half: readonly number[],
+  mat: number,
+  x = 0
+): void {
+  const c: Vec3 = [x, (y0 + y1) / 2, (z0 + z1) / 2]
+  const long = Math.hypot(y1 - y0, z1 - z0) / 2
+  // The box is built standing: its length along z, tipped over to the strut's direction.
+  box(m, c, [half[0], half[1], long], 0.007, mat, {
+    pivot: c,
+    angle: Math.atan2(-(y1 - y0), z1 - z0),
+    axis: 'x',
+  })
+}
+
+function rower(m: Geometry, [, ballForward, ballZ, footX]: readonly number[]): void {
+  const E = BONE_ENV
+  const { rail, beam, beamHalf, tower, fan, frontFoot, rearFoot, plate, plateAngle } = ROWER
+  // Rail with a bright track for the seat, on a rear foot.
+  const railZ = rail.top - rail.height / 2
+  box(
+    m,
+    [0, (rail.back + rail.front) / 2, railZ],
+    [rail.halfWidth, (rail.back - rail.front) / 2, rail.height / 2],
+    0.007,
+    MAT_FRAME
+  )
+  box(
+    m,
+    [0, (rail.back + rail.front) / 2, rail.top],
+    [0.024, (rail.back - rail.front) / 2 - 0.02, 0.004],
+    0.002,
+    MAT_STEEL
+  )
+  strut(m, [rearFoot.y, 0.03], [rearFoot.y, railZ], [0.032, 0.014], MAT_FRAME)
+  box(m, [0, rearFoot.y, 0.022], [rearFoot.half, 0.03, 0.022], 0.007, MAT_IRON)
+  // Front beam: level under the feet, up the slope, level again to the fan.
+  for (let i = 1; i < beam.length; i++) strut(m, beam[i - 1], beam[i], beamHalf, MAT_FRAME)
+  strut(m, [tower.y, 0.5], [tower.y, tower.top], tower.half, MAT_FRAME)
+  strut(m, [frontFoot.y, 0.03], [fan.y, fan.z - 0.1], [0.032, 0.018], MAT_FRAME)
+  box(m, [0, frontFoot.y, 0.022], [frontFoot.half, 0.032, 0.022], 0.007, MAT_IRON)
+  // Fan housing: a drum, its two covers and a hub.
+  const o: Vec3 = [0, fan.y, fan.z]
+  rod(m, E, o, [1, 0, 0], -fan.half, fan.half, fan.r, 0.02, MAT_IRON, 48)
+  for (const s of [-1, 1]) {
+    rod(m, E, o, [s, 0, 0], fan.half - 0.002, fan.half + 0.004, fan.r * 0.8, 0.003, MAT_FRAME, 48)
+    rod(m, E, o, [s, 0, 0], fan.half + 0.002, fan.half + 0.012, fan.r * 0.26, 0.004, MAT_STEEL, 28)
+  }
+  // Footplates end at the ball of the foot, with a cup behind each heel.
+  const along = [-Math.cos(plateAngle), Math.sin(plateAngle)]
+  const ball = [-ballForward, ballZ]
+  /** `d` metres up the plate from the ball, `sunk` metres below the sole. */
+  const at = (d: number, sunk: number) => [
+    ball[0] + along[0] * d - along[1] * sunk,
+    ball[1] + along[1] * d + along[0] * sunk,
+  ]
+  for (const s of [-1, 1]) {
+    const x = s * footX
+    strut(
+      m,
+      at(-plate.length, plate.half),
+      at(0, plate.half),
+      [plate.halfWidth, plate.half],
+      MAT_IRON,
+      x
+    )
+    strut(
+      m,
+      at(-plate.length, 2 * plate.half),
+      at(-plate.length, -0.035),
+      [plate.halfWidth, 0.008],
+      MAT_IRON,
+      x
+    )
+  }
+  const [axleY, axleZ] = at(-0.1, 0.035)
+  rod(m, E, [0, axleY, axleZ], [1, 0, 0], -footX - 0.03, footX + 0.03, 0.018, 0.004, MAT_FRAME, 16)
 }
 
 /**

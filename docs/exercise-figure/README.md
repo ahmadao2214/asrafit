@@ -6,7 +6,7 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps all 198 exercise slugs to 177 motion
+- `lib/exerciseFigure/clips.ts` maps 199 exercise slugs to 178 motion
   files. The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
@@ -105,6 +105,22 @@ bun test lib/__tests__/exerciseFigureTeaching.test.ts lib/__tests__/exerciseFigu
 The teaching tests sample the bundled motions, including the two-second hold after
 stepping off the 30 cm box. The clip tests list intended aliases and check the motion
 the athlete sees for each seeded exercise.
+
+### Rower
+
+The rower is scripted, not recorded: `build-machines.py` solves the stroke from the technique
+checklist in `machine-demos-spec.md`, and the seat and handle follow the body. It uses a
+`rower_handle` (prop 9), a `rower_seat` (prop 10) and a `rower` (environment 12). The machine
+dimensions are seat height, how far forward and how high the ball of the foot sits, and its distance
+from the center line, in metres. The front end of the chain moves with the handle and the other
+stays on the tower. `lib/__tests__/exerciseFigureMachines.test.ts` checks the technique, grips and
+clearances on the shipped file, for both athletes. `manifest-machines.json` records its sources.
+
+```sh
+python3 scripts/exercise-figure/build-machines.py --out "$OUT"
+cp "$OUT"/assets/rower.wfm* assets/exercise-figure/
+bun run test -- exerciseFigureMachines
+```
 
 ## Historical gates for the signed-distance renderer
 
