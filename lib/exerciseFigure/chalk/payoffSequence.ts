@@ -28,6 +28,7 @@ import type {
   PropKind,
   Vec3,
 } from '../types'
+import { VENUE } from '../rig/constants'
 import { narrow } from './female'
 import { CHALK_MUSCLE_REGIONS } from './muscles'
 import { PONYTAIL_POINTS, createPonytail } from './ponytail'
@@ -71,7 +72,8 @@ type SportChainId =
   | 'soccer'
   | 'softball'
   | 'tennis'
-  | 'track'
+  | 'distance'
+  | 'sprints'
   | 'volleyball'
   | 'weightlifting'
 
@@ -162,6 +164,8 @@ const still =
   })
 
 const DUNK = 'basketball_dunk'
+/** The ball's centre along the run as it touches the net's near top corner. */
+const NET_AT = -2.8
 /** Clip seconds at which a move built by `build-sport-payoffs.py` is on its base motion. */
 const TOUCHDOWN = 2.25
 /** The base motion's own frames after that, for the blend into it. */
@@ -229,9 +233,9 @@ const soccerShot = {
   y: track([
     [0, 3.7],
     [0.6, 2.1],
-    [1.1, 0.4],
-    [1.5, -0.75],
-    [2.7, -0.75],
+    [1.1, 0.3],
+    [1.5, -1.1],
+    [2.7, -1.1],
   ]),
   z: track([
     [0, 0.95],
@@ -440,10 +444,11 @@ const DIRECTIONS = {
       -71,
       3,
       track([
-        [0, 0],
-        [0.9, 0.5],
-        [1.5, 0.2],
-        [2.7, -0.45],
+        [0, 0.9],
+        [0.9, 1.2],
+        [1.3, 0.75],
+        [2.1, 0],
+        [2.7, -0.3],
       ]),
       track([
         [0, 1.05],
@@ -467,13 +472,38 @@ const DIRECTIONS = {
     effort: drive(0.72, 1.34),
     shot: riding(-100, 5, always(0.08), always(1.08), always(2.6), 2.2),
   },
+  block_start: {
+    ink: LEGS,
+    // Set, and the push out of the blocks.
+    effort: drive(0.5, 1.2),
+    shot: riding(
+      -112,
+      5,
+      track([
+        [0, 2.55],
+        [0.9, 2.45],
+        [1.56, 0.95],
+        [2.1, 0.1],
+        [2.7, 0],
+      ]),
+      track([
+        [0, 0.8],
+        [1.5, 1],
+      ]),
+      track([
+        [0, 2.2],
+        [1.5, 2.6],
+      ]),
+      2.3
+    ),
+  },
   track_finish: {
     ink: LEGS,
     // The last strides, out at the line.
     effort: drive(0.5, 1.36),
     shot: riding(
       -128,
-      4,
+      9,
       track([
         [0, 7.4],
         [0.6, 5.4],
@@ -481,7 +511,7 @@ const DIRECTIONS = {
         [1.6, 0.4],
         [2.7, 0],
       ]),
-      always(1.22),
+      always(1.12),
       always(2.9),
       2.2
     ),
@@ -541,6 +571,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   baseball_swing: TOUCHDOWN + TAIL,
   softball_swing: TOUCHDOWN + TAIL,
   track_finish: TOUCHDOWN + TAIL,
+  block_start: TOUCHDOWN + TAIL,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -717,10 +748,7 @@ const LUNGE_IN = track([
  */
 const OPENERS = {
   endurance: {
-    open: [
-      first('lunge', LUNGE_IN),
-      { ...JUMP_IN, time: HANG, shift: 0, effort: jumpAway },
-    ],
+    open: [first('lunge', LUNGE_IN), { ...JUMP_IN, time: HANG, shift: 0, effort: jumpAway }],
     at: 2.3,
     build: (t) => 0.2 + t,
     train: hopping,
@@ -1032,8 +1060,8 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   badminton: sportChain({
     clip: 'badminton_smash',
     opener: 'rotation',
-    base: 'bodyweight_squat',
-    into: 2.5,
+    base: 'lunge',
+    into: 1.95,
     prop: 'badminton_racquet',
     prop2: 'shuttle',
     env: 'badminton_net',
@@ -1068,12 +1096,24 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'homer',
     held: 1.39,
   }),
-  track: sportChain({
+  // Track's two events part ways: one starts the race, the other ends it.
+  sprints: sportChain({
+    clip: 'block_start',
+    opener: 'power',
+    base: 'bodyweight_squat',
+    into: 2.2,
+    env: 'starting_blocks',
+    drive: 0.62,
+    hit: 0.98,
+    strike: 'start',
+    held: 1.06,
+  }),
+  distance: sportChain({
     clip: 'track_finish',
     opener: 'endurance',
     base: 'lunge',
     into: 2,
-    env: 'finish_gantry',
+    env: 'finish_line',
     drive: 0.7,
     hit: 1.32,
     strike: 'finish',
@@ -1403,7 +1443,7 @@ const BY_CATEGORY: Readonly<Record<number, PayoffChainId>> = {
   4: 'strength',
 }
 
-/** The sports with a move of their own, by slug. Track's two events share the finish. */
+/** The sports with a move of their own, by slug. */
 const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   badminton: 'badminton',
   baseball: 'baseball',
@@ -1413,8 +1453,8 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   soccer: 'soccer',
   softball: 'softball',
   tennis: 'tennis',
-  'track-distance': 'track',
-  'track-sprints-jumps': 'track',
+  'track-distance': 'distance',
+  'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
 }
@@ -1834,10 +1874,7 @@ const identity = (): number[][] => [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) 
 
 /** The right hand as axes: across the knuckles, out of the palm and along the fingers. */
 const handOf = ({ joints: j }: FrameInputs) =>
-  basis(
-    sub(mix(j.middle_01_r, j.ring_01_r, 0.5), j.hand_r),
-    sub(j.index_01_r, j.pinky_01_r)
-  )
+  basis(sub(mix(j.middle_01_r, j.ring_01_r, 0.5), j.hand_r), sub(j.index_01_r, j.pinky_01_r))
 
 /** Where `from`'s prop is once the hand that holds it has moved to its place in `to`. */
 function carried(from: FrameInputs, to: FrameInputs): number[][] {
@@ -2081,6 +2118,17 @@ export function createPayoffSequencePlayer({
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
 
+  /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
+  function netPush(ball: number[][] | null): number[][] {
+    const M = identity()
+    if (ball) {
+      const { corner } = VENUE.soccer_goal
+      const near = (ball[0][3] - corner[0]) ** 2 + (ball[2][3] - corner[1]) ** 2
+      M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09)
+    }
+    return M
+  }
+
   function writeEnv(s: Sample, bar: number[][] | null) {
     const flags = BONE_FLOATS + 64
     block[flags] = 0
@@ -2188,7 +2236,11 @@ export function createPayoffSequencePlayer({
     const size = chain.env === 'loaded_bar' ? 1 : amount
     writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
     const ball = frame.prop2M && chain.prop2 && amount > 0.002 ? frame.prop2M : null
-    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, amount, [0, 0, 0]))
+    writeMatrix(
+      block,
+      PROP2_MATRIX,
+      chain.env === 'soccer_goal' ? netPush(held) : ball && scaled(ball, amount, [0, 0, 0])
+    )
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens
     writeEnv(s, frame.propM)

@@ -325,13 +325,15 @@ def struck(reel, t):
         if a > T:
             # into the net, then down it
             b = a - T
-            back = 1 - math.exp(-9 * b)
-            at = goal + V(0, -.3 * back, -.5 * G * .55 * b * b)
+            # It carries on into the net, is held there a moment, and drops down the inside.
+            back = 1 - math.exp(-12 * b)
+            fall = max(0, b - .14)
+            at = goal + V(0, -.42 * back + .2 * smooth(fall / .3), -.5 * G * .7 * fall * fall)
             at = V(at.x, at.y, max(.11, at.z))
     return spun(at, 13 * min(a, .36) + 2 * max(0, min(a, .9) - .36))
 
 
-SOCCER_TARGET = (.3, -2.72, 1.72)
+SOCCER_TARGET = (.42, -2.75, 1.8)
 
 
 def toward(reel):
@@ -375,8 +377,14 @@ def setter(reel, t, out):
 
 def shuttle(reel, t, out):
     c, h = reel.source(t)['ball']
-    c = c + reel.move
+    if not hasattr(reel, 'nudge'):
+        reel.nudge = toward(reel)
     d = t - reel.s['hit']
+    if d > 0:
+        # A little flatter than the reel's, so it clears the net from this far back.
+        top = reel.source(reel.s['hit'])['ball'][0].z
+        c = V(c.x, c.y, top - (top - c.z) * .78)
+    c = c + reel.move + reel.nudge
     tail = Z if d < -.5 else (h * -1).unit()
     side = (X - tail * X.dot(tail)).unit()
     return m.matrix((side, tail.cross(side), tail)), V(c.x, clamp(c.y, -5.5, 5.5), min(c.z, 5))
@@ -421,10 +429,10 @@ REELS = {
         source='tennis', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.32,
         clock=((0, 5), (2.25, 140), (2.8, 173)), stay=('l', 1.9), settle=(1.75, 2.25),
         feet=dict(l=(1.7, 2.05, 0), r=(1.75, 2.25, 0)), ball=reel_ball((8, -9), .04)),
-    'badminton_smash': dict(firm=True,
-        source='badminton', turn=QUARTER, base='bodyweight_squat', into=2.5, land=2.25, hit=1.3,
+    'badminton_smash': dict(firm=True, near=.006,
+        source='badminton', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.3,
         clock=((0, 18), (2.25, 153), (2.8, 186)), stay=('r', 1.8), settle=(1.72, 2.25),
-        feet=dict(l=(1.82, 2.17, .1), r=(1.8, 2.1, 0)), ball=shuttle, head=(.455, .114, .144)),
+        feet=dict(l=(1.74, 2.16, .1), r=(1.9, 2.25, 0)), ball=shuttle, head=(.455, .114, .144)),
     'baseball_swing': dict(
         source='baseball', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.35,
         clock=((0, 5), (2.25, 140), (2.8, 160)), stay=('l', 1.9), settle=(1.74, 2.25),
@@ -528,7 +536,7 @@ def clean_and_jerk(rig, base):
     WIDTH, R = .335, .193
     # Bar centre by time: a plate's radius off the floor, close to the shins, thighs and chest.
     bar_y = ((0, -.115), (.12, -.115), (.36, -.075), (.52, -.13), (.62, -.20), (.74, -.215), (.90, -.215), (1.06, -.205), (1.20, -.17), (1.32, -.05), (1.42, -.015), (2.0, -.02), (2.25, -.02), (2.7, -.02))
-    hips = ((0, .47), (.12, .475), (.36, .70), (.52, .955), (.60, .93), (.76, .70), (.94, .925), (1.04, .925), (1.14, .82), (1.24, .96), (1.40, .775), (1.72, .785), (2.02, .93), (2.25, .95))
+    hips = ((0, .452), (.12, .457), (.36, .70), (.52, .955), (.60, .93), (.76, .70), (.94, .925), (1.04, .925), (1.14, .82), (1.24, .96), (1.40, .775), (1.72, .785), (2.02, .93), (2.25, .95))
     lean = ((0, .92), (.12, .92), (.36, .80), (.50, .02), (.58, -.08), (.76, .14), (.94, .03), (1.14, .05), (1.24, -.03), (1.40, .02), (2.25, .03))
     back = ((0, .20), (.12, .20), (.36, .20), (.52, -.01), (.76, .06), (.94, -.01), (1.14, .01), (1.40, -.01), (2.25, 0))
     num = lambda t, keys: flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
@@ -574,8 +582,8 @@ def clean_and_jerk(rig, base):
             # The elbows whip round the bar, then drop under it before the drive.
             turned = clamp((t - .52) / .2, 0, 1)
             press = smooth((t - 1.18) / .16)
-            pole = flow(t, (.52, V(s * .9, .55, 0)), (.62, V(s, .1, -.2)), (.74, V(s * .6, -1, .1)),
-                        (1.02, V(s * .6, -1, .1)), (1.18, V(s * .8, -1, -.6)), (1.28, V(s * .95, -.4, -.7)),
+            pole = flow(t, (.52, V(s * .9, .55, 0)), (.60, V(s, .1, -.35)), (.70, V(s * .75, -.7, -.45)), (.82, V(s * .1, -1, -.15)),
+                        (1.02, V(s * .1, -1, -.25)), (1.18, V(s * .1, -1, -.7)), (1.28, V(s * .8, -.6, -.7)),
                         (1.40, V(s * .8, .25, -.7)))
             sh = p.j['upperarm_' + side]
             # The hand turns about the bar: fingers down, then forward, then up.
@@ -596,7 +604,85 @@ def clean_and_jerk(rig, base):
     return frame, land
 
 
+def block_start(rig, base):
+    """Track sprints: into the blocks, set, out low, two driving steps, then a jump stop."""
+    land, into, gun = 2.25, 2.2, .92
+    goal_at = lambda t: base.at(into + t - land)
+    # Shoe positions under the ankle: in the blocks, each step, and the stop.
+    L0, R0 = V(.10, 2.68, .05), V(-.10, 3.06, .07)
+    R1, L1 = V(-.10, 1.62, .004), V(.10, .78, .004)
+    num = lambda t, *keys: flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
+
+    def foot(t, side, goal):
+        ft, ball = goal['foot_' + side], goal['ball_' + side]
+        end = V(ft.x, ft.y, .004)
+        if side == 'l':
+            if t < 1.18:
+                return L0, num(t, (0, .62), (gun, .62), (1.18, 1.05))
+            if t < 1.62:
+                return m.step(t, 1.18, 1.56, L0, L1, .20), num(t, (1.18, 1.05), (1.34, .95), (1.54, .30), (1.62, .22))
+            if t < 1.80:
+                return L1, num(t, (1.62, .22), (1.70, .35), (1.80, .85))
+            return m.step(t, 1.80, 2.04, L1, end, .13), num(t, (1.80, .85), (2.0, .1), (2.06, 0))
+        if t < 1.0:
+            return R0, num(t, (0, .72), (gun, .72), (1.0, .95))
+        if t < 1.36:
+            return m.step(t, 1.0, 1.32, R0, R1, .17), num(t, (1.0, .95), (1.14, .9), (1.30, .35), (1.36, .30))
+        if t < 1.56:
+            return R1, num(t, (1.36, .30), (1.44, .40), (1.56, .95))
+        return m.step(t, 1.56, 2.02, R1, end, .24), num(t, (1.56, .95), (1.78, .6), (1.98, .1), (2.04, 0))
+
+    def frame(t):
+        goal = goal_at(t)
+        gj = goal['joints']
+        if t >= land:
+            return goal
+        w = smooth((t - 1.98) / (land - 1.98))
+        end = gj['pelvis']
+        pel = V(0, num(t, (0, 2.86), (.45, 2.92), (.62, 2.86), (gun, 2.84), (1.0, 2.76), (1.18, 2.36), (1.34, 1.90), (1.56, 1.22), (1.80, .56), (2.02, .20), (land, end.y)),
+                num(t, (0, .74), (.40, .66), (.66, .82), (gun, .82), (1.18, .87), (1.36, .83), (1.56, .90), (1.70, .86), (1.82, .88), (2.04, .74), (land, end.z)))
+        lean = num(t, (0, .75), (.40, 1.45), (.66, 1.66), (gun, 1.66), (1.18, 1.02), (1.36, .82), (1.56, .62), (1.80, .36), (2.04, .42), (land, .5))
+        look = num(t, (0, .5), (.45, 1.15), (gun, 1.2), (1.2, .7), (1.56, .3), (land, .1))
+        twist = .16 * math.sin(math.pi * clamp((t - 1.0) / .33, 0, 1)) - .16 * math.sin(math.pi * clamp((t - 1.36) / .3, 0, 1))
+        p = m.Pose(rig, pel, lean, look=look, chest_twist=twist, arch=.02)
+        for side, s in SIDES:
+            at, toes = foot(t, side, gj)
+            ft, ball = gj['foot_' + side], gj['ball_' + side]
+            yaw = abs(math.atan2(ball.x - ft.x, -(ball.y - ft.y))) * smooth((t - 1.9) / .14) + .04
+            m.jump_sole(p, side, at, toes, yaw)
+        # Hands on the line until the gun. Then each arm drives against its own leg.
+        up = smooth((t - gun) / .1)
+        for side, s in SIDES:
+            sh = p.j['upperarm_' + side]
+            ground = V(s * .24, 2.235, .135)
+            # +1: the hand is in front of the face. -1: behind the hip.
+            swing = num(t, (gun, 0), (1.16, -s), (1.38, -s * .9), (1.60, s), (1.80, s * .7), (2.02, 0))
+            front, rear = V(-.06 * s, -.34, -.02), V(.10 * s, .24, -.38)
+            free = sh + mix(rear, front, .5 + .5 * swing)
+            reach = 1 - smooth((t + .0) / .42) if t < .42 else 0
+            wrist = mix(mix(ground, sh + V(.10 * s, -.22, -.38), reach), free, up)
+            pole = mix(V(s * .9, .5, .1), V(s * .45, 1, -.5), up)
+            along = slerp(V(s * .12, -.28, -1), mix(V(-.1 * s, .1, -1), V(-.1 * s, -.55, .85), .5 + .5 * swing), up)
+            palm = slerp(V(0, .9, -.3), V(-s, 0, 0), up)
+            p.hand(side, wrist, pole, along, palm, mix(V(.55, 0, 0), V(.45, 0, 0), up).x)
+        f = p.frame()
+        joints = blend_dirs(rig, f['joints'], gj, w)
+        out = dict(f, joints=joints, headR=ortho([mix(a, b, w) for a, b in zip(f['headR'], goal['headR'])]))
+        for side, _ in SIDES:
+            # Turning each bone moves the feet a little: put the legs back on them.
+            k = 'footUp' + side.upper()
+            out[k] = slerp(f[k], goal[k], w)
+            shoe = slerp(f['joints']['ball_' + side] - f['joints']['foot_' + side], gj['ball_' + side] - gj['foot_' + side], w) * rig.length['ball_' + side]
+            ball = mix(f['joints']['ball_' + side], gj['ball_' + side], w)
+            knee, ankle = m.ik(joints['thigh_' + side], ball - shoe, joints['calf_' + side] - joints['thigh_' + side], rig.length['calf_' + side], rig.length['foot_' + side])
+            joints['calf_' + side], joints['foot_' + side], joints['ball_' + side] = knee, ankle, ankle + shoe
+        return out
+
+    return frame, land
+
+
 POSED = {
+    'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (catch, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
 }
@@ -718,7 +804,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(volleyball_spike=.0014, badminton_smash=.0018, gridiron_catch=.002, clean_and_jerk=.0008)
+TOL = dict(volleyball_spike=.0014, badminton_smash=.002, gridiron_catch=.002, clean_and_jerk=.0008)
 
 
 def main():
@@ -739,7 +825,7 @@ def main():
             print(name, 'moved', [round(c, 3) for c in reel.move])
         else:
             frame, land = POSED[name][0](base.rig, base)
-            into = {'gridiron_catch': dunk.SQUAT_BOTTOM, 'clean_and_jerk': 2.86}[name]
+            into = {'gridiron_catch': dunk.SQUAT_BOTTOM, 'clean_and_jerk': 2.86, 'block_start': 2.2}[name]
         frames = assemble(base.rig, frame, land)
         camera = dict(right=(0, -1, 0), dir=(-1, 0, 0), up=(0, 0, 1), uc=0, zc=1.2, ortho=4, aspect=1)
         # The file only says "a ball-like prop": the player knows each sport's equipment.

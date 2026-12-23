@@ -65,7 +65,8 @@ export type SportVenue =
   | 'badminton_net'
   | 'home_plate'
   | 'end_zone'
-  | 'finish_gantry'
+  | 'starting_blocks'
+  | 'finish_line'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 

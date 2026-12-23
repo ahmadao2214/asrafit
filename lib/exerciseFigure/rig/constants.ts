@@ -124,8 +124,9 @@ export const ENV_KIND_ID = {
   badminton_net: 16,
   home_plate: 17,
   end_zone: 18,
-  finish_gantry: 19,
+  finish_line: 19,
   loaded_bar: 20,
+  starting_blocks: 21,
 } as const
 
 /**
@@ -200,7 +201,7 @@ export const VENUE = {
     mesh: 0.125,
   },
   badminton_net: {
-    y: -1.725,
+    y: -1.3,
     x: [-1.75, 1.75],
     top: 1.55,
     bottom: 0.79,
@@ -214,13 +215,21 @@ export const VENUE = {
     bottom: 0.04,
     mesh: 0.09,
   },
-  /** The strike goes in under the near top corner. */
-  soccer_goal: { y: -2.6, x: [-0.4, 1.7], top: 2, depth: 0.6 },
+  /** The strike goes in under the near top corner, and pushes the net back at `corner` (x, z). */
+  soccer_goal: { y: -2.6, x: [-0.4, 1.7], top: 2.15, depth: 0.6, corner: [0.42, 1.8] },
   /** Centre of the plate, under the point where the bat meets the ball. */
   home_plate: { x: -0.48, y: 0.2 },
   /** The goal line the catch carries the athlete over. */
   end_zone: { y: 0.95 },
-  finish_gantry: { y: 1.65, x: 1.05, top: 2.4 },
+  /** The two shoes in the blocks: across, along. */
+  starting_blocks: {
+    pedals: [
+      [0.1, 2.68],
+      [-0.1, 3.06],
+    ],
+    line: 2.19,
+  },
+  finish_line: { y: 1.65 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */

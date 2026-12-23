@@ -17,8 +17,22 @@ import {
   createPayoffSequencePlayer,
   payoffClips,
 } from '../../lib/exerciseFigure/chalk/payoffSequence'
-import { BONE_FLOATS, REST, add, apply, cross, dot, len, mul, sub } from '../../lib/exerciseFigure/chalk/pose'
-import { VERTEX_BYTES, VERTEX_FLOATS, type MeshBuffers } from '../../lib/exerciseFigure/chalk/sculpt'
+import {
+  BONE_FLOATS,
+  REST,
+  add,
+  apply,
+  cross,
+  dot,
+  len,
+  mul,
+  sub,
+} from '../../lib/exerciseFigure/chalk/pose'
+import {
+  VERTEX_BYTES,
+  VERTEX_FLOATS,
+  type MeshBuffers,
+} from '../../lib/exerciseFigure/chalk/sculpt'
 import { JOINT_NAMES } from '../../lib/exerciseFigure/motion'
 import { BALL_RADIUS } from '../../lib/exerciseFigure/rig/constants'
 import type { Vec3 } from '../../lib/exerciseFigure/types'
@@ -40,13 +54,25 @@ const SPORTS: Record<
   basketball: { category: 2 },
   soccer: { category: 1, strike: 'strike', by: 'boot', radius: BALL_RADIUS.soccer_ball },
   volleyball: { category: 2, strike: 'spike', by: 'hand', radius: BALL_RADIUS.volleyball },
-  pickleball: { category: 3, strike: 'drop', by: 'gear', radius: BALL_RADIUS.pickleball, hands: 'r' },
+  pickleball: {
+    category: 3,
+    strike: 'drop',
+    by: 'gear',
+    radius: BALL_RADIUS.pickleball,
+    hands: 'r',
+  },
   football: { category: 4, strike: 'catch', by: 'hands' },
   weightlifting: { category: 4, hands: 'lr' },
   'general-fitness': { category: 2 },
   'track-sprints-jumps': { category: 2 },
   'track-distance': { category: 1 },
-  tennis: { category: 3, strike: 'winner', by: 'gear', radius: BALL_RADIUS.tennis_ball, hands: 'r' },
+  tennis: {
+    category: 3,
+    strike: 'winner',
+    by: 'gear',
+    radius: BALL_RADIUS.tennis_ball,
+    hands: 'r',
+  },
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
   badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.017, hands: 'r' },
@@ -87,12 +113,17 @@ function place({ mesh, bytes }: Skin, k: number, block: Float32Array): Vec3 {
   const out = add(mul(by(a, p), 1 - u), mul(by(b, p), u))
   const t = -p[1] - 0.15
   if (a >= BONE_PROP || mesh.v[o + 3] <= 2.5 || t <= 0) return out
-  const axis = (i: number): Vec3 => [block[a * 16 + i], block[a * 16 + i + 1], block[a * 16 + i + 2]]
+  const axis = (i: number): Vec3 => [
+    block[a * 16 + i],
+    block[a * 16 + i + 1],
+    block[a * 16 + i + 2],
+  ]
   const up = axis(8)
   const fwd = mul(axis(4), -1)
   const sole = apply(block, a, [p[0], -0.15, -0.9605])
   const ease = Math.max(0, Math.min(1, (sole[2] - 0.02) / 0.05))
-  const bend = Math.max(0, Math.min(1.35, Math.atan2(-fwd[2], up[2]))) * (1 - ease * ease * (3 - 2 * ease))
+  const bend =
+    Math.max(0, Math.min(1.35, Math.atan2(-fwd[2], up[2]))) * (1 - ease * ease * (3 - 2 * ease))
   const h = p[2] + 0.9605
   return add(
     sole,
@@ -221,7 +252,11 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
       const { player, t: start } = make()
       const [body] = meshesForClip(player.consts, athlete)
       const skin = skinOf(
-        spec.by !== 'gear' ? body : player.consts.opens ? swappedMeshes(player.consts).then : meshesForClip(player.consts, athlete)[1]
+        spec.by !== 'gear'
+          ? body
+          : player.consts.opens
+            ? swappedMeshes(player.consts).then
+            : meshesForClip(player.consts, athlete)[1]
       )
       const frames: { t: number; feet: Record<'l' | 'r', Vec3> }[] = []
       const grips: Record<string, { z: number[]; r: number[] }> = {}
@@ -261,13 +296,26 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
       const most = (list: Plant[]) => list.reduce((a, b) => (b.cm > a.cm ? b : a), none)
       const worst = most(all)
       const rest = [
-        most(plants(frames.filter((f) => f.t < from && way === 'opening'), standing)),
-        most(plants(frames.filter((f) => f.t > landed + 0.4), standing)),
+        most(
+          plants(
+            frames.filter((f) => f.t < from && way === 'opening'),
+            standing
+          )
+        ),
+        most(
+          plants(
+            frames.filter((f) => f.t > landed + 0.4),
+            standing
+          )
+        ),
       ]
       const label = `${athlete === 'female' ? 'her' : 'him'} ${way}`
-      said.push(`  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${round(rest[0].cm)}, at rest ${round(rest[1].cm)}`)
+      said.push(
+        `  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${round(rest[0].cm)}, at rest ${round(rest[1].cm)}`
+      )
       if (verbose)
-        for (const p of all) if (p.cm > 0.3) console.log('   ', label, p.foot, round(p.from), round(p.to), round(p.cm))
+        for (const p of all)
+          if (p.cm > 0.3) console.log('   ', label, p.foot, round(p.from), round(p.to), round(p.cm))
       if (worst.cm > MARK.slide) wrong.push(`slide ${label}`)
       for (const [s, g] of Object.entries(grips)) {
         const range = (v: number[]) => 100 * (Math.max(...v) - Math.min(...v))
@@ -284,7 +332,10 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
         let at = block()
         while (fine.player.getPhaseInfo().beat !== spec.strike) ((t += 1 / 960), (at = block()))
         const tris = strikers(skin, spec.by)
-        const cm = spec.by === 'hands' ? catchGap(skin, tris, at) : gap(skin, tris, at, spec.by, spec.radius!)
+        const cm =
+          spec.by === 'hands'
+            ? catchGap(skin, tris, at)
+            : gap(skin, tris, at, spec.by, spec.radius!)
         said.push(`    contact at ${round(t)} s: gap ${round(cm)} cm`)
         if (!(Math.abs(cm) <= MARK.contact)) wrong.push(`contact ${label}`)
       }
@@ -292,12 +343,16 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
   }
   const own = payoffClips(createPayoffSequencePlayer({ sport, categoryId: spec.category }).chain)[2]
   if (sport !== 'general-fitness') {
-    const file = fileURLToPath(new URL(`../../assets/exercise-figure/${own}.wfm.ts`, import.meta.url))
+    const file = fileURLToPath(
+      new URL(`../../assets/exercise-figure/${own}.wfm.ts`, import.meta.url)
+    )
     const text = readFileSync(file, 'utf8')
     said.push(`  motion ${text.length} bytes (${gzipSync(text).length} compressed)`)
     if (text.length > MARK.bytes) wrong.push('size')
   }
-  console.log(`${wrong.length ? 'MISS' : 'PASS'} ${sport}${wrong.length ? `: ${wrong.join(', ')}` : ''}`)
+  console.log(
+    `${wrong.length ? 'MISS' : 'PASS'} ${sport}${wrong.length ? `: ${wrong.join(', ')}` : ''}`
+  )
   console.log(said.join('\n'))
   if (wrong.length && sport !== 'basketball') failed++
 }

@@ -227,6 +227,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get tennis_forehand(): string {
     return require('./tennis_forehand.wfm.ts').default
   },
+  get block_start(): string {
+    return require('./block_start.wfm.ts').default
+  },
   get track_finish(): string {
     return require('./track_finish.wfm.ts').default
   },
