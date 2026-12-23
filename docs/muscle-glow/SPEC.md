@@ -45,9 +45,9 @@ Every clip is listed by kind at the end, with the one-sided ones marked.
 
 **Back-to-back jumps.** When the next push follows the landing straight away (depth jump, alternating lunge jump, and the two linked jumps in consecutive broad jumps), landing and push are one pulse. The muscle never lets go in between, and two bumps per jump would also flash too often. Alternating lunge jump lights the front leg, like the other lunges.
 
-**The fade.** One rule shapes every clip. A brighter level builds over the whole of its effort. A dimmer one eases off from where the effort ends, for at least 0.6 s or half the way back, whichever is longer. Where a jump or a switch of legs leaves less room, the glow starts to change a little before the movement does.
+**The fade.** A brighter level builds over the whole of its effort. A dimmer one eases off from where the effort ends, for at least 0.6 s or half the way back, whichever is longer. Where a jump leaves less room, the glow starts to change a little before the movement does. Where the legs switch, the next one starts a little later, so the first has 0.45 s to ease off.
 
-**Fast drills.** Running and skipping drills, the sled and tank push, jumping jacks and pogo hops are too fast to fade on every step. Both legs start at 0.3, build to full over three quarters of about 3.2 seconds, and ease back over the rest. That is four strides of the jog. The build lasts a whole number of loops, so it always joins up.
+**Fast drills.** Running and skipping drills, the sled and tank push, jumping jacks and pogo hops are too fast to fade on every step. Both legs start at 0.3, build to full over three quarters of about 3.2 seconds, and ease back over the rest. That is four strides of the jog. The build lasts a whole number of loops so that it joins up, which makes it 2.3 s (jumping jacks) to 4.3 s (shuttle sprint).
 
 ## Values
 
@@ -112,7 +112,7 @@ Step 6 keeps its own glow and must not change.
 | Check | Passes when |
 |---|---|
 | Coverage | Every shown clip has an entry, or is one of the 13 that light nothing |
-| Curves | Brightness and side match at the start and end of every loop, moving glow stays at or below 0.998, and the two sides either share one curve or are never lit at the same time |
+| Curves | Brightness and side match where the curve starts over, moving glow stays at or below 0.998, and the two sides either share one curve or are never lit at the same time |
 | No snaps | No outline pixel changes by more than 24/255 per 0.02 step of glow from 0 to 0.998, with the pose held still, including stripes, one side lit alone, limbs that overlap on screen, and both athletes. The step out of a still changes under 0.1% of the pixels by more than that |
 | Flashes | At most 3 in any one second, for every clip × 5 skin tones. Brightness and saturated-red flashes are counted separately, and left and right pulses are added together in one shared one-second window |
 | Stills | Identical to today's, except the one-sided moves and stretches listed at the end. Every one-sided still lights exactly one side, and no lit clip has a blank still |

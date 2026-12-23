@@ -66,7 +66,7 @@ export function stillGlow(effort: Effort, phase: number): SideGlow {
   const peak = Math.max(...[...effort.left, ...(effort.right ?? [])].map(([, glow]) => glow))
   const lit = effort.kind === 'stretch' ? peak : 1
   if (!effort.right) return [lit, lit]
-  for (let ahead = 0; ahead < 1; ahead += SEARCH_STEP) {
+  for (let ahead = 0; ahead < (effort.loops ?? 1); ahead += SEARCH_STEP) {
     const [left, right] = movingGlow(effort, phase + ahead)
     if (left !== right) return left > right ? [lit, 0] : [0, lit]
   }

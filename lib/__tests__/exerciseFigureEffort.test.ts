@@ -26,7 +26,7 @@ const both: Effort = {
     [0.8, 0.4],
   ],
 }
-/** Alternates like a jog: left over the first half of the loop, right over the second. */
+/** Alternates: left over the first half of the loop, right over the second. */
 const alternating: Effort = {
   kind: 'gait',
   left: [
@@ -263,6 +263,16 @@ describe('the figure', () => {
     expect(left).toBeGreaterThan(0)
     expect(left).toBeLessThan(0.4)
     expect(fades(player.packed(0.2 * player.period))[0]).toBeCloseTo(1 - left, 5)
+  })
+
+  it('keeps building past the end of the clip in a fast drill', () => {
+    const player = createChalkPlayer('jog', MOTION_BASE64.jog)
+    const { loops } = EFFORT_BY_CLIP.jog
+    const fade = (loop: number) => fades(player.packed(loop * player.period))[0]
+    expect(fade(0)).toBeCloseTo(0.7, 5)
+    expect(fade(1)).toBeLessThan(0.6)
+    expect(fade(2)).toBeLessThan(fade(1))
+    expect(fade(loops!)).toBeCloseTo(0.7, 5)
   })
 
   it('carries each side to the shader, and tells a still from the loop', () => {

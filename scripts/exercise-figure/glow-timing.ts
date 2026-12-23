@@ -31,7 +31,7 @@ const DIM = 0.4
 const SOFT = 0.5
 /** Seconds the glow takes to ease off, where there is room. A long way back takes half its time. */
 const EASE = 0.6
-/** The least room to ease off before the other side starts, taken from the end of the drive. */
+/** The least time to ease off before the other side starts. That side starts later if it can. */
 const HANDOVER = 0.45
 /** The least seconds from dark to full. A quicker push or landing starts to glow just before it. */
 const RISE = 0.4
@@ -46,7 +46,7 @@ const PAUSE = 0.08
 /** Seconds the load must be off for the glow to go out: it takes two fades to show. */
 const REST = 0.45
 /** Share of the loop with both sides out, where one hands over to the other. */
-const GAP = 0.01
+const GAP = 0.02
 /** Samples a loop. */
 const N = 480
 
@@ -524,6 +524,20 @@ function settle(runs: Run[], period: number, keep: Reading['keep'] = () => false
   }
 }
 
+/** A short dimmed moment on the way from dark to full is part of one build. */
+function merged(runs: Run[], period: number): Run[] {
+  const out = joined(runs)
+  for (let i = out.length - 1; i >= 0; i--) {
+    const [run, before, after] = [out[i], out.at(i - 1)!, out[(i + 1) % out.length]]
+    const dark = !before.level || before.side !== run.side
+    if (!dark || run.level !== DIM || after.level !== 1 || after.side !== run.side) continue
+    if ((lasts(out, i) / N) * period >= RISE) continue
+    after.from = run.from
+    out.splice(i, 1)
+  }
+  return out
+}
+
 /**
  * The runs as a curve. A brighter level builds up over its whole run, or until `full`. A dimmer
  * one eases in from where its run starts, and then holds.
@@ -531,16 +545,7 @@ function settle(runs: Run[], period: number, keep: Reading['keep'] = () => false
 function curve(runs: Run[], period: number, side?: Side): GlowCurve {
   const other = runs.filter((run) => side && run.side && run.side !== side && run.level)
   const seconds = (a: number, b: number) => (((b - a + N) % N) / N) * period
-  const all = joined(runs.map((run) => (other.includes(run) ? { from: run.from, level: 0 } : run)))
-  // A dimmed moment on the way from dark to full is part of one build.
-  const mine = all.map((run) => ({ ...run }))
-  for (let i = mine.length - 1; i >= 0; i--) {
-    const [before, after] = [mine.at(i - 1)!, mine[(i + 1) % mine.length]]
-    if (before.level || mine[i].level !== DIM || after.level !== 1) continue
-    if (seconds(mine[i].from, after.from) >= RISE) continue
-    after.from = mine[i].from
-    mine.splice(i, 1)
-  }
+  const mine = joined(runs.map((run) => (other.includes(run) ? { from: run.from, level: 0 } : run)))
   if (mine.length === 1) return [[0, mine[0].level]]
   const at = (i: number) => mine[(i + mine.length) % mine.length]
   /** Seconds a run has to ease off: until the next one, or until the other side starts. */
@@ -814,7 +819,29 @@ function readWindows(clip: Clip, recipe: WindowRecipe): GlowCurve[] {
   )
 }
 
-function inTurn(runs: Run[], period: number) {
+/** Starts a side a little later if the other has only just finished its drive, so that can fade. */
+function delayed(runs: Run[], period: number): Run[] {
+  const seconds = (samples: number) => (samples / N) * period
+  return runs.flatMap((run, i) => {
+    const before = [1, 2].map((back) => runs[(i + runs.length - back) % runs.length])
+    const last = before[0].level ? before[0] : before[1]
+    if (!run.level || !last.level || last.side === run.side) return run
+    const ended = last === before[0] ? run.from : before[0].from
+    const build = ahead(run.from, run.full ?? runs[(i + 1) % runs.length].from)
+    const late = Math.min(
+      HANDOVER - seconds(ahead(ended, run.from)),
+      seconds(build) - RISE * run.level
+    )
+    if (late <= 0) return run
+    return [
+      { from: run.from, level: 0 },
+      { ...run, from: wrap(run.from + (late / period) * N) },
+    ]
+  })
+}
+
+function inTurn(found: Run[], period: number) {
+  const runs = delayed(found, period)
   const [left, right] = apart(curve(runs, period, 'l'), curve(runs, period, 'r'))
   return { left, right }
 }
@@ -824,7 +851,8 @@ function oneSide(kind: EffortKind, side: Side, lit: GlowCurve): Effort {
   return { kind, left, right }
 }
 
-function shaped(kind: EffortKind, runs: Run[], period: number): Effort {
+function shaped(kind: EffortKind, found: Run[], period: number): Effort {
+  const runs = merged(found, period)
   const sides = [...new Set(runs.flatMap(({ side }) => side ?? []))]
   if (sides.length === 1) return oneSide(kind, sides[0], curve(runs, period))
   if (sides.length) return { kind, ...inTurn(runs, period) }
