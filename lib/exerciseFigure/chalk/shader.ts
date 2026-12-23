@@ -43,7 +43,9 @@ function apparatusPaint(scheme: Scheme): string {
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
  * `scene.tail`. At 0 every value is computed exactly as before she existed.
- * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1. */
+ * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
+ * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
+ * as in every exercise demo) to 1 (no pigment, edge or contour at all). */
 export const CHALK_SHADER = /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
@@ -320,6 +322,7 @@ fn apparatusPaint(i:i32)->vec3f{
  col+=vec3f(.09*(.5-grain)*select(.25,.48,m<.5 && !jerseyMask));
  col*=mix(1.,v.mat.y,.35);
  let ma=paint.marker.xyz;
+ let glow=1.-clamp(paint.marker.w,0.,1.);
 
  var core=v.mat.z;
  var help=v.mat.w;
@@ -378,7 +381,7 @@ fn apparatusPaint(i:i32)->vec3f{
  let line=smoothstep(.46-dw*1.33,.46-dw*.88,core);
  let inside=smoothstep(.46-dw*.14,.46+dw*.27,core);
  let tint=ma*select(1.,.94,hem);
- col=mix(col,mix(band,tint,inside),line);
+ col=mix(col,mix(band,tint,inside),line*glow);
  if((v.hand==1u || v.hand==2u) && insideGrip(v.world)){discard;}
  let seat=trunk && z<.082 && z>-.1 && p.y>.038;
  if(seat){col=mix(col,vec3f(.074,.064,.059), .20*(1.-smoothstep(.001,.006,ax)));}
@@ -391,7 +394,7 @@ fn apparatusPaint(i:i32)->vec3f{
  if(hairy){material=7.;}
  // Edge-on faces of the thin hoop parts would be all outline.
  if(m>12.5 && N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
- if(inside>.86){material=8.;}
+ if(inside>.86 && glow>.35){material=8.;}
  if(seat && ax<.007){material=9.;}
  if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
  return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
@@ -412,6 +415,9 @@ fn outlined(a:f32)->f32{
  let xy=vec2i(pos.xy);
  let halfSize=scene.viewport.xy*.5;
  let dark=paint.bg.w<.5;
+ let glow=1.-clamp(paint.marker.w,0.,1.);
+ // The contour is gone by the glow at which the muscle stops being its own material (chalkCel).
+ let contour=glow*smoothstep(.35,.6,glow);
  var sum=vec3f(0.);var coverage=0.;var solid=0.;var seatSeam=false;
  for(var k=0;k<4;k++){
   let val=textureLoad(lit,xy,k);
@@ -478,11 +484,11 @@ fn outlined(a:f32)->f32{
    shaded=mix(shaded,line*coverage,edge*.56);
    if(activeCount>0. && solid<.5 && !(mat==3. && activeCount>=3.)){
     let stroke=vec3f(.034,.029,.025);
-    shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77));
+    shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77)*contour);
    }
    // A partially covered triangle on the pelvis may expose one sample of a
    // hidden shorts edge. Seal only surrounded samples, preserving the seam.
-   if(activeCount>=6. && (mat==3. || mat==8.) && coverage==1.){shaded=paint.marker.rgb;}
+   if(activeCount>=6. && glow>.35 && (mat==3. || mat==8.) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,glow);}
   }
  }
  let fg=vec4f(shaded,coverage)+shadow*(1.-coverage);

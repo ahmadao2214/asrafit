@@ -104,17 +104,14 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u
 
 // ---------------------------------------------------------------- motions and how each is shown
 
-/** The muscles inked while a motion plays. */
+/** The muscles inked while a motion plays. The payoff hatches no supporting muscle. */
 interface Ink {
   primary: readonly string[]
   supporting: readonly string[]
 }
-const LEGS: Ink = {
-  primary: ['quads', 'glutes', 'calves'],
-  supporting: ['hamstrings'],
-}
-const BASE: Ink = { primary: ['quads', 'glutes'], supporting: ['hamstrings'] }
-const TRUNK: Ink = { primary: ['core'], supporting: ['glutes'] }
+const LEGS: Ink = { primary: ['quads', 'glutes', 'calves'], supporting: [] }
+const BASE: Ink = { primary: ['quads', 'glutes'], supporting: [] }
+const TRUNK: Ink = { primary: ['core'], supporting: [] }
 
 /** A camera: turn and tilt in degrees, the point it centres on, and the metres that must fit. */
 interface Shot {
@@ -128,7 +125,7 @@ interface Shot {
 
 interface Direction {
   ink: Ink
-  /** How hard the inked muscles work, 0 to 1, by motion time. */
+  /** How brightly the inked muscles glow, 0 (plain skin and kit) to 1, by motion time. */
   effort: Track
   shot: (t: number) => Shot
 }
@@ -184,39 +181,51 @@ const broadShotY = track([
   [2.6, -0.1],
 ])
 
+/** Two foot strikes in the sprint's half-second loop, each centred on its ground contact. */
+const STRIKE = { at: 0.09, every: 0.25 } as const
+const stride: Track = (t) =>
+  0.575 + 0.425 * Math.cos((2 * Math.PI * (t - STRIKE.at)) / STRIKE.every)
+
 const DIRECTIONS = {
   bodyweight_squat: {
     ink: BASE,
+    // The engine charges on the way down and drives up.
     effort: track([
-      [0.45, 0.28],
-      [1.1, 0.8],
-      [SQUAT_BOTTOM, 1],
-      [2.45, 0.8],
-      [2.95, 0.28],
+      [0.5, 0],
+      [0.85, 1],
+      [1.85, 1],
+      [2.45, 0.35],
+      [2.85, 0],
     ]),
     shot: still(-36, 7, 0, 0.86, 2.12, 1.4),
   },
   jump_squat: {
     ink: LEGS,
+    // Dip, push off, soft in the air, a quick catch, then loaded again for the next rep.
     effort: track([
-      [0, 1],
-      [0.733, 1],
-      [1.567, 0.72],
-      [2.2, 0.85],
-      [2.8, 1],
+      [0, 0.4],
+      [0.25, 0.4],
+      [0.45, 1],
+      [0.95, 1],
+      [1.25, 0.2],
+      [1.85, 0.2],
+      [2.2, 0.55],
+      [2.6, 0.05],
+      [2.8333, 0.4],
     ]),
     shot: still(-56, 5, -0.06, 1.24, 2.84, 1.7),
   },
   [DUNK]: {
     ink: LEGS,
+    // Clean on the run-up, lit through the two-foot plant and takeoff, clean again for the slam.
     effort: track([
-      [0, 0.7],
-      [0.55, 0.8],
-      [0.82, 1],
-      [1.1, 1],
-      [1.5, 0.8],
-      [1.78, 0.9],
-      [2, 1],
+      [0.52, 0],
+      [0.74, 1],
+      [1.05, 1],
+      [1.28, 0],
+      [1.7, 0],
+      [1.86, 0.45],
+      [2, 0],
     ]),
     shot: (t: number): Shot => ({
       yaw: dunkShot.yaw(t),
@@ -229,56 +238,61 @@ const DIRECTIONS = {
   },
   box_jump: {
     ink: LEGS,
+    // The push off the floor, out by the time both feet are on the box.
     effort: track([
-      [0, 1],
-      [0.3, 1],
-      [0.6, 0.8],
-      [1.2, 0.5],
-      [1.8, 0.8],
-      [2.1, 1],
+      [0.02, 0],
+      [0.14, 1],
+      [0.36, 1],
+      [0.56, 0],
     ]),
     shot: still(-54, 8, 0.12, 1.08, 2.62, 1.9),
   },
   lunge: {
     ink: BASE,
+    // From the front foot's plant, through the bottom, to standing.
     effort: track([
-      [0.2, 0.35],
-      [1, 1],
+      [0.75, 0],
+      [1.05, 1],
       [1.4, 1],
-      [2.2, 0.35],
+      [2.1, 0],
     ]),
     shot: still(-52, 6, 0.3, 0.88, 2.2, 1.9),
   },
   sprint: {
     ink: LEGS,
-    effort: () => 0.9,
+    effort: stride,
     shot: still(-68, 4, 0, 0.92, 2.3, 1.8),
   },
   woodchop: {
     ink: TRUNK,
-    effort: () => 1,
+    // The chop itself. The bell comes back up unlit.
+    effort: track([
+      [0.15, 0],
+      [0.5, 1],
+      [1.2, 1],
+      [1.75, 0],
+    ]),
     shot: still(-34, 7, 0.06, 0.72, 1.86, 1.6),
   },
   split_squat_jump: {
     ink: LEGS,
+    // The push off the floor, out at the top.
     effort: track([
-      [0, 1],
-      [0.4, 1],
-      [0.7, 0.7],
-      [1.05, 0.85],
-      [1.5, 1],
+      [0.1, 0],
+      [0.25, 1],
+      [0.42, 1],
+      [0.62, 0],
     ]),
     shot: still(-54, 5, 0.04, 1.08, 2.6, 1.8),
   },
   broad_jump: {
     ink: LEGS,
+    // The launch, out in flight.
     effort: track([
-      [0.2, 0.5],
-      [0.5, 1],
-      [0.9, 0.75],
-      [1.15, 1],
-      [1.5, 0.7],
-      [2.5, 0.4],
+      [0.42, 0],
+      [0.54, 1],
+      [0.66, 1],
+      [0.9, 0],
     ]),
     shot: (t: number): Shot => ({
       yaw: -60,
@@ -355,8 +369,10 @@ interface Segment {
   time: Track
   /** Moves the motion along the run, so a foot planted in both motions stays put. */
   shift: number
-  /** The base again: the calves stay inked until the athlete has stood up from the landing. */
-  landing?: boolean
+  /** Replaces the motion's own glow, where the chain cuts away before the motion ends. */
+  effort?: Track
+  /** The base again: the glow of its first rep, which only absorbs the landing. */
+  landing?: Track
 }
 
 interface Chain {
@@ -376,6 +392,12 @@ interface Chain {
 }
 
 const LAND = PAYOFF_TIMES.land
+/** One soft pulse as the legs take the landing, then clean while the athlete settles. */
+const absorb = track([
+  [0.5, 0],
+  [0.9, 0.45],
+  [1.6, 0],
+])
 const first = (clip: ClipId, time: Track): Segment => ({
   clip,
   at: 0,
@@ -414,6 +436,18 @@ const JUMP_IN = {
   cameraBlend: 0.72,
 } as const
 
+/** The jump squat when the next move takes over in the air: it never lands, so no catch shows. */
+const jumpAway = track([
+  [0, 0.4],
+  [0.25, 0.4],
+  [0.45, 1],
+  [0.95, 1],
+  [1.25, 0.2],
+  [1.5, 0],
+  [2.6, 0],
+  [2.8333, 0.4],
+])
+
 const CHAINS: Record<PayoffChainId, Chain> = {
   basketball: {
     prop: 'basketball',
@@ -431,6 +465,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
           [2.75, 2.5],
         ]),
         shift: 0,
+        effort: jumpAway,
       },
       {
         // Blends in while both motions are off the floor, so no foot slides.
@@ -460,7 +495,8 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         cameraBlend: 0.95,
         time: (t) => SQUAT_BOTTOM + Math.max(0, t - LAND),
         shift: 0,
-        landing: true,
+        // The dunk has already absorbed the landing, so the athlete stands up clean.
+        landing: () => 0,
       },
     ],
     build: (t) => 0.4 + t,
@@ -524,7 +560,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         cameraBlend: 0.9,
         time: (t) => 0.7 + (t - LAND),
         shift: 0,
-        landing: true,
+        landing: absorb,
       },
     ],
     build: (t) => 0.4 + t,
@@ -572,6 +608,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
           [2.6, 5.4],
         ]),
         shift: 0,
+        effort: jumpAway,
       },
       {
         // Joins the stride off the floor and touches down running.
@@ -597,7 +634,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         cameraBlend: 0.9,
         time: (t) => 0.5 + (t - LAND),
         shift: -0.24,
-        landing: true,
+        landing: absorb,
       },
     ],
     build: (t) => 0.2 + t,
@@ -668,7 +705,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         cameraBlend: 0.9,
         time: (t) => 0.8 + Math.max(-0.1, t - 4.5),
         shift: 0,
-        landing: true,
+        landing: absorb,
       },
     ],
     build: (t) => 0.2 + t,
@@ -731,7 +768,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         cameraBlend: 0.9,
         time: (t) => 0.8 + (t - LAND),
         shift: -1.13,
-        landing: true,
+        landing: absorb,
       },
     ],
     build: (t) => 0.4 + t,
@@ -1004,23 +1041,22 @@ function createTailClock() {
 /** Offsets of the two muscle rows in the chalk palette (`chalkPalette`). */
 const PRIMARY = 8
 const SUPPORTING = 24
+/** Where the palette says how far the working muscle has faded out (`paint.marker.w`). */
+const FADE = 7
+/** Below this the muscles are at rest. */
+const RESTING = 0.005
+
 /**
- * The least a working muscle shows. The shader inks where mask x flag passes 0.46 and draws a
- * dark edge just below that, so a weaker flag would only darken the thigh.
+ * The glow fades the pigment, never the muscle flags: the shader draws a dark edge where a mask
+ * times its flag nears 0.46, so a flag between 0 and 1 would stain the thigh.
  */
-const MIN_STRENGTH = 0.28
-
-/** 0 for a resting muscle, otherwise MIN_STRENGTH to 1. */
-export function inkStrength(effort: number): number {
-  return effort > 0 ? Math.max(MIN_STRENGTH, Math.min(1, effort)) : 0
-}
-
-function writeInk(palette: Float32Array, ink: Ink, strength: number) {
-  const flag = strength > 0 ? 0.3 + 0.7 * strength : 0
+function writeInk(palette: Float32Array, ink: Ink, glow: number) {
+  const lit = glow > RESTING
   CHALK_MUSCLE_REGIONS.forEach((name, i) => {
-    palette[PRIMARY + i] = ink.primary.includes(name) ? flag : 0
-    palette[SUPPORTING + i] = ink.supporting.includes(name) ? flag : 0
+    palette[PRIMARY + i] = Number(lit && ink.primary.includes(name))
+    palette[SUPPORTING + i] = Number(lit && ink.supporting.includes(name))
   })
+  palette[FADE] = 1 - glow
 }
 
 // ---------------------------------------------------------------- the player
@@ -1030,7 +1066,8 @@ interface Moment {
   clip: Clip
   time: number
   shift: number
-  ink: Ink
+  /** Its glow by motion time. */
+  effort: Track
 }
 /** A shot whose `y` has become `off`: how far it centres from the athlete's hips. */
 type Framing = Omit<Shot, 'y'> & { off: number }
@@ -1053,15 +1090,28 @@ interface Interrupted extends Moment {
 
 const ENTRY = 0.3
 const ENTRY_CAMERA = 0.72
-/** Seconds after the landing that the calves stay inked. */
-const STAND_UP = 1.35
 
 const hipsAt = (m: Moment) => m.clip.hips(wrap(m.clip, m.time)) + m.shift
 
 function momentOf(s: Segment, t: number): Moment {
   const clip = loadClip(s.clip)
-  const ink = s.landing && t - s.at < STAND_UP ? LEGS : clip.ink
-  return { clip, time: s.time(t), shift: s.shift, ink }
+  const time = s.time(t)
+  const effort = (time < clip.duration && s.landing) || s.effort || clip.effort
+  return { clip, time, shift: s.shift, effort }
+}
+
+/**
+ * The muscles lit at one moment, and how brightly. While two motions that light different
+ * muscles blend, the stronger one shows by as much as it leads, so the muscles only change over
+ * at a glow of 0 and none snaps on or off.
+ */
+function glowOf({ a, b, u }: Sample): { ink: Ink; glow: number } {
+  const of = (m: Moment) => m.effort(wrap(m.clip, m.time))
+  if (!a) return { ink: b.clip.ink, glow: sat(of(b)) }
+  const from = (1 - u) * of(a)
+  const to = u * of(b)
+  if (a.clip.ink === b.clip.ink) return { ink: b.clip.ink, glow: sat(from + to) }
+  return { ink: (from > to ? a : b).clip.ink, glow: sat(Math.abs(from - to)) }
 }
 
 function framingOf(m: Moment): Framing {
@@ -1217,7 +1267,7 @@ export function createPayoffSequencePlayer({
   /** Settle the ponytail on the next frame: nothing led up to it. */
   let cut = true
   let ink: Ink = BASE
-  let strength = 0
+  let glow = 0
   /** The tail's run along Y, and what the last frame drew, to tell motion from blending. */
   let carry = 0
   let previous: Sample | null = null
@@ -1299,7 +1349,7 @@ export function createPayoffSequencePlayer({
   function heldSample(): Sample {
     const [id, time] = chain.held[heldPhase]
     const clip = loadClip(id)
-    const b: Moment = { clip, time, shift: 0, ink: clip.ink }
+    const b: Moment = { clip, time, shift: 0, effort: clip.effort }
     return { a: null, b, u: 1, here: hipsAt(b), framing: framingOf(b) }
   }
 
@@ -1405,9 +1455,9 @@ export function createPayoffSequencePlayer({
     writeEnv(s)
     writeCamera(s, frame)
 
-    const effort = (m: Moment) => m.clip.effort(wrap(m.clip, m.time))
-    strength = inkStrength(isStill ? 1 : s.a ? lerp(effort(s.a), effort(s.b), s.u) : effort(s.b))
-    ink = s.a && s.u < 0.5 ? s.a.ink : s.b.ink
+    ;({ ink, glow } = glowOf(s))
+    // A held pose has no arc to pulse through: build and train hold lit, sharpen holds clean.
+    if (isStill) glow = heldPhase === 'sharpen' ? 0 : 1
 
     if (cut || Number.isNaN(dt)) {
       carry = 0
@@ -1436,7 +1486,7 @@ export function createPayoffSequencePlayer({
       // The working muscle changes every frame: one small uniform write ahead of each draw.
       render(target, packed) {
         live.set(base)
-        writeInk(live, ink, strength)
+        writeInk(live, ink, glow)
         renderer.setPalette(live)
         renderer.render(target, packed)
       },
@@ -1477,8 +1527,8 @@ export function createPayoffSequencePlayer({
       tell()
       return draw(s, dt)
     },
-    /** How hard the inked muscles work in the last frame, and which they are. */
-    getInk: () => ({ ...ink, strength }),
+    /** The muscles of the last frame, and how brightly they glow. */
+    getInk: () => ({ ...ink, glow }),
     getPhaseInfo,
     /** Show one phase: `build` and `train` loop, `sharpen` plays once and lands in the base. */
     selectPhase(phase: PayoffPhase) {
