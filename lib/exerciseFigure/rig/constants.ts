@@ -327,8 +327,11 @@ export const BALL_RADIUS = {
  */
 export const VENUE = {
   /** The deck's top is the floor and it ends at y 0. This is how far down the water is. */
-  dive_platform: { water: -1.7 },
-  swim_block: { water: -0.75 },
+  /** The board to break: its middle and half sizes. The shin gets there at `hit`. */
+  dojo_mat: { board: [0.211, -1.18, 1.36], half: [0.011, 0.16, 0.14], hit: 1.14 },
+  /** Water: how high it stands, when and where the hands go in, and how big a splash that makes. */
+  dive_platform: { water: -1.7, entry: 1.56, y: -1.38, size: 1 },
+  swim_block: { water: -0.75, entry: 1.62, y: -3.31, size: 0.7 },
   /** Where the line runs across, on the dive's way. */
   try_line: { y: -2.3 },
   disc_field: { y: -1.2 },

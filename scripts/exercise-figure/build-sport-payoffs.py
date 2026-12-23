@@ -1430,8 +1430,9 @@ def roundhouse(rig, base):
                     (1.26, V(.07, -.20, .96)), (1.48, V(.05, -.17, .90)), (1.70, V(.02, -.10, .84)))
         p = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
         p.gaze(chest * .35, .10 + .35 * min(0, back))
-        pivot = key(t, (.60, .35), (.80, .60), (1.0, 1.85), (HIT, 2.75), (1.28, 2.85), (1.50, 1.3), (1.68, .35))
-        heel = .30 * smooth((t - .74) / .14) * (1 - smooth((t - 1.40) / .2))
+        # The standing foot turns as the hip does, on its ball, with the heel well up off the mat.
+        pivot = lerp(.35, turn + 1.02, smooth((t - .66) / .26) * (1 - smooth((t - 1.44) / .26)))
+        heel = .50 * smooth((t - .72) / .16) * (1 - smooth((t - 1.46) / .2))
         p.stand('l', LEFT, heel, pivot)
         up = smooth((t - .70) / .12)
         down = smooth((t - 1.50) / .20)
@@ -1512,7 +1513,7 @@ def ease_pose(rig, a, b, w):
                 footUpL=slerp(a['footUpL'], b['footUpL'], w), footUpR=slerp(a['footUpR'], b['footUpR'], w), propM=None)
 
 
-def turned(s, turn, about, to):
+def tipped(s, turn, about, to):
     """The whole body turned about a point, which moves to `to`."""
     return dict(joints={k: to + rotate(turn, q - about) for k, q in s['joints'].items()}, headR=m.mm(turn, s['headR']),
                 footUpL=rotate(turn, s['footUpL']), footUpR=rotate(turn, s['footUpR']), propM=None)
@@ -1527,7 +1528,7 @@ def airborne(rig, t, off, on, a, b, shapes, turn=None):
     T, now = on - off, t - off
     ca, cb = mass(a['joints']), mass(b['joints'])
     speed = (cb - ca) * (1 / T) - GRAVITY * (T / 2)
-    return turned(s, turn or m.rx(0), mass(s['joints']), ca + speed * now + GRAVITY * (now * now / 2))
+    return tipped(s, turn or m.rx(0), mass(s['joints']), ca + speed * now + GRAVITY * (now * now / 2))
 
 
 def leap(rig, base, into, land, off, on, out, crouch, arms, landed, shapes, turn):
@@ -1612,22 +1613,14 @@ def over_water(y):
 
 def streamlined(rig):
     """One straight line from the hands to the toes, stood upright: each dive turns it over."""
-    p = Figure(rig, V(0, 0, 0), .05, arch=.03)
+    # The pelvis tucks under and the ribs come down over it, or the seat stands out of the line.
+    p = Figure(rig, V(0, 0, 0), .10, arch=-.24)
     p.gaze(0, .10)
     for side, s in SIDES:
-        down = V(-.075 * s, .02, -1)
+        down = V(-.075 * s, -.03, -1)
         p.limb(side, down, down, V(0, -.22, -.97), V(0, -1, .2))
         p.hand(side, p.j['upperarm_' + side] + V(-.24 * s, -.04, 1).unit() * .525, V(.8 * s, .4, 0), V(-.10 * s, 0, 1), V(0, -1, 0), .1)
     return p.frame()
-
-
-def splash(t, entry, water, y, high):
-    """It waits under the water, comes up where the hands go in, and falls back."""
-    k = t - entry
-    up = smooth(k / .09) * (1 - smooth((k - .13) / .26))
-    # Before and after it is far below, so it doesn't show where the water fades out.
-    down = .75 + 6 * (1 - smooth((k + .1) / .05) * (1 - smooth((k - .39) / .05)))
-    return m.transform((X, Y, Z), V(0, y, water - down + (down + high) * up))
 
 
 def through_one_hole(s, before, k, way):
@@ -1641,13 +1634,13 @@ def through_one_hole(s, before, k, way):
 def platform_dive(rig, base):
     """Diving: a forward dive in pike. Off both feet, the hands go to the toes at the top, the body opens
     out and goes in hands first."""
-    WATER, off, on = -1.7, .74, 1.60
+    WATER, off, on = -1.7, .74, 1.56
     toes = dict(l=V(.075, .045, 0), r=V(-.075, .045, 0))
 
     def ground(t):
         back = key(t, (.40, .20), (.57, .50), (.66, .30), (off, .10))
         root = flow(t, (.40, V(0, .16, .88)), (.57, V(0, .20, .70)), (.66, V(0, .13, .86)), (off, V(0, -.02, 1.07)))
-        p = Figure(rig, root, back, arch=-.03)
+        p = Figure(rig, root, back, arch=-.03 - .19 * smooth((t - .60) / .12))
         p.gaze(0, .15)
         a = key(t, (.40, .9), (.57, -.35), (.66, .7), (off, 1.40))
         for side, s in SIDES:
@@ -1664,7 +1657,7 @@ def platform_dive(rig, base):
         pike.hand(side, pike.j['upperarm_' + side] + V(-.06 * s, .42, -.80).unit() * .52, V(.5 * s, -.6, .2), None, V(0, 1, 0), .1)
     straight = streamlined(rig)
     reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
-    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
+    entry = tipped(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
     T = on - off
 
     def frame(t):
@@ -1676,7 +1669,7 @@ def platform_dive(rig, base):
             u = (t - off) / T
             turn = key(u, (0, 0), (.22, .04), (.42, .28), (.60, 1.05), (.78, 2.25), (.92, 3.04), (1, math.pi))
             s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .52 * T, off + .90 * T, straight)], m.rx(turn))
-        return {**s, 'propM': splash(t, on, WATER, -1.38, .02)}
+        return s
 
     frame.floor = over_water
     return frame, AWAY
@@ -1690,9 +1683,9 @@ def block_dive(rig, base):
 
     def ground(t):
         # On the block the hips sit level with the shoulders, no higher.
-        back = key(t, (.40, 1.58), (.68, 1.61), (.95, 1.45), (off, 1.12))
-        root = flow(t, (.40, V(0, .28, .62)), (.68, V(0, .31, .61)), (.84, V(0, .17, .67)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
-        p = Figure(rig, root, back, arch=.06 - .10 * smooth((t - .8) / .3))
+        back = key(t, (.40, 1.52), (.68, 1.54), (.95, 1.42), (off, 1.12))
+        root = flow(t, (.40, V(0, .28, .595)), (.68, V(0, .31, .585)), (.84, V(0, .17, .66)), (1.0, V(0, -.13, .75)), (off, V(0, -.60, .73)))
+        p = Figure(rig, root, back, arch=.06 - .28 * smooth((t - .8) / .3))
         p.gaze(0, key(t, (.40, 1.25), (.70, 1.15), (.95, .75), (off, .90)))
         p.stand('l', front, .08 + 1.12 * smooth((t - .92) / (off - .92)), .05, V(.12, -1, .1))
         # The back foot goes first, and trails.
@@ -1710,8 +1703,8 @@ def block_dive(rig, base):
     dip, start = .68, 1.05
     tilt = math.pi / 2 + dip
     reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
-    leaning = turned(straight, m.rx(start), mass(straight['joints']), V(0, 0, 0))
-    entry = turned(straight, m.rx(0), mass(straight['joints']), V(0, -2.50, WATER + reach * math.sin(dip)))
+    leaning = tipped(straight, m.rx(start), mass(straight['joints']), V(0, 0, 0))
+    entry = tipped(straight, m.rx(0), mass(straight['joints']), V(0, -2.50, WATER + reach * math.sin(dip)))
     T = on - off
 
     def frame(t):
@@ -1723,7 +1716,7 @@ def block_dive(rig, base):
             u = (t - off) / T
             turn = key(u, (0, start), (.25, 1.22), (.5, 1.50), (.75, 1.85), (1, tilt)) - start
             s = airborne(rig, t, off, on, ground(off), entry, [(off, off + .45 * T, leaning)], m.rx(turn))
-        return {**s, 'propM': splash(t, on, WATER, -2.50 - reach * math.cos(dip) + .04, 0)}
+        return s
 
     frame.floor = over_water
     return frame, AWAY
@@ -1756,11 +1749,11 @@ def dive_flat(rig, base, start, pace, off, on, phase):
 
     LEAN = .95
     left = strides(off)
-    fly = turned(flat(.10, .05, .95), m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+    fly = tipped(flat(.10, .05, .95), m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
     down = flat(.06, .02, .80)
     far = mass(left['joints']).y - mass(down['joints']).y
     T = on - off
-    hit = turned(down, m.rx(0), V(0, 0, 0), V(0, far - pace * .94 * T, 0))
+    hit = tipped(down, m.rx(0), V(0, 0, 0), V(0, far - pace * .94 * T, 0))
 
     def at(t):
         if t < off:
@@ -1769,12 +1762,12 @@ def dive_flat(rig, base, start, pace, off, on, phase):
         if k < 0:
             u = 1 + k / T
             turn = key(u, (0, 0), (.3, .28), (.65, .78), (1, LEAN))
-            level_now = turned(down, m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+            level_now = tipped(down, m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
             return airborne(rig, t, off, on, left, hit, [(off, off + .55 * T, fly), (on - .35 * T, on, level_now)], m.rx(turn))
         # The legs whip up a little as the body stops falling, and the grass slows the slide.
         pose = flat(.06, .02 + .30 * bump(k, 0, .11, .42), .80)
         slid = min(k, pace / GRIP)
-        return turned(pose, m.rx(0), V(0, 0, 0), V(0, hit['joints']['pelvis'].y - pace * .94 * slid + GRIP * slid * slid / 2, 0))
+        return tipped(pose, m.rx(0), V(0, 0, 0), V(0, hit['joints']['pelvis'].y - pace * .94 * slid + GRIP * slid * slid / 2, 0))
 
     return at
 

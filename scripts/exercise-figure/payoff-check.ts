@@ -50,7 +50,7 @@ const JOIN = 2.3
 /** The fade into a tapped phase, which mark 1 does not judge. */
 const FADE = 0.3
 
-type Striker = 'boot' | 'hand' | 'hands' | 'gear' | 'disc'
+type Striker = 'boot' | 'hand' | 'hands' | 'gear' | 'disc' | 'leg'
 const SPORTS: Record<
   string,
   {
@@ -81,7 +81,7 @@ const SPORTS: Record<
   'track-sprints-jumps': { category: 2 },
   'track-distance': { category: 1 },
   'cross-country': { category: 1 },
-  'martial-arts': { category: 4 },
+  'martial-arts': { category: 4, strike: 'kick', by: 'leg' },
   wrestling: { category: 4 },
   gymnastics: { category: 2 },
   cheerleading: { category: 2, hands: 'lr', pair: true },
@@ -212,6 +212,7 @@ function strikers(skin: Skin, by: Striker): number[] {
     const [a, , , part] = skin.bytes.subarray(k * VERTEX_BYTES + 32, k * VERTEX_BYTES + 36)
     if (by === 'gear') return a === BONE_PROP
     const name = JOINT_NAMES[a] ?? ''
+    if (by === 'leg') return /^(calf|foot|ball)_r$/.test(name)
     if (by === 'boot') return skin.mesh.v[k * VERTEX_FLOATS + 3] > 2.5 && name.endsWith('_r')
     return (part === 1 || part === 2) && (by === 'hands' || name.endsWith('_r'))
   }
@@ -250,6 +251,18 @@ function catchGap(skin: Skin, tris: number[], block: Float32Array): number {
     best[side] = Math.min(best[side], inside ? -out : out)
   }
   return 100 * Math.max(best.l, best.r)
+}
+
+/** Centimetres between the face of the board and the kicking leg. Negative: the leg is in the board. */
+function boardGap(skin: Skin, tris: number[], block: Float32Array): number {
+  const { board, half } = VENUE.dojo_mat
+  let near = Infinity
+  for (const k of new Set(tris)) {
+    const [x, y, z] = place(skin, k, block)
+    if (Math.abs(y - board[1]) < half[1] && Math.abs(z - board[2]) < half[2])
+      near = Math.min(near, board[0] - half[0] - x)
+  }
+  return 100 * near
 }
 
 /** A disc cut through its middle: how far out, how high. Hollow underneath, as `apparatus.ts` draws it. */
@@ -348,6 +361,9 @@ const minified = (code: string) =>
 const OWN: Record<string, readonly string[]> = {
   ice_rink: ['skate'],
   trail: ['TRAIL_STONES', 'TRAIL_TUFTS'],
+  dojo_mat: ['boardStand'],
+  dive_platform: ['splash'],
+  swim_block: ['splash'],
 }
 
 /**
@@ -513,7 +529,9 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
             ? catchGap(skin, tris, at)
             : spec.by === 'disc'
               ? discGap(skin, tris, at)
-              : gap(skin, tris, at, spec.by, spec.radius!)
+              : spec.by === 'leg'
+                ? boardGap(skin, tris, at)
+                : gap(skin, tris, at, spec.by, spec.radius!)
         said.push(`    contact at ${round(t)} s: gap ${round(cm)} cm`)
         if (!(Math.abs(cm) <= MARK.contact)) wrong.push(`contact ${label}`)
       }

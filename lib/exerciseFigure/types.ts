@@ -42,7 +42,6 @@ export type SportGear =
   | 'badminton_racquet'
   | 'shuttle'
   | 'pom_pom'
-  | 'splash'
   | 'rugby_ball'
   | 'disc'
   | 'baseball_bat'

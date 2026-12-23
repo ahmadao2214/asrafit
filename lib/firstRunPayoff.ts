@@ -70,7 +70,7 @@ const SHARPEN_LINES: Partial<Record<Sport, string>> = {
   'track-sprints-jumps': 'Explode out of the blocks.',
   volleyball: 'Rise above the net.',
   weightlifting: 'Lock it overhead.',
-  'martial-arts': 'Turn your hip over.',
+  'martial-arts': 'Break the board.',
 }
 
 /**

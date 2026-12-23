@@ -1527,7 +1527,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     base: 'bodyweight_squat',
     into: 2.86,
     leaves: true,
-    prop: 'splash',
     env: 'dive_platform',
     drive: 0.36,
     hit: 1.08,
@@ -1540,7 +1539,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     base: 'bodyweight_squat',
     into: 2.86,
     leaves: true,
-    prop: 'splash',
     env: 'swim_block',
     drive: 0.72,
     hit: 1.34,
@@ -2571,8 +2569,6 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
   volleyball_spike: Infinity,
   gridiron_catch: 1,
-  platform_dive: Infinity,
-  block_dive: Infinity,
   layout_grab: 1.33,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
@@ -2619,6 +2615,89 @@ const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
   'dive_platform',
   'swim_block',
 ])
+
+/** A moving part of a place: where it is now, and the point it shrinks into after a tap. */
+interface Part {
+  m: number[][]
+  at: Vec3
+}
+/** Turned by `a` about the y axis, with what was at `at` now at `to`. */
+const swung = (a: number, at: Vec3, to: Vec3): number[][] => {
+  const [c, s] = [Math.cos(a), Math.sin(a)]
+  return [
+    [c, 0, s, to[0] - c * at[0] - s * at[2]],
+    [0, 1, 0, to[1] - at[1]],
+    [-s, 0, c, to[2] + s * at[0] - c * at[2]],
+    [0, 0, 0, 1],
+  ]
+}
+
+/**
+ * One half of the board, `s` 1 for the upper. The foot folds it away from the middle within a frame.
+ * Then it flies, turning, and lies down flat.
+ */
+function boardHalf(t: number, s: 1 | -1): Part {
+  const { board, half, hit } = VENUE.dojo_mat
+  const [x, y, z] = board
+  const r = half[2] / 2
+  const at: Vec3 = [x, y, z + s * r]
+  const a = Math.max(0, t - hit)
+  const SNAP = 0.015
+  const OPEN = 1.05
+  const b = Math.max(0, a - SNAP)
+  const [out, up] = s > 0 ? [0.9, 1.5] : [1.3, -0.5]
+  const from = z + s * r * (2 - Math.cos(OPEN))
+  const lands = (up + Math.sqrt(up * up + 19.62 * (from - half[0]))) / 9.81
+  const c = Math.min(b, lands)
+  const fold = OPEN * Math.min(1, a / SNAP)
+  const spin = ((s > 0 ? 2.5 : 1.5) * Math.PI - OPEN) * (c / lands)
+  const to: Vec3 = [
+    x + r * Math.sin(fold) + out * (c + 0.08 * (1 - Math.exp(-12 * (b - c)))),
+    y,
+    z + s * r * (2 - Math.cos(fold)) + up * c - 4.905 * c * c,
+  ]
+  return { at, m: swung(-s * (fold + spin), at, to) }
+}
+
+/**
+ * What moves in a place by itself, on the bones of the two props: it fades with the place, and is not
+ * in anyone's hands. By the finish's own clock.
+ */
+/**
+ * The splash and its ripple, from when the hands reach the water. Every drop is drawn where its own
+ * throw takes it: a point's height in the mesh is its speed, so one matrix throws them all, and what
+ * was thrown lower falls back first. `size` is how far out and up it goes.
+ */
+function splash(
+  t: number,
+  { entry, y, size, water }: (typeof VENUE)['swim_block' | 'dive_platform']
+) {
+  const a = t - entry
+  const wet = a > 0
+  const out = size * (1 - Math.exp(-9 * a))
+  const grow = 0.3 + 1.6 * (1 - Math.exp(-3 * a))
+  const at = (w: number, h: number, z: number): Part => ({
+    at: [0, 0, 0],
+    m: [
+      [wet ? w : 0, 0, 0, 0],
+      [0, wet ? w : 0, 0, y],
+      [0, 0, wet ? h : 0, wet ? z : 0],
+      [0, 0, 0, 1],
+    ],
+  })
+  // The rings stand up out of the water, and go as they sink back into it.
+  return [
+    at(out, a * Math.sqrt(size), water - 0.5 * SPLASH_FALL * a * a),
+    at(size * grow, 1, water + 0.012 - 0.045 * a),
+  ]
+}
+/** Metres a second squared: twice a real drop's, so the splash is over before the picture is. */
+const SPLASH_FALL = 22
+const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
+  dojo_mat: (t) => [boardHalf(t, 1), boardHalf(t, -1)],
+  dive_platform: (t) => splash(t, VENUE.dive_platform),
+  swim_block: (t) => splash(t, VENUE.swim_block),
+}
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
 
@@ -2872,6 +2951,19 @@ export function createPayoffSequencePlayer({
     return M
   }
 
+  /** The place's own moving parts, on the finish's clock. */
+  function writeMoving({ a, b, u }: Sample) {
+    const parts = chain.env && MOVING[chain.env]
+    const own = [b, a].filter((m): m is Moment => m?.clip.id === chain.open[2].clip)
+    if (!parts || !own.length) return
+    // A tap on the move that is playing: what it broke or knocked over goes before the new one comes.
+    const now = own.length > 1 && u < 0.5 ? own[1] : own[0]
+    const size = own.length > 1 ? handover(u) : 1
+    parts(now.time).forEach(({ m, at }, i) =>
+      writeMatrix(block, PROP_MATRIX + 16 * i, scaled(m, size, at))
+    )
+  }
+
   function writeEnv(s: Sample, held: number[][] | null) {
     const flags = BONE_FLOATS + 64
     block[flags] = 0
@@ -2915,6 +3007,7 @@ export function createPayoffSequencePlayer({
         M = envM
         if (chain.env === 'soccer_goal')
           writeMatrix(block, PROP2_MATRIX, netPush(held, propAmount(s)))
+        writeMoving(s)
         // Past the deck's edge there is no floor to hold hands and shoes up.
         if (waterOf(chain.env) !== null) block[flags] = OVER_WATER
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone

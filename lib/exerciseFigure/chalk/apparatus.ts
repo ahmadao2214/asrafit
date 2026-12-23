@@ -692,7 +692,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   badminton_racquet: true,
   shuttle: true,
   pom_pom: true,
-  splash: true,
   rugby_ball: true,
   disc: true,
   baseball_bat: true,
@@ -906,6 +905,66 @@ function pool(m: Geometry, water: number, [y0, y1]: [number, number]): void {
   slab(m, [0, (y0 + y1) / 2, water - 0.06 - deep], [1.3, along, deep], MAT_DEPTHS)
 }
 
+/**
+ * What a dive throws up, about the origin: a crown with a ragged lip that opens as it rises, the drops
+ * that break off its points, and two low rings that run out over the water. The heights are speeds, in
+ * metres a second (`splash()` in payoffSequence.ts), so the crown is back down while its drops are up.
+ */
+function splash(m: Geometry): void {
+  const on = (bone: number): [number, number, number] => [BONE_ENV, bone, 1]
+  const POINTS = [5.2, 3.7, 4.6, 3.3, 5.0, 3.9, 4.4, 3.2, 4.8, 3.5, 4.2]
+  const n = POINTS.length
+  // How fast the crown's edge is thrown at `a` (of a turn): points, with low scoops between them.
+  const edge = (a: number) => {
+    const k = Math.floor(a * n)
+    const f = a * n - k
+    return (
+      2.4 + (POINTS[k % n] * (1 - f) + POINTS[(k + 1) % n] * f - 2.4) * Math.cos(Math.PI * f) ** 4
+    )
+  }
+  // Up the outside, which is chalk white, and down the inside, which is water. Both face nearly up,
+  // so the paint is flat: shaded, the crown is ice.
+  const from = m.V.length
+  m.loft('rod', 8 * n, [0, 1, 2, 3, 3, 2, 1, 0], (up, x, y, i) => {
+    const u = up / 3
+    const a = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1
+    const r = 0.24 + 0.4 * u * u - (i < 4 ? 0 : 0.012)
+    return {
+      p: mul([r * x, r * y, edge(a) * u - 0.5], 1000),
+      b: on(BONE_PROP),
+      mat: i < 4 ? MAT_SPRAY : MAT_WATER,
+    }
+  })
+  m.V.slice(from).forEach((v, k) => {
+    const out = k < 4 * 8 * n ? 0.3 : -0.3
+    v.n = unit([out * v.p[0], out * v.p[1], 1])
+  })
+  POINTS.forEach((fast, k) => {
+    const a = (k / n) * 2 * Math.PI
+    for (const [out, more, turn, r] of [
+      [0.66, 1.04, 0, 0.042],
+      [0.86, 1.16, 0.2, 0.026],
+      [0.5, 1.3, -0.24, 0.033],
+    ]) {
+      const c: Vec3 = [out * Math.cos(a + turn), out * Math.sin(a + turn), fast * more]
+      m.loft('sphere', 8, [2.8, 2.1, 1.4, 0.7, 0.3], (p, x, y) => ({
+        p: mul(add(c, [r * Math.sin(p) * x, r * Math.sin(p) * y, 4 * r * Math.cos(p)]), 1000),
+        b: on(BONE_PROP),
+        mat: MAT_SPRAY,
+      }))
+    }
+  })
+  for (const r of [0.5, 0.86])
+    m.loft('rod', 36, [0, 1, 2], (k, x, y) => ({
+      p: mul(
+        [(r + 0.035 * (1 - k)) * x, (r + 0.035 * (1 - k)) * y, k === 1 ? 0.014 : -0.014],
+        1000
+      ),
+      b: on(BONE_PROP2),
+      mat: MAT_SPRAY,
+    }))
+}
+
 function gear(m: Geometry, kind: SportGear, bone: number): void {
   switch (kind) {
     case 'pickleball_paddle': {
@@ -963,25 +1022,6 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         grip: 0.0145,
       })
       return
-    case 'splash': {
-      // A crown of jets, each a run of soft drops that shrinks as it curls outward, and loose drops
-      // above it. The motion lifts it out of the water.
-      const drop = (c: Vec3, r: number) => sphere(m, bone, c, r, MAT_SPRAY, 10, 7)
-      for (let k = 0; k < 14; k++) {
-        const a = (k * Math.PI) / 7
-        const high = [0.36, 0.2, 0.46, 0.27, 0.32][k % 5]
-        const at = (out: number, z: number): Vec3 => [out * Math.cos(a), out * Math.sin(a), z]
-        for (let q = 0; q < 6; q++) {
-          const u = q / 5
-          drop(
-            at(0.08 + 0.05 * u + 0.34 * high * u * u, high * u * (1.5 - 0.5 * u)),
-            0.058 - 0.038 * u
-          )
-        }
-        if (k % 2) drop(at(0.2 + 0.42 * high, high + 0.13), 0.021)
-      }
-      return
-    }
     case 'pom_pom': {
       // Strands out of a small core, evenly spread, two colors.
       sphere(m, bone, [0, 0, 0], 0.05, MAT_BORDER, 12, 8)
@@ -1376,6 +1416,25 @@ function skate(m: Geometry, side: number): void {
     )
 }
 
+/**
+ * A pine board in two halves, each on its own moving bone, gripped at its far end by a slim stand.
+ * Nothing stands above, below or in front of it, so the leg goes through and comes back clear.
+ */
+function boardStand(m: Geometry): void {
+  const [x, y, z] = VENUE.dojo_mat.board
+  const [thick, wide, high] = VENUE.dojo_mat.half
+  const post = y - wide - 0.03
+  for (const [s, bone] of [
+    [1, BONE_PROP],
+    [-1, BONE_PROP2],
+  ]) {
+    slab(m, [x, y, z + (s * high) / 2], [thick, wide, high / 2], MAT_WOOD, [BONE_ENV, bone, 1])
+    slab(m, [x, post + 0.02, z + s * 0.08], [0.028, 0.03, 0.022], MAT_BORDER)
+  }
+  rod(m, BONE_ENV, [x, post, 0], [0, 0, 1], 0, z + 0.12, 0.016, 0.004, MAT_NAVY, 12)
+  slab(m, [x, post, 0.012], [0.15, 0.1, 0.012], MAT_NAVY)
+}
+
 /** Along the trail: where, which edge (-1 is the near one), and how big. */
 const TRAIL_STONES = [
   [3.1, 1, 0.07],
@@ -1557,6 +1616,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         slab(m, [0, s * 1.7, -0.016], [1.8, 0.1, 0.0155], MAT_BORDER)
         slab(m, [s * 1.7, 0, -0.016], [0.1, 1.6, 0.0155], MAT_BORDER)
       }
+      boardStand(m)
       return
     case 'wrestling_mat': {
       // One big mat with its ring. The shot runs along Y and ends inside.
@@ -1634,6 +1694,7 @@ function venue(m: Geometry, kind: SportVenue): void {
       slab(m, [0, -0.012, -0.075], [0.505, 0.012, 0.0735], MAT_RIM)
       slab(m, [0, 2, water / 2 - 0.3], [0.24, 0.2, -water / 2 + 0.15], MAT_STONE)
       pool(m, water, [-4.2, 3.4])
+      splash(m)
       return
     }
     case 'swim_block': {
@@ -1651,6 +1712,7 @@ function venue(m: Geometry, kind: SportVenue): void {
           k % 4 < 2 ? MAT_BORDER : MAT_CORD
         )
       pool(m, water, [-5.6, 0.14])
+      splash(m)
       return
     }
     case 'trail': {

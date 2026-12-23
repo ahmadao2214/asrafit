@@ -513,6 +513,12 @@ const EQUIPMENT = [
   ['lacrosse', 1],
 ] as const
 
+/** Where the first or second moving part of the gear carries a point of its mesh. */
+const moved = (b: Float32Array, k: 0 | 1, p: number[]) => {
+  const m = slot(b, k)
+  return [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r])
+}
+
 describe('payoff gear', () => {
   const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
 
@@ -580,7 +586,9 @@ describe('payoff gear', () => {
       const second = Boolean(player.consts.prop2) || sport === 'soccer'
       // The barbell is drawn as the apparatus, on the prop's matrix.
       const held = Boolean(player.consts.prop) || sport === 'weightlifting'
-      const all = [held, second, Boolean(player.consts.env)]
+      // These places have two moving parts of their own: a board's halves, or a splash and its ring.
+      const moves = ['martial-arts', 'diving', 'swimming'].includes(sport)
+      const all = [held || moves, second || moves, Boolean(player.consts.env)]
       // Rotation's two opening moves hold their own kettlebell.
       const opens = [Boolean(player.consts.opens), false, false]
       expect(seen['1.00']).toEqual(opens)
@@ -1288,6 +1296,66 @@ describe('payoff gear', () => {
       })
       expect(left).toBeLessThan(PAYOFF_TIMES.land + 0.25)
     }
+  })
+
+  it('breaks the board when the foot lands', () => {
+    const { board, hit } = VENUE.dojo_mat
+    const player = createPayoffSequencePlayer({ sport: 'martial-arts', categoryId: 4 })
+    // Where each half's middle is, by how long ago the foot landed.
+    const halves = (b: Float32Array) =>
+      (
+        [
+          [0, 1],
+          [1, -1],
+        ] as const
+      ).map(([k, s]) =>
+        moved(b, k, [board[0], board[1], board[2] + s * (VENUE.dojo_mat.half[2] / 2)])
+      )
+    const from = playTo(player, 3)
+    const whole = halves(player.packed(from))
+    const seen = new Map<number, number[][]>()
+    play(player, from, 1.1, (b, t) => seen.set(Math.round(60 * (from + t - 2.1 - hit)), halves(b)))
+    for (const [frame, at] of seen) if (frame < 0) expect(at).toEqual(whole)
+    const [upper, lower] = seen.get(6)!
+    expect(upper[2] - lower[2]).toBeGreaterThan(VENUE.dojo_mat.half[2] + 0.1)
+    // They fly on the way the kick was going, and end up lying on the mat.
+    const last = seen.get(Math.max(...seen.keys()))!
+    for (const [i, at] of last.entries()) {
+      expect(at[0]).toBeGreaterThan(whole[i][0] + 0.2)
+      expect(at[2]).toBeGreaterThan(0)
+    }
+    expect(last[1][2]).toBeLessThan(0.03)
+  })
+
+  it.each([
+    ['diving', 'dive_platform'],
+    ['swimming', 'swim_block'],
+  ] as const)('%s throws up a splash when the hands go in, and it falls back', (sport, env) => {
+    const { entry, water, y } = VENUE[env]
+    const player = createPayoffSequencePlayer({ sport, categoryId: 2 })
+    const seen: { a: number; hands: number[]; tip: number[]; ring: number[] }[] = []
+    play(player, 0, 4.15, (b, t) => {
+      if (t < 3.2) return
+      seen.push({
+        a: t - 2.1 - entry,
+        hands: apply(b, JOINT_NAMES.indexOf('middle_03_l'), REST.middle_03_l),
+        tip: moved(b, 0, [0.6, 0, 4.7]),
+        ring: moved(b, 1, [0.5, 0, 0]),
+      })
+    })
+    const before = seen.filter(({ a }) => a < 0)
+    // Nothing shows until then: everything is shrunk to one point.
+    for (const { tip } of before) expect(tip).toEqual([0, y, 0].map((v) => expect.closeTo(v, 5)))
+    const first = seen.find(({ a }) => a >= 0)!
+    expect(Math.abs(first.hands[2] - water)).toBeLessThan(0.16)
+    expect(Math.abs(first.hands[1] - y)).toBeLessThan(0.08)
+    const after = seen.filter(({ a }) => a > 0)
+    const top = after.reduce((p, q) => (q.tip[2] > p.tip[2] ? q : p))
+    expect(top.tip[2] - water).toBeGreaterThan(0.3)
+    expect(top.a).toBeLessThan(0.3)
+    expect(after.at(-1)!.tip[2]).toBeLessThan(water + 0.1)
+    // The ring runs out all the while.
+    after.slice(1).forEach(({ ring }, i) => expect(ring[0]).toBeGreaterThan(after[i].ring[0]))
   })
 
   it('gives only the new gear the longer shader', () => {
