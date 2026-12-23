@@ -5,11 +5,18 @@ import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CHECKED, gearCode, measure } from '../../scripts/exercise-figure/payoff-check'
+import {
+  CHECKED,
+  armRoom,
+  gearCode,
+  isWing,
+  measure,
+} from '../../scripts/exercise-figure/payoff-check'
 import { CASES, play, slot, shown } from './support/payoff'
 
 describe('payoff pass marks', () => {
-  // Foot slide, contact, grip and size, as docs/signature-moves/SPEC.md sets them.
+  // Foot slide, contact, grip, arms and size, as docs/signature-moves/SPEC.md and
+  // docs/STEP6_SPORT_PAYOFF_DELTA.md set them.
   it.each(CHECKED.filter((sport) => sport !== 'basketball'))(
     '%s passes every mark',
     (sport) => {
@@ -17,6 +24,32 @@ describe('payoff pass marks', () => {
     },
     30_000
   )
+
+  it('sees an arm inside the chest, and an elbow folded up beside the shoulder', () => {
+    const player = createPayoffSequencePlayer({ sport: 'tennis', categoryId: 3 })
+    const block = Float32Array.from(player.packed(0))
+    const at = (name: keyof typeof REST) => apply(block, JOINT_NAMES.indexOf(name), REST[name])
+    const move = (name: keyof typeof REST, to: number[]) => {
+      const from = at(name)
+      for (let k = 0; k < 3; k++) block[JOINT_NAMES.indexOf(name) * 16 + 12 + k] += to[k] - from[k]
+    }
+    expect(armRoom(block, 'l')).toBeGreaterThan(0)
+    expect(isWing(block, 'l')).toBe(false)
+
+    const [x, y, z] = at('upperarm_l')
+    move('lowerarm_l', [x + 0.25, y, z + 0.1])
+    move('hand_l', [x + 0.1, y, z - 0.1])
+    expect(isWing(block, 'l')).toBe(true)
+    move('hand_l', [x + 0.45, y, z])
+    expect(isWing(block, 'l')).toBe(false)
+
+    const [low, high] = [at('spine_02'), at('spine_05')]
+    move(
+      'lowerarm_l',
+      low.map((v, k) => (v + high[k]) / 2)
+    )
+    expect(armRoom(block, 'l')).toBeLessThan(-5)
+  })
 
   it('counts what a place brings with it, not only its own drawing code', () => {
     // The skates and the rink's measurements are 0.5 KB of the ice.

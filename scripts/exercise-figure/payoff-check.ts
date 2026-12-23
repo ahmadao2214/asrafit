@@ -1,7 +1,8 @@
 /**
  * Measures the Step 6 finishes on what the player draws, not on the motion files: planted feet,
- * contact, grip and size. Plays the whole opening and a tap on Sharpen, at 60 frames a second, for
- * both athletes. The pass marks are in docs/signature-moves/SPEC.md.
+ * contact, grip, arms and size. Plays the whole opening and a tap on Sharpen, at 60 frames a second, for
+ * both athletes. The pass marks are in docs/signature-moves/SPEC.md, and the arms' in
+ * docs/STEP6_SPORT_PAYOFF_DELTA.md.
  *
  *   bun scripts/exercise-figure/payoff-check.ts [sport ...] [--plants]
  *
@@ -26,6 +27,7 @@ import {
   len,
   mul,
   sub,
+  unit,
 } from '../../lib/exerciseFigure/chalk/pose'
 import { SCENE_HAIR } from '../../lib/exerciseFigure/chalk/renderer'
 import {
@@ -44,7 +46,11 @@ declare const Bun: {
 const FRAME = 1 / 60
 /** A foot is planted while its ball is this close to its standing height. */
 const PLANTED = 0.015
-const MARK = { slide: 1, contact: 1, grip: 1, bytes: 15 * 1024 }
+const MARK = { slide: 1, contact: 1, grip: 1, chest: 0, wing: 0.1, bytes: 15 * 1024 }
+/** A raised elbow is a wing when it is folded tighter than this and the hand hangs under it. */
+const FOLDED = { degrees: 80, drop: 0.04 }
+/** Half the chest's width and depth. The arm's centre line stays outside it. */
+const CHEST = { wide: 0.15, deep: 0.11, forward: 0.01 }
 /** When a finish starts to take over from the opening moves. */
 const JOIN = 2.3
 /** The fade into a tapped phase, which mark 1 does not judge. */
@@ -233,6 +239,43 @@ function catchGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * Math.max(best.l, best.r)
 }
 
+/**
+ * Centimetres from the chest to the middle of the elbow or forearm, whichever is nearer. Negative:
+ * it is inside. Infinity: above or below the chest.
+ */
+export function armRoom(block: Float32Array, side: 'l' | 'r'): number {
+  const low = joint(block, 'spine_02')
+  const spine = sub(joint(block, 'spine_05'), low)
+  const up = unit(spine)
+  const over = sub(joint(block, 'upperarm_l'), joint(block, 'upperarm_r'))
+  const across = unit(sub(over, mul(up, dot(over, up))))
+  const back = cross(up, across)
+  const elbow = joint(block, `lowerarm_${side}`)
+  const fore = sub(joint(block, `hand_${side}`), elbow)
+  const room = [0, 0.3, 0.5, 0.7].map((u) => {
+    const d = sub(add(elbow, mul(fore, u)), low)
+    const height = dot(d, up)
+    if (height < -0.02 || height > len(spine)) return Infinity
+    const [x, y] = [dot(d, across), dot(d, back) + CHEST.forward]
+    const r = Math.hypot(x / CHEST.wide, y / CHEST.deep)
+    return (100 * (r - 1) * Math.hypot(x, y)) / r
+  })
+  return Math.min(...room)
+}
+
+/** An elbow at or above the shoulder, folded tight, with the forearm hanging back down. */
+export function isWing(block: Float32Array, side: 'l' | 'r'): boolean {
+  const shoulder = joint(block, `upperarm_${side}`)
+  const elbow = joint(block, `lowerarm_${side}`)
+  const hand = joint(block, `hand_${side}`)
+  const angle = Math.acos(dot(unit(sub(shoulder, elbow)), unit(sub(hand, elbow))))
+  return (
+    elbow[2] >= shoulder[2] &&
+    elbow[2] - hand[2] >= FOLDED.drop &&
+    angle < (FOLDED.degrees * Math.PI) / 180
+  )
+}
+
 interface Seen {
   t: number
   feet: Record<'l' | 'r', Vec3>
@@ -336,6 +379,9 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       )
       const frames: Seen[] = []
       const grips: Record<string, { z: number[]; r: number[] }> = {}
+      const arms = { l: { room: Infinity, at: 0 }, r: { room: Infinity, at: 0 } }
+      const wing = { l: 0, r: 0 }
+      let longest = { side: '-', frames: 0, at: 0 }
       let struck = NaN
       let landed = Infinity
       for (let k = 0; k * FRAME < 6; k++) {
@@ -349,6 +395,13 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
         const { beat } = player.getPhaseInfo()
         if (Number.isNaN(struck) && beat === spec.strike) struck = t
         if (beat === 'land' && t > 0.5 && landed === Infinity) landed = t
+        if (way === 'opening' && t >= PAYOFF_TIMES.sharpen + FADE && t < landed)
+          for (const s of ['l', 'r'] as const) {
+            const room = armRoom(block, s)
+            if (room < arms[s].room) arms[s] = { room, at: t }
+            wing[s] = isWing(block, s) ? wing[s] + 1 : 0
+            if (wing[s] > longest.frames) longest = { side: s, frames: wing[s], at: t }
+          }
         const held = spec.hands && gearAt(block, sport === 'weightlifting' ? 57 : BONE_PROP)
         if (held && t < landed && (way === 'opening' ? t > PAYOFF_TIMES.sharpen + 0.3 : t > FADE))
           for (const s of spec.hands!) {
@@ -399,6 +452,20 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
           if (p.cm > 0.3)
             said.push(`    ${label} ${p.foot} ${round(p.from)}-${round(p.to)} s: ${round(p.cm)}`)
       if (worst.cm > MARK.slide) wrong.push(`slide ${label}`)
+      if (way === 'opening') {
+        for (const s of ['l', 'r'] as const) {
+          const { room, at } = arms[s]
+          if (room < Infinity)
+            said.push(`    arm ${s}: ${round(room)} cm off the chest at ${round(at)} s`)
+          if (room < MARK.chest) wrong.push(`arm ${s} in the chest ${label}`)
+        }
+        const seconds = longest.frames * FRAME
+        if (seconds)
+          said.push(
+            `    raised elbow ${longest.side} folded for ${round(seconds)} s, up to ${round(longest.at)} s`
+          )
+        if (seconds > MARK.wing) wrong.push(`raised elbow ${longest.side} ${label}`)
+      }
       for (const [s, g] of Object.entries(grips)) {
         const range = (v: number[]) => 100 * (Math.max(...v) - Math.min(...v))
         const drift = Math.max(range(g.z), range(g.r))
