@@ -1817,6 +1817,8 @@ interface Moment {
   shift: number
   /** Its glow by motion time. */
   effort: Track
+  /** Set by a tap: whether its ball was in the air. It then stays so for the whole blend. */
+  flying?: boolean
 }
 /**
  * A shot whose `y` has become `off`: how far it centres from the athlete's hips. `venue` is how
@@ -1964,7 +1966,12 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   volleyball_spike: Infinity,
   gridiron_catch: 1.36,
 }
-const inFlight = ({ clip, time }: Moment) => time < (FLIES_UNTIL[clip.id] ?? 0)
+const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
+/** A tap on the move that is playing: its ball leaves before the new one comes in. */
+const replays = ({ a, b }: Sample) =>
+  a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
+/** The first of two things goes in the first half of a blend, and the second comes in the last. */
+const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u))
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
@@ -2140,7 +2147,12 @@ export function createPayoffSequencePlayer({
     const s = now()
     const soon = now(clock + 1 / 60)
     const rate = soon.b.clip === s.b.clip ? (soon.b.time - s.b.time) * 60 : 1
-    from = { ...s.b, rate: Math.max(0, Math.min(3, rate)), framing: s.framing }
+    from = {
+      ...s.b,
+      flying: inFlight(s.b),
+      rate: Math.max(0, Math.min(3, rate)),
+      framing: s.framing,
+    }
     mode = next
     clock = 0
     pending = null
@@ -2169,10 +2181,11 @@ export function createPayoffSequencePlayer({
   }
 
   /** How much of the prop is in the hands. It never floats: it grows and shrinks there. */
-  function propAmount({ a, b, u }: Sample): number {
+  function propAmount(s: Sample): number {
+    const { a, b, u } = s
     // One piece leaves the hands before the next is in them.
-    if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b))
-      return u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u)
+    if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
+    if (a && a.clip.id in FLIES_UNTIL && replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
@@ -2265,8 +2278,6 @@ export function createPayoffSequencePlayer({
     )
     block[BONE_FLOATS + 66] = near - 0.09 * slope + width * 0.004
     block[BONE_FLOATS + 67] = width * 0.34
-    // Depth is measured from the hips (`scene.hair.z`).
-    block[BONE_FLOATS + SCENE_HAIR + 2] = -x * vertical * s.here
   }
 
   /** The hips' real travel this frame, without the slide from one motion's place to another's. */
@@ -2296,7 +2307,13 @@ export function createPayoffSequencePlayer({
       const was = heldIn(s.a)
       const after = frame
       frame = blendPose(before, after, s.u, blended, s.step)
-      if (!kind || (was && was !== kind && s.u < 0.5)) {
+      const again = replays(s)
+      if (again) {
+        const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
+        if (moment.clip.id in FLIES_UNTIL)
+          frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
+        frame.prop2M = source.prop2M
+      } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
         if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
         // The ball it met goes with it, along its own path.
@@ -2313,8 +2330,9 @@ export function createPayoffSequencePlayer({
     const grip = (kind && HELD_AT[kind]) || ([0, 0, 0] as Vec3)
     const size = chain.env === 'loaded_bar' ? 1 : amount
     writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
-    const ball = frame.prop2M && chain.prop2 && amount > 0.002 ? frame.prop2M : null
-    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, amount, [0, 0, 0]))
+    const shows = replays(s) ? handover(s.u) : amount
+    const ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, shows, [0, 0, 0]))
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens
     writeEnv(s, frame.propM)

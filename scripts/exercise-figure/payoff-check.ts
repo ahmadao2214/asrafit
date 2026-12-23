@@ -328,7 +328,7 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       ]
       const label = `${athlete === 'female' ? 'her' : 'him'} ${way}`
       said.push(
-        `  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${round(rest[0].cm)}, at rest ${round(rest[1].cm)}`
+        `  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${way === 'opening' ? round(rest[0].cm) : 'not measured'}, at rest ${round(rest[1].cm)}`
       )
       if (verbose)
         for (const p of all)
