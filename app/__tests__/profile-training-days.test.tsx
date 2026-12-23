@@ -352,6 +352,36 @@ describe('Change training days from Profile', () => {
     expect(isOpen()).toBe(false)
   })
 
+  it('waits with Save until the first start is on screen', async () => {
+    mockLoading = ['1,3,5', '1,5']
+    const { view, tap, save, pressSave, line } = openSheet()
+    tap('Wed')
+    expect(save()).toBeDisabled()
+    await pressSave()
+    mockLoading = []
+    await act(async () => view.rerender(page()))
+    expect(mockSave).not.toHaveBeenCalled()
+    expect(line()).toHaveTextContent('Starts Jan 21')
+    expect(save()).toBeEnabled()
+  })
+
+  it('keeps its answers when it sends a changed plan again', async () => {
+    mockPlan = { dateOverrides: [{ phase: 'GPP', week: 3, day: 3, dateISO: '2030-01-26' }] }
+    const { tap, pressSave, isOpen } = openSheet()
+    tap('Wed')
+    // The server leaves out of its preview what the save already answered
+    mockSave.mockImplementationOnce(async ({ days, answers, today }: any) => {
+      const { preview } = mockPreview({ days, answers, today }) as any
+      expect(preview.conflicts).toEqual([])
+      return { status: 'stale', preview: { ...preview, fingerprint: 'second' } }
+    })
+    await pressSave()
+    const [first, second] = mockSave.mock.calls.map(([args]) => args.answers)
+    expect(first).toEqual([{ id: expect.stringMatching(/^GPP-3-/), answer: 'keep' }])
+    expect(second).toEqual(first)
+    expect(isOpen()).toBe(false)
+  })
+
   it('drops a save that has not gone when the program does', async () => {
     mockLoading = ['1,5']
     const { view, tap, pressSave, value } = openSheet()

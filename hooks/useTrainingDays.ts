@@ -50,7 +50,7 @@ export function useTrainingDays(userId: string | undefined) {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   /** The save under way: the start on screen when it was tapped, and if the server has it. */
-  const inFlight = useRef<{ start?: string | null; sent: boolean } | null>(null)
+  const inFlight = useRef<{ start: string | null; sent: boolean } | null>(null)
 
   useEffect(() => {
     inFlight.current = null
@@ -107,8 +107,7 @@ export function useTrainingDays(userId: string | undefined) {
     days: number[],
     shown: TrainingDaysPreview
   ) => {
-    // Without a date on screen yet, the first one that came counts as shown
-    const seen = token.start === undefined ? shown.firstWeek.startDate : token.start
+    const seen = token.start
     const stop = (note: string | null) => {
       if (inFlight.current !== token) return
       inFlight.current = null
@@ -119,11 +118,14 @@ export function useTrainingDays(userId: string | undefined) {
     if (shown.firstWeek.startDate !== seen) return stop(startMoved(shown.firstWeek.startDate))
     try {
       let latest = shown
+      // A preview leaves out what is already answered, so the answers add up
+      const answers: ReturnType<typeof keepMoves> = []
       // The plan can change without changing anything the sheet shows, so then
       // it is sent again as it is now
       for (let tries = 0; tries < 2; tries++) {
         const { fingerprint } = latest
-        const result = await saveDays({ ...clock, days, answers: keepMoves(latest), fingerprint })
+        answers.push(...keepMoves(latest))
+        const result = await saveDays({ ...clock, days, answers: [...answers], fingerprint })
         if (inFlight.current !== token) return
         if (result.status === 'saved') {
           setOpen(false)
@@ -178,7 +180,8 @@ export function useTrainingDays(userId: string | undefined) {
       days: draft.days,
       /** Null while there is nothing new to start. */
       line: lineStart !== undefined ? startsLine(lineStart) : null,
-      canSave: changed && !unavailable,
+      // Not before the first start is on screen
+      canSave: changed && !unavailable && start !== undefined,
       saving,
       note: draft.note ?? (unavailable ? CANNOT_CHANGE : saving && slow ? STILL_SAVING : null),
     },
@@ -188,7 +191,7 @@ export function useTrainingDays(userId: string | undefined) {
       setDraft((d) => d && { days: toggleDay(d.days, day), note: null })
     },
     save: () => {
-      if (inFlight.current || !changed) return
+      if (inFlight.current || !changed || start === undefined) return
       inFlight.current = { start, sent: false }
       setSaving(true)
       setFailed(false)
