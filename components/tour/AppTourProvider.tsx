@@ -23,11 +23,10 @@ import { TourOverlay } from './TourOverlay'
 
 type Cursor = { index: number; direction: 1 | -1 }
 const beginning: Cursor = { index: 0, direction: 1 }
-/**
- * How long a new athlete sees their plan before the tour opens over it. It also
- * outlasts the slide in from the First Run, when iOS can drop a new modal.
- */
+/** How long a new athlete sees their plan before the tour opens over it. */
 export const TOUR_OPEN_DELAY_MS = 800
+/** Longer than the overlay's fade out, which a native screen reader can't focus through. */
+const RESTORE_FOCUS_MS = 500
 
 function currentTab(segments: readonly string[]): AthleteTabId | null {
   if (segments[0] !== '(athlete)') return null
@@ -135,6 +134,8 @@ function AthleteTour({
   }, [])
   const automatic = useRef(false)
   const attempted = useRef(false)
+  // Replayed first: it is their tour now, even if the claim that spends it fails.
+  const replayedFirst = useRef(false)
   const opening = safe && tab === 'program' && (pending || claiming || won) && !cursor
   const step = cursor ? steps[cursor.index] : steps[0]
   const wanted = (opening || (safe && cursor)) && step.tab === tab ? tab : undefined
@@ -148,7 +149,7 @@ function AthleteTour({
   // Spend the one automatic tour only after the plan has been on screen a moment.
   useEffect(() => {
     if (tab !== 'program' || !safe) attempted.current = false
-    if (!ready || won || claiming || attempted.current) return
+    if (!ready || won || claiming || attempted.current || replayedFirst.current) return
     const timer = setTimeout(() => {
       attempted.current = true
       setClaiming(true)
@@ -191,7 +192,7 @@ function AthleteTour({
               element.focus({ preventScroll: true })
             } else AccessibilityInfo.sendAccessibilityEvent(node, 'focus')
           },
-          Platform.OS === 'web' ? 0 : 150
+          Platform.OS === 'web' ? 0 : RESTORE_FOCUS_MS
         )
       }
       if (!automatic.current) return
@@ -237,8 +238,10 @@ function AthleteTour({
       replay: () => {
         if (safe && !active && !claiming) {
           // Replayed before it ever opened by itself: this is the athlete's one automatic tour
-          if (pending)
+          if (pending && !won) {
+            replayedFirst.current = true
             claim({}).catch((error) => console.warn('Could not start the app tour', error))
+          }
           automatic.current = pending || won
           setWon(false)
           go(0, 1)

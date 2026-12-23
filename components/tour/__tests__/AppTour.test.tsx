@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, Animated, type HostInstance } from 'react-native'
+import { AccessibilityInfo, Animated, Modal, type HostInstance } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -265,7 +265,10 @@ describe('app tour', () => {
     tap('tour-skip')
     expect(screen.queryByTestId('tour-hint-week')).toBeNull()
     expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
-    advance(160)
+    // Not until the overlay has faded out
+    advance(490)
+    expect(AccessibilityInfo.sendAccessibilityEvent).not.toHaveBeenCalled()
+    advance(20)
     expect(AccessibilityInfo.sendAccessibilityEvent).toHaveBeenCalledWith(
       expect.objectContaining(node),
       'focus'
@@ -413,6 +416,87 @@ describe('app tour', () => {
     advance(5000)
     expect(mockClaim).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('tour-skip')).toBeNull()
+  })
+
+  it('tries again on the next visit to Program when the claim failed', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockClaim.mockRejectedValueOnce(new Error('offline'))
+    render(app())
+    await opens()
+    advance(5000)
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    mockSegments = ['(athlete)']
+    screen.rerender(app())
+    mockSegments = ['(athlete)', 'program']
+    screen.rerender(app())
+    await opens()
+    expect(mockClaim).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+  })
+
+  it('can be replayed after it opened by itself, but not while its claim is out', async () => {
+    let complete!: (won: boolean) => void
+    mockClaim.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        complete = resolve
+      })
+    )
+    render(app())
+    await opens()
+    mockSegments = ['(athlete)', 'profile']
+    screen.rerender(app())
+    tap('profile-replay-tour')
+    expect(mockNavigate).not.toHaveBeenCalled()
+    mockUser.appTour = 'offered'
+    await act(async () => {
+      complete(true)
+    })
+    // Won while on Profile, then replayed there: one tour, and its outcome is saved
+    tap('profile-replay-tour')
+    screen.rerender(app())
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    tap('tour-skip')
+    expect(mockFinish).toHaveBeenCalledTimes(1)
+    await opens()
+    advance(5000)
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+    mockSegments = ['(athlete)', 'profile']
+    screen.rerender(app())
+    tap('profile-replay-tour')
+    screen.rerender(app())
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+  })
+
+  it('never opens again by itself after a replay, even when that claim failed', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    mockClaim.mockRejectedValue(new Error('server'))
+    mockSegments = ['(athlete)', 'profile']
+    render(app())
+    tap('profile-replay-tour')
+    screen.rerender(app())
+    await act(async () => {})
+    tap('tour-skip')
+    await opens()
+    mockSegments = ['(athlete)']
+    screen.rerender(app())
+    mockSegments = ['(athlete)', 'program']
+    screen.rerender(app())
+    await opens()
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockClaim).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [false, 'fade'],
+    [true, 'none'],
+    [null, 'none'],
+  ])('with Reduce Motion %s the overlay opens with %s', async (reduced, animation) => {
+    mockMotion.reduced = reduced
+    render(app())
+    await opens()
+    expect(screen.UNSAFE_getByType(Modal).props.animationType).toBe(animation)
   })
 
   it('counts a replay from Profile as the automatic tour when it has not opened yet', async () => {
