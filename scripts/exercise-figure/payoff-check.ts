@@ -1,7 +1,8 @@
 /**
  * Measures the Step 6 finishes on what the player draws, not on the motion files: planted feet,
- * contact, grip and size. Plays the whole opening and a tap on Sharpen, at 60 frames a second, for
- * both athletes. The pass marks are in docs/signature-moves/SPEC.md.
+ * contact, grip, arms and size. Plays the whole opening and a tap on Sharpen, at 60 frames a second, for
+ * both athletes. The pass marks are in docs/signature-moves/SPEC.md, and the arms' in
+ * docs/STEP6_SPORT_PAYOFF_DELTA.md.
  *
  *   bun scripts/exercise-figure/payoff-check.ts [sport ...] [--plants]
  *
@@ -26,6 +27,7 @@ import {
   len,
   mul,
   sub,
+  unit,
 } from '../../lib/exerciseFigure/chalk/pose'
 import { SCENE_HAIR } from '../../lib/exerciseFigure/chalk/renderer'
 import {
@@ -44,13 +46,17 @@ declare const Bun: {
 const FRAME = 1 / 60
 /** A foot is planted while its ball is this close to its standing height. */
 const PLANTED = 0.015
-const MARK = { slide: 1, contact: 1, grip: 1, bytes: 15 * 1024 }
+const MARK = { slide: 1, contact: 1, grip: 1, chest: 0, wing: 0.1, bytes: 15 * 1024 }
+/** A raised elbow is a wing when it is folded tighter than this and the hand hangs under it. */
+const FOLDED = { degrees: 80, drop: 0.04 }
+/** Half the chest's width and depth. The arm's centre line stays outside it. */
+const CHEST = { wide: 0.15, deep: 0.11, forward: 0.01 }
 /** When a finish starts to take over from the opening moves. */
 const JOIN = 2.3
 /** The fade into a tapped phase, which mark 1 does not judge. */
 const FADE = 0.3
 
-type Striker = 'boot' | 'hand' | 'hands' | 'gear' | 'disc'
+type Striker = 'boot' | 'hand' | 'hands' | 'gear' | 'disc' | 'leg'
 const SPORTS: Record<
   string,
   {
@@ -63,6 +69,8 @@ const SPORTS: Record<
     caught?: boolean
     /** Each hand holds its own piece. */
     pair?: boolean
+    /** When both arms are closed round the dummy, on the opening's clock. */
+    holds?: { from: number; to: number }
   }
 > = {
   basketball: { category: 2 },
@@ -81,8 +89,8 @@ const SPORTS: Record<
   'track-sprints-jumps': { category: 2 },
   'track-distance': { category: 1 },
   'cross-country': { category: 1 },
-  'martial-arts': { category: 4 },
-  wrestling: { category: 4 },
+  'martial-arts': { category: 4, strike: 'kick', by: 'leg' },
+  wrestling: { category: 4, holds: { from: 3.22, to: 3.42 } },
   gymnastics: { category: 2 },
   cheerleading: { category: 2, hands: 'lr', pair: true },
   diving: { category: 2 },
@@ -212,6 +220,7 @@ function strikers(skin: Skin, by: Striker): number[] {
     const [a, , , part] = skin.bytes.subarray(k * VERTEX_BYTES + 32, k * VERTEX_BYTES + 36)
     if (by === 'gear') return a === BONE_PROP
     const name = JOINT_NAMES[a] ?? ''
+    if (by === 'leg') return /^(calf|foot|ball)_r$/.test(name)
     if (by === 'boot') return skin.mesh.v[k * VERTEX_FLOATS + 3] > 2.5 && name.endsWith('_r')
     return (part === 1 || part === 2) && (by === 'hands' || name.endsWith('_r'))
   }
@@ -250,6 +259,52 @@ function catchGap(skin: Skin, tris: number[], block: Float32Array): number {
     best[side] = Math.min(best[side], inside ? -out : out)
   }
   return 100 * Math.max(best.l, best.r)
+}
+
+/** Centimetres between the face of the board and the kicking leg. Negative: the leg is in the board. */
+function boardGap(skin: Skin, tris: number[], block: Float32Array): number {
+  const { board, half } = VENUE.dojo_mat
+  let near = Infinity
+  for (const k of new Set(tris)) {
+    const [x, y, z] = place(skin, k, block)
+    if (Math.abs(y - board[1]) < half[1] && Math.abs(z - board[2]) < half[2])
+      near = Math.min(near, board[0] - half[0] - x)
+  }
+  return 100 * near
+}
+
+/** The dummy's thighs, as `apparatus.ts` draws them: height, how far out, half width and half depth. */
+const THIGHS = [
+  [0.35, 0.09, 0.056, 0.06],
+  [0.6, 0.075, 0.068, 0.072],
+]
+/**
+ * How the arms hold the dummy: centimetres from the further hand to its thighs, and how deep the
+ * deepest hand or forearm goes in.
+ */
+function hold(skin: Skin, block: Float32Array): { gap: number; deep: number } {
+  const dummy = gearAt(block, BONE_PROP)
+  if (!dummy) return { gap: NaN, deep: NaN }
+  const near = { l: Infinity, r: Infinity }
+  let deep = 0
+  for (let k = 0; k < skin.mesh.v.length / VERTEX_FLOATS; k++) {
+    const name = JOINT_NAMES[skin.bytes[k * VERTEX_BYTES + 32]] ?? ''
+    if (!/^(lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name)) continue
+    const d = sub(place(skin, k, block), dummy.at)
+    const [x, y, z] = dummy.axes.map((a) => dot(d, a))
+    const u = (z - THIGHS[0][0]) / (THIGHS[1][0] - THIGHS[0][0])
+    if (u < 0 || u > 1) continue
+    const [, out, w, h] = THIGHS[0].map((v, i) => v + (THIGHS[1][i] - v) * u)
+    for (const s of [1, -1]) {
+      const [a, b] = [x - s * out, y]
+      const r = Math.hypot(a / w, b / h)
+      const cm = 100 * Math.hypot(a, b) * (1 - 1 / r)
+      deep = Math.max(deep, -cm)
+      const side = name.endsWith('_l') ? 'l' : 'r'
+      if (!name.startsWith('lowerarm')) near[side] = Math.min(near[side], cm)
+    }
+  }
+  return { gap: Math.max(near.l, near.r), deep }
 }
 
 /** A disc cut through its middle: how far out, how high. Hollow underneath, as `apparatus.ts` draws it. */
@@ -292,11 +347,41 @@ function discGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * (Math.abs(best.thumb) > Math.abs(best.fingers) ? best.thumb : best.fingers)
 }
 
-/** How high the ground is under a place along the run: the trail climbs, every floor is flat. */
-function groundAt(block: Float32Array, env: string | null | undefined, y: number): number {
-  if (env !== 'trail' || !gearAt(block, BONE_ENV)) return 0
-  const { start, grade, bend } = VENUE.trail
-  return grade * bend * Math.log1p(Math.exp((start - y) / bend))
+/**
+ * Centimetres from the chest to the middle of the elbow or forearm, whichever is nearer. Negative:
+ * it is inside. Infinity: above or below the chest.
+ */
+export function armRoom(block: Float32Array, side: 'l' | 'r'): number {
+  const low = joint(block, 'spine_02')
+  const spine = sub(joint(block, 'spine_05'), low)
+  const up = unit(spine)
+  const over = sub(joint(block, 'upperarm_l'), joint(block, 'upperarm_r'))
+  const across = unit(sub(over, mul(up, dot(over, up))))
+  const back = cross(up, across)
+  const elbow = joint(block, `lowerarm_${side}`)
+  const fore = sub(joint(block, `hand_${side}`), elbow)
+  const room = [0, 0.3, 0.5, 0.7].map((u) => {
+    const d = sub(add(elbow, mul(fore, u)), low)
+    const height = dot(d, up)
+    if (height < -0.02 || height > len(spine)) return Infinity
+    const [x, y] = [dot(d, across), dot(d, back) + CHEST.forward]
+    const r = Math.hypot(x / CHEST.wide, y / CHEST.deep)
+    return (100 * (r - 1) * Math.hypot(x, y)) / r
+  })
+  return Math.min(...room)
+}
+
+/** An elbow at or above the shoulder, folded tight, with the forearm hanging back down. */
+export function isWing(block: Float32Array, side: 'l' | 'r'): boolean {
+  const shoulder = joint(block, `upperarm_${side}`)
+  const elbow = joint(block, `lowerarm_${side}`)
+  const hand = joint(block, `hand_${side}`)
+  const angle = Math.acos(dot(unit(sub(shoulder, elbow)), unit(sub(hand, elbow))))
+  return (
+    elbow[2] >= shoulder[2] &&
+    elbow[2] - hand[2] >= FOLDED.drop &&
+    angle < (FOLDED.degrees * Math.PI) / 180
+  )
 }
 
 interface Seen {
@@ -340,14 +425,19 @@ function plants(blocks: Seen[], standing: number): Plant[] {
 const source = (path: string) =>
   readFileSync(new URL(`../../lib/exerciseFigure/${path}`, import.meta.url), 'utf8').split('\n')
 const apparatus = source('chalk/apparatus.ts')
+const player = source('chalk/payoffSequence.ts')
 const constants = source('rig/constants.ts')
 const minified = (code: string) =>
   new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
 
-/** Functions and lists that only one piece uses. */
+/** Functions and lists that only one piece uses, where it is drawn and where it is moved. */
 const OWN: Record<string, readonly string[]> = {
   ice_rink: ['skate'],
-  trail: ['TRAIL_STONES', 'TRAIL_TUFTS'],
+  grass_course: ['TUFTS'],
+  dojo_mat: ['boardStand', 'swung', 'boardHalf'],
+  wrestling_mat: ['DUMMY', 'grapplingDummy'],
+  dive_platform: ['splash'],
+  swim_block: ['splash'],
 }
 
 /**
@@ -364,11 +454,13 @@ export function gearCode(kind: string): number {
   let bytes = minified(
     `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
   )
-  for (const name of OWN[kind] ?? []) {
-    const start = apparatus.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
-    const end = apparatus.findIndex((line, k) => k > start && /^[}\]]/.test(line))
-    bytes += minified(`export ${apparatus.slice(start, end + 1).join('\n')}`)
-  }
+  for (const name of OWN[kind] ?? [])
+    for (const file of [apparatus, player]) {
+      const start = file.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
+      if (start < 0) continue
+      const end = file.findIndex((line, k) => k > start && /^[}\]]/.test(line))
+      bytes += minified(`export ${file.slice(start, end + 1).join('\n')}`)
+    }
   const at = constants.findIndex((line) => line.startsWith(`  ${kind}: {`))
   if (at >= 0) {
     let end = at
@@ -408,24 +500,36 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       )
       const frames: Seen[] = []
       const grips: Record<string, { z: number[]; r: number[] }> = {}
+      const arms = { l: { room: Infinity, at: 0 }, r: { room: Infinity, at: 0 } }
+      const wing = { l: 0, r: 0 }
+      let longest = { side: '-', frames: 0, at: 0 }
+      const held = { gap: -Infinity, deep: 0 }
       let struck = NaN
       let landed = Infinity
       for (let k = 0; k * FRAME < 6; k++) {
         const t = k * FRAME
         const block = player.packed(start + t)
-        const foot = (name: string): Vec3 => {
-          const [x, y, z] = joint(block, name)
-          return [x, y, z - groundAt(block, player.consts.env, y)]
-        }
         frames.push({
           t,
-          feet: { l: foot('ball_l'), r: foot('ball_r') },
+          feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') },
           gone: block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9,
           open: block[BONE_FLOATS + 64] === 3,
         })
         const { beat } = player.getPhaseInfo()
         if (Number.isNaN(struck) && beat === spec.strike) struck = t
         if (beat === 'land' && t > 0.5 && landed === Infinity) landed = t
+        if (way === 'opening' && t >= PAYOFF_TIMES.sharpen + FADE && t < landed)
+          for (const s of ['l', 'r'] as const) {
+            const room = armRoom(block, s)
+            if (room < arms[s].room) arms[s] = { room, at: t }
+            wing[s] = isWing(block, s) ? wing[s] + 1 : 0
+            if (wing[s] > longest.frames) longest = { side: s, frames: wing[s], at: t }
+          }
+        if (spec.holds && way === 'opening' && t >= spec.holds.from && t <= spec.holds.to) {
+          const { gap, deep } = hold(skin, block)
+          held.gap = Math.max(held.gap, gap)
+          held.deep = Math.max(held.deep, deep)
+        }
         const gone = block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9
         const holding = spec.caught
           ? t > struck && !gone
@@ -451,7 +555,7 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
           }
       }
       // The finish and both its joins are judged. The opening moves and the stance the athlete
-      // comes to rest in are #448's own, and are only reported.
+      // comes to rest in are only reported: the jump squat slides 1.5 cm, and the high knees 1.4.
       const from = way === 'tap' ? FADE : JOIN
       const { l, r } = frames[frames.length - 1].feet
       const standing = Math.min(l[2], r[2])
@@ -485,6 +589,24 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
           if (p.cm > 0.3)
             said.push(`    ${label} ${p.foot} ${round(p.from)}-${round(p.to)} s: ${round(p.cm)}`)
       if (worst.cm > MARK.slide) wrong.push(`slide ${label}`)
+      if (way === 'opening') {
+        for (const s of ['l', 'r'] as const) {
+          const { room, at } = arms[s]
+          if (room < Infinity)
+            said.push(`    arm ${s}: ${round(room)} cm off the chest at ${round(at)} s`)
+          if (room < MARK.chest) wrong.push(`arm ${s} in the chest ${label}`)
+        }
+        const seconds = longest.frames * FRAME
+        if (seconds)
+          said.push(
+            `    raised elbow ${longest.side} folded for ${round(seconds)} s, up to ${round(longest.at)} s`
+          )
+        if (seconds > MARK.wing) wrong.push(`raised elbow ${longest.side} ${label}`)
+      }
+      if (spec.holds && way === 'opening') {
+        said.push(`    hold: ${round(held.gap)} cm off the dummy, ${round(held.deep)} cm into it`)
+        if (!(held.gap <= MARK.contact && held.deep <= MARK.contact)) wrong.push(`hold ${label}`)
+      }
       for (const [s, g] of Object.entries(grips)) {
         const range = (v: number[]) => 100 * (Math.max(...v) - Math.min(...v))
         const drift = Math.max(range(g.z), range(g.r))
@@ -513,7 +635,9 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
             ? catchGap(skin, tris, at)
             : spec.by === 'disc'
               ? discGap(skin, tris, at)
-              : gap(skin, tris, at, spec.by, spec.radius!)
+              : spec.by === 'leg'
+                ? boardGap(skin, tris, at)
+                : gap(skin, tris, at, spec.by, spec.radius!)
         said.push(`    contact at ${round(t)} s: gap ${round(cm)} cm`)
         if (!(Math.abs(cm) <= MARK.contact)) wrong.push(`contact ${label}`)
       }

@@ -35,6 +35,7 @@ import { PONYTAIL_POINTS, createPonytail } from './ponytail'
 import {
   PROP_MATRIX,
   adapt,
+  add,
   basis,
   cross,
   dot,
@@ -77,7 +78,7 @@ type SportChainId =
   | 'sprints'
   | 'volleyball'
   | 'weightlifting'
-  | 'climb'
+  | 'course'
   | 'roundhouse'
   | 'shot'
   | 'tuck'
@@ -165,6 +166,8 @@ interface Direction {
   /** How brightly the inked muscles glow, 0 (plain skin and kit) to 1, by motion time. */
   effort: Track
   shot: (t: number) => Shot
+  /** Another motion whose arms it takes, and that motion's time by its own. */
+  arms?: { from: keyof typeof MOTION_BASE64; time: Track }
 }
 
 const still =
@@ -348,6 +351,14 @@ const DIRECTIONS = {
       [2.1, 0],
     ]),
     shot: still(-52, 6, 0.3, 0.88, 2.2, 1.9),
+  },
+  high_knees: {
+    ink: LEGS,
+    // A pulse for each knee, brightest as it comes up: 1.8 a second.
+    effort: (t: number) => 0.575 + 0.425 * Math.cos((2 * Math.PI * (t - 0.03)) / 0.55),
+    // The demo holds both arms straight out. Here they pump, each with the other side's knee.
+    arms: { from: 'a_skip', time: (t: number) => 0.72 + (t - 0.03) * (13 / 15 / 1.1) },
+    shot: still(-62, 5, 0, 0.98, 2.3, 1.7),
   },
   sprint: {
     ink: LEGS,
@@ -714,19 +725,20 @@ const DIRECTIONS = {
     ink: LEGS,
     // The push off the back foot into the shot.
     effort: drive(0.62, 1.1),
-    // A little from the front, so the arms are seen apart, and then to close.
+    // A little from the front, so both arms are seen to close. It stays wide of the athlete, on the
+    // side the dummy falls to.
     shot: riding(
-      -62,
-      6,
+      -66,
+      7,
       track([
-        [0.3, 1.5],
-        [0.72, 1.25],
-        [0.98, 0.85],
-        [1.3, 0.25],
-        [1.8, -0.06],
+        [0.3, 1.2],
+        [0.72, 0.85],
+        [0.98, 0.35],
+        [1.3, -0.35],
+        [1.8, -0.75],
       ]),
-      always(0.92),
-      always(2.4),
+      always(0.84),
+      always(2.8),
       2.2
     ),
   },
@@ -737,34 +749,25 @@ const DIRECTIONS = {
     // From the front quarter, so the shin is seen to travel across the picture.
     shot: riding(-45, 5, always(-0.24), always(1), always(2.75), 2.45),
   },
-  trail_climb: {
+  course_run: {
     ink: LEGS,
-    // The first steps up the hill.
-    effort: drive(0.45, 1.3),
-    // Square to the hill, so its slope reads. It climbs along, then lets the runner go on up.
+    // The last strides, past the last flag.
+    effort: drive(0.55, 1.4),
+    // Alongside. It stops just past the flag, and the runner does not.
     shot: riding(
-      -97,
-      4,
+      -104,
+      7,
       track([
-        [0, 3.85],
-        [0.5, 1.78],
-        [0.95, -0.12],
-        [1.3, -0.95],
-        [1.6, -1.15],
-        [2.1, -1.15],
+        [0, 4.7],
+        [0.5, 2.5],
+        [1.1, 0.35],
+        [1.45, -0.5],
+        [1.75, -0.75],
+        [2.1, -0.8],
       ]),
-      track([
-        [0, 0.95],
-        [0.5, 1.02],
-        [1, 1.5],
-        [1.35, 1.82],
-        [1.65, 1.92],
-      ]),
-      track([
-        [0, 2.4],
-        [1.4, 2.75],
-      ]),
-      2.3
+      always(1.02),
+      always(2.75),
+      2.4
     ),
   },
   golf_drive: {
@@ -886,7 +889,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   slap_shot: TOUCHDOWN + TAIL,
   lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
-  trail_climb: AWAY + 0.1,
+  course_run: AWAY + 0.1,
   roundhouse: TOUCHDOWN + TAIL,
   double_leg: TOUCHDOWN + TAIL,
   back_tuck: TOUCHDOWN + TAIL,
@@ -901,7 +904,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   field_hockey_hit: TOUCHDOWN + TAIL,
 }
 
-interface Clip extends Direction {
+interface Clip extends Omit<Direction, 'arms'> {
   id: ClipId
   motion: Motion
   rolls: RollTable
@@ -911,6 +914,7 @@ interface Clip extends Direction {
   /** The hips' place along the run, by motion time, and their height. */
   hips: Track
   high: Track
+  arms?: { motion: Motion; rolls: RollTable; frame: FrameInputs; time: Track }
 }
 
 const clips = new Map<ClipId, Clip>()
@@ -927,6 +931,8 @@ function loadClip(id: ClipId): Clip {
     : PAYOFF_MOTION_BASE64[id as keyof typeof PAYOFF_MOTION_BASE64]
   const motion = decodeMotion(base64ToBytes(data))
   const { fps } = motion.consts
+  const { arms, ...direction }: Direction = DIRECTIONS[id]
+  const lent = arms && decodeMotion(base64ToBytes(MOTION_BASE64[arms.from]))
   const frame = createFrameInputs(motion)
   const hips = Array.from({ length: motion.loopFrames }, (_, i) => {
     const [, y, z] = sampleMotion(motion, i / fps, frame).joints.pelvis
@@ -945,7 +951,13 @@ function loadClip(id: ClipId): Clip {
     loop,
     hips: read(0),
     high: read(1),
-    ...DIRECTIONS[id],
+    arms: lent && {
+      motion: lent,
+      rolls: rollTable(lent),
+      frame: createFrameInputs(lent),
+      time: arms.time,
+    },
+    ...direction,
   }
   clips.set(id, clip)
   return clip
@@ -954,6 +966,19 @@ function loadClip(id: ClipId): Clip {
 function wrap(clip: Clip, t: number): number {
   if (!clip.loop) return Math.max(0, Math.min(clip.duration, t))
   return ((t % clip.duration) + clip.duration) % clip.duration
+}
+
+const ARM = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/
+
+/** A motion's pose at one of its times, with the arms it borrows hung from its own chest. */
+function sampleClip({ motion, arms }: Clip, t: number, out: FrameInputs): FrameInputs {
+  sampleMotion(motion, t, out)
+  if (!arms) return out
+  const from = sampleMotion(arms.motion, arms.time(t), arms.frame).joints
+  for (const { name, parent } of BONES)
+    if (parent && ARM.test(name))
+      out.joints[name] = add(out.joints[parent], sub(from[name], from[parent]))
+  return out
 }
 
 // ---------------------------------------------------------------- the chains
@@ -972,6 +997,10 @@ interface Segment {
   shift: number
   /** Joins with a small hop this high: the feet that move are carried over the floor. */
   hop?: number
+  /** Joins with a step instead: this foot stays down and turns on its ball, and the other steps. */
+  pivot?: 'l' | 'r'
+  /** That step is a run's first: the foot that stays down then pushes off. */
+  runs?: boolean
   /** Replaces the motion's own glow, where the chain cuts away before the motion ends. */
   effort?: Track
   /** The base again: the glow of its first rep, which only absorbs the landing. */
@@ -1077,6 +1106,38 @@ const LUNGE_IN = track([
   [1.5, 2.44],
 ])
 
+/** Out of the lunge's bottom, up off the back leg, as high knees take over. */
+const LUNGE_DRIVE = first(
+  'lunge',
+  track([
+    [0, 0.75],
+    [0.45, 1.2],
+    [1.2, 2.1],
+    [1.6, 2.44],
+  ])
+)
+const highKnees = (time: Parameters<typeof track>[0]): Segment => ({
+  clip: 'high_knees',
+  at: 1.18,
+  blend: 0.3,
+  cameraAt: 1.1,
+  cameraBlend: 0.7,
+  time: track(time),
+  shift: 0,
+})
+
+interface Opener extends Pick<Chain, 'build' | 'train'> {
+  open: [Segment, Segment]
+  at: number
+  blend?: number
+  pivot?: Segment['pivot']
+  runs?: boolean
+  /** When the camera leaves for the sport's own shot, if not just before the move. */
+  cameraAt?: number
+  beats: [string, string]
+  held: Omit<Chain['held'], 'sharpen'>
+}
+
 /**
  * The two moves each training category opens with, and when a sport's own move may take over from
  * them. They are the category chains' own, on a clock that hands over in the air.
@@ -1100,6 +1161,50 @@ const OPENERS = {
     train: hopping,
     beats: ['squat', 'jump'],
     held: { build: ['bodyweight_squat', SQUAT_BOTTOM], train: ['jump_squat', 1.5] },
+  },
+  // For sports played on the feet: `opener: 'field'`. The back leg drives out of the lunge into high
+  // knees, and the last one steps back into a move that starts with its left foot down in front.
+  field: {
+    open: [
+      LUNGE_DRIVE,
+      // Right, left, right: the third knee is up as the next move takes over.
+      highKnees([
+        [1.18, 0.9 - 1.1],
+        [1.5, -0.05],
+        [2.3, 0.98],
+        [2.75, 1.14],
+      ]),
+    ],
+    at: 2.3,
+    blend: 0.42,
+    pivot: 'l',
+    build: (t) => 0.2 + t,
+    train: (t) => 0.98 + t,
+    beats: ['lunge', 'knees'],
+    held: { build: ['lunge', 1.2], train: ['high_knees', 0.58] },
+  },
+  // For runs: `opener: 'run'`. The third knee steps forward, off the left foot, into the first stride.
+  // The run has to have its left foot down from .52 to .63 s.
+  run: {
+    open: [
+      LUNGE_DRIVE,
+      highKnees([
+        [1.18, 0.9 - 1.1],
+        [1.5, -0.05],
+        [2.46, 0.99],
+        [2.8, 1.14],
+      ]),
+    ],
+    at: 2.62,
+    blend: 0.2,
+    pivot: 'l',
+    runs: true,
+    cameraAt: 2.1,
+    build: (t) => 0.2 + t,
+    // As a knee comes down: both thighs hang, so a tap in a dive has no leg to swing over the top.
+    train: (t) => 0.15 + t,
+    beats: ['lunge', 'knees'],
+    held: { build: ['lunge', 1.2], train: ['high_knees', 0.58] },
   },
   rotation: {
     open: [
@@ -1160,15 +1265,7 @@ const OPENERS = {
     beats: ['squat', 'jump'],
     held: { build: ['bodyweight_squat', SQUAT_BOTTOM], train: ['broad_jump', 0.78] },
   },
-} satisfies Record<
-  string,
-  Pick<Chain, 'build' | 'train'> & {
-    open: [Segment, Segment]
-    at: number
-    beats: [string, string]
-    held: Omit<Chain['held'], 'sharpen'>
-  }
->
+} satisfies Record<string, Opener>
 
 /** A sport's own move, between its category's two opening moves and the base it lands in. */
 interface SportMove {
@@ -1203,9 +1300,9 @@ const CUT = 1e-4
 const middle = (s: Segment) => s.at + s.blend / 2
 
 function sportChain(move: SportMove): Chain {
-  const { clip, base, into, leaves, lies, blend = 0.3 } = move
-  const opener = OPENERS[move.opener]
-  const { at = opener.at } = move
+  const { clip, base, into, leaves, lies } = move
+  const opener: Opener = OPENERS[move.opener]
+  const { at = opener.at, blend = opener.blend ?? 0.3 } = move
   const start = LAND - TOUCHDOWN
   const time = move.time ?? ((t: number) => t - start)
   const chainTime = (s: number) => {
@@ -1222,11 +1319,13 @@ function sportChain(move: SportMove): Chain {
     clip,
     at,
     blend,
-    cameraAt: at - 0.2,
+    cameraAt: opener.cameraAt ?? at - 0.2,
     cameraBlend: 0.78,
     time,
     shift: 0,
-    hop: move.hop ?? 0.06,
+    hop: opener.pivot ? undefined : (move.hop ?? 0.06),
+    pivot: opener.pivot,
+    runs: opener.runs,
     gone: leaves ? (s) => smooth(AWAY - (lies ? 0.3 : 0.12), AWAY - 0.02, s) : undefined,
   }
   // A run is cut away from once it is out of the picture, so the base never has to be run into.
@@ -1283,11 +1382,14 @@ function sportChain(move: SportMove): Chain {
 function standAtStart(open: Chain['open']): Chain['open'] {
   const [one, two, own, base] = open
   const t = middle(own)
-  const hips = (s: Segment) => {
+  const place = (s: Segment) => {
     const clip = loadClip(s.clip)
-    return clip.hips(wrap(clip, s.time(t))) + s.shift
+    const time = wrap(clip, s.time(t))
+    // A step is taken from the foot that stays down, so that is what has to match.
+    if (own.pivot) return sampleMotion(clip.motion, time).joints['ball_' + own.pivot][1] + s.shift
+    return clip.hips(time) + s.shift
   }
-  const by = hips(own) - hips(two)
+  const by = place(own) - place(two)
   return [{ ...one, shift: one.shift + by }, { ...two, shift: two.shift + by }, own, base]
 }
 
@@ -1484,7 +1586,8 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 0.7,
     hit: 1.14,
     strike: 'kick',
-    held: 1.14,
+    // Just after the hit, so a still shows the board broken.
+    held: 1.18,
   }),
   shot: sportChain({
     clip: 'double_leg',
@@ -1527,7 +1630,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     base: 'bodyweight_squat',
     into: 2.86,
     leaves: true,
-    prop: 'splash',
     env: 'dive_platform',
     drive: 0.36,
     hit: 1.08,
@@ -1540,7 +1642,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     base: 'bodyweight_squat',
     into: 2.86,
     leaves: true,
-    prop: 'splash',
     env: 'swim_block',
     drive: 0.72,
     hit: 1.34,
@@ -1549,7 +1650,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   }),
   corner: sportChain({
     clip: 'try_dive',
-    opener: 'endurance',
+    opener: 'run',
     base: 'lunge',
     into: 1.95,
     leaves: true,
@@ -1575,17 +1676,17 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'catch',
     held: 1.33,
   }),
-  climb: sportChain({
-    clip: 'trail_climb',
-    opener: 'endurance',
+  course: sportChain({
+    clip: 'course_run',
+    opener: 'run',
     base: 'lunge',
     into: 2.4,
     leaves: true,
-    env: 'trail',
+    env: 'grass_course',
     drive: 0.6,
     hit: 1.3,
-    strike: 'climb',
-    held: 1.12,
+    strike: 'kick',
+    held: 1.28,
   }),
   football: sportChain({
     clip: 'gridiron_catch',
@@ -1651,7 +1752,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   }),
   lacrosse: sportChain({
     clip: 'lacrosse_shot',
-    opener: 'endurance',
+    opener: 'field',
     base: 'lunge',
     into: 2.02,
     prop: 'crosse',
@@ -1664,7 +1765,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   }),
   'field-hockey': sportChain({
     clip: 'field_hockey_hit',
-    opener: 'endurance',
+    opener: 'field',
     base: 'lunge',
     into: 2.02,
     prop: 'field_hockey_stick',
@@ -1993,7 +2094,7 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
-  'cross-country': 'climb',
+  'cross-country': 'course',
   'martial-arts': 'roundhouse',
   wrestling: 'shot',
   gymnastics: 'tuck',
@@ -2129,6 +2230,16 @@ const BONES = JOINT_ORDER.map((name, i) => ({
   parent: PARENT_INDEX[i] < 0 ? null : JOINT_ORDER[PARENT_INDEX[i]],
 }))
 
+/** How feet that have ground to cover get there: how high they are carried, and how far along. */
+interface Step {
+  height: number
+  x: number
+  /** The foot that stays down, where only the other one steps. */
+  pivot?: 'l' | 'r'
+  /** It stays down only until it pushes off into a run. */
+  runs?: boolean
+}
+
 /**
  * Blend by joint angle: every bone turns between the two poses and keeps its length. Then each
  * leg is solved again to the blend of the two foot positions, so a foot planted in both poses
@@ -2139,12 +2250,13 @@ function blendPose(
   B: FrameInputs,
   u: number,
   out: FrameInputs,
-  step?: { height: number; x: number },
+  step?: Step,
   ways?: Ways,
-  hands?: Hands
+  hands?: Hands,
+  handsU = u
 ): FrameInputs {
   const J = out.joints
-  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, u, hands[i]))
+  const palms = hands && (['l', 'r'] as const).map((s, i) => palm(A, B, s, handsU, hands[i]))
   // The feet rise softly and come down as feet do, so they are still off the floor while they
   // have ground to cover. The hips only lift a little, and the legs are solved in between.
   const x = step?.x ?? 0
@@ -2163,7 +2275,7 @@ function blendPose(
     const l = lerp(len(da), len(db), u)
     const hand = palms && FINGER.test(name) && palms[name.endsWith('_l') ? 0 : 1]
     const d = hand
-      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), u))
+      ? hand.out(turn(hand.a(unit(da)), hand.b(unit(db)), handsU))
       : turn(unit(da), unit(db), u, ways, name)
     const o = J[parent]
     J[name] = [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]
@@ -2173,7 +2285,7 @@ function blendPose(
     const knee = J['calf' + s]
     const foot = J['foot' + s]
     // In a hop the foot lifts before it travels, and has arrived before it comes down.
-    const go = step ? smooth(0.2, 0.93, x) : u
+    const go = step ? (step.pivot ? smooth(0, 0.86, x) : smooth(0.2, 0.93, x)) : u
     const toe = step
       ? mul(
           turn(
@@ -2193,6 +2305,15 @@ function blendPose(
     const foothold = mix(from, onto, go)
     // A foot that is already where it is going stays down.
     foothold[2] += over * sat(Math.hypot(onto[0] - from[0], onto[1] - from[1]) / 0.1)
+    if (step?.pivot) {
+      // Both feet are placed by their balls: one turns on it, and the other is set down on it.
+      const ball = mix(A.joints['ball' + s], B.joints['ball' + s], go)
+      ball[2] = lerp(A.joints['ball' + s][2], B.joints['ball' + s][2], smooth(0.2, 1, x))
+      // A foot that is about to leave the ground goes to the next move's line once it has.
+      if (step.runs && s.endsWith(step.pivot))
+        ball[0] = lerp(A.joints['ball' + s][0], B.joints['ball' + s][0], smooth(0.52, 1, x))
+      for (let i = 0; i < 3; i++) foothold[i] = ball[i] - toe[i]
+    }
     const to = sub(foothold, hip)
     const reach = Math.max(Math.abs(thigh - shin) + 0.005, Math.min(thigh + shin - 0.002, len(to)))
     const d = unit(to)
@@ -2223,11 +2344,19 @@ function blendPose(
 type RollRow = RollTable[number]
 
 /** The limbs' smoothed roll at one motion time. */
-function rollAt(clip: Clip, t: number): RollRow {
-  const n = clip.rolls.length
-  const s = (((t * clip.motion.consts.fps) % n) + n) % n
+function rollAt(
+  { rolls, motion, arms }: Pick<Clip, 'rolls' | 'motion' | 'arms'>,
+  t: number
+): RollRow {
+  const n = rolls.length
+  const s = (((t * motion.consts.fps) % n) + n) % n
   const i = Math.floor(s) % n
-  return mixRolls(clip.rolls[i], clip.rolls[(i + 1) % n], s - Math.floor(s))
+  const row = mixRolls(rolls[i], rolls[(i + 1) % n], s - Math.floor(s))
+  if (arms) {
+    const lent = rollAt(arms, arms.time(t))
+    for (const k of Object.keys(row) as (keyof RollRow)[]) if (ARM.test(k)) row[k] = lent[k]
+  }
+  return row
 }
 
 function mixRolls(a: RollRow, b: RollRow, u: number): RollRow {
@@ -2398,7 +2527,7 @@ interface Sample {
   b: Moment
   u: number
   /** The hop that joins the two, and how far through it the athlete is. */
-  step?: { height: number; x: number }
+  step?: Step
   /** Where the hips are along the run. */
   here: number
   framing: Framing
@@ -2494,10 +2623,10 @@ function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | n
   let u = 1
   let step: Sample['step']
   if (i) {
-    const { at, blend, hop: height } = chain[i]
+    const { at, blend, hop: height = 0, pivot, runs } = chain[i]
     u = smooth(at, at + blend, t)
     if (u < 1) a = momentOf(chain[i - 1], t)
-    if (a && height) step = { height, x: (t - at) / blend }
+    if (a && (height || pivot)) step = { height, x: (t - at) / blend, pivot, runs }
   } else if (from && !from.out && t < ENTRY) {
     u = smooth(0, ENTRY, t)
     a = { ...from, time: from.time + from.rate * t }
@@ -2571,8 +2700,6 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
   volleyball_spike: Infinity,
   gridiron_catch: 1,
-  platform_dive: Infinity,
-  block_dive: Infinity,
   layout_grab: 1.33,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
@@ -2593,6 +2720,8 @@ const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
 /** The first of two things goes in the first half of a blend, and the second comes in the last. */
 const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u))
+/** Then the hands turn over between the two grips, while there is nothing in them to flip. */
+const emptyHands = (u: number) => smooth(0.2, 0.62, u)
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
@@ -2612,13 +2741,108 @@ const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
 }
 /** Places with a ground that isn't the floor's flat line. */
 const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
-  'trail',
+  'grass_course',
   'dojo_mat',
   'wrestling_mat',
   'panel_mat',
   'dive_platform',
   'swim_block',
 ])
+
+/** A moving part of a place: where it is now, and the point it shrinks into after a tap. */
+interface Part {
+  m: number[][]
+  at: Vec3
+}
+/** Turned by `a` about the y axis, with what was at `at` now at `to`. */
+const swung = (a: number, at: Vec3, to: Vec3): number[][] => {
+  const [c, s] = [Math.cos(a), Math.sin(a)]
+  return [
+    [c, 0, s, to[0] - c * at[0] - s * at[2]],
+    [0, 1, 0, to[1] - at[1]],
+    [-s, 0, c, to[2] + s * at[0] - c * at[2]],
+    [0, 0, 0, 1],
+  ]
+}
+
+/**
+ * One half of the board, `s` 1 for the upper. The foot folds it away from the middle within a frame.
+ * Then it flies, turning, and lies down flat.
+ */
+function boardHalf(t: number, s: 1 | -1): Part {
+  const { board, half, hit } = VENUE.dojo_mat
+  const [x, y, z] = board
+  const r = half[2] / 2
+  const at: Vec3 = [x, y, z + s * r]
+  const a = Math.max(0, t - hit)
+  const SNAP = 0.015
+  const OPEN = 1.05
+  const b = Math.max(0, a - SNAP)
+  const [out, up] = s > 0 ? [0.9, 1.5] : [1.3, -0.5]
+  const from = z + s * r * (2 - Math.cos(OPEN))
+  const lands = (up + Math.sqrt(up * up + 19.62 * (from - half[0]))) / 9.81
+  const c = Math.min(b, lands)
+  const fold = OPEN * Math.min(1, a / SNAP)
+  const spin = ((s > 0 ? 2.5 : 1.5) * Math.PI - OPEN) * (c / lands)
+  const to: Vec3 = [
+    x + r * Math.sin(fold) + out * (c + 0.08 * (1 - Math.exp(-12 * (b - c)))),
+    y,
+    z + s * r * (2 - Math.cos(fold)) + up * c - 4.905 * c * c,
+  ]
+  return { at, m: swung(-s * (fold + spin), at, to) }
+}
+
+/**
+ * The splash and its ripple, from when the hands reach the water. Every drop is drawn where its own
+ * throw takes it: a point's height in the mesh is its speed, so one matrix throws them all, and what
+ * was thrown lower falls back first. `size` is how far out and up it goes.
+ */
+function splash(
+  t: number,
+  { entry, y, size, water }: (typeof VENUE)['swim_block' | 'dive_platform']
+) {
+  const a = t - entry
+  const wet = a > 0
+  const out = size * (1 - Math.exp(-9 * a))
+  const grow = 0.3 + 1.6 * (1 - Math.exp(-3 * a))
+  const at = (w: number, h: number, z: number): Part => ({
+    at: [0, 0, 0],
+    m: [
+      [wet ? w : 0, 0, 0, 0],
+      [0, wet ? w : 0, 0, y],
+      [0, 0, wet ? h : 0, wet ? z : 0],
+      [0, 0, 0, 1],
+    ],
+  })
+  // The rings stand up out of the water, and go as they sink back into it.
+  return [
+    at(out, a * Math.sqrt(size), water - 0.5 * SPLASH_FALL * a * a),
+    at(size * grow, 1, water + 0.012 - 0.045 * a),
+  ]
+}
+/** Metres a second squared: twice a real drop's, so the splash is over before the picture is. */
+const SPLASH_FALL = 22
+/** The dummy's own sample, used again every frame. */
+let dummyFrame: FrameInputs | undefined
+/**
+ * What moves in a place by itself, on the bones of the two props: it fades with the place, and is not
+ * in anyone's hands. By the finish's own clock.
+ */
+const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
+  dojo_mat: (t) => [boardHalf(t, 1), boardHalf(t, -1)],
+  // The motion carries the dummy, so that the arms and what they hold can't part.
+  wrestling_mat: (t) => {
+    const { motion } = loadClip('double_leg')
+    return [
+      {
+        m: sampleMotion(motion, t, (dummyFrame ??= createFrameInputs(motion))).propM!,
+        at: [0, 0, 0],
+      },
+    ]
+  },
+  dive_platform: (t) => splash(t, VENUE.dive_platform),
+  swim_block: (t) => splash(t, VENUE.swim_block),
+}
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
 
@@ -2829,7 +3053,7 @@ export function createPayoffSequencePlayer({
     const held = holdsProp(m)
     if (m.clip.motion.consts.prop) out.propM ??= identity()
     if (!m.clip.motion.consts.prop2) out.prop2M = null
-    sampleMotion(m.clip.motion, wrap(m.clip, m.time), out)
+    sampleClip(m.clip, wrap(m.clip, m.time), out)
     if (m.shift) {
       for (const name of JOINT_ORDER) out.joints[name][1] += m.shift
       if (out.propM) out.propM[1][3] += m.shift
@@ -2870,6 +3094,19 @@ export function createPayoffSequencePlayer({
       M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09) * amount
     }
     return M
+  }
+
+  /** The place's own moving parts, on the finish's clock. */
+  function writeMoving({ a, b, u }: Sample) {
+    const parts = chain.env && MOVING[chain.env]
+    const own = [b, a].filter((m): m is Moment => m?.clip.id === chain.open[2].clip)
+    if (!parts || !own.length) return
+    // A tap on the move that is playing: what it broke or knocked over goes before the new one comes.
+    const now = own.length > 1 && u < 0.5 ? own[1] : own[0]
+    const size = own.length > 1 ? handover(u) : 1
+    parts(now.time).forEach(({ m, at }, i) =>
+      writeMatrix(block, PROP_MATRIX + 16 * i, scaled(m, size, at))
+    )
   }
 
   function writeEnv(s: Sample, held: number[][] | null) {
@@ -2915,6 +3152,7 @@ export function createPayoffSequencePlayer({
         M = envM
         if (chain.env === 'soccer_goal')
           writeMatrix(block, PROP2_MATRIX, netPush(held, propAmount(s)))
+        writeMoving(s)
         // Past the deck's edge there is no floor to hold hands and shoes up.
         if (waterOf(chain.env) !== null) block[flags] = OVER_WATER
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone
@@ -3006,7 +3244,7 @@ export function createPayoffSequencePlayer({
       // The moves themselves are drawn as they were approved: only a tap can meet any two poses.
       const tapped = from !== null && clock < ENTRY
       const again = replays(s)
-      const whole = tapped && !again && s.a.clip.id in PUT_AWAY
+      const whole = tapped && s.a.clip.id in PUT_AWAY
       frame = blendPose(
         before,
         after,
@@ -3014,7 +3252,8 @@ export function createPayoffSequencePlayer({
         blended,
         s.step,
         tapped ? ways : undefined,
-        whole ? hands : undefined
+        whole ? hands : undefined,
+        again ? emptyHands(s.u) : s.u
       )
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
