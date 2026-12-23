@@ -28,6 +28,7 @@ export type PropKind =
   | 'rower_handle'
   | 'rower_seat'
   | 'ski_handle'
+  | 'air_bike_arm'
   | null
 export type EnvKind =
   | 'bench'
@@ -43,6 +44,7 @@ export type EnvKind =
   | 'hoop'
   | 'rower'
   | 'ski_erg'
+  | 'air_bike'
   | null
 
 /** A level orthographic camera. */
