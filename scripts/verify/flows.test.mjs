@@ -293,8 +293,11 @@ describe('web flows', () => {
     expect(flow.indexOf('launchApp')).toBeLessThan(positions[0])
     // One Space takes Tuesday away again, and nothing scrolls the focus off it first (#181).
     const between = (from, to) => flow.slice(flow.indexOf(from), flow.indexOf(to))
-    const added = between('id: "day-toggle-2|Tuesday"', 'visible: "4 sessions a week"')
-    const removed = between('visible: "4 sessions a week"', 'visible: "3 sessions a week"')
+    const added = between('id: "day-toggle-2|Tuesday"', 'visible: ".*, added to your week"')
+    const removed = between(
+      'visible: ".*, added to your week"',
+      'notVisible: ".*, added to your week"'
+    )
     expect(removed.match(/^- inputText: " "$/gm)).toHaveLength(1)
     expect(added).not.toContain('inputText')
     expect(added + removed).not.toMatch(/^\s*- (swipe|scroll|tapOn)/m)
