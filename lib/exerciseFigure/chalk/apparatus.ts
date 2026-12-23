@@ -768,7 +768,7 @@ function plate(
       [x1, half, z1],
       [x, half, z],
     ].map((p) => m.vertex(p as Vec3, normal, bones, edge))
-    m.I.push(a, b, c, a, c, d)
+    m.I.push(a, c, b, a, d, c)
   })
 }
 
@@ -1516,7 +1516,9 @@ function venue(m: Geometry, kind: SportVenue): void {
         0.032,
         MAT_CHERRY,
         false,
-        12
+        12,
+        BONE_ENV,
+        [-sin, cos, 0]
       )
       const floor = [
         on(-half, 0, 0.02),
@@ -1557,7 +1559,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         if (s === 1) return [x[0] + (x[1] - x[0]) * v, y, top]
         return [x[s / 2], y, top * (s ? 1 - v : v)]
       }
-      tube(m, [mouth(0), mouth(1), mouth(2), mouth(3)], 0.032, MAT_WHITE, false, 12)
+      tube(m, [0, 1, 2, 3].map(mouth), 0.032, MAT_WHITE, false, 12, BONE_ENV, [0, 1, 0])
       for (let k = 1; k < 24; k++) tube(m, [mouth(k / 8), back], 0.0042, MAT_CORD, false, 4)
       for (const u of [0.18, 0.36, 0.54, 0.72])
         tube(

@@ -499,7 +499,7 @@ def waiting(along, out, radius, velocity, floor=0):
     return place
 
 
-# The back of VENUE.hockey_goal in the app's constants.
+# The back of VENUE.field_hockey_goal in the app's constants.
 HOCKEY_GOAL = -2.0
 
 

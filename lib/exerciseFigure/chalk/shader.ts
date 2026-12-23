@@ -40,7 +40,7 @@ function apparatusPaint(scheme: Scheme): string {
 }
 
 /**
- * Paint for materials 17..28, sRGB: seven balls and their marks, then wood, navy, white, cord and
+ * Paint for materials 17..29, sRGB: seven balls and their marks, then wood, navy, white, cord and
  * a cricket ball's red and a racquetball's blue.
  * The gear is painted as itself on both boards; only the cords take the board's pen.
  */

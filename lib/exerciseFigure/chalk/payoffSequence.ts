@@ -2036,6 +2036,8 @@ interface Moment {
   effort: Track
   /** Set by a tap: whether its ball was in the air. It then stays so for the whole blend. */
   flying?: boolean
+  /** Set by a tap: whether its stick had the ball. Its shot then leaves with the stick. */
+  carrying?: boolean
   /** How far it has faded into the board, 0 (drawn in full) to 1. */
   gone: number
 }
@@ -2205,7 +2207,7 @@ const stillOut = ({ clip, time }: Moment) => {
   const away = PUT_AWAY[clip.id as ClipId]
   return away ? 1 - smooth(...away, time) : 1
 }
-/** A tap on the move that is playing: its ball leaves before the new one comes in. */
+/** A tap on the move that is playing: its stick and ball leave before the new ones come in. */
 const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
 /** The first of two things goes in the first half of a blend, and the second comes in the last. */
@@ -2221,6 +2223,7 @@ const placed = (m: number[][], p: Vec3) =>
 const inPocket = ({ propM, prop2M }: { propM?: number[][] | null; prop2M?: number[][] | null }) =>
   Boolean(propM && prop2M) &&
   Math.hypot(...placed(propM!, POCKET).map((v, i) => v - prop2M![i][3])) < 0.02
+const carriesBall = ({ carrying }: Moment, frame: FrameInputs) => carrying ?? inPocket(frame)
 /** The shader trims fingers that cut into these handles. */
 const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
   kettlebell: 1,
@@ -2408,6 +2411,7 @@ export function createPayoffSequencePlayer({
     from = {
       ...s.b,
       flying: inFlight(s.b),
+      carrying: inPocket(pose(s.b, poseB)),
       rate: Math.max(0, Math.min(3, rate)),
       framing: s.framing,
       out: hasLeft(s),
@@ -2444,16 +2448,18 @@ export function createPayoffSequencePlayer({
     const { a, b, u } = s
     // One piece leaves the hands before the next is in them.
     if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
-    if (a && a.clip.id in FLIES_UNTIL && replays(s)) return handover(u)
+    if (replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
-    return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
+    // After a tap the arms can go anywhere, so it is gone before they get far.
+    return a && holdsProp(a) ? 1 - smooth(0, a.flying === undefined ? 0.65 : 0.25, u) : 0
   }
 
   /** The same for what has been put away early. Its ball stays where it was shot. */
   function stickAmount(s: Sample, amount: number): number {
     const { a, b, u } = s
-    const [was, now] = [a && holdsProp(a) ? stillOut(a) : 1, holdsProp(b) ? stillOut(b) : 1]
-    return amount * lerp(was, now, a && !holdsProp(b) ? 0 : a && holdsProp(a) ? u : 1)
+    // Only one piece shows at a time, so a blend never brings back what has been put away.
+    const shown = a && holdsProp(a) && (u < 0.5 || !holdsProp(b)) ? a : b
+    return amount * (holdsProp(shown) ? stillOut(shown) : 1)
   }
 
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
@@ -2501,7 +2507,9 @@ export function createPayoffSequencePlayer({
     } else if (chain.env) {
       // The court stands still. It comes in late in the camera's move to it and goes early in the
       // move away, before the turn could bring a net across the athlete.
-      const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
+      // The ice comes sooner: the skates have to be there when the feet come down on them.
+      const early = chain.env === 'ice_rink' && !s.b.clip.loop && s.b.time < 1
+      const gone = 1 - smooth(early ? 0.35 : 0.72, early ? 0.7 : 0.97, s.framing.venue)
       if (gone < 0.998) {
         M = envM
         if (chain.env === 'soccer_goal')
@@ -2590,19 +2598,19 @@ export function createPayoffSequencePlayer({
       const again = replays(s)
       if (again) {
         const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
-        if (moment.clip.id in FLIES_UNTIL)
-          frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
+        // It stays with its own hands: two swings can face opposite ways, and mixing them flips it.
+        if (source.propM) frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
         frame.prop2M = source.prop2M
-        carries = inPocket(source)
+        carries = carriesBall(moment, source)
       } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
         if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
         // The ball it met goes with it, along its own path.
         frame.prop2M = before.prop2M
-        carries = inPocket(before)
+        carries = carriesBall(s.a, before)
       } else if (was !== kind && after.propM) {
         frame.propM = inFlight(s.b) ? after.propM : carried(after, frame)
-        carries = inPocket(after)
+        carries = carriesBall(s.b, after)
       }
       if (kind !== chain.prop) frame.prop2M = null
       row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
