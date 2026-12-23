@@ -173,10 +173,10 @@ SKI_HIP_BACK = (-.045, .175, .115)
 SKI_SHOULDER = (105, -20)
 SKI_ELBOW = (110, 130)
 SKI_TUCK = 46
-SKI_WRIST_X = (.20, .275)
-SKI_WRIST = (-33, 18)
+SKI_WRIST_X = (.20, .31)
+SKI_WRIST = (-20, 8)
 ELBOW_OUT = .085              # each elbow sits this far outside its shoulder
-HANDLE_TILT = (34, -8)        # how far the handle's top leans to the knuckles as it swivels in the fist
+HANDLE_TILT = (48, -8)        # how far the handle's top leans to the knuckles as it swivels in the fist
 
 
 def crunch(phase):

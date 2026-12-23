@@ -702,12 +702,20 @@ describe.each(['rower', 'ski_erg'])('%s ponytail', (clip) => {
 // --------------------------------------------------------------------------------------- ski erg
 
 /** Drawn skin of some body parts at every other sample: points and the way they face. */
-function skinAt(clip: string, athlete: Athlete, steps: number, parts: readonly number[]) {
+function skinAt(
+  clip: string,
+  athlete: Athlete,
+  steps: number,
+  parts: readonly number[],
+  bones = /./
+) {
   const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
   const { v } = meshesForClip(player.motion.consts, athlete)[0]
   const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
-  const used = Array.from({ length: v.length / VERTEX_FLOATS }, (_, k) => k).filter((k) =>
-    parts.includes(bytes[k * VERTEX_BYTES + 35])
+  const used = Array.from({ length: v.length / VERTEX_FLOATS }, (_, k) => k).filter(
+    (k) =>
+      parts.includes(bytes[k * VERTEX_BYTES + 35]) &&
+      bones.test(JOINT_NAMES[bytes[k * VERTEX_BYTES + 32]] ?? '')
   )
   return Array.from({ length: steps }, (_, i) => {
     const block = player.packed((i / steps) * player.period)
@@ -742,22 +750,41 @@ function toSkin(skin: Skin, q: Vec3) {
 }
 
 const SKI_LOOP = samples('ski_erg', 'standard').loop.length
-// Trunk and shoulders, legs, head, arms. The hands are left out: they hold the handles.
+// Trunk, legs, head and shoulders. The arms are left out: the hands hold the handles.
+/** Every second vertex of a drawn hand, from its own handle, so it follows a handle that a fault moves. */
+function handSkin(athlete: Athlete, s: string) {
+  const { loop } = samples('ski_erg', athlete)
+  const bones = new RegExp(`^(hand|thumb|index|middle|ring|pinky).*_${s}$`)
+  return skinAt('ski_erg', athlete, SKI_LOOP, [1, 2], bones).map((skin, i) => {
+    const m = s === 'l' ? loop[i].prop : loop[i].prop2
+    return skin
+      .filter((_, k) => k % 2 === 0)
+      .map(({ p }) => {
+        const d = sub(p, at(m, [0, 0, 0]))
+        return [0, 1, 2].map((c) => d[0] * m[0][c] + d[1] * m[1][c] + d[2] * m[2][c]) as Vec3
+      })
+  })
+}
 const SKI_SKIN = Object.fromEntries(
   ATHLETES.map((athlete) => [
     athlete,
     {
       cord: skinAt('ski_erg', athlete, SKI_LOOP, [3, 4, 5, 6]),
       head: skinAt('ski_erg', athlete, SKI_LOOP, [5]).map((s) => s.map(({ p }) => p[2])),
+      thighs: skinAt('ski_erg', athlete, SKI_LOOP, [4], /^(pelvis|thigh|calf)/),
+      hands: Object.fromEntries(SIDES.map((s) => [s, handSkin(athlete, s)])),
     },
   ])
-) as Record<Athlete, { cord: Skin[]; head: number[][] }>
+) as Record<
+  Athlete,
+  { cord: Skin[]; head: number[][]; thighs: Skin[]; hands: Record<string, Vec3[][]> }
+>
 
 function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?: Set<string>) {
   const { failed, need } = report(ran)
   const [pulleyZ, pulleyForward, pulleyX, deck] = consts.envDims!
   // The skin is the shipped clip's own, so a fault for these two may move the handles, not the body.
-  const { cord: skins, head } = SKI_SKIN[athlete]
+  const { cord: skins, head, thighs, hands } = SKI_SKIN[athlete]
   const slope: Vec3 = [0, -Math.sin(SKI_ERG.cordSlope), Math.cos(SKI_ERG.cordSlope)]
 
   for (const [i, f] of loop.entries()) {
@@ -768,6 +795,8 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
       const side = s === 'l' ? 1 : -1
       const middle = at(grip, [0, 0, 0])
       need('hands stay on the handles', len(sub(fist(j, s), middle)) < 0.004, i)
+      const wrist = angle(j['lowerarm_' + s], j['hand_' + s], j['middle_01_' + s])
+      need('wrists stay nearly straight', wrist >= 150, wrist)
       const ball = j['ball_' + s]
       need('feet stay planted', len(sub(ball, loop[0].j['ball_' + s])) < 0.004, i)
       need(
@@ -806,6 +835,10 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
           const gap = toSkin(skins[i], at(grip, [0, 0, z])) - SKI_HANDLE.r
           need('the handles clear the body', gap > 0, gap)
         }
+        if (middle[2] < hips(j)[2] + 0.1) {
+          const gap = Math.min(...hands[s][i].map((p) => toSkin(thighs[i], at(grip, p))))
+          need('fingers stay out of the thighs', gap > 0 && gap < 1, gap)
+        }
       }
     }
   }
@@ -841,12 +874,14 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
   need('finish: trunk bent', trunk[finishAt] >= 30 && trunk[finishAt] <= 60, trunk[finishAt])
   need('finish: knees soft', leg[finishAt] >= 130 && leg[finishAt] <= 160, leg[finishAt])
 
-  const drop = loop.findIndex((_, i) => arm[i] - arm[topAt] >= 10)
-  need(
-    'the trunk leads the arms',
-    drop > 0 && trunk[drop] - trunk[topAt] >= 10,
-    drop < 0 ? drop : trunk[drop] - trunk[topAt]
-  )
+  // The elbows close as the trunk drops, then open to finish the pull.
+  const tightest = arm.indexOf(Math.min(...arm.slice(0, finishAt)))
+  const led = trunk[tightest] - trunk[topAt]
+  need('the trunk leads the arms', tightest > topAt && led >= 20, led)
+  // It has done some of that by the time the hands have come down a hand's length.
+  const falling = hand.findIndex((h) => height - h[2] >= 0.2)
+  const early = trunk[falling] - trunk[topAt]
+  need('the trunk starts the pull', early >= 10, early)
   const squat = leg.findIndex((k) => leg[topAt] - k >= 10)
   need(
     'the hips hinge before the knees bend',
@@ -1000,6 +1035,18 @@ describe.each(ATHLETES)('ski erg, %s athlete', (athlete) => {
       ],
       ['an upright, arms-only pull', 'finish: trunk bent', (f) => leanTo(f, 7)],
       ['an upright pull that never leads', 'the trunk leads the arms', (f) => leanTo(f, 7)],
+      [
+        'a trunk that joins in late',
+        'the trunk starts the pull',
+        (f) => {
+          if (f.phase < 0.2) leanTo(f, 7)
+        },
+      ],
+      [
+        'a cocked wrist',
+        'wrists stay nearly straight',
+        once(48, (f) => (f.j.middle_01_l = add(f.j.middle_01_l, [0, 0.08, 0.05]))),
+      ],
       [
         'stiff legs',
         'finish: knees soft',
