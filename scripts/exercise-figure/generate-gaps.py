@@ -638,8 +638,10 @@ def gait_arm(p, side, sign, phase, swing, reach, wide):
 
 GAITS = {
     # hip height, lean, stride, swing clearance, aerial lift, then the arms: swing (radians each
-    # way), middle of the swing, lead (so the hand peaks with the other knee), and 1 to carry the
-    # hands wide of a raised thigh
+    # way), middle of the swing, lead (how much earlier the arms go, to keep up with the high
+    # knees), and 1 to carry the hands wide of a raised thigh.
+    # Only the arms of the shipped files come from this version. Their legs were encoded earlier,
+    # and a rerun moves them by up to 7 mm (#520).
     'jog': (.865, .14, .305, .23, .024, .52, -.24, 0, 0),
     'skip': (.901, .07, .25, .38, .076, .62, -.12, .5, 0),
     'a_skip': (.906, .043, .19, .51, .062, .66, -.08, .88, 1),
