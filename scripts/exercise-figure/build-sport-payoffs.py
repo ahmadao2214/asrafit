@@ -185,6 +185,37 @@ def spun(at, turn, axis='x'):
     return (m.rx if axis == 'x' else m.ry)(turn), at
 
 
+def turned(axis, a):
+    """Rotation by `a` about a unit axis."""
+    return transpose(tuple(e * math.cos(a) + axis.cross(e) * math.sin(a) + axis * (axis.dot(e) * (1 - math.cos(a))) for e in (X, Y, Z)))
+
+
+def off_floor(f, sweet, rx, rz, clear=.015, soft=.02):
+    """Bends the wrist just enough to keep a racquet's head above the floor. It eases in and out."""
+    j, prop = f['joints'], f['propM']
+    wrist, axes = j['hand_r'], tuple(V(*(prop[i][k] for k in range(3))) for i in range(3))
+    grip, along = column(prop, 3), column(prop, 2)
+
+    def lowest(r):
+        d, side = rotate(r, along), rotate(r, column(prop, 0))
+        return (wrist + rotate(r, grip - wrist) + d * sweet).z - math.hypot(rx * side.z, rz * d.z)
+
+    axis = along.cross(Z).unit()
+    now = lowest((X, Y, Z))
+    want = now + soft * math.log1p(math.exp(min(50, (clear - now) / soft)))
+    if want - now < 1e-5:
+        return
+    a, b = 0, .5
+    for _ in range(40):
+        mid = (a + b) / 2
+        a, b = (mid, b) if lowest(turned(axis, mid)) < want else (a, mid)
+    r = turned(axis, a)
+    for k in j:
+        if k.endswith('_r') and any(q in k for q in ('thumb', 'index', 'middle', 'ring', 'pinky')):
+            j[k] = wrist + rotate(r, j[k] - wrist)
+    f['propM'] = m.transform(m.mm(r, axes), wrist + rotate(r, grip - wrist))
+
+
 class Reel:
     """One website reel, turned and moved to land in `base` at `land` seconds."""
 
@@ -259,6 +290,8 @@ class Reel:
             h0, h1 = hand_frame(src, 'r'), hand_frame(body, 'r')
             local = m.mm(transpose(h0), axes)
             out['propM'] = m.transform(m.mm(h1, local), body['hand_r'] + rotate(m.mm(h1, transpose(h0)), g - src['hand_r']))
+            if 'head' in self.s:
+                off_floor(out, *self.s['head'])
         return out
 
     def frame(self, t):
@@ -369,7 +402,7 @@ REELS = {
     'badminton_smash': dict(
         source='badminton', turn=QUARTER, base='bodyweight_squat', into=2.5, land=2.25, hit=1.3,
         clock=((0, 18), (2.25, 153), (2.8, 186)), stay=('r', 1.8), settle=(1.72, 2.25),
-        feet=dict(l=(1.82, 2.17, .1), r=(1.8, 2.1, 0)), ball=shuttle),
+        feet=dict(l=(1.82, 2.17, .1), r=(1.8, 2.1, 0)), ball=shuttle, head=(.455, .114, .144)),
     'baseball_swing': dict(
         source='baseball', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.35,
         clock=((0, 5), (2.25, 140), (2.8, 160)), stay=('l', 1.9), settle=(1.74, 2.25),

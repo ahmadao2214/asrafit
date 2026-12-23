@@ -997,22 +997,21 @@ function venue(m: Geometry, kind: SportVenue): void {
       return
     case 'finish_gantry': {
       const { y, x, top } = VENUE.finish_gantry
-      for (const s of [-1, 1]) {
-        tube(
-          m,
-          [
-            [s * x, y, 0.01],
-            [s * x, y, top],
-          ],
-          0.04,
-          MAT_NAVY,
-          false,
-          14
-        )
-        slab(m, [s * x, y, 0.015], [0.16, 0.2, 0.015], MAT_NAVY)
-        // The lane.
-        floorLine(m, [s * 0.61, y], [0.045, 3.4])
-      }
+      // One post, on the far side: a near one would cross in front of the runner.
+      tube(
+        m,
+        [
+          [x, y, 0.01],
+          [x, y, top],
+        ],
+        0.04,
+        MAT_NAVY,
+        false,
+        14
+      )
+      slab(m, [x, y, 0.015], [0.16, 0.2, 0.015], MAT_NAVY)
+      // The lane.
+      for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, 3.4])
       slab(m, [0, y, top], [x + 0.06, 0.045, 0.15], MAT_RIM)
       floorLine(m, [0, y], [x + 0.1, 0.05])
     }

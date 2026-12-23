@@ -638,6 +638,72 @@ describe('payoff muscle glow', () => {
     }
   })
 
+  it('stays at or below three saturated-red flashes a second, taps a second apart included', () => {
+    const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    const surfaces = (['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
+      SKIN_TONES.flatMap((tone) => {
+        const palette = chalkPalette('', 'basketball', scheme, tone)
+        const marker = palette.slice(4, 7)
+        return [SKIN, SKIN + 4, SHORTS].map((at) => ({ marker, under: palette.slice(at, at + 3) }))
+      })
+    )
+    // WCAG's red flash: (R - G - B) x 320 moves by more than 20, to or from a colour whose red
+    // is at least 80% of its light.
+    const flashesOver = (samples: Lit[], { marker, under }: (typeof surfaces)[number]) => {
+      const redAt = (glow: number) => {
+        const [r, g, b] = [0, 1, 2].map((i) => toLinear(under[i] * (1 - glow) + marker[i] * glow))
+        return { level: Math.max(0, r - g - b) * 320, saturated: r / (r + g + b) >= 0.8 }
+      }
+      const flips: number[] = []
+      let dir = 0
+      let extremum = redAt(samples[0].glow)
+      let extremumAt = samples[0].at
+      for (const { at, glow } of samples) {
+        const red = redAt(glow)
+        const change = red.level - extremum.level
+        if (dir && change * dir >= 0) {
+          extremum = red
+          extremumAt = at
+        } else if (Math.abs(change) > 20 && (red.saturated || extremum.saturated)) {
+          flips.push(dir ? extremumAt : at)
+          dir = Math.sign(change)
+          extremum = red
+          extremumAt = at
+        }
+      }
+      const swings = flips.map((from, i) => flips.slice(i).filter((at) => at - from <= 1).length)
+      return Math.max(0, ...swings) / 2
+    }
+    const worst = (samples: Lit[]) => Math.max(...surfaces.map((s) => flashesOver(samples, s)))
+
+    let most = 0
+    const over: string[] = []
+    const check = (label: string, samples: Lit[]) => {
+      const flashes = worst(samples)
+      most = Math.max(most, flashes)
+      if (flashes > 3) over.push(`${label}: ${flashes}`)
+    }
+    for (const [chain, sport, categoryId] of CASES) {
+      check(`${chain} opening`, opening(sport, categoryId, 10))
+      for (const phase of PAYOFF_PHASES) {
+        const player = createPayoffSequencePlayer({ sport, categoryId })
+        player.selectPhase(phase)
+        check(`${chain} ${phase}`, glows(player, 6))
+      }
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const tapped = glows(player, 5)
+      for (const phase of ['train', 'build', 'sharpen', 'build', 'sharpen', 'train'] as const) {
+        const from = tapped[tapped.length - 1].at
+        player.selectPhase(phase)
+        tapped.push(...glows(player, 1, from).map((lit) => ({ ...lit, at: lit.at + from })))
+      }
+      check(`${chain} taps`, tapped)
+    }
+    expect(over).toEqual([])
+    // The Ember marker is saturated red, so this has something to count.
+    expect(most).toBeGreaterThanOrEqual(1)
+  })
+
   it('holds build and train lit, and sharpen clean, under Reduce Motion', () => {
     for (const [, sport, categoryId] of CASES) {
       const player = createPayoffSequencePlayer({ sport, categoryId, reduceMotion: true })
@@ -793,6 +859,42 @@ describe('payoff gear', () => {
       const hands = [0, 1, 2].map((r) => (joints.hand_l[r] + joints.hand_r[r]) / 2)
       expect(between(hands, centre(propM!))).toBeLessThan(0.24)
     }
+  })
+
+  it('keeps the badminton racquet above the floor through the follow-through', () => {
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.badminton_smash))
+    let lowest = Infinity
+    for (let t = 0; t < 2.7; t += 1 / 240) {
+      const [, , z] = sampleMotion(motion, t).propM!
+      // The lowest point of the head's outer edge, 0.455 m up the shaft.
+      lowest = Math.min(lowest, z[3] + 0.455 * z[2] - Math.hypot(0.114 * z[0], 0.144 * z[2]))
+    }
+    expect(lowest).toBeGreaterThan(0.005)
+  })
+
+  it('stands the finish post on the far side only, clear of the runner', () => {
+    const [, { v }] = meshesForClip(createPayoffSequencePlayer({ sport: 'track-distance' }).consts)
+    // Only the post reaches both the ground and the banner in one material.
+    const posts: Record<string, Set<number>> = {}
+    for (let k = 0; k < v.length; k += VERTEX_FLOATS) {
+      const [x, , z, material] = v.slice(k, k + 4)
+      if (Math.abs(x) < 0.9) continue
+      const ends = (posts[`${Math.sign(x)}:${material}`] ??= new Set())
+      if (z < 0.05) ends.add(0)
+      if (z > VENUE.finish_gantry.top - 0.2) ends.add(1)
+    }
+    const standing = Object.keys(posts).filter((key) => posts[key].size === 2)
+    expect(standing.map((key) => key.split(':')[0])).toEqual(['1'])
+  })
+
+  it('takes the loaded bar away before the hands drop from it', () => {
+    const player = createPayoffSequencePlayer({ sport: 'weightlifting' })
+    let left = 0
+    play(player, 0, 6, (b, at) => {
+      if (shown(slot(b, 2))) left = at
+    })
+    expect(left).toBeGreaterThan(4.3)
+    expect(left).toBeLessThan(4.5)
   })
 
   it('sends every ball over the net or under the crossbar', () => {

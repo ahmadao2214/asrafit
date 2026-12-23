@@ -1,6 +1,6 @@
 # Step 6 sport payoffs: what ships, what is left
 
-The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/wander-fit-app/issues/498).
+The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
 **28 sports: 13 have their own move, 15 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Both Track events play the same finish, so #498's count of 16 for Wave 2 becomes 15.
 
@@ -49,7 +49,7 @@ The planned first move is the first one #498 lists for each sport. The line in S
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive) and Weightlifting (its reel has no clean).
 - **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
-- **Track:** the near gantry post passes in front of the runner for a few frames.
+- **Fast phase taps:** taps less than a second apart can pass three saturated-red flashes a second, in Basketball and the category chains too. The opening, each phase alone and taps a second apart stay within three.
 
 ## Adding a sport
 

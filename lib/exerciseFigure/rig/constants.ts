@@ -219,8 +219,8 @@ export const VENUE = {
   /** Centre of the plate, under the point where the bat meets the ball. */
   home_plate: { x: -0.48, y: 0.2 },
   /** The goal line the catch carries the athlete over. */
-  end_zone: { y: 0.62 },
-  finish_gantry: { y: 1.65, x: 1.05, top: 2.5 },
+  end_zone: { y: 0.95 },
+  finish_gantry: { y: 1.65, x: 1.05, top: 2.4 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */

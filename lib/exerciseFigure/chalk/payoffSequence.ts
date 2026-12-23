@@ -1921,7 +1921,9 @@ export function createPayoffSequencePlayer({
         if (up > 0.99) block[flags] = 2
       }
     } else if (chain.env === 'loaded_bar') {
-      const amount = propAmount(s)
+      // On the way out the bar goes before the hands drop from it.
+      const amount =
+        s.a && holdsProp(s.a) && !holdsProp(s.b) ? 1 - smooth(0, 0.2, s.u) : propAmount(s)
       if (amount > 0.002) {
         M = bar
         block[BONE_FLOATS + SCENE_HAIR + 1] = 1 - amount
