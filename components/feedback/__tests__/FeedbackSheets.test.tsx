@@ -344,6 +344,23 @@ describe('Send feedback', () => {
       }
     )
 
+    it('sends once for two presses in the same frame, and keeps the answer still meanwhile', async () => {
+      let resolveSubmit: (value: unknown) => void = () => {}
+      mockSubmitRating.mockReturnValueOnce(new Promise((resolve) => (resolveSubmit = resolve)))
+      const view = render(<Sheet kind="rating" />, { wrapper: AllTheProviders })
+      fireEvent.press(view.getByTestId('rating-star-3'))
+      act(() => {
+        const send = view.getByTestId('rating-submit-button')
+        fireEvent.press(send)
+        fireEvent.press(send)
+      })
+      expect(mockSubmitRating).toHaveBeenCalledTimes(1)
+      fireEvent.press(view.getByTestId('rating-star-5'))
+      expect(view.getByTestId('rating-star-label')).toHaveTextContent('Okay')
+      expect(view.getByTestId('rating-star-5').props.accessibilityState.disabled).toBe(true)
+      await act(async () => resolveSubmit({ ratingId: 'rating_2' }))
+    })
+
     it('holds the choices while one is sending, and drops its error on a switch', async () => {
       let fail: (error: Error) => void = () => {}
       mockSubmitBugReport.mockImplementationOnce(

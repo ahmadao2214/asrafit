@@ -48,6 +48,7 @@ export function IdeaForm({
           onChange({ category })
         }}
         testIDPrefix="feature-category"
+        disabled={sender.sending}
       />
       <FeedbackField
         androidUncontrolled

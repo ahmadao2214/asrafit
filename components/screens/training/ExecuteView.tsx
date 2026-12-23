@@ -83,7 +83,7 @@ export interface ExecuteViewProps {
   onPrimary?: () => void
   /** The Next row: move on without logging the sets that are left. */
   onNext?: () => void
-  /** The bug button in the header: report a problem with the lift in hand. */
+  /** The flag in the header, and the lift and set its feedback names. */
   feedback?: FeedbackOrigin
   /** Saves keep failing: a line over the button says the latest sets are only here so far. */
   saveFailing?: boolean

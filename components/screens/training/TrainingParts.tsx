@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Check, Bug } from '@tamagui/lucide-icons'
+import { Check } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'

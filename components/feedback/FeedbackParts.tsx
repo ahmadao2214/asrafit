@@ -275,7 +275,11 @@ export function FeedbackChoices<T extends string>({
   const type = useScaledType(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
   // An even split needs room for each label: the narrowest chip grows with the
   // text, so at a large size the row wraps instead of breaking a word
-  const minChip = Math.round(88 * Math.min(useFontScale(), MAX_FONT_SCALE.running))
+  const scale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  const minChip = options.some((option) => option.icon)
+    ? // The icon, its gap and the padding keep their size; the label grows
+      Math.round(50 + 46 * scale)
+    : Math.round(88 * scale)
 
   return (
     <YStack gap="$2">

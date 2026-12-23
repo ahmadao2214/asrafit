@@ -90,6 +90,7 @@ export function BugForm({
         }}
         layout="fill"
         testIDPrefix="bug-severity"
+        disabled={sender.sending}
       />
       <YStack gap="$3">
         <Caption testID="bug-note">{bugReportNote(workout, anonymous)}</Caption>

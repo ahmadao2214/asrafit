@@ -51,6 +51,7 @@ export function RatingForm({
     <>
       <StarPicker
         stars={stars}
+        disabled={sender.sending}
         onSelect={(value) => {
           selectionFeedback()
           onChange({ stars: value })
@@ -98,7 +99,15 @@ export function RatingForm({
  * stroke in the words at 0.72. The word under them says the
  * rating, so it never rests on colour alone.
  */
-function StarPicker({ stars, onSelect }: { stars: number; onSelect: (value: number) => void }) {
+function StarPicker({
+  stars,
+  onSelect,
+  disabled,
+}: {
+  stars: number
+  onSelect: (value: number) => void
+  disabled: boolean
+}) {
   const roles = useSystemRoles()
   const muted = hexWithAlpha(String(roles.words), MUTED_OPACITY)
 
@@ -114,10 +123,12 @@ function StarPicker({ stars, onSelect }: { stars: number; onSelect: (value: numb
               role="radio"
               accessibilityRole="radio"
               accessibilityLabel={`${value} ${value === 1 ? 'star' : 'stars'}`}
-              accessibilityState={{ selected: value === stars, checked: value === stars }}
+              accessibilityState={{ selected: value === stars, checked: value === stars, disabled }}
               aria-checked={value === stars}
+              aria-disabled={disabled || undefined}
+              disabled={disabled}
               onPress={() => onSelect(value)}
-              {...spaceActivates(() => onSelect(value))}
+              {...spaceActivates(disabled ? undefined : () => onSelect(value))}
               style={({ pressed }) => ({
                 minWidth: 52,
                 minHeight: 52,

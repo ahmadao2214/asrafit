@@ -219,7 +219,7 @@ export interface WorkoutDetailScreenProps {
   onStartWorkout?: () => void
   /** The text action under the notice. */
   onNoticeAction?: () => void
-  /** The bug button at the end of the top bar: report a problem with this workout. */
+  /** The flag at the end of the top bar, and the workout its feedback names. */
   feedback?: FeedbackOrigin
   testID?: string
 }

@@ -22,6 +22,8 @@ export function useSend(onSent: () => void, theme: FeedbackToastTheme) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const here = useRef(false)
+  // Two presses can land before `sending` renders, and the server keeps both
+  const inFlight = useRef(false)
   useLayoutEffect(() => {
     here.current = true
     return () => {
@@ -30,7 +32,8 @@ export function useSend(onSent: () => void, theme: FeedbackToastTheme) {
   }, [])
 
   const send = async ({ submit, track, thanks, failed }: Sending) => {
-    if (sending) return
+    if (inFlight.current) return
+    inFlight.current = true
     const period = analytics.capturePeriod
     setSending(true)
     setError(null)
@@ -44,6 +47,7 @@ export function useSend(onSent: () => void, theme: FeedbackToastTheme) {
     } catch (err) {
       if (here.current) setError(feedbackErrorMessage(err, failed))
     } finally {
+      inFlight.current = false
       if (here.current) setSending(false)
     }
   }

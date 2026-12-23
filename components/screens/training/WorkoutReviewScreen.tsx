@@ -26,7 +26,7 @@ export interface WorkoutReviewScreenProps {
   /** That start is on its way, and once it is slow a line says so. */
   starting?: boolean
   startSlow?: boolean
-  /** The bug button at the end of the top bar: report a problem with this workout. */
+  /** The flag at the end of the top bar, and the workout its feedback names. */
   feedback?: FeedbackOrigin
   testID?: string
 }
