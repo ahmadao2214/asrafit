@@ -1,46 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import {
   CANNOT_CHANGE,
-  KEEP_ONE_DAY,
   NOT_SAVED,
-  PLAN_MOVED_ON,
-  STILL_LOADING,
   STILL_SAVING,
   chosenDays,
-  dayOrder,
-  questionToShow,
-  questionWords,
+  daysLine,
+  keepMoves,
   sameDays,
-  sheetWords,
+  startMoved,
   toggleDay,
-  trainingDaysFacts,
-  withAnswer,
-  type AnsweredConflict,
-  type ConflictChoice,
+  trainingDaysValue,
   type TrainingDaysPreview,
 } from '../lib/trainingDaysSheet'
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { useCurrentDate } from './useCurrentDate'
 
-const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
-/** How long the sheet waits on the server before it says so. */
+/** How long a save takes before the sheet says so. */
 const SLOW_MS = 5000
 
 /** A choice being made in the sheet. */
 interface Draft {
   days: number[]
-  answered: AnsweredConflict[]
   note: string | null
 }
 
 /**
  * The athlete's training days, and the sheet that changes them (#266). The
  * server previews every choice; the save sends back the preview's fingerprint,
- * so it never writes something the athlete didn't see. A save still under way
- * goes on when the sheet closes, and Profile says so if it fails. All of it
- * belongs to one account: another one signing in drops it.
+ * so it never starts on another date than the one shown. A save still under
+ * way goes on when the sheet closes, and Profile's row says so if it fails.
+ * All of it belongs to one account: another one signing in drops it.
  */
 export function useTrainingDays(userId: string | undefined) {
   const clock = localDayArgs(useCurrentDate())
@@ -51,15 +42,14 @@ export function useTrainingDays(userId: string | undefined) {
   if (live !== undefined && (live !== kept.now || userId !== kept.userId))
     setKept({ userId, now: live })
   const now = live === undefined && kept.userId === userId ? kept.now : live
-  const save = useMutation(api.trainingDaysChange.saveTrainingDays)
+  const saveDays = useMutation(api.trainingDaysChange.saveTrainingDays)
 
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  /** Days were saved since the app opened, so Profile names the moved workouts too. */
-  const [changed, setChanged] = useState(false)
-  const inFlight = useRef<object | null>(null)
+  /** The save under way. `sent` once the server has it. */
+  const inFlight = useRef<{ sent: boolean } | null>(null)
 
   useEffect(() => {
     inFlight.current = null
@@ -67,7 +57,6 @@ export function useTrainingDays(userId: string | undefined) {
     setDraft(null)
     setSaving(false)
     setFailed(false)
-    setChanged(false)
   }, [userId])
 
   // Nothing left to change: it must not open by itself when a program is back
@@ -76,25 +65,11 @@ export function useTrainingDays(userId: string | undefined) {
   }, [now])
 
   const savedDays = now ? chosenDays(now) : null
-  const active = Boolean(userId && open && draft && savedDays)
-  const answers = draft?.answered.map(({ conflict, answer }) => ({ id: conflict.id, answer }))
+  const changed = Boolean(draft && savedDays && !sameDays(draft.days, savedDays))
   const choice = useQuery(
     api.trainingDaysChange.previewTrainingDays,
-    active ? { ...clock, days: draft!.days, ...(answers?.length ? { answers } : null) } : 'skip'
+    userId && draft && savedDays && (open || saving) ? { ...clock, days: draft.days } : 'skip'
   )
-  const saved = useQuery(
-    api.trainingDaysChange.previewTrainingDays,
-    active || (userId && changed && savedDays) ? { ...clock, days: savedDays! } : 'skip'
-  )
-  const savedPreview = saved?.status === 'ready' ? saved.preview : undefined
-  // The check-in sets the date, so ask which weekday the first new week would start on
-  const everyDay = useQuery(
-    api.trainingDaysChange.previewTrainingDays,
-    active && savedPreview?.waitsForCheckIn ? { ...clock, days: EVERY_DAY } : 'skip'
-  )
-
-  // The last answer stays on screen while the next one loads
-  const [shown, setShown] = useState<TrainingDaysPreview>()
   // A refused save returns the plan as it is, which a subscription can miss:
   // it isn't told that the day changed on the server
   const [refused, setRefused] = useState<{
@@ -102,58 +77,79 @@ export function useTrainingDays(userId: string | undefined) {
     now: TrainingDaysPreview
   }>()
   const told = choice?.status === 'ready' ? choice.preview : undefined
-  const latest = told && told === refused?.was ? refused.now : told
-  if (latest && latest !== shown) setShown(latest)
-  const preview = latest ?? shown
+  const preview = told && told === refused?.was ? refused.now : told
+  const unavailable = choice !== undefined && choice.status !== 'ready'
 
-  const pending = active && !choice
+  // The start stays on screen while the next choice loads
+  const [start, setStart] = useState<string | null>()
+  if (preview && preview.firstWeek.startDate !== start) setStart(preview.firstWeek.startDate)
+
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     setSlow(false)
-    if (!pending && !saving) return
+    if (!saving) return
     const timer = setTimeout(() => setSlow(true), SLOW_MS)
     return () => clearTimeout(timer)
-  }, [pending, saving])
+  }, [saving])
 
-  // So does the order of the days
-  const [order, setOrder] = useState<number[]>([])
-  const known = dayOrder(
-    savedPreview ?? preview,
-    everyDay?.status === 'ready' ? everyDay.preview : undefined
-  )
-  if (known.length > 0 && known[0] !== order[0]) setOrder(known)
-  // The next question comes with the preview, never from the one before
-  const question = draft && questionToShow(pending ? undefined : preview, draft.answered)
-  const asking = question ?? (draft && pending ? questionToShow(preview, []) : null)
-  const unavailable = choice !== undefined && choice.status !== 'ready'
-
-  // A save that failed or hangs after the sheet closed is said on Profile
-  const missed = open ? null : failed ? draft?.note : saving && slow ? STILL_SAVING : null
-  const exceptions = changed ? savedPreview?.exceptions : undefined
-  const facts = useMemo(() => {
-    if (!now) return null
-    const { value, lines } = trainingDaysFacts(now, exceptions)
-    return { value, lines: missed ? [missed, ...lines] : lines }
-  }, [now, exceptions, missed])
-
-  const change = (next: Partial<Draft>) => {
-    if (inFlight.current) return
-    setFailed(false)
-    setDraft((d) => d && { ...d, note: null, ...next })
+  const send = async (token: object, days: number[], shown: TrainingDaysPreview) => {
+    const stop = (note: string | null) => {
+      if (inFlight.current !== token) return
+      inFlight.current = null
+      setSaving(false)
+      setFailed(note !== null)
+      setDraft((d) => d && { ...d, note })
+    }
+    try {
+      let latest = shown
+      // The plan can change without changing anything the sheet shows, so then
+      // it is sent again as it is now
+      for (let tries = 0; tries < 2; tries++) {
+        const { fingerprint } = latest
+        const result = await saveDays({ ...clock, days, answers: keepMoves(latest), fingerprint })
+        if (inFlight.current !== token) return
+        if (result.status === 'saved') {
+          setOpen(false)
+          return stop(null)
+        }
+        if (result.status !== 'stale' && result.status !== 'unanswered') return stop(CANNOT_CHANGE)
+        latest = result.preview
+        if (told) setRefused({ was: told, now: latest })
+        const { startDate } = latest.firstWeek
+        if (startDate !== shown.firstWeek.startDate) return stop(startMoved(startDate))
+      }
+      stop(NOT_SAVED)
+    } catch {
+      stop(NOT_SAVED)
+    }
   }
+
+  // Save can be tapped before the preview of the last tap is here. It goes then.
+  useEffect(() => {
+    const token = inFlight.current
+    if (!saving || !draft || !token || token.sent || !(preview || unavailable)) return
+    token.sent = true
+    if (preview) void send(token, draft.days, preview)
+    else {
+      inFlight.current = null
+      setSaving(false)
+      setFailed(true)
+    }
+  })
+
+  const missed = open ? null : failed ? 'Not saved' : saving ? 'Saving…' : null
 
   return {
     loading: Boolean(userId) && now === undefined,
-    /** Null without a program to change, or while it is paused. */
-    facts,
-    open: active,
+    /** Profile's row. Null without a program to change, or while it is paused. */
+    value: now ? (missed ?? trainingDaysValue(now)) : null,
+    open: Boolean(userId && open && draft && savedDays),
     edit: () => {
       if (!savedDays) return
       // A save under way, or one that failed unseen, opens as it was left
       if (!inFlight.current && !failed) {
-        setShown(undefined)
-        setOrder([])
-        setDraft({ days: [...savedDays], answered: [], note: null })
+        setStart(undefined)
+        setDraft({ days: [...savedDays], note: null })
       }
       setOpen(true)
     },
@@ -162,84 +158,23 @@ export function useTrainingDays(userId: string | undefined) {
       if (!inFlight.current) setFailed(false)
     },
     sheet: draft && {
-      words: sheetWords({
-        days: draft.days,
-        order,
-        preview,
-        saved: savedPreview,
-        pending: pending || unavailable,
-        today: clock.today,
-      }),
-      question: asking && { ...questionWords(asking.conflict), answer: asking.answer },
-      /**
-       * Answers wait while the choice loads: it may not ask this question any
-       * more. Shown only once that is slow, so the options don't blink.
-       */
-      locked: pending && slow,
-      /** Weeks answered before the question on screen. */
-      earlier: draft.answered
-        .filter((a) => a.conflict.id !== asking?.conflict.id)
-        .map((a) => a.conflict.week),
+      days: draft.days,
+      line: changed || !now ? daysLine(draft.days.length, start) : trainingDaysValue(now),
+      canSave: changed && !unavailable,
       saving,
-      note:
-        draft.note ??
-        (unavailable ? CANNOT_CHANGE : slow ? (saving ? STILL_SAVING : STILL_LOADING) : null),
-      retry: draft.note === NOT_SAVED,
+      note: draft.note ?? (unavailable ? CANNOT_CHANGE : saving && slow ? STILL_SAVING : null),
     },
     toggle: (day: number) => {
-      const days = draft && toggleDay(draft.days, day)
-      if (days) change({ days, answered: [] })
-      else change({ note: KEEP_ONE_DAY })
-    },
-    answer: (answer: ConflictChoice) => {
-      if (!draft || !question || pending || inFlight.current) return
-      const { days } = draft
-      const answered = withAnswer(draft.answered, question.conflict, answer)
+      if (inFlight.current) return
       setFailed(false)
-      // A day tapped just before asks anew, so the answer isn't for it
-      setDraft((d) => (d?.days === days ? { ...d, answered, note: null } : d))
+      setDraft((d) => d && { days: toggleDay(d.days, day), note: null })
     },
-    /** Ask an earlier week again, and the ones after it. */
-    reask: (week: number) => {
-      if (pending) return
-      const at = draft?.answered.findIndex((a) => a.conflict.week === week) ?? -1
-      if (at >= 0) change({ answered: draft!.answered.slice(0, at) })
-    },
-    save: async () => {
-      if (inFlight.current || !draft || !latest || !sameDays(latest.days, draft.days)) return
-      const token = {}
-      inFlight.current = token
+    save: () => {
+      if (inFlight.current || !changed) return
+      inFlight.current = { sent: false }
       setSaving(true)
       setFailed(false)
-      setDraft({ ...draft, note: null })
-      const stop = (note: string) => {
-        setFailed(true)
-        setDraft((d) => d && { ...d, note })
-      }
-      try {
-        const result = await save({
-          ...clock,
-          days: draft.days,
-          answers: answers ?? [],
-          fingerprint: latest.fingerprint,
-        })
-        if (inFlight.current !== token) return
-        if (result.status === 'saved') {
-          setChanged(true)
-          setOpen(false)
-        } else if (result.status === 'stale' || result.status === 'unanswered') {
-          setFailed(true)
-          if (result.status === 'stale' && told) setRefused({ was: told, now: result.preview })
-          setDraft({ ...draft, answered: [], note: PLAN_MOVED_ON })
-        } else stop(CANNOT_CHANGE)
-      } catch {
-        if (inFlight.current === token) stop(NOT_SAVED)
-      } finally {
-        if (inFlight.current === token) {
-          inFlight.current = null
-          setSaving(false)
-        }
-      }
+      setDraft((d) => d && { ...d, note: null })
     },
   }
 }

@@ -9,7 +9,6 @@ import type { ProfileFacts, ProfileMax } from '../components/screens/record/Prof
 import { genderLabel, type Gender } from './gender'
 import { experienceLabel } from './profile'
 import { phaseWord } from './sportScreen'
-import type { TrainingDaysFacts } from './trainingDaysSheet'
 import { estimatedMax } from './workoutScreens'
 
 /** The fields of `getCurrentProgramState` that Profile reads. */
@@ -68,7 +67,7 @@ export function toProfileFacts({
   program: ProfileProgramState | null | undefined
   /** Newest first. */
   intakes: readonly ProfileIntake[]
-  trainingDays?: TrainingDaysFacts | null
+  trainingDays?: string | null
 }): ProfileFacts {
   const [intake] = intakes
   const assessment = intakes.find((row) => row.intakeType !== 'correction')
