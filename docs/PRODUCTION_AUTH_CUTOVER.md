@@ -81,7 +81,7 @@ Fill this in privately (password manager or the private ops note), not here.
 - Convex production deployment: `CLERK_JWT_ISSUER_DOMAIN`,
   `CLERK_WEBHOOK_SECRET` (webhook in `convex/http.ts`), Clerk secret key used
   by account deletion. `scripts/clerk-cleanup.ts` never uses it: it accepts only
-  a development key from `.env.local`.
+  a development key, from `.env.local` by default.
 - Isolated: local `.env.local` and E2E (`wander-fit-e2e` project, never an app
   deployment), both on the development Clerk instance.
 - Not isolated: the Android `preview` channel. `preview`, `testflight` and
