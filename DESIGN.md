@@ -168,6 +168,8 @@ One filled button is the one action on the screen. A second action is text in th
 
 The face is `theme.button`. The label is `theme.ink` on a chalkboard and `theme.chalk` on a whiteboard. Height is 48. Radius is 14. A control is at least 44pt tall.
 
+While it waits, the button keeps its size and its label, and a 4pt line in the marker runs along its foot, once every 1.5 seconds. Under Reduce Motion it shows words instead, such as “Saving…”. The app has no spinners.
+
 ```tsx
 const theme = sportTheme('basketball', 'chalkboard')
 
@@ -217,10 +219,20 @@ One quiet move per action. The First Run trip, and the first-game payoff, are th
 A wait shows one thing, and nothing at all for its first 450 ms (`LOADING_MARK_DELAY_MS`), so a fast load never flashes.
 
 - **Skeleton**: Today, Program, History and Profile, whose layout is known before the data. Built from `components/loading/Skeleton.tsx`, on the screen's own frame, ground and spacing, so the content lands where its shape was. Shapes are the words colour at 0.12, outlines at 0.18; no accent and no shimmer sweep. They breathe between full and half strength, and stand still under Reduce Motion.
-- **Loading mark**: every other full-screen wait (`LoadingScreen`).
+- **Loading mark**: every other full-screen wait (`LoadingScreen`). One pen draws the athlete's sport mark, or the AF when no sport is known: the outline as three lines side by side, the details as the pen passes them. Deep Ember, chalk and Ember follow each other, then the board is rubbed clean, every 2.5 seconds. Chalk on the chalkboard, a chisel-tip marker on the whiteboard. Under Reduce Motion the finished mark stands still.
 - A screen that already has its content keeps it while it refreshes.
 - A screen reader hears one line ("Loading your history…"), never the shapes.
 - Change a tab's layout and you change its skeleton in the same pull request.
+
+## A screen that didn't load
+
+`FailedScreen` (`components/failed/`) is every screen that fails in the app: a tab, a workout, the First Run, a reassessment.
+
+- **The picture is the athlete's own kit, broken**: a flat ball beside its pump, a snapped stick, a sunken lane rope. All 28 sports have one (`lib/brokenKit/`), drawn with the loading mark's chalk or chisel tip, Ember for the kit and the words colour for what is around it. A kettlebell on its side stands in while the sport is unknown. No faces, no warning signs, no bug.
+- It breaks once as the screen opens, then rests. **"Try again" mends it**, in 1.6 seconds, and only then asks again. Under Reduce Motion the broken kit stands still and "Try again" asks at once.
+- Under it, in order: what didn't load, one line about what is safe, "Try again" as the only filled button, the way out where there is no tab bar, then "Report a bug" as plain text.
+- A screen reader hears the words, never the picture.
+- A new sport needs its kit: the typecheck fails until it has one. Preview all of them at `/dev/loading-mark?view=failed&sport=tennis`.
 
 ## Instrument screen
 

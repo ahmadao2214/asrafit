@@ -11,9 +11,10 @@ import {
 import { AccessibilityInfo, Platform, useWindowDimensions } from 'react-native'
 import { useWindowInsets } from '../../hooks/useWindowInsets'
 import { useIsFocused, useRouter, useSegments } from 'expo-router'
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { useAuth } from '../../hooks/useAuth'
+import { useOptionalQuery } from '../../hooks/useOptionalQuery'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../../lib/athleteTabs'
 import { hasUsableProgram } from '../../lib/firstRunRoutes'
 import { locate, type Screen } from './placement'
@@ -121,9 +122,18 @@ function AthleteTour({
   const [won, setWon] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
-    eligible && (tab === 'profile' || (pending && tab === 'program') || claiming || won || cursor)
-  const program = useQuery(api.userPrograms.getCurrentProgramState, check ? {} : 'skip')
-  const session = useQuery(api.gppWorkoutSessions.getCurrentSession, check ? {} : 'skip')
+    eligible && (tab === 'profile' || ((pending || won) && tab === 'program') || claiming || cursor)
+  // Without them there is no tour, and no message: the screens say what went wrong
+  const program = useOptionalQuery(
+    api.userPrograms.getCurrentProgramState,
+    check ? {} : 'skip',
+    'app-tour'
+  )
+  const session = useOptionalQuery(
+    api.gppWorkoutSessions.getCurrentSession,
+    check ? {} : 'skip',
+    'app-tour'
+  )
   const claim = useMutation(api.onboarding.claimAppTour)
   const finish = useMutation(api.onboarding.finishAppTour)
   const safe =

@@ -48,16 +48,19 @@ Use `YStack` for vertical layouts and `XStack` for horizontal.
 The Tamagui v4 config sets `onlyAllowShorthands: true`, so longhand style props that have a shorthand **don't typecheck** (they still work at runtime, which is how they slip in). Use `items`/`justify`/`self`/`content` (align/justify), `bg`, `rounded`, `text` (textAlign), `p*`/`m*`, `t`/`b`/`l`/`r`, `z`, `minW`/`maxW`/`minH`/`maxH`, `grow`/`shrink`. Colors passed through variables or helpers should be typed `ColorTokens` (from `tamagui`), not `string`.
 
 ### Loading States
+
+The app has one loading animation, a pen that draws the athlete's sport mark over and over (`lib/loadingLanes.ts`), and no spinners. `scripts/ci/guidance-checks.test.mjs` fails on `Spinner` from Tamagui and on `ActivityIndicator`.
+
 ```tsx
+import { LoadingScreen } from '../../components/loading'
+
 if (data === undefined) {
-  return (
-    <YStack flex={1} items="center" justify="center" gap="$4">
-      <Spinner size="large" color="$primary" />
-      <Text>Loading...</Text>
-    </YStack>
-  )
+  return <LoadingScreen scheme={scheme} message="Loading workout…" />
 }
 ```
+
+- A button that waits: `<ActionButton loading loadingLabel="Saving…" />`. A line runs along its foot.
+- Part of a screen, such as a sheet that is saving: `SmallLoadingMark` from `components/loading`, over one line of words.
 
 ## Convex Patterns
 

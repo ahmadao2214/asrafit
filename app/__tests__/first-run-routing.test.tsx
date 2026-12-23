@@ -1,17 +1,22 @@
 import React from 'react'
-import { ActivityIndicator } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { LaunchContext } from '../../components/launch/LaunchContext'
 import GoogleSaveCallback from '../(auth)/google-save-callback'
 import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { createDraftStore, type DraftStorage } from '../../lib/firstRunDraft'
+import { LOADING_MARK_DELAY_MS, resetLoadingMarkHandover } from '../../lib/loadingMark'
+import { sportTheme } from '../../lib/sportTokens'
 
 const mockAuth = {
   isLoading: false,
   isAuthenticated: false,
   user: null as null | { intakeCompletedAt?: number },
 }
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
 let mockProgramState: { hasLinkedIntake?: boolean } | null | undefined
@@ -56,7 +61,16 @@ async function renderRoot() {
   await act(async () => {})
 }
 
+const HIDDEN = { includeHiddenElements: true }
+const launchGround = sportTheme('basketball', 'chalkboard').instrumentBackground.hex
+/** Past the loading mark's delay. */
+const waitForMark = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, LOADING_MARK_DELAY_MS + 50))
+  })
+
 beforeEach(() => {
+  resetLoadingMarkHandover()
   memory.clear()
   mockProgramState = {}
   mockStore = createDraftStore(storage, () => 1000)
@@ -95,12 +109,16 @@ describe('root routing', () => {
     expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)')
   })
 
-  it('shows a spinner while auth is loading', async () => {
+  it('shows the loading mark on the launch ground while auth is loading', async () => {
     Object.assign(mockAuth, { isLoading: true })
     await renderRoot()
     expect(screen.queryByTestId('redirect')).toBeNull()
     expect(screen.getByTestId('root-loading')).toBeTruthy()
-    expect(screen.UNSAFE_getByType(ActivityIndicator)).toBeTruthy()
+    const ground = screen.getByTestId('root-loading')
+    expect(StyleSheet.flatten(ground.props.style).backgroundColor).toBe(launchGround)
+    await waitForMark()
+    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+    expect(screen.getByText('Loading…')).toBeTruthy()
   })
 
   it('keeps the redirect free of a second loading cue under the drawing', async () => {
@@ -112,7 +130,10 @@ describe('root routing', () => {
       { wrapper }
     )
     await act(async () => {})
-    expect(screen.getByTestId('root-loading')).toBeTruthy()
-    expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull()
+    const ground = screen.getByTestId('root-loading')
+    expect(StyleSheet.flatten(ground.props.style).backgroundColor).toBe(launchGround)
+    await waitForMark()
+    expect(screen.queryByTestId('loading-mark', HIDDEN)).toBeNull()
+    expect(screen.queryByText('Loading…', HIDDEN)).toBeNull()
   })
 })

@@ -48,7 +48,14 @@ function SessionReviewContent() {
 
   if (screen.status === 'signed-out') {
     return (
-      <WorkoutStatusScreen sport={sport} scheme={scheme} message="Please log in to view workouts" />
+      <WorkoutStatusScreen
+        sport={sport}
+        scheme={scheme}
+        message="Sign in to see this workout."
+        actionLabel="Sign in"
+        onAction={() => router.replace('/(auth)/sign-in')}
+        testID="session-review-signed-out"
+      />
     )
   }
 
