@@ -45,7 +45,7 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['tuck', 'gymnastics', 2],
   ['shot', 'wrestling', 4],
   ['roundhouse', 'martial-arts', 4],
-  ['climb', 'cross-country', 1],
+  ['course', 'cross-country', 1],
 ]
 /** What each move built by `build-sport-payoffs.py` lands in, and when. */
 export const MOVES: {
@@ -99,6 +99,8 @@ export const LEAVERS = [
 export const LIERS = ['rugby', 'ultimate-frisbee']
 /** The sports that open with high knees, not their category's jump (`opener: 'field'`). */
 export const FIELD: PayoffChainId[] = ['field-hockey', 'lacrosse']
+/** The runs that do too: they step straight out of the knees (`opener: 'run'`). */
+export const RUNS: PayoffChainId[] = ['course', 'corner']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */

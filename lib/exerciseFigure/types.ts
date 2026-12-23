@@ -87,7 +87,7 @@ export type SportVenue =
   | 'end_zone'
   | 'starting_blocks'
   | 'finish_line'
-  | 'trail'
+  | 'grass_course'
   | 'dojo_mat'
   | 'wrestling_mat'
   | 'panel_mat'

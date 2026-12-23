@@ -305,13 +305,6 @@ function discGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * (Math.abs(best.thumb) > Math.abs(best.fingers) ? best.thumb : best.fingers)
 }
 
-/** How high the ground is under a place along the run: the trail climbs, every floor is flat. */
-function groundAt(block: Float32Array, env: string | null | undefined, y: number): number {
-  if (env !== 'trail' || !gearAt(block, BONE_ENV)) return 0
-  const { start, grade, bend } = VENUE.trail
-  return grade * bend * Math.log1p(Math.exp((start - y) / bend))
-}
-
 interface Seen {
   t: number
   feet: Record<'l' | 'r', Vec3>
@@ -360,7 +353,7 @@ const minified = (code: string) =>
 /** Functions and lists that only one piece uses. */
 const OWN: Record<string, readonly string[]> = {
   ice_rink: ['skate'],
-  trail: ['TRAIL_STONES', 'TRAIL_TUFTS'],
+  grass_course: ['TUFTS'],
   dojo_mat: ['boardStand'],
   dive_platform: ['splash'],
   swim_block: ['splash'],
@@ -429,13 +422,9 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       for (let k = 0; k * FRAME < 6; k++) {
         const t = k * FRAME
         const block = player.packed(start + t)
-        const foot = (name: string): Vec3 => {
-          const [x, y, z] = joint(block, name)
-          return [x, y, z - groundAt(block, player.consts.env, y)]
-        }
         frames.push({
           t,
-          feet: { l: foot('ball_l'), r: foot('ball_r') },
+          feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') },
           gone: block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9,
           open: block[BONE_FLOATS + 64] === 3,
         })

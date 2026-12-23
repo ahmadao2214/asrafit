@@ -95,7 +95,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     gymnastics: 'Swing, jump and tuck.',
     wrestling: 'Shoot, then drive up.',
     'martial-arts': 'Break the board.',
-    'cross-country': 'Drive up the hill.',
+    'cross-country': 'Kick past the last flag.',
     golf: 'Split the fairway.',
     cricket: 'Drive it through the covers.',
     'field-hockey': 'Rattle the backboard.',

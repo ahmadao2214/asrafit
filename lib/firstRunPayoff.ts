@@ -47,7 +47,7 @@ const SHARPEN_LINES: Partial<Record<Sport, string>> = {
   badminton: 'Smash it down.',
   baseball: 'Send it over the fence.',
   basketball: 'Take it to the rim.',
-  'cross-country': 'Drive up the hill.',
+  'cross-country': 'Kick past the last flag.',
   'ultimate-frisbee': 'Lay out and grab it.',
   rugby: 'Dive and ground it.',
   swimming: 'Push long off the block.',

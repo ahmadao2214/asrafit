@@ -78,7 +78,7 @@ type SportChainId =
   | 'sprints'
   | 'volleyball'
   | 'weightlifting'
-  | 'climb'
+  | 'course'
   | 'roundhouse'
   | 'shot'
   | 'tuck'
@@ -748,34 +748,25 @@ const DIRECTIONS = {
     // From the front quarter, so the shin is seen to travel across the picture.
     shot: riding(-45, 5, always(-0.24), always(1), always(2.75), 2.45),
   },
-  trail_climb: {
+  course_run: {
     ink: LEGS,
-    // The first steps up the hill.
-    effort: drive(0.45, 1.3),
-    // Square to the hill, so its slope reads. It climbs along, then lets the runner go on up.
+    // The last strides, past the last flag.
+    effort: drive(0.55, 1.4),
+    // Alongside. It stops just past the flag, and the runner does not.
     shot: riding(
-      -97,
-      4,
+      -104,
+      7,
       track([
-        [0, 3.85],
-        [0.5, 1.78],
-        [0.95, -0.12],
-        [1.3, -0.95],
-        [1.6, -1.15],
-        [2.1, -1.15],
+        [0, 4.7],
+        [0.5, 2.5],
+        [1.1, 0.35],
+        [1.45, -0.5],
+        [1.75, -0.75],
+        [2.1, -0.8],
       ]),
-      track([
-        [0, 0.95],
-        [0.5, 1.02],
-        [1, 1.5],
-        [1.35, 1.82],
-        [1.65, 1.92],
-      ]),
-      track([
-        [0, 2.4],
-        [1.4, 2.75],
-      ]),
-      2.3
+      always(1.02),
+      always(2.75),
+      2.4
     ),
   },
   golf_drive: {
@@ -897,7 +888,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   slap_shot: TOUCHDOWN + TAIL,
   lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
-  trail_climb: AWAY + 0.1,
+  course_run: AWAY + 0.1,
   roundhouse: TOUCHDOWN + TAIL,
   double_leg: TOUCHDOWN + TAIL,
   back_tuck: TOUCHDOWN + TAIL,
@@ -1007,6 +998,8 @@ interface Segment {
   hop?: number
   /** Joins with a step instead: this foot stays down and turns on its ball, and the other steps. */
   pivot?: 'l' | 'r'
+  /** That step is a run's first: the foot that stays down then pushes off. */
+  runs?: boolean
   /** Replaces the motion's own glow, where the chain cuts away before the motion ends. */
   effort?: Track
   /** The base again: the glow of its first rep, which only absorbs the landing. */
@@ -1112,11 +1105,34 @@ const LUNGE_IN = track([
   [1.5, 2.44],
 ])
 
+/** Out of the lunge's bottom, up off the back leg, as high knees take over. */
+const LUNGE_DRIVE = first(
+  'lunge',
+  track([
+    [0, 0.75],
+    [0.45, 1.2],
+    [1.2, 2.1],
+    [1.6, 2.44],
+  ])
+)
+const highKnees = (time: Parameters<typeof track>[0]): Segment => ({
+  clip: 'high_knees',
+  at: 1.18,
+  blend: 0.3,
+  cameraAt: 1.1,
+  cameraBlend: 0.7,
+  time: track(time),
+  shift: 0,
+})
+
 interface Opener extends Pick<Chain, 'build' | 'train'> {
   open: [Segment, Segment]
   at: number
   blend?: number
   pivot?: Segment['pivot']
+  runs?: boolean
+  /** When the camera leaves for the sport's own shot, if not just before the move. */
+  cameraAt?: number
   beats: [string, string]
   held: Omit<Chain['held'], 'sharpen'>
 }
@@ -1149,36 +1165,43 @@ const OPENERS = {
   // knees, and the last one steps back into a move that starts with its left foot down in front.
   field: {
     open: [
-      first(
-        'lunge',
-        track([
-          [0, 0.75],
-          [0.45, 1.2],
-          [1.2, 2.1],
-          [1.6, 2.44],
-        ])
-      ),
-      {
-        clip: 'high_knees',
-        at: 1.18,
-        blend: 0.3,
-        cameraAt: 1.1,
-        cameraBlend: 0.7,
-        // Right, left, right: the third knee is up as the next move takes over.
-        time: track([
-          [1.18, 0.9 - 1.1],
-          [1.5, -0.05],
-          [2.3, 0.98],
-          [2.75, 1.14],
-        ]),
-        shift: 0,
-      },
+      LUNGE_DRIVE,
+      // Right, left, right: the third knee is up as the next move takes over.
+      highKnees([
+        [1.18, 0.9 - 1.1],
+        [1.5, -0.05],
+        [2.3, 0.98],
+        [2.75, 1.14],
+      ]),
     ],
     at: 2.3,
     blend: 0.42,
     pivot: 'l',
     build: (t) => 0.2 + t,
     train: (t) => 0.98 + t,
+    beats: ['lunge', 'knees'],
+    held: { build: ['lunge', 1.2], train: ['high_knees', 0.58] },
+  },
+  // For runs: `opener: 'run'`. The third knee steps forward, off the left foot, into the first stride.
+  // The run has to have its left foot down from .52 to .63 s.
+  run: {
+    open: [
+      LUNGE_DRIVE,
+      highKnees([
+        [1.18, 0.9 - 1.1],
+        [1.5, -0.05],
+        [2.46, 0.99],
+        [2.8, 1.14],
+      ]),
+    ],
+    at: 2.62,
+    blend: 0.2,
+    pivot: 'l',
+    runs: true,
+    cameraAt: 2.1,
+    build: (t) => 0.2 + t,
+    // As a knee comes down: both thighs hang, so a tap in a dive has no leg to swing over the top.
+    train: (t) => 0.15 + t,
     beats: ['lunge', 'knees'],
     held: { build: ['lunge', 1.2], train: ['high_knees', 0.58] },
   },
@@ -1295,12 +1318,13 @@ function sportChain(move: SportMove): Chain {
     clip,
     at,
     blend,
-    cameraAt: at - 0.2,
+    cameraAt: opener.cameraAt ?? at - 0.2,
     cameraBlend: 0.78,
     time,
     shift: 0,
     hop: opener.pivot ? undefined : (move.hop ?? 0.06),
     pivot: opener.pivot,
+    runs: opener.runs,
     gone: leaves ? (s) => smooth(AWAY - (lies ? 0.3 : 0.12), AWAY - 0.02, s) : undefined,
   }
   // A run is cut away from once it is out of the picture, so the base never has to be run into.
@@ -1624,7 +1648,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
   }),
   corner: sportChain({
     clip: 'try_dive',
-    opener: 'endurance',
+    opener: 'run',
     base: 'lunge',
     into: 1.95,
     leaves: true,
@@ -1650,17 +1674,17 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'catch',
     held: 1.33,
   }),
-  climb: sportChain({
-    clip: 'trail_climb',
-    opener: 'endurance',
+  course: sportChain({
+    clip: 'course_run',
+    opener: 'run',
     base: 'lunge',
     into: 2.4,
     leaves: true,
-    env: 'trail',
+    env: 'grass_course',
     drive: 0.6,
     hit: 1.3,
-    strike: 'climb',
-    held: 1.12,
+    strike: 'kick',
+    held: 1.28,
   }),
   football: sportChain({
     clip: 'gridiron_catch',
@@ -2068,7 +2092,7 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
-  'cross-country': 'climb',
+  'cross-country': 'course',
   'martial-arts': 'roundhouse',
   wrestling: 'shot',
   gymnastics: 'tuck',
@@ -2210,6 +2234,8 @@ interface Step {
   x: number
   /** The foot that stays down, where only the other one steps. */
   pivot?: 'l' | 'r'
+  /** It stays down only until it pushes off into a run. */
+  runs?: boolean
 }
 
 /**
@@ -2280,6 +2306,9 @@ function blendPose(
       // Both feet are placed by their balls: one turns on it, and the other is set down on it.
       const ball = mix(A.joints['ball' + s], B.joints['ball' + s], go)
       ball[2] = lerp(A.joints['ball' + s][2], B.joints['ball' + s][2], smooth(0.2, 1, x))
+      // A foot that is about to leave the ground goes to the next move's line once it has.
+      if (step.runs && s.endsWith(step.pivot))
+        ball[0] = lerp(A.joints['ball' + s][0], B.joints['ball' + s][0], smooth(0.52, 1, x))
       for (let i = 0; i < 3; i++) foothold[i] = ball[i] - toe[i]
     }
     const to = sub(foothold, hip)
@@ -2591,10 +2620,10 @@ function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | n
   let u = 1
   let step: Sample['step']
   if (i) {
-    const { at, blend, hop: height = 0, pivot } = chain[i]
+    const { at, blend, hop: height = 0, pivot, runs } = chain[i]
     u = smooth(at, at + blend, t)
     if (u < 1) a = momentOf(chain[i - 1], t)
-    if (a && (height || pivot)) step = { height, x: (t - at) / blend, pivot }
+    if (a && (height || pivot)) step = { height, x: (t - at) / blend, pivot, runs }
   } else if (from && !from.out && t < ENTRY) {
     u = smooth(0, ENTRY, t)
     a = { ...from, time: from.time + from.rate * t }
@@ -2707,7 +2736,7 @@ const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
 }
 /** Places with a ground that isn't the floor's flat line. */
 const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
-  'trail',
+  'grass_course',
   'dojo_mat',
   'wrestling_mat',
   'panel_mat',

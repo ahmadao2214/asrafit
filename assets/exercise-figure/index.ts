@@ -228,6 +228,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get field_hockey_hit(): string {
     return require('./field_hockey_hit.wfm.ts').default
   },
+  get course_run(): string {
+    return require('./course_run.wfm.ts').default
+  },
   get cricket_drive(): string {
     return require('./cricket_drive.wfm.ts').default
   },
@@ -275,9 +278,6 @@ export const PAYOFF_MOTION_BASE64 = {
   },
   get toe_touch(): string {
     return require('./toe_touch.wfm.ts').default
-  },
-  get trail_climb(): string {
-    return require('./trail_climb.wfm.ts').default
   },
   get volleyball_spike(): string {
     return require('./volleyball_spike.wfm.ts').default

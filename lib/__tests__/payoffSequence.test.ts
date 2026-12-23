@@ -23,6 +23,7 @@ import {
   FRAME,
   CASES,
   FIELD,
+  RUNS,
   LEAVERS,
   LIERS,
   MOVES,
@@ -81,7 +82,7 @@ describe('payoff motions', () => {
       expect([chain, one, two]).toEqual([
         chain,
         first,
-        FIELD.includes(chain) ? 'high_knees' : second,
+        [...FIELD, ...RUNS].includes(chain) ? 'high_knees' : second,
       ])
       expect(PAYOFF_MOTION_BASE64).toHaveProperty(own)
       expect(base).toBe(first)
@@ -103,6 +104,23 @@ describe('payoff motions', () => {
     // The other foot covers its ground in the air.
     expect(spread(seen.map(({ r }) => r))).toBeGreaterThan(0.4)
     expect(spread(seen.filter(({ r }) => r[2] < 0.025).map(({ r }) => r))).toBeLessThan(0.01)
+  })
+
+  it.each(['cross-country', 'rugby'])('%s runs out of high knees off its left foot', (sport) => {
+    const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
+    const seen: { l: number[]; r: number[]; hips: number }[] = []
+    const at = (b: Float32Array, name: 'ball_l' | 'ball_r' | 'pelvis') =>
+      apply(b, JOINT_NAMES.indexOf(name), REST[name])
+    play(player, 0, 2.86, (b, t) => {
+      if (t > 2.56) seen.push({ l: at(b, 'ball_l'), r: at(b, 'ball_r'), hips: at(b, 'pelvis')[1] })
+    })
+    // The left foot stays where it is until it pushes off.
+    const down = seen.slice(0, 9).map(({ l }) => l)
+    for (const p of down)
+      expect(Math.hypot(p[0] - down[0][0], p[1] - down[0][1])).toBeLessThan(0.01)
+    // The hips go forward from the first frame to the last, and the right foot comes down ahead.
+    seen.slice(1).forEach(({ hips }, i) => expect(hips).toBeLessThan(seen[i].hips + 0.001))
+    expect(seen.at(-1)!.r[1]).toBeLessThan(down[0][1] - 0.5)
   })
 
   it('loops high knees without a hitch when Train is tapped', () => {

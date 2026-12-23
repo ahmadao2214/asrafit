@@ -724,7 +724,7 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   ice_rink: true,
   lacrosse_goal: true,
   loaded_bar: true,
-  trail: true,
+  grass_course: true,
   dojo_mat: true,
   wrestling_mat: true,
   panel_mat: true,
@@ -1435,25 +1435,20 @@ function boardStand(m: Geometry): void {
   slab(m, [x, post, 0.012], [0.15, 0.1, 0.012], MAT_NAVY)
 }
 
-/** Along the trail: where, which edge (-1 is the near one), and how big. */
-const TRAIL_STONES = [
-  [3.1, 1, 0.07],
-  [1.35, -1, 0.075],
-  [1.12, -1, 0.045],
-  [-0.2, 1, 0.09],
-  [-1.5, -1, 0.06],
-  [-2.6, 1, 0.08],
-  [-3.4, -1, 0.07],
-] as const
-const TRAIL_TUFTS = [
-  [3.6, -1],
-  [2.3, 1],
-  [0.6, 1],
-  [0.15, -1],
-  [-0.95, 1],
-  [-2.1, -1],
-  [-3.1, 1],
-  [-4.1, -1],
+/** Tufts on the course: where along it, and how far to the side (positive is the far side). */
+const TUFTS = [
+  [4.1, -0.72],
+  [3.2, 0.5],
+  [2.75, -0.6],
+  [1.7, 0.72],
+  [1.25, -0.74],
+  [0.5, 0.45],
+  [0.05, -0.62],
+  [-0.95, 0.66],
+  [-1.3, -0.7],
+  [-2.05, 0.5],
+  [-2.4, -0.6],
+  [-3.3, 0.6],
 ] as const
 
 function venue(m: Geometry, kind: SportVenue): void {
@@ -1715,47 +1710,73 @@ function venue(m: Geometry, kind: SportVenue): void {
       splash(m)
       return
     }
-    case 'trail': {
-      const { start, grade, bend } = VENUE.trail
-      const rise = (y: number) => grade * bend * Math.log1p(Math.exp((start - y) / bend))
-      // A strip of dirt with ragged edges, cut away at the near side so the climb shows.
-      const rows = Array.from({ length: 41 }, (_, k) => 5 - 0.25 * k)
-      const wide = (y: number, s: number) => s * 0.5 + 0.07 * Math.sin(5.3 * y + 2 * s)
+    case 'grass_course': {
       const quad = (pts: Vec3[], mat: number) => {
         const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
         const ids = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], mat))
         m.I.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3])
       }
-      const edge = (y: number, s: number, down = 0): Vec3 => [wide(y, s), y, rise(y) - 0.004 - down]
-      const deep = (y: number) => 0.1 + 0.035 * Math.sin(7.1 * y)
+      const rows = Array.from({ length: 53 }, (_, k) => 5.2 - 0.2 * k)
+      // Level grass, with a ragged edge at the near side and the turf's cut below it.
+      const edge = (y: number, s: number, down = 0): Vec3 => [
+        s * 1.05 + 0.05 * Math.sin(5.3 * y + 2 * s),
+        y,
+        -0.004 - down,
+      ]
+      const deep = (y: number) => 0.06 + 0.025 * Math.sin(7.1 * y)
       rows.slice(1).forEach((y, k) => {
         const was = rows[k]
-        quad([edge(was, -1), edge(y, -1), edge(y, 1), edge(was, 1)], MAT_EARTH)
+        quad([edge(was, -1), edge(y, -1), edge(y, 1), edge(was, 1)], MAT_GRASS)
         quad(
           [edge(was, -1, deep(was)), edge(y, -1, deep(y)), edge(y, -1), edge(was, -1)],
           MAT_EARTH
         )
       })
-      // Stones and tufts along both edges, all below the shins.
-      for (const [y, s, r] of TRAIL_STONES)
-        sphere(m, BONE_ENV, [wide(y, s) + s * 0.05, y, rise(y) + r * 0.3], r, MAT_STONE, 7, 5)
-      for (const [y, s] of TRAIL_TUFTS)
+      // Far off, a line of trees: round crowns of a few sizes, in shade, standing on the grass's far edge.
+      for (let y = 5.4, k = 0; y > -5.4; k++) {
+        const r = [0.2, 0.28, 0.17, 0.24, 0.31, 0.19, 0.26][k % 7]
+        const ids = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 11).map((a) =>
+          m.vertex(
+            [2.4, y + r * 1.15 * Math.cos(a), 0.12 + 1.35 * r * Math.sin(a) ** 0.8],
+            [0, 0, -1],
+            [BONE_ENV, BONE_ENV, 0],
+            MAT_GRASS
+          )
+        )
+        for (let i = 1; i < 11; i++) m.I.push(ids[0], ids[i + 1], ids[i])
+        y -= r * 1.5
+      }
+      slab(m, [2.41, 0, -0.1], [0.005, 5.4, 0.25], MAT_GRASS)
+      for (const [y, x] of TUFTS)
         for (const [lean, tall] of [
-          [-0.05, 0.13],
-          [0.01, 0.19],
-          [0.07, 0.12],
+          [-0.05, 0.1],
+          [0.01, 0.15],
+          [0.07, 0.09],
         ])
           tube(
             m,
             [
-              [wide(y, s) + s * 0.05, y + lean * 0.4, rise(y) - 0.02],
-              [wide(y, s) + s * 0.06, y + lean, rise(y) + tall],
+              [x, y + lean * 0.4, -0.02],
+              [x + 0.01, y + lean, tall],
             ],
             0.011,
             MAT_GRASS,
             false,
             5
           )
+      // A pennant on a stake at the far side, so nobody runs through one.
+      for (const y of VENUE.grass_course.flags) {
+        rod(m, BONE_ENV, [0.8, y, 0], [0, 0, 1], -0.03, 1.32, 0.014, 0.003, MAT_WHITE, 10)
+        for (const s of [1, -1]) {
+          const at = 0.8 + s * 0.004
+          const ids = [
+            [y, 1.3],
+            [y + 0.42, 1.15],
+            [y, 1],
+          ].map(([a, z]) => m.vertex([at, a, z], [s, 0, 0], [BONE_ENV, BONE_ENV, 0], MAT_RIM))
+          m.I.push(...(s > 0 ? [ids[0], ids[2], ids[1]] : ids))
+        }
+      }
       return
     }
     case 'stumps': {

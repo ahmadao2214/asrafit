@@ -1057,13 +1057,12 @@ class Runner:
         self.base = Base('sprint')
         self.rig = self.base.rig
 
-    def at(self, phase, y, speed=SPEED, drive=0, floor=None):
+    def at(self, phase, y, speed=SPEED, drive=0):
         s = self.base.at(phase % .5)
         j, hip = s['joints'], s['joints']['pelvis']
         tip = m.rx(drive)
         lower = .5 * (1 - math.cos(drive))
-        rise = floor or (lambda _: 0)
-        root = V(hip.x, y, hip.z - lower + rise(y))
+        root = V(hip.x, y, hip.z - lower)
         body = {k: root + rotate(tip, q - hip) for k, q in j.items()}
         # The eyes come up sooner than the chest does.
         up = m.rx(drive * .45)
@@ -1075,11 +1074,6 @@ class Runner:
             behind = .42 * math.sin(drive)
             target = V(ball.x, y + (ball.y - hip.y) * speed / SPEED + behind, ball.z)
             tilt = m.rx(drive * .5)
-            if floor:
-                # On a hill the sole lies along the slope, from just before it lands.
-                steep = math.atan((rise(target.y - .05) - rise(target.y + .05)) / .1)
-                tilt = m.rx(drive * .5 - steep)
-                target += Z * rise(target.y)
             shoe = rotate(tilt, j['foot_' + side] - ball)
             plant(self.rig, body, side, target, shoe, forward(j, side))
             out['footUp' + side.upper()] = rotate(tilt, s['footUp' + side.upper()])
@@ -1982,33 +1976,18 @@ def double_leg(rig, base):
     return frame, land
 
 
-def trail_climb(rig, base):
-    """Cross country: off the flat and up a trail, short quick steps, driving the knees, and on out
-    of the picture still climbing."""
-    run, exit = Runner(), AWAY
+def course_run(rig, base):
+    """Cross country: a strong, relaxed stride over level grass, past the last flag and out of the picture."""
+    run = Runner()
     level(run.rig, base)
-    RATE, PACE, START = .78, 4.15, 4.1
-    floor = hill(**TRAIL)
+    RATE, PACE, START = .82, 4.35, 4.72
 
-    def frame(t):
-        # Leaning into the slope from the ankles, not folding at the waist.
-        lean = .16 * smooth((t - .35) / .5)
-        return run.at(.20 + t * RATE, START - PACE * t, PACE / RATE, lean, floor)
-
-    frame.floor = floor
-    return frame, exit
-
-
-# `VENUE.trail`: where the climb starts, how steep it is, and over how far it bends upward.
-TRAIL = dict(start=2.2, grade=.25, bend=.16)
-
-
-def hill(start, grade, bend):
-    return lambda y: grade * bend * math.log1p(math.exp(min(60, (start - y) / bend)))
+    # The left foot is down from .52 to .63 s, where the high knees hand over (`run` in `OPENERS`).
+    return lambda t: run.at(.379 + t * RATE, START - PACE * t, PACE / RATE, .05), AWAY
 
 
 POSED = {
-    'trail_climb': (trail_climb, 'bodyweight_squat'),
+    'course_run': (course_run, 'bodyweight_squat'),
     'roundhouse': (roundhouse, 'bodyweight_squat'),
     'back_tuck': (back_tuck, 'bodyweight_squat'),
     'toe_touch': (toe_touch, 'bodyweight_squat'),
@@ -2153,7 +2132,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
 TOL = dict(lacrosse_shot=.0014, slap_shot=.0014, field_hockey_hit=.0014, golf_drive=.003,
            cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023,
-           clean_and_jerk=.0008, layout_grab=.0016, trail_climb=.0013, back_tuck=.0015, toe_touch=.0015)
+           clean_and_jerk=.0008, layout_grab=.0016, course_run=.0024, back_tuck=.0015, toe_touch=.0015)
 
 
 def main():
