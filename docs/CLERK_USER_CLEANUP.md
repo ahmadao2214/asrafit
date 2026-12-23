@@ -72,13 +72,14 @@ one Clerk instance with one Convex deployment. If the two don't belong together,
 listed as orphaned.
 
 1. Find the deployment the script read: `CONVEX_DEPLOYMENT` in its env file (`.env.local`, or the
-   `--env-file` you passed). Use that name, without its `dev:` prefix, as `<name>`
-   below. A bare `npx convex run` can pick a different one. Never use `--prod`.
+   `--env-file` you passed). A value already set in your shell wins over the file.
+   Use that name, without its `dev:` prefix, as `<name>` below. A bare `npx convex run` can pick a different one. Never use `--prod`.
 2. Check that it trusts the development Clerk instance:
    `npx convex env get CLERK_JWT_ISSUER_DOMAIN --deployment <name>` must name `electric-leopard-75`.
    If it doesn't, stop.
-3. Look at the orphan count. If most rows are orphaned, stop: the script compared the wrong pair.
-4. Back up: `npx convex export --path ./convex-backup.zip --deployment <name>`.
+3. Look at the orphan count. If most rows are orphaned, stop: the script probably compared the wrong pair.
+4. Back up: `npx convex export --path ~/convex-backup.zip --deployment <name>`. Keep the file outside
+   this repo. It holds athletes' data and the repo is public.
 5. For each orphan:
    `npx convex run --deployment <name> users:purgeAthleteRecords '{"clerkId":"user_..."}'`.
 
