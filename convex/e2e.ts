@@ -183,6 +183,11 @@ export const provision = internalMutation({
     const preferredDays = TRAINING_DAYS.length
     const currentWeek = args.state === 'phase-end' ? weeksPerPhase : repeatedWeek ? 3 : 1
     const currentDay = args.state === 'phase-end' ? preferredDays : 1
+    // The calendar counts from here, so the next workout is today's, not weeks
+    // away. phase-end ran its GPP block full length with nothing logged, and its
+    // check-in is pending, as advanceToNextDay leaves it
+    const weeksIn = args.state === 'phase-end' ? weeksPerPhase : currentWeek - 1
+    const startedAt = now - weeksIn * 7 * MS_PER_DAY
 
     const intakeResponseId = await ctx.db.insert('intake_responses', {
       userId,
@@ -210,20 +215,11 @@ export const provision = internalMutation({
       currentPhase: 'GPP',
       currentWeek,
       currentDay,
-      // phase-end: the GPP block ran its full length with nothing logged,
-      // and the check-in is pending, as advanceToNextDay leaves it.
-      // The other two start with their first finished workout, so it counts.
-      phaseStartDate:
-        args.state === 'phase-end'
-          ? now - weeksPerPhase * 7 * MS_PER_DAY
-          : repeatedWeek
-            ? now - 14 * MS_PER_DAY - SESSION_MS
-            : args.state === 'with-history'
-              ? now - SESSION_MS
-              : now,
+      // One workout earlier, so a workout seeded as finished at startedAt
+      // began inside the block and counts
+      phaseStartDate: startedAt - SESSION_MS,
       ...(args.state === 'phase-end' ? { reassessmentPendingForPhase: 'GPP' as const } : {}),
-      // The calendar counts from here: week 3 day 1 is today, not in two weeks
-      createdAt: repeatedWeek ? now - 14 * MS_PER_DAY : now,
+      createdAt: startedAt,
       updatedAt: now,
     })
 

@@ -397,7 +397,9 @@ url: ${VERIFY_URL}
       id: "today-heading|.*, week \\d+"
     timeout: 30000
 - assertNotVisible: "Session complete"
-- assertVisible: "(?i)pre-game"
+# The finished workout stays on Today for the rest of the day
+- assertVisible: "View Workout"
+- assertNotVisible: "Start Workout"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 05-back-on-today
 - tapOn: "History"

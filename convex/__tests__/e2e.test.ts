@@ -360,7 +360,7 @@ describe('e2e inspect: a saved log against what the session allocated', () => {
 })
 
 describe('e2e repeated-week persona', () => {
-  it("sits at GPP week 3 of 5 with weeks 1-2 done but one, and Today offers week 2's first workout again", async () => {
+  it('sits at GPP week 3 of 5 with weeks 1-2 done but one, and Today offers the one missed', async () => {
     const t = newTest()
     await seedBasketball(t)
     await t.run(async (ctx) => {
@@ -399,10 +399,10 @@ describe('e2e repeated-week persona', () => {
     const sessions = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
     expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(5)
 
-    // What the repeated-week flow sees: W2D1 to start, not done
+    // What the repeated-week flow sees: the workout week 2 missed, not done
     const asPersona = t.withIdentity({ subject: persona.clerkId, email })
     const today = await asPersona.query(api.scheduleOverrides.getTodayWorkout, {})
-    expect(today?.name).toBe('W2D1')
+    expect([today?.name, today?.slot]).toEqual(['W2D2', { phase: 'GPP', week: 2, day: 2 }])
     expect(
       await asPersona.query(api.gppWorkoutSessions.getSessionForTemplate, {
         templateId: today!._id,
@@ -469,6 +469,35 @@ describe('e2e phase-end persona', () => {
           maxesUpdated: false,
         },
       ],
+    })
+  })
+  it("offers Train's first workout the day the check-in moves on, as the flow starts it", async () => {
+    const t = newTest()
+    await seedBasketball(t)
+    await t.run(async (ctx) => {
+      const exerciseId = await ctx.db.insert('exercises', { name: 'Row', slug: 'row', tags: [] })
+      await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'SPP',
+        skillLevel: 'Novice',
+        week: 1,
+        day: 1,
+        name: 'Train W1D1',
+        estimatedDurationMinutes: 40,
+        exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+      })
+    })
+    await t.mutation(internal.e2e.provision, { ...persona, state: 'phase-end' })
+    const asPersona = t.withIdentity({ subject: persona.clerkId, email })
+    await asPersona.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'move_on',
+    })
+    expect(await asPersona.query(api.scheduleOverrides.getTodayWorkout, {})).toMatchObject({
+      name: 'Train W1D1',
+      slot: { phase: 'SPP', week: 1, day: 1 },
+      done: false,
     })
   })
 })
