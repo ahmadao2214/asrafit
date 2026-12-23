@@ -3,7 +3,7 @@ import { DEFAULT_SPORT, resolveSportSlug, type SportSlug } from './sportTokens'
 /**
  * The athlete's sport while their program is still loading: the sport the
  * last screen that read the program saw (lib/loadingMark.ts), or nothing.
- * Pure, so Jest can check every case.
+ * Pure, so tests can check every case.
  */
 export function athleteSportFor(
   signedIn: boolean,

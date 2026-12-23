@@ -43,11 +43,17 @@ appId: com.offseason.asrafit
 - tapOn:
     id: first-run-primary-cta
 - extendedWaitUntil:
+    visible: "What can you train with?"
+    timeout: 30000
+- takeScreenshot: android-large-text-${TEXT_SIZE}-equipment
+- tapOn:
+    id: first-run-primary-cta
+- extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
 - scrollUntilVisible:
+    element: "Years of strength training"
+- takeScreenshot: android-large-text-${TEXT_SIZE}-experience
+- scrollUntilVisible:
     element: "Birth month and year"
 - takeScreenshot: android-large-text-${TEXT_SIZE}-about
-- scrollUntilVisible:
-    element: "Training experience"
-- takeScreenshot: android-large-text-${TEXT_SIZE}-experience

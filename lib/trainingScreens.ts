@@ -1,5 +1,5 @@
 /**
- * The data contract for the redesigned Today and Program screens
+ * The data contract for the Today and Program screens
  * (components/screens/training), and the pure mapping from the Convex
  * queries the routes make onto it.
  *
@@ -20,8 +20,8 @@ import type { WorkoutSlot } from './workoutSlot'
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The two scorebug cells: the plan week, and the phase with its position.
- * No season cell: season length and the first-game date are undecided.
+ * The plan week, and the phase with its position. The scorebug itself shows
+ * only the week (DESIGN.md, "The scorebug").
  */
 export interface ScorebugData {
   readonly week: number
@@ -935,13 +935,12 @@ export function phaseUnlockWhy(phase: Phase | string): string {
 
 /**
  * Every week of the plan, Build to Sharpen, for Program's season slider and
- * its week card. A week's sessions are its program slots wherever the
- * calendar put them (a moved session stays in its plan week). Its dates run
- * for seven days from `weekStarts`, longer when a session was moved past them; a
- * workout done early or late doesn't change them. Without `weekStarts` they
- * run from its first planned session, and a week with nothing on the calendar
- * takes them from the nearest week that has some. Weeks before the athlete's own are done; a phase not unlocked yet
- * locks its weeks.
+ * its week card. A moved session stays in its plan week. A week's dates run for
+ * seven days from `weekStarts`, longer when a session was moved past them; a
+ * workout done early or late doesn't change them. Without `weekStarts` they run
+ * from its first planned session, and a week with nothing on the calendar takes
+ * them from the nearest week that has some. Weeks before the athlete's own are
+ * done; a phase not unlocked yet locks its weeks.
  */
 export function seasonFrom(input: {
   today: Date
@@ -1067,9 +1066,9 @@ export function seasonRangeLabel(start: Date, end: Date): string {
 /**
  * The week card for one plan week (clamped to the season): "This week · …"
  * on the athlete's own week while today falls in its dates, just the dates
- * on any other (the living scorebug carries the number; `label` keeps it
- * for the screen reader). An athlete behind the calendar (or ahead of it) sees their own
- * week by number, like any other week: the card never says "behind".
+ * on any other (the scorebug carries the number; `label` keeps it for the
+ * screen reader). An athlete behind or ahead of the calendar sees their own
+ * week like any other: the card never says "behind".
  */
 export function seasonWeekCard(season: SeasonData, week: number): SeasonWeekCard {
   const last = season.weeks.length

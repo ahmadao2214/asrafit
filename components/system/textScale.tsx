@@ -2,11 +2,10 @@ import React, { createContext, useContext, type ReactNode } from 'react'
 import { useWindowDimensions } from 'react-native'
 
 /**
- * A text size to draw at, for Storybook only. React Native Web ignores the
- * phone's text size, so a story wraps a screen in this provider to see it at
- * a large size: the system type components multiply their size and leading
- * by `min(scale, their cap)`, as iOS does, and the layouts that choose by
- * text size read it too. The app never mounts it.
+ * A text size to draw at, for tests only: a test wraps a screen in this
+ * provider to see it at a large size. The system type components multiply
+ * their size and leading by `min(scale, their cap)`, as iOS does, and the
+ * layouts that choose by text size read it too. The app never mounts it.
  */
 const TextScalePreviewContext = createContext<number | null>(null)
 
@@ -22,7 +21,7 @@ export function useTextScalePreview(): number | null {
 }
 
 /**
- * The text size the phone draws at (1 is the default), or the story's preview
+ * The text size the phone draws at (1 is the default), or a test's preview
  * scale. For a layout that changes shape at large text; text itself is scaled
  * by the OS and capped per role (MAX_FONT_SCALE).
  */

@@ -1,7 +1,7 @@
 import { SPORT_BOARDS } from '../../drawingSlots'
 import type { ChalkDot, FieldLine, SportBoardSpec, TintZone } from '../types'
 
-// Vertical pitch from play-reference.html: the goal and its net at the top.
+// Vertical pitch: the goal and its net at the top.
 // 1 m = k board units.
 const k = 316 / 68
 const L = 12

@@ -13,10 +13,10 @@ How an agent shows a changed journey working before review. The rule is in `AGEN
 ## Cloud (one capped run per pull request, for the recording)
 
 ```bash
-npm run sim:tunnel -- --port 8081     # terminal 1: Metro on dev, behind Expo's ngrok tunnel
-npm run sim:cloud-check               # terminal 2: one session, capped at 5 minutes, always stopped
-npm run sim:cloud-check -- --journey path/to/steps.sh --name "Workout logging for PR 123"
-npm run sim:cloud-check -- --first-run   # the First Run to the Program tab, saved to a new +clerk_test account
+bun run sim:tunnel --port 8081     # terminal 1: Metro on dev, behind Expo's ngrok tunnel
+bun run sim:cloud-check               # terminal 2: one session, capped at 5 minutes, always stopped
+bun run sim:cloud-check --journey path/to/steps.sh --name "Workout logging for PR 123"
+bun run sim:cloud-check --first-run   # the First Run to the Program tab, saved to a new +clerk_test account
 ```
 
 `cloud-check` prints the screenshot folder, the minutes used and the recording link. Put the link in the pull request description.
@@ -28,7 +28,7 @@ npm run sim:cloud-check -- --first-run   # the First Run to the Program tab, sav
 
 ### Why it works the way it does
 
-- **The tunnel is ngrok** (`@expo/ngrok` is a dev dependency). SDK 54 has no faster built-in tunnel, and its ws-tunnel runs at about 40 KB/s.
+- **The tunnel is ngrok** (`@expo/ngrok` is a dev dependency). When this was set up on SDK 54, Expo's own ws-tunnel ran at about 40 KB/s.
 - **`no-multipart.cjs` is loaded into Metro.** Expo Go asks for a multipart progress stream. Metro sends it uncompressed (19 MB), and ngrok relays that at about 145 KB/s. Without the multipart request, Metro sends the bundle gzipped (2.6 MB).
 - **The URL is typed in by hand.** A freshly installed cloud Expo Go ignores the URL it was launched with, so the script uses **Enter URL manually**.
 - **Some taps use coordinates.** Expo Go's dev-menu sheet and the menu that follows aren't in the accessibility tree. The script closes them by coordinates for an iPhone 17 at 402x874 points. When the sheet doesn't show, the first tap lands on "I have an account", and the scripts handle either screen.

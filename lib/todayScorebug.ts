@@ -1,4 +1,4 @@
-// The phase is words, and the third scorebug cell follows the season.
+// The phase words, and the season readout `todaySeason` builds (lib/sportScreen.ts).
 
 export type PhaseName = 'Build' | 'Train' | 'Sharpen'
 

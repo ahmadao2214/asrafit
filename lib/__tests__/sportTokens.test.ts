@@ -18,7 +18,7 @@ import {
 } from '../sportTokens'
 import type { Scheme, Sport } from '../sportTokens'
 
-// The accent Azhar picked on 2026-12-22 (Ember), and the neutral boards under it.
+// The accent (Ember), and the neutral boards under it.
 const EMBER = {
   chalkboard: {
     Build: '#e74416',

@@ -35,10 +35,6 @@ const DISPOSABLE_DOMAINS = [
 const TEST_LOCAL_PART =
   /(^|[^a-z])(test|testing|tester|fake|dummy|demo|asdf|qwerty|temp|throwaway)\d*($|[^a-z])/i
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
-
 /** Subset of the Clerk Backend API user object that we rely on */
 export interface ClerkEmailAddress {
   id: string
@@ -86,10 +82,6 @@ export interface Classification {
   /** PROTECTED_EMAILS plus anything passed via --keep */
   kept: ClassifiedUser[]
 }
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// FLAGGING
-// ═══════════════════════════════════════════════════════════════════════════════
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
@@ -192,10 +184,6 @@ export function classifyUsers(
   result.clean.sort((a, b) => a.user.created_at - b.user.created_at)
   return result
 }
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// CLI HELPERS
-// ═══════════════════════════════════════════════════════════════════════════════
 
 export type CleanupMode = 'dry-run' | 'delete' | 'pick'
 

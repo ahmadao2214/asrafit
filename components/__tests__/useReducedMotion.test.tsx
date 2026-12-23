@@ -38,8 +38,8 @@ describe('useReducedMotion', () => {
   })
 
   it('knows the answer on the first render once the app has asked (regression)', async () => {
-    // A later screen must not spend a tick at "unknown": DayTile and the
-    // headlines use their first render to decide whether to play an entrance.
+    // A later screen must not spend a tick at "unknown": Today's scoreboard uses
+    // its first render to decide whether to play an entrance.
     mockSetting(false)
     primeReducedMotion()
     await act(async () => {})

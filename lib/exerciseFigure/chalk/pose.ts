@@ -1,7 +1,7 @@
 /**
  * Chalk mesh pose: the per-frame bone matrices that skin the sculpted body (sculpt.ts).
  *
- * Ported from the approved Round 3D prototype (`engine/pipeline/pose.mjs`). World metres,
+ * Ported from the approved Round 3D prototype (not in this repo). World metres,
  * z up. Bind columns point to anatomical left, posterior and superior. The arithmetic follows
  * the prototype operation for operation so the matrices match it bit for bit.
  */

@@ -25,15 +25,15 @@ One of the three stretches of a program, in order: GPP, then SPP, then SSP.
 _Avoid_: block, stage
 
 **GPP**:
-General Physical Preparedness. The first phase, building general fitness and movement quality.
+General Physical Preparedness, shown to athletes as **Build**. The first phase, building general fitness and movement quality.
 _Avoid_: General Physical Preparation, foundation phase
 
 **SPP**:
-Specific Physical Preparedness. The second phase, shifting training toward the demands of the athlete's sport.
+Specific Physical Preparedness, shown to athletes as **Train**. The second phase, shifting training toward the demands of the athlete's sport.
 _Avoid_: Specific Preparation, Specific Preparation Phase
 
 **SSP**:
-Sport-Specific Preparedness. The third phase, sharpening the athlete for the season itself.
+Sport-Specific Preparedness, shown to athletes as **Sharpen**. The third phase, sharpening the athlete for the season itself.
 _Avoid_: Sport-Specific Preparation, peak phase
 
 ### Chat
@@ -43,11 +43,11 @@ The assignment intake produces for an athlete: category, skill, phase, and the p
 _Avoid_: routine, plan, when those words mean a workout the chat authored
 
 **Day**:
-One prescribed workout on the athlete's calendar. The first change a chat may make is inside a day the app already shows.
+One prescribed workout on the athlete's calendar.
 _Avoid_: exercise library, movement bank
 
 **Hands**:
-The named actions a chat can call on the athlete's own program. The first connection is the one the athlete uses from Claude on the phone.
+The named actions a chat can call on the athlete's own program. `docs/ASSISTANT_DATA_ACCESS.md` lists what they read and change.
 
 **Acceptance**:
 The athlete's yes to a day as the chat showed it. The day changes only after that yes. A yes does not apply if the day changed after the chat read it.
@@ -57,9 +57,37 @@ _Avoid_: save, preview
 A phase the athlete can already open. GPP is unlocked from the start. SPP and SSP unlock in order. The chat can read and change days only in an unlocked phase.
 
 **Intake slice**:
-The slice after the first connection. The chat submits answers the athlete stated, and the app recomputes the program.
+A later slice, not started. The chat submits answers the athlete stated, and the app recomputes the program.
 _Avoid_: the chat assigning a phase
 
 **Athlete-added movement**:
 A library movement placed on a day by the athlete through a chat, in a later slice. It stays distinct from a movement the program prescribed.
 _Avoid_: custom exercise
+
+### Feedback
+
+**Feedback**:
+Anything an athlete sends from inside the app: a rating, a bug report or a feature request.
+_Avoid_: ticket, support request
+
+**Feature Request**:
+The athlete's own words for something they want. After triage it is a Product Enhancement of its own, joins one already tracked, or is dropped.
+_Avoid_: idea, suggestion
+
+**Triage**:
+Deciding what a piece of feedback is and what happens to it. It ends in a new issue, a merge into an existing issue, or a drop.
+_Avoid_: review, grooming
+
+### Kinds of work
+
+**Bug**:
+The app does something other than what it was built to do.
+_Avoid_: defect, issue (an issue is where any kind of work is tracked)
+
+**Product Enhancement**:
+A change an athlete can see or feel.
+_Avoid_: feature, enhancement on its own
+
+**Platform Enhancement**:
+A change no athlete sees: CI, tests, builds, releases, tooling, infrastructure.
+_Avoid_: chore, tech debt, enhancement on its own

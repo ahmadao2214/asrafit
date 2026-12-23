@@ -14,11 +14,10 @@ import {
 } from '../../../../../lib/trainingScreens'
 
 /**
- * Story data for Today, Today paused, Program, Program month and the week
+ * Test data for Today, Today paused, Program, Program month and the week
  * schedule (Figma gK252qSTkr3F7wLEyHXFZ6, page "02 · Core Training Loop").
  * The first fixture of each screen is the approved picture: week 4, Build 1/3,
- * Wednesday Nov 25, 2026. The rest are worst cases the
- * real data produces.
+ * Wednesday Nov 25, 2026. The rest are worst cases the real data produces.
  *
  * Season length is undecided, so nothing here states a total number of weeks.
  */
@@ -200,7 +199,7 @@ export const TODAY_PAUSED_AT_START: TodayPausedData = {
 
 /**
  * A session under way that was never paused (the app was closed mid-workout):
- * the board reads LIVE and its clock runs, 18:42 in when the story opens.
+ * the board reads LIVE and its clock runs, 18:42 in when the test file loads.
  */
 export const TODAY_LIVE: TodayPausedData = {
   ...TODAY_PAUSED,
@@ -445,9 +444,9 @@ export const WEEK_SCHEDULE_IN_PROGRESS: WeekScheduleData = {
 }
 
 /**
- * The workbench's own move, so the stories can be dragged and tapped: a free
- * day takes the workout and its old day goes free; a swap trades the two
- * workouts and each day keeps its date.
+ * The week after a move, as the app would show it: a free day takes the
+ * workout and its old day goes free; a swap trades the two workouts and each
+ * day keeps its date.
  */
 export function weekAfterMove(
   data: WeekScheduleData,

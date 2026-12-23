@@ -3,11 +3,8 @@ import { EXERCISES, GPP_CATEGORIES, ALL_VALID_TAGS } from '../seedData'
 /**
  * Category Exercise Pool Coverage Tests
  *
- * TDD Phase 1: These tests verify that each GPP category has adequate
- * exercise coverage for all required movement patterns.
- *
- * See: docs/CATEGORY_EXERCISE_EXPANSION_PLAN.md
- * See: docs/TDD_PLAN_EXERCISE_EXPANSION.md
+ * These tests verify that each GPP category has adequate exercise coverage
+ * for all required movement patterns.
  */
 
 // ═══════════════════════════════════════════════════════════════════════════════

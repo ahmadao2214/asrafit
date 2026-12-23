@@ -1,6 +1,6 @@
 url: ${VERIFY_URL}
 ---
-# The end-of-block check-in on the redesign screens (SPEC.md slice 6), and it
+# The end-of-block check-in on the redesign screens, and it
 # tells the truth (design audit F04, F11).
 # Persona state phase-end: a GPP (Build) block ran its full length with no sessions
 # logged, and the check-in is pending. The result must not congratulate, the

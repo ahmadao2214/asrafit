@@ -1,6 +1,6 @@
 /**
- * The First Run stage: the scorebug, and Back under it, which stay up while the
- * questions change under them. Sizes come from the window and text size alone,
+ * The First Run stage: the scorebug, which stays up while the questions change
+ * under it. Sizes come from the window and text size alone,
  * so the stage and the page beneath it agree without measuring each other.
  */
 import { MAX_FONT_SCALE, TYPE_SCALE } from './typeScale'
@@ -23,8 +23,6 @@ const SCOREBUG_LINE_ROOM = SCOREBUG_BORDER + 5 * 10
 /** The widest five values at standard size: RACQUETBALL, 14 DAYS, 7/WK, NONE and 18-35. */
 const SCOREBUG_LINE_TEXT = 225
 const GAP = 8
-/** Back's row: a finger's height. */
-export const STAGE_BACK_HEIGHT = 44
 
 /** What the stage is sized from: the window, and the text size the phone draws at. */
 export interface StageWindow {
@@ -34,11 +32,11 @@ export interface StageWindow {
 }
 
 /** How much larger than standard the scorebug's text is drawn. */
-function scorebugScale(fontScale: number): number {
+export function scorebugScale(fontScale: number): number {
   return Math.min(Math.max(fontScale, 1), SCOREBUG_FONT_CAP)
 }
 
-/** The step tile's width. */
+/** The step tile's width: a finger's, with room for Back's chevron beside the step. */
 export function scorebugTile(fontScale: number): number {
   return Math.round(SCOREBUG_TILE * scorebugScale(fontScale))
 }
@@ -63,7 +61,7 @@ export function scorebugHeight(window: Omit<StageWindow, 'height'>): number {
 
 /** The stage's height below the safe area. */
 export function stageHeight(window: Omit<StageWindow, 'height'>): number {
-  return TOP_GAP + scorebugHeight(window) + GAP + STAGE_BACK_HEIGHT + GAP
+  return TOP_GAP + scorebugHeight(window) + GAP
 }
 
 /** The page under the stage: its padding, and a title of one line with the gap below it. */

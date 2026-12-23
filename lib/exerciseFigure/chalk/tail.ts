@@ -1,7 +1,7 @@
 // The ponytail's mesh. Its vertices carry only which ring and which side they are: the vertex
 // shader lofts the tube each frame along a Catmull-Rom curve through the ten simulated chain
 // points in the scene uniform (`tailVertex` in shader.ts), so the CPU never builds it. The shape
-// follows the landing page's `tube()` (gallery/asrafit-33/source/hair.ts).
+// follows the landing page's tail.
 import { VERTEX_FLOATS } from './sculpt'
 
 export const TAIL_RINGS = 20
