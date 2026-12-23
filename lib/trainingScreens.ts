@@ -37,13 +37,13 @@ export interface TodayWorkoutData {
   readonly name: string
   readonly minutes: number | null
   readonly exerciseCount: number
-  /** Already logged today. The one button then opens the workout. */
+  /** Finished already. The one button then opens the workout. */
   readonly done: boolean
   /** "~10 min · 15 exercises" for the warm-up row, or null when there is none. */
   readonly warmup?: string | null
   /** The first main lift, in the order the session will run: the scoreboard's ticker line. */
   readonly firstLift?: string | null
-  /** Done today: what the logged session took. Null when the calendar says done but no session says how. */
+  /** Once done, what the logged session took. Null when no session says how. */
   readonly final?: TodayFinal | null
 }
 
@@ -57,15 +57,19 @@ export interface TodayFinal {
   readonly exercisesTotal: number
 }
 
-/** The next session after today's, as on the Up next row. */
+/** A session still to do after today's, as on the Up next row. */
 export interface UpNextData {
   /** "FRI" */
   readonly dayShort: string
   /** "Friday", for the screen reader. */
   readonly dayName: string
   readonly date: number
+  /** "Jan", when it is a week or more away: the weekday alone doesn't say which one. */
+  readonly month: string | null
+  /** Local YYYY-MM-DD. */
+  readonly dateISO: string
   readonly name: string
-  /** "40 min · 5 exercises" */
+  /** "40 min · 5 exercises", and "· Today" when it is due today, as on Program. */
   readonly meta: string
   readonly templateId?: string
   /** Which week's copy of the workout, for a phase that repeats it. */
@@ -128,7 +132,7 @@ export interface TodayData {
   /** Null on a day with no session to do (a rest day). */
   readonly workout: TodayWorkoutData | null
   readonly upNext: UpNextData | null
-  /** The next two sessions after today (the first is `upNext`): the schedule under the board. */
+  /** The next two sessions to do (the first is `upNext`): the schedule under the board. */
   readonly upcoming?: readonly UpNextData[]
   readonly checkIn?: CheckInData | null
 }
@@ -388,7 +392,9 @@ export interface TodayWorkoutInput {
   name: string
   estimatedDurationMinutes?: number
   exercises: readonly PrescriptionInput[]
-  /** The copy it is (an older backend sends none). */
+  /** Finished already: there is nothing to start. */
+  done: boolean
+  /** The copy it is; null when no slot of the plan holds it. */
   slot?: WorkoutSlot | null
   /** An order set for it before starting. */
   plannedOrder?: number[]
@@ -503,7 +509,8 @@ export function athleteDayOf(now: Date): {
   }
 }
 
-function fromISO(iso: string): Date {
+/** Midnight on a local YYYY-MM-DD. */
+export function fromISO(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(y, m - 1, d)
 }
@@ -614,64 +621,6 @@ export function scorebugFrom(state: ProgramStateInput): ScorebugData {
 // TODAY
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Whether a workout's program slots are done, from the program calendar, the
- * way the server decides it (`isWorkoutDone` in convex/blockCompletion.ts):
- * every slot that holds it in the athlete's phase up to their week; a workout
- * of a later week or another phase once its first slot is. Undefined when
- * the calendar doesn't hold the workout (or hasn't loaded).
- */
-export function workoutSlotsDone(
-  calendar: CalendarDataInput | null | undefined,
-  templateId: string,
-  state: Pick<ProgramStateInput, 'phase' | 'week'>
-): boolean | undefined {
-  if (!calendar) return undefined
-  // In program order: a done workout can sit on a later date than the open
-  // one that repeats it
-  const slots = Object.values(calendar)
-    .flatMap((date) => date.workouts.filter((w) => w.templateId === templateId && !w.loggedOnly))
-    .sort((a, b) => phaseStep(a.phase) - phaseStep(b.phase) || a.week - b.week || a.day - b.day)
-  if (slots.length === 0) return undefined
-  const due = slots.filter((w) => w.phase === state.phase && w.week <= state.week)
-  return (due.length > 0 ? due : [slots[0]]).every((w) => w.isCompleted)
-}
-
-/**
- * Whether Today's workout is done. A session of it that is under way comes
- * first. Otherwise it is done when its latest session is completed (the
- * server only reports a completion that counts where the athlete is now), or
- * when its program slots are, from the calendar. The latest session alone
- * can't say: a redo the athlete discarded leaves an abandoned session on a
- * workout that is done, and Start would begin another redo. When the server
- * names the copy, only that slot counts, not the workout's other weeks.
- */
-export function todayWorkoutDone(
-  workout: Pick<TodayWorkoutInput, '_id' | 'slot'>,
-  state: Pick<ProgramStateInput, 'phase' | 'week'>,
-  session: { status: string } | null | undefined,
-  calendar?: CalendarDataInput | null
-): boolean {
-  if (session?.status === 'in_progress') return false
-  if (session?.status === 'completed') return true
-  if (workout.slot) return slotDone(calendar, workout.slot)
-  return workoutSlotsDone(calendar, workout._id, state) === true
-}
-
-/** Whether one plan slot is done, from the program calendar. */
-function slotDone(calendar: CalendarDataInput | null | undefined, slot: WorkoutSlot): boolean {
-  return Object.values(calendar ?? {}).some((date) =>
-    date.workouts.some(
-      (w) =>
-        w.isCompleted &&
-        !w.loggedOnly &&
-        w.phase === slot.phase &&
-        w.week === slot.week &&
-        w.day === slot.day
-    )
-  )
-}
-
 /** Today's session as the route reads it: its status, and once logged, its totals. */
 export interface TodaySessionInput {
   status: string
@@ -721,63 +670,70 @@ export function todayFinalFrom(
   }
 }
 
-/** Today's card from the workout, the program state, and today's session for it. */
+/** Today's card from the server's workout, which says whether it is done, and the session for it. */
 export function todayWorkoutFrom(
   workout: TodayWorkoutInput,
-  state: ProgramStateInput,
-  session: TodaySessionInput | null | undefined,
-  calendar?: CalendarDataInput | null
+  session: TodaySessionInput | null | undefined
 ): TodayWorkoutData {
   const minutes = workout.estimatedDurationMinutes ?? null
-  const done = todayWorkoutDone(workout, state, session, calendar)
   return {
     name: workout.name,
     minutes: minutes && minutes > 0 ? minutes : null,
     exerciseCount: countMainExercises(workout.exercises),
-    done,
+    done: workout.done,
     firstLift: firstLiftOf(workout, session),
-    final: done ? todayFinalFrom(workout, session) : null,
+    final: workout.done ? todayFinalFrom(workout, session) : null,
   }
 }
 
 /**
- * The next sessions after today that are not done, not locked and not today's
- * workout, from the program calendar: at most `count`, one per date.
+ * What the athlete does after today's workout: the unfinished, unlocked ones on
+ * the program calendar by date, at most `count`. A missed one comes first, then
+ * one due today, as Today will offer them (`todayWorkoutFor` in
+ * convex/scheduleOverrides.ts). Of a phase the athlete has left, Today only
+ * offers what they moved to a day still to come. `offered` is the copy Today
+ * shows: another week's copy of the same workout still counts.
  */
 export function upcomingFrom(
   calendar: CalendarDataInput | null | undefined,
   today: Date,
-  excludeTemplateId?: string,
+  phase: Phase | string,
+  offered?: WorkoutSlot | null,
   count = 2
 ): UpNextData[] {
   if (!calendar) return []
   const todayISO = isoDate(today)
-  const dates = Object.keys(calendar)
-    .filter((iso) => iso > todayISO)
+  const isNext = (w: CalendarWorkoutInput, iso: string) =>
+    !w.isCompleted &&
+    !w.isLocked &&
+    !(offered && sameSlot(slotOf(w), offered)) &&
+    (phaseStep(w.phase) >= phaseStep(phase) || (!!w.movedFrom && iso >= todayISO))
+  return Object.keys(calendar)
     .sort()
-  const out: UpNextData[] = []
-  for (const iso of dates) {
-    const workout = calendar[iso].workouts.find(
-      (w) => !w.isCompleted && !w.isLocked && w.templateId !== excludeTemplateId
+    .flatMap((iso) =>
+      calendar[iso].workouts.filter((w) => isNext(w, iso)).map((workout) => ({ iso, workout }))
     )
-    if (!workout) continue
-    const date = fromISO(iso)
-    out.push({
-      dayShort: DAY_SHORT[date.getDay()].toUpperCase(),
-      dayName: DAY_NAMES[date.getDay()],
-      date: date.getDate(),
-      name: workout.name,
-      meta: sessionMeta({
+    .slice(0, count)
+    .map(({ iso, workout }) => {
+      const date = fromISO(iso)
+      const daysAway = Math.abs(dateToDayNumber(iso) - dateToDayNumber(todayISO))
+      const meta = sessionMeta({
         minutes: workout.estimatedDurationMinutes,
         exerciseCount: workout.exerciseCount,
-      }),
-      templateId: workout.templateId,
-      slot: slotOf(workout),
-      exerciseCount: workout.exerciseCount > 0 ? workout.exerciseCount : undefined,
+      })
+      return {
+        dayShort: DAY_SHORT[date.getDay()].toUpperCase(),
+        dayName: DAY_NAMES[date.getDay()],
+        date: date.getDate(),
+        month: daysAway < 7 ? null : MONTH_SHORT[date.getMonth()],
+        dateISO: iso,
+        name: workout.name,
+        meta: iso === todayISO ? [meta, 'Today'].filter(Boolean).join(' · ') : meta,
+        templateId: workout.templateId,
+        slot: slotOf(workout),
+        exerciseCount: workout.exerciseCount > 0 ? workout.exerciseCount : undefined,
+      }
     })
-    if (out.length >= count) break
-  }
-  return out
 }
 
 /** Everything Today shows when no session is paused. */
@@ -799,11 +755,11 @@ export function todayFrom(input: {
       upcoming: [],
       checkIn: null,
     }
-  const upcoming = upcomingFrom(input.calendar, now, workout?._id)
+  const upcoming = upcomingFrom(input.calendar, now, state.phase, workout?.slot)
   return {
     dateLabel: todayHeading(now),
     scorebug: scorebugFrom(state),
-    workout: workout ? todayWorkoutFrom(workout, state, input.todaySession, input.calendar) : null,
+    workout: workout ? todayWorkoutFrom(workout, input.todaySession) : null,
     upNext: upcoming[0] ?? null,
     upcoming,
     checkIn: input.checkInPhase ? checkInFrom(input.checkInPhase, input.calendar) : null,
@@ -819,7 +775,7 @@ export function todayPausedFrom(input: {
   now: Date
   state: ProgramStateInput | null
   session: SessionInput
-  workout: TodayWorkoutInput | null | undefined
+  workout: Omit<TodayWorkoutInput, 'done'> | null | undefined
 }): TodayPausedData {
   const { now, state, session } = input
   const template = input.workout && input.workout._id === session.templateId ? input.workout : null
