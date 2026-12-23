@@ -67,9 +67,14 @@ module.exports = {
           '<rootDir>/node_modules/@react-native/jest-preset/jest/mocks/InitializeCore.js',
         // Skia's native binaries don't load in Node; boards render a plain View
         '^@shopify/react-native-skia$': '<rootDir>/jest/skiaMock.tsx',
+        // Nor does Reanimated's runtime, and every button reaches it for the line that says it is waiting
+        '^react-native-reanimated/mock$': '<rootDir>/jest/reanimatedPackageMock.js',
+        '^react-native-reanimated$': '<rootDir>/jest/reanimatedMock.tsx',
       },
+      // standard-navigation is ESM inside expo-router, which a waiting button reaches to know
+      // whether its screen is focused.
       transformIgnorePatterns: [
-        'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|@sentry/.*|native-base|react-native-svg|tamagui|@tamagui/.*)',
+        'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|@sentry/.*|native-base|react-native-svg|standard-navigation|tamagui|@tamagui/.*)',
       ],
       testPathIgnorePatterns: ['/node_modules/'],
       modulePathIgnorePatterns,

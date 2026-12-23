@@ -192,4 +192,11 @@ describe('A session that can no longer be logged', () => {
     fireEvent.press(getByText('Go to Today'))
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
+
+  it('stops loading when the session is there but its workout is gone', () => {
+    const { getByText } = renderSession({ template: null })
+    expect(getByText('Workout not found')).toBeTruthy()
+    fireEvent.press(getByText('Go to Today'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
 })

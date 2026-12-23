@@ -96,6 +96,7 @@ export const FLOW_DURATION_SECONDS = {
   'profile-experience': 30,
   'sign-in': 28,
   'signed-in-no-plan': 25,
+  'screen-error': 28,
   history: 24,
   'repeated-week': 75,
 }

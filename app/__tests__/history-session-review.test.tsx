@@ -89,6 +89,7 @@ jest.mock('../../convex/_generated/api', () => ({
 }))
 
 const mockNavigate = jest.fn()
+const mockReplace = jest.fn()
 let mockParams: { id: string; from?: string } = { id: 'session_old', from: 'history' }
 let mockFocused = true
 jest.mock('expo-router', () => ({
@@ -96,7 +97,7 @@ jest.mock('expo-router', () => ({
     navigate: mockNavigate,
     push: jest.fn(),
     back: jest.fn(),
-    replace: jest.fn(),
+    replace: mockReplace,
   }),
   useLocalSearchParams: () => mockParams,
   useIsFocused: () => mockFocused,
@@ -322,6 +323,8 @@ describe('A History session review', () => {
     })
     expect(queryByTestId('report-bug')).toBeNull()
     expect(mockQueryArgs.getCompletedSessionReview).toBe('skip')
-    expect(getByText('Please log in to view workouts')).toBeTruthy()
+    expect(getByText('Sign in to see this workout.')).toBeTruthy()
+    fireEvent.press(getByText('Sign in'))
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/sign-in')
   })
 })

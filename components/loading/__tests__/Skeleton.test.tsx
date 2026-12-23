@@ -3,7 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { AccessibilityInfo, Dimensions, Platform, StyleSheet } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { LOADING_MARK_DELAY_MS } from '../../../lib/loadingMark'
+import {
+  LOADING_MARK_DELAY_MS,
+  loadingMarkShows,
+  resetLoadingMarkHandover,
+} from '../../../lib/loadingMark'
 import { LaunchContext } from '../../launch/LaunchContext'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { HistorySkeleton } from '../../screens/record/HistorySkeleton'
@@ -62,6 +66,7 @@ describe('Skeleton', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
+    resetLoadingMarkHandover()
     Object.assign(mockMotion, { reduced: false, focused: true, repeats: 0, cancels: 0 })
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
   })
@@ -90,7 +95,15 @@ describe('Skeleton', () => {
     expect(screen.getByLabelText('Loading your history…').props.accessible).toBe(true)
   })
 
+  it('takes over from the sign-in check with no blank in between', () => {
+    loadingMarkShows()()
+    render(skeleton())
+    expect(mockMotion.repeats).toBe(1)
+    expect(screen.getByLabelText('Loading your history…').props.accessible).toBe(true)
+  })
+
   it('says nothing under the launch art, then once when it lifts', () => {
+    loadingMarkShows()()
     const under = (finish: (() => void) | null) => (
       <LaunchContext.Provider value={finish}>{skeleton()}</LaunchContext.Provider>
     )
@@ -168,6 +181,7 @@ describe('the four tabs', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
+    resetLoadingMarkHandover()
     Object.assign(mockMotion, { reduced: true, focused: true })
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
   })

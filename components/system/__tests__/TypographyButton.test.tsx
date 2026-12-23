@@ -1,11 +1,13 @@
 import React from 'react'
 import { StyleSheet } from 'react-native'
 import { fireEvent, render } from '@testing-library/react-native'
+import type { ReactTestInstance } from 'react-test-renderer'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { sportTheme } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
+import { waitBarSpan } from '../../loading/WaitBar'
 import {
   DIVIDER_OPACITY,
   GRAB_OPACITY,
@@ -29,6 +31,8 @@ import {
   Title,
 } from '../Typography'
 import { ActionButton, TextAction } from '../Button'
+
+const HIDDEN = { includeHiddenElements: true }
 
 jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: jest.fn(() => false),
@@ -251,7 +255,7 @@ describe('components/system/Button', () => {
 
   it('fires onPress on ActionButton and blocks onPress when disabled or loading', () => {
     const onPress = jest.fn()
-    const { getByTestId, rerender, queryByText } = render(
+    const { getByTestId, getByText, queryByTestId, rerender, queryByText } = render(
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} />
       </SystemThemeProvider>,
@@ -275,12 +279,12 @@ describe('components/system/Button', () => {
         <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
       </SystemThemeProvider>
     )
-    expect(getByTestId('act-btn-spinner')).toBeTruthy()
-    expect(queryByText('Log Set')).toBeNull()
+    expect(getByTestId('act-btn-loading-bar', HIDDEN)).toBeTruthy()
+    expect(getByText('Log Set')).toBeTruthy()
     fireEvent.press(getByTestId('act-btn'))
     expect(onPress).toHaveBeenCalledTimes(1)
 
-    // Under reduced motion (true or unresolved null), show static loading text with no spinner.
+    // Under reduced motion (true or unresolved null), show static loading text with no line.
     for (const pref of [true, null] as const) {
       mockUseReducedMotion.mockReturnValue(pref)
       rerender(
@@ -288,7 +292,8 @@ describe('components/system/Button', () => {
           <ActionButton testID="act-btn" label="Log Set" onPress={onPress} loading />
         </SystemThemeProvider>
       )
-      expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading...')
+      expect(getByTestId('act-btn-loading-text').props.children).toBe('Loading…')
+      expect(queryByTestId('act-btn-loading-bar', HIDDEN)).toBeNull()
       expect(queryByText('Log Set')).toBeNull()
       expect(getByTestId('act-btn').props.accessibilityState).toEqual({
         disabled: true,
@@ -297,6 +302,56 @@ describe('components/system/Button', () => {
       fireEvent.press(getByTestId('act-btn'))
       expect(onPress).toHaveBeenCalledTimes(1)
     }
+  })
+
+  describe('the line along a waiting ActionButton', () => {
+    const waiting = (props: Partial<React.ComponentProps<typeof ActionButton>>) => (
+      <SystemThemeProvider sport="soccer" scheme="whiteboard">
+        <ActionButton testID="btn" label="Save" {...props} />
+      </SystemThemeProvider>
+    )
+    beforeEach(() => mockUseReducedMotion.mockReturnValue(false))
+
+    it('runs in the marker, and only while the button is loading', () => {
+      const view = render(waiting({}), { wrapper: AllTheProviders })
+      expect(view.queryByTestId('btn-loading-bar', HIDDEN)).toBeNull()
+      view.rerender(waiting({ loading: true }))
+      const line = view.getByTestId('btn-loading-bar', HIDDEN).children[0] as ReactTestInstance
+      expect(StyleSheet.flatten(line.props.style).backgroundColor).toBe(
+        sportTheme('soccer', 'whiteboard').marker.hex
+      )
+    })
+
+    it('keeps the label, so the button says what it is doing and keeps its size', () => {
+      const view = render(waiting({ loading: true, fullWidth: false }), {
+        wrapper: AllTheProviders,
+      })
+      expect(view.getByText('Save')).toBeTruthy()
+      expect(StyleSheet.flatten(view.getByTestId('btn').props.style).height).toBe(48)
+      expect(view.getByTestId('btn').props.accessibilityState.busy).toBe(true)
+    })
+
+    it('lies still in a narrow button under Reduce Motion, where the words may not fit', () => {
+      mockUseReducedMotion.mockReturnValue(true)
+      const view = render(waiting({ loading: true, fullWidth: false }), {
+        wrapper: AllTheProviders,
+      })
+      const line = view.getByTestId('btn-loading-bar', HIDDEN).children[0] as ReactTestInstance
+      expect(StyleSheet.flatten(line.props.style).transform).toEqual([
+        { translateX: '0%' },
+        { scaleX: 1 },
+      ])
+      expect(view.getByText('Save')).toBeTruthy()
+      expect(view.queryByTestId('btn-loading-text')).toBeNull()
+    })
+
+    it('sweeps from the start of the button to its end, clear at both ends of a pass', () => {
+      expect(waitBarSpan(0)).toEqual([0, 0])
+      expect(waitBarSpan(1)).toEqual([1, 1])
+      const [from, to] = waitBarSpan(0.5)
+      expect(from).toBeLessThan(0.2)
+      expect(to).toBeGreaterThan(0.8)
+    })
   })
 
   it('scales on pressIn normally and disables press scale transform when reduced motion is enabled', () => {
