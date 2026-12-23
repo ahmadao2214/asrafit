@@ -5,8 +5,8 @@ import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CHECKED, measure } from '../../scripts/exercise-figure/payoff-check'
-import { CASES, play, slot, shown } from './support/payoff'
+import { CHECKED, gearCode, measure } from '../../scripts/exercise-figure/payoff-check'
+import { CASES, play, slot, shown, waterAt } from './support/payoff'
 
 describe('payoff pass marks', () => {
   // Foot slide, contact, grip and size, as docs/signature-moves/SPEC.md sets them.
@@ -17,6 +17,21 @@ describe('payoff pass marks', () => {
     },
     30_000
   )
+
+  it('hands the GPU whole words: an odd count of 16-bit indices is refused', () => {
+    const odd = CASES.flatMap(([chain, sport, categoryId]) =>
+      meshesForClip(createPayoffSequencePlayer({ sport, categoryId }).consts)
+        .filter(({ i }) => i.byteLength % 4)
+        .map(() => chain)
+    )
+    expect(odd).toEqual([])
+  })
+
+  it('counts what a place brings with it, not only its own drawing code', () => {
+    // The skates and the rink's measurements are 0.5 KB of the ice.
+    expect(gearCode('ice_rink')).toBeGreaterThan(1600)
+    expect(gearCode('golf_tee')).toBeGreaterThan(180)
+  })
 
   it('keeps the whole athlete inside the depth range and the frame, however far the run-up', () => {
     const out: string[] = []
@@ -51,7 +66,8 @@ describe('payoff pass marks', () => {
           if (depth < 0.05 || depth > 0.95) out.push(`${chain} ${name} depth at ${at.toFixed(2)}`)
           // 1 is the edge of the frame, at its least width on the phone's 4:5.
           const high = (along(8) - scene[7]) * scene[11] * 0.8
-          if (!name.startsWith('hand') && Math.abs(high) > 0.97)
+          const under = p[2] < waterAt(player, b)
+          if (!under && !name.startsWith('hand') && Math.abs(high) > 0.97)
             out.push(`${chain} ${name} out of the frame at ${at.toFixed(2)}`)
         }
       }

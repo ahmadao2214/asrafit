@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { BONE_PROP, BONE_PROP2 } from '../../lib/exerciseFigure/chalk/apparatus'
+import { BONE_ENV, BONE_PROP, BONE_PROP2 } from '../../lib/exerciseFigure/chalk/apparatus'
 import { meshesForClip, swappedMeshes } from '../../lib/exerciseFigure/chalk/meshes'
 import {
   PAYOFF_TIMES,
@@ -34,7 +34,7 @@ import {
   type MeshBuffers,
 } from '../../lib/exerciseFigure/chalk/sculpt'
 import { JOINT_NAMES } from '../../lib/exerciseFigure/motion'
-import { BALL_RADIUS } from '../../lib/exerciseFigure/rig/constants'
+import { BALL_RADIUS, VENUE } from '../../lib/exerciseFigure/rig/constants'
 import type { Vec3 } from '../../lib/exerciseFigure/types'
 
 declare const Bun: {
@@ -50,10 +50,20 @@ const JOIN = 2.3
 /** The fade into a tapped phase, which mark 1 does not judge. */
 const FADE = 0.3
 
-type Striker = 'boot' | 'hand' | 'hands' | 'gear'
+type Striker = 'boot' | 'hand' | 'hands' | 'gear' | 'disc'
 const SPORTS: Record<
   string,
-  { category: number; strike?: string; by?: Striker; radius?: number; hands?: 'r' | 'lr' }
+  {
+    category: number
+    strike?: string
+    by?: Striker
+    radius?: number
+    hands?: 'r' | 'lr'
+    /** It is in the hand only from the strike on. */
+    caught?: boolean
+    /** Each hand holds its own piece. */
+    pair?: boolean
+  }
 > = {
   basketball: { category: 2 },
   soccer: { category: 1, strike: 'strike', by: 'boot', radius: BALL_RADIUS.soccer_ball },
@@ -70,6 +80,15 @@ const SPORTS: Record<
   'general-fitness': { category: 2 },
   'track-sprints-jumps': { category: 2 },
   'track-distance': { category: 1 },
+  'cross-country': { category: 1 },
+  'martial-arts': { category: 4 },
+  wrestling: { category: 4 },
+  gymnastics: { category: 2 },
+  cheerleading: { category: 2, hands: 'lr', pair: true },
+  diving: { category: 2 },
+  swimming: { category: 4 },
+  rugby: { category: 1, hands: 'lr' },
+  'ultimate-frisbee': { category: 1, strike: 'catch', by: 'disc', hands: 'r', caught: true },
   tennis: {
     category: 3,
     strike: 'winner',
@@ -80,6 +99,35 @@ const SPORTS: Record<
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
   badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.024, hands: 'r' },
+  'ice-hockey': {
+    category: 4,
+    strike: 'slapshot',
+    by: 'gear',
+    radius: BALL_RADIUS.puck,
+    hands: 'lr',
+  },
+  'field-hockey': {
+    category: 1,
+    strike: 'shot',
+    by: 'gear',
+    radius: BALL_RADIUS.field_hockey_ball,
+    hands: 'lr',
+  },
+  cricket: {
+    category: 3,
+    strike: 'stroke',
+    by: 'gear',
+    radius: BALL_RADIUS.cricket_ball,
+    hands: 'lr',
+  },
+  lacrosse: {
+    category: 1,
+    strike: 'outside',
+    by: 'gear',
+    radius: BALL_RADIUS.lacrosse_ball,
+    hands: 'lr',
+  },
+  golf: { category: 3, strike: 'launch', by: 'gear', radius: BALL_RADIUS.golf_ball, hands: 'lr' },
 }
 
 const bone = (name: string) => JOINT_NAMES.indexOf(name as (typeof JOINT_NAMES)[number])
@@ -204,11 +252,60 @@ function catchGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * Math.max(best.l, best.r)
 }
 
+/** A disc cut through its middle: how far out, how high. Hollow underneath, as `apparatus.ts` draws it. */
+const DISC = [
+  [0, 0.007],
+  [0.1274, 0.004],
+  [0.1302, -0.014],
+  [0.1349, -0.014],
+  [0.137, -0.007],
+  [0.1343, 0.002],
+  [0.1206, 0.009],
+  [0.0986, 0.0115],
+  [0.0712, 0.012],
+  [0, 0.012],
+]
+/** Centimetres between the disc and the thumb or the fingers, whichever is worse: it takes both to hold it. */
+function discGap(skin: Skin, tris: number[], block: Float32Array): number {
+  const disc = gearAt(block, BONE_PROP)
+  if (!disc) return NaN
+  const best = { thumb: Infinity, fingers: Infinity }
+  for (const k of new Set(tris)) {
+    const name = JOINT_NAMES[skin.bytes[k * VERTEX_BYTES + 32]]
+    if (/^(hand|lowerarm)/.test(name)) continue
+    const part = name.startsWith('thumb') ? 'thumb' : 'fingers'
+    const d = sub(place(skin, k, block), disc.at)
+    const z = dot(d, disc.axes[2])
+    const r = Math.sqrt(Math.max(0, dot(d, d) - z * z))
+    let near = Infinity
+    let inside = false
+    DISC.forEach(([r0, z0], i) => {
+      const [r1, z1] = DISC[(i + 1) % DISC.length]
+      const [dr, dz] = [r1 - r0, z1 - z0]
+      const u = Math.max(0, Math.min(1, ((r - r0) * dr + (z - z0) * dz) / (dr * dr + dz * dz)))
+      // The axis is no surface.
+      if (r0 || r1) near = Math.min(near, Math.hypot(r - r0 - u * dr, z - z0 - u * dz))
+      if (z0 > z !== z1 > z && r < r0 + (dr * (z - z0)) / dz) inside = !inside
+    })
+    best[part] = Math.min(best[part], inside ? -near : near)
+  }
+  return 100 * (Math.abs(best.thumb) > Math.abs(best.fingers) ? best.thumb : best.fingers)
+}
+
+/** How high the ground is under a place along the run: the trail climbs, every floor is flat. */
+function groundAt(block: Float32Array, env: string | null | undefined, y: number): number {
+  if (env !== 'trail' || !gearAt(block, BONE_ENV)) return 0
+  const { start, grade, bend } = VENUE.trail
+  return grade * bend * Math.log1p(Math.exp((start - y) / bend))
+}
+
 interface Seen {
   t: number
   feet: Record<'l' | 'r', Vec3>
   /** Faded out: a run has left the picture, and the base has yet to come in. */
   gone: boolean
+  /** The floor ends at y 0, over water. */
+  open: boolean
 }
 
 interface Plant {
@@ -230,8 +327,9 @@ function plants(blocks: Seen[], standing: number): Plant[] {
       if (run.length > 1) out.push({ foot: side, from: run[0].t, to: run[run.length - 1].t, cm })
       run = []
     }
-    for (const { t, feet, gone } of blocks) {
-      if (feet[side][2] - standing < PLANTED && !gone) run.push({ t, p: feet[side] })
+    for (const { t, feet, gone, open } of blocks) {
+      const over = open && feet[side][1] < 0
+      if (feet[side][2] - standing < PLANTED && !gone && !over) run.push({ t, p: feet[side] })
       else close()
     }
     close()
@@ -239,20 +337,45 @@ function plants(blocks: Seen[], standing: number): Plant[] {
   return out.sort((a, b) => a.from - b.from)
 }
 
-const apparatus = readFileSync(
-  new URL('../../lib/exerciseFigure/chalk/apparatus.ts', import.meta.url),
-  'utf8'
-).split('\n')
-/** Minified bytes of the code that draws only this piece. Shared helpers, like the net's, are not counted. */
-function gearCode(kind: string): number {
+const source = (path: string) =>
+  readFileSync(new URL(`../../lib/exerciseFigure/${path}`, import.meta.url), 'utf8').split('\n')
+const apparatus = source('chalk/apparatus.ts')
+const constants = source('rig/constants.ts')
+const minified = (code: string) =>
+  new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
+
+/** Functions and lists that only one piece uses. */
+const OWN: Record<string, readonly string[]> = {
+  ice_rink: ['skate'],
+  trail: ['TRAIL_STONES', 'TRAIL_TUFTS'],
+}
+
+/**
+ * Minified bytes of what draws only this piece: its case, what is its own above, and its place in
+ * VENUE. Shared helpers, like the net's, are not counted.
+ */
+export function gearCode(kind: string): number {
   const from = apparatus.findIndex((line) => line.startsWith(`    case '${kind}'`))
   if (from < 0) return 0
   let body = from
   while (/^ {4}case '.*':$/.test(apparatus[body]) && /^ {4}case '/.test(apparatus[body + 1])) body++
   let to = body + 1
   while (!/^ {4}(case '|default:)/.test(apparatus[to]) && !/^ {2}\}/.test(apparatus[to])) to++
-  const code = `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
-  return new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
+  let bytes = minified(
+    `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
+  )
+  for (const name of OWN[kind] ?? []) {
+    const start = apparatus.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
+    const end = apparatus.findIndex((line, k) => k > start && /^[}\]]/.test(line))
+    bytes += minified(`export ${apparatus.slice(start, end + 1).join('\n')}`)
+  }
+  const at = constants.findIndex((line) => line.startsWith(`  ${kind}: {`))
+  if (at >= 0) {
+    let end = at
+    while (!/^ {2}(\S.*)?\},$/.test(constants[end])) end++
+    bytes += minified(`f({${constants.slice(at, end + 1).join('\n')}})`)
+  }
+  return bytes
 }
 
 const round = (v: number) => Math.round(v * 100) / 100
@@ -290,17 +413,31 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       for (let k = 0; k * FRAME < 6; k++) {
         const t = k * FRAME
         const block = player.packed(start + t)
+        const foot = (name: string): Vec3 => {
+          const [x, y, z] = joint(block, name)
+          return [x, y, z - groundAt(block, player.consts.env, y)]
+        }
         frames.push({
           t,
-          feet: { l: joint(block, 'ball_l'), r: joint(block, 'ball_r') },
+          feet: { l: foot('ball_l'), r: foot('ball_r') },
           gone: block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9,
+          open: block[BONE_FLOATS + 64] === 3,
         })
         const { beat } = player.getPhaseInfo()
         if (Number.isNaN(struck) && beat === spec.strike) struck = t
         if (beat === 'land' && t > 0.5 && landed === Infinity) landed = t
-        const held = spec.hands && gearAt(block, sport === 'weightlifting' ? 57 : BONE_PROP)
-        if (held && t < landed && (way === 'opening' ? t > PAYOFF_TIMES.sharpen + 0.3 : t > FADE))
-          for (const s of spec.hands!) {
+        const gone = block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9
+        const holding = spec.caught
+          ? t > struck && !gone
+          : way === 'opening'
+            ? t > PAYOFF_TIMES.sharpen + 0.3
+            : t > FADE
+        if (spec.hands && t < landed && holding)
+          for (const s of spec.hands) {
+            const slot =
+              sport === 'weightlifting' ? BONE_ENV : spec.pair && s === 'l' ? BONE_PROP2 : BONE_PROP
+            const held = gearAt(block, slot)
+            if (!held) continue
             // The left hand lets go of a bat in the follow-through.
             if (s === 'l' && spec.by && t > struck + 0.35) continue
             // The middle of the palm, in the handle's own frame: along it, and out from it.
@@ -354,6 +491,8 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
         said.push(`    grip ${s}: ${round(range(g.z))} cm along, ${round(range(g.r))} cm off`)
         if (drift > MARK.grip) wrong.push(`grip ${s} ${label}`)
       }
+      if (spec.hands && Object.keys(grips).length < spec.hands.length)
+        wrong.push(`no grip ${label}`)
       if (spec.by) {
         // Step finely up to the moment of contact, which falls between two drawn frames.
         const fine = make()
@@ -372,7 +511,9 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
         const cm =
           spec.by === 'hands'
             ? catchGap(skin, tris, at)
-            : gap(skin, tris, at, spec.by, spec.radius!)
+            : spec.by === 'disc'
+              ? discGap(skin, tris, at)
+              : gap(skin, tris, at, spec.by, spec.radius!)
         said.push(`    contact at ${round(t)} s: gap ${round(cm)} cm`)
         if (!(Math.abs(cm) <= MARK.contact)) wrong.push(`contact ${label}`)
       }

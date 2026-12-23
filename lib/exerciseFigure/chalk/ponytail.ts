@@ -47,6 +47,8 @@ export type Ponytail = {
    * the floor, in place: for a chain blended between two steps. Allocates nothing.
    */
   clearEquipment(points: Float64Array, pose: Float32Array): void
+  /** Take the floor away, for a dive past the edge of a deck, or put it back. */
+  setFloor(there: boolean): void
 }
 
 /**
@@ -405,6 +407,7 @@ function packColliders(list: readonly PonytailCollider[]): Float64Array {
 export function createPonytail(
   consts: Pick<ClipConsts, 'env' | 'envDims' | 'envM' | 'prop'>
 ): Ponytail {
+  let floor = FLOOR
   /** Points now and one substep ago (the velocity is their difference). */
   const P = new Float64Array(N * 3)
   const Q = new Float64Array(N * 3)
@@ -505,8 +508,8 @@ export function createPonytail(
     D[0] = ox
     D[1] = oy
     D[2] = oz
-    if (rz + oz * SEG >= FLOOR) return
-    const z = Math.min(1, (FLOOR - rz) / SEG)
+    if (rz + oz * SEG >= floor) return
+    const z = Math.min(1, (floor - rz) / SEG)
     const flat = Math.sqrt(ox * ox + oy * oy)
     const g = flat > 1e-9 ? Math.sqrt(1 - z * z) / flat : 0
     D[0] = ox * g
@@ -635,7 +638,7 @@ export function createPonytail(
     // Like the other pushes, the floor takes its push off the velocity: kept, it bounced the
     // tail off the floor on every touch, and lying with her head still (glute_bridge_march)
     // that fed a flail that never stopped.
-    if (P[i + 2] < FLOOR) moveTo(k, P[i], P[i + 1], FLOOR)
+    if (P[i + 2] < floor) moveTo(k, P[i], P[i + 1], floor)
   }
 
   function pushOutOfCapsule(k: number, o: number, pad: number) {
@@ -1008,12 +1011,16 @@ export function createPonytail(
         if (equipment[o] === KIND_BOX) pushOutOfBox(k, o + 5, contact)
         else pushOutOfCapsule(k, o + 5, contact)
       }
-      if (P[k * 3 + 2] < FLOOR) P[k * 3 + 2] = FLOOR
+      if (P[k * 3 + 2] < floor) P[k * 3 + 2] = floor
     }
     points.set(P)
     P.set(W)
     Q.set(WQ)
   }
 
-  return { points: P, reset, step, clearEquipment }
+  function setFloor(there: boolean) {
+    floor = there ? FLOOR : -Infinity
+  }
+
+  return { points: P, reset, step, clearEquipment, setFloor }
 }
