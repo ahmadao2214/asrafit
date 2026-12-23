@@ -1,4 +1,4 @@
-import { questionRoom, scorebugHeight, scorebugRows, stageHeight } from '../firstRunStage'
+import { questionRoom, scorebugHeight, scorebugRows } from '../firstRunStage'
 
 it('gives the scorebug the room its text is drawn at, on two rows where one is too narrow', () => {
   const rows = (width: number, fontScale: number) => scorebugRows({ width, fontScale })
@@ -8,8 +8,7 @@ it('gives the scorebug the room its text is drawn at, on two rows where one is t
   expect(scorebugHeight({ width: 390, fontScale: 1.5 })).toBeGreaterThan(2 * 46)
 })
 
-it('leaves most of a phone to the question, and more while a field is edited', () => {
+it('leaves most of a phone to the question', () => {
   const phone = { width: 390, height: 844, fontScale: 1 }
   expect(questionRoom(phone, { top: 47, bottom: 34 })).toBeGreaterThan(844 * 0.5)
-  expect(stageHeight(phone, true)).toBeLessThan(stageHeight(phone))
 })

@@ -1,8 +1,7 @@
 /**
- * The First Run stage: the scorebug, and a band with Back and one mark, which
- * stay up while the questions change under them. Sizes come from the window and
- * text size alone, so the stage and the page beneath it agree without measuring
- * each other.
+ * The First Run stage: the scorebug, and Back under it, which stay up while the
+ * questions change under them. Sizes come from the window and text size alone,
+ * so the stage and the page beneath it agree without measuring each other.
  */
 import { MAX_FONT_SCALE, TYPE_SCALE } from './typeScale'
 
@@ -24,9 +23,7 @@ const SCOREBUG_LINE_ROOM = SCOREBUG_BORDER + 5 * 10
 /** The widest five values at standard size: RACQUETBALL, 14 DAYS, 7/WK, NONE and 18-35. */
 const SCOREBUG_LINE_TEXT = 225
 const GAP = 8
-/** The band, the same on every question. The mark has room in it for its hop. */
-export const STAGE_BAND = 76
-/** Folded away, the band keeps Back's height. */
+/** Back's row: a finger's height. */
 export const STAGE_BACK_HEIGHT = 44
 
 /** What the stage is sized from: the window, and the text size the phone draws at. */
@@ -65,9 +62,8 @@ export function scorebugHeight(window: Omit<StageWindow, 'height'>): number {
 }
 
 /** The stage's height below the safe area. */
-export function stageHeight(window: Omit<StageWindow, 'height'>, collapsed = false): number {
-  const band = collapsed ? STAGE_BACK_HEIGHT : STAGE_BAND
-  return TOP_GAP + scorebugHeight(window) + GAP + band + GAP
+export function stageHeight(window: Omit<StageWindow, 'height'>): number {
+  return TOP_GAP + scorebugHeight(window) + GAP + STAGE_BACK_HEIGHT + GAP
 }
 
 /** The page under the stage: its padding, and a title of one line with the gap below it. */

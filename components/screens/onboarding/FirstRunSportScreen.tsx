@@ -302,32 +302,6 @@ function GridPad({ count, columns, width }: { count: number; columns: number; wi
   ))
 }
 
-/** A click that ends the search lands before the page moves back under it. */
-const UNFOLD_MS = 300
-
-/** True while the search field is being edited, and a moment after it is left. */
-function useSearchEditing() {
-  const [editing, setEditing] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-  }
-  useEffect(() => clear, [])
-  return {
-    editing,
-    startEditing: () => {
-      clear()
-      setEditing(true)
-    },
-    stopEditing: (afterMs = UNFOLD_MS) => {
-      clear()
-      if (afterMs === 0) setEditing(false)
-      else timer.current = setTimeout(() => setEditing(false), afterMs)
-    },
-  }
-}
-
 /**
  * Holds the search field at the top while a phone's keyboard is up. Its
  * matches are listed under it, and would otherwise sit behind the footer.
@@ -375,13 +349,10 @@ export function FirstRunSportScreen({
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
-  const { editing, startEditing, stopEditing } = useSearchEditing()
+  const [editing, setEditing] = useState(false)
   const { scrollRef, onGroupLayout, onFieldLayout } = useSearchOnTop(editing, query)
   const pick = (next: SportSlug) => {
-    if (editing) {
-      searchRef.current?.blur()
-      stopEditing(0)
-    }
+    searchRef.current?.blur()
     onSelectSport(next)
   }
   const { width, fontScale } = useWindowDimensions()
@@ -433,7 +404,6 @@ export function FirstRunSportScreen({
       scheme={scheme}
       step={1}
       scorebug={scorebug}
-      collapsed={editing}
       title="What sport are you training for?"
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
@@ -476,8 +446,8 @@ export function FirstRunSportScreen({
           ref={searchRef}
           onLayout={onFieldLayout}
           testID="sport-search-input"
-          onFocus={startEditing}
-          onBlur={() => stopEditing()}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
           value={query}
           onChangeText={setQuery}
           placeholder="Search sports"

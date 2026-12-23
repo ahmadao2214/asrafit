@@ -3,7 +3,6 @@ import { Text } from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { LOADING_LOOP_MS } from '../../../../lib/loadingMark'
 import { TextScalePreview } from '../../../system'
 import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
 import { FirstRunStageProvider } from '../FirstRunStage'
@@ -18,30 +17,11 @@ jest.mock('expo-router', () => ({
     useEffect(() => (focused ? effect() : undefined), [effect, focused])
   },
 }))
-const mockTiming = jest.fn()
-const mockRepeat = jest.fn()
-jest.mock('react-native-reanimated', () => {
-  const settled = jest.requireActual('../../../../jest/reanimatedMock')
-  return {
-    __esModule: true,
-    ...settled,
-    withTiming: (to: number, timing?: { duration: number }) => {
-      mockTiming(timing?.duration)
-      return to
-    },
-    withRepeat: (to: number) => {
-      mockRepeat()
-      return to
-    },
-  }
-})
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-let mockReduced = false
-jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
 
-const HIDDEN = { includeHiddenElements: true }
 const Page = ({ name = 'a', ...props }: { name?: string } & Partial<FirstRunShellProps>) => (
   <mockPage.Provider value={name}>
     <FirstRunShell
@@ -72,7 +52,6 @@ const answers = {
 beforeEach(() => {
   jest.clearAllMocks()
   mockFront.current = 'a'
-  mockReduced = false
 })
 
 it('keeps one stage up while the pages change under it', () => {
@@ -119,40 +98,5 @@ describe('the scorebug', () => {
     expect(screen.getByTestId('first-run-progress-tile').props.accessibilityLabel).toBe(
       `Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
     )
-  })
-})
-
-describe('the mark', () => {
-  const hopsPlayed = () =>
-    mockTiming.mock.calls.filter(([duration]) => duration === LOADING_LOOP_MS.hop).length
-
-  it('is the logo, then the athlete’s sport, and says nothing', () => {
-    const { rerender } = render(<Page step={1} />, { wrapper })
-    expect(screen.getByTestId('first-run-mark-logo', HIDDEN)).toBeTruthy()
-    rerender(<Page step={2} sport="soccer" />)
-    expect(screen.queryByTestId('first-run-mark-logo', HIDDEN)).toBeNull()
-    expect(screen.getByTestId('first-run-mark-soccer', HIDDEN)).toBeTruthy()
-    expect(screen.queryByTestId('first-run-mark-soccer')).toBeNull()
-  })
-
-  it('hops once for each answer, never for a new page, and never loops', () => {
-    const { rerender } = render(<Page step={2} />, { wrapper })
-    expect(hopsPlayed()).toBe(0)
-    rerender(<Page step={2} hops={1} />)
-    rerender(<Page step={2} hops={1} title="again" />)
-    expect(hopsPlayed()).toBe(1)
-    rerender(<Page step={2} hops={2} />)
-    expect(hopsPlayed()).toBe(2)
-    rerender(<Page step={3} hops={0} />)
-    expect(hopsPlayed()).toBe(2)
-    expect(mockRepeat).not.toHaveBeenCalled()
-  })
-
-  it('stays still with Reduce Motion', () => {
-    mockReduced = true
-    const { rerender } = render(<Page step={1} />, { wrapper })
-    rerender(<Page step={2} />)
-    rerender(<Page step={2} hops={1} />)
-    expect(mockTiming).not.toHaveBeenCalled()
   })
 })

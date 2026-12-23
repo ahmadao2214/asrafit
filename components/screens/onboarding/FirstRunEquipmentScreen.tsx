@@ -24,7 +24,7 @@ import {
 import { OPENS_SHEET, useRadioNavigation } from '../../system/useRadioNavigation'
 import { GEAR_SHAPE, GearArt, RACK_SHAPE, RackArt } from './EquipmentArt'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
-import { FirstRunShell, useHops } from './FirstRunShell'
+import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { useStageWindow } from './FirstRunStage'
 
@@ -38,7 +38,7 @@ const PUSH_UP_STILL = {
 const GEAR_SHEET_HEIGHT = 604
 
 /** Three choices share the room, each with its drawing as large as it goes. */
-const CARD = { min: 88, max: 148 } as const
+const CARD = { min: 88, max: 168 } as const
 const CARD_GAP = 8
 
 export interface FirstRunEquipmentScreenProps {
@@ -99,7 +99,6 @@ export function FirstRunEquipmentScreen({
   const cardHeight = shareRoom(room - CARD_GAP * 2, 3, CARD.min, CARD.max)
   const artHeight = cardHeight - 16
   const artWidth = Math.round((Math.min(width, STAGE_MAX_WIDTH) - 32) * 0.4)
-  const [hops, hop] = useHops()
 
   const drawing: Record<EquipmentPreset, React.ReactNode> = {
     bodyweight: (
@@ -136,7 +135,6 @@ export function FirstRunEquipmentScreen({
         title="What can you train with?"
         primaryLabel={primaryLabel}
         onPrimaryPress={onContinue}
-        hops={hops}
         primaryDisabled={preset === 'home' && gear.length === 0}
         onBack={onBack}
         testID={testID}
@@ -162,7 +160,6 @@ export function FirstRunEquipmentScreen({
                 selected={selected}
                 onSelect={() => {
                   if (value === 'home') return setPicking(true)
-                  if (value !== preset) hop()
                   onSelectPreset(value)
                 }}
                 roles={roles}
@@ -201,7 +198,6 @@ export function FirstRunEquipmentScreen({
           saved={gear}
           onSave={(next) => {
             setPicking(false)
-            if (preset !== 'home' || next.join() !== gear.join()) hop()
             onSaveGear(next)
           }}
         />
