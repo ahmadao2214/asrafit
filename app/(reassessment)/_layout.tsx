@@ -15,7 +15,7 @@ export default function ReassessmentLayout() {
       <FlowErrorBoundary
         flowName="reassessment"
         fallbackRoute="/(athlete)"
-        errorMessage="Something went wrong during your check-in. Your training history is safe."
+        errorMessage="Your training history is safe."
       >
         <Stack
           screenOptions={{

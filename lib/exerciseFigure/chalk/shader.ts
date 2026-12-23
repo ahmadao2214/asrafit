@@ -153,6 +153,7 @@ struct Scene {
  equipment:array<mat4x4f,3>,
  dims:vec4f, flags:vec4f,
  hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,
+ crank:mat4x4f,
  viewport:vec4f
 }
 struct Palette {
@@ -257,6 +258,7 @@ fn tailVertex(ring:u32,side:u32,head:mat4x4f)->TailVertex{
 }
 fn matrix(j:u32)->mat4x4f {
  if(j<55u){return bone[j];}
+ if(j==58u){return scene.crank;}
  return scene.equipment[j-55u];
 }
 fn deform(v:In)->Out{

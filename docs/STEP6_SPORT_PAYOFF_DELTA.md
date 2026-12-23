@@ -54,7 +54,7 @@ The planned first move is the first one #498 lists for each sport. The line in S
 ## Known limits in Wave 1
 
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive), Weightlifting (its reel has no clean) and Track (Sprints/Jumps), which has no reel of a block start. The two runs use the strides of the app's own `sprint` motion; the catch, the set position and the drive out of the blocks are posed.
-- **Football and both Track finishes run out of the picture.** The athlete never stops to pose. The board is empty for about a fifth of a second, then the base motion fades in at the landing.
+- **Football and both Track finishes run out of the picture.** The athlete never stops to pose. The board is empty for up to 0.4 s, depending on the sport and the screen's shape, then the base motion fades in at the landing.
 - **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
 - **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.

@@ -526,9 +526,9 @@ const DIRECTIONS = {
         [0, 2.6],
         [0.7, 2.45],
         [1.1, 1.35],
-        [1.5, -0.55],
-        [1.75, -1.3],
-        [2.1, -1.45],
+        [1.5, -0.45],
+        [1.75, -0.95],
+        [2.1, -1],
       ]),
       track([
         [0, 0.8],
@@ -574,8 +574,8 @@ const DIRECTIONS = {
         [0.5, 3.6],
         [0.9, 1.3],
         [1.25, -0.9],
-        [1.6, -2.3],
-        [2.1, -2.35],
+        [1.6, -1.8],
+        [2.1, -1.8],
       ]),
       track([
         [0, 1.2],
@@ -628,9 +628,9 @@ const DIRECTIONS = {
         [0, 3.85],
         [0.5, 1.78],
         [0.95, -0.12],
-        [1.3, -1.15],
-        [1.6, -1.45],
-        [2.1, -1.45],
+        [1.3, -0.95],
+        [1.6, -1.15],
+        [2.1, -1.15],
       ]),
       track([
         [0, 0.95],
@@ -1971,10 +1971,15 @@ interface Sample {
 interface Interrupted extends Moment {
   rate: number
   framing: Framing
+  /** The athlete had already run out of the picture, so nothing can blend from them. */
+  out: boolean
 }
 
 const ENTRY = 0.3
 const ENTRY_CAMERA = 0.72
+/** After a tap on an empty picture: what is left of it fades, then the next motion fades in. */
+const CLEAR = 0.1
+const APPEAR = 0.17
 
 const hipsAt = (m: Moment) => m.clip.hips(wrap(m.clip, m.time)) + m.shift
 
@@ -2018,11 +2023,16 @@ function mixFraming(a: Framing, b: Framing, u: number): Framing {
 }
 
 function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | null): Sample {
+  if (from?.out && t < CLEAR) {
+    const b = { ...from, gone: Math.max(from.gone, smooth(0, CLEAR, t)) }
+    return { a: null, b, u: 1, here: hipsAt(b), framing: from.framing }
+  }
   let i = 0
   let j = 0
   while (i < chain.length - 1 && t >= chain[i + 1].at) i++
   while (j < chain.length - 1 && t >= chain[j + 1].cameraAt) j++
   const b = momentOf(chain[i], t)
+  if (from?.out) b.gone = Math.max(b.gone, 1 - smooth(CLEAR, CLEAR + APPEAR, t))
   let a: Moment | null = null
   let u = 1
   let step: Sample['step']
@@ -2031,7 +2041,7 @@ function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | n
     u = smooth(at, at + blend, t)
     if (u < 1) a = momentOf(chain[i - 1], t)
     if (a && height) step = { height, x: (t - at) / blend }
-  } else if (from && t < ENTRY) {
+  } else if (from && !from.out && t < ENTRY) {
     u = smooth(0, ENTRY, t)
     a = { ...from, time: from.time + from.rate * t }
   }
@@ -2041,7 +2051,7 @@ function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | n
   if (j) {
     const k = smooth(chain[j].cameraAt, chain[j].cameraAt + chain[j].cameraBlend, t)
     if (k < 1) framing = mixFraming(framingOf(momentOf(chain[j - 1], t)), framing, k)
-  } else if (from && t < ENTRY_CAMERA) {
+  } else if (from && !from.out && t < ENTRY_CAMERA) {
     framing = mixFraming(from.framing, framing, smooth(0, ENTRY_CAMERA, t))
   }
   return { a, b, u, step, here, framing }
@@ -2280,6 +2290,12 @@ export function createPayoffSequencePlayer({
 
   const now = (at = clock) => sampleChain(chains[mode], at, from)
 
+  /** Whether a run has taken the hips past the edge of the picture. */
+  function hasLeft({ b, framing: { yaw, off, width, height } }: Sample) {
+    const across = Math.abs(off * Math.sin((yaw * Math.PI) / 180))
+    return !b.clip.loop && across > Math.max(width, height * aspect) / 2
+  }
+
   /** Leave whatever is playing, mid-motion, and blend into the next chain. */
   function enter(next: PayoffPhaseInfo['mode']) {
     const s = now()
@@ -2290,6 +2306,7 @@ export function createPayoffSequencePlayer({
       flying: inFlight(s.b),
       rate: Math.max(0, Math.min(3, rate)),
       framing: s.framing,
+      out: hasLeft(s),
     }
     mode = next
     clock = 0
@@ -2426,7 +2443,12 @@ export function createPayoffSequencePlayer({
     block[BONE_FLOATS + 66] = near - 0.09 * slope + width * 0.004
     // Where the sport brings its own ground, the chalk line under the shoes gives way to it.
     const own = OWN_GROUND.has(chain.env) ? 1 - block[BONE_FLOATS + SCENE_HAIR + 1] : 0
-    block[BONE_FLOATS + 67] = width * 0.34 * (1 - (block[BONE_FLOATS + 44] ? own : 0))
+    // The line goes with the athlete when they fade.
+    block[BONE_FLOATS + 67] =
+      width *
+      0.34 *
+      (1 - (block[BONE_FLOATS + 44] ? own : 0)) *
+      (1 - block[BONE_FLOATS + SCENE_HAIR + 2])
   }
 
   /** The hips' real travel this frame, without the slide from one motion's place to another's. */
@@ -2434,7 +2456,10 @@ export function createPayoffSequencePlayer({
     if (previous) {
       const earlier = [previous.a, previous.b]
       const travel = (m: Moment) => {
-        const was = earlier.find((e) => e?.clip === m.clip && e.shift === m.shift)
+        // A motion that blends into itself was there twice: the copy nearest in time is this one.
+        const was = earlier
+          .filter((e): e is Moment => e?.clip === m.clip && e.shift === m.shift)
+          .sort((p, q) => Math.abs(p.time - m.time) - Math.abs(q.time - m.time))[0]
         if (!was) return 0
         const step = hipsAt(m) - hipsAt(was)
         // A motion that travels jumps back when it loops.
@@ -2558,6 +2583,8 @@ export function createPayoffSequencePlayer({
         enter(pending)
         s = now()
       }
+      // The next motion starts afresh behind the fade.
+      if (from?.out && clock >= CLEAR && clock - dt < CLEAR) cut = true
       tell()
       return draw(s, dt)
     },
