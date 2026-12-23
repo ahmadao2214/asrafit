@@ -301,9 +301,10 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       const focus = await getTemplateWithExercises(focusTemplate, slot, { isFocusOverride: true })
       // Finished since it was picked, the pick can come to mean a later week's
       // copy, still open. That one wasn't picked: the finished one shows below.
+      // A Redo finishes no copy, so it leaves the pick alone.
       const spent =
         day.pick === undefined &&
-        completion.logged.some((s) => s.templateId === focusId && s.completedAt! >= focusSetAt!)
+        completion.sessions.some((s) => s.templateId === focusId && s.completedAt! >= focusSetAt!)
       if (focus && (focus.done || !spent)) return focus
     }
   }

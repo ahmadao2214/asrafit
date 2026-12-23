@@ -306,6 +306,24 @@ describe('a workout that repeats: weeks 2 and 3 of a five-week phase', () => {
     expect(await says(s, 21)).toBe('W2D1')
   })
 
+  it("doing week 2's copy again leaves week 3's picked", async () => {
+    const s = await setup(undefined, { weeksPerPhase: 5 })
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W1D3', 11],
+      ['W2D1', 14],
+      ['W2D2', 16],
+      ['W2D3', 18],
+    ] as const)
+      await s.train(name, day)
+    clock.now = at(19)
+    await s.me.mutation(api.scheduleOverrides.setTodayFocus, { templateId: s.templates.W2D3 })
+    expect(await s.today(19)).toMatchObject({ slot: build(3, 3), done: false })
+    await s.finish((await startSlot(s, 'W2D3', build(2, 3), 19)).sessionId)
+    expect(await s.today(19)).toMatchObject({ slot: build(3, 3), done: false })
+  })
+
   it('an older app that names no slot still starts and finishes it', async () => {
     const s = await moved()
     const today = await s.today(21)
