@@ -89,5 +89,5 @@ export function questionRoom(window: StageWindow, insets: { top: number; bottom:
 
 /** One of `count` equal choices sharing `room`, inside its limits. */
 export function shareRoom(room: number, count: number, min: number, max: number): number {
-  return Math.round(Math.min(max, Math.max(min, room / count)))
+  return Math.floor(Math.min(max, Math.max(min, room / count)))
 }
