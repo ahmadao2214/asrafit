@@ -29,7 +29,10 @@ const hips = (j: Joints) => j.pelvis[2]
 const reach = (j: Joints) => Math.hypot(...[0, 1, 2].map((i) => j.hand_r[i] - j.upperarm_r[i]))
 /** The clips by what grows along their drive. */
 const DRIVES: [grows: (j: Joints) => number, clips: string][] = [
-  [hips, 'back_squat goblet lunge walking_lunge cossack_squat lateral_lunge step_up hip_thrust'],
+  [
+    hips,
+    'back_squat goblet rdl trap_bar_deadlift conventional_deadlift lunge walking_lunge cossack_squat lateral_lunge step_up hip_thrust',
+  ],
   [reach, 'bench_press push_up overhead_press half_kneeling_press'],
   [(j) => -reach(j), 'pull_up kroc_row adapt_lat_pulldown'],
 ]
@@ -91,6 +94,38 @@ describe('the glow timing', () => {
         .map(() => clip)
     )
     expect(wrong).toEqual([])
+  })
+
+  it('lights the leg that stands and the arm that moves', () => {
+    const height = (j: Joints, side: 'l' | 'r') =>
+      Math.min(j[`foot_${side}`][2], j[`ball_${side}`][2])
+    const stands =
+      'assisted_pistol_squat single_leg_squat_box_clean single_leg_glute_bridge single_leg_hip_thrust'
+    const moves =
+      'half_kneeling_press landmine_press sa_db_floor_press adapt_sa_db_bench_press kroc_row ' +
+      'adapt_db_row adapt_single_arm_cable_row'
+    const legs = stands.split(' ').filter((clip) => {
+      const poses = sampled(clip)
+      const { joints, glow } = poses.reduce((a, b) =>
+        Math.max(...b.glow) > Math.max(...a.glow) ? b : a
+      )
+      return height(joints, 'l') < height(joints, 'r') !== glow[0] > glow[1]
+    })
+    const arms = moves.split(' ').filter((clip) => {
+      const poses = sampled(clip)
+      const travel = (side: 'l' | 'r') => {
+        const all = poses.map(({ joints: j }) => j[`hand_${side}`][1] + j[`hand_${side}`][2])
+        return Math.max(...all) - Math.min(...all)
+      }
+      const lit = (side: 0 | 1) => Math.max(...poses.map(({ glow }) => glow[side]))
+      return travel('l') > travel('r') !== lit(0) > lit(1)
+    })
+    expect([...legs, ...arms]).toEqual([])
+  })
+
+  it('still glows as a skater jump leaves the floor', () => {
+    const leaving = [0.72, 0.22].map((at, side) => movingGlow(EFFORT_BY_CLIP.skater_jump, at)[side])
+    expect(Math.min(...leaving)).toBeGreaterThan(0.9)
   })
 
   it('lights the leg that is on the floor in the clips timed by hand that switch legs', () => {

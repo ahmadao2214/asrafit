@@ -204,6 +204,18 @@ describe('still frames', () => {
     expect(stillGlow(alternating, 0.45)).toEqual([0, 1])
     expect(stillGlow(alternating, 0.95)).toEqual([1, 0])
     expect(stillGlow({ ...alternating, left: [[0, 0]] }, 0.1)).toEqual([0, 1])
+    // The right side starts in the fourth of four loops.
+    const slow: Effort = {
+      ...alternating,
+      left: [[0, 0]],
+      right: [
+        [0.7, 0],
+        [0.8, 1],
+        [0.9, 0],
+      ],
+      loops: 4,
+    }
+    expect(stillGlow(slow, 0)).toEqual([0, 1])
   })
 
   it('keeps a stretch as soft as it moves', () => {
