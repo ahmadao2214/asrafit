@@ -8,6 +8,7 @@ import {
   type ErrorBoundaryProps,
 } from 'expo-router'
 import { YStack } from 'tamagui'
+import { useAndroidBack } from '../hooks/useAndroidBack'
 import { useSportScheme } from '../hooks/useSportScheme'
 import { normalizeRouteSegments } from '../lib/analyticsRoutes'
 import {
@@ -55,6 +56,12 @@ function useRetryOnReturn(retry: ErrorBoundaryProps['retry']) {
   }, [focused, retry])
 }
 
+/** Android's Back does what the screen's way out does. The screen's own went with it. */
+function BackLeaves({ onLeave }: { onLeave: () => void }) {
+  useAndroidBack(onLeave)
+  return null
+}
+
 function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
   const insets = useSafeAreaInsets()
   const router = useRouter()
@@ -66,6 +73,8 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
   const tab = tabForRoute(route)
   const ownTabBar = SCREENS_WITH_OWN_TAB_BAR.includes(route)
   const hasTabBar = ownTabBar || ROUTES_WITH_LAYOUT_TAB_BAR.includes(route)
+
+  const leave = () => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
 
   useRetryOnReturn(retry)
 
@@ -94,11 +103,14 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
             testID="screen-error-retry"
           />
           {hasTabBar ? null : (
-            <TextAction
-              label={`Go to ${NAMES[tab === 'today' ? 'index' : tab]}`}
-              onPress={() => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)}
-              testID="screen-error-leave"
-            />
+            <>
+              <TextAction
+                label={`Go to ${NAMES[tab === 'today' ? 'index' : tab]}`}
+                onPress={leave}
+                testID="screen-error-leave"
+              />
+              <BackLeaves onLeave={leave} />
+            </>
           )}
           {/* Its 44-point target is wider than the bug: pull the bug itself to the text's edge */}
           <YStack self="flex-start" ml={-13}>
@@ -152,7 +164,11 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
  */
 export function EntryErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useRetryOnReturn(retry)
-  if (!error.message.includes('getCurrentProgramState')) throw error
+  const aboutProgram = error.message.includes('getCurrentProgramState')
+  useEffect(() => {
+    if (aboutProgram) captureBoundaryError(error, { boundary: 'entry' })
+  }, [error, aboutProgram])
+  if (!aboutProgram) throw error
   return <Redirect href={ATHLETE_HOME} />
 }
 

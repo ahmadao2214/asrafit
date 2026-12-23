@@ -406,8 +406,13 @@ export function useExecuteScreen(
     if (completedBefore) navigation.toToday()
   }, [completedBefore, navigation])
 
-  // Gone, or discarded here or on another device: nothing can be saved to it
-  const gone = session === null ? 'missing' : session?.status === 'abandoned' ? 'discarded' : null
+  // Gone, or its workout is, or discarded here or on another device: there is nothing to log
+  const gone =
+    session === null || (session && !session.template)
+      ? 'missing'
+      : session?.status === 'abandoned'
+        ? 'discarded'
+        : null
 
   const status:
     | 'loading'

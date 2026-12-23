@@ -18,12 +18,11 @@ url: ${VERIFY_URL}
 - assertVisible: 'Your saved sets are safe.*'
 - assertNotVisible: 'Something went wrong'
 - takeScreenshot: 03-workout-error
-# Trying again asks the server again, and it still can't answer
-- tapOn:
+# Only that it is there. This link fails every time, and the error is back
+# within about 0.2 s of a tap, so a flow can't tell a retry from a dead button.
+# app/__tests__/athlete-screen-error.test.tsx presses it.
+- assertVisible:
     id: 'screen-error-retry|Try again'
-- extendedWaitUntil:
-    visible: 'This workout didn’t load'
-    timeout: 30000
 - tapOn:
     id: 'screen-error-leave|Go to Today'
 - extendedWaitUntil:

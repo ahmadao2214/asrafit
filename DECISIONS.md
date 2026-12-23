@@ -6,6 +6,9 @@ Format: `YYYY-MM-DD · who · decision · why`.
 
 - 2026-12-22 · Builder · A screen that fails to load is replaced on its own, through Expo Router's `screenErrorBoundary` on the athlete layout, and tries again when the athlete comes back to it · one setting covers every screen under the tabs, new ones too (#396).
 - 2026-12-22 · Builder · If the program can't be read as the app opens, the tabs open and Today says so · the athlete keeps the other tabs, where the whole-app error screen has none (#396).
+- 2026-12-22 · Builder · Android's Back on an error screen with no tab bar goes where its "Go to" button goes · the failed screen's own Back handling is gone with it, and Back closed the app (#396).
+- 2026-12-22 · Builder · A read the athlete can do without (the app tour, the age group for session replay) gives up quietly through `useOptionalQuery`, with no error boundary around it · a boundary built the tabs again and lost what was open, and holding the failed query kept "Try again" from working (#396).
+- 2026-12-22 · Builder · The workout logger's extra reads (calendar, maxes, last session, sport) can still replace it with the error screen for now · #492 rewrites the same hook, so the change comes after it (#396).
 - 2026-12-22 · Builder · When the app tour can't load, there is no tour and no message · the screens say what went wrong, and nobody misses a tour (#396).
 - 2026-12-22 · Builder · Sentry gets one event for each failed Convex request, by its request ID, however many screens throw it · one failure looked like several (#396).
 - 2026-12-22 · Builder · Jest compiles `standard-navigation` · Expo Router needs it, and a test of the real tabs can't load without it (#396).

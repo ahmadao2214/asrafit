@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useSegments } from 'expo-router'
-import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { useAuth } from '../hooks/useAuth'
+import { useOptionalQuery } from '../hooks/useOptionalQuery'
 import { useAnalytics, type TelemetryPlatform } from '../lib/analytics'
 import { normalizeRouteSegments } from '../lib/analyticsRoutes'
 import { OBSERVE_ENABLED, observeConsent, type ObserveConsentValue } from '../lib/observe'
@@ -44,10 +44,12 @@ export function TelemetryLifecycle() {
   const { user, clerkUser, isAuthenticated, isLoading, needsSetup, hasCompletedIntake } = useAuth()
   const platform = currentPlatform()
   const replayBuild = replayBuildEnabled(replayProviderFor(platform))
-  // Only a replay build needs the age group, so every other build asks nothing new
-  const program = useQuery(
+  // Only a replay build needs the age group, so every other build asks nothing new.
+  // This sits above every error screen, so a failure means no age group: no replay.
+  const program = useOptionalQuery(
     api.userPrograms.getCurrentProgramState,
-    user && replayBuild ? {} : 'skip'
+    user && replayBuild ? {} : 'skip',
+    'telemetry'
   )
 
   // Require a local account boundary even while a new athlete has no Convex row.

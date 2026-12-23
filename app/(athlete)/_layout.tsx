@@ -45,37 +45,28 @@ export function AthleteTabBar(props: AthleteTabBarProps) {
 export default function AthleteLayout() {
   return (
     <AthleteOnlyRoute>
-      {/* The tour reads the program and the session. Without them there is no tour, only the tabs. */}
-      <QuietErrorBoundary name="app-tour" fallback={<AthleteTabs />}>
-        <AppTourProvider>
-          <AthleteTabs />
-        </AppTourProvider>
-      </QuietErrorBoundary>
+      <AppTourProvider>
+        <Tabs
+          tabBar={(props) => (
+            <QuietErrorBoundary name="tab-bar" fallback={<FallbackTabBar {...props} />}>
+              <AthleteTabBar {...props} />
+            </QuietErrorBoundary>
+          )}
+          screenOptions={{ headerShown: false }}
+          backBehavior="none"
+        >
+          <Tabs.Screen name="index" options={{ title: 'Today' }} />
+          <Tabs.Screen name="program" options={{ title: 'Program' }} />
+          <Tabs.Screen name="history" options={{ title: 'History' }} />
+          <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+          {/* Workout stack is nested - has its own _layout.tsx */}
+          <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
+          {/* Training Science Stack - accessed via Profile, not a tab */}
+          <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
+          {/* App Settings - opened from Profile, not a tab. */}
+          <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+        </Tabs>
+      </AppTourProvider>
     </AthleteOnlyRoute>
-  )
-}
-
-function AthleteTabs() {
-  return (
-    <Tabs
-      tabBar={(props) => (
-        <QuietErrorBoundary name="tab-bar" fallback={<FallbackTabBar {...props} />}>
-          <AthleteTabBar {...props} />
-        </QuietErrorBoundary>
-      )}
-      screenOptions={{ headerShown: false }}
-      backBehavior="none"
-    >
-      <Tabs.Screen name="index" options={{ title: 'Today' }} />
-      <Tabs.Screen name="program" options={{ title: 'Program' }} />
-      <Tabs.Screen name="history" options={{ title: 'History' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
-      {/* Workout stack is nested - has its own _layout.tsx */}
-      <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
-      {/* Training Science Stack - accessed via Profile, not a tab */}
-      <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
-      {/* App Settings - opened from Profile, not a tab. */}
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
-    </Tabs>
   )
 }

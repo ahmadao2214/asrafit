@@ -9,9 +9,8 @@ jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
 // The program state; undefined while loading. Older servers omit hasLinkedIntake.
 let mockProgramState: undefined | null | { hasLinkedIntake?: boolean } = {}
-const mockUseQuery = jest.fn((_q: unknown, args: unknown) =>
-  args === 'skip' ? undefined : mockProgramState
-)
+const mockAnswer = (_q: unknown, args: unknown) => (args === 'skip' ? undefined : mockProgramState)
+const mockUseQuery = jest.fn(mockAnswer)
 jest.mock('convex/react', () => ({ useQuery: (q: unknown, a: unknown) => mockUseQuery(q, a) }))
 
 let mockSegments: string[] = ['(first-run)']
@@ -35,6 +34,7 @@ beforeEach(() => {
   signedOut()
   mockSegments = ['(first-run)']
   mockProgramState = {}
+  mockUseQuery.mockImplementation(mockAnswer)
 })
 
 describe('useFirstRunEntryGuard', () => {
@@ -92,7 +92,8 @@ describe('useFirstRunEntryGuard', () => {
   it('leaves the program unread while it is mounted under the tabs', () => {
     withProgram()
     mockSegments = ['(athlete)']
-    mockUseQuery.mockImplementationOnce((_q, args) => {
+    // Every time: React renders again after a throw, and one that throws once would then pass
+    mockUseQuery.mockImplementation((_q, args) => {
       if (args !== 'skip') throw new Error('Server Error')
       return undefined
     })

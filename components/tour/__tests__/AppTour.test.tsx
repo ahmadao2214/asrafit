@@ -41,8 +41,8 @@ jest.mock('../../../convex/_generated/api', () => ({
   },
 }))
 jest.mock('convex/react', () => ({
-  useQuery: (query: string, args: unknown) =>
-    args === 'skip' ? undefined : query === 'program' ? mockProgram : mockSession,
+  useQueries: ({ answer }: { answer?: { query: string } }) =>
+    answer ? { answer: answer.query === 'program' ? mockProgram : mockSession } : {},
   useMutation: (key: string) => (key === 'claim' ? mockClaim : mockFinish),
 }))
 jest.mock('expo-router', () => ({
