@@ -6,7 +6,7 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps 200 exercise slugs to 179 motion
+- `lib/exerciseFigure/clips.ts` maps 201 exercise slugs to 180 motion
   files. The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
@@ -106,9 +106,9 @@ The teaching tests sample the bundled motions, including the two-second hold aft
 stepping off the 30 cm box. The clip tests list intended aliases and check the motion
 the athlete sees for each seeded exercise.
 
-### Rower and Ski Erg
+### Rower, Ski Erg and Air Bike
 
-Both are scripted, not recorded: `build-machines.py` solves the motion from the technique
+All three are scripted, not recorded: `build-machines.py` solves the motion from the technique
 checklist in `machine-demos-spec.md`, and the moving parts follow the body.
 
 The rower uses a
@@ -121,12 +121,17 @@ The ski erg uses a `ski_handle` (prop 11) in each hand and a `ski_erg` (environm
 dimensions are pulley height, how far forward and how far from the center line each pulley sits, and
 the platform's height, in metres. Each cord runs from its handle to its own pulley.
 
+The air bike uses an `air_bike_arm` (prop 12) for each arm and an `air_bike` (environment 14). The
+machine dimensions are seat height, axle height, crank length and how far each pedal sits from the
+center line, in metres. The cranks and pedals aren't in the motion file. They are bone 58, and
+`chalk/crank.ts` turns them to match the two shoes on every frame.
+
 `lib/__tests__/exerciseFigureMachines.test.ts` checks the technique, grips and
 clearances on the shipped file, for both athletes. `manifest-machines.json` records its sources.
 
 ```sh
 python3 scripts/exercise-figure/build-machines.py --out "$OUT"
-cp "$OUT"/assets/{rower,ski_erg}.wfm* assets/exercise-figure/
+cp "$OUT"/assets/{rower,ski_erg,air_bike}.wfm* assets/exercise-figure/
 bun run test -- exerciseFigureMachines
 ```
 

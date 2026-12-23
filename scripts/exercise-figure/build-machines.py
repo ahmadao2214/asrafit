@@ -265,6 +265,59 @@ def ski_erg(rig, phase):
     return frame
 
 
+# ------------------------------------------------------------------------------------- air bike
+# Metres in the machine's frame (rig/constants.ts AIR_BIKE): athlete facing -Y, origin on the floor
+# under the crank axle.
+BIKE_SEAT = V(0, .19, .99)
+AXLE_Z, CRANK, PEDAL_X, PEDAL_R = .29, .17, .155, .014
+BIKE_LEAN = 20
+SOLE_PITCH, SOLE_SWING = 20, 10  # toes down by this much on average, most on the way up
+ARM_PIVOT = V(0, -.55, .493)
+ARM_GRIP = V(.31, .49, .612)  # the grip's middle from the pivot, with the handle fully back
+ARM_SWING = 36
+HANDLE_BACK = 3 / 8           # of a turn past the top: the pedal is 45 degrees below straight ahead
+
+
+def air_bike(rig, phase):
+    thighs = (rig.offset['thigh_l'] + rig.offset['thigh_r']) * .5
+    hip = BIKE_SEAT + Z * HIP_OVER_SEAT
+    turn = {'l': phase, 'r': phase + .5}  # 0 with the pedal at the top, turning forward
+    # 0 with the handle fully back, 1 fully forward.
+    forward = {side: .5 - .5 * math.cos(2 * math.pi * (at - HANDLE_BACK)) for side, at in turn.items()}
+
+    def seated(pitch):
+        return Pose(rig, hip - rotate(rx(pitch), thighs), pitch, look=.1 * pitch)
+
+    def measured(p):
+        s = (p.j['upperarm_l'] + p.j['upperarm_r']) * .5 - hip
+        return math.atan2(-s.y, s.z)
+    pitch = rad(BIKE_LEAN)
+    for _ in range(3):
+        pitch += rad(BIKE_LEAN) - measured(seated(pitch))
+    p = seated(pitch)
+
+    arms = {}
+    for side, sign in SIDES:
+        a = 2 * math.pi * turn[side]
+        pedal = V(sign * PEDAL_X, -CRANK * math.sin(a), AXLE_Z + CRANK * math.cos(a))
+        sole = rad(SOLE_PITCH + SOLE_SWING * math.cos(a - rad(290)))
+        offset, up = p.shoe(side, sole)
+        ball = pedal + up * (PEDAL_R + gaps.BALL_TO_SOLE)
+        p.leg(side, ball - offset, V(sign * .04, -1, .5), sole)
+
+        arms[side] = rx(rad(ARM_SWING) * forward[side])
+        grip = ARM_PIVOT + rotate(arms[side], V(sign * ARM_GRIP.x, ARM_GRIP.y, ARM_GRIP.z))
+        shoulder, pole = p.j['upperarm_' + side], V(sign * .55, .6, -1)
+        upper, fore = rig.length['lowerarm_' + side], rig.length['hand_' + side]
+        wrist = grip + wrist_from_grip(shoulder, grip, pole, upper, fore)
+        along, palm = hand_directions(forearm_slope(shoulder, wrist, pole, upper, fore))
+        p.hand(side, wrist, pole, along, palm, .93)
+    p.prop = transform(arms['l'], ARM_PIVOT)
+    frame = p.frame()
+    frame['prop2M'] = transform(arms['r'], ARM_PIVOT)
+    return frame
+
+
 MACHINES = {
     'rower': dict(
         pose=rower, prop='rower_handle', prop2='rower_seat', env='rower',
@@ -273,6 +326,10 @@ MACHINES = {
     'ski_erg': dict(
         pose=ski_erg, prop='ski_handle', prop2='ski_handle', env='ski_erg',
         envDims=[PULLEY.z, -PULLEY.y, PULLEY.x, DECK],
+    ),
+    'air_bike': dict(
+        pose=air_bike, prop='air_bike_arm', prop2='air_bike_arm', env='air_bike',
+        envDims=[BIKE_SEAT.z, AXLE_Z, CRANK, PEDAL_X],
     ),
 }
 

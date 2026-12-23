@@ -6,6 +6,7 @@
  */
 import { decodeMotion, sampleMotion, createFrameInputs, type Motion } from './motion'
 import {
+  AIR_BIKE,
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
@@ -260,6 +261,9 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       const { deck } = SKI_ERG
       for (const y of [deck.back, deck.front])
         for (const s of [-1, 1]) xf(s * deck.halfWidth, y, 0.01, 0.01)
+    } else if (clip.env === 'air_bike') {
+      for (const { y, half } of [AIR_BIKE.rearFoot, AIR_BIKE.frontFoot])
+        for (const s of [-1, 1]) xf(s * half, y, 0.02, 0.03)
     }
   }
   return { spheres: Float32Array.from(out), pivot }
