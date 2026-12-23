@@ -99,7 +99,7 @@ export function FailedScreen({
       <YStack px="$4" gap="$5">
         <YStack gap="$2" items="center" role="alert">
           <Display text="center">{title}</Display>
-          <Supporting text="center" maxW={320}>
+          <Supporting text="center" maxW={280}>
             {message}
           </Supporting>
           {children}
