@@ -354,7 +354,7 @@ describe('PONYTAIL_HELD_BACK', () => {
 
 // ---------------------------------------------------------------------------------------------
 // Reference: the spike's port of the landing page's `simulate` (gallery/asrafit-33/source/
-// hair.ts), from docs/exercise-figure/ponytail-live-spike.md, laid out but otherwise unchanged.
+// hair.ts), laid out but otherwise unchanged.
 // No equipment, no whip limit.
 
 const SPIKE_HEAD = (JOINT_NAMES as readonly string[]).indexOf('head')

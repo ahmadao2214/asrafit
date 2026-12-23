@@ -1,7 +1,7 @@
 import { ORIGINAL_PLAY } from './originalPlay'
 
-// Decision 21. Draw-on eases out. A control already on screen eases in and out.
-// The draw curve is the pen's curve in play-final.html. Bounce stays at zero.
+// Draw-on eases out. A control already on screen eases in and out.
+// The draw curve is the pen's own. Bounce stays at zero.
 // Reduced motion shows the board already drawn, fades included.
 export const MOTION = {
   easeOut: 'cubic-bezier(0.45, 0, 0.25, 1)',

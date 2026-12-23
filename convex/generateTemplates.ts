@@ -4,7 +4,7 @@
  * Generates all 1,008 program templates for full flexibility:
  * 4 Categories × 3 Phases × 3 Skill Levels × 4 Weeks × 7 Days = 1,008 templates
  *
- * Run via Convex dashboard: generateTemplates.generateAllTemplates({})
+ * Start with generateTemplates.generateAllTemplates({}).
  * Every function here is internal: run it from the Convex dashboard or `npx convex run`, never from the app.
  *
  * Template Structure:
@@ -45,9 +45,7 @@ import {
 import { WEEK_VOLUME_MULTIPLIERS } from './weekMapping'
 import type { WarmupPhase, ExerciseSection } from '../types'
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── TYPES ──
 
 type Phase = 'GPP' | 'SPP' | 'SSP'
 type SkillLevel = 'Novice' | 'Moderate' | 'Advanced'
@@ -78,17 +76,14 @@ export interface TemplateDefinition {
   exercises: ExercisePrescription[]
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONFIGURATION
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── CONFIGURATION ──
 
 export const PHASES: Phase[] = ['GPP', 'SPP', 'SSP']
 export const SKILL_LEVELS: SkillLevel[] = ['Novice', 'Moderate', 'Advanced']
 const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4]
 export const WEEKS = [1, 2, 3, 4]
-export const DAYS = [1, 2, 3, 4, 5, 6, 7] // Support up to 7 workout days per week
+export const DAYS = [1, 2, 3, 4, 5, 6, 7]
 
-// Day type definitions for each workout day
 type DayType = 'lower_a' | 'upper_a' | 'power' | 'lower_b' | 'upper_b' | 'full_body' | 'recovery'
 const DAY_TYPES: Record<number, DayType> = {
   1: 'lower_a', // Lower Body A - Squat dominant
@@ -110,25 +105,24 @@ const DAY_NAMES: Record<number, string> = {
   7: 'Active Recovery',
 }
 
-// Phase characteristics
 const PHASE_CONFIG: Record<
   Phase,
   {
     tempo: string
-    repsModifier: number // Multiplier for base reps
-    restModifier: number // Multiplier for base rest
+    repsModifier: number
+    restModifier: number
     focus: string
   }
 > = {
   GPP: {
     tempo: '3010',
-    repsModifier: 1.2, // Higher reps
+    repsModifier: 1.2,
     restModifier: 1.0,
     focus: 'Foundation, movement quality, work capacity',
   },
   SPP: {
     tempo: '2010',
-    repsModifier: 1.0, // Moderate reps
+    repsModifier: 1.0,
     restModifier: 0.9,
     focus: 'Sport-specific strength, power development',
   },
@@ -140,7 +134,6 @@ const PHASE_CONFIG: Record<
   },
 }
 
-// Skill level base parameters
 const SKILL_CONFIG: Record<
   SkillLevel,
   {
@@ -170,7 +163,6 @@ const SKILL_CONFIG: Record<
   },
 }
 
-// Category names for template naming
 const CATEGORY_NAMES: Record<GppCategoryId, string> = {
   1: 'Endurance',
   2: 'Power',
@@ -178,14 +170,12 @@ const CATEGORY_NAMES: Record<GppCategoryId, string> = {
   4: 'Strength',
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// EXERCISE POOLS BY CATEGORY
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── EXERCISE POOLS BY CATEGORY ──
 
 /**
  * Exercise pools organized by:
  * - Category (1-4)
- * - Day (1=Lower, 2=Upper, 3=Power)
+ * - Pool: one per day type (lower_a, upper_a, power, ...), plus core
  * - Complexity (basic, moderate, advanced)
  *
  * Days 1-3 are the whole week for an athlete who trains three days. Across
@@ -210,10 +200,8 @@ export const COOLDOWN_BY_DAY_TYPE: Record<Exclude<DayType, 'recovery'>, string> 
   full_body: 'hip_flexor_stretch',
 }
 
-// Exercise pool type for each day type
 type ExerciseComplexityPool = { basic: string[]; moderate: string[]; advanced: string[] }
 
-// Type for category exercise pools
 type CategoryExercisePools = Record<
   GppCategoryId,
   {
@@ -228,10 +216,8 @@ type CategoryExercisePools = Record<
   }
 >
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// GPP EXERCISE POOLS (General Physical Preparation)
+// ── GPP EXERCISE POOLS (General Physical Preparation) ──
 // Focus: Foundation movements, movement quality, work capacity
-// ═══════════════════════════════════════════════════════════════════════════════
 
 const GPP_EXERCISE_POOLS: CategoryExercisePools = {
   // Category 1: Continuous/Directional (Soccer, etc.)
@@ -597,10 +583,8 @@ const GPP_EXERCISE_POOLS: CategoryExercisePools = {
   },
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// SPP EXERCISE POOLS (Sport-Specific Preparation)
+// ── SPP EXERCISE POOLS (Sport-Specific Preparation) ──
 // Focus: Sport-specific power, skill transfer, moderate intensity
-// ═══════════════════════════════════════════════════════════════════════════════
 
 const SPP_EXERCISE_POOLS: CategoryExercisePools = {
   // Category 1: Continuous/Directional (Soccer, etc.)
@@ -946,10 +930,8 @@ const SPP_EXERCISE_POOLS: CategoryExercisePools = {
   },
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// SSP EXERCISE POOLS (Sport-Specific Peaking)
+// ── SSP EXERCISE POOLS (Sport-Specific Peaking) ──
 // Focus: Peak power expression, competition prep, maintain strength
-// ═══════════════════════════════════════════════════════════════════════════════
 
 const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   // Category 1: Continuous/Directional (Soccer, etc.)
@@ -1269,9 +1251,7 @@ const SSP_EXERCISE_POOLS: CategoryExercisePools = {
   },
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// PHASE-TO-POOL MAPPING
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── PHASE-TO-POOL MAPPING ──
 
 export const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
   GPP: GPP_EXERCISE_POOLS,
@@ -1279,18 +1259,16 @@ export const PHASE_EXERCISE_POOLS: Record<Phase, CategoryExercisePools> = {
   SSP: SSP_EXERCISE_POOLS,
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONDITIONING BLOCK (power day, #394)
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── CONDITIONING BLOCK (power day, #394) ──
 
 /**
  * The power day is 3-5 power exercises (the `power` pool: jumps, throws,
  * slams, swings, sprints), then this conditioning block, then the cooldown.
  * Novices do the first exercise, everyone else the first two.
  *
- * - Endurance: the rower and the air bike, aerobic work for running sports.
+ * - Endurance: the rower or the air bike first, aerobic work for running sports.
  * - Power: the air bike first, so jumping athletes condition without more landings.
- * - Rotation: the ski erg and the rower, trunk and hips driving every stroke.
+ * - Rotation: the ski erg in every phase, trunk and hips driving every stroke.
  * - Strength: combine leg drive with upper-body work without further loaded carries.
  *
  * One clock-based format works with the set logger on all three equipment presets.
@@ -1316,9 +1294,7 @@ const CONDITIONING_POOLS: Record<Phase, Record<GppCategoryId, [string, string]>>
   },
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TEMPLATE GENERATION LOGIC
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── TEMPLATE GENERATION LOGIC ──
 
 function generateExercisePrescriptions(
   categoryId: GppCategoryId,
@@ -1336,12 +1312,10 @@ function generateExercisePrescriptions(
   const exercises: ExercisePrescription[] = []
   let orderIndex = 0
 
-  // Calculate adjusted parameters
   const adjustedSets = Math.max(2, Math.round(skillConfig.baseSets * volumeMultiplier))
   const adjustedReps = Math.round(skillConfig.baseReps * phaseConfig.repsModifier)
   const adjustedRest = Math.round(skillConfig.baseRest * phaseConfig.restModifier)
 
-  // Get day type from DAY_TYPES mapping
   const dayType = DAY_TYPES[day] || 'lower_a'
 
   // 1. Warmup (structured multi-phase protocol)
@@ -1467,10 +1441,9 @@ function generateExercisePrescriptions(
 }
 
 /**
- * The stored name is the day name alone ("Lower Body A"). The week already
- * shows in the program, so new templates carry no " - Foundation/Build/Peak/
- * Deload" suffix. Rows generated before this change keep their old names:
- * there is no migration, and history snapshots are untouched.
+ * The stored name is the day name alone ("Lower Body A"): the week already
+ * shows in the program. A regenerate replaces the name of an older row too,
+ * but finished sessions keep the name in their snapshot.
  */
 export function generateTemplateName(day: number): string {
   return DAY_NAMES[day] || `Day ${day}`
@@ -1525,14 +1498,9 @@ export function generateTemplate(
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONVEX MUTATIONS
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── CONVEX MUTATIONS ──
 
-/**
- * Generate and seed all 1,008 templates
- * 4 Categories × 3 Phases × 3 Skill Levels × 4 Weeks × 7 Days = 1,008
- */
+/** Adds the templates that don't exist yet. Existing ones are skipped, not updated. */
 export const generateAllTemplates = internalMutation({
   args: {
     dryRun: v.optional(v.boolean()), // If true, just return count without inserting
@@ -1545,11 +1513,9 @@ export const generateAllTemplates = internalMutation({
       errors: [] as string[],
     }
 
-    // Build exercise slug -> ID map
     const allExercises = await ctx.db.query('exercises').collect()
     const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
 
-    // Generate all combinations
     for (const categoryId of CATEGORIES) {
       for (const phase of PHASES) {
         for (const skillLevel of SKILL_LEVELS) {
@@ -1558,7 +1524,6 @@ export const generateAllTemplates = internalMutation({
               results.total++
 
               try {
-                // Check if template already exists
                 const existing = await ctx.db
                   .query('program_templates')
                   .withIndex('by_assignment', (q) =>
@@ -1581,10 +1546,8 @@ export const generateAllTemplates = internalMutation({
                   continue
                 }
 
-                // Generate template
                 const template = generateTemplate(categoryId, phase, skillLevel, week, day)
 
-                // Resolve exercise slugs to IDs
                 const exercisesWithIds = template.exercises.map((ex) => {
                   const exerciseId = exerciseMap.get(ex.exerciseSlug)
                   if (!exerciseId) {
@@ -1604,7 +1567,6 @@ export const generateAllTemplates = internalMutation({
                   }
                 })
 
-                // Insert template
                 await ctx.db.insert('program_templates', {
                   gppCategoryId: template.gppCategoryId,
                   phase: template.phase,
@@ -1644,9 +1606,6 @@ export const generateAllTemplates = internalMutation({
   },
 })
 
-/**
- * Generate templates for a specific category only
- */
 export const generateCategoryTemplates = internalMutation({
   args: {
     categoryId: v.number(),
@@ -1665,7 +1624,6 @@ export const generateCategoryTemplates = internalMutation({
       errors: [] as string[],
     }
 
-    // Build exercise slug -> ID map
     const allExercises = await ctx.db.query('exercises').collect()
     const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
 
@@ -1769,7 +1727,6 @@ export const previewTemplate = internalQuery({
       args.day
     )
 
-    // Try to resolve exercise names for better preview
     const allExercises = await ctx.db.query('exercises').collect()
     const exerciseMap = new Map(allExercises.map((e) => [e.slug, e.name]))
 
@@ -1783,9 +1740,6 @@ export const previewTemplate = internalQuery({
   },
 })
 
-/**
- * Get generation status - how many templates exist vs expected
- */
 export const getGenerationStatus = internalQuery({
   args: {},
   handler: async (ctx) => {
@@ -1795,7 +1749,6 @@ export const getGenerationStatus = internalQuery({
       CATEGORIES.length * PHASES.length * SKILL_LEVELS.length * WEEKS.length * DAYS.length
     const existing = templates.length
 
-    // Count by category
     const byCategory: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 }
     const byPhase: Record<string, number> = { GPP: 0, SPP: 0, SSP: 0 }
 
@@ -1842,7 +1795,6 @@ export async function planCategoryRefresh(
   ctx: QueryCtx,
   categoryId: GppCategoryId
 ): Promise<CategoryRefresh> {
-  // Build exercise slug -> ID map
   const allExercises = await ctx.db.query('exercises').collect()
   const exerciseMap = new Map(allExercises.map((e) => [e.slug, e._id]))
 

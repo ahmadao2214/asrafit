@@ -41,7 +41,7 @@ import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
 
 /**
- * Adapters for the end-of-block check-in (SPEC.md slice 6). Each turns the
+ * Adapters for the end-of-block check-in. Each turns the
  * Convex queries and mutations the old routes made into the props of one
  * redesign screen:
  *
@@ -294,7 +294,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       confirmed,
       onConfirm: async () => {
         if (saving || confirmed) return
-        // The check-in always moves on: there is no Repeat choice (owner, 2026-12-02)
+        // The check-in always moves on: there is no Repeat choice
         const choice: NextStep = 'move-on'
         held.current = true
         setSaving(true)

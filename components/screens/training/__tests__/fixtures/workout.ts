@@ -1,12 +1,12 @@
 /**
- * Story fixtures for the workout screens (Page 02: Workout detail, Exercise
+ * Test fixtures for the workout screens (Workout detail, Exercise
  * detail, Execute and its overlays, Set edit, the completed review, and the
  * finish strip).
  *
  * The first half is the approved picture: the basketball sample session,
  * Lower Body Foundation, week 4 of Build. The second half is worst cases,
  * built with the same functions the routes use (`lib/workoutScreens.ts`), so a
- * story shows what real data does to the screen.
+ * test sees what real data does to the screen.
  */
 import {
   buildFinishClapDeck,
@@ -128,7 +128,7 @@ export const EXERCISE_DETAIL: ExerciseDetailData = {
 }
 
 /**
- * Execute's header clock, held still so every capture reads the same: a
+ * Execute's header clock, held still so every test reads the same: a
  * clock stands still at `pausedAt`. 24:31 of active time.
  */
 const CLOCK_START = Date.UTC(2026, 10, 30, 9)

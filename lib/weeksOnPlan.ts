@@ -1,10 +1,10 @@
 /**
  * Weeks on plan: the training streak, derived from completed sessions.
  *
- * Decided with Azhar on 2026-11-16 (design audit F06). A streak counts weeks,
- * not days, so it means the same thing for a 2-day and a 7-day program:
+ * A streak counts weeks, not days, so it means the same thing for a 2-day and a
+ * 7-day program:
  * - A week runs Sunday to Saturday in the athlete's local time, like the
- *   schedule and History's calendar (Azhar, 2026-12-21; Monday to Sunday before).
+ *   schedule and History's calendar.
  * - A week is on plan when the athlete completed at least as many workouts as
  *   they schedule per week, on any days. A Wednesday session done on Thursday
  *   still counts.

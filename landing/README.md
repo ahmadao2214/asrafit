@@ -1,8 +1,8 @@
 # AsraFit beta site
 
-[The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. Each old Vercel address now redirects to the matching AsraFit domain. See the [verification and rollback steps](../docs/ASRAFIT_BETA_CUTOVER.md).
+[The landing page](https://asrafit.app/) and [the web app](https://app.asrafit.app/) use separate Vercel projects. Each old Vercel address redirects to the matching AsraFit domain. See [Domains and rollback](#domains-and-rollback).
 
-Merging here doesn't deploy. The December 17 release included the signup and policy pages from this folder. Preserve the live-only November 22 policy archives and legacy asset paths on future releases. See the [release record](../docs/ASRAFIT_BETA_CUTOVER.md#landing-release-on-december-17-2026).
+Merging here doesn't publish the landing page. That is a separate manual deploy, described in [Publish](#publish). The web app does deploy when a merge to main changes it (`docs/BUILDS.md`).
 
 ## Preview locally
 
@@ -29,9 +29,35 @@ From the repository root, run `python3 -m http.server 4174 --directory landing`.
 
 The homepage posts JSON to `https://fleet-mallard-22.convex.site/waitlist`. The first 80 characters of `ref` identify a campaign, with `utm_source` as a fallback. The signup token in session storage lets the same tab amend its signup. A successful live signup unlocks the install choices in local storage. Returning visitors can also open `/#access`.
 
-The form on `/support` posts to `https://fleet-mallard-22.convex.site/contact` through `contact.mjs`. The `topic=delete_account` query selects account deletion. Requests appear in `contact_requests` with status `open`. Check the Convex dashboard, match email addresses case-insensitively, reply by email and mark the request `done`. There is no automatic alert.
+The form on `/support` posts to `https://fleet-mallard-22.convex.site/contact` through `contact.mjs`. The `topic=delete_account` query selects account deletion. Open requests show on the founder page. Match email addresses case-insensitively, reply by email, then close the request with `npx convex run --prod contact:close '{"id":"…"}'` (`docs/FOUNDER_PAGE.md`). There is no automatic alert.
 
-Both handlers in `convex/http.ts` enforce a 4 KB request limit, rate limits and a honeypot. `LANDING_ORIGIN` accepts a comma-separated list of origins. The default is `*`.
+Both handlers in `convex/http.ts` enforce rate limits, a honeypot and a request limit: 4 KB for `/waitlist`, 16 KB for `/contact`. `LANDING_ORIGIN` accepts a comma-separated list of origins. The default is `*`.
+
+## Publish
+
+Start from the live deployment's files, then replace them with this folder's. Some live files aren't in Git:
+
+- The policies at `/terms/2026-11-22` and `/privacy/2026-11-22`. Copy them byte for byte, and keep a route for each with and without a trailing slash.
+- `/assets/favicon.svg` and `/assets/apple-touch-icon.png`, which older policy and support pages load.
+
+Upload the public HTML with its directories, stylesheets, `contact.mjs`, `sw.js`, fonts with their licenses, referenced assets, both flyer files, `robots.txt` and `sitemap.xml`. Leave out tests, scripts, docs and dotfiles.
+
+Keep the `immutable` cache header on `/assets/exercises/(.*)` and on hashed fonts, with a route on `^/fonts/[^/]+\.[0-9a-f]{16}\.woff2$` before `handle: filesystem`. Never give `sw.js` or `index.html` a long cache.
+
+Publish new policy pages and check their URLs before releasing an app that records that revision. Keep the line about approximate location in the privacy policy until older app versions are retired and the PostHog settings are checked.
+
+## Domains and rollback
+
+| Domain | Old address on the same Vercel project, sends a 307 to the domain |
+| --- | --- |
+| `asrafit.app` | `wanderfit-beta.vercel.app` |
+| `app.asrafit.app` | `wanderfit-web-beta.vercel.app` |
+
+- **Undo a redirect:** clear the redirect target and status on the old address in its Vercel project. Leave both addresses attached, then check that each answers directly. The two redirects are independent.
+- **Undo a release:** for the web app, pause releases first ("Rolling back" in [`docs/BUILDS.md`](../docs/BUILDS.md#what-a-merge-ships)), or the hourly run ships main again. Then promote the previous deployment on the same project. The landing page needs no pause. Sessions and drafts belong to one address, so people may have to sign in again if the address changes.
+- **Renewal:** Vercel registered `asrafit.app` on December 17, 2026 with auto-renew off. Renew it before December 17, 2027. Vercel also asked for the registrant email to be confirmed by December 31, 2026.
+- **Old names that stay:** the Vercel projects, bundle and package IDs, the `wanderfit` URL scheme with its `wanderfit://oauth` callback, the EAS project, and draft keys. Installed apps, sign-in and saved drafts depend on them.
+- **An older flyer** pointed at `wanderfit.app`, which these redirects can't forward.
 
 ## Local checks
 

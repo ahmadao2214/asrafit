@@ -4,7 +4,7 @@ The First Run asks for an account only after the athlete has answered intake and
 
 Until sign-up, the intake answers live only on the phone, and the reveal reads data that needs no account (the sports list and the workout templates). Answers stay on the device if the athlete leaves, so they resume where they stopped, and are cleared once the program is saved. The phone also records the first-launch time and sends it with the intake, so the time from first launch to Day 1 can be measured.
 
-The account sheet has no skip: the program is saved together with the account, so no account exists without an intake, and accounts left in that state by the old flow are removed rather than supported. If the athlete signs in to an account that already has a program, the existing program stays and the new answers are dropped with a short notice, because replacing it would overwrite real training history. The app is athlete-only, so the sign-up step asks no role question.
+The account sheet has no skip: the program is saved right after the account is created. If that save fails, an account without a program is left, and the athlete can try again. If the athlete signs in to an account that already has a program, the existing program stays and the new answers are dropped with a short notice, because replacing it would overwrite real training history. The app is athlete-only, so the sign-up step asks no role question.
 
 ## Considered options
 

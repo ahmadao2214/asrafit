@@ -1,9 +1,9 @@
 import type { PhaseName, TodaySeason } from '../../../lib/todayScorebug'
 
 /**
- * Sample copy for the Page 02 Core Training Loop screens (Figma file
- * gK252qSTkr3F7wLEyHXFZ6, page "02 · Core Training Loop"). Stories and tests
- * render these values; the real screens will read them from Convex.
+ * Sample copy for the Core Training Loop screens (Figma file
+ * gK252qSTkr3F7wLEyHXFZ6, page "02 · Core Training Loop"). The real screens
+ * read Convex, not these values.
  *
  * Season length, price, and the plan after the first game are undecided
  * (DESIGN.md). The third scorebug cell reads "8 wks" from a dated season.

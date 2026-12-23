@@ -46,7 +46,7 @@ function parseVerifierPin(raw: string): VerifierPin | null {
 }
 
 /**
- * Who athlete traffic is open to (docs/controlled-verification/SPEC.md).
+ * Who athlete traffic is open to (docs/PRODUCTION_AUTH_CUTOVER.md, "Who each setting lets in").
  * Only an explicit pause of `0` with an exact access value grants anything: a
  * missing or malformed setting is closed, never a way to reopen traffic.
  */

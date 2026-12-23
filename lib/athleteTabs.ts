@@ -43,8 +43,8 @@ export const SCREENS_WITH_OWN_TAB_BAR: readonly string[] = ['index', 'program']
 export const ROUTES_WITH_LAYOUT_TAB_BAR: readonly string[] = ['history', 'profile']
 
 /**
- * The tab a route belongs to. A workout opens from Today and Training Science
- * from Profile, so their bar keeps that tab lit.
+ * The tab a route belongs to: Training Science and settings are Profile's, and
+ * anything unknown, a workout included, is Today's.
  */
 export function tabForRoute(routeName: string): AthleteTabId {
   if (routeName === 'program') return 'program'

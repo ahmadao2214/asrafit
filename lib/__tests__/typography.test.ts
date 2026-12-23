@@ -4,7 +4,7 @@ import config from '../../tamagui.config'
 import { contrastRatio } from '../contrast'
 import { MIN_FONT_SIZE, TYPE_SCALE } from '../typeScale'
 
-// Type roles from design audit F08: one small scale, sentence case, no text
+// Type roles: one small scale, sentence case, no text
 // under 12pt, and secondary text that still passes AA.
 const themes = (config as unknown as { themes: Record<string, Record<string, { val: string }>> })
   .themes
@@ -77,8 +77,8 @@ describe('athlete screens use the type roles', () => {
   })
 
   it('keeps strings in sentence case instead of forcing caps', () => {
-    // DESIGN.md (§The scorebug): scorebug/caption overline labels are explicitly
-    // uppercase Caption with loosened tracking (0.08em), matching lib/todayScorebug.ts.
+    // Scorebug and caption overline labels are the exception: uppercase Caption
+    // with loosened tracking (0.08em).
     const ALLOWED_UPPERCASE = /^\/components\/system\/(Scorebug|Typography)\.tsx$/
     const offenders = sources
       .filter(({ file }) => !ALLOWED_UPPERCASE.test(file))

@@ -54,7 +54,7 @@ export function useWorkoutDetailScreen(
   templateId: string | undefined,
   navigation: WorkoutDetailNavigation,
   options: {
-    /** Arrived from Today's warm-up row: the warm-up sheet opens with the detail. */
+    /** The route's `sheet=warmup`: the warm-up sheet opens with the detail. */
     openWarmup?: boolean
     /** The copy that was opened (the route's `slot`). */
     slot?: WorkoutSlot

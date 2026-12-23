@@ -74,7 +74,7 @@ export function shownSport(chosen: SportSlug | null): SportSlug {
 
 /**
  * The season screen's props. Unanswered, the calendar starts on the default
- * date (`DEFAULT_SEASON_WEEKS` out); "No set season" is `null`. `restoreDate`
+ * date (`DEFAULT_SEASON_WEEKS` out); "No set season" is `null`. `defaultDate`
  * is the date a tap on the calendar row brings back after No set season:
  * the last date the athlete picked, or the default.
  */

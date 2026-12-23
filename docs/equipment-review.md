@@ -1,6 +1,6 @@
 # Greg’s equipment review · #276
 
-**Live on a best guess since December 17, 2026, at Azhar’s request. Not yet reviewed by Greg.** The pairs are `HOME_SWAPS` in [the catalog](../convex/equipmentCatalog.ts); run `bun scripts/equipment-audit.ts` for the full ordered list with slot counts. Where this sheet and the catalog differ, the catalog is what athletes get.
+**Live on a best guess since December 17, 2026, at Azhar’s request. Not yet reviewed by Greg.** The pairs are `HOME_SWAPS` in [the catalog](../convex/equipmentCatalog.ts); run `bun scripts/equipment-audit.ts` for the full ordered list with slot counts. Where this sheet and the catalog differ, the catalog is what athletes get. On power days with a conditioning block, `POWER_DAY_SWAPS` in the same file overrides six of the pairs. Slot counts below are from December 23, 2026.
 
 How it works: Gym keeps the plan. Home assumes bodyweight, floor and wall. Athletes can add dumbbells (DB), kettlebells (KB), a resistance band, a bench, a pull-up bar, a box (step-ups and jumps), a medicine ball and suspension straps (rings or TRX). A lift or warm-up that needs something else is replaced by the first movement on its list the athlete has the gear for and the workout doesn’t already use. The replaced row offers one control, “Use <original>”, and the restored original offers “Use <replacement>”. The replacement takes its own sets, reps and load from the usual dose rules.
 
@@ -25,14 +25,14 @@ Main counts are slots across 1,008 generated templates, before athlete-specific 
 | Back squat `back_squat` · 304 | Barbell + rack | `goblet_squat` (DB or KB), then `bodyweight_squat` | Can either reach the intended leg effort without the back load? Reject for phases requiring heavy strength. |
 | Bench press `bench_press` · 112 | Barbell + rack + bench | `db_bench_press` (DB + bench), then `push_up` | Check available load, shoulder range and ability to complete full push-ups. How should effort be capped? |
 | Trap bar deadlift `trap_bar_deadlift` · 128 | Trap bar | **Gap.** Discuss `romanian_deadlift` (DB) only if a hip hinge alone is acceptable. | Losing the knee drive and changing the start height changes the lift. A glute bridge loses the loaded pull. |
-| `pallof_press_march` · 360 | Band or cable | `plank_shoulder_taps` | Keep reps per side. Does shifting weight on the hands preserve enough anti-rotation during single-limb support? Check wrists. |
-| `pallof_press` · 160 | Band or cable | `bird_dog` | Check loss of lateral resistance and whether a longer reach is enough. Keep reps per side. |
-| `toes_to_bar` · 160 | Pull-up bar | `lying_leg_raise` | Grip and suspension disappear. Is trunk flexion alone acceptable for this advanced slot? |
-| `hanging_leg_raise` · 120 | Pull-up bar | `lying_leg_raise` | Keep reps. Check pelvic control and the loss of hanging effort. |
-| `low_high_woodchop` · 104 | Cable | **Gap.** | The current band demo does not establish a low-to-high path. Confirm anchor height and direction before suggesting it. |
-| `cable_woodchop` · 48 | Cable | `band_woodchop` (band) | Check secure anchor, resistance curve and reps per side. Both map to the same motion. |
-| `band_woodchop` · 20 | Band | **Gap.** | An unloaded reach loses resisted rotation. |
-| `kneeling_med_ball_rotation` · 4 | Medicine ball | **Gap.** | Preserve controlled kneeling rotation. A throw changes intent. |
+| `pallof_press_march` · 288 | Band or cable | `plank_shoulder_taps` | Keep reps per side. Does shifting weight on the hands preserve enough anti-rotation during single-limb support? Check wrists. |
+| `pallof_press` · 128 | Band or cable | `bird_dog` | Check loss of lateral resistance and whether a longer reach is enough. Keep reps per side. |
+| `toes_to_bar` · 128 | Pull-up bar | `lying_leg_raise` | Grip and suspension disappear. Is trunk flexion alone acceptable for this advanced slot? |
+| `hanging_leg_raise` · 96 | Pull-up bar | `lying_leg_raise` | Keep reps. Check pelvic control and the loss of hanging effort. |
+| `low_high_woodchop` · 76 | Cable | **Gap.** | The current band demo does not establish a low-to-high path. Confirm anchor height and direction before suggesting it. |
+| `cable_woodchop` · 36 | Cable | `band_woodchop` (band) | Check secure anchor, resistance curve and reps per side. Both map to the same motion. |
+| `band_woodchop` · 16 | Band | **Gap.** | An unloaded reach loses resisted rotation. |
+| `kneeling_med_ball_rotation` · 0 | Medicine ball | **Gap.** | Preserve controlled kneeling rotation. A throw changes intent. |
 
 **Example of why the dose needs a decision.** With the current [dose rules](PRESCRIPTION_FORMULA_TABLE.md), a category 4 adult aged 18–35 with three years of training in GPP week 3 gets 4 × 10 at 65% of that lift’s max with 120 seconds of rest on each of the three main lifts. DB bench and push-up each give 4 × 8 at RPE 7 with 30 seconds of rest. Goblet and bodyweight squats each give 5 × 11 at RPE 7 with 30 seconds of rest. Would those differences preserve the goal? Never transfer the original max or weight to the substitute. Check the target’s own load guidance, including when no max exists.
 
@@ -95,6 +95,8 @@ A plus means both items are required. A bench here is flat. It does not imply an
 
 | Source | Needs | Candidate or gap and decision |
 |---|---|---|
+| `rower`, `ski_erg` | The machine | Live guess: `mountain_climbers`, then `high_knees`. Keep the timed intervals and check the impact. |
+| `air_bike` | The machine | Live guess: `high_knees`, then `mountain_climbers`. Keep the timed intervals and check the impact. |
 | `trap_bar_carry` | Trap bar | `farmers_carry` (DB or KB pair). Keep 20 m and verify load and grip. |
 | `front_rack_carry` | KB or barbell | `goblet_carry` (DB). Confirm anterior effort and 20 m distance. |
 | `zercher_carry` | Barbell | **Gap.** Cradled loading differs from hand-held loading. |
@@ -106,18 +108,20 @@ A plus means both items are required. A bench here is flat. It does not imply an
 | `med_ball_chest_pass` | Medicine ball | **Gap.** Explosive push-ups can be harder and add hand impact. |
 | `med_ball_slam`, `rotational_med_ball_slam`, `med_ball_rotational_throw` | Medicine ball, plus a throwing wall for the throw | **Gap.** Keep direction, release, safe impact surface and rotation. |
 
+No generated workout uses `trap_bar_carry`, `zercher_carry`, `goblet_carry`, `farmers_carry`, `suitcase_carry` or `sled_pull` today. The goblet and farmers carries are still used as replacements.
+
 The remaining **29 generated main movements** need no extra item. They include recovery and cooldown rows. Reverse, walking and lateral lunges and Cossack squats can use bodyweight. Walking lunges keep steps. Confirm safe space for sprints and jumps even with no missing gear.
 
 ## Equipment and coaching checks before approval
 
 - **Options on the same exercise.** The catalog treats DB and KB as alternatives where listed together. It also accepts DB on Romanian deadlift, overhead press and push press. These three have percentage-based loads, and the Romanian deadlift cue specifies a barbell. Check the demo, total versus per-hand weight and whether a max for a different implement is usable. A gear match alone cannot establish this. A band for face pulls or Pallof work assumes a suitable band and secure anchor. A mini band alone may be inadequate.
 - **Variants after selection.** Incline and decline push-ups still need a bench. A banded bird dog still needs a band. A supported squat requires sturdy support. Check the actual selected movement even if its template source is available. Avoid duplicate exercises. Reject advanced choices for Novice and Moderate, retain the training-age and youth caps, and review weekly push/pull and knee/hip balance.
-- **Demos.** The [motion registry](../lib/exerciseFigure/clips.ts) covers 196 of 198 seed entries. `snap_down` and `drop_landing` lack clips. All named Home candidates have mappings. Check actual props and technique before approval, especially shared clips for Nordic curls, pull-ups, woodchops and jumps. The [renderer notes](exercise-figure/README.md) explain the box jump recording. No visual sign-off is implied.
+- **Demos.** The [motion registry](../lib/exerciseFigure/clips.ts) covers every seed entry but `air_bike`. All named Home candidates have mappings. Check actual props and technique before approval, especially shared clips for Nordic curls, pull-ups, woodchops and jumps. The [renderer notes](exercise-figure/README.md) explain the box jump recording. No visual sign-off is implied.
 - **Provenance.** [Greg’s programming audit](https://github.com/ahmadao2214/asrafit/issues/187) and [its follow-ups](https://github.com/ahmadao2214/asrafit/pull/274) address difficulty, progression, dose and balance. [The old matcher at 8772bc16](https://github.com/ahmadao2214/asrafit/blob/8772bc16/docs/exercise-equipment-audit.md) guessed from tags, treated bodyweight as overriding support gear and excluded warm-ups. Neither source grants equipment approval under [#276](https://github.com/ahmadao2214/asrafit/issues/276). Bench press → push-up, back squat → bodyweight squat and the Pallof hold → bear crawl hold are test fixtures only.
 
 ## Separate Power Day follow-up
 
-These five [#56 proposals](https://github.com/ahmadao2214/asrafit/blob/8772bc16/docs/EQUIPMENT_TOGGLE_PLAN.md) require programming review outside the Home substitutions. Gym keeps the current workout. Only sled push among these targets has a current seed and demo mapping.
+These five [#56 proposals](https://github.com/ahmadao2214/asrafit/blob/8772bc16/docs/EQUIPMENT_TOGGLE_PLAN.md) require programming review outside the Home substitutions. Gym keeps the current workout. Sled push, the assault bike (`air_bike`) and the ski erg are in the seed; the air bike has no demo yet.
 
 | Proposed change | Programming question |
 |---|---|
@@ -129,4 +133,4 @@ These five [#56 proposals](https://github.com/ahmadao2214/asrafit/blob/8772bc16/
 
 ## Refresh the list
 
-Run `bun scripts/equipment-audit.ts` locally and paste its tab-separated output into a spreadsheet. The report reads the local seeds and templates and lists all 198 movements, slot counts, warm-up pool membership, dose kind for main work, missing items with no options and with every Home option, demo clip and approved targets. Filter for nonzero main or warm-up slots and a nonempty missing item. At revision `11397656`, 60 of 89 distinct main movements and 5 of 36 distinct warm-ups needed extra equipment. With all eight options selected, 18 main movements and no warm-ups still need other gear (a barbell, rack, trap bar, cable machine, sled or incline bench). Templates and current production assignments may differ.
+Run `bun scripts/equipment-audit.ts` locally and paste its tab-separated output into a spreadsheet. The report reads the local seeds and templates and lists all 201 movements, slot counts, warm-up pool membership, dose kind for main work, missing items with no options and with every Home option, demo clip and approved targets. Filter for nonzero main or warm-up slots and a nonempty missing item. On December 23, 2026, 56 of 85 distinct main movements and 5 of 36 distinct warm-ups needed extra equipment. With all eight options selected, 18 main movements and no warm-ups still need other gear (a barbell, rack, trap bar, cable machine, sled, conditioning machine, ankle anchor or incline bench). Templates and current production assignments may differ.

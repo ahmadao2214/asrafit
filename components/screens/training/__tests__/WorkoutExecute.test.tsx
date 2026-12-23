@@ -1018,8 +1018,7 @@ describe('FinishStripScreen', () => {
   })
 })
 
-// The contract with data a story never shows by default: the worst cases in
-// components/screens/training/__tests__/fixtures/workout.ts, and the callbacks only the app wires.
+// The contract with the worst cases in fixtures/workout.ts, and the callbacks only the app wires.
 describe('Workout screens with real-shaped data', () => {
   const renderIn = (ui: React.ReactElement) => render(ui, { wrapper: AllTheProviders })
 

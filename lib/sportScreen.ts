@@ -3,9 +3,8 @@ import type { Phase } from '../types'
 import type { SportThemeName } from './sportTamaguiTheme'
 import type { PhaseName, TodaySeason } from './todayScorebug'
 
-// The signed-in screens that moved onto the basketball sport theme (issue #209).
-// Each one wraps itself in <Theme name={sportSchemeFor(scheme)}>; the app root
-// stays on light and dark, so auth and unmoved screens are untouched.
+// Rules for the screens on a sport theme. Each one wraps itself in
+// <Theme name={sportSchemeFor(scheme)}>; the app root stays on light and dark.
 
 /** The app's scheme → sport theme. Dark is the chalkboard, anything else the whiteboard. */
 export function sportSchemeFor(colorScheme: string | null | undefined): SportThemeName {
@@ -19,7 +18,7 @@ export function sportSchemeFor(colorScheme: string | null | undefined): SportThe
  */
 export const MARKER = '$marker' as ColorTokens
 
-/** The phase words a moved screen shows. The GPP/SPP/SSP codes stay in the data. */
+/** The phase words the screens show. The GPP/SPP/SSP codes stay in the data. */
 export const PHASE_WORDS: Record<Phase, PhaseName> = {
   GPP: 'Build',
   SPP: 'Train',
@@ -103,9 +102,10 @@ function calendarDaysUntil(from: Date, until: Date): number {
 }
 
 /**
- * The scorebug's third cell. A dated season counts down to the first game; once
- * the game is here it reads in season. With no date (no set season, or a
- * backend that doesn't send one yet) it is the plan's week of its total.
+ * The season as a readout; the scorebug doesn't show it. A dated season counts
+ * down to the first game; once the game is here it reads in season. With no
+ * date (no set season, or a backend that doesn't send one yet) it is the
+ * plan's week of its total.
  */
 export function todaySeason(input: {
   seasonStartsAt: number | null | undefined

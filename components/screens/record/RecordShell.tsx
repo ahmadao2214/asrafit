@@ -45,9 +45,9 @@ export interface RecordShellProps {
   activeTab?: SystemTabId
   onSelectTab?: (tab: SystemTabId) => void
   /**
-   * The host navigator already draws a tab bar under this screen (the live app
-   * until slice 3 swaps the tab bar). The screen then draws none of its own,
-   * and the footer sits on that bar rather than the home indicator.
+   * The host navigator already draws a tab bar under this screen. The screen
+   * then draws none of its own, and the footer sits on that bar rather than
+   * the home indicator.
    */
   hostTabBar?: boolean
   /** Pinned under the scroll content: the one filled button and an optional text action. */
