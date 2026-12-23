@@ -290,6 +290,8 @@ describe('a workout moved onto today on the calendar', () => {
 })
 
 describe("the calendar on the athlete's day", () => {
+  afterEach(() => jest.useRealTimers())
+
   it("marks the athlete's today, not the server's", async () => {
     const { asAthlete } = await setup()
     const day = behind()
@@ -301,14 +303,13 @@ describe("the calendar on the athlete's day", () => {
   })
 
   it("lets a workout move onto the athlete's today (regression: refused as a past date)", async () => {
+    // A Thursday, so the athlete's Wednesday has a later day in its week to move
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(new Date(2030, 0, 3, 12))
     const { asAthlete } = await setup()
     const day = behind()
     const calendar = await asAthlete.query(api.workoutCalendar.getFullProgramCalendar, day)
-    // Another day of the athlete's week (moves stay in the week) moves onto today
-    const todayDate = athleteToday(day)
-    const other = isoDate(
-      new Date(todayDate.getTime() + (todayDate.getDay() === 6 ? -1 : 1) * DAY + 12 * 60 * MINUTE)
-    )
+    const other = isoDate(new Date(athleteToday(day).getTime() + DAY + 12 * 60 * MINUTE))
     const source = calendar!.calendarData[other].workouts[0]
     const result = await asAthlete.mutation(api.workoutCalendar.moveWorkoutToDate, {
       ...day,

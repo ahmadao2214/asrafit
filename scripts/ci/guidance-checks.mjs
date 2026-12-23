@@ -13,7 +13,8 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const TEXT_INPUT = /<TextInput\b/
 // A screen shell that pads for the keyboard, or the sheet that lifts itself.
 export const KEYBOARD_HANDLING = /<KeyboardAvoidingView\b|Keyboard\.addListener\(/
-export const SAFE_AREA = /\buseSafeAreaInsets\(|<SafeAreaView\b/
+// useWindowInsets (hooks/) is the window's own insets, for a sheet or overlay above the offline line.
+export const SAFE_AREA = /\buse(?:SafeArea|Window)Insets\(|<SafeAreaView\b/
 export const TEST_FILE = /\.test\.(?:[cm]?js|jsx|ts|tsx)$/
 
 const SOURCE_EXTENSIONS = ['.tsx', '.ts', '/index.tsx', '/index.ts']
@@ -56,7 +57,7 @@ function renderedNames(body, tree, handling) {
     if (ts.isCallExpression(node)) {
       const callee = node.expression.getText(tree)
       if (callee === 'Keyboard.addListener') handling.add(KEYBOARD_HANDLING)
-      if (callee === 'useSafeAreaInsets') handling.add(SAFE_AREA)
+      if (callee === 'useSafeAreaInsets' || callee === 'useWindowInsets') handling.add(SAFE_AREA)
     }
     ts.forEachChild(node, collect)
   }

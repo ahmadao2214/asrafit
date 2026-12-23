@@ -135,6 +135,16 @@ describe('keyboard avoidance', () => {
     })
   }
 
+  it('takes either inset hook as safe-area handling, and no other', () => {
+    const read = (hook) =>
+      readTree({
+        'app/home.tsx': `export default function Home() { const insets = ${hook}(); return <View pt={insets.top} /> }`,
+      })
+    expect(findSafeAreaGaps(home, read('useSafeAreaInsets'))).toEqual([])
+    expect(findSafeAreaGaps(home, read('useWindowInsets'))).toEqual([])
+    expect(findSafeAreaGaps(home, read('useKeyboardInsets'))).toEqual(home)
+  })
+
   it('ignores unused JSX even when the value is logged', () => {
     const read = withFrame(
       'function Home() { const unused = <Frame />; console.log(unused); return <TextInput /> }'

@@ -36,6 +36,7 @@ const mockAbandon = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({ pauseSession: mockPause, resumeSession: mockResume, abandonSession: mockAbandon })[name] ??
@@ -164,5 +165,31 @@ describe('Exiting a workout', () => {
     expect(queryByTestId('execute-pause-dialog')).toBeNull()
     expect(mockPause).not.toHaveBeenCalled()
     expect(mockReplace).not.toHaveBeenCalled()
+  })
+})
+
+describe('A session that can no longer be logged', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('says a workout discarded elsewhere is gone, and goes to Today', () => {
+    const view = renderSession()
+    expect(view.getByTestId('execute-exit')).toBeTruthy()
+    mockSession = { ...mockSession, status: 'abandoned' }
+    view.rerender(<WorkoutExecutionScreen />)
+    expect(view.getByText('This workout was discarded.')).toBeTruthy()
+    expect(view.queryByTestId('execute-exit')).toBeNull()
+    fireEvent.press(view.getByText('Go to Today'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    expect(mockPause).not.toHaveBeenCalled()
+  })
+
+  it('stops loading when the session does not exist', () => {
+    mockSession = null
+    const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    expect(getByText('Workout not found')).toBeTruthy()
+    fireEvent.press(getByText('Go to Today'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
   })
 })
