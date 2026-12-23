@@ -780,11 +780,15 @@ describe('payoff muscle glow', () => {
         const palette = chalkPalette(slug, 'basketball', scheme)
         expect([palette[7], palette[67]]).toEqual([0, 0])
       }
-    // At 0 the shader takes the hatching exactly as it was, and nothing else reads the switch.
+    // At 0 the shader takes the hatching exactly as it was, and nothing past the next line reads the switch.
     expect(CHALK_SHADER).toContain(
       'let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);'
     )
-    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(3)
+    // The payoff's tint arrives faded (`writeInk`), so only the hatching fades here.
+    expect(CHALK_SHADER).toContain(
+      'col=mix(col,support,smoothstep(.61-ds,.61+ds,help)*select(glow,1.,paint.hatch.w>0.));'
+    )
+    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(4)
   })
 
   it('fades the fill, its edge, its contour and its seal together', () => {

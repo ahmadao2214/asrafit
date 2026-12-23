@@ -478,14 +478,15 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
  }
  // Upper back should not leak over the anterior armhole.
  if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
- // The payoff sets hatch.w: a solid tint by that much. Everywhere else it is 0, and the hatching stands.
+ // The payoff sets hatch.w: a solid tint by that much, which it fades itself. Everywhere else it is 0,
+ // and the hatching stands and fades with the glow.
  let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);
  let band=vec3f(.034,.029,.025);
  // Slopes are taken before the side at rest is cut away, so the cut draws no edge of its own.
  let ds=clamp(select(fwidth(help),fwidth(middle.y),resting)*.47,.025,.32);
  let grad=select(length(vec2f(dpdx(core),dpdy(core))),length(vec2f(dpdx(middle.x),dpdy(middle.x))),resting);
  if(resting){core=middle.x;help=middle.y;}
- col=mix(col,support,smoothstep(.61-ds,.61+ds,help)*glow);
+ col=mix(col,support,smoothstep(.61-ds,.61+ds,help)*select(glow,1.,paint.hatch.w>0.));
  let dw=clamp(grad*scene.viewport.w*1.04,.062,.363);
  let line=smoothstep(.46-dw*1.33,.46-dw*.88,core);
  let inside=smoothstep(.46-dw*.14,.46+dw*.27,core);
