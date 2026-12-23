@@ -101,7 +101,8 @@ url: ${VERIFY_URL}
     visible:
       id: "today-heading|.*, week \\d+"
     timeout: 30000
-- assertVisible: '(?i)pre-game'
+- assertVisible: 'View Workout'
+- assertNotVisible: 'Start Workout'
 - assertNotVisible: 'Resume Workout'
 - takeScreenshot: 04-today-after
 
