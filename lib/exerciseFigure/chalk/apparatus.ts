@@ -684,6 +684,7 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   tennis_ball: true,
   badminton_racquet: true,
   shuttle: true,
+  pom_pom: true,
   baseball_bat: true,
   baseball: true,
   softball_bat: true,
@@ -925,6 +926,31 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         grip: 0.0145,
       })
       return
+    case 'pom_pom': {
+      // Strands out of a small core, evenly spread, two colors.
+      sphere(m, bone, [0, 0, 0], 0.05, MAT_BORDER, 12, 8)
+      const n = 110
+      for (let k = 0; k < n; k++) {
+        const z = 1 - (2 * k + 1) / n
+        const turn = k * Math.PI * (3 - Math.sqrt(5))
+        const wide = Math.sqrt(1 - z * z)
+        const d: Vec3 = [wide * Math.cos(turn), wide * Math.sin(turn), z]
+        const u: Vec3 = [-Math.sin(turn), Math.cos(turn), 0]
+        const w = cross(d, u)
+        const mat = k % 3 ? MAT_BORDER : MAT_CORD
+        const at = (r: number, a: number) =>
+          m.vertex(
+            add(mul(d, r), add(mul(u, 0.021 * Math.cos(a)), mul(w, 0.021 * Math.sin(a)))),
+            d,
+            [bone, bone, 0],
+            mat
+          )
+        const tip = m.vertex(mul(d, 0.128 + 0.012 * (k % 2)), d, [bone, bone, 0], mat)
+        const [a, b, c] = [0, 1, 2].map((q) => at(0.045, (q * 2 * Math.PI) / 3))
+        m.I.push(a, b, tip, b, c, tip, c, a, tip)
+      }
+      return
+    }
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
       sphere(m, bone, [0, 0, 0], 0.024, MAT_RIM, 16, 9)

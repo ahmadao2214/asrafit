@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(11)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(10)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -228,7 +228,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(16)
+    expect(getters.length).toBe(17)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 

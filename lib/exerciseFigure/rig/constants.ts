@@ -104,6 +104,8 @@ export const PROP_KIND_ID = {
   softball_bat: 111,
   softball: 112,
   football: 113,
+  // The six stick-and-ball sports of this wave take 114 to 120.
+  pom_pom: 121,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */

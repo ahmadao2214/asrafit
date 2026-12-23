@@ -74,6 +74,7 @@ const SPORTS: Record<
   'martial-arts': { category: 4 },
   wrestling: { category: 4 },
   gymnastics: { category: 2 },
+  cheerleading: { category: 2, hands: 'r' },
   tennis: {
     category: 3,
     strike: 'winner',

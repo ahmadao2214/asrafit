@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Seventeen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Eighteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -80,6 +80,7 @@ type SportChainId =
   | 'roundhouse'
   | 'shot'
   | 'tuck'
+  | 'toetouch'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -593,6 +594,12 @@ const DIRECTIONS = {
       2.6
     ),
   },
+  toe_touch: {
+    ink: LEGS,
+    effort: drive(0.6, 1.05),
+    // From the front, where the legs open to both sides.
+    shot: riding(-24, 4, always(-0.1), always(1.05), always(2.7), 2.5),
+  },
   back_tuck: {
     ink: LEGS,
     // The jump: the flip is only as high as the push.
@@ -691,6 +698,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   roundhouse: TOUCHDOWN + TAIL,
   double_leg: TOUCHDOWN + TAIL,
   back_tuck: TOUCHDOWN + TAIL,
+  toe_touch: TOUCHDOWN + TAIL,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -1296,6 +1304,18 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'flip',
     held: 1.35,
   }),
+  toetouch: sportChain({
+    clip: 'toe_touch',
+    opener: 'power',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    prop: 'pom_pom',
+    prop2: 'pom_pom',
+    drive: 0.6,
+    hit: 1.27,
+    strike: 'jump',
+    held: 1.27,
+  }),
   climb: sportChain({
     clip: 'trail_climb',
     opener: 'endurance',
@@ -1653,9 +1673,10 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'martial-arts': 'roundhouse',
   wrestling: 'shot',
   gymnastics: 'tuck',
+  cheerleading: 'toetouch',
 }
 
-/** Seventeen sports have a chain of their own. Every other gets its training category's. */
+/** Eighteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null

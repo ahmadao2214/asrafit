@@ -1047,6 +1047,50 @@ def back_tuck(rig, base):
     return frame, land
 
 
+def poms(s):
+    """A pom-pom in each fist, turning with the hand."""
+    out = dict(s)
+    for name, side in (('propM', 'r'), ('prop2M', 'l')):
+        j = s['joints']
+        wrist, knuckle = j['hand_' + side], j['middle_01_' + side]
+        z = (knuckle - wrist).unit()
+        x = j['index_01_' + side] - j['pinky_01_' + side]
+        x = (x - z * x.dot(z)).unit()
+        out[name] = m.transform(m.matrix((x, z.cross(x), z)), wrist + z * .085)
+    return out
+
+
+def toe_touch(rig, base):
+    """Cheer: a toe-touch jump. High V, the arms circle down, and at the top both legs lift out to the
+    hands with the toes pointed and the chest up. The feet land together."""
+    land, off, on = 2.25, .98, 1.60
+    into = INTO['toe_touch']
+
+    def arms(t, side, s):
+        way = flow(t, (.45, V(.50, -.12, .84)), (.60, V(.52, -.12, .82)), (.72, V(.80, -.30, .1)), (.84, V(.42, -.28, -.84)),
+                   (off, V(.72, -.28, .30)), (1.2, V(.93, -.33, -.05)), (on, V(.50, -.32, -.78)), (1.9, V(.34, -.38, -.75)))
+        return V(way.x * s, way.y, way.z), .522, V(0, -.3, -1)
+
+    top = Figure(rig, V(0, 0, 0), .10, arch=-.05)
+    top.gaze(0, .02)
+    for side, s in SIDES:
+        out = V(.90 * s, -.40, .17)
+        top.limb(side, out + V(0, 0, .02), out, out + V(0, 0, -.10), V(0, -.35, 1))
+        top.hand(side, top.j['upperarm_' + side] + V(.93 * s, -.36, -.02).unit() * .526, V(.2 * s, .5, -.6), None, V(0, -.3, -1), .35)
+
+    jump = leap(rig, base, into, land, off, on, dict(l=V(.065, -.14, 0), r=V(-.065, -.14, 0)), .82, arms,
+                lambda side, s, goal: V(.065 * s, goal['ball_' + side].y, 0), [(off + .03, off + .27, top.frame())], lambda t: None)
+
+    def frame(t):
+        s = jump(t)
+        if t > on + .12:
+            s = settle(rig, s, base.at(into + t - land), smooth((t - on - .12) / .45),
+                       dict(l=hop(t, 1.78, 1.98, .05), r=hop(t, 1.96, 2.18, .05)))
+        return poms(s)
+
+    return frame, land
+
+
 def double_leg(rig, base):
     """Wrestling: a double-leg shot at nobody. The level drops, the lead leg steps deep and its knee goes
     to the mat, the trail leg comes up outside, and the legs drive the body up."""
@@ -1146,6 +1190,7 @@ POSED = {
     'trail_climb': (trail_climb, 'bodyweight_squat'),
     'roundhouse': (roundhouse, 'bodyweight_squat'),
     'back_tuck': (back_tuck, 'bodyweight_squat'),
+    'toe_touch': (toe_touch, 'bodyweight_squat'),
     'double_leg': (double_leg, 'bodyweight_squat'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
@@ -1154,7 +1199,7 @@ POSED = {
 
 
 # The base motion's time at the landing, for the posed moves that settle in it. The others leave.
-INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86, back_tuck=2.86)
+INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86, back_tuck=2.86, toe_touch=2.86)
 
 
 # ---------------------------------------------------------------- assembling and checking
@@ -1279,7 +1324,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
 TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008,
-           trail_climb=.0013, back_tuck=.0015)
+           trail_climb=.0013, back_tuck=.0015, toe_touch=.0015)
 
 
 def main():

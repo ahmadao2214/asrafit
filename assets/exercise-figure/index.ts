@@ -246,6 +246,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get roundhouse(): string {
     return require('./roundhouse.wfm.ts').default
   },
+  get toe_touch(): string {
+    return require('./toe_touch.wfm.ts').default
+  },
   get trail_climb(): string {
     return require('./trail_climb.wfm.ts').default
   },
