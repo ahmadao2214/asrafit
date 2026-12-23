@@ -322,10 +322,21 @@ describe('First Run reveal', () => {
     })
 
     it.each([
-      ['its first game', answers.seasonStart, 'Take it to your first game.'],
-      ['game speed with no season', null, 'Bring it to game speed.'],
-    ])('takes another sport to %s', async (_to, seasonStart, line) => {
-      await open({ sportId: 'soccer', seasonStart })
+      ['soccer to its own move', 'soccer', null, 'Put it upper 90.'],
+      [
+        'a sport without one to its first game',
+        'lacrosse',
+        answers.seasonStart,
+        'Take it to your first game.',
+      ],
+      [
+        'a sport without one to game speed, with no season',
+        'lacrosse',
+        null,
+        'Bring it to game speed.',
+      ],
+    ])('takes %s', async (_to, sportId, seasonStart, line) => {
+      await open({ sportId, seasonStart })
       await reach({ phase: 'sharpen', beat: 'jump', cue: 'sharpen' })
       expect(at('cue').props.children).toBe(line)
     })
