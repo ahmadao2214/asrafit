@@ -9,7 +9,9 @@ import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
 import type { WorkoutSlot } from '../lib/workoutSlot'
+import { useOfflineLine } from './useOffline'
 import { useScreenFocused } from './useScreenFocused'
+import { useSlow } from './useSlow'
 
 export interface StartWorkoutRequest {
   template: Pick<Doc<'program_templates'>, '_id' | 'phase' | 'week' | 'day'>
@@ -120,5 +122,9 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
     [setTodayFocus, startSession, pauseSession, toExecute]
   )
 
-  return { starting, start }
+  // `slow`: nothing is sent again. When the start lands it opens, or is paused if they left.
+  // Offline, the app's own line already says why it waits
+  const offline = useOfflineLine()
+  const slow = useSlow(starting) && !offline
+  return { starting, slow, start }
 }

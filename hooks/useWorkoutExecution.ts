@@ -6,6 +6,7 @@ import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
+import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -326,7 +327,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // device).
   const exerciseOrder =
     queue.unsavedOrder && queue.unsavedOrder.length > 0 ? [...queue.unsavedOrder] : undefined
-  const { acknowledge: acknowledgeOrder } = queue
 
   const markWarmupStart = useCallback(async () => {
     if (startTrackedRef.current || !session || !template) return
@@ -447,31 +447,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   )
 
   /**
-   * Save, then move to the next exercise. Resolves false at the last
-   * exercise, where the athlete finishes the workout instead.
+   * Move to the next exercise and save on the way. The move doesn't wait for
+   * the save: the sets stay in the log, which keeps trying until they land.
+   * False at the last exercise, where the athlete finishes the workout instead.
    */
-  const { currentPayload, cancelPendingSave } = setLog
+  const { currentPayload, cancelPendingSave, saveNow } = setLog
   const { stepForward } = queue
-  const next = useCallback(async (): Promise<boolean> => {
+  const next = useCallback((): boolean => {
     if (endedRef.current) return false
     claimPause()
-    // Cancel any debounced autosave so it cannot race with this explicit save or completion.
-    cancelPendingSave()
-    if (sessionId) {
-      await saveProgress({ exercises: currentPayload(), exerciseOrder })
-      if (exerciseOrder) acknowledgeOrder(exerciseOrder)
-    }
+    void saveNow()
     return stepForward()
-  }, [
-    sessionId,
-    saveProgress,
-    currentPayload,
-    cancelPendingSave,
-    exerciseOrder,
-    acknowledgeOrder,
-    stepForward,
-    claimPause,
-  ])
+  }, [saveNow, stepForward, claimPause])
 
   const { completions } = setLog
   const [localSave, setLocalSave] = useState<'saving' | 'saved' | 'failed'>('saving')
@@ -557,8 +544,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       return outcome
     })
     completionRef.current = attempt
+    if (sessionId) trackSessionEnding(sessionId, 'finishing', attempt)
     return attempt
-  }, [runCompletion, claimPause, sessionCompleted])
+  }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.
@@ -646,6 +634,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     queue,
     /** One completion per main exercise, in template order. */
     completions: setLog.completions,
+    /** Saves keep failing: the latest sets are only on this device. */
+    saveFailing: setLog.saveFailing,
     savedCompletions,
     setConflictCount,
     completionAt,

@@ -55,5 +55,5 @@ export function startErrorMessage(error: unknown): string {
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
   if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
   if (text.includes(SLOT_MOVED_MESSAGE)) return SLOT_MOVED_MESSAGE
-  return 'Failed to start workout. Please try again.'
+  return 'Couldn’t start your workout. Check your connection and try again.'
 }

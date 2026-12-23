@@ -3,6 +3,7 @@ import { Platform, Pressable, View } from 'react-native'
 import { ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   ActionButton,
@@ -11,6 +12,7 @@ import {
   MAX_FONT_SCALE,
   Overline,
   SectionTitle,
+  StatusNote,
   Supporting,
   SystemThemeProvider,
   TextAction,
@@ -199,6 +201,8 @@ export interface WorkoutDetailScreenProps {
   onReorder?: (fromIndex: number, toIndex: number) => void
   /** The start request is in flight. */
   starting?: boolean
+  /** Starting is slow: a line over the button says it is still going. */
+  startSlow?: boolean
   onBack?: () => void
   /** A lift row: open that lift in a sheet. It never starts the workout. */
   onOpenLift?: (lift: LiftRow) => void
@@ -226,6 +230,7 @@ function WorkoutDetailInner({
   reorderable = false,
   onReorder,
   starting = false,
+  startSlow = false,
   onBack,
   onOpenLift,
   onOpenWarmup,
@@ -253,14 +258,21 @@ function WorkoutDetailInner({
       testID={testID}
       footer={
         data.primaryLabel ? (
-          <ActionButton
-            label={data.primaryLabel}
-            onPress={onStartWorkout}
-            loading={starting}
-            sport={sport}
-            scheme={scheme}
-            testID={`${testID}-primary`}
-          />
+          <YStack gap="$2">
+            {startSlow ? (
+              <StatusNote center testID={`${testID}-start-slow`}>
+                {STILL_STARTING}
+              </StatusNote>
+            ) : null}
+            <ActionButton
+              label={data.primaryLabel}
+              onPress={onStartWorkout}
+              loading={starting}
+              sport={sport}
+              scheme={scheme}
+              testID={`${testID}-primary`}
+            />
+          </YStack>
         ) : undefined
       }
     >

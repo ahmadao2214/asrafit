@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { ConvexError } from 'convex/values'
 import { mainTemplateIndices } from '../lib/executionOrder'
+import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import {
   appendSet,
   dropUnloggedExtras,
@@ -13,6 +15,14 @@ import {
 
 /** How long the log waits after the last change before it saves. */
 export const AUTOSAVE_DELAY_MS = 2000
+/** The longest wait between two tries after saves have failed. */
+export const AUTOSAVE_RETRY_MAX_MS = 30_000
+
+/** The session was finished or discarded while the save was in flight: expected, and final. */
+const isEnded = (error: unknown) => String(error).includes('completed or abandoned')
+/** Another device changed the same set. The athlete is asked; sending it again can't help. */
+const isConflict = (error: unknown) =>
+  error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT
 
 export interface SetLogSave<TId extends string> {
   exercises: ExerciseCompletion<TId>[]
@@ -46,7 +56,7 @@ export function useSetLog<TId extends string>({
   ready: boolean
   /** True once the session was completed or paused; nothing saves after that. */
   endedRef: MutableRefObject<boolean>
-  /** Saves progress. Rejections are swallowed here, see `autosave`. */
+  /** Saves progress. A rejection is handled here, see `saveNow`. */
   save: (progress: SetLogSave<TId>) => Promise<unknown>
   /** A save that carried `order` succeeded. */
   onOrderSaved?: (order: readonly number[]) => void
@@ -136,27 +146,60 @@ export function useSetLog<TId extends string>({
     }
   }, [])
 
-  // A previous save can acknowledge the order during the debounce window.
-  const armedRef = useRef<{ completions: typeof completions; order: typeof order } | null>(null)
-  const autosave = useCallback(() => {
-    if (endedRef.current) return
-    cancelPendingSave()
-    timeoutRef.current = setTimeout(async () => {
-      // The session may have ended while the save was waiting
-      if (endedRef.current) return
-      if (completions.length === 0) return
-      try {
-        await saveWith(completions, armedRef.current?.order ?? null)
-      } catch (error) {
-        // "Already completed or abandoned" is expected when the workout ends
-        // while a save is in flight
-        if (!String(error).includes('completed or abandoned')) {
-          console.error('Failed to save progress')
-        }
-      }
-    }, AUTOSAVE_DELAY_MS)
-  }, [endedRef, cancelPendingSave, completions, saveWith])
+  // Saves failed in a row. One is retried quietly; from the second the athlete is told.
+  const failuresRef = useRef(0)
+  const [saveFailing, setSaveFailing] = useState(false)
+  // What a save sends, read when it runs: a retry sends the log as it stands by
+  // then, and a previous save can acknowledge the order while one waits.
+  const latestRef = useRef({ completions, order, saveWith })
+  latestRef.current = { completions, order, saveWith }
 
+  const unmountedRef = useRef(false)
+  const saveNowRef = useRef<() => Promise<void>>(async () => {})
+
+  /** Save after `delay`, in place of any save already waiting. */
+  const saveAfter = useCallback(
+    (delay: number) => {
+      cancelPendingSave()
+      timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null
+        void saveNowRef.current()
+      }, delay)
+    },
+    [cancelPendingSave]
+  )
+
+  /**
+   * Save the log as it stands, without waiting. Never rejects: a failed save is
+   * tried again, with the sets logged since, until one lands or the session ends.
+   */
+  const saveNow = useCallback(async () => {
+    cancelPendingSave()
+    // The session may have ended while the save was waiting
+    if (endedRef.current) return
+    const latest = latestRef.current
+    if (latest.completions.length === 0) return
+    try {
+      await latest.saveWith(latest.completions, latest.order)
+      failuresRef.current = 0
+      setSaveFailing(false)
+    } catch (error) {
+      if (isEnded(error) || isConflict(error)) return
+      console.error('Failed to save progress')
+      failuresRef.current += 1
+      if (failuresRef.current > 1) setSaveFailing(true)
+      // A newer change already has a save waiting: it carries these sets too
+      if (endedRef.current || unmountedRef.current || timeoutRef.current) return
+      saveAfter(Math.min(AUTOSAVE_DELAY_MS * 2 ** failuresRef.current, AUTOSAVE_RETRY_MAX_MS))
+    }
+  }, [endedRef, cancelPendingSave, saveAfter])
+  saveNowRef.current = saveNow
+
+  const autosave = useCallback(() => {
+    if (!endedRef.current) saveAfter(AUTOSAVE_DELAY_MS)
+  }, [endedRef, saveAfter])
+
+  const armedRef = useRef<{ completions: typeof completions; order: typeof order } | null>(null)
   // A change to the log, or a reorder made here, arms the save. The order
   // going back to null (its save acknowledged) or a waiting save's other
   // inputs changing re-arm it only when something is left to send.
@@ -169,7 +212,13 @@ export function useSetLog<TId extends string>({
     autosave()
   }, [completions, order, ready, autosave, endedRef])
 
-  useEffect(() => cancelPendingSave, [cancelPendingSave])
+  useEffect(() => {
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+      cancelPendingSave()
+    }
+  }, [cancelPendingSave])
 
   /**
    * The warm-up is done (finished or skipped): from now on saves write its
@@ -181,18 +230,9 @@ export function useSetLog<TId extends string>({
       const warmup = warmupRef.current
       if (!warmup || warmup.done) return
       warmupRef.current = { ...warmup, done: true, skipped }
-      if (endedRef.current || completions.length === 0) return
-      cancelPendingSave()
-      try {
-        await saveWith(completions, order)
-      } catch (error) {
-        if (!String(error).includes('completed or abandoned')) {
-          console.error('Failed to save the warm-up')
-        }
-        // The next set or pause saves it with everything else
-      }
+      await saveNow()
     },
-    [endedRef, completions, cancelPendingSave, saveWith, order]
+    [saveNow]
   )
 
   /** Write one set of the exercise in `slot` (see `completionSlotAt`). */
@@ -243,6 +283,9 @@ export function useSetLog<TId extends string>({
     /** The exercises array to send for the log as it stands. */
     currentPayload: useCallback(() => payload(completions), [payload, completions]),
     cancelPendingSave,
+    saveNow,
+    /** Saves keep failing: the latest sets are only on this device. */
+    saveFailing,
     /** Arm the debounced save again, e.g. after a pause that didn't save. */
     scheduleSave: autosave,
   }

@@ -139,6 +139,8 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
         {...model.data}
         busy={model.busy}
         confirmingDiscard={model.confirmingDiscard}
+        discardFailed={model.discardFailed}
+        note={model.note}
         {...model.actions}
       />
     )
@@ -151,6 +153,7 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
       scheme={scheme}
       {...model.data}
       starting={model.starting}
+      startSlow={model.startSlow}
       startPending={model.startPending}
       locked={model.locked}
       warmupSheet={model.warmupSheet}

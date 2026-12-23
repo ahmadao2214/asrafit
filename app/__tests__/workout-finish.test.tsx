@@ -7,6 +7,8 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
+import { SLOW_SAVE_MS } from '../../hooks/useSlow'
+import { FINISH_FAILED, FINISH_FAILED_LATER_TITLE, STILL_FINISHING } from '../../lib/saveMessages'
 
 // Finishing a workout: the last lift leads to the finish summary, which
 // completes the session as it shows (#373). Done only waits for that save and
@@ -727,5 +729,121 @@ describe('Finishing a workout', () => {
     // The logged sets stayed as they were frozen
     expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
     mockCalendar = null
+  })
+
+  it('moves to the next lift without waiting for a save that hangs or fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const save of [() => new Promise(() => {}), () => Promise.reject(new Error('server'))]) {
+        mockUpdateProgress.mockImplementationOnce(save)
+        const { getByTestId, unmount } = renderLastLift({
+          exercises: [
+            { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [logged, open] },
+            { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open] },
+          ],
+        })
+        expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+        unmount()
+      }
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  describe('when the save is slow or fails', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    /** The summary with its save on the way, and what settles it. */
+    async function slowFinish() {
+      let settle!: (value: unknown) => void
+      let fail!: (error: Error) => void
+      mockComplete.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = resolve
+            fail = reject
+          })
+      )
+      const view = renderLastLift()
+      await act(async () => {
+        fireEvent.press(view.getByTestId('execute-next'))
+      })
+      return { ...view, settle, fail }
+    }
+    const slow = () =>
+      act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+
+    it('lets Done go once it is slow, with the one save left to land', async () => {
+      const { getByTestId, queryByTestId, settle } = await slowFinish()
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(queryByTestId('finish-note')).toBeNull()
+      expect(mockReplace).not.toHaveBeenCalled()
+      await slow()
+      expect(getByTestId('finish-note')).toHaveTextContent(STILL_FINISHING)
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(mockReplace.mock.calls).toEqual([['/(athlete)']])
+      await act(async () => settle({ success: true }))
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads complete when a slow save lands with the athlete still there', async () => {
+      const { getByTestId, queryByTestId, settle } = await slowFinish()
+      await slow()
+      await act(async () => settle({ success: true }))
+      expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+      expect(queryByTestId('finish-note')).toBeNull()
+      expect(mockReplace).not.toHaveBeenCalled()
+    })
+
+    it('tells an athlete who left that the save failed after all', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await slow()
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-primary'))
+        })
+        expect(alert).not.toHaveBeenCalled()
+        await act(async () => fail(new Error('server')))
+        expect(alert.mock.calls.map(([title]) => title)).toEqual([FINISH_FAILED_LATER_TITLE])
+      } finally {
+        alert.mockRestore()
+        error.mockRestore()
+      }
+    })
+
+    it('says the sets are safe after a failure, and Finish later pauses with them', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await act(async () => fail(new Error('server')))
+        expect(getByTestId('finish-note')).toHaveTextContent(FINISH_FAILED)
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-later'))
+        })
+        expect(mockPause).toHaveBeenCalledTimes(1)
+        expect(mockPause.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
+        expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+        expect(mockComplete).toHaveBeenCalledTimes(1)
+      } finally {
+        error.mockRestore()
+      }
+    })
   })
 })

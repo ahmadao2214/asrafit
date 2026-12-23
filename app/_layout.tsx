@@ -99,6 +99,8 @@ function RootLayoutNav() {
     require('../components/feedback/BugReportProvider') as typeof import('../components/feedback/BugReportProvider')
   const { TelemetryLifecycle } =
     require('../components/TelemetryLifecycle') as typeof import('../components/TelemetryLifecycle')
+  const { OfflineFrame } =
+    require('../components/OfflineFrame') as typeof import('../components/OfflineFrame')
   const colorScheme = useColorScheme()
   const navigationTheme = useMemo(() => {
     // React Navigation paints the ground behind every screen and transition.
@@ -125,49 +127,51 @@ function RootLayoutNav() {
         <ThemeProvider value={navigationTheme}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <TelemetryLifecycle />
-          <Stack>
-            {/* Root redirects must not slide a second screen across the launch art. */}
-            <Stack.Screen
-              name="(first-run)"
-              options={{
-                headerShown: false,
-                animation: 'none',
-              }}
-            />
+          <OfflineFrame>
+            <Stack>
+              {/* Root redirects must not slide a second screen across the launch art. */}
+              <Stack.Screen
+                name="(first-run)"
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
 
-            {/* Auth routes (sign in, sign up) */}
-            <Stack.Screen
-              name="(auth)"
-              options={{
-                headerShown: false,
-              }}
-            />
+              {/* Auth routes (sign in, sign up) */}
+              <Stack.Screen
+                name="(auth)"
+                options={{
+                  headerShown: false,
+                }}
+              />
 
-            {/* Reassessment flow (phase completion check-in) */}
-            <Stack.Screen
-              name="(reassessment)"
-              options={{
-                headerShown: false,
-              }}
-            />
+              {/* Reassessment flow (phase completion check-in) */}
+              <Stack.Screen
+                name="(reassessment)"
+                options={{
+                  headerShown: false,
+                }}
+              />
 
-            {/* Main athlete dashboard */}
-            <Stack.Screen
-              name="(athlete)"
-              options={{
-                headerShown: false,
-                animation: 'none',
-              }}
-            />
+              {/* Main athlete dashboard */}
+              <Stack.Screen
+                name="(athlete)"
+                options={{
+                  headerShown: false,
+                  animation: 'none',
+                }}
+              />
 
-            {/* Index/landing page */}
-            <Stack.Screen
-              name="index"
-              options={{
-                headerShown: false,
-              }}
-            />
-          </Stack>
+              {/* Index/landing page */}
+              <Stack.Screen
+                name="index"
+                options={{
+                  headerShown: false,
+                }}
+              />
+            </Stack>
+          </OfflineFrame>
         </ThemeProvider>
       </BugReportProvider>
     </Provider>

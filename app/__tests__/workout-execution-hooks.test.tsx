@@ -321,6 +321,64 @@ describe('useSetLog', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  it('tries a failed save again by itself, and tells the athlete only when it keeps failing', async () => {
+    const { result, save } = setup()
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const pass = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms)
+      })
+    try {
+      save.mockRejectedValueOnce(new Error('server'))
+      act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+      await pass(AUTOSAVE_DELAY_MS)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(AUTOSAVE_DELAY_MS * 2)
+      expect(save).toHaveBeenCalledTimes(2)
+      expect(result.current.saveFailing).toBe(false)
+
+      save.mockRejectedValueOnce(new Error('server')).mockRejectedValueOnce(new Error('server'))
+      act(() => result.current.logSet(0, 1, { completed: true, skipped: false }))
+      await pass(AUTOSAVE_DELAY_MS)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(AUTOSAVE_DELAY_MS * 2)
+      expect(result.current.saveFailing).toBe(true)
+      expect(result.current.completions[0].sets.every((set) => set.completed)).toBe(true)
+
+      // The next try carries every set, and clears the line
+      await pass(AUTOSAVE_DELAY_MS * 4)
+      expect(save).toHaveBeenCalledTimes(5)
+      expect(save.mock.calls[4][0].exercises[1].sets.every((s: any) => s.completed)).toBe(true)
+      expect(result.current.saveFailing).toBe(false)
+      await pass(120_000)
+      expect(save).toHaveBeenCalledTimes(5)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('stops trying once the workout has ended or the screen is gone', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const leave of ['end', 'unmount']) {
+        const { result, save, endedRef, unmount } = setup()
+        save.mockRejectedValue(new Error('server'))
+        act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+        await act(async () => {
+          jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+        })
+        if (leave === 'end') endedRef.current = true
+        else unmount()
+        await act(async () => {
+          jest.advanceTimersByTime(120_000)
+        })
+        expect([leave, save.mock.calls.length]).toEqual([leave, 1])
+      }
+    } finally {
+      error.mockRestore()
+    }
+  })
+
   it('stays quiet when the save says the session is already completed', async () => {
     const { result, save } = setup()
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})

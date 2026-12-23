@@ -34,7 +34,7 @@ export interface ReassessmentMaxesScreenProps {
   currentMaxes?: readonly CheckInMax[]
   /** The maxes are saving: Continue shows its spinner and Skip waits. */
   saving?: boolean
-  /** Shown above the buttons when the save failed. */
+  /** Shown above the buttons when the save failed, or is slow. */
   error?: string | null
   onContinue?: () => void
   onSkip?: () => void
@@ -103,7 +103,7 @@ export function ReassessmentMaxesScreen({
           <TextAction
             label="Skip, keep current maxes"
             onPress={onSkip}
-            disabled={saving}
+            disabled={saving || !onSkip}
             testID={`${testID}-skip`}
           />
         </>

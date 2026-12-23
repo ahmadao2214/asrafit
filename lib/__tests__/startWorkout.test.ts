@@ -38,7 +38,7 @@ describe('startErrorMessage', () => {
 
   it('asks the athlete to try again for anything else', () => {
     expect(startErrorMessage(new Error('network'))).toBe(
-      'Failed to start workout. Please try again.'
+      'Couldn’t start your workout. Check your connection and try again.'
     )
   })
 })

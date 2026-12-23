@@ -4,6 +4,12 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · The offline line says "Offline. Keep the app open to save your changes." instead of the issue's wording · saves made offline wait in memory, so closing the app is what loses them (#348).
+- 2026-12-22 · Builder · The offline line shows after 4 seconds without a connection with the app in front, 8 on a launch that never connected, and pushes the screen down instead of covering it · a reconnect takes a moment, and no control should hide under it (#348).
+- 2026-12-22 · Builder · A save still going after 5 seconds is never sent again; the screen says so and lets the athlete go on · it is queued and may still land, so a second one could act twice (#348).
+- 2026-12-22 · Builder · Next on Execute no longer waits for the set save. A failed save retries by itself, and the athlete is told from the second failure in a row · offline, Next stayed busy forever, and one failure that fixes itself is no news (#348).
+- 2026-12-22 · Builder · Today holds Resume while a discard or a finish is still on its way · sets logged after a Resume would be refused once it lands (#348).
+- 2026-12-22 · Builder · A finish that fails also offers "Finish later", which pauses the workout; the Max and Gender sheets can be closed during a save · the only way on was a retry that might keep failing (#348).
 - 2026-12-22 · Builder · After a check-in, an open workout moved into the new phase keeps its date. The new phase's workout planned there gets a free date in its own week by the rule a save of training days uses, saved like a move · one workout a date, and the athlete's own move wins (#462).
 - 2026-12-22 · Builder · When a week of the new phase has no free date for that (seven days a week, or six with two moved workouts), the phase starts the day after the last moved workout · a few days' later start loses no workout and leaves nothing to move, where a save waits a whole week because its weeks already have dates (#462).
 - 2026-12-22 · Builder · Open means open as the calendar shows it after the check-in · a later save of training days judges it the same way, so the two can't disagree (#462).

@@ -1,10 +1,12 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Alert, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { LOADING_MARK_DELAY_MS, rememberAthleteSport } from '../../lib/loadingMark'
+import { SLOW_SAVE_MS } from '../../hooks/useSlow'
+import { STILL_SAVING_CHECK_IN, STILL_SAVING_MAXES, notSavedTitle } from '../../lib/saveMessages'
 import { SPORT_MARKS } from '../../lib/sportMarks'
 import { sportTheme } from '../../lib/sportTokens'
 
@@ -337,6 +339,54 @@ describe('maxes route → ReassessmentMaxesScreen', () => {
     expect(await findByText("That didn't save. Check your connection and try again.")).toBeTruthy()
     expect(mockPush).not.toHaveBeenCalled()
   })
+
+  it('goes on from a slow save without sending it again, and says if it then fails', async () => {
+    jest.useFakeTimers()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let fail!: (error: Error) => void
+      mockSetMultipleMaxes.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      setData()
+      mockParams = ANSWERS
+      const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+      fireEvent.changeText(getByTestId('reassessment-maxes-back_squat-input'), '140')
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      expect(mockPush).not.toHaveBeenCalled()
+      act(() => jest.advanceTimersByTime(SLOW_SAVE_MS))
+      expect(getByTestId('reassessment-maxes-error')).toHaveTextContent(STILL_SAVING_MAXES)
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      expect(mockSetMultipleMaxes).toHaveBeenCalledTimes(1)
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockPush.mock.calls[0][0].params.maxesUpdated).toBe('true')
+      await act(async () => fail(new Error('server')))
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(alert.mock.calls[0][0]).toBe(notSavedTitle('Your maxes'))
+    } finally {
+      alert.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  it('does not go on twice when a slow save lands after the athlete did', async () => {
+    jest.useFakeTimers()
+    try {
+      let land!: (value: unknown) => void
+      mockSetMultipleMaxes.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      setData()
+      mockParams = ANSWERS
+      const { getByTestId } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+      fireEvent.changeText(getByTestId('reassessment-maxes-back_squat-input'), '140')
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      act(() => jest.advanceTimersByTime(SLOW_SAVE_MS))
+      fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      await act(async () => land([]))
+      expect(mockPush).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -460,5 +510,28 @@ describe('results route → ReassessmentScreen', () => {
     await waitFor(() => expect(getByTestId('reassessment-confirm')).toBeTruthy())
     expect(getByTestId('reassessment-board').props.accessibilityLabel).not.toMatch(/moved to/)
     expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it('offers Today when saving is slow, in place of sending the check-in again', async () => {
+    jest.useFakeTimers()
+    try {
+      let land!: (value: unknown) => void
+      mockCompleteReassessment.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      setData()
+      mockParams = ON_MAXES
+      const { getByTestId, queryByTestId } = render(<DecisionRoute />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('reassessment-confirm'))
+      act(() => jest.advanceTimersByTime(SLOW_SAVE_MS))
+      expect(getByTestId('reassessment-error')).toHaveTextContent(STILL_SAVING_CHECK_IN)
+      expect(queryByTestId('reassessment-confirm')).toBeNull()
+      fireEvent.press(getByTestId('reassessment-done'))
+      expect(mockReplace.mock.calls).toEqual([['/(athlete)']])
+      await act(async () => land({}))
+      expect(mockCompleteReassessment).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

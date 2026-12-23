@@ -60,7 +60,11 @@ export function useWorkoutDetailScreen(
 ) {
   const { user } = useAuth()
   const now = useCurrentDate()
-  const { starting: isStarting, start: startWorkout } = useStartWorkout(navigation.toExecute)
+  const {
+    starting: isStarting,
+    slow: startSlow,
+    start: startWorkout,
+  } = useStartWorkout(navigation.toExecute)
   // The lift opened in a sheet, by its row id. It stays set while the sheet closes.
   const [openLiftId, setOpenLiftId] = useState<string | null>(null)
   const [liftOpen, setLiftOpen] = useState(false)
@@ -259,6 +263,7 @@ export function useWorkoutDetailScreen(
           reorderable: canStart && !isPaused && exercises.length > 1,
           onReorder: onReorderLifts,
           starting: isStarting || equipment.updating,
+          startSlow,
           equipment: canStart && equipment.control ? { ...equipment.control, order } : undefined,
           onOpenLift: (lift: LiftRow) => {
             setWarmupOpen(false)
@@ -310,6 +315,8 @@ export function useWorkoutDetailScreen(
             }),
             // Redo, where the phase and the athlete's level still allow it
             onDoAgain: isPhaseUnlocked && !template.aboveLevel ? () => void start() : undefined,
+            starting: isStarting,
+            startSlow,
           }
         : null,
   }
