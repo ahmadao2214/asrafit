@@ -108,28 +108,61 @@ export function trainingNote(person) {
   return person.opened ? 'Opened a workout, none finished' : 'Set up, no workout opened'
 }
 
+// "Go for beta" is a decision. "Go/no-go", "Go or no-go" and "Go-live" only name the question.
+const GO = /^go\b(?!-|\s*\/|\s+(or|no)\b)/i
+const NO_GO = /^(no[-\s]?go|hold|pause)\b/i
+
 /**
- * Ticks per section, and whether invites are clear. That needs exactly one heading starting with
- * "Before inviting", boxes under it, and a tick in every box from the top of the page to the end of
- * that part, smaller headings inside it included. Anything else holds.
+ * Ticks per section, and whether invites are clear.
+ *
+ * A top-level heading starting with "Go" is the founders' decision, unless one above it says no-go,
+ * hold or pause. `remaining` then counts the open boxes under it.
+ *
+ * Without one, clear needs exactly one heading starting with "Before inviting", boxes under it, and
+ * a tick in every box from the top of the page to the end of that part. Anything else holds.
+ *
+ * Smaller headings inside a part count as part of it.
  */
 export function launchState(sections) {
   const counted = sections.map((section) => {
     const checks = section.groups.flatMap((group) => group.checks)
     return { ...section, done: checks.filter((c) => c.done).length, total: checks.length }
   })
+  const listed = counted.filter((section) => section.total > 0)
+  const endOf = (start) => {
+    const next = counted.findIndex((s, i) => i > start && s.rank <= counted[start].rank)
+    return next < 0 ? counted.length : next
+  }
+  const openIn = (part) => part.reduce((sum, section) => sum + section.total - section.done, 0)
+
+  const top = Math.max(2, Math.min(...counted.map((section) => section.rank)))
+  const decision = counted.findIndex(
+    ({ title, rank }) => rank <= top && (GO.test(title) || NO_GO.test(title))
+  )
+  if (decision >= 0 && GO.test(counted[decision].title)) {
+    return {
+      sections: listed,
+      found: true,
+      decided: 'go',
+      decisionTitle: counted[decision].title,
+      remaining: openIn(counted.slice(decision, endOf(decision))),
+      clear: true,
+    }
+  }
+
   const gates = counted.filter((section) => /^before inviting\b/i.test(section.title))
   const found = gates.length === 1
   const start = counted.indexOf(gates[0])
-  const next = counted.findIndex((section, i) => i > start && section.rank <= gates[0]?.rank)
-  const end = next < 0 ? counted.length : next
+  const end = found ? endOf(start) : 0
+  const remaining = openIn(counted.slice(0, end))
   return {
-    sections: counted.filter((section) => section.total > 0),
+    sections: listed,
     found,
+    decided: null,
+    decisionTitle: '',
+    remaining,
     clear:
-      found &&
-      counted.slice(start, end).some((section) => section.total > 0) &&
-      counted.slice(0, end).every((section) => section.done === section.total),
+      found && remaining === 0 && counted.slice(start, end).some((section) => section.total > 0),
   }
 }
 
@@ -152,3 +185,36 @@ export const openIssues = (list) =>
   list
     .map(openIssue)
     .sort((a, b) => (a.priority || 'P9').localeCompare(b.priority || 'P9') || b.number - a.number)
+
+/** The priorities to pick from. An empty value means all of them. */
+export const PRIORITIES = [
+  ['', 'All'],
+  ...['P0', 'P1', 'P2', 'P3'].map((priority) => [priority, priority]),
+  ['none', 'No priority'],
+]
+
+/** Issues matching every choice made. An empty choice matches all. */
+export function filterIssues(issues, { query = '', area = '', priority = '' }) {
+  const wanted = query.toLowerCase().trim().replace(/^#/, '')
+  return issues.filter(
+    (issue) =>
+      (!area || issue.area === area) &&
+      (!priority || (issue.priority || 'none') === priority) &&
+      `${issue.number} ${issue.title}`.toLowerCase().includes(wanted)
+  )
+}
+
+/** Issues that need one of the founders. */
+export const waitingOnFounder = (issues) => issues.filter((issue) => issue.review || issue.greg)
+
+/** The counts next to the decision, from the lists GitHub sent. */
+export function workSummary(workData) {
+  const issues = openIssues(workData.issues.items)
+  return {
+    openIssues: issues.length,
+    urgentIssues: issues.filter(({ priority }) => priority === 'P0' || priority === 'P1').length,
+    openPrs: workData.open.items.length,
+    mergedPrs: workData.merged.items.length,
+    waitingOnFounder: waitingOnFounder(issues).length,
+  }
+}

@@ -7,7 +7,7 @@ a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--dim)}
 :focus-visible{outline:2px solid #527edc;outline-offset:2px;border-radius:6px}
 h1{font-size:30px;line-height:1.1;letter-spacing:-.6px;margin:0}h2{font-size:18px;line-height:1.25;letter-spacing:-.2px;margin:0}h3{font-size:14px;margin:20px 0 2px;color:var(--dim);font-weight:600}
 .dim{color:var(--dim);font-size:13px}.bar-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:3px;margin:12px 0 20px;background:var(--soft);border-radius:11px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;margin:12px 0 20px;background:var(--soft);border-radius:11px}
 nav button,.seg button{min-height:44px;padding:0 6px;text-align:center;border-radius:8px;font-size:14px;font-weight:500}
 nav button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--pick)}
 .seg{display:flex;padding:3px;background:var(--soft);border-radius:11px}.seg button{padding:0 14px}
@@ -35,9 +35,10 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .line{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}.line span:last-child{text-align:right}
 .four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.four div{background:var(--soft);border-radius:10px;padding:10px;font-size:14px;font-weight:600}.four small{display:block;font-weight:400;color:var(--dim)}
 select,input{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#1f1f23);padding:0 12px;min-width:0}
-.filter{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0 4px}.issue{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:11px 0;border-bottom:1px solid var(--line);text-decoration:none}.issue small{color:var(--dim)}.issue i{font-style:normal;font-size:13px;font-weight:600;color:var(--dim)}.issue i.P0,.issue i.P1{color:inherit}
+.filter{display:flex;flex-wrap:wrap;gap:8px 12px;margin:12px 0 4px}.filter input{flex:1 1 240px}.filter label{display:flex;flex:1 1 130px;align-items:center;gap:8px;font-size:13px;color:var(--dim)}.filter select{flex:1;width:0;color:light-dark(#242329,#ececf0)}
+.decided{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:16px;border-radius:12px;background:color-mix(in srgb,var(--ok) 12%,transparent)}.decided>svg{width:28px;height:28px;margin-top:2px;color:var(--ok)}.decided>div{display:grid;gap:6px;justify-items:start;min-width:0}.issue{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:11px 0;border-bottom:1px solid var(--line);text-decoration:none}.issue small{color:var(--dim)}.issue i{font-style:normal;font-size:13px;font-weight:600;color:var(--dim)}.issue i.P0,.issue i.P1{color:inherit}
 #results,.scroll{max-height:440px;overflow:auto}
-.people li,.people header b,.check div,.issue span,.line span:first-child,h2,h3{overflow-wrap:anywhere;min-width:0}.line span:last-child{flex:none}
+.people li,.people header b,.check div,.issue span,.line span:first-child,h1,h2,h3{overflow-wrap:anywhere;min-width:0}.line span:last-child{flex:none}
 [hidden]{display:none!important}
 @media(max-width:420px){.four{grid-template-columns:1fr 1fr}nav button{font-size:13px;padding:0 2px;white-space:nowrap}}
 .btn{min-height:44px;padding:0 16px;border-radius:10px;background:light-dark(#242329,#ececf0);color:light-dark(#fff,#17171a);font-weight:600;text-align:center}.btn:disabled{opacity:.55;cursor:default}

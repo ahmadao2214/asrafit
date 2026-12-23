@@ -14,7 +14,30 @@ A session opened as someone else from Clerk's dashboard is refused. The page clo
 
 The page's own files hold no data, so anyone can load the empty page. It stores nothing in the browser.
 
-## What it shows
+## The three tabs
+
+| Tab | What's on it |
+| --- | --- |
+| Go/no-go | The decision and checklist from Notion, then the live issues and pull requests from GitHub |
+| Overview | Incidents, bug reports, help requests, who used the app and trained |
+| Usage | What people used, workouts finished, the waitlist |
+
+On Go/no-go, Notion and GitHub load separately: if one doesn't answer, the other still shows.
+
+### The decision
+
+- **Go.** Start a top-level heading (heading 1 or 2) in the Notion checklist with "Go", such as `Go for beta · decided Dec 22`. The page then shows that heading as the decision, with the number of open boxes under it. A top-level heading above it that starts with "No-go", "Hold" or "Pause" cancels it, so put the newest decision first. Headings that only name the question, such as "Go/no-go" or "Go-live", don't count.
+- **No Go heading.** The page holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked.
+- Smaller headings inside a part count as part of it.
+
+### Issues and pull requests
+
+- Waiting on a founder: open issues labelled `greg`, `needs review` or `ready-for-review`.
+- In progress: open pull requests with a change in the last 14 days.
+- Finished in the last 7 days: merged pull requests.
+- Open issues: search by title or number, and filter by area and priority.
+
+## Where it comes from
 
 | Part | Source |
 | --- | --- |
@@ -24,7 +47,6 @@ The page's own files hold no data, so anyone can load the empty page. It stores 
 | App errors | Sentry, unresolved in the last 24 hours |
 | Issues and pull requests | GitHub, titles and labels only |
 
-- Go/no-go holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked. Smaller headings inside it count as part of it.
 - It loads when opened and on Refresh. It doesn't poll.
 - The waitlist shows the emails people signed up with, because they left no name. Account emails, report text and health answers are never sent to the page. Bug reports show who, when, how bad and which platform, with a link to Convex for the text.
 - Names are never sent to PostHog.

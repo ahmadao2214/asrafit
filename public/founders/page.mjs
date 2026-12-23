@@ -3,11 +3,13 @@
 // from Convex after a founder signs in, and nothing is stored in the browser.
 import {
   FUNNEL,
+  PRIORITIES,
   WEEKS,
   audience,
   byPerson,
   dayLabel,
   dayOf,
+  filterIssues,
   finishesIn,
   lastDays,
   launchState,
@@ -20,6 +22,8 @@ import {
   usageIn,
   usedApp,
   usedFeature,
+  waitingOnFounder,
+  workSummary,
 } from './view.mjs'
 
 // Public values, the same ones the app ships with. A test keeps them equal to eas.json.
@@ -227,7 +231,7 @@ async function load({ freshToken = false } = {}) {
 
 // ── The page ─────────────────────────────────────────────────────────────────
 
-const TABS = ['Go/no-go', 'Overview', 'Usage', 'Work']
+const TABS = ['Go/no-go', 'Overview', 'Usage']
 const FEATURES = [
   ['Today', 'today'],
   ['Program', 'program'],
@@ -253,7 +257,7 @@ const SHELL = `
 <div class="bar-row"><strong>AsraFit founders</strong><button class="refresh" id="refresh">${icon('again')}<span class="hide">Refresh.</span><span id="stamp" aria-live="polite"></span></button></div>
 <nav role="tablist" aria-label="Pages"></nav>
 <label class="toggle" id="ours" hidden><input type="checkbox">Include founder and test accounts</label>
-<div role="tabpanel" id="p0" aria-labelledby="t0"></div>
+<div role="tabpanel" id="p0" aria-labelledby="t0"><div id="launch-section"></div><div id="work-section"></div></div>
 <div role="tabpanel" id="p1" aria-labelledby="t1">
 <section><div class="tiles" id="tiles"></div>
 <div class="panel" id="critical" hidden><b>Any one of these is critical, even before it’s confirmed:</b><ul><li>An athlete may be hurt, or an exercise looks unsafe</li><li>A saved workout disappears</li><li>Someone sees another athlete’s account</li><li>People can’t sign in</li></ul></div></section>
@@ -266,7 +270,6 @@ const SHELL = `
 <section><h2>Finished in both weeks</h2><div id="weeks"></div></section>
 <section><h2>Waitlist</h2><div id="waitlist"></div></section>
 </div>
-<div role="tabpanel" id="p3" aria-labelledby="t3"></div>
 <button class="refresh" id="leave">Sign out</button>`
 
 function render() {
@@ -315,8 +318,8 @@ function render() {
 function showTab(index) {
   closeList()
   view.tab = index
-  // Only these two tabs count people
-  $('ours').hidden = index === 0 || index === 3 || !data.people.some((entry) => entry.ours)
+  // Go/no-go counts no people
+  $('ours').hidden = index === 0 || !data.people.some((entry) => entry.ours)
   TABS.forEach((_, i) => {
     $(`p${i}`).hidden = i !== index
     $(`t${i}`).setAttribute('aria-selected', i === index)
@@ -369,16 +372,35 @@ const personRow = (id, note) => {
 const when = (at) => `${dayLabel(dayOf(at))}, ${timeOf(at)}`
 const peopleTitle = (rows, what) => `${plural(rows.length, 'person', 'people')} ${what}`
 
+// Notion and GitHub each fill their own part, so one failing never hides the other
+
+/** GitHub's counts in one line. A plus marks a list that goes on past what we read. */
+function workLine() {
+  if (data.work?.status !== 'ok') return ''
+  const { issues, open, merged } = data.work.data
+  const counts = workSummary(data.work.data)
+  const some = (count, { more }) => `${count}${more ? '+' : ''}`
+  const noun = (count, { more }, word) => (count === 1 && !more ? word : `${word}s`)
+  return `<div class="dim" id="work-line">${some(counts.openIssues, issues)} open ${noun(counts.openIssues, issues, 'issue')} (${some(counts.urgentIssues, issues)} P0/P1) · ${some(counts.openPrs, open)} active ${noun(counts.openPrs, open, 'PR')} · ${some(counts.mergedPrs, merged)} merged in 7d</div>`
+}
+
 function renderLaunch() {
   const { launch } = data
+  const host = $('launch-section')
   if (launch.status !== 'ok') {
-    $('p0').innerHTML =
-      `<section><h1>Hold</h1><p>The Notion checklist isn’t showing. ${UNKNOWN[launch.status]}.</p></section>`
+    host.innerHTML = `<section><h1>Hold</h1><p>The Notion checklist isn’t showing. ${UNKNOWN[launch.status]}.</p></section>`
     return
   }
-  const { sections, clear, found } = launchState(launch.data.sections)
-  $('p0').innerHTML =
-    `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : found ? 'No invites until every box before inviting is ticked' : 'The checklist needs one heading that starts with “Before inviting”'}</div></div>${link(launch.data.url, 'Tick boxes in Notion')}</div></section>` +
+  const { sections, clear, found, decided, decisionTitle, remaining } = launchState(
+    launch.data.sections
+  )
+  const notion = link(launch.data.url, 'Tick boxes in Notion')
+  const card =
+    decided === 'go'
+      ? `<section class="decided">${icon('met')}<div><h1>${esc(decisionTitle)}</h1><div>${remaining ? `${plural(remaining, 'step')} left before flyers go up` : 'Every launch step is ticked'}</div>${workLine()}${notion}</div></section>`
+      : `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : found ? 'No invites until every box before inviting is ticked' : 'The checklist needs one heading that starts with “Before inviting”'}</div></div>${notion}</div></section>`
+  host.innerHTML =
+    card +
     sections
       .map(
         (section) =>
@@ -704,25 +726,24 @@ function plot(id, days, values, describe, onPick) {
 // ── Work, from GitHub ────────────────────────────────────────────────────────
 
 function renderWork() {
-  const host = $('p3')
+  const host = $('work-section')
   // A backend older than this page sends none
   const work = data.work ?? { status: 'failed' }
   if (work.status !== 'ok') {
-    host.innerHTML = `<p>The work in progress isn’t showing. ${UNKNOWN[work.status]}.</p>`
+    host.innerHTML = `<section><h2>Issues and pull requests</h2><p>The work in progress isn’t showing. ${UNKNOWN[work.status]}.</p></section>`
     return
   }
   const { open, merged } = work.data
   const issues = openIssues(work.data.issues.items)
   const line = (item, note) =>
-    `<div class="line"><span>${link(`https://github.com/${REPO}/issues/${item.number}`, item.title)}</span><span class="dim">${esc(note)}</span></div>`
+    `<div class="line"><span>${link(`https://github.com/${REPO}/issues/${item.number}`, item.title)}${item.priority ? ` <span class="tag">${esc(item.priority)}</span>` : ''}</span><span class="dim">${esc(note)}</span></div>`
   const section = (title, { more }, lines) =>
     `<section><div class="bar-row"><h2>${title}</h2><span class="dim">${lines.length || more ? `${lines.length}${more ? '+' : ''}` : ''}</span></div><div class="scroll">${lines.join('')}</div>${more ? '<p class="dim">GitHub has more than this page reads.</p>' : lines.length ? '' : '<p class="dim">Nothing right now</p>'}</section>`
-  const review = issues.filter((issue) => issue.review || issue.greg)
   host.innerHTML = `
 ${section(
   'Waiting on a founder',
   work.data.issues,
-  review.map((issue) => line(issue, issue.greg ? 'Greg' : ''))
+  waitingOnFounder(issues).map((issue) => line(issue, issue.greg ? 'Greg' : ''))
 )}
 ${section(
   'In progress',
@@ -734,16 +755,16 @@ ${section(
   merged,
   merged.items.map((pull) => line(pull, dayLabel(dayOf(pull.at))))
 )}
-<section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><select id="area" aria-label="Area"><option value="">All</option></select></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
+<section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><label>Area<select id="area"><option value="">All</option></select></label><label>Priority<select id="priority"></select></label></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
   for (const area of [...new Set(issues.map((issue) => issue.area))].sort())
     $('area').add(new Option(area, area))
+  for (const [value, title] of PRIORITIES) $('priority').add(new Option(title, value))
   const filter = () => {
-    const query = $('search').value.toLowerCase().trim().replace(/^#/, '')
-    const found = issues.filter(
-      (issue) =>
-        (!$('area').value || issue.area === $('area').value) &&
-        `${issue.number} ${issue.title}`.toLowerCase().includes(query)
-    )
+    const found = filterIssues(issues, {
+      query: $('search').value,
+      area: $('area').value,
+      priority: $('priority').value,
+    })
     const total = `${issues.length}${work.data.issues.more ? '+' : ''}`
     $('count').textContent =
       found.length === issues.length ? `${total} open` : `${found.length} of ${total}`
@@ -754,7 +775,7 @@ ${section(
       )
       .join('')
   }
-  $('search').oninput = $('area').onchange = filter
+  $('search').oninput = $('area').onchange = $('priority').onchange = filter
   filter()
 }
 
