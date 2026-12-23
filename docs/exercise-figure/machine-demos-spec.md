@@ -152,7 +152,7 @@ Add `lib/__tests__/exerciseFigureMachines.test.ts`, which decodes each shipped c
 - Top: hands between eye level and 10 cm above the crown, elbows 90–150°, trunk no more than 10° forward, knees at least 165°.
 - Bottom: hands 5–15 cm below the hip joint and within 10 cm in front of or behind it. Elbows 115–170°, trunk 30–60° forward, knees 130–160°. Start with the hands 10 cm below the joint.
 - The trunk starts the pull: it has bent at least 10° by the time the hands have dropped 20 cm, and 20° by the time the elbows start to open.
-- The wrists stay within 30° of straight.
+- The wrists stay within 25° of straight.
 - The hips hinge first: the trunk has bent at least 10° before the knees bend 10°.
 - The pull takes 28–40% of the loop. Concept2 asks for a return twice as long as the pull.
 - The cords, handles and fingers stay outside the drawn body.

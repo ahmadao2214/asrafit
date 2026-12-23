@@ -701,7 +701,7 @@ describe.each(['rower', 'ski_erg'])('%s ponytail', (clip) => {
 
 // --------------------------------------------------------------------------------------- ski erg
 
-/** Drawn skin of some body parts at every other sample: points and the way they face. */
+/** Drawn skin of some body parts at each of `steps` moments: points and the way they face. */
 function skinAt(
   clip: string,
   athlete: Athlete,
@@ -750,7 +750,6 @@ function toSkin(skin: Skin, q: Vec3) {
 }
 
 const SKI_LOOP = samples('ski_erg', 'standard').loop.length
-// Trunk, legs, head and shoulders. The arms are left out: the hands hold the handles.
 /** Every second vertex of a drawn hand, from its own handle, so it follows a handle that a fault moves. */
 function handSkin(athlete: Athlete, s: string) {
   const { loop } = samples('ski_erg', athlete)
@@ -769,6 +768,7 @@ const SKI_SKIN = Object.fromEntries(
   ATHLETES.map((athlete) => [
     athlete,
     {
+      // Trunk, legs, head and shoulders. The arms are left out: the hands hold the handles.
       cord: skinAt('ski_erg', athlete, SKI_LOOP, [3, 4, 5, 6]),
       head: skinAt('ski_erg', athlete, SKI_LOOP, [5]).map((s) => s.map(({ p }) => p[2])),
       thighs: skinAt('ski_erg', athlete, SKI_LOOP, [4], /^(pelvis|thigh|calf)/),
@@ -796,7 +796,7 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
       const middle = at(grip, [0, 0, 0])
       need('hands stay on the handles', len(sub(fist(j, s), middle)) < 0.004, i)
       const wrist = angle(j['lowerarm_' + s], j['hand_' + s], j['middle_01_' + s])
-      need('wrists stay nearly straight', wrist >= 150, wrist)
+      need('wrists stay nearly straight', wrist >= 155, wrist)
       const ball = j['ball_' + s]
       need('feet stay planted', len(sub(ball, loop[0].j['ball_' + s])) < 0.004, i)
       need(
@@ -831,8 +831,11 @@ function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?:
           const gap = toSkin(skins[i], add(collar, mul(line, d))) - SKI_ERG.cordR
           need('the cords clear the body', gap > 0, gap)
         }
-        for (const z of [SKI_HANDLE.bottom, SKI_HANDLE.top]) {
-          const gap = toSkin(skins[i], at(grip, [0, 0, z])) - SKI_HANDLE.r
+        for (const [z, r] of [
+          [SKI_HANDLE.bottom, SKI_HANDLE.footR],
+          [SKI_HANDLE.top, SKI_HANDLE.r],
+        ]) {
+          const gap = toSkin(skins[i], at(grip, [0, 0, z])) - r
           need('the handles clear the body', gap > 0, gap)
         }
         if (middle[2] < hips(j)[2] + 0.1) {
