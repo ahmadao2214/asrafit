@@ -1417,6 +1417,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     base: 'bodyweight_squat',
     into: 2.86,
     prop: 'pom_pom',
+    env: null,
     prop2: 'pom_pom',
     drive: 0.6,
     hit: 1.27,
@@ -2310,15 +2311,13 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
 }
 
 const PROP2_MATRIX = PROP_MATRIX + 16
-/** Hips this low are on the ground: no other finish brings them under half a metre. */
+/** Hips this low are on the ground: every finish that stays on its feet keeps them higher. */
 const LYING = 0.3
 /** The scene's equipment flag for a place whose floor ends over water (`scene.flags.x`). */
 const OVER_WATER = 3
 /** How high the water of a place stands, where it has any. */
-const waterOf = (env: EnvKind): number | null => {
-  const place = env && env in VENUE ? VENUE[env as keyof typeof VENUE] : {}
-  return 'water' in place ? place.water : null
-}
+const waterOf = (env: EnvKind): number | null =>
+  env === 'dive_platform' || env === 'swim_block' ? VENUE[env].water : null
 /** Balls that are not in the hands, up to this motion time: a blend leaves them on their own path. */
 const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
