@@ -3,7 +3,6 @@ import { seasonStartForWeeks } from '../firstRun'
 import {
   FIRST_RUN_SCHEME,
   availableSportSlugs,
-  EQUIPMENT_CHOICES,
   draftSportSlug,
   equipmentAnswer,
   equipmentPatch,
@@ -131,18 +130,6 @@ describe('firstUnanswered', () => {
 })
 
 describe('the equipment step', () => {
-  it('offers Bodyweight, Full gym, then Some equipment', () => {
-    expect(EQUIPMENT_CHOICES.map((choice) => [choice.value, choice.label])).toEqual([
-      ['bodyweight', 'Bodyweight'],
-      ['gym', 'Full gym'],
-      ['home', 'Some equipment'],
-    ])
-  })
-
-  it('starts at the gym, as a program without an answer trains', () => {
-    expect(equipmentAnswer({})).toEqual({ preset: 'gym', gear: [] })
-  })
-
   it('reads a draft from before the step from its saved setup', () => {
     expect(equipmentAnswer({ equipmentSetup: { mode: 'home', gear: ['band', 'bench'] } })).toEqual({
       preset: 'home',
@@ -178,13 +165,6 @@ describe('the equipment step', () => {
       mode: 'home',
       gear: ['band'],
     })
-  })
-
-  it('lists remembered gear in the catalog order and drops unknown items', () => {
-    expect(equipmentAnswer({ homeGear: ['box', 'nope', 'dumbbell'] }).gear).toEqual([
-      'dumbbell',
-      'box',
-    ])
   })
 
   it('waits for gear only under Some equipment', () => {

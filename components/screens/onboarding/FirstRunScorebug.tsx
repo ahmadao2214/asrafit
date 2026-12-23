@@ -1,5 +1,5 @@
 import React from 'react'
-import { useWindowDimensions } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { contrastRatio } from '../../../lib/contrast'
 import {
@@ -8,7 +8,13 @@ import {
   seasonCellValue,
   shortSportName,
 } from '../../../lib/firstRunScorebug'
-import { FIRST_RUN_TOTAL_STEPS } from '../../../lib/firstRunScreens'
+import {
+  EQUIPMENT_CHOICES,
+  FIRST_RUN_QUESTION_STEP,
+  FIRST_RUN_TOTAL_STEPS,
+  type FirstRunQuestion,
+  type FirstRunQuestionStep,
+} from '../../../lib/firstRunScreens'
 import {
   SCOREBUG_FONT_CAP,
   SCOREBUG_LABEL,
@@ -17,6 +23,7 @@ import {
   scorebugRows,
   scorebugTile,
 } from '../../../lib/firstRunStage'
+import { boardSpecFor } from '../../../lib/sportBoards'
 import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { EquipmentPreset } from '../../../lib/trainingEquipment'
 import type { AgeGroup } from '../../../types'
@@ -28,49 +35,61 @@ import {
   useScaledType,
   useSystemRoles,
 } from '../../system'
+import { ChoicePressable } from './FirstRunChoice'
 
+/** The least a finger needs. */
+const TOUCH = 44
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
 export interface FirstRunScorebugSummary {
   /** Local ISO YYYY-MM-DD when a season date is picked, `null` for open season, `undefined` before Step 2. */
   seasonStart?: string | null
-  /** Selected weekday indexes (`0 = Sun … 6 = Sat`) once Step 3 is reached. */
+  /** Selected weekday indexes (`0 = Sun … 6 = Sat`) once answered. */
   trainingDays?: readonly number[]
-  /** The equipment choice once Step 4 is reached. */
+  /** The equipment choice once answered. */
   equipmentPreset?: EquipmentPreset | null
-  /** Selected age group once Step 5 is answered. */
+  /** Selected age group once answered. */
   ageGroup?: AgeGroup | null
-  /** Every question is answered (an edit from the finish), so no cell waits for its step. */
-  complete?: boolean
   /** Reference date for computing weeks/days until `seasonStart`. */
   now?: Date
+  /** Opens an answered question. Without it the cells only show their answers. */
+  onOpenQuestion?: (question: FirstRunQuestion) => void
 }
 
 export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
-  step: 1 | 2 | 3 | 4 | 5 | 6
-  totalSteps?: number
+  step: FirstRunQuestionStep
   testID?: string
   stepTestID?: string
 }
 
+interface Cell {
+  key: FirstRunQuestion
+  label: string
+  value: string
+  /** The question and its answer for a screen reader. No answer yet: undefined. */
+  says: string
+  answer: string | undefined
+  /** Its share of the width the words leave. */
+  spare: number
+}
+
 /**
  * Broadcast Scorebug header for the First Run (play-final.html).
- * Persistent bar, 44pt at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6 → FINAL] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
- * Fills live as each answer is locked, with a 3px marker underline on the active step.
+ * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
+ * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question.
  */
 export function FirstRunScorebug({
   sport,
   scheme,
   step,
-  totalSteps = FIRST_RUN_TOTAL_STEPS,
   seasonStart,
   trainingDays,
   equipmentPreset,
   ageGroup,
-  complete = false,
   now,
+  onOpenQuestion,
   testID = 'first-run-progress',
   stepTestID = 'first-run-step',
 }: FirstRunScorebugProps) {
@@ -95,120 +114,140 @@ export function FirstRunScorebug({
   const borderColor = hexWithAlpha(String(roles.words), DIVIDER_OPACITY)
   const referenceNow = now ?? new Date()
 
-  const reached = complete ? totalSteps : step
-  const tileText = step >= totalSteps ? 'FINAL' : `${step}/${totalSteps}`
-  const sportValue = shortSportName(slug)
-  const seasonLabel = seasonCellLabel(slug)
-  const seasonValue = seasonCellValue(seasonStart, reached, referenceNow)
-  const daysValue =
-    reached >= 3 && trainingDays && trainingDays.length > 0 ? `${trainingDays.length}/WK` : '—'
-  const gearValue = gearCellValue(equipmentPreset, reached)
-  const ageValue = ageGroup ? ageGroup : '—'
-
-  const cells = [
+  const { name, firstEvent } = boardSpecFor(slug)
+  const seasonValue = seasonCellValue(seasonStart, referenceNow)
+  const cells: Cell[] = [
     // Each cell is as wide as its words; these share out what is left.
     {
       key: 'sport',
       label: 'SPORT',
-      value: sportValue,
-      active: step === 1,
-      done: true,
+      value: shortSportName(slug),
+      says: 'Sport',
+      answer: name,
       spare: 1.35,
     },
     {
       key: 'season',
-      label: seasonLabel,
+      label: seasonCellLabel(slug),
       value: seasonValue,
-      active: step === 2,
-      done: seasonValue !== '—',
+      says: firstEvent,
+      answer:
+        seasonStart === null
+          ? 'No set season'
+          : seasonStart &&
+            (/^\d/.test(seasonValue) ? 'in ' : '') +
+              seasonValue.toLowerCase().replace('wk', 'week'),
       spare: 0.92,
     },
     {
       key: 'days',
       label: 'DAYS',
-      value: daysValue,
-      active: step === 3,
-      done: daysValue !== '—',
+      value: trainingDays?.length ? `${trainingDays.length}/WK` : '—',
+      says: 'Training days',
+      answer: trainingDays?.length ? `${trainingDays.length} a week` : undefined,
       spare: 0.66,
     },
     {
-      key: 'gear',
+      key: 'equipment',
       label: 'GEAR',
-      value: gearValue,
-      active: step === 4,
-      done: gearValue !== '—',
+      value: gearCellValue(equipmentPreset),
+      says: 'Equipment',
+      answer: EQUIPMENT_CHOICES.find(({ value }) => value === equipmentPreset)?.label,
       spare: 0.68,
     },
     {
-      key: 'age',
+      key: 'about',
       label: 'AGE',
-      value: ageValue,
-      active: step === 5,
-      done: ageValue !== '—',
+      value: ageGroup ?? '—',
+      says: 'Age',
+      answer: ageGroup?.replace('-', ' to '),
       spare: 0.72,
     },
-  ] as const
+  ]
+  const said = ({ says, answer }: Cell) => `${says}, ${answer ?? 'not answered'}`
 
-  const summary = `Step ${step} of ${totalSteps}. Sport ${sportValue}, ${seasonLabel} ${seasonValue}, Days ${daysValue}, Gear ${gearValue}, Age ${ageValue}.`
-
-  const cellView = (cell: (typeof cells)[number]) => (
-    <YStack
-      key={cell.key}
-      testID={`${testID}-cell-${cell.key}`}
-      grow={cell.spare}
-      shrink={1}
-      flexBasis="auto"
-      minW={0}
-      borderLeftWidth={1}
-      borderColor={borderColor}
-      pl="$1.5"
-      pr={3}
-      pt={4}
-      pb={cell.active ? 5 : 4}
-      justify="center"
-      position="relative"
-      overflow="hidden"
-    >
-      <Text
-        fontFamily="$display"
-        fontWeight="700"
-        {...labelType}
-        maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-        letterSpacing={0.5}
-        color={cell.active ? roles.marker : roles.words}
-        opacity={cell.active ? 1 : MUTED_OPACITY}
-        numberOfLines={1}
-        ellipsizeMode="tail"
+  const cellView = (cell: Cell) => {
+    const active = FIRST_RUN_QUESTION_STEP[cell.key] === step
+    const done = cell.answer !== undefined
+    const words = (
+      <>
+        <Text
+          fontFamily="$display"
+          fontWeight="700"
+          text="left"
+          {...labelType}
+          maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+          letterSpacing={0.5}
+          color={active ? roles.marker : roles.words}
+          opacity={active ? 1 : MUTED_OPACITY}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {cell.label}
+        </Text>
+        <Text
+          testID={`${testID}-val-${cell.key}`}
+          fontFamily="$display"
+          fontWeight="700"
+          text="left"
+          {...valueType}
+          maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
+          letterSpacing={0.3}
+          color={roles.words}
+          opacity={done ? 1 : MUTED_OPACITY}
+          style={TABULAR_NUMS}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {cell.value}
+        </Text>
+        {active ? (
+          <YStack aria-hidden position="absolute" l={0} r={0} b={0} height={3} bg={roles.marker} />
+        ) : null}
+      </>
+    )
+    const shape = {
+      flexGrow: cell.spare,
+      flexShrink: 1,
+      flexBasis: 'auto',
+      minWidth: onOpenQuestion ? TOUCH : 0,
+      borderLeftWidth: 1,
+      borderColor: String(borderColor),
+      paddingLeft: 6,
+      paddingRight: 3,
+      justifyContent: 'center',
+      overflow: 'hidden',
+    } as const
+    return onOpenQuestion && done && !active ? (
+      <ChoicePressable
+        key={cell.key}
+        testID={`${testID}-cell-${cell.key}`}
+        role="button"
+        accessibilityRole="button"
+        accessibilityLabel={`${said(cell)}. Edit`}
+        onPress={() => onOpenQuestion(cell.key)}
+        style={shape}
       >
-        {cell.label}
-      </Text>
-      <Text
-        testID={`${testID}-val-${cell.key}`}
-        fontFamily="$display"
-        fontWeight="700"
-        {...valueType}
-        maxFontSizeMultiplier={SCOREBUG_FONT_CAP}
-        letterSpacing={0.3}
-        color={roles.words}
-        opacity={cell.done ? 1 : MUTED_OPACITY}
-        style={TABULAR_NUMS}
-        numberOfLines={1}
-        ellipsizeMode="tail"
+        {words}
+      </ChoicePressable>
+    ) : (
+      // The tile's summary already says it.
+      <View
+        key={cell.key}
+        testID={`${testID}-cell-${cell.key}`}
+        style={shape}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
       >
-        {cell.value}
-      </Text>
-      {cell.active ? (
-        <YStack aria-hidden position="absolute" l={0} r={0} b={0} height={3} bg={roles.marker} />
-      ) : null}
-    </YStack>
-  )
+        {words}
+      </View>
+    )
+  }
 
   return (
     <XStack
       testID={testID}
-      accessible
-      accessibilityRole="summary"
-      accessibilityLabel={summary}
       width="100%"
       minH={height}
       height={height}
@@ -220,6 +259,10 @@ export function FirstRunScorebug({
     >
       <YStack
         testID={`${testID}-tile`}
+        // The bar in words. The cells beside it are buttons of their own.
+        accessible
+        role="img"
+        accessibilityLabel={`Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
         width={scorebugTile(fontScale)}
         shrink={0}
         items="center"
@@ -237,7 +280,7 @@ export function FirstRunScorebug({
           style={TABULAR_NUMS}
           numberOfLines={1}
         >
-          {tileText}
+          {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
         </Text>
       </YStack>
 

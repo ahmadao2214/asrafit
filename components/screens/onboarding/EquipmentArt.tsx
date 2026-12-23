@@ -224,12 +224,16 @@ const GEAR: Record<GearItem, (colors: ArtColors) => ReactNode> = {
   ),
 }
 
+/** Width over height. */
+export const RACK_SHAPE = 174 / 110
+export const GEAR_SHAPE = 140 / 96
+
 /** The squat rack on the Full gym choice. Decorative: the label says it. */
 export function RackArt({ width, ...colors }: ArtColors & { width: number }) {
   return (
     <Svg
       width={width}
-      height={(width * 110) / 174}
+      height={width / RACK_SHAPE}
       viewBox="0 0 174 110"
       fill="none"
       stroke={colors.ink}
@@ -248,7 +252,7 @@ export function GearArt({ item, width, ...colors }: ArtColors & { item: GearItem
   return (
     <Svg
       width={width}
-      height={(width * 96) / 140}
+      height={width / GEAR_SHAPE}
       viewBox="0 0 140 96"
       fill="none"
       stroke={colors.ink}

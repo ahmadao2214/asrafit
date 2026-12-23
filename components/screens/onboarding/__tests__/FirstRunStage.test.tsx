@@ -1,12 +1,12 @@
 import React from 'react'
-import { Dimensions, StyleSheet, Text, View, type ViewStyle } from 'react-native'
-import { act, render, screen, within } from '@testing-library/react-native'
+import { Text } from 'react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { stageLayout } from '../../../../lib/firstRunStage'
-import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
+import { LOADING_LOOP_MS } from '../../../../lib/loadingMark'
 import { TextScalePreview } from '../../../system'
-import { ClearFirstRunStage, FirstRunStageProvider } from '../FirstRunStage'
+import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
+import { FirstRunStageProvider } from '../FirstRunStage'
 
 // The page in front runs its focus effect; a page behind doesn't.
 const mockFront = { current: 'a' }
@@ -18,179 +18,141 @@ jest.mock('expo-router', () => ({
     useEffect(() => (focused ? effect() : undefined), [effect, focused])
   },
 }))
-jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+const mockTiming = jest.fn()
+const mockRepeat = jest.fn()
+jest.mock('react-native-reanimated', () => {
+  const settled = jest.requireActual('../../../../jest/reanimatedMock')
+  return {
+    __esModule: true,
+    ...settled,
+    withTiming: (to: number, timing?: { duration: number }) => {
+      mockTiming(timing?.duration)
+      return to
+    },
+    withRepeat: (to: number) => {
+      mockRepeat()
+      return to
+    },
+  }
+})
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+let mockReduced = false
+jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
 
-const base: Omit<FirstRunShellProps, 'step' | 'title' | 'children'> = {
-  sport: 'basketball',
-  scheme: 'chalkboard',
-  primaryLabel: 'Continue',
-}
-const Page = ({ name, ...props }: { name: string } & Partial<FirstRunShellProps>) => (
+const HIDDEN = { includeHiddenElements: true }
+const Page = ({ name = 'a', ...props }: { name?: string } & Partial<FirstRunShellProps>) => (
   <mockPage.Provider value={name}>
-    <FirstRunShell {...base} step={1} title={name} testID={name} {...props}>
+    <FirstRunShell
+      sport="basketball"
+      scheme="chalkboard"
+      primaryLabel="Continue"
+      step={1}
+      title={name}
+      testID={name}
+      {...props}
+    >
       <Text>{name}</Text>
     </FirstRunShell>
   </mockPage.Provider>
 )
-function App({ children }: { children: React.ReactNode }) {
-  return (
-    <TamaguiProvider config={config}>
-      <FirstRunStageProvider>{children}</FirstRunStageProvider>
-    </TamaguiProvider>
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>
+    <FirstRunStageProvider>{children}</FirstRunStageProvider>
+  </TamaguiProvider>
+)
+const answers = {
+  seasonStart: '2027-03-16',
+  trainingDays: [1, 3, 5],
+  equipmentPreset: 'gym',
+  now: new Date(2026, 11, 22, 9),
+} as const
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockFront.current = 'a'
+  mockReduced = false
+})
+
+it('keeps one stage up while the pages change under it', () => {
+  const { rerender } = render(<Page step={2} />, { wrapper })
+  mockFront.current = 'b'
+  rerender(
+    <>
+      <Page step={2} />
+      <Page name="b" step={3} />
+    </>
   )
-}
+  expect(screen.getByTestId('a')).toBeTruthy()
+  expect(screen.getAllByTestId('first-run-progress')).toHaveLength(1)
+  expect(screen.getByTestId('first-run-step')).toHaveTextContent('3/6')
+})
 
-const step = () => screen.getByTestId('first-run-step').props.children
-const height = (node: { props: { style?: unknown } }) =>
-  (StyleSheet.flatten(node.props.style as ViewStyle) as ViewStyle).height
-
-describe('the First Run stage', () => {
-  beforeEach(() => {
-    mockFront.current = 'a'
+describe('the scorebug', () => {
+  it('opens each answered question from its cell, and no other', () => {
+    const onOpenQuestion = jest.fn()
+    render(<Page step={2} scorebug={{ ...answers, onOpenQuestion }} />, { wrapper })
+    const bar = within(screen.getByTestId('first-run-progress'))
+    // Not the question in front, nor the one with no answer yet.
+    expect(bar.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
+      'Sport, Basketball. Edit',
+      'Training days, 3 a week. Edit',
+      'Equipment, Full gym. Edit',
+    ])
+    fireEvent.press(bar.getByLabelText('Equipment, Full gym. Edit'))
+    expect(onOpenQuestion).toHaveBeenCalledWith('equipment')
   })
 
-  it('keeps one court up while the pages change under it', () => {
-    const { rerender } = render(
-      <App>
-        <Page name="a" step={2} />
-      </App>
-    )
-    expect(step()).toBe('2/6')
-    const board = screen.getAllByTestId('first-run-board')
-    expect(board).toHaveLength(1)
-
-    mockFront.current = 'b'
-    rerender(
-      <App>
-        <Page name="a" step={2} />
-        <Page name="b" step={3} />
-      </App>
-    )
-    // Two pages mounted, still one court, and it is the same one.
-    expect(screen.getByTestId('a')).toBeTruthy()
-    expect(screen.getAllByTestId('first-run-board')).toHaveLength(1)
-    expect(screen.getAllByTestId('first-run-progress')).toHaveLength(1)
-    expect(step()).toBe('3/6')
-  })
-
-  it('folds the court away while a field is edited, and hides it from screen readers', () => {
-    const { rerender } = render(
-      <App>
-        <Page name="a" />
-      </App>
-    )
-    expect(screen.getByTestId('first-run-board')).toBeTruthy()
-    rerender(
-      <App>
-        <Page name="a" collapsed />
-      </App>
-    )
-    expect(screen.queryByTestId('first-run-board')).toBeNull()
-    expect(screen.getByTestId('first-run-board', { includeHiddenElements: true })).toBeTruthy()
-    // The scorebug stays.
-    expect(step()).toBe('1/6')
-  })
-
-  it('leaves the opening screen without a stage', async () => {
-    mockFront.current = 'opening'
+  it.each([
+    [1, answers.seasonStart, 'First game, in 12 weeks'],
+    [1, '2026-12-23', 'First game, in 1 day'],
+    [1, null, 'First game, No set season'],
+    [1.5, undefined, 'First game, not answered'],
+  ])('reads as one summary at %f×, with a first game on %s', (scale, seasonStart, season) => {
     render(
-      <App>
-        <mockPage.Provider value="opening">
-          <View testID="opening" />
-          <ClearFirstRunStage />
-        </mockPage.Provider>
-      </App>
+      <TextScalePreview scale={scale}>
+        <Page step={2} scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
+      </TextScalePreview>,
+      { wrapper }
     )
-    await act(async () => {})
-    expect(screen.queryByTestId('first-run-stage')).toBeNull()
-  })
-
-  it('gives the scorebug a taller bar at large text, and the page starts below it', () => {
-    const at = (scale: number) => {
-      const view = render(
-        <TextScalePreview scale={scale}>
-          <App>
-            <Page name="a" />
-          </App>
-        </TextScalePreview>
-      )
-      const text = StyleSheet.flatten(
-        screen.getByTestId('first-run-progress-val-sport').props.style
-      )
-      const label = StyleSheet.flatten(screen.getByText('SPORT').props.style)
-      const cap = screen.getByTestId('first-run-progress-val-sport').props.maxFontSizeMultiplier
-      const bar = height(screen.getByTestId('first-run-progress')) as number
-      const sizes = {
-        bar,
-        lines: text.lineHeight + label.lineHeight,
-        cap,
-        clear: height(screen.getByTestId('a-stage-room')) as number,
-      }
-      view.unmount()
-      return sizes
-    }
-    const standard = at(1)
-    const large = at(1.5)
-    expect(standard.bar).toBe(44)
-    expect(large.lines).toBeGreaterThan(standard.lines)
-    // Room for both lines, the 3pt marker and the border, at any size.
-    for (const { bar, lines } of [standard, large, at(3)])
-      expect(bar - lines).toBeGreaterThanOrEqual(11)
-    expect(large.cap).toBe(1.25)
-    // The page starts where the taller bar and its court end.
-    const { width, height: tall } = Dimensions.get('window')
-    for (const [sizes, fontScale] of [
-      [standard, 1],
-      [large, 1.5],
-    ] as const) {
-      const { court, total } = stageLayout({ width, height: tall, fontScale }, 1)
-      expect(sizes.clear).toBe(44 + total)
-      expect(sizes.clear).toBe(44 + 12 + sizes.bar + 8 + court + 8)
-    }
-  })
-
-  it('puts the answers on two rows on a phone too narrow for one at large text', () => {
-    const windowModule = require('react-native/Libraries/Utilities/useWindowDimensions')
-    const spy = jest
-      .spyOn(windowModule, 'default')
-      .mockReturnValue({ width: 360, height: 640, scale: 2, fontScale: 1 })
-    const draw = (scale: number) =>
-      render(
-        <TextScalePreview scale={scale}>
-          <App>
-            <Page name="a" />
-          </App>
-        </TextScalePreview>
-      )
-    try {
-      const standard = draw(1)
-      expect(screen.queryByTestId('first-run-progress-row-2')).toBeNull()
-      expect(height(screen.getByTestId('first-run-progress'))).toBe(44)
-      standard.unmount()
-
-      draw(1.5)
-      const second = within(screen.getByTestId('first-run-progress-row-2'))
-      for (const cell of ['days', 'gear', 'age'])
-        expect(second.getByTestId(`first-run-progress-val-${cell}`)).toBeTruthy()
-      expect(second.queryByTestId('first-run-progress-val-sport')).toBeNull()
-      // Both rows' lines, each with its room.
-      expect(height(screen.getByTestId('first-run-progress'))).toBe(102)
-    } finally {
-      spy.mockRestore()
-    }
-  })
-
-  it('draws the court in place without a provider', () => {
-    render(
-      <TamaguiProvider config={config}>
-        <Page name="a" step={4} />
-      </TamaguiProvider>
+    expect(screen.getByTestId('first-run-progress-tile').props.accessibilityLabel).toBe(
+      `Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
     )
-    expect(screen.getAllByTestId('first-run-board')).toHaveLength(1)
-    expect(height(screen.getByTestId('first-run-board'))).toBeGreaterThan(100)
+  })
+})
+
+describe('the mark', () => {
+  const hopsPlayed = () =>
+    mockTiming.mock.calls.filter(([duration]) => duration === LOADING_LOOP_MS.hop).length
+
+  it('is the logo, then the athlete’s sport, and says nothing', () => {
+    const { rerender } = render(<Page step={1} />, { wrapper })
+    expect(screen.getByTestId('first-run-mark-logo', HIDDEN)).toBeTruthy()
+    rerender(<Page step={2} sport="soccer" />)
+    expect(screen.queryByTestId('first-run-mark-logo', HIDDEN)).toBeNull()
+    expect(screen.getByTestId('first-run-mark-soccer', HIDDEN)).toBeTruthy()
+    expect(screen.queryByTestId('first-run-mark-soccer')).toBeNull()
+  })
+
+  it('hops once for each answer, never for a new page, and never loops', () => {
+    const { rerender } = render(<Page step={2} />, { wrapper })
+    expect(hopsPlayed()).toBe(0)
+    rerender(<Page step={2} hops={1} />)
+    rerender(<Page step={2} hops={1} title="again" />)
+    expect(hopsPlayed()).toBe(1)
+    rerender(<Page step={2} hops={2} />)
+    expect(hopsPlayed()).toBe(2)
+    rerender(<Page step={3} hops={0} />)
+    expect(hopsPlayed()).toBe(2)
+    expect(mockRepeat).not.toHaveBeenCalled()
+  })
+
+  it('stays still with Reduce Motion', () => {
+    mockReduced = true
+    const { rerender } = render(<Page step={1} />, { wrapper })
+    rerender(<Page step={2} />)
+    rerender(<Page step={2} hops={1} />)
+    expect(mockTiming).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,7 @@ import { MOTION_BASE64, PAYOFF_MOTION_BASE64 } from '../../assets/exercise-figur
 import {
   PAYOFF_PHASES,
   PAYOFF_TIMES,
+  SUPPORTING_TINT,
   createPayoffSequencePlayer,
   payoffChainFor,
   payoffClips,
@@ -618,16 +619,14 @@ describe('payoff muscle glow', () => {
     }
   })
 
-  it.each(CASES)('%s never snaps, and never hatches', (_chain, sport, categoryId) => {
+  it.each(CASES)('%s never snaps, the lit core included', (_chain, sport, categoryId) => {
     const player = createPayoffSequencePlayer({ sport, categoryId })
     let last: Lit | null = null
     let step = 0
     let snap = 0
-    let hatched = 0
     const watch = () => {
       const { glow, primary, supporting } = player.getInk()
-      const muscles = primary.join()
-      hatched += supporting.length
+      const muscles = [...primary, '+', ...supporting].join()
       if (last) step = Math.max(step, Math.abs(glow - last.glow))
       // Different muscles may only take over while next to nothing is lit.
       if (last && last.muscles !== muscles) snap = Math.max(snap, last.glow, glow)
@@ -638,7 +637,6 @@ describe('payoff muscle glow', () => {
       player.selectPhase(phase)
       t = play(player, t, 1.3, watch)
     }
-    expect(hatched).toBe(0)
     expect(step).toBeLessThan(0.3)
     expect(snap).toBeLessThan(0.25)
   })
@@ -680,7 +678,7 @@ describe('payoff muscle glow', () => {
     '%s stays at or below three flashes a second, general and red',
     (_chain, sport, categoryId) => {
       const surfaces = flashSurfaces()
-      expect(surfaces).toHaveLength(60)
+      expect(surfaces).toHaveLength(80)
       const over: string[] = []
       let most = 0
       for (const [way, samples] of Object.entries(everyWay(sport, categoryId)))
@@ -709,7 +707,7 @@ describe('payoff muscle glow', () => {
     }
   })
 
-  it('fades the pigment and leaves the muscle flags whole', () => {
+  it('fades the pigment, tints the core, and leaves the muscle flags whole', () => {
     const { gpu, seen, target } = fakeGpu()
     const player = createPayoffSequencePlayer({ sport: 'basketball' })
     const palette = chalkPalette('', 'basketball', 'chalkboard')
@@ -723,23 +721,34 @@ describe('payoff muscle glow', () => {
     let dimmed = 0
     play(player, 0, 5, (block) => {
       renderer.render(target, block)
-      const { glow, primary } = player.getInk()
+      const { glow, primary, supporting } = player.getInk()
       if (glow > 0.1 && glow < 0.9) dimmed++
       expect(seen.palette[7]).toBeCloseTo(Math.max(1 - glow, 0.002), 6)
       expect(Array.from(seen.palette.subarray(8, 24))).toEqual(
         CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && primary.includes(name)))
       )
-      expect(seen.palette.slice(24, 40).every((v) => v === 0)).toBe(true)
+      expect(Array.from(seen.palette.subarray(24, 40))).toEqual(
+        CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && supporting.includes(name)))
+      )
+      // Solid and weaker than the legs, and it fades out with them.
+      expect(seen.palette[67]).toBeCloseTo(SUPPORTING_TINT * glow, 6)
     })
     expect(dimmed).toBeGreaterThan(20)
     // The caller's own palette is never written to.
     expect(palette).toEqual(before)
   })
 
-  it('leaves every exercise demo inked in full', () => {
+  it('leaves every exercise demo inked in full, with its hatching', () => {
     for (const slug of ['', 'back_squat', 'jump_squat', 'cable_woodchop'])
-      for (const scheme of ['chalkboard', 'whiteboard'] as const)
-        expect(chalkPalette(slug, 'basketball', scheme)[7]).toBe(0)
+      for (const scheme of ['chalkboard', 'whiteboard'] as const) {
+        const palette = chalkPalette(slug, 'basketball', scheme)
+        expect([palette[7], palette[67]]).toEqual([0, 0])
+      }
+    // At 0 the shader takes the hatching exactly as it was, and nothing else reads the switch.
+    expect(CHALK_SHADER).toContain(
+      'let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);'
+    )
+    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(3)
   })
 
   it('fades the fill, its edge, its contour and its seal together', () => {

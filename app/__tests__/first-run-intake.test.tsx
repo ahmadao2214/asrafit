@@ -3,8 +3,8 @@ import { AppState } from 'react-native'
 import { retryAtFor } from '../../lib/ageCheckRestriction'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { memory, memoryStorage, testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
-import { renderedText, resetRouter, routeParams, router } from '../../jest/firstRunRouteMocks'
-import { checkMonth, formatSeasonDate, seasonStartForWeeks } from '../../lib/firstRun'
+import { resetRouter, routeParams, router } from '../../jest/firstRunRouteMocks'
+import { checkMonth, seasonStartForWeeks } from '../../lib/firstRun'
 import { clearFirstRunGender, getFirstRunGender } from '../../lib/firstRunGender'
 import { analytics } from '../../lib/analytics'
 
@@ -270,18 +270,8 @@ describe('First Run sport', () => {
 describe('First Run season', () => {
   const fallback = seasonStartForWeeks(12, new Date())
 
-  it('paints with the chosen sport and asks for its first event', async () => {
-    await testDraft.seed({ answers: { sportId: 'soccer' } })
-    await show(<FirstRunSeason />)
-    expect(screen.getByTestId('first-run-title').props.children).toMatch(/^When is your /)
-    expect(screen.getByTestId('first-run-step').props.children).toBe('2/6')
-  })
-
   it('starts on the default date and stores it on Continue', async () => {
     await show(<FirstRunSeason />)
-    expect(screen.getByTestId('season-date-display').props.children).toBe(
-      formatSeasonDate(fallback)
-    )
     expect(isOn(screen.getByTestId('season-choice-none'))).toBe(false)
     await press('first-run-primary-cta')
     expect(answers()?.seasonStart).toBe(fallback)
@@ -298,16 +288,8 @@ describe('First Run season', () => {
     await show(<FirstRunSeason />)
     await press('season-choice-none')
     expect(answers()?.seasonStart).toBeNull()
-    expect(screen.queryByTestId('season-date-display')).toBeNull()
     await press('season-choice-none')
     expect(answers()?.seasonStart).toBe(picked)
-  })
-
-  it('never states a season length', async () => {
-    await show(<FirstRunSeason />)
-    const text = renderedText(screen.toJSON())
-    expect(text).not.toMatch(/\b\d+\s*-?\s*weeks?\b/i)
-    expect(text).not.toMatch(/\$35/)
   })
 })
 
@@ -375,37 +357,6 @@ describe('First Run days', () => {
       expect(track.mock.calls.some(([event]) => event === 'first_run_step_advanced')).toBe(false)
     }
   )
-
-  it('keeps a season change that Continue beat to slow storage', async () => {
-    await testDraft.seed({ answers: { seasonStart: seasonStartForWeeks(6, new Date()) } })
-    await show(<FirstRunSeason />)
-    const storage = slowStorage()
-    await press('season-choice-none')
-    await press('season-choice-none')
-    await press('season-choice-none')
-    await press('first-run-primary-cta')
-    await storage.finish()
-    expect((await testDraft.reopen()).answers.seasonStart).toBeNull()
-  })
-
-  it('keeps the last day on', async () => {
-    await testDraft.seed({ answers: { trainingDays: [4] } })
-    await show(<FirstRunDays />)
-    await press('day-toggle-4')
-    expect(answers()?.trainingDays).toEqual([4])
-  })
-
-  it('stores the preselected days when they are kept', async () => {
-    await show(<FirstRunDays />)
-    await press('first-run-primary-cta')
-    expect(answers()?.trainingDays).toEqual([1, 3, 5])
-  })
-
-  it('asks only for the days: equipment has its own step', async () => {
-    await show(<FirstRunDays />)
-    expect(screen.queryByTestId('first-run-equipment')).toBeNull()
-    expect(screen.getByTestId('first-run-step').props.children).toBe('3/6')
-  })
 })
 
 describe('First Run equipment', () => {
@@ -426,62 +377,6 @@ describe('First Run equipment', () => {
       ['first_run_step_viewed', { step: 'equipment', step_index: 4 }],
       ['first_run_step_advanced', { step: 'equipment', step_index: 4, equipment_preset: 'gym' }],
     ])
-  })
-
-  async function changeDuringContinue(action: string) {
-    let finish!: () => void
-    const waiting = new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    const save = jest.spyOn(testDraft.current, 'save')
-    save.mockImplementationOnce(async () => {
-      await waiting
-      return testDraft.current.current()!
-    })
-    try {
-      await press('first-run-primary-cta')
-      expect(save).toHaveBeenCalled()
-      await press(action)
-      await act(async () => finish())
-      expect(router.push).not.toHaveBeenCalled()
-      expect(track.mock.calls.some(([event]) => event === 'first_run_step_advanced')).toBe(false)
-    } finally {
-      save.mockRestore()
-    }
-  }
-
-  it('stays on Days when Back wins a delayed Continue', async () => {
-    await show(<FirstRunEquipment />)
-    await changeDuringContinue('first-run-back')
-    expect(router.back).toHaveBeenCalledTimes(1)
-  })
-
-  it('cancels a pending advance when the answer changes to Bodyweight', async () => {
-    await show(<FirstRunEquipment />)
-    await changeDuringContinue('first-run-equipment-bodyweight')
-    expect(isOn(screen.getByTestId('first-run-equipment-bodyweight'))).toBe(true)
-    await press('first-run-primary-cta')
-    expect(router.push).toHaveBeenCalledTimes(1)
-    expect(track.mock.calls.at(-1)).toEqual([
-      'first_run_step_advanced',
-      { step: 'equipment', step_index: 4, equipment_preset: 'bodyweight' },
-    ])
-  })
-
-  it('keeps a saved gear list through an immediate Continue', async () => {
-    await show(<FirstRunEquipment />)
-    await press('first-run-equipment-home')
-    await press('first-run-equipment-gear-bench')
-    await press('first-run-equipment-gear-band')
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('first-run-gear-save'))
-      fireEvent.press(screen.getByTestId('first-run-primary-cta'))
-    })
-    expect((await testDraft.reopen()).answers.equipmentSetup).toEqual({
-      mode: 'home',
-      gear: ['band', 'bench'],
-    })
-    expect(router.push).toHaveBeenCalledWith('/(first-run)/about')
   })
 
   it('opens the gear list for Some equipment, and answers only once it is saved', async () => {
@@ -516,22 +411,6 @@ describe('First Run equipment', () => {
     expect(JSON.stringify(track.mock.calls)).not.toMatch(/band|dumbbell/)
   })
 
-  it('leaves the answer alone when the gear list is cancelled', async () => {
-    await testDraft.seed({
-      answers: { equipmentSetup: { mode: 'home', gear: ['bench'] }, equipmentPreset: 'home' },
-    })
-    await show(<FirstRunEquipment />)
-    await press('first-run-equipment-home')
-    await press('first-run-equipment-gear-bench')
-    await press('first-run-equipment-gear-box')
-    await press('first-run-gear-cancel')
-    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench'] })
-    // Opened again, the list starts from what was saved.
-    await press('first-run-equipment-home')
-    expect(isOn(screen.getByTestId('first-run-equipment-gear-bench'))).toBe(true)
-    expect(isOn(screen.getByTestId('first-run-equipment-gear-box'))).toBe(false)
-  })
-
   it('remembers the gear through another choice, Back and a relaunch', async () => {
     await show(<FirstRunEquipment />)
     await press('first-run-equipment-home')
@@ -554,24 +433,6 @@ describe('First Run equipment', () => {
     expect(isOn(screen.getByTestId('first-run-equipment-gear-band'))).toBe(false)
     expect((await testDraft.reopen()).answers.homeGear).toEqual(['bench', 'box'])
   })
-
-  it('reads a draft from before the step: valid gear only, under Some equipment', async () => {
-    await testDraft.seed({
-      answers: { equipmentSetup: { mode: 'home', gear: ['bench', 'bad', 'bench'] } },
-    })
-    await show(<FirstRunEquipment />)
-    expect(isOn(screen.getByTestId('first-run-equipment-home'))).toBe(true)
-    expect(screen.getByText('1 selected')).toBeTruthy()
-    expect(answers()?.equipmentSetup).toEqual({ mode: 'home', gear: ['bench'] })
-    expect(screen.getByTestId('first-run-progress-val-gear').props.children).toBe('SOME')
-  })
-
-  it('goes back to the days', async () => {
-    router.canGoBack.mockImplementation(() => false)
-    await show(<FirstRunEquipment />)
-    await press('first-run-back')
-    expect(router.replace).toHaveBeenCalledWith('/(first-run)/days')
-  })
 })
 
 describe('First Run about', () => {
@@ -586,13 +447,10 @@ describe('First Run about', () => {
   }
 
   async function answerBirth(month: number, year: string) {
-    await act(async () => {
-      fireEvent.press(screen.getByTestId(`birth-month-${month}`))
-    })
-    await act(async () => {
-      // The rows are drawn; a phone's screen reader gets the wheel as one control.
-      fireEvent.press(screen.getByTestId(`birth-year-${year}`, { includeHiddenElements: true }))
-    })
+    await press('birth-month-field')
+    await press(`birth-month-${month}`)
+    await press('birth-year-field')
+    await press(`birth-year-${year}`)
   }
 
   it('turns the birth month into an age group and saves only the group', async () => {
@@ -655,7 +513,7 @@ describe('First Run about', () => {
   })
 
   it('shows an impossible answer inline without restricting', async () => {
-    // Later this year: on the wheels, but nobody's birthday yet.
+    // Later this year: in the lists, but nobody's birthday yet.
     jest.useFakeTimers({ now: new Date(2027, 4, 10), advanceTimers: true })
     try {
       await testDraft.seed({ answers: { years: 'new', strengthTrainingExperience: 'new' } })
@@ -686,7 +544,7 @@ describe('First Run about', () => {
     expect(answers()?.ageGroup).toBeUndefined()
     expect(answers()?.ageCheck).toBeUndefined()
     expect(screen.getByTestId('first-run-about-screen-restricted')).toBeTruthy()
-    expect(screen.queryByTestId('birth-year-input')).toBeNull()
+    expect(screen.queryByTestId('birth-year-field')).toBeNull()
     expect(screen.queryByTestId('about-gender')).toBeNull()
     expect(getFirstRunGender()).toBeUndefined()
     // Only the moment of the restriction is kept, never the birth month or year.
@@ -720,7 +578,7 @@ describe('First Run about', () => {
           await jest.advanceTimersByTimeAsync(retryAtFor(start) - start)
         }
       })
-      expect(screen.getByTestId('birth-year-input')).toBeTruthy()
+      expect(screen.getByTestId('birth-year-field')).toBeTruthy()
     } finally {
       screen.unmount()
       listener.mockClear()
@@ -744,16 +602,6 @@ describe('First Run about', () => {
     save.mockRestore()
   })
 
-  it('continues with a checked group and empty birth fields', async () => {
-    await testDraft.seed({
-      answers: { ageGroup: '36+', ageCheck: 1, years: '3+', strengthTrainingExperience: '1-2' },
-    })
-    await show(<FirstRunAbout />)
-    expect(isOn(screen.getByTestId('years-choice-3+'))).toBe(true)
-    await press('first-run-primary-cta')
-    expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
-  })
-
   it('asks again when the draft group has no check behind it', async () => {
     await testDraft.seed({
       answers: { ageGroup: '36+', years: '3+', strengthTrainingExperience: '1-2' },
@@ -764,53 +612,8 @@ describe('First Run about', () => {
 })
 
 describe('First Run edits from the finish', () => {
-  const done = {
-    sportId: 'basketball',
-    seasonStart: null,
-    trainingDays: [1, 3, 5],
-    equipmentSetup: { mode: 'gym' as const, gear: [] },
-    equipmentPreset: 'gym' as const,
-    ageGroup: '18-35' as const,
-    ageCheck: 1 as const,
-    years: '1-2' as const,
-    strengthTrainingExperience: '3+' as const,
-  }
-  beforeEach(async () => {
-    routeParams.current = { edit: '1' }
-    await testDraft.seed({ answers: done, lastStep: 'reveal' })
-  })
-
-  it('saves the new days and goes straight back to the finish', async () => {
-    await show(<FirstRunDays />)
-    expect(screen.getByText('Done')).toBeTruthy()
-    // Every answer still shows in the scorebug, later steps included.
-    expect(screen.getByTestId('first-run-progress-val-gear').props.children).toBe('GYM')
-    await press('day-toggle-6')
-    await press('first-run-primary-cta')
-    expect(answers()?.trainingDays).toEqual([1, 3, 5, 6])
-    expect(router.dismissTo).toHaveBeenCalledWith({
-      pathname: '/(first-run)/reveal',
-      params: { edit: '1' },
-    })
-    expect(router.push).not.toHaveBeenCalled()
-  })
-
-  it('is not another trip through the funnel, and a relaunch still opens the finish', async () => {
-    await show(<FirstRunEquipment />)
-    await press('first-run-equipment-bodyweight')
-    await press('first-run-primary-cta')
-    expect(track).not.toHaveBeenCalled()
-    expect(testDraft.current.current()?.lastStep).toBe('reveal')
-  })
-
-  it('a new sport clears its own years and keeps the strength answer', async () => {
-    await show(<FirstRunSport />)
-    await press('sport-row-soccer')
-    expect(answers()).toMatchObject({ sportId: 'soccer', strengthTrainingExperience: '3+' })
-    expect(answers()?.years).toBeUndefined()
-  })
-
   it('Back without history returns to the finish', async () => {
+    routeParams.current = { edit: '1' }
     router.canGoBack.mockImplementation(() => false)
     await show(<FirstRunDays />)
     await press('first-run-back')

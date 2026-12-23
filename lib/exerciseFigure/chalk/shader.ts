@@ -441,7 +441,8 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
  }
  // Upper back should not leak over the anterior armhole.
  if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
- let support=mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe);
+ // The payoff sets hatch.w: a solid tint by that much. Everywhere else it is 0, and the hatching stands.
+ let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);
  let band=vec3f(.034,.029,.025);
  let ds=clamp(fwidth(help)*.47,.025,.32);
  col=mix(col,support,smoothstep(.61-ds,.61+ds,help));
