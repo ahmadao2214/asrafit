@@ -71,7 +71,7 @@ export function AssistantAccessSheet({
             <ActionButton
               label="Allow access"
               loading={saving}
-              loadingLabel="Saving..."
+              loadingLabel="Saving…"
               disabled={saving}
               onPress={onAllow}
               testID="assistant-access-allow"

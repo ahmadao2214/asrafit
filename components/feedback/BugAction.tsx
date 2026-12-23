@@ -39,13 +39,17 @@ interface ActionProps {
   testID?: string
 }
 
-export function BugAction({ screen, control = 'screen', testID = 'report-bug' }: ActionProps) {
+/** Opens the bug report, or null where there is nothing to open it. */
+export function useReportBug(control: BugControl, screen?: BugScreen): (() => void) | null {
   const reporter = useContext(BugReporter)
-  const theme = useContext(SystemThemeContext)
   if (!reporter) return null
-  const show = () => {
-    reporter.open({ screen: screen ?? reporter.current, control })
-  }
+  return () => reporter.open({ screen: screen ?? reporter.current, control })
+}
+
+export function BugAction({ screen, control = 'screen', testID = 'report-bug' }: ActionProps) {
+  const show = useReportBug(control, screen)
+  const theme = useContext(SystemThemeContext)
+  if (!show) return null
   return (
     <Pressable
       testID={testID}

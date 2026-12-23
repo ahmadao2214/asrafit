@@ -193,6 +193,7 @@ export const MOTION_BASE64: Record<string, string> = {
   // Conditioning machines (scripted: scripts/exercise-figure/build-machines.py)
   rower: require('./rower.wfm.ts').default,
   ski_erg: require('./ski_erg.wfm.ts').default,
+  air_bike: require('./air_bike.wfm.ts').default,
 }
 
 /**

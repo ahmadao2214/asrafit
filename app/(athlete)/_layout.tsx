@@ -1,17 +1,16 @@
-import type { ComponentProps } from 'react'
 import { Tabs } from 'expo-router'
-import { YStack } from 'tamagui'
+import {
+  FallbackTabBar,
+  LayoutTabBar,
+  type AthleteTabBarProps,
+} from '../../components/LayoutTabBar'
 import { AppTourProvider } from '../../components/tour/AppTourProvider'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
-import { TabBar, systemRoles } from '../../components/system'
+import { QuietErrorBoundary, ScreenErrorBoundary } from '../../components/ScreenErrorBoundary'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
-import {
-  ATHLETE_TAB_ROUTE_NAMES,
-  ROUTES_WITH_LAYOUT_TAB_BAR,
-  tabForRoute,
-} from '../../lib/athleteTabs'
 
-type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
+/** A screen that throws is replaced on its own; the other tabs keep working. */
+export const unstable_settings = { screenErrorBoundary: ScreenErrorBoundary }
 
 /**
  * The system tab bar for tab routes that don't draw their own (`history`,
@@ -20,27 +19,9 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
  * non-tab routes (`workout`, `training-science`, `settings`) never show a tab bar.
  * It is there while the screen above it loads: every sport paints it the same.
  */
-export function AthleteTabBar({
-  state,
-  navigateToTab,
-}: Pick<BottomTabBarProps, 'state' | 'navigateToTab'>) {
+export function AthleteTabBar(props: AthleteTabBarProps) {
   const { sport, scheme } = useAthleteTheme()
-  const routeName = state.routes[state.index]?.name ?? 'index'
-  if (!ROUTES_WITH_LAYOUT_TAB_BAR.includes(routeName)) return null
-  const roles = systemRoles(sport, scheme)
-  return (
-    <YStack bg={roles.instrumentBackground} testID="athlete-tab-bar">
-      <TabBar
-        activeTab={tabForRoute(routeName)}
-        onSelect={(tab) => {
-          const route = state.routes.find((r) => r.name === ATHLETE_TAB_ROUTE_NAMES[tab])
-          if (route) navigateToTab(route.key)
-        }}
-        sport={sport}
-        scheme={scheme}
-      />
-    </YStack>
-  )
+  return <LayoutTabBar {...props} sport={sport} scheme={scheme} />
 }
 
 /**
@@ -66,7 +47,11 @@ export default function AthleteLayout() {
     <AthleteOnlyRoute>
       <AppTourProvider>
         <Tabs
-          tabBar={(props) => <AthleteTabBar {...props} />}
+          tabBar={(props) => (
+            <QuietErrorBoundary name="tab-bar" fallback={<FallbackTabBar {...props} />}>
+              <AthleteTabBar {...props} />
+            </QuietErrorBoundary>
+          )}
           screenOptions={{ headerShown: false }}
           backBehavior="none"
         >

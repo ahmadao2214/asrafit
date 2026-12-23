@@ -119,8 +119,8 @@ describe('payoff motions', () => {
 
   it.each(LEAVERS)('%s runs right out of the picture before the base fades in', (sport) => {
     const categoryId = CASES.find(([, s]) => s === sport)![2]
-    // From a tall phone's canvas to a short one's.
-    for (const aspect of [0.8, 1.2]) {
+    // From a tall phone's canvas to a short, wide window's.
+    for (const aspect of [0.8, 1.2, 1.6]) {
       const player = createPayoffSequencePlayer({ sport, categoryId })
       player.setAspect(aspect)
       let was = 0
@@ -143,6 +143,74 @@ describe('payoff motions', () => {
       expect([sport, aspect, inView]).toEqual([sport, aspect, 0])
       expect(first).toBeLessThan(PAYOFF_TIMES.land + 0.02)
     }
+  })
+
+  it('starts afresh when a tap lands after the run has left the picture', () => {
+    for (const sport of LEAVERS)
+      for (let tap = 3.6; tap < 4.4; tap += 0.05)
+        for (const phase of PAYOFF_PHASES) {
+          const player = createPayoffSequencePlayer({ sport })
+          const t = playTo(player, tap)
+          player.selectPhase(phase)
+          let last: number | null = null
+          let slide = 0
+          let away = 0
+          play(player, t, 1.2, (b) => {
+            const o = JOINT_NAMES.indexOf('pelvis') * 16 + 12
+            const at = b[o] * b[BONE_FLOATS] + b[o + 1] * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
+            const drawn = faded(b) < 0.98
+            const half = 1 / b[BONE_FLOATS + 11]
+            if (drawn && last !== null) slide = Math.max(slide, Math.abs(at - last))
+            // Drawn in full, yet out of the picture.
+            if (faded(b) < 0.02 && Math.abs(at) > half) away++
+            last = drawn ? at : null
+          })
+          const at = `${sport} ${tap.toFixed(2)} ${phase}`
+          expect([at, slide < 0.13, away <= 6]).toEqual([at, true, true])
+        }
+  })
+
+  it('keeps the ball in the hands when a tap follows the catch', () => {
+    const player = createPayoffSequencePlayer({ sport: 'football' })
+    const hand = JOINT_NAMES.indexOf('middle_01_r')
+    const t = playTo(player, 3.2)
+    player.selectPhase('build')
+    const gaps: number[] = []
+    play(player, t, 0.3, (b) => {
+      const ball = slot(b, 0)
+      if (Math.hypot(ball[0], ball[1], ball[2]) < 0.2) return
+      const at = apply(b, hand, REST.middle_01_r)
+      gaps.push(Math.hypot(...at.map((v, i) => v - ball[12 + i])))
+    })
+    expect(gaps.length).toBeGreaterThan(5)
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.03)
+  })
+
+  it('keeps the bar off the shins, thighs and head', () => {
+    // From the middle of the bar to the bone: the bar is 1.4 cm thick, the rest is the limb.
+    const clear = { calf: 0.065, thigh: 0.065, head: 0.15 }
+    const player = createPayoffSequencePlayer({ sport: 'weightlifting' })
+    const near = { calf: Infinity, thigh: Infinity, head: Infinity }
+    play(player, 0, PAYOFF_TIMES.land, (b, at) => {
+      const m = slot(b, 2)
+      if (at < 2.5 || !shown(m)) return
+      const [y, z] = [m[13] + m[9] * 0.20195, m[14] + m[10] * 0.20195]
+      const point = (name: string) => apply(b, JOINT_NAMES.indexOf(name), REST[name])
+      const gap = (from: string, to: string) => {
+        const [p, q] = [point(from), point(to)]
+        const [dy, dz] = [q[1] - p[1], q[2] - p[2]]
+        const k = ((y - p[1]) * dy + (z - p[2]) * dz) / (dy * dy + dz * dz)
+        const u = Math.max(0, Math.min(1, k))
+        return Math.hypot(y - p[1] - u * dy, z - p[2] - u * dz)
+      }
+      for (const side of ['l', 'r']) {
+        near.calf = Math.min(near.calf, gap(`calf_${side}`, `foot_${side}`))
+        near.thigh = Math.min(near.thigh, gap(`thigh_${side}`, `calf_${side}`))
+      }
+      near.head = Math.min(near.head, gap('neck_01', 'head'))
+    })
+    for (const part of ['calf', 'thigh', 'head'] as const)
+      expect([part, near[part] > clear[part]]).toEqual([part, true])
   })
 
   it('stands the lifter in the squat with the bar locked out', () => {

@@ -11,6 +11,8 @@ jest.mock('../../lib/sentry', () => ({
   captureBoundaryError: (...args: unknown[]) => mockCaptureBoundaryError(...args),
 }))
 
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: mockReplace }),
 }))
