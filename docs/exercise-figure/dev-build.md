@@ -55,6 +55,8 @@ and athlete, drag to turn the camera, and a readout: frames per second, average 
 
 ## Notes
 
+- **Sampling in the loop.** Inside a non-uniform loop use `textureSampleLevel`
+  (explicit LOD), not `textureSample`.
 - **Backpressure.** The host never has more than one frame in flight. Without
   that, a GPU slower than the display queues frames without limit; on the iOS
   Simulator this froze the whole UI, including screenshots and taps.

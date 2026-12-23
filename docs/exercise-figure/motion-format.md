@@ -47,9 +47,8 @@ joint position:
    Without it the stretch's hand was 4 mm off.
 2. **Closed loop.** The encoder fits each bone against the *decoded* parent position,
    not the recorded one. The direction then aims at where the joint really is, so
-   errors do not add up from the pelvis to the fingertips. This is why the measured
-   format (d) beats local rotations (c): in (c), a small pelvis or spine error swings
-   everything above it.
+   errors do not add up from the pelvis to the fingertips. This is why it beat storing
+   local rotations, where a small pelvis or spine error swings everything above it.
 3. **Rigid groups.** The 30 finger joints are rigid relative to the hand (0.001 mm
    residual in goblet and lunge). When both hands also keep a fixed distance (a two-handed
    grip: 0.12 mm residual in goblet, 0.001 mm in lunge), the right hand, both hands'

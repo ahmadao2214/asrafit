@@ -67,8 +67,20 @@ Orphaned rows are harmless to sign-ups, so there's no rush. `internal.users.purg
 deletes an athlete's rows, in batches. It has no dry run and doesn't check Clerk, so use only ids from
 the script's orphan list.
 
-1. Back up the dev deployment: `npx convex export --path ./convex-backup.zip`.
-2. For each orphan: `npx convex run users:purgeAthleteRecords '{"clerkId":"user_..."}'`.
+**The purge can't be undone, and on the wrong deployment it deletes real athletes.** The script compares
+one Clerk instance with one Convex deployment. If the two don't belong together, every live athlete is
+listed as orphaned.
+
+1. Find the deployment the script read: `CONVEX_DEPLOYMENT` in its env file (`.env.local`, or the
+   `--env-file` you passed). Use that name, without its `dev:` prefix, as `<name>`
+   below. A bare `npx convex run` can pick a different one. Never use `--prod`.
+2. Check that it trusts the development Clerk instance:
+   `npx convex env get CLERK_JWT_ISSUER_DOMAIN --deployment <name>` must name `electric-leopard-75`.
+   If it doesn't, stop.
+3. Look at the orphan count. If most rows are orphaned, stop: the script compared the wrong pair.
+4. Back up: `npx convex export --path ./convex-backup.zip --deployment <name>`.
+5. For each orphan:
+   `npx convex run --deployment <name> users:purgeAthleteRecords '{"clerkId":"user_..."}'`.
 
 It refuses accounts that own trainer data. Those stay a manual job.
 

@@ -34,7 +34,7 @@ Week and Month use the same rules, and the server enforces them.
 - On a day with another unfinished workout, the two trade places.
 - These stay put: finished workouts, the workout in progress or paused, and workouts in a locked phase.
 - A day with a finished workout takes nothing more (since #443).
-- A missed workout can move to a free day but can't swap. A swap would put the other workout on a day that has passed. The server allows that today within a week, so it needs a new check.
+- A missed workout can move to a free day but can't swap. A swap would put the other workout on a day that has passed.
 - Swaps stay within one phase, as now.
 - If a workout lands on or after a locked phase's first day, that phase is drawn from the next training day after it. Later phases follow. This is worked out when the calendar is read and nothing is stored. The check-in still sets the real dates.
 
@@ -117,14 +117,13 @@ Five PRs, each with its own tests, recording and Astra review.
 ## Notes for builders
 
 - **History data:** a query that takes a stretch of time, twelve weeks at most, and returns light rows: finished sessions by `completedAt`, the rest by `startedAt`. History loads every stretch since the first workout and counts the month totals, this week, the average and the streak on the device, where each workout's own day is known. `getHistory` stops at 20 sessions; leave it for installed apps.
-- **Moves:** `moveWorkoutToDate` in `convex/workoutCalendar.ts`. Remove `isSameWeek` and the last-week exception. Reject dates that aren't real.
+- **Moves:** the rules are in `planMove` in `convex/workoutCalendar.ts`. It already refuses dates that aren't real and swaps for a missed workout. The week limit is `moveWindow`: drop it, and the last-week exception with it.
 - **Today:** `todayWorkoutFor` in `convex/scheduleOverrides.ts`. Return the slot and whether it is done. Use one shared helper for a slot's date, so Today and the calendar can't disagree.
 - **Locked phases:** reuse `anchorsAfterCheckIn` in `convex/blockCompletion.ts`.
 - **Client rules:** `scheduleTargets`, `moveRefusal`, `fixedReason`, `monthScheduleFrom`, `weekOffsetFor` and `seasonFrom` in `lib/trainingScreens.ts`. Hold the picked-up workout by slot, not by its row in the shown week.
 - **Program's welcome line** reads `getTodayWorkout`. It needs the next workout from the calendar on a rest day.
 - **Chat connector:** `readToday` in `convex/chatHands.ts` shares Today's logic. A rest day, or a workout already finished today, reads as no workout to do.
 - **Start's reshuffle** (`cascadeFor` in `convex/startPlan.ts`) already refuses to run across a moved workout. Keep that.
-- **Test data:** the `with-history` persona in `convex/e2e.ts` seeds Monday weeks. Change it with the streak.
 
 ## Not in this work
 
