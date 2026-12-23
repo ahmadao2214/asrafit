@@ -1697,8 +1697,8 @@ def block_dive(rig, base):
 
     def ground(t):
         # On the block the hips sit level with the shoulders. The chest lifts first, so the drive never puts them higher.
-        back = key(t, (.40, 1.50), (.68, 1.48), (.82, 1.28), (.95, 1.14), (off, 1.06))
-        root = flow(t, (.40, V(0, .28, .58)), (.68, V(0, .31, .57)), (.84, V(0, .15, .60)), (1.0, V(0, -.16, .67)), (off, V(0, -.60, .72)))
+        back = key(t, (.40, 1.50), (.68, 1.46), (.80, 1.22), (.92, 1.10), (off, 1.06))
+        root = flow(t, (.40, V(0, .28, .58)), (.68, V(0, .29, .57)), (.80, V(0, .12, .64)), (.92, V(0, -.16, .74)), (1.04, V(0, -.42, .76)), (off, V(0, -.64, .73)))
         p = Figure(rig, root, back, arch=.06 - .28 * smooth((t - .8) / .3))
         p.gaze(0, key(t, (.40, 1.25), (.70, 1.15), (.95, .75), (off, .90)))
         p.stand('l', front, .08 + 1.12 * smooth((t - .92) / (off - .92)), .05, V(.12, -1, .1))
