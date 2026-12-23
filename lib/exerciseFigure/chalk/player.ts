@@ -1,11 +1,19 @@
 import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '../motion'
 import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
+import { crankMatrix } from './crank'
 import { narrow } from './female'
 import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
 import { orbitBounds } from './orbit'
 import { adapt, rollTable, smooth, clearStep, PROP_MATRIX } from './pose'
-import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
+import {
+  BONE_FLOATS,
+  SCENE_CRANK,
+  SCENE_FLOATS,
+  SCENE_HAIR,
+  SCENE_TAIL,
+  createChalkRenderer,
+} from './renderer'
 import { TAIL_BONE } from './tail'
 
 /** Whole-loop fits for the new teaching views, in projected metres.
@@ -24,6 +32,7 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   plank: [64, 7, -0.146388, 0.166582, 1.920222, -0.076812, 0.46],
   rower: [74, 4, -0.01, 0.662, 3.02, -0.041, 0.47],
   ski_erg: [118, 4, -0.22, 1.08, 2.42, -0.02, 0.36],
+  air_bike: [68, 5, -0.17, 0.94, 2.12, -0.03, 0.42],
 }
 
 /**
@@ -273,6 +282,7 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
     adapt(frame, rolls, t / period, block)
     matrix(block, PROP_MATRIX, frame.propM)
     matrix(block, BONE_FLOATS + 28, frame.prop2M)
+    matrix(block, BONE_FLOATS + SCENE_CRANK, crankMatrix(frame, c))
     tail?.(t, block)
     return block
   }

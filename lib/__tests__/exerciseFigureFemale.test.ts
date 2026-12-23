@@ -6,7 +6,13 @@ import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { FIGURE_KEY_PHASE } from '../exerciseFigure/clips'
 import { PONYTAIL_HELD_BACK } from '../exerciseFigure/chalk/ponytail'
-import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import {
+  BONE_FLOATS,
+  SCENE_CRANK,
+  SCENE_FLOATS,
+  SCENE_HAIR,
+  SCENE_TAIL,
+} from '../exerciseFigure/chalk/renderer'
 import { VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import {
@@ -148,11 +154,15 @@ describe('female athlete: body', () => {
 
 describe('female athlete: shader and scene', () => {
   it('keeps the scene layout the shader expects', () => {
-    // right, dir, up, three equipment matrices, dims, flags, hair, ten tail points, viewport.
+    // right, dir, up, three equipment matrices, dims, flags, hair, ten tail points, the air bike's
+    // cranks, viewport.
     expect(SCENE_HAIR).toBe(12 + 48 + 8)
     expect(SCENE_TAIL).toBe(SCENE_HAIR + 4)
-    expect(SCENE_FLOATS).toBe(SCENE_TAIL + TAIL_POINTS * 4 + 4)
-    expect(CHALK_SHADER).toContain(`hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,\n viewport:vec4f`)
+    expect(SCENE_FLOATS).toBe(SCENE_TAIL + TAIL_POINTS * 4 + 16 + 4)
+    expect(SCENE_CRANK).toBe(SCENE_TAIL + TAIL_POINTS * 4)
+    expect(CHALK_SHADER).toContain(
+      `hair:vec4f, tail:array<vec4f,${TAIL_POINTS}>,\n crank:mat4x4f,\n viewport:vec4f`
+    )
   })
 
   it('gates every female change on the hair flag', () => {

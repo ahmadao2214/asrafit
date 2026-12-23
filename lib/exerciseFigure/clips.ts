@@ -213,14 +213,15 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   // Conditioning machines
   rower: 'rower',
   ski_erg: 'ski_erg',
+  air_bike: 'air_bike',
 }
 
 /**
- * No recorded motion demonstrates this machine (#394). The rower's and ski erg's were scripted, and
- * this one follows them (#497). Leave the demo hidden until an accurate clip ships. See
+ * Exercises whose demo stays hidden until an accurate clip ships. Empty since the conditioning
+ * machines were scripted (#497). Add a slug here with the reason it waits. See
  * exerciseFigureCoverage.test.ts.
  */
-export const FIGURE_MOTION_PENDING: readonly string[] = ['air_bike']
+export const FIGURE_MOTION_PENDING: readonly string[] = []
 
 /** The motion for an exercise, or null when it has none. */
 export function figureClipForSlug(slug: string | null | undefined): string | null {
@@ -427,4 +428,5 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   // Conditioning machines
   rower: 0.336,
   ski_erg: 0.22,
+  air_bike: 0.3,
 }

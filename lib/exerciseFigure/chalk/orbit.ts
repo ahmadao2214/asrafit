@@ -1,5 +1,7 @@
 import { createFrameInputs, sampleMotion, type Motion } from '../motion'
 import type { ClipConsts } from '../types'
+import { BONE_CRANK } from './apparatus'
+import { crankMatrix } from './crank'
 import { meshesForClip } from './meshes'
 import { VERTEX_BYTES, VERTEX_FLOATS } from './sculpt'
 
@@ -35,7 +37,14 @@ export function orbitBounds(motion: Motion, clip: ClipConsts) {
       points.push(x, y, z, name === 'head' ? 0.17 : name.includes('_0') ? 0.04 : 0.125)
     }
     for (const [id, bounds] of corners) {
-      const matrix = id === 55 ? frame.propM : id === 56 ? frame.prop2M : clip.envM
+      const matrix =
+        id === 55
+          ? frame.propM
+          : id === 56
+            ? frame.prop2M
+            : id === BONE_CRANK
+              ? crankMatrix(frame, clip)
+              : clip.envM
       if (!matrix || (id === 57 && i > 0)) continue
       for (let k = 0; k < 8; k++) {
         const x = bounds[k & 1 ? 3 : 0],
