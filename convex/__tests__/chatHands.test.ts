@@ -327,7 +327,7 @@ describe('chat hands', () => {
   })
 
   it('leaves a started workout alone once its phase is locked again', async () => {
-    const { t, dayOne, sessionId } = await fixture()
+    const { t, dayOne, dayTwo, sessionId } = await fixture()
     // The started workout belongs to SPP, which this athlete has not unlocked.
     await t.run((ctx) => ctx.db.patch(dayOne, { phase: 'SPP' }))
     const today = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
@@ -349,6 +349,18 @@ describe('chat hands', () => {
       accepted: true,
     })
     expect(write).toEqual({ written: false, reason: 'locked' })
+
+    // A swap in the open phase doesn't name it either
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayTwo))!
+      await ctx.db.insert('program_templates', { ...template, day: 3, name: 'Third' })
+    })
+    const swap = await t.query(internal.chatHands.previewSwap, {
+      clerkId: 'clerk_athlete',
+      slotA: { phase: 'GPP', week: 1, day: 2 },
+      slotB: { phase: 'GPP', week: 1, day: 3 },
+    })
+    expect(swap).toMatchObject({ valid: true, inProgressWorkout: null })
   })
 
   it('reads a scheduled workout as scheduled, with no session to reorder', async () => {
@@ -558,6 +570,25 @@ describe('chat hands', () => {
     })
     expect(days).toMatchObject({ valid: true, waitsForCheckIn: true, workoutsPerWeek: 2 })
     expect(JSON.stringify(days)).not.toMatch(/Secret|SPP/)
+  })
+
+  it('fills in the missing end of a date range, and says when the dates are wrong', async () => {
+    const { t } = await fixture()
+    const read = (range: { from?: string; to?: string }) =>
+      Promise.all([
+        t.query(internal.chatPlan.readSchedule, { clerkId: 'clerk_athlete', ...range }),
+        t.query(internal.chatPlan.readHistory, { clerkId: 'clerk_athlete', ...range }),
+      ])
+    expect((await read({ from: '2030-03-01' }))[0]).toMatchObject({
+      reason: 'ok',
+      to: '2030-03-14',
+    })
+    expect((await read({ to: '2020-03-28' }))[1]).toMatchObject({
+      reason: 'ok',
+      from: '2020-03-01',
+    })
+    for (const answer of await read({ from: '2027-02-30', to: '2027-03-05' }))
+      expect(answer).toMatchObject({ reason: 'bad_dates', workouts: [] })
   })
 
   it('has nothing to read before intake', async () => {

@@ -140,7 +140,7 @@ export const TOOLS = [
     name: 'read_program',
     title: 'Read program',
     description:
-      "The athlete's plan: sport, skill level, current phase, week and day, weeks per phase, unlocked phases, season start, training days, equipment, and their maxes for the main lifts. checkInDue: true means the phase is finished and the athlete has to do the check-in in the app before the next one opens. Returns program: null when intake is not finished.",
+      "The athlete's plan: sport, skill level, current phase, week and day, weeks per phase, unlocked phases, season start, training days (newTrainingDays: ones already chosen that start later; startsOn is null when that is with the next phase), equipment, and their maxes for the main lifts. checkInDue: true means the phase is finished and the athlete has to do the check-in in the app before the next one opens. Returns program: null when intake is not finished.",
     inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
@@ -169,7 +169,7 @@ export const TOOLS = [
     name: 'read_schedule',
     title: 'Read the schedule',
     description:
-      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove gives the dates preview_move accepts for it, or null when it has to stay. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day.',
+      'The plan by date, up to 6 weeks a call: each workout with its name, slot, minutes and status. Leave out from and to for the next two weeks. canMove gives the dates preview_move accepts for it, or null when it has to stay. locked: true means that phase is not unlocked yet; say so and do not describe it. A date not listed is a rest day. reason: bad_dates means a date that does not exist, or from is after to.',
     inputSchema: {
       type: 'object',
       properties: { ...range, ...day },
@@ -181,7 +181,7 @@ export const TOOLS = [
     name: 'read_history',
     title: 'Read past workouts',
     description:
-      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the number of weeks in a row with every planned workout done.',
+      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. reason: bad_dates means a date that does not exist, or from is after to. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the number of weeks in a row with every planned workout done.',
     inputSchema: {
       type: 'object',
       properties: { ...range, ...day },
@@ -219,7 +219,7 @@ export const TOOLS = [
     name: 'commit_reorder',
     title: 'Save a reorder',
     description:
-      'Saves the main-exercise order the athlete accepted. Pass the same arguments and the version from preview_reorder. A workout not started yet opens in this order in the app, where the athlete can still drag it.',
+      'Saves the main-exercise order the athlete accepted. Pass the same arguments and the version from preview_reorder. A workout not started yet opens in this order in the app, where the athlete can still drag it; moving another workout into that slot later drops the order.',
     inputSchema: {
       type: 'object',
       properties: { ...reorder, ...agreed },
@@ -262,7 +262,7 @@ export const TOOLS = [
     name: 'preview_move',
     title: 'Preview a move',
     description:
-      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. Take slot and the allowed dates (canMove) from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. Changes nothing. valid: false gives a reason: other_week or too_far (a workout stays in its own week, Sunday to Saturday), past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases, no_change, bad_slot, empty_slot or no_timezone.',
+      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. Take slot and the allowed dates (canMove) from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. Changes nothing. valid: false gives a reason: other_week (a workout stays in its own week, Sunday to Saturday), too_far (the last week of the program is the exception: up to 7 days past its date), past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases, no_change, bad_slot, empty_slot or no_timezone.',
     inputSchema: {
       type: 'object',
       properties: { slot, date: { type: 'string', description: 'YYYY-MM-DD' }, ...timezone },
@@ -319,7 +319,7 @@ export const TOOLS = [
     name: 'preview_equipment',
     title: 'Preview an equipment change',
     description:
-      "Shows what training with other equipment would do: gym, home with the gear listed, or bodyweight. It applies to every workout not started yet, until the athlete changes it back, so say so. nextWorkout.changes lists the exercises that differ in the next one: before and after, and stillNeeds when there is no replacement for gear they don't have. Changes nothing. valid: false gives a reason: unknown_gear (only the listed gear exists), no_gear (home needs at least one; with none it is bodyweight), gear_only_at_home, no_change or no_program.",
+      "Shows what training with other equipment would do: gym, home with the gear listed, or bodyweight. It applies to every workout not started yet, until the athlete changes it back, so say so. nextWorkout.changes lists the exercises that differ in the next one: before and after, and stillNeeds when there is no replacement for gear they don't have; null means they can't be listed. Changes nothing. valid: false gives a reason: unknown_gear (only the listed gear exists), no_gear (home needs at least one; with none it is bodyweight), gear_only_at_home, no_change or no_program.",
     inputSchema: {
       type: 'object',
       properties: equipment,
@@ -345,7 +345,7 @@ export const TOOLS = [
     name: 'preview_today',
     title: 'Preview a pick for today',
     description:
-      'Shows what picking another unfinished workout for today would do. The pick lasts for today and moves nothing on the calendar; to change the plan itself use preview_move or preview_swap. Leave out slot to clear a pick and go back to the plan. before and after are what Today shows. Changes nothing. valid: false gives a reason: in_progress (finish or end the open workout first), completed, locked, empty_slot, above_level, other_copy (the same workout has an earlier unfinished week, which Today would show instead: offer that one), moved, unavailable, no_change, no_program or no_timezone.',
+      'Shows what picking another unfinished workout for today would do. The pick is for the date returned only and moves nothing by itself. When the athlete starts a workout planned for later, the app moves it up to today and each workout between one later, so say so; to change the plan itself use preview_move or preview_swap. Leave out slot to clear a pick and go back to the plan. before and after are what Today shows. Changes nothing. valid: false gives a reason: in_progress (finish or end the open workout first), completed, locked, empty_slot, above_level, other_copy (the same workout has an earlier unfinished week, which Today would show instead: offer that one), moved, unavailable, no_change, no_program or no_timezone.',
     inputSchema: {
       type: 'object',
       properties: { slot, ...timezone },

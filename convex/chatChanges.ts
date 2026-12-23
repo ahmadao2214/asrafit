@@ -11,7 +11,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server'
-import { possibleDay, type AthleteDay } from './athleteClock'
+import { athleteToday, isoDate, possibleDay, type AthleteDay } from './athleteClock'
 import { slotKey } from './blockCompletion'
 import {
   agreed,
@@ -294,7 +294,8 @@ async function nextWorkoutWith(ctx: QueryCtx, who: Athlete, equipmentSetup: Equi
       }),
     }
   } catch (error) {
-    if (error instanceof ExerciseUnavailable) return { slot: next, name: template.name }
+    if (error instanceof ExerciseUnavailable)
+      return { slot: next, name: template.name, changes: null }
     throw error
   }
 }
@@ -349,7 +350,8 @@ const planToday = onAthletesDay(
     const named = (workout: typeof now) => workout && { name: workout.name, slot: workout.slot }
     return {
       ok: true as const,
-      shown: { before: named(now), after: named(then) },
+      // With the day: a yes given last night doesn't pick for this morning
+      shown: { date: isoDate(athleteToday(day)), before: named(now), after: named(then) },
       state: [completion.override?.updatedAt, now?._id, then?._id],
       write: (ctx) => saveTodayFocus(ctx, program, completion.override, picked?._id),
     }

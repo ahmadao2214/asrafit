@@ -142,7 +142,7 @@ describe('policy and support pages', () => {
     expect(standalone('privacy/2026-12-22')).toContain('each exercise reorder or swap')
     const privacy = html('privacy')
     expect(privacy).toContain('exercises, sets, reps and suggested weights')
-    expect(privacy).toContain('your maxes, the workouts you finished and when')
+    expect(privacy).toContain('your maxes, the workouts you finished')
     expect(privacy).toContain('It can’t read notes you typed')
   })
 

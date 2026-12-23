@@ -31,17 +31,17 @@ import { coachingCues } from '../lib/workoutScreens'
 const DAY_MS = 24 * 60 * 60 * 1000
 const dateRange = { from: v.optional(v.string()), to: v.optional(v.string()) }
 
-/** The dates asked for, `to` included, at most `most` days. Null when they aren't dates. */
-function datesAsked(
-  args: { from?: string; to?: string },
-  defaults: { from: Date; to: Date },
-  most: number
-) {
-  const { from = isoDate(defaults.from), to = isoDate(defaults.to) } = args
+/** `to` included, at most `most` days. Null when they aren't dates or run backwards. */
+function datesAsked(from: string, to: string, most: number) {
   if (!isRealDate(from) || !isRealDate(to) || to < from) return null
   const last = isoDate(addDays(parseDate(from), most - 1))
   return { from, to: to < last ? to : last }
 }
+
+const daysFrom = (date: string, days: number) => isoDate(addDays(parseDate(date), days))
+
+/** Why there is nothing to list, so an empty answer is never read as a rest. */
+const rangeReason = v.union(v.literal('ok'), v.literal('bad_dates'), v.literal('no_program'))
 
 const scheduled = v.object({
   date: v.string(),
@@ -59,15 +59,18 @@ const scheduled = v.object({
 export const readSchedule = internalQuery({
   args: { ...athlete, ...athleteDayArgs, ...dateRange },
   returns: v.object({
+    reason: rangeReason,
     from: v.union(v.string(), v.null()),
     to: v.union(v.string(), v.null()),
     workouts: v.array(scheduled),
   }),
   handler: async (ctx, args) => {
     const found = await assistantAthlete(ctx, args.clerkId)
-    const today = athleteToday(args)
-    const range = datesAsked(args, { from: today, to: addDays(today, 13) }, 42)
-    if (!found || !range) return { from: null, to: null, workouts: [] }
+    const { from = isoDate(athleteToday(args)) } = args
+    const range = datesAsked(from, args.to ?? daysFrom(from, 13), 42)
+    const nothing = { from: null, to: null, workouts: [] }
+    if (!found) return { reason: 'no_program' as const, ...nothing }
+    if (!range) return { reason: 'bad_dates' as const, ...nothing }
     const { user, program } = found
 
     const completion = await loadProgramCompletion(ctx, program)
@@ -106,7 +109,11 @@ export const readSchedule = internalQuery({
         }
       })
     )
-    return { ...range, workouts: workouts.filter((workout) => workout !== null) }
+    return {
+      reason: 'ok' as const,
+      ...range,
+      workouts: workouts.filter((workout) => workout !== null),
+    }
   },
 })
 
@@ -139,21 +146,23 @@ const pastWorkout = v.object({
 export const readHistory = internalQuery({
   args: { ...athlete, ...athleteDayArgs, ...dateRange },
   returns: v.object({
+    reason: rangeReason,
     from: v.union(v.string(), v.null()),
     to: v.union(v.string(), v.null()),
     workouts: v.array(pastWorkout),
     /** Of the whole plan, whatever dates were asked for. */
-    finishedInPlan: v.number(),
-    weeksOnPlan: v.number(),
+    finishedInPlan: v.union(v.number(), v.null()),
+    weeksOnPlan: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const found = await assistantAthlete(ctx, args.clerkId)
-    const localDay = localDayOf({ ...args, today: isoDate(athleteToday(args)) })
-    const today = athleteToday(args)
-    const range = datesAsked(args, { from: addDays(today, -27), to: today }, 84)
-    if (!found || !range) {
-      return { from: null, to: null, workouts: [], finishedInPlan: 0, weeksOnPlan: 0 }
-    }
+    const today = isoDate(athleteToday(args))
+    const localDay = localDayOf({ ...args, today })
+    const { to = today } = args
+    const range = datesAsked(args.from ?? daysFrom(to, -27), to, 84)
+    const nothing = { from: null, to: null, workouts: [], finishedInPlan: null, weeksOnPlan: null }
+    if (!found) return { reason: 'no_program' as const, ...nothing }
+    if (!range) return { reason: 'bad_dates' as const, ...nothing }
     const { user, program } = found
 
     // Midnight on the athlete's clock
@@ -178,6 +187,7 @@ export const readHistory = internalQuery({
       .filter((q) => q.eq(q.field('status'), 'completed'))
       .collect()
     return {
+      reason: 'ok' as const,
       ...range,
       workouts: await Promise.all(sessions.map((session) => pastWorkoutOf(ctx, session, localDay))),
       finishedInPlan: inPlan.length,

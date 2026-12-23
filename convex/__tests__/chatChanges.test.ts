@@ -201,6 +201,22 @@ describe('what an assistant can change', () => {
         accepted: true,
       })
     ).toEqual({ written: true, reason: 'ok' })
+    // They start later, and the assistant can see the save worked
+    const program = await f.t.query(chatHands.readProgram, { clerkId })
+    expect(program?.newTrainingDays).toMatchObject([{ days: ['tuesday', 'thursday'] }])
+  })
+
+  it("does not use last night's yes to pick this morning's workout", async () => {
+    const { t } = await fixture()
+    await t.run((ctx) => endWorkout(ctx as MutationCtx))
+    const pick = { clerkId, slot: slot(2), timezoneOffsetMinutes }
+    const { version } = await t.query(chatChanges.previewToday, pick)
+    jest.setSystemTime(new Date('2027-01-05T09:00:00Z'))
+    const yes = { ...pick, version: version!, accepted: true }
+    expect(await t.mutation(chatChanges.commitToday, yes)).toEqual({
+      written: false,
+      reason: 'stale',
+    })
   })
 
   it('shows the app an order set before starting, and leaves the start to the app', async () => {

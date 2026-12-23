@@ -75,6 +75,10 @@ export const readProgram = internalQuery({
       checkInDue: v.boolean(),
       seasonStart: v.union(v.string(), v.null()),
       trainingDays: v.array(v.string()),
+      /** Days already chosen for later; null when they start with the next phase. */
+      newTrainingDays: v.array(
+        v.object({ days: v.array(v.string()), startsOn: v.union(v.string(), v.null()) })
+      ),
       equipment: setupValidator,
       maxes: v.array(v.object({ name: v.string(), weightLb: v.number(), date: v.string() })),
     })
@@ -84,6 +88,8 @@ export const readProgram = internalQuery({
     if (!found) return null
     const { user, program } = found
     const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
+    const { days, waiting } = trainingDaysNow(program, intake, isoDate(athleteToday(args)))
+    const names = (list: number[]) => list.map((day) => WEEKDAYS[day])
     const dateOf = (at: number) => isoDate(athleteDate(at, args))
     const maxes = await ctx.db
       .query('user_maxes')
@@ -101,9 +107,8 @@ export const readProgram = internalQuery({
       unlockedPhases: unlockedPhasesFor(program),
       checkInDue: (await pendingCheckIn(ctx, program)) !== undefined,
       seasonStart: seasonStartsAt === null ? null : dateOf(seasonStartsAt),
-      trainingDays: trainingDaysNow(program, intake, isoDate(athleteToday(args))).days.map(
-        (day) => WEEKDAYS[day]
-      ),
+      trainingDays: names(days),
+      newTrainingDays: waiting.map((set) => ({ days: names(set.days), startsOn: set.startDate })),
       equipment: setupShown(program.equipmentSetup),
       maxes: await Promise.all(
         maxes.map(async (max) => ({
@@ -367,7 +372,10 @@ async function planSwap(
       slotA: { ...slotA, before: templateA.name, after: templateB.name },
       slotB: { ...slotB, before: templateB.name, after: templateA.name },
       /** A workout already started keeps running; a swap never changes it. */
-      inProgressWorkout: runningTemplate?.name ?? null,
+      inProgressWorkout:
+        runningTemplate && isPhaseUnlocked(program, runningTemplate.phase)
+          ? runningTemplate.name
+          : null,
     },
     state: [existingOverride?.updatedAt, templateA._id, templateB._id],
     write: (ctx: MutationCtx) => applyWorkoutSwap(ctx, user, program, slotA, slotB),

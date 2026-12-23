@@ -24,7 +24,7 @@ export const ASSISTANT_DISCLOSURE = [
   {
     id: 'reads',
     heading: 'What it can read',
-    body: 'Your plan: sport, level, season start, training days, equipment, and every workout’s date, exercises, sets, reps and weights. Your training record: your maxes, and the reps, weight, time and effort you logged. It can’t read notes you typed, your gender or your age group.',
+    body: 'Your plan: sport, level, season start, training days, equipment, and every workout’s date, exercises, sets, reps and weights. Your training record: your maxes, your finished workouts, and the reps, weight, time and effort you logged. It can’t read notes you typed, your gender or your age group.',
   },
   {
     id: 'changes',
