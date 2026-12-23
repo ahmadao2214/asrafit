@@ -4,6 +4,10 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · History and Profile show their tab bar while the athlete's sport is still unknown, where it used to wait · every sport paints it the same since Ember, and a bar that pops in moves the screen (#396).
+- 2026-12-22 · Azhar · The sport mark is a loading animation, not a skeleton. The app needs skeletons too, and covers its error states · a skeleton shows the screen that is coming; the mark only says to wait (#396).
+- 2026-12-22 · Lead · Only the four tabs get a skeleton; every other full-screen wait keeps the loading mark · the tabs' layout is known before their data. A workout, a review or a check-in can turn into several different screens (#396).
+- 2026-12-22 · Lead · An athlete with no finished workout can see History's skeleton before the empty board on a slow connection · the app can't tell the two apart until the first answer arrives (#396).
 - 2026-12-22 · Lead · With no sport known, the full-screen AsraFit logo hops after it draws, like the sport marks, where it used to draw once and hold · a long sign-in looked frozen, and Azhar asked for the loading animation on every wait (#238).
 - 2026-12-22 · Lead · The launch art counts as the first loading mark, so a sign-in that outlasts its 3 seconds carries the logo on, with no blank · the screen went empty for half a second and drew the logo again (#238).
 - 2026-12-22 · Builder · A waiting button hops a solid mark in the label's colour from its first frame, without the draw-in · the tint and thin lines don't read at 22pt, and most button waits end before a drawing would (#238).

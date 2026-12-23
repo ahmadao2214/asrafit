@@ -33,7 +33,7 @@ import {
   useFontScale,
   type SystemTabId,
 } from '../../system'
-import { SAMPLE_MAXES, maxTilesFit, type CoreMax } from './maxes'
+import { SAMPLE_MAXES, maxTilesFit, maxesCardWidth, type CoreMax } from './maxes'
 import { TourTarget } from '../../tour/targets'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
@@ -229,9 +229,6 @@ function TrainingInfoExplanation({
   )
 }
 
-/** The page's side padding on each side ($4). */
-const PAGE_GUTTER = 16
-
 function maxLabel(max: ProfileMax) {
   return max.value === null ? `Add ${max.name} max` : `Edit ${max.name} max, ${max.value} pounds`
 }
@@ -265,7 +262,7 @@ function MaxesCard({
   // Measured inside the card's borders; before the first layout, the same
   // width worked out from the window, so the first frame and the next agree
   const tiles = maxTilesFit(maxes, {
-    innerWidth: cardWidth ?? windowWidth - PAGE_GUTTER * 2 - 2,
+    innerWidth: cardWidth ?? maxesCardWidth(windowWidth),
     fontScale,
   })
 
