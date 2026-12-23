@@ -927,11 +927,22 @@ describe('Workout detail', () => {
     })
     expect(view.queryByTestId('workout-review-again')).toBeNull()
     expect(view.getByTestId('workout-detail-primary')).toBeTruthy()
+    fireEvent.press(view.getByTestId('workout-detail-reorder'))
+    fireEvent(view.getAllByTestId(/workout-detail-lift-.*-grip$/)[0], 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
     for (const focused of [false, true]) {
       mockFocused = focused
       view.rerender(<WorkoutDetailRoute />)
     }
     expect(view.getByTestId('workout-review-again')).toBeTruthy()
+    // At a gym Do again starts at once: not in an order left behind in the preview
+    mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: { mode: 'gym', gear: [] } }
+    view.rerender(<WorkoutDetailRoute />)
+    await act(async () => {
+      fireEvent.press(view.getByTestId('workout-review-again'))
+    })
+    expect(mockStart.mock.lastCall![0].exerciseOrder).toBeUndefined()
   })
 
   it('can be read but not done again when it is above the level the athlete is on now', () => {

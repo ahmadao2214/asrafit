@@ -32,7 +32,9 @@ function fakeSignIn(overrides: Partial<Record<keyof EmailCodeSignIn, jest.Mock>>
         { strategy: 'email_code', emailAddressId: 'idn_1', safeIdentifier: 'r***@example.com' },
       ],
     }),
-    prepareFirstFactor: jest.fn().mockResolvedValue({}),
+    prepareFirstFactor: jest
+      .fn()
+      .mockResolvedValue({ firstFactorVerification: { expireAt: new Date(1_000) } }),
     attemptFirstFactor: jest
       .fn()
       .mockResolvedValue({ status: 'complete', createdSessionId: 'sess_1' }),
@@ -106,6 +108,14 @@ describe('sendSignInCode', () => {
       Object.assign(signIn, { firstFactorVerification: { expireAt: new Date(2_000) } })
     )
     await expect(sendSignInCode(signIn, 'Runner@example.com')).resolves.toEqual({ ok: true })
+  })
+
+  it("doesn't say sent when the sign-in started but the code request was lost", async () => {
+    const signIn = fakeSignIn({ prepareFirstFactor: jest.fn().mockResolvedValue({}) })
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: SEND_CODE_FALLBACK,
+    })
   })
 
   it('treats missing factors as no email-code factor', async () => {

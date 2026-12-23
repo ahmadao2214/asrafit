@@ -88,8 +88,8 @@ const codeExpiry = (signIn: Partial<Pick<SignInResource, 'firstFactorVerificatio
  * Starts a sign-in for `email` and sends the 6-digit code to it.
  *
  * On a phone Clerk resolves a request that never left it with whatever it had:
- * nothing, or the sign-in from an earlier try, for another address or with the
- * code already sent. Neither may read as "sent".
+ * nothing, or the sign-in from an earlier try, for another address, with no code
+ * sent yet or with an old one. None of these may read as "sent".
  */
 export async function sendSignInCode(
   signIn: EmailCodeSignIn,
@@ -109,7 +109,7 @@ export async function sendSignInCode(
       emailAddressId: factor.emailAddressId,
     })
     const expiry = codeExpiry(prepared)
-    if (expiry !== undefined && expiry === expiryBefore)
+    if (expiry === undefined || expiry === expiryBefore)
       return { ok: false, error: SEND_CODE_FALLBACK }
     return { ok: true }
   } catch (err) {

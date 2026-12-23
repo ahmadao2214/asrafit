@@ -148,7 +148,9 @@ export function useWorkoutDetailScreen(
   // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = savedOrderOf(template, session)
   const activeLocalOrder =
-    localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
+    localOrder && template && localOrder.copy === copy && !isCompleted
+      ? localOrder.order
+      : undefined
   const order = useMemo(() => {
     const raw = activeLocalOrder ?? savedOrder
     return raw
