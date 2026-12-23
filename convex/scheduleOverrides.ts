@@ -498,6 +498,33 @@ export const getPhaseOverviewWithOverrides = query({
 // MUTATIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Changes the athlete's override record, or makes the first one. */
+export async function writeOverride(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  override: Doc<'user_schedule_overrides'> | null,
+  change: Partial<
+    Pick<
+      Doc<'user_schedule_overrides'>,
+      'todayFocusTemplateId' | 'todayFocusSetAt' | 'slotOverrides' | 'dateOverrides'
+    >
+  >
+) {
+  const now = Date.now()
+  if (override) {
+    await ctx.db.patch(override._id, { ...change, updatedAt: now })
+  } else {
+    await ctx.db.insert('user_schedule_overrides', {
+      userId: program.userId,
+      userProgramId: program._id,
+      slotOverrides: [],
+      ...change,
+      createdAt: now,
+      updatedAt: now,
+    })
+  }
+}
+
 /**
  * Set today's workout focus
  * Temporarily overrides what workout to show/do today
@@ -728,7 +755,6 @@ export async function applyWorkoutSwap(
     throw new Error('Template phase mismatch: override references template from different phase')
   }
 
-  const now = Date.now()
   const newSlotOverrides = swappedOverrides(completion, slotA, slotB)
   if (!completion.keepsDone(newSlotOverrides)) {
     throw new Error("Cannot swap: it would move a workout that's already done")
@@ -760,20 +786,7 @@ export async function applyWorkoutSwap(
     }
   }
 
-  if (existingOverride) {
-    await ctx.db.patch(existingOverride._id, {
-      slotOverrides: newSlotOverrides,
-      updatedAt: now,
-    })
-  } else {
-    await ctx.db.insert('user_schedule_overrides', {
-      userId: user._id,
-      userProgramId: program._id,
-      slotOverrides: newSlotOverrides,
-      createdAt: now,
-      updatedAt: now,
-    })
-  }
+  await writeOverride(ctx, program, existingOverride, { slotOverrides: newSlotOverrides })
 
   return { success: true as const }
 }

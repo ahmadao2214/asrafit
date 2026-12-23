@@ -78,6 +78,8 @@ const TOOL_FUNCTIONS: {
   commit_reorder: internal.chatHands.commitReorder,
   preview_swap: internal.chatHands.previewSwap,
   commit_swap: internal.chatHands.commitSwap,
+  preview_move: internal.chatChanges.previewMove,
+  commit_move: internal.chatChanges.commitMove,
 }
 
 const isCommit = (name: ToolName) => name.startsWith('commit_')

@@ -13,6 +13,7 @@ import type * as athleteClock from "../athleteClock.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as blockCompletion from "../blockCompletion.js";
 import type * as bugIntake from "../bugIntake.js";
+import type * as chatChanges from "../chatChanges.js";
 import type * as chatHands from "../chatHands.js";
 import type * as chatHandsCore from "../chatHandsCore.js";
 import type * as chatPlan from "../chatPlan.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   authHelpers: typeof authHelpers;
   blockCompletion: typeof blockCompletion;
   bugIntake: typeof bugIntake;
+  chatChanges: typeof chatChanges;
   chatHands: typeof chatHands;
   chatHandsCore: typeof chatHandsCore;
   chatPlan: typeof chatPlan;

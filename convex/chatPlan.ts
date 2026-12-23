@@ -3,12 +3,11 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
 import { requireAssistantAccess } from './assistantAccess'
-import { athleteDate, athleteDayArgs, athleteToday, isoDate } from './athleteClock'
+import { athleteDate, athleteDayArgs, athleteToday, isRealDate, isoDate } from './athleteClock'
 import { slotKey } from './blockCompletion'
 import {
   assistantAthlete,
   athlete,
-  isRealDate,
   loggedLifts,
   loggedValidator,
   openSession,
@@ -16,6 +15,7 @@ import {
   resolvedRows,
   slotValidator,
   statusValidator,
+  weekdayOf,
   workoutOn,
 } from './chatHandsCore'
 import { ExerciseUnavailable } from './exerciseSelection'
@@ -45,6 +45,7 @@ function datesAsked(
 
 const scheduled = v.object({
   date: v.string(),
+  weekday: v.string(),
   /** A phase not open yet: nothing else is said about it. */
   locked: v.boolean(),
   slot: v.union(slotValidator, v.null()),
@@ -80,9 +81,10 @@ export const readSchedule = internalQuery({
 
     const workouts = await Promise.all(
       inRange.map(async ({ slot, date }) => {
+        const weekday = weekdayOf(date)
         if (!isPhaseUnlocked(program, slot.phase)) {
           const nothing = { slot: null, name: null, minutes: null, status: null, canMove: null }
-          return { date, locked: true, ...nothing }
+          return { date, weekday, locked: true, ...nothing }
         }
         const workout = workoutOn(completion, slot, open)
         if (!workout) return null
@@ -94,6 +96,7 @@ export const readSchedule = internalQuery({
           !fixed && window.from <= window.to && !(window.from === date && window.to === date)
         return {
           date,
+          weekday,
           locked: false,
           slot,
           name: template.name,

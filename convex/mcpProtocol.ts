@@ -50,6 +50,23 @@ const range = {
   to: { type: 'string', description: 'Last date (YYYY-MM-DD), included' },
 } as const
 
+/** Required on a change that depends on today: the server never assumes UTC. */
+const timezone = {
+  timezoneOffsetMinutes: {
+    type: 'integer',
+    minimum: -840,
+    maximum: 720,
+    description:
+      "UTC minus the athlete's local time, in minutes (480 for UTC−8, -120 for UTC+2). Ask for their time zone or city if you don't know it; never guess.",
+  },
+} as const
+
+/** What a save takes beside its preview's arguments. */
+const agreed = {
+  version: { type: 'string', description: 'From the preview the athlete said yes to' },
+  accepted: { type: 'boolean', description: "true only after the athlete's yes to that preview" },
+} as const
+
 const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const
 const write = {
   readOnlyHint: false,
@@ -168,8 +185,7 @@ export const TOOLS = [
       properties: {
         sessionId: { type: 'string' },
         exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
-        version: { type: 'string' },
-        accepted: { type: 'boolean' },
+        ...agreed,
       },
       required: ['sessionId', 'exerciseOrder', 'version', 'accepted'],
       additionalProperties: false,
@@ -199,10 +215,40 @@ export const TOOLS = [
       properties: {
         slotA: slot,
         slotB: slot,
-        version: { type: 'string' },
-        accepted: { type: 'boolean' },
+        ...agreed,
       },
       required: ['slotA', 'slotB', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_move',
+    title: 'Preview a move',
+    description:
+      'Shows what moving one workout to another date would do. Use it when the athlete names a date or weekday ("move Thursday to Saturday"); use preview_swap to exchange two workouts in any weeks of a phase. Take slot and the allowed dates (canMove) from read_schedule. If another workout is on that date, the two trade places: tradesWith says where it goes. Changes nothing. valid: false gives a reason: other_week or too_far (a workout stays in its own week, Sunday to Saturday), past_date, bad_date, date_completed (a finished workout is on that date), completed, missed_trade (a missed workout can only go to a free day), in_progress (finish or end the open workout first), locked, different_phases, no_change, bad_slot, empty_slot or no_timezone.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, date: { type: 'string', description: 'YYYY-MM-DD' }, ...timezone },
+      required: ['slot', 'date', 'timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_move',
+    title: 'Save a move',
+    description:
+      'Saves the move the athlete accepted. Pass the same arguments and the version from preview_move.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slot,
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        ...timezone,
+        ...agreed,
+      },
+      required: ['slot', 'date', 'timezoneOffsetMinutes', 'version', 'accepted'],
       additionalProperties: false,
     },
     annotations: write,

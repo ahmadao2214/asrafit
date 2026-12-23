@@ -321,6 +321,8 @@ describe('MCP assistant access', () => {
   type Fixture = Awaited<ReturnType<typeof fixture>>
   const slot = (day: number) => ({ phase: 'GPP', week: 1, day })
 
+  const move = { slot: slot(2), date: '2026-12-22', timezoneOffsetMinutes: 0 }
+
   /** Every tool with arguments that work once access is allowed. */
   const calls = ({ sessionId, squat }: Fixture): Array<[string, Record<string, unknown>]> => [
     ['read_program', {}],
@@ -333,6 +335,8 @@ describe('MCP assistant access', () => {
     ['commit_reorder', { sessionId, exerciseOrder: [2, 1], version: 'x', accepted: true }],
     ['preview_swap', { slotA: slot(1), slotB: slot(2) }],
     ['commit_swap', { slotA: slot(1), slotB: slot(2), version: 'x', accepted: true }],
+    ['preview_move', move],
+    ['commit_move', { ...move, version: 'x', accepted: true }],
   ]
 
   /** The athlete's rows an assistant could change. */

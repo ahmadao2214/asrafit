@@ -308,4 +308,23 @@ describe('moveWorkoutToDate', () => {
       })
     ).rejects.toThrow('Cannot swap with a completed workout')
   })
+
+  it.each([
+    // 2030-02-31 read as March 3, and was saved as February 31
+    ['a date that does not exist', { targetDateISO: '2030-02-31' }, 'Choose a date that exists'],
+    // On Tuesday, Monday's workout is missed: Wednesday's would land on Monday
+    [
+      'a missed workout trading places',
+      { today: on(1), targetDateISO: on(2) },
+      'Cannot swap a missed workout',
+    ],
+  ])('refuses %s, and leaves the schedule as it was', async (_, move, message) => {
+    const { t, asAthlete } = await setup()
+    const before = await dateOverrides(t)
+    const source = { sourcePhase: 'GPP' as const, sourceWeek: 1, sourceDay: 1 }
+    await expect(
+      asAthlete.mutation(api.workoutCalendar.moveWorkoutToDate, { ...TODAY, ...source, ...move })
+    ).rejects.toThrow(message)
+    expect(await dateOverrides(t)).toEqual(before)
+  })
 })

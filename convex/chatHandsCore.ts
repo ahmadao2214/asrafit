@@ -7,7 +7,6 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { requireAssistantAccess } from './assistantAccess'
-import { isoDate } from './athleteClock'
 import { slotKey } from './blockCompletion'
 import {
   athleteDoseProfile,
@@ -81,7 +80,7 @@ type Planned<Shown extends object = object> =
       write: (ctx: MutationCtx) => Promise<unknown>
     }
 
-type PlanChange<Args, Shown extends object = object> = (
+export type PlanChange<Args, Shown extends object = object> = (
   ctx: QueryCtx,
   athlete: Athlete,
   args: Args
@@ -257,6 +256,8 @@ export const WEEKDAYS = [
   'saturday',
 ] as const
 
+export const weekdayOf = (date: string) => WEEKDAYS[parseDate(date).getDay()]
+
 const loggedSet = v.object({
   reps: v.optional(v.number()),
   seconds: v.optional(v.number()),
@@ -298,10 +299,6 @@ export const statusValidator = v.union(
   v.literal('in_progress'),
   v.literal('finished')
 )
-
-/** A date that exists, as YYYY-MM-DD. */
-export const isRealDate = (date: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(date) && isoDate(parseDate(date)) === date
 
 /**
  * The workout on a slot, its status, and the session whose own choices it

@@ -286,10 +286,12 @@ async function planSwap(
   if (!isPhaseUnlocked(program, slotA.phase)) return refuse('locked')
   const pair = await resolveSlotPair(ctx, program, slotA, slotB)
   const { completion, existingOverride, templateA, templateB } = pair
-  if (!hasSlot(who, completion, slotA) || !hasSlot(who, completion, slotB)) {
-    return refuse('out_of_range')
+  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  if (Math.max(slotA.week, slotB.week) > weeks) return refuse('out_of_range')
+  const isPlanned = (slot: WorkoutSlotRef) => hasSlot(who, completion, slot)
+  if (!templateA || !templateB || !isPlanned(slotA) || !isPlanned(slotB)) {
+    return refuse('empty_slot')
   }
-  if (!templateA || !templateB) return refuse('empty_slot')
   if (
     completion.isSlotDone(slotA) ||
     completion.isSlotDone(slotB) ||

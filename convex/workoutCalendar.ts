@@ -1,9 +1,10 @@
 import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
-import { query, mutation } from './_generated/server'
+import { query, mutation, type MutationCtx, type QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { calendarStart, slotKey, type ScheduleProgram } from './blockCompletion'
 import {
+  inProgram,
   PHASES,
   trainingSchedule,
   weekStartDate,
@@ -13,11 +14,18 @@ import {
 } from './trainingDays'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { MAX_DAY_SKEW_MS } from './userPrograms'
-import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
+import {
+  athleteDate,
+  athleteDayArgs,
+  athleteToday,
+  isRealDate,
+  type AthleteDay,
+} from './athleteClock'
 import { countMainExercises } from '../lib/today'
 import { v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
-import { resolveSlotPair } from './scheduleOverrides'
+import { isPhaseUnlocked } from './phaseUnlocks'
+import { writeOverride } from './scheduleOverrides'
 import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
 
@@ -162,6 +170,126 @@ export function slotDates(
 
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
+/** Why a workout stays where it is, and what the app says about it. */
+const MOVE_REFUSALS = {
+  locked: 'This phase is locked',
+  no_intake: 'Intake response not found',
+  bad_slot: 'Invalid source day',
+  bad_date: 'Choose a date that exists',
+  past_date: 'Cannot move workout to a past date',
+  too_far: `Cannot move workout more than ${LAST_WEEK_BUFFER_DAYS} days forward from the last week`,
+  other_week: 'Workouts can only be moved within the same week',
+  different_phases: 'Swaps must be within the same phase',
+  completed: 'Cannot move a completed workout',
+  date_completed: 'Cannot swap with a completed workout',
+  missed_trade: 'Cannot swap a missed workout: the other one would land on a past date',
+  in_progress: 'Finish or end the workout in progress before moving it',
+}
+
+type MoveRefusal = keyof typeof MOVE_REFUSALS | 'no_change'
+type Move = {
+  ok: true
+  completion: ProgramCompletion
+  source: WorkoutSlot
+  /** Where it is now, and where the workout it trades places with goes. */
+  fromDate: string
+  toDate: string
+  swappedWith: WorkoutSlot | null
+}
+
+/**
+ * What moving a workout to a date does, or why it can't: the one set of rules
+ * for the app's calendar and the assistant. A workout already on that date
+ * trades places with it.
+ */
+export async function planMove(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  source: WorkoutSlot,
+  toDate: string,
+  day: AthleteDay
+): Promise<Move | { ok: false; reason: MoveRefusal }> {
+  const refuse = (reason: MoveRefusal) => ({ ok: false as const, reason })
+  if (!isPhaseUnlocked(program, source.phase)) return refuse('locked')
+  const completion = await loadProgramCompletion(ctx, program)
+  if (!completion.intake) return refuse('no_intake')
+  if (!inProgram(program, completion.intake, source)) return refuse('bad_slot')
+  if (!isRealDate(toDate)) return refuse('bad_date')
+
+  const schedule = trainingSchedule(program, completion.intake)
+  const dates = slotDates(program, schedule, completion, day)
+  const fromDate = dates.planned(source)
+  if (fromDate === toDate) return refuse('no_change')
+
+  const today = formatDateISO(athleteToday(day))
+  if (toDate < today) return refuse('past_date')
+  const window = moveWindow(fromDate, schedule, day)
+  if (toDate < window.from || toDate > window.to) {
+    return refuse(window.isLastWeek ? 'too_far' : 'other_week')
+  }
+
+  // The workout on that date. A done one is on the day it was done, so the day
+  // it was planned for is free (see doneDateISO).
+  const swappedWith =
+    schedule.slots.find(
+      (slot) =>
+        isPhaseUnlocked(program, slot.phase) &&
+        slotKey(slot) !== slotKey(source) &&
+        dates.shown(slot) === toDate
+    ) ?? null
+  // Like every swap (see applyWorkoutSwap), a trade stays within a phase: a
+  // calendar week where one phase ends and the next begins doesn't reorder them.
+  if (swappedWith && swappedWith.phase !== source.phase) return refuse('different_phases')
+
+  // Neither workout may be one that's done
+  if (completion.isSlotDone(source)) return refuse('completed')
+  // ...nor may the date hold one, beside an open workout or logged there with
+  // no slot of its own (a Redo): the calendar shows it that day
+  const shownTemplates = new Set(completion.templates.map((t) => t._id))
+  const doneThere = completion.logged.some(
+    (s) =>
+      s.completedAt &&
+      shownTemplates.has(s.templateId) &&
+      formatDateISO(athleteDate(s.completedAt, day)) === toDate
+  )
+  if (doneThere || (swappedWith && completion.isSlotDone(swappedWith))) {
+    return refuse('date_completed')
+  }
+  // A missed workout can move to a free day. A trade would put the other
+  // workout on a day that has passed.
+  if (swappedWith && fromDate < today) return refuse('missed_trade')
+
+  // Nor the workout under way (a paused session is still in progress): Today
+  // keeps offering it, and its day would no longer say so.
+  const underWay = await ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_status', (q) => q.eq('userId', program.userId).eq('status', 'in_progress'))
+    .first()
+  const moving = swappedWith ? [source, swappedWith] : [source]
+  if (underWay && moving.some((s) => completion.workoutAt(s)?._id === underWay.templateId)) {
+    return refuse('in_progress')
+  }
+  return { ok: true, completion, source, fromDate, toDate, swappedWith }
+}
+
+/** Saves a move planned in the same transaction. */
+export async function saveMove(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  { completion: { override }, source, fromDate, toDate, swappedWith }: Move
+) {
+  const moved = [
+    { ...source, dateISO: toDate },
+    ...(swappedWith ? [{ ...swappedWith, dateISO: fromDate }] : []),
+  ]
+  const replaced = new Set(moved.map(slotKey))
+  const dateOverrides = [
+    ...(override?.dateOverrides ?? []).filter((o) => !replaced.has(slotKey(o))),
+    ...moved,
+  ]
+  await writeOverride(ctx, program, override, { dateOverrides })
+}
+
 /**
  * Move a workout to a specific calendar date
  *
@@ -205,226 +333,17 @@ export const moveWorkoutToDate = mutation({
       throw new Error('No active program found')
     }
 
-    // Check phase is unlocked
-    const unlockedPhases: Phase[] = ['GPP']
-    if (program.sppUnlockedAt) unlockedPhases.push('SPP')
-    if (program.sspUnlockedAt) unlockedPhases.push('SSP')
-
-    if (!unlockedPhases.includes(args.sourcePhase)) {
-      throw new Error(`Phase ${args.sourcePhase} is locked`)
+    const { sourcePhase: phase, sourceWeek: week, sourceDay: day, targetDateISO } = args
+    const source = { phase, week, day }
+    const move = await planMove(ctx, program, source, targetDateISO, args)
+    if (!move.ok) {
+      if (move.reason === 'no_change') return { success: true, noChange: true }
+      throw new Error(MOVE_REFUSALS[move.reason])
     }
-
-    // Get intake for training days
-    const intakeResponse = await ctx.db.get(program.intakeResponseId)
-    if (!intakeResponse || intakeResponse.userId !== user._id) {
-      throw new Error('Intake response not found')
-    }
-
-    const schedule = trainingSchedule(program, intakeResponse)
-    const { weeksPerPhase } = schedule
-
-    // Validate source slot
-    if (args.sourceWeek < 1 || args.sourceWeek > weeksPerPhase) {
-      throw new Error('Invalid source week')
-    }
-    if (
-      args.sourceDay < 1 ||
-      args.sourceDay > schedule.workoutsInWeek({ phase: args.sourcePhase, week: args.sourceWeek })
-    ) {
-      throw new Error('Invalid source day')
-    }
-
-    // Parse target date
-    const targetDate = parseDateISO(args.targetDateISO)
-
-    // Get existing overrides
-    const existingOverride = await ctx.db
-      .query('user_schedule_overrides')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .first()
-
-    const dateOverrides = existingOverride?.dateOverrides ?? []
-    const slotOverrides = existingOverride?.slotOverrides ?? []
-
-    // Build lookup for current date assignments
-    const dateOverrideLookup = new Map<string, string>() // slot key -> dateISO
-    for (const override of dateOverrides) {
-      const key = `${override.phase}-${override.week}-${override.day}`
-      dateOverrideLookup.set(key, override.dateISO)
-    }
-
-    // Get the source slot's current effective date
-    const sourceKey = `${args.sourcePhase}-${args.sourceWeek}-${args.sourceDay}`
-    const sourceCurrentDate =
-      dateOverrideLookup.get(sourceKey) ??
-      formatDateISO(
-        schedule.dateOf({
-          phase: args.sourcePhase,
-          week: args.sourceWeek,
-          day: args.sourceDay,
-        })
-      )
-
-    // If source is already on target date, nothing to do
-    if (sourceCurrentDate === args.targetDateISO) {
-      return { success: true, noChange: true }
-    }
-
-    // SAME-WEEK CONSTRAINT: Workouts can only move within the same calendar week
-    // Exception: Last week of program allows moves up to 7 days forward
-    const LAST_WEEK_BUFFER_DAYS = 7
-    const sourceDate = parseDateISO(sourceCurrentDate)
-
-    // NO PAST DATES CONSTRAINT: Cannot move workouts to dates in the past
-    const todayStart = athleteToday(args)
-    if (targetDate < todayStart) {
-      throw new Error('Cannot move workout to a past date')
-    }
-
-    // Calculate the last workout date in the program
-    const programEndDate = schedule.dateOf(schedule.lastSlot)
-    const isLastWeek = isSameWeek(sourceDate, programEndDate)
-
-    if (isLastWeek) {
-      // Last week: allow moves up to LAST_WEEK_BUFFER_DAYS forward
-      const maxDate = addDays(sourceDate, LAST_WEEK_BUFFER_DAYS)
-      if (targetDate > maxDate) {
-        throw new Error(
-          `Cannot move workout more than ${LAST_WEEK_BUFFER_DAYS} days forward from the last week`
-        )
-      }
-    } else {
-      // Normal weeks: must stay within the same calendar week
-      if (!isSameWeek(sourceDate, targetDate)) {
-        throw new Error('Workouts can only be moved within the same week')
-      }
-    }
-
-    // Find if any slot is currently on the target date. A done one is on the
-    // day it was done, so the day it was planned for is free (see doneDateISO).
-    const completion = await loadProgramCompletion(ctx, program)
-    let targetSlot: WorkoutSlot | null = null
-    for (const slot of schedule.slots) {
-      if (!unlockedPhases.includes(slot.phase)) continue // Only check unlocked phases
-      const slotKey = `${slot.phase}-${slot.week}-${slot.day}`
-
-      // Skip if this is the source slot
-      if (slotKey === sourceKey) continue
-
-      const slotDate =
-        doneDateISO(completion.sessionFor(slot), program, args) ??
-        dateOverrideLookup.get(slotKey) ??
-        formatDateISO(schedule.dateOf(slot))
-
-      if (slotDate === args.targetDateISO) {
-        targetSlot = slot
-        break
-      }
-    }
-
-    // A workout already on the target date trades places with it. Like every
-    // swap (see applyWorkoutSwap), that stays within a phase: a calendar week
-    // where one phase ends and the next begins doesn't reorder the phases.
-    if (targetSlot && targetSlot.phase !== args.sourcePhase) {
-      throw new Error('Swaps must be within the same phase')
-    }
-
-    // Neither workout may be one that's done
-    if (
-      completion.isSlotDone({ phase: args.sourcePhase, week: args.sourceWeek, day: args.sourceDay })
-    ) {
-      throw new Error('Cannot move a completed workout')
-    }
-    // ...nor may the target date hold one, beside an open workout or logged
-    // there with no slot of its own (a Redo): the calendar shows it that day
-    const shownTemplates = new Set(completion.templates.map((t) => t._id))
-    const doneOnTarget = completion.logged.some(
-      (s) =>
-        s.completedAt &&
-        shownTemplates.has(s.templateId) &&
-        formatDateISO(athleteDate(s.completedAt, args)) === args.targetDateISO
-    )
-    if (doneOnTarget || (targetSlot && completion.isSlotDone(targetSlot))) {
-      throw new Error('Cannot swap with a completed workout')
-    }
-
-    // Nor the workout under way (a paused session is still in progress): Today
-    // keeps offering it, and its day would no longer say so.
-    const underWay = await ctx.db
-      .query('gpp_workout_sessions')
-      .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', 'in_progress'))
-      .first()
-    if (underWay) {
-      const source = { phase: args.sourcePhase, week: args.sourceWeek, day: args.sourceDay }
-      const { templateA, templateB } = await resolveSlotPair(
-        ctx,
-        program,
-        source,
-        targetSlot ?? source
-      )
-      const live = String(underWay.templateId)
-      if (
-        (templateA && String(templateA._id) === live) ||
-        (targetSlot && templateB && String(templateB._id) === live)
-      ) {
-        throw new Error('Finish or end the workout in progress before moving it')
-      }
-    }
-
-    // Build new dateOverrides
-    // Remove existing overrides for source (and target if swapping)
-    const newDateOverrides = dateOverrides.filter((o) => {
-      const k = `${o.phase}-${o.week}-${o.day}`
-      if (k === sourceKey) return false
-      if (targetSlot && k === `${targetSlot.phase}-${targetSlot.week}-${targetSlot.day}`)
-        return false
-      return true
-    })
-
-    // Source slot moves to target date
-    newDateOverrides.push({
-      phase: args.sourcePhase,
-      week: args.sourceWeek,
-      day: args.sourceDay,
-      dateISO: args.targetDateISO,
-    })
-
-    // If target had a workout, it moves to source's original date
-    if (targetSlot) {
-      newDateOverrides.push({
-        phase: targetSlot.phase,
-        week: targetSlot.week,
-        day: targetSlot.day,
-        dateISO: sourceCurrentDate,
-      })
-    }
-
-    const now = Date.now()
-
-    // Save overrides
-    if (existingOverride) {
-      await ctx.db.patch(existingOverride._id, {
-        dateOverrides: newDateOverrides,
-        updatedAt: now,
-      })
-    } else {
-      await ctx.db.insert('user_schedule_overrides', {
-        userId: user._id,
-        userProgramId: program._id,
-        slotOverrides: [],
-        dateOverrides: newDateOverrides,
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
-
+    await saveMove(ctx, program, move)
     return {
       success: true,
-      moved: {
-        source: { phase: args.sourcePhase, week: args.sourceWeek, day: args.sourceDay },
-        toDate: args.targetDateISO,
-        swappedWith: targetSlot,
-      },
+      moved: { source, toDate: targetDateISO, swappedWith: move.swappedWith },
     }
   },
 })
