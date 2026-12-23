@@ -221,7 +221,7 @@ describe('tapping an answer in the scorebug', () => {
     expect(answers()?.ageGroup).toBe('18-35')
     // The check is the last thing to see them.
     await tap('first-run-back')
-    expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
+    expect(await screen.findByLabelText('Birth month, not answered')).toBeTruthy()
   })
 
   it('opens a question once for a double tap, and in order after a relaunch', async () => {

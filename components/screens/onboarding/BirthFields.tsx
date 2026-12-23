@@ -111,6 +111,7 @@ export function BirthFields({
       <Body
         numeric
         fontWeight="600"
+        shrink={1}
         opacity={value ? 1 : MUTED_OPACITY}
         numberOfLines={1}
         adjustsFontSizeToFit
