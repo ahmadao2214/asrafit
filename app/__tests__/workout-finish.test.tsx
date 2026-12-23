@@ -911,6 +911,24 @@ describe('Finishing a workout', () => {
       }
     })
 
+    it('leaves unsaved sets to the offline line while that shows', async () => {
+      offline = true
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, queryByTestId } = renderLastLift()
+        mockUpdateProgress.mockRejectedValue(new Error(SERVER_ERROR))
+        fireEvent.press(getByTestId('execute-primary'))
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(8000)
+        })
+        expect(queryByTestId('execute-not-saved')).toBeNull()
+      } finally {
+        offline = false
+        mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
+        error.mockRestore()
+      }
+    })
+
     it('offers no Try again on the summary of a workout discarded on another device', async () => {
       const error = jest.spyOn(console, 'error').mockImplementation(() => {})
       try {
