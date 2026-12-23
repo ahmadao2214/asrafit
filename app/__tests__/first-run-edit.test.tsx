@@ -213,7 +213,7 @@ describe('tapping an answer in the scorebug', () => {
     // The check is the last thing to see them.
     await tap('first-run-back')
     expect(await screen.findByLabelText('Birth month, not answered')).toBeTruthy()
-    // Every question, twice: more than CI's five seconds can hold.
+    // Every page and both pickers: more than CI's five seconds can hold.
   }, 20_000)
 
   it('opens a skipped question in its place, so Back never leads forward', async () => {
