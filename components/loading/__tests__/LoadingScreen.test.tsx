@@ -13,6 +13,7 @@ import {
 } from '../../../lib/loadingMark'
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { sportTheme } from '../../../lib/sportTokens'
+import { InlineLoadingMark } from '../InlineLoadingMark'
 import { LoadingScreen } from '../LoadingScreen'
 import { FirstRunLoading } from '../../screens/onboarding/FirstRunLoading'
 
@@ -36,9 +37,14 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     ...actual,
-    withTiming: (to: number, config: { duration: number; reduceMotion?: string }) => {
+    withTiming: (
+      to: number,
+      config: { duration: number; reduceMotion?: string },
+      callback?: (finished?: boolean) => void
+    ) => {
       follow(config.reduceMotion)
       if (to === 660 && config.duration === 660) mockAnimation.drawings += 1
+      callback?.(true)
       return to
     },
     withRepeat: <T,>(
@@ -215,7 +221,7 @@ describe('LoadingScreen', () => {
       expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
     })
 
-    it('holds the finished logo across a redirect, which leaves a short gap', () => {
+    it('carries the finished logo across a redirect, hopping, without a second drawing', () => {
       const view = render(screenFor('root', 'chalkboard'))
       act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
       view.unmount()
@@ -224,6 +230,17 @@ describe('LoadingScreen', () => {
       act(() => screen.UNSAFE_getByType(SvgImage).props.onLoad?.())
       expect(paths().map((path) => path.strokeDashoffset)).toEqual([0, 0, 0, 0])
       expect(mockAnimation.drawings).toBe(0)
+      expect(mockAnimation.repeats).toBe(1)
+    })
+
+    it('holds the carried logo still under Reduce Motion', () => {
+      mockReduced = true
+      const view = render(screenFor('root', 'chalkboard'))
+      act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
+      view.unmount()
+      render(screenFor('tab', 'chalkboard'))
+      expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+      expect(mockAnimation.repeats).toBe(0)
     })
 
     it('waits out the delay as usual after a mark that never showed, or left a while ago', () => {
@@ -261,7 +278,7 @@ describe('LoadingScreen', () => {
   })
 
   it.each(['chalkboard', 'whiteboard'] as const)(
-    'draws the %s splash logo once, then holds it until unmount',
+    'draws the %s splash logo once, then hops it until unmount',
     (scheme) => {
       const view = renderIt(<LoadingScreen scheme={scheme} delayMs={0} />)
       const ink = screen.UNSAFE_getByType(SvgImage)
@@ -275,7 +292,7 @@ describe('LoadingScreen', () => {
       act(() => ink.props.onLoad())
       act(() => ink.props.onLoad())
       expect(mockAnimation.drawings).toBe(1)
-      expect(mockAnimation.repeats).toBe(0)
+      expect(mockAnimation.repeats).toBe(1)
       view.rerender(
         <TamaguiProvider config={config}>
           <LoadingScreen scheme={scheme} delayMs={0} />
@@ -319,7 +336,8 @@ describe('LoadingScreen', () => {
     act(() => rememberAthleteSport('Soccer'))
     expect(mockAnimation.cancels).toBeGreaterThan(before)
     expect(mockAnimation.delays).toEqual([DRAW_IN_MS])
-    expect(mockAnimation.repeats).toBe(1)
+    // the logo's hop, then the sport's
+    expect(mockAnimation.repeats).toBe(2)
     expect(paths().map((p) => p.d)).toEqual(SPORT_MARKS.soccer.map((layer) => layer.d))
   })
 
@@ -556,5 +574,39 @@ describe('LoadingScreen', () => {
     view.unmount()
     act(() => jest.advanceTimersByTime(LOADING_MARK_DELAY_MS))
     expect(mockAnimation.repeats).toBe(0)
+  })
+})
+
+describe('InlineLoadingMark', () => {
+  const mark = () => (
+    <TamaguiProvider config={config}>
+      <InlineLoadingMark color="#fff" ground="#000" />
+    </TamaguiProvider>
+  )
+
+  it('hops from its first frame', () => {
+    render(mark())
+    expect(mockAnimation.repeats).toBe(1)
+  })
+
+  it.each([true, null])('starts nothing when Reduce Motion is %s', (reduced) => {
+    mockReduced = reduced
+    render(mark())
+    expect(screen.getByTestId('loading-mark', HIDDEN)).toBeTruthy()
+    expect(mockAnimation.repeats).toBe(0)
+  })
+
+  it('stops on a tab the athlete has left, and hops again on return', () => {
+    mockFocused = true
+    const view = render(mark())
+    expect(mockAnimation.repeats).toBe(1)
+    const before = mockAnimation.cancels
+    mockFocused = false
+    view.rerender(mark())
+    expect(mockAnimation.cancels).toBeGreaterThan(before)
+    expect(mockAnimation.repeats).toBe(1)
+    mockFocused = true
+    view.rerender(mark())
+    expect(mockAnimation.repeats).toBe(2)
   })
 })

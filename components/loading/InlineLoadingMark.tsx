@@ -2,6 +2,7 @@
 // import nothing from ../system or ./index here, or the two become a cycle.
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useRememberedSport } from '../../hooks/useRememberAthleteSport'
+import { useScreenFocused } from '../../hooks/useScreenFocused'
 import { loadingSport } from '../../lib/loadingMark'
 import { SportLoadingMark } from './SportLoadingMark'
 
@@ -33,6 +34,7 @@ export function InlineLoadingMark({
 }: InlineLoadingMarkProps) {
   const reduced = useReducedMotion()
   const remembered = useRememberedSport()
+  const focused = useScreenFocused()
   return (
     <SportLoadingMark
       sport={sport === undefined ? remembered : loadingSport(sport)}
@@ -42,8 +44,9 @@ export function InlineLoadingMark({
       color={color}
       words={color}
       ground={ground}
-      // Unknown Reduce Motion (native's first tick) counts as reduced.
-      still={reduced !== false}
+      // Unknown Reduce Motion (native's first tick) counts as reduced. A tab the
+      // athlete has left stays mounted, so its button stops moving too.
+      still={!focused || reduced !== false}
       testID={testID}
     />
   )

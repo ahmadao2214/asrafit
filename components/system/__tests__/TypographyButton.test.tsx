@@ -334,6 +334,15 @@ describe('components/system/Button', () => {
       expect(drawn()).toEqual(SPORT_MARKS.basketball.map((layer) => layer.d))
     })
 
+    it('takes the sport from a screen that knows it before the app does', () => {
+      const view = render(waiting({ loading: true, markSport: 'basketball' }, 'basketball'), {
+        wrapper: AllTheProviders,
+      })
+      expect(view.UNSAFE_getAllByType(Path).map((path) => path.props.d)).toEqual(
+        SPORT_MARKS.basketball.map((layer) => layer.d)
+      )
+    })
+
     it('keeps the label in place but unseen, so the button keeps its width', () => {
       const view = render(waiting({ loading: true, fullWidth: false }, 'soccer'), {
         wrapper: AllTheProviders,

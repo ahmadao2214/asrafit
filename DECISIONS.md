@@ -4,6 +4,8 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · With no sport known, the full-screen AsraFit logo hops after it draws, like the sport marks, where it used to draw once and hold · a long sign-in looked frozen, and Azhar asked for the loading animation on every wait (#238).
+- 2026-12-22 · Lead · The launch art counts as the first loading mark, so a sign-in that outlasts its 3 seconds carries the logo on, with no blank · the screen went empty for half a second and drew the logo again (#238).
 - 2026-12-22 · Builder · A waiting button hops a solid mark in the label's colour from its first frame, without the draw-in · the tint and thin lines don't read at 22pt, and most button waits end before a drawing would (#238).
 - 2026-12-22 · Builder · A button with no known sport hops the AsraFit AF. A Basketball theme counts as no sport unless the athlete's own sport is known to be basketball · Basketball is also the theme of every screen before a sport is picked (#238).
 - 2026-12-22 · Builder · A loading screen that takes over from another within 400 ms carries the mark on, with no blank and no second drawing · the sign-in check and the tab it opens are one wait to the athlete (#238).

@@ -26,6 +26,8 @@ export interface ActionButtonProps {
   /** Stretches to container width by default. */
   fullWidth?: boolean
   sport?: Sport | string
+  /** The athlete's own sport, for the loading mark, where the button's screen knows it before the app does. */
+  markSport?: string
   scheme?: Scheme
   testID?: string
   accessibilityLabel?: string
@@ -45,6 +47,7 @@ export function ActionButton({
   loadingLabel = 'Loading…',
   fullWidth = true,
   sport,
+  markSport,
   scheme,
   testID,
   accessibilityLabel,
@@ -128,6 +131,8 @@ export function ActionButton({
             l={0}
             r={0}
             px="$2"
+            // The mark rests at the foot of its box, under the air it hops into
+            pb={isReducedMotion && fullWidth ? 0 : 6}
             items="center"
             justify="center"
           >
@@ -154,7 +159,7 @@ export function ActionButton({
               <InlineLoadingMark
                 // Basketball is also the theme of every screen with no sport yet,
                 // so only another sport counts as the athlete's own here.
-                sport={roles.sport === DEFAULT_SPORT ? undefined : roles.sport}
+                sport={markSport ?? (roles.sport === DEFAULT_SPORT ? undefined : roles.sport)}
                 color={roles.buttonLabel}
                 ground={roles.buttonFace}
                 testID={testID ? `${testID}-loading-mark` : undefined}

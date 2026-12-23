@@ -3,10 +3,14 @@ import { AppState, Dimensions, Image, Platform, Text, View, type HostInstance } 
 import { Image as SvgImage } from 'react-native-svg'
 import { withTiming } from 'react-native-reanimated'
 import { act, render } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../tamagui.config'
+import { LOADING_MARK_DELAY_MS, resetLoadingMarkHandover } from '../../../lib/loadingMark'
 import { LaunchBoundary } from '../LaunchBoundary'
 import { LaunchArt, LAUNCH_EXIT_MS, exitFrame, markCenter } from '../LaunchArt'
 import { drawnFraction } from '../SplashMark'
 import { LaunchContext, useTodayLaunch, WelcomeMarkContext } from '../LaunchContext'
+import { LoadingGround } from '../LoadingGround'
 
 jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: () => void) => fn() }))
 jest.mock('react-native-reanimated', () => ({
@@ -60,6 +64,7 @@ beforeEach(() => {
   mockReduced = false
   mockMarkInteractive.mockClear()
   setAppState('active')
+  resetLoadingMarkHandover()
   jest.useFakeTimers()
 })
 afterEach(() => {
@@ -158,6 +163,37 @@ it('hands a stalled load back to the underlying screen', () => {
   const view = render(screen())
   advance(3000)
   expect(view.queryByTestId('launch-overlay', overlay)).toBeNull()
+})
+
+describe('when sign-in outlasts the launch art', () => {
+  const waiting = () => (
+    <TamaguiProvider config={config}>
+      <LaunchBoundary>
+        <LoadingGround testID="ground" />
+      </LaunchBoundary>
+    </TamaguiProvider>
+  )
+
+  it.each([false, true])('carries the mark on with no blank (Reduce Motion %s)', (reduced) => {
+    mockReduced = reduced
+    const view = render(waiting())
+    if (!reduced) completeDrawing(view)
+    advance(2999)
+    expect(view.getByTestId('launch-overlay', overlay)).toBeTruthy()
+    expect(view.queryByTestId('loading-mark', overlay)).toBeNull()
+    advance(1)
+    expect(view.queryByTestId('launch-overlay', overlay)).toBeNull()
+    expect(view.getByTestId('loading-mark', overlay)).toBeTruthy()
+    expect(view.getByText('Loading…')).toBeTruthy()
+  })
+
+  it('waits out the delay after art that never drew', () => {
+    const view = render(waiting())
+    advance(3000)
+    expect(view.queryByTestId('loading-mark', overlay)).toBeNull()
+    advance(LOADING_MARK_DELAY_MS)
+    expect(view.getByTestId('loading-mark', overlay)).toBeTruthy()
+  })
 })
 
 it('leaves the mark still under Reduce Motion and cancels on a preference change', () => {

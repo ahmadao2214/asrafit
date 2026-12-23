@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import Animated, {
@@ -37,7 +37,7 @@ import { MarkDrawing, sportMarkWeights, type SportMarkFinish } from '../sport-ic
 
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 
-const DEFAULT_MARK_SIZE = 72
+export const DEFAULT_MARK_SIZE = 72
 export function hopHeight(size = DEFAULT_MARK_SIZE) {
   return size * 1.6
 }
@@ -209,15 +209,67 @@ function HopMark({
   words: string
   ground: string
 }) {
+  const footroom = useMemo(() => markFootroom(layers), [layers])
+  return (
+    <HopFrame t={t} intro={intro} family={family} size={size} footroom={footroom} line={words}>
+      {intro ? (
+        <DrawInMark intro={intro} layers={layers} size={size} color={color} />
+      ) : (
+        <MarkDrawing layers={layers} size={size} finish={finish} color={color} ground={ground} />
+      )}
+    </HopFrame>
+  )
+}
+
+/** The hop's clock, for a drawing that keeps its own time before it (the AsraFit logo). */
+export function hopLoop() {
+  'worklet'
+  return withRepeat(
+    withTiming(1, { duration: LOADING_LOOP_MS.hop, easing: Easing.linear, reduceMotion }),
+    -1,
+    false,
+    undefined,
+    reduceMotion
+  )
+}
+
+/** Where the AsraFit drawing's lowest point sits above the bottom of its grid, as a share of it. */
+export const ASRAFIT_FOOTROOM = markFootroom(ASRAFIT_MARK)
+
+/** Moves any drawing through the hop, set down on its ground line. */
+export function HopFrame({
+  t,
+  intro = null,
+  family,
+  size,
+  footroom,
+  hop = size,
+  line,
+  children,
+}: {
+  t: SharedValue<number>
+  /** 0 → 1 while the drawing writes in: the line draws out with it. */
+  intro?: Readonly<SharedValue<number>> | null
+  family: HopFamily
+  /** The drawing's width and height, points. */
+  size: number
+  /** The empty share of the drawing under its lowest point. */
+  footroom: number
+  /** The size the hop's height is a share of, when the drawing carries a wide margin. */
+  hop?: number
+  /** The ground line's colour. */
+  line: string
+  children: ReactNode
+}) {
   // set the drawing itself, not its grid square, down on the line
-  const rest = useMemo(() => markFootroom(layers) * size, [layers, size])
+  const rest = footroom * size
   const body = useAnimatedStyle(() => {
     const pose = hopPose(t.value, family)
-    // squash around the bottom edge, not the centre
-    const sink = ((1 - pose.scaleY) * size) / 2
+    // squash around the drawing's lowest point, not the centre
+    const sink = (1 - pose.scaleY) * (size / 2 - rest)
     return {
       transform: [
-        { translateY: rest - pose.lift * size + sink },
+        { translateY: rest - pose.lift * hop + sink },
         { scaleX: pose.scaleX },
         { scaleY: pose.scaleY },
       ],
@@ -237,19 +289,7 @@ function HopMark({
   return (
     <View style={{ alignItems: 'center' }}>
       <Animated.View style={[{ width: size, height: size }, body]}>
-        <Animated.View style={[{ width: size, height: size }, spin]}>
-          {intro ? (
-            <DrawInMark intro={intro} layers={layers} size={size} color={color} />
-          ) : (
-            <MarkDrawing
-              layers={layers}
-              size={size}
-              finish={finish}
-              color={color}
-              ground={ground}
-            />
-          )}
-        </Animated.View>
+        <Animated.View style={[{ width: size, height: size }, spin]}>{children}</Animated.View>
       </Animated.View>
       <Animated.View
         testID="loading-mark-ground"
@@ -259,7 +299,7 @@ function HopMark({
             height: 2,
             borderRadius: 1,
             marginTop: 4,
-            backgroundColor: words,
+            backgroundColor: line,
           },
           shadow,
         ]}

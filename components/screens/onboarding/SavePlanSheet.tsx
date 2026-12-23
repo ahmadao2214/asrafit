@@ -566,6 +566,7 @@ function SavePlanSheetInner({
               {`Signed in as ${signedInAs}`}
             </Supporting>
             <ActionButton
+              markSport={sport}
               testID={`${testID}-signed-in`}
               label="Save to this account"
               disabled={!accepted}
@@ -649,6 +650,7 @@ function SavePlanSheetInner({
 
               <View ref={submitRef} collapsable={false}>
                 <ActionButton
+                  markSport={sport}
                   testID={`${testID}-submit`}
                   label="Send code"
                   disabled={!accepted}
@@ -684,6 +686,7 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
+                markSport={sport}
                 testID={`${testID}-name-continue`}
                 label="Send code"
                 loading={isSubmitting}
@@ -739,6 +742,7 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
+                markSport={sport}
                 testID={`${testID}-create`}
                 label="Create account"
                 loading={isSubmitting}
@@ -783,6 +787,7 @@ function SavePlanSheetInner({
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
+                markSport={sport}
                 testID={`${testID}-verify`}
                 label="Verify and save"
                 loading={isSubmitting}
