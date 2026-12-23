@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, type ReactNode } from 'react'
+import React, { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 import {
   SafeAreaInsetsContext,
@@ -8,11 +8,20 @@ import {
 import { YStack } from 'tamagui'
 import { OfflineLineContext, useOffline } from '../hooks/useOffline'
 import { useSportScheme } from '../hooks/useSportScheme'
+import { OfflineLineSpaceContext } from '../hooks/useWindowInsets'
 import { OFFLINE_LINE } from '../lib/saveMessages'
 import { DEFAULT_SPORT } from '../lib/sportTokens'
 import { Divider, Supporting, SystemThemeProvider, useSystemRoles } from './system'
 
-function OfflineLine({ offline, top }: { offline: boolean; top: number }) {
+function OfflineLine({
+  offline,
+  top,
+  onHeight,
+}: {
+  offline: boolean
+  top: number
+  onHeight: (height: number) => void
+}) {
   const roles = useSystemRoles()
   const web = Platform.OS === 'web'
   // iOS has no live regions, so it is told
@@ -25,6 +34,8 @@ function OfflineLine({ offline, top }: { offline: boolean; top: number }) {
       bg={roles.instrumentBackground}
       role={web ? 'status' : undefined}
       accessibilityLiveRegion={web ? undefined : 'polite'}
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
+      testID="offline-line-space"
     >
       {offline ? (
         <>
@@ -44,7 +55,8 @@ function OfflineLine({ offline, top }: { offline: boolean; top: number }) {
  * The app's one word on the connection (#348): a quiet line above every
  * screen while it is offline, gone when it is back. It pushes the screens down
  * rather than covering them, so no control hides under it. It stands under the
- * status bar, so the screens below it no longer leave room for that.
+ * status bar, so the screens below it no longer leave room for that. What covers
+ * the whole window still does (`useWindowInsets`).
  */
 export function OfflineFrame({ children }: { children: ReactNode }) {
   const offline = useOffline()
@@ -54,14 +66,18 @@ export function OfflineFrame({ children }: { children: ReactNode }) {
     () => (offline ? { ...insets, top: 0 } : insets),
     [offline, insets]
   )
+  const [height, setHeight] = useState(0)
+  const space = useMemo(() => (offline ? { height, insets } : null), [offline, height, insets])
   return (
     <YStack flex={1}>
       <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>
-        <OfflineLine offline={offline} top={insets.top} />
+        <OfflineLine offline={offline} top={insets.top} onHeight={setHeight} />
       </SystemThemeProvider>
       <SafeAreaInsetsContext.Provider value={below}>
         <OfflineLineContext.Provider value={offline}>
-          <YStack flex={1}>{children}</YStack>
+          <OfflineLineSpaceContext.Provider value={space}>
+            <YStack flex={1}>{children}</YStack>
+          </OfflineLineSpaceContext.Provider>
         </OfflineLineContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </YStack>

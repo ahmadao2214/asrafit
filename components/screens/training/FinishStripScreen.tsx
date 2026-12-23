@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
-import { FINISH_FAILED, STILL_FINISHING } from '../../../lib/saveMessages'
+import { useOfflineLine } from '../../../hooks/useOffline'
+import { FINISH_FAILED, STILL_FINISHING, STILL_FINISHING_OFFLINE } from '../../../lib/saveMessages'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { CoachSealBoard } from '../../board/CoachSealBoard'
@@ -67,7 +68,9 @@ function FinishStripInner({
   const [boardHeld, setBoardHeld] = useState(false)
   const failed = saveState === 'failed'
   // In the pinned footer, beside what they explain: the summary scrolls
-  const note = failed ? FINISH_FAILED : slow && saveState === 'saving' ? STILL_FINISHING : null
+  const offline = useOfflineLine()
+  const stillFinishing = offline ? STILL_FINISHING_OFFLINE : STILL_FINISHING
+  const note = failed ? FINISH_FAILED : slow && saveState === 'saving' ? stillFinishing : null
   const footer = (
     <YStack gap="$2">
       {note ? <StatusNote testID={`${testID}-note`}>{note}</StatusNote> : null}

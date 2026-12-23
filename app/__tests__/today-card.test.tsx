@@ -9,10 +9,12 @@ import { analytics } from '../../lib/analytics'
 import { OfflineLineContext } from '../../hooks/useOffline'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
 import { trackSessionEnding } from '../../lib/endingSessions'
+import { trackCheckIn } from '../../lib/pendingCheckIn'
 import {
   DISCARD_FAILED,
   STILL_DISCARDING,
   STILL_FINISHING_TODAY,
+  STILL_SAVING_CHECK_IN_TODAY,
   STILL_STARTING,
 } from '../../lib/saveMessages'
 
@@ -116,6 +118,7 @@ const mockStart = jest.fn()
 const mockPush = jest.fn()
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string, args: unknown) => {
     if (name === 'getSessionForTemplate') mockSessionArgs(args)
     return {
@@ -668,6 +671,20 @@ describe('Today route', () => {
     }
   })
 
+  it('does not offer the check-in again while the one sent is still saving', async () => {
+    mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+    let fail!: (error: Error) => void
+    trackCheckIn(new Promise((_, reject) => (fail = reject)))
+    const { getByTestId, queryByText, queryByTestId } = render(<AthleteDashboard />, {
+      wrapper: AllTheProviders,
+    })
+    expect(queryByText('Start check-in')).toBeNull()
+    expect(getByTestId('today-check-in-saving')).toHaveTextContent(STILL_SAVING_CHECK_IN_TODAY)
+    await act(async () => fail(new Error('server')))
+    expect(queryByTestId('today-check-in-saving')).toBeNull()
+    expect(queryByText('Start check-in')).toBeTruthy()
+  })
+
   describe('sport theme', () => {
     afterEach(() => {
       mockScheme = 'whiteboard'
@@ -970,7 +987,9 @@ describe('Today route', () => {
       mockAbandon.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
       const error = jest.spyOn(console, 'error').mockImplementation(() => {})
       try {
-        const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+        const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+          wrapper: AllTheProviders,
+        })
         fireEvent.press(getByTestId('today-paused-discard'))
         fireEvent.press(getByTestId('today-paused-discard-confirm'))
         await act(async () => {
@@ -980,6 +999,9 @@ describe('Today route', () => {
         expect(getByTestId('today-paused-note')).toHaveTextContent(DISCARD_FAILED)
         expect(getByTestId('today-paused-primary')).toBeEnabled()
         expect(getByTestId('today-paused-discard')).toBeEnabled()
+        // Resuming moves on from it: Today doesn't say it again on the way back
+        fireEvent.press(getByTestId('today-paused-primary'))
+        expect(queryByTestId('today-paused-note')).toBeNull()
       } finally {
         error.mockRestore()
       }

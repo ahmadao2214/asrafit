@@ -20,12 +20,14 @@ import { programFeedbackContext } from '../lib/feedbackReportContext'
 import {
   SHEET_SAVE_FAILED,
   STILL_SAVING_SHEET,
+  STILL_SAVING_SHEET_OFFLINE,
   TRY_FROM_PROFILE,
   notSavedTitle,
 } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
+import { useOfflineLine } from './useOffline'
 import { useSlow } from './useSlow'
 import { useTrainingDays } from './useTrainingDays'
 
@@ -39,6 +41,14 @@ export interface MaxSheetState {
   saving: boolean
   /** Why the last save failed, or that this one is slow. */
   error: string | null
+}
+
+/** What a sheet says while its save is slow. */
+function useStillSaving(saving: boolean): string | null {
+  const slow = useSlow(saving)
+  const offline = useOfflineLine()
+  if (!slow) return null
+  return offline ? STILL_SAVING_SHEET_OFFLINE : STILL_SAVING_SHEET
 }
 
 /**
@@ -65,7 +75,7 @@ export function useProfileScreen() {
   const inFlight = useRef<object | null>(null)
   const showing = useRef(false)
   showing.current = editing
-  const slow = useSlow(saving)
+  const stillSaving = useStillSaving(saving)
   const account = useRef(user?._id)
   account.current = user?._id
   useEffect(() => {
@@ -218,7 +228,7 @@ export function useProfileScreen() {
             : null,
         submitted,
         saving,
-        error: error ?? (slow ? STILL_SAVING_SHEET : null),
+        error: error ?? stillSaving,
       }
     : null
 
@@ -256,7 +266,7 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
   const inFlight = useRef<object | null>(null)
   const showing = useRef(false)
   showing.current = open
-  const slow = useSlow(saving)
+  const stillSaving = useStillSaving(saving)
 
   // Another account signing in closes the last athlete's sheet.
   useEffect(() => {
@@ -272,7 +282,7 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
     saved,
     submitted,
     saving,
-    error: error ?? (slow ? STILL_SAVING_SHEET : null),
+    error: error ?? stillSaving,
     edit: () => {
       if (!inFlight.current) setSaved(current)
       setOpen(true)
@@ -334,7 +344,7 @@ function useExperienceSheet(
   const inFlight = useRef<object | null>(null)
   const showing = useRef(false)
   showing.current = !!userId && openedFor === userId
-  const slow = useSlow(saving)
+  const stillSaving = useStillSaving(saving)
 
   useEffect(() => {
     inFlight.current = null
@@ -350,7 +360,7 @@ function useExperienceSheet(
     level: shown?.level ?? '',
     submitted,
     saving,
-    error: error ?? (slow ? STILL_SAVING_SHEET : null),
+    error: error ?? stillSaving,
     /** Remounts the editor per account, so a pick never carries across. */
     key: `experience-${userId ?? 'signed-out'}`,
     /** Undefined without a plan to change: the row then only explains the answer. */
@@ -418,7 +428,7 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
   const inFlight = useRef<{ owner: Id<'users'> } | null>(null)
   const showing = useRef(false)
   showing.current = !!userId && openedFor === userId
-  const slow = useSlow(saving)
+  const stillSaving = useStillSaving(saving)
 
   useEffect(() => {
     inFlight.current = null
@@ -433,7 +443,7 @@ function useNameSheet(userId: Id<'users'> | undefined, current: string) {
     saved,
     submitted,
     saving,
-    error: error ?? (slow ? STILL_SAVING_SHEET : null),
+    error: error ?? stillSaving,
     /** Remounts the editor per account, so a draft never carries across. */
     key: `name-${userId ?? 'signed-out'}`,
     edit: () => {

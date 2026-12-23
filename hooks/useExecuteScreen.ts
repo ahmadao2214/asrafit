@@ -29,16 +29,24 @@ import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
 import {
+  FINISH_FAILED_DISCARDED,
   FINISH_FAILED_LATER,
   FINISH_FAILED_SETS_UNSAVED,
   FINISH_FAILED_LATER_TITLE,
 } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
+import { useOfflineLine } from './useOffline'
 import { useSlow } from './useSlow'
 import { lockedSetupLabel } from '../lib/trainingEquipment'
 
 export const PAUSE_FAILED_TITLE = "Couldn't pause"
 export const PAUSE_FAILED_MESSAGE = 'Your sets are still here. Check your connection and try again.'
+
+const FINISH_FAILURES = {
+  discarded: FINISH_FAILED_DISCARDED,
+  'sets-saved': FINISH_FAILED_LATER,
+  unsaved: FINISH_FAILED_SETS_UNSAVED,
+}
 
 /** What the summary keeps from the moment the athlete finished. */
 type FrozenFinish = Omit<Parameters<typeof finishData>[0], 'weekProgress' | 'maxes'>
@@ -371,6 +379,7 @@ export function useExecuteScreen(
    * waiting and goes to Today: the same save carries on, and Today says so.
    */
   const { saveState, finishInBackground } = execution
+  const offline = useOfflineLine()
   const finishSlow = useSlow(frozen !== null && saveState === 'saving')
   const leftSummary = useRef(false)
   const onDone = useCallback(async () => {
@@ -379,10 +388,7 @@ export function useExecuteScreen(
       leftSummary.current = true
       void finishInBackground().then((outcome) => {
         if (outcome === 'finished') return
-        tellAthlete(
-          FINISH_FAILED_LATER_TITLE,
-          outcome === 'sets-saved' ? FINISH_FAILED_LATER : FINISH_FAILED_SETS_UNSAVED
-        )
+        tellAthlete(FINISH_FAILED_LATER_TITLE, FINISH_FAILURES[outcome])
       })
       navigation.toToday()
       return
@@ -408,8 +414,20 @@ export function useExecuteScreen(
     if (completedBefore) navigation.toToday()
   }, [completedBefore, navigation])
 
-  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
-    !session || !template || completedBefore
+  // Gone, or discarded here or on another device: nothing can be saved to it
+  const gone = session === null ? 'missing' : session?.status === 'abandoned' ? 'discarded' : null
+
+  const status:
+    | 'loading'
+    | 'missing'
+    | 'discarded'
+    | 'warmup'
+    | 'empty'
+    | 'finished'
+    | 'info'
+    | 'execute' = gone
+    ? gone
+    : !session || !template || completedBefore
       ? 'loading'
       : summary
         ? 'finished'
@@ -469,7 +487,8 @@ export function useExecuteScreen(
    * pauses and goes to Today.
    */
   const handleHardwareBack = useCallback(() => {
-    if (status === 'loading' || covered) {
+    if (gone) navigation.toToday()
+    else if (status === 'loading' || covered) {
       pauseUnloaded()
       navigation.toToday()
     } else if (editingSet !== null) setEditingSet(null)
@@ -479,6 +498,7 @@ export function useExecuteScreen(
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
     else navigation.toToday()
   }, [
+    gone,
     covered,
     editingSet,
     overlay,
@@ -538,7 +558,8 @@ export function useExecuteScreen(
                 paused: session.pausedAt !== undefined,
               }
             : undefined,
-          saveFailing: execution.saveFailing,
+          // The offline line already says to keep the app open
+          saveFailing: execution.saveFailing && !offline,
           onExit: () => setOverlay('pause'),
           onOpenQueue: () => setOverlay('queue'),
           onPreviousLift: !queue.isFirst ? onPreviousLift : undefined,

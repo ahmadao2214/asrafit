@@ -4,6 +4,9 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · Whether a workout is over is read from the session's status, never from the text of a refused save · production hides that text, so the app kept retrying for ever (review of PR #492).
+- 2026-12-22 · Builder · While a check-in is on its way, Today says so in place of its card, and the check-in's own steps go to Today · the server takes it once, and a second one read as "didn't save" (review of PR #492).
+- 2026-12-22 · Builder · A slow start opens the workout if the athlete is on that screen when it lands, also after leaving and coming back · the note there says it will open (review of PR #492).
 - 2026-12-22 · Builder · If a finish fails after the athlete left the summary, its sets are sent as plain progress, up to four tries, and Today holds Resume until then · the sets logged just before Finish exist only in that request (review of PR #492).
 - 2026-12-22 · Builder · In the check-in, the max fields can't change while a save of them is on its way · a max changed back or cleared couldn't stop the one already sent (review of PR #492).
 - 2026-12-22 · Builder · The offline line says "Offline. Keep the app open to save your changes." instead of the issue's wording · saves made offline wait in memory, so closing the app is what loses them (#348).

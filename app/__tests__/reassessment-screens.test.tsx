@@ -6,7 +6,14 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { LOADING_MARK_DELAY_MS, rememberAthleteSport } from '../../lib/loadingMark'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
-import { STILL_SAVING_CHECK_IN, STILL_SAVING_MAXES, notSavedTitle } from '../../lib/saveMessages'
+import {
+  STILL_SAVING_CHECK_IN,
+  STILL_SAVING_CHECK_IN_OFFLINE,
+  STILL_SAVING_MAXES,
+  TRY_FROM_PROFILE,
+  notSavedTitle,
+} from '../../lib/saveMessages'
+import { OfflineLineContext } from '../../hooks/useOffline'
 import { SPORT_MARKS } from '../../lib/sportMarks'
 import { sportTheme } from '../../lib/sportTokens'
 
@@ -372,6 +379,37 @@ describe('maxes route → ReassessmentMaxesScreen', () => {
     }
   })
 
+  it.each(['lands', 'fails'])('Back leaves a save that then %s', async (how) => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let land!: (value: unknown) => void
+      let fail!: (error: Error) => void
+      mockSetMultipleMaxes.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          land = resolve
+          fail = reject
+        })
+      )
+      setData()
+      mockParams = ANSWERS
+      const view = render(<MaxesRoute />, { wrapper: AllTheProviders })
+      fireEvent.changeText(view.getByTestId('reassessment-maxes-back_squat-input'), '140')
+      fireEvent.press(view.getByTestId('reassessment-maxes-continue'))
+      fireEvent.press(view.getByTestId('reassessment-maxes-back'))
+      expect(mockBack).toHaveBeenCalledTimes(1)
+      // The stack takes the step off the screen
+      view.unmount()
+      await act(async () => (how === 'lands' ? land([]) : fail(new Error('server'))))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(alert.mock.calls).toEqual(
+        how === 'lands' ? [] : [[notSavedTitle('Your maxes'), TRY_FROM_PROFILE]]
+      )
+    } finally {
+      alert.mockRestore()
+    }
+  })
+
   it('does not go on twice when a slow save lands after the athlete did', async () => {
     jest.useFakeTimers()
     try {
@@ -533,6 +571,44 @@ describe('results route → ReassessmentScreen', () => {
       expect(mockReplace.mock.calls).toEqual([['/(athlete)']])
       await act(async () => land({}))
       expect(mockCompleteReassessment).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('sends a check-in opened again to Today while the first is still saving', async () => {
+    let land!: (value: unknown) => void
+    mockCompleteReassessment.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    setData()
+    mockParams = ON_MAXES
+    const first = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(first.getByTestId('reassessment-confirm'))
+    first.unmount()
+    // The queries still say it is due
+    render(<CheckInRoute />, { wrapper: AllTheProviders })
+    expect(mockReplace.mock.calls).toEqual([['/(athlete)']])
+    await act(async () => land({}))
+    expect(mockCompleteReassessment).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves "keep the app open" to the offline line while that shows', async () => {
+    jest.useFakeTimers()
+    try {
+      let land!: (value: unknown) => void
+      mockCompleteReassessment.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      setData()
+      mockParams = ON_MAXES
+      const { getByTestId } = render(
+        <OfflineLineContext.Provider value={true}>
+          <DecisionRoute />
+        </OfflineLineContext.Provider>,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.press(getByTestId('reassessment-confirm'))
+      act(() => jest.advanceTimersByTime(SLOW_SAVE_MS))
+      expect(getByTestId('reassessment-error')).toHaveTextContent(STILL_SAVING_CHECK_IN_OFFLINE)
+      expect(STILL_SAVING_CHECK_IN_OFFLINE).not.toMatch(/app open/)
+      await act(async () => land({}))
     } finally {
       jest.useRealTimers()
     }

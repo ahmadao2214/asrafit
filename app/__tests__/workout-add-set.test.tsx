@@ -36,6 +36,7 @@ const mockReplace = jest.fn()
 const mockPause = jest.fn().mockResolvedValue({ success: true })
 
 jest.mock('convex/react', () => ({
+  useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({

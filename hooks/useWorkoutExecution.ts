@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { api } from '../convex/_generated/api'
@@ -23,7 +23,7 @@ import { useExerciseQueue } from './useExerciseQueue'
 import { useKeepScreenAwake } from './useKeepScreenAwake'
 import { useSessionHeartbeat } from './useSessionHeartbeat'
 import { usePauseResume } from './usePauseResume'
-import { isConflict, isEnded, useSetLog } from './useSetLog'
+import { isConflict, useSetLog } from './useSetLog'
 import { useWarmupSequence } from './useWarmupSequence'
 
 /** The waits before each try at keeping the sets of a finish that failed. */
@@ -65,6 +65,9 @@ export interface SessionExercise {
 export type CompleteOutcome =
   /** The block's time is up: offer the check-in. `phase` is the block that ended. */
   { kind: 'reassessment'; phase: string | null } | { kind: 'failed' } | { kind: 'finished' }
+
+/** How a finish the athlete stopped waiting for came out. */
+export type BackgroundFinish = 'finished' | 'discarded' | 'sets-saved' | 'unsaved'
 
 const NO_EXERCISES: SessionExercise[] = []
 
@@ -119,6 +122,12 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const session = useQuery(
     api.gppWorkoutSessions.getById,
     sessionId ? { sessionId: sessionId as SessionId } : 'skip'
+  )
+  const statusRef = useRef(session?.status)
+  statusRef.current = session?.status
+  const isOver = useCallback(
+    () => statusRef.current !== undefined && statusRef.current !== 'in_progress',
+    []
   )
   // The last completed session of this workout, for comparison hints
   const lastCompletedSession = useQuery(
@@ -239,6 +248,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     order: queue.unsavedOrder,
     ready: isInitialized,
     endedRef,
+    isOver,
     save: saveProgress,
     onOrderSaved: queue.acknowledge,
   })
@@ -551,24 +561,38 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return attempt
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
+  /** The session's status now, for when this screen and its subscription are gone. */
+  const convex = useConvex()
+  const readStatus = useCallback(async () => {
+    try {
+      const now = await convex.query(api.gppWorkoutSessions.getById, {
+        sessionId: sessionId as SessionId,
+      })
+      return now?.status
+    } catch {
+      return undefined
+    }
+  }, [convex, sessionId])
+
   /**
    * The athlete left the summary with its save still going. If that save then
    * fails, the sets logged just before it exist only here, and Resume would
-   * load a log without them: save them as plain progress. Today holds Resume
-   * until this settles.
+   * load a log without them: save them as plain progress, unless the workout
+   * ended on another device. Today holds Resume until this settles.
    */
-  const finishInBackground = useCallback((): Promise<'finished' | 'sets-saved' | 'unsaved'> => {
-    const work = (async () => {
+  const finishInBackground = useCallback((): Promise<BackgroundFinish> => {
+    const work = (async (): Promise<BackgroundFinish> => {
       const outcome = await complete()
       if (outcome.kind !== 'failed') return 'finished'
       for (const wait of KEEP_SETS_WAITS_MS) {
         if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+        const status = await readStatus()
+        if (status === 'completed') return 'finished'
+        if (status === 'abandoned') return 'discarded'
         try {
           await saveProgress({ exercises: currentPayload(), exerciseOrder })
           return 'sets-saved'
         } catch (error) {
-          // It did finish, here or on another device
-          if (isEnded(error)) return 'finished'
           if (isConflict(error)) break
         }
       }
@@ -576,7 +600,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     })()
     if (sessionId) trackSessionEnding(sessionId, 'finishing', work)
     return work
-  }, [complete, saveProgress, currentPayload, exerciseOrder, sessionId])
+  }, [complete, readStatus, saveProgress, currentPayload, exerciseOrder, sessionId])
 
   /**
    * Exit: pause the session with what is logged. The caller navigates after.

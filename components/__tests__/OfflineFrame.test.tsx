@@ -1,14 +1,17 @@
 import React from 'react'
-import { AccessibilityInfo, AppState, Text } from 'react-native'
-import { act, render } from '@testing-library/react-native'
+import { AccessibilityInfo, AppState, KeyboardAvoidingView, Text } from 'react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { NEVER_CONNECTED_AFTER_MS, OFFLINE_AFTER_MS } from '../../hooks/useOffline'
+import { useWindowInsets } from '../../hooks/useWindowInsets'
 import { OFFLINE_LINE } from '../../lib/saveMessages'
 
 let mockConnection = { isWebSocketConnected: true, hasEverConnected: true }
 jest.mock('convex/react', () => ({ useConvexConnectionState: () => mockConnection }))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('react-native-safe-area-context', () => {
   const { createContext, useContext } = jest.requireActual('react')
   const SafeAreaInsetsContext = createContext({ top: 44, bottom: 34, left: 0, right: 0 })
@@ -16,11 +19,19 @@ jest.mock('react-native-safe-area-context', () => {
 })
 
 import { OfflineFrame } from '../OfflineFrame'
+import { FirstRunShell } from '../screens/onboarding/FirstRunShell'
+import { RecordShell } from '../screens/record/RecordShell'
 
 const mounted = jest.fn()
 function Screen() {
   React.useEffect(() => mounted(), [])
-  return <Text testID="screen">{`top ${useSafeAreaInsets().top}`}</Text>
+  const window = useWindowInsets().top
+  return (
+    <>
+      <Text testID="screen">{`top ${useSafeAreaInsets().top}`}</Text>
+      <Text testID="modal">{`top ${window}`}</Text>
+    </>
+  )
 }
 const tree = () => (
   <TamaguiProvider config={config}>
@@ -29,6 +40,15 @@ const tree = () => (
     </OfflineFrame>
   </TamaguiProvider>
 )
+
+const FIRST_RUN = {
+  sport: 'basketball',
+  scheme: 'whiteboard',
+  step: 1,
+  boardVariant: 'stage1',
+  title: 'First Run',
+  primaryLabel: 'Continue',
+} as const
 
 let appState: (state: string) => void = () => {}
 const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms))
@@ -74,6 +94,8 @@ describe('OfflineFrame', () => {
     expect(getByTestId('offline-line')).toHaveTextContent(OFFLINE_LINE)
     // The line stands under the status bar, so the screen leaves no room for it
     expect(getByTestId('screen')).toHaveTextContent('top 0')
+    // What covers the whole window still does
+    expect(getByTestId('modal')).toHaveTextContent('top 44')
     wait(60_000)
     expect(announce).toHaveBeenCalledTimes(1)
 
@@ -82,6 +104,38 @@ describe('OfflineFrame', () => {
     expect(getByTestId('screen')).toHaveTextContent('top 44')
     // The screens under it stay as they are
     expect(mounted).toHaveBeenCalledTimes(1)
+  })
+
+  // iOS measures the screen from its parent, which the line has pushed down
+  it("adds the line's height to what a screen leaves for the keyboard", () => {
+    const screens = () => (
+      <TamaguiProvider config={config}>
+        <OfflineFrame>
+          <RecordShell sport="basketball" scheme="whiteboard" testID="record">
+            <Text>Record</Text>
+          </RecordShell>
+          <FirstRunShell {...FIRST_RUN}>
+            <Text>First Run</Text>
+          </FirstRunShell>
+        </OfflineFrame>
+      </TamaguiProvider>
+    )
+    const view = render(screens())
+    const offsets = () =>
+      view
+        .UNSAFE_getAllByType(KeyboardAvoidingView)
+        .map((node) => node.props.keyboardVerticalOffset)
+    expect(offsets()).toEqual([0, 0])
+    mockConnection = { ...mockConnection, isWebSocketConnected: false }
+    view.rerender(screens())
+    wait(OFFLINE_AFTER_MS)
+    fireEvent(view.getByTestId('offline-line-space'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 75 } },
+    })
+    expect(offsets()).toEqual([75, 75])
+    mockConnection = { ...mockConnection, isWebSocketConnected: true }
+    view.rerender(screens())
+    expect(offsets()).toEqual([0, 0])
   })
 
   it('stays quiet through a blip and a normal cold start', () => {

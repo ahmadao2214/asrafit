@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { AccessibilityInfo, Platform, useWindowDimensions } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWindowInsets } from '../../hooks/useWindowInsets'
 import { useIsFocused, useRouter, useSegments } from 'expo-router'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
@@ -134,7 +134,7 @@ function AthleteTour({
   const wanted = (offering || (safe && cursor)) && step.tab === tab ? tab : undefined
   const target = wanted ? targets[step.id] : undefined
   const { width, height } = useWindowDimensions()
-  const screen = { width, height, insets: useSafeAreaInsets() }
+  const screen = { width, height, insets: useWindowInsets() }
   // The offer is inline. Never move the athlete's scroll position until they opt in.
   const placement = usePlacement(cursor ? target : undefined, screen)
   const ready = offering && !!target

@@ -1,7 +1,8 @@
 /*
  * What the athlete reads when a save is slow or fails. A slow save is still
  * queued and may land later, so none of these say it didn't save, and none
- * ask for it to be sent again.
+ * ask for it to be sent again. While the offline line shows, it already says to
+ * keep the app open, so the `_OFFLINE` words leave that to it.
  */
 
 /** The app's one offline line. Queued saves live in memory, so closing the app loses them. */
@@ -19,6 +20,8 @@ export const SETS_NOT_SAVED =
 
 export const STILL_FINISHING =
   'This is taking a while. You can leave this screen, but keep the app open until it’s saved.'
+export const STILL_FINISHING_OFFLINE =
+  'You can leave this screen. Your workout will save when you’re back online.'
 export const FINISH_FAILED =
   'Your sets are still here. Check your connection and try again, or finish later from Today.'
 /** On Today, after the athlete left the summary with its save still going. */
@@ -29,9 +32,13 @@ export const FINISH_FAILED_LATER =
 /** The sets logged just before Finish couldn't be saved either. */
 export const FINISH_FAILED_SETS_UNSAVED =
   'Your last sets may be missing. Resume the workout from Today to check them and finish it.'
+/** It was discarded on another device meanwhile, so there is nothing to resume. */
+export const FINISH_FAILED_DISCARDED = 'It was discarded on another device.'
 
 /** In a Profile sheet. */
 export const STILL_SAVING_SHEET = 'Still saving. You can close this, but keep the app open.'
+export const STILL_SAVING_SHEET_OFFLINE =
+  'You can close this. It will save when you’re back online.'
 export const SHEET_SAVE_FAILED = 'Could not save. Check your connection and try again.'
 /** After the sheet was closed: `notSavedTitle('Your name')`. */
 export const notSavedTitle = (what: string) => `${what} didn’t save`
@@ -41,4 +48,8 @@ export const TRY_FROM_PROFILE = 'Open Profile and try again.'
 export const STILL_SAVING_MAXES = 'Still saving your maxes. You can continue while it finishes.'
 export const STILL_SAVING_CHECK_IN =
   'Still saving your check-in. You can go to Today, but keep the app open.'
+export const STILL_SAVING_CHECK_IN_OFFLINE =
+  'You can go to Today. Your check-in will save when you’re back online.'
+/** On Today, after the athlete left the check-in with its save still going. */
+export const STILL_SAVING_CHECK_IN_TODAY = 'Still saving your check-in…'
 export const TRY_CHECK_IN_AGAIN = 'Open the check-in from Today and try again.'

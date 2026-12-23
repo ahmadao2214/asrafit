@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, Animated, type HostInstance } from 'react-native'
+import { AccessibilityInfo, Animated, StyleSheet, type HostInstance } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -16,6 +16,7 @@ import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
 import { TextScalePreview } from '../../system'
 import { BugReporter } from '../../feedback/BugAction'
+import { OfflineLineSpaceContext } from '../../../hooks/useWindowInsets'
 import { AppTourProvider } from '../AppTourProvider'
 import { useAppTour } from '../targets'
 import * as placement from '../placement'
@@ -212,6 +213,24 @@ describe('app tour', () => {
       )
     }
   )
+
+  it('keeps Skip under the status bar while the offline line has taken its room', async () => {
+    const insets = { top: 59, bottom: 34, left: 0, right: 0 }
+    render(
+      <OfflineLineSpaceContext.Provider value={{ height: 90, insets }}>
+        {app()}
+      </OfflineLineSpaceContext.Provider>
+    )
+    await act(async () => {})
+    tap('tour-offer')
+    box = rect(0, 64)
+    next('week')
+    const above: unknown[] = []
+    for (let node = screen.getByTestId('tour-skip').parent; node; node = node.parent) {
+      above.push((StyleSheet.flatten(node.props.style) as { top?: number } | undefined)?.top)
+    }
+    expect(above).toContain(67)
+  })
 
   it('lets the athlete skip while the next tab has no measured target', async () => {
     render(app())

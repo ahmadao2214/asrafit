@@ -3,7 +3,7 @@ import { Pressable, type HostInstance } from 'react-native'
 import { ChevronRight, Lock } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
-import { STILL_STARTING } from '../../../lib/saveMessages'
+import { STILL_SAVING_CHECK_IN_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { pregameTicker } from '../../../lib/today'
 import type { WorkoutSlot } from '../../../lib/workoutSlot'
@@ -51,6 +51,8 @@ export interface TodayScreenProps {
   starting?: boolean
   /** Starting is slow: a line under the button says it is still going. */
   startSlow?: boolean
+  /** The check-in was sent and hasn't landed: a line says so in place of its card. */
+  checkInSaving?: boolean
   /**
    * Whether today's workout is already done, or its phase open, is still
    * loading: Start Workout waits (disabled) so it can't start a redo or a
@@ -202,6 +204,7 @@ function TodayInner({
   checkIn,
   starting = false,
   startSlow = false,
+  checkInSaving = false,
   startPending = false,
   locked = null,
   onStartWorkout,
@@ -374,6 +377,9 @@ function TodayInner({
     >
       <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
 
+      {checkInSaving ? (
+        <StatusNote testID={`${testID}-check-in-saving`}>{STILL_SAVING_CHECK_IN_TODAY}</StatusNote>
+      ) : null}
       {scorebug && checkIn ? (
         <CheckInCard
           phase={checkIn.phase}

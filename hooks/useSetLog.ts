@@ -18,8 +18,6 @@ export const AUTOSAVE_DELAY_MS = 2000
 /** The longest wait between two tries after saves have failed. */
 export const AUTOSAVE_RETRY_MAX_MS = 30_000
 
-/** The session was finished or discarded while the save was in flight: expected, and final. */
-export const isEnded = (error: unknown) => String(error).includes('completed or abandoned')
 /** Another device changed the same set. The athlete is asked; sending it again can't help. */
 export const isConflict = (error: unknown) =>
   error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT
@@ -42,6 +40,7 @@ export function useSetLog<TId extends string>({
   order,
   ready,
   endedRef,
+  isOver,
   save,
   onOrderSaved,
 }: {
@@ -56,6 +55,12 @@ export function useSetLog<TId extends string>({
   ready: boolean
   /** True once the session was completed or paused; nothing saves after that. */
   endedRef: MutableRefObject<boolean>
+  /**
+   * Whether the server says the session was finished or discarded, here or on
+   * another device: it takes no more sets. Production hides the text of a
+   * refused save, so the error can't say it.
+   */
+  isOver: () => boolean
   /** Saves progress. A rejection is handled here, see `saveNow`. */
   save: (progress: SetLogSave<TId>) => Promise<unknown>
   /** A save that carried `order` succeeded. */
@@ -176,7 +181,7 @@ export function useSetLog<TId extends string>({
   const saveNow = useCallback(async () => {
     cancelPendingSave()
     // The session may have ended while the save was waiting
-    if (endedRef.current) return
+    if (endedRef.current || isOver()) return
     const latest = latestRef.current
     if (latest.completions.length === 0) return
     try {
@@ -184,7 +189,7 @@ export function useSetLog<TId extends string>({
       failuresRef.current = 0
       setSaveFailing(false)
     } catch (error) {
-      if (isEnded(error) || isConflict(error)) return
+      if (isOver() || isConflict(error)) return
       console.error('Failed to save progress')
       failuresRef.current += 1
       if (failuresRef.current > 1) setSaveFailing(true)
@@ -192,7 +197,7 @@ export function useSetLog<TId extends string>({
       if (endedRef.current || unmountedRef.current || timeoutRef.current) return
       saveAfter(Math.min(AUTOSAVE_DELAY_MS * 2 ** failuresRef.current, AUTOSAVE_RETRY_MAX_MS))
     }
-  }, [endedRef, cancelPendingSave, saveAfter])
+  }, [endedRef, isOver, cancelPendingSave, saveAfter])
   saveNowRef.current = saveNow
 
   const autosave = useCallback(() => {

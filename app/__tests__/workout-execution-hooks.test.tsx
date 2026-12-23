@@ -179,6 +179,7 @@ describe('useSetLog', () => {
   function setup(overrides: { order?: number[]; ended?: boolean } = {}) {
     const save = jest.fn().mockResolvedValue(undefined)
     const endedRef = { current: overrides.ended ?? false }
+    const over = { current: false }
     const start = startExecution(template, [], undefined)
     const hook = renderHook(
       ({ ready }: { ready: boolean }) =>
@@ -187,13 +188,14 @@ describe('useSetLog', () => {
           order: overrides.order ?? start.order,
           ready,
           endedRef,
+          isOver: () => over.current,
           save,
         }),
       { initialProps: { ready: false } }
     )
     act(() => hook.result.current.load(start.completions, start.warmup))
     hook.rerender({ ready: true })
-    return { ...hook, save, endedRef }
+    return { ...hook, save, endedRef, over }
   }
 
   it('logs a set against its slot and completes the exercise on its last set', () => {
@@ -379,17 +381,26 @@ describe('useSetLog', () => {
     }
   })
 
-  it('stays quiet when the save says the session is already completed', async () => {
-    const { result, save } = setup()
+  it('stays quiet, and stops, when a save fails because the session is over', async () => {
+    const { result, save, over } = setup()
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      save.mockRejectedValueOnce(new Error('Cannot update a completed or abandoned session'))
+      // Production hides why: only the session's own status says it
+      save.mockImplementation(async () => {
+        over.current = true
+        throw new Error('[Request ID: 0a1b2c3d4e5f6071] Server Error')
+      })
       act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
       await act(async () => {
         jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
       })
       expect(save).toHaveBeenCalledTimes(1)
       expect(error).not.toHaveBeenCalled()
+      await act(async () => {
+        jest.advanceTimersByTime(120_000)
+      })
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(result.current.saveFailing).toBe(false)
     } finally {
       error.mockRestore()
     }
@@ -409,6 +420,7 @@ describe('useSetLog and the order', () => {
           order: pending,
           ready,
           endedRef,
+          isOver: () => false,
           save,
           onOrderSaved,
         }),

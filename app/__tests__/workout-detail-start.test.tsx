@@ -4,6 +4,8 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { analytics } from '../../lib/analytics'
+import { trackSessionEnding } from '../../lib/endingSessions'
+import { STILL_DISCARDING, STILL_FINISHING_TODAY } from '../../lib/saveMessages'
 
 // Workout detail on the new screens: start, resume, a lift or the warm-up
 // opened in a sheet, and the review of a completed workout.
@@ -643,6 +645,41 @@ describe('Workout detail', () => {
       exerciseOrder: [2, 1],
     })
     expect(track).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['finishing', STILL_FINISHING_TODAY],
+    ['discarding', STILL_DISCARDING],
+  ] as const)('holds Resume while the workout is still %s', async (ending, why) => {
+    mockQueries.getSessionForTemplate = { _id: 'session_1', status: 'in_progress' }
+    let land!: () => void
+    trackSessionEnding('session_1', ending, new Promise<void>((resolve) => (land = resolve)))
+    const { getByTestId, queryByTestId } = renderRoute()
+    expect(getByTestId('workout-detail-primary')).toBeDisabled()
+    expect(getByTestId('workout-detail-ending')).toHaveTextContent(why)
+    await act(async () => {
+      fireEvent.press(getByTestId('workout-detail-primary'))
+    })
+    expect(mockStart).not.toHaveBeenCalled()
+    await act(async () => land())
+    expect(queryByTestId('workout-detail-ending')).toBeNull()
+    expect(getByTestId('workout-detail-primary')).toBeEnabled()
+  })
+
+  it('opens the workout, as its note says, for an athlete who left and came back', async () => {
+    let started!: (result: { sessionId: string; isExisting: boolean }) => void
+    mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+    const { getByTestId, rerender } = renderRoute()
+    await act(async () => {
+      fireEvent.press(getByTestId('workout-detail-primary'))
+    })
+    for (const focused of [false, true]) {
+      mockFocused = focused
+      rerender(<WorkoutDetailRoute />)
+    }
+    await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(mockPause).not.toHaveBeenCalled()
   })
 
   it('reports a new session with a custom order without exposing the order or template', async () => {

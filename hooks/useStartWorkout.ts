@@ -41,7 +41,7 @@ export interface StartWorkoutRequest {
  * moves it to today's). Shared
  * by Workout detail and Today's Start Workout, so both start the same way.
  * A failure warns and leaves the athlete where they are. An athlete who leaves the screen before
- * the session starts isn't pulled into it: it is paused, for them to resume.
+ * the session starts, and isn't back by then, isn't pulled into it: it is paused, for them to resume.
  */
 export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlot) => void) {
   const [starting, setStarting] = useState(false)
@@ -50,7 +50,8 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
   const focused = useScreenFocused()
   const left = useRef(false)
   useEffect(() => {
-    if (!focused) left.current = true
+    // Back on the screen before the session starts: it opens, as the note there says
+    left.current = !focused
     // Closing the screen is leaving it too (Back in a browser)
     return () => {
       left.current = true
@@ -76,7 +77,6 @@ export function useStartWorkout(toExecute: (sessionId: string, slot?: WorkoutSlo
         return
       }
       inFlight.current = true
-      left.current = false
       setStarting(true)
       try {
         const period = analytics.capturePeriod

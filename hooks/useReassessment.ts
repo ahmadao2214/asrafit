@@ -25,6 +25,7 @@ import {
 } from '../lib/reassessmentFlow'
 import {
   STILL_SAVING_CHECK_IN,
+  STILL_SAVING_CHECK_IN_OFFLINE,
   STILL_SAVING_MAXES,
   TRY_CHECK_IN_AGAIN,
   TRY_FROM_PROFILE,
@@ -32,7 +33,9 @@ import {
 } from '../lib/saveMessages'
 import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
 import { tellAthlete } from '../lib/tellAthlete'
+import { trackCheckIn, useCheckInSaving } from '../lib/pendingCheckIn'
 import { useAuth } from './useAuth'
+import { useOfflineLine } from './useOffline'
 import { useSlow } from './useSlow'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
@@ -83,7 +86,9 @@ function useCheckInContext(hold: () => boolean) {
   const lastPending = useRef<PendingCheckIn | null>(null)
   if (pending) lastPending.current = pending
 
-  const notPending = status !== undefined && pending === null
+  // Due no longer, or already sent and still to land: either way it can't be sent from here
+  const saving = useCheckInSaving()
+  const notPending = saving || (status !== undefined && pending === null)
   useEffect(() => {
     // Only the focused step may redirect; earlier steps stay mounted behind Step 3
     // and must not hijack navigation when Step 3 finishes and draws the next leg.
@@ -178,6 +183,15 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   const slow = useSlow(saving)
   /** The one save in flight, and whether the athlete went on without waiting for it. */
   const request = useRef<{ left: boolean } | null>(null)
+  // Back leaves it too, however they went (the button, a swipe, Android's Back)
+  const isFocused = useIsFocused()
+  useEffect(() => {
+    const leave = () => {
+      if (request.current) request.current.left = true
+    }
+    if (!isFocused) leave()
+    return leave
+  }, [isFocused])
 
   if (loading || !pending || !answers || !current) return { kind: 'loading', sport, scheme }
 
@@ -247,6 +261,13 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   const [confirmed, setConfirmed] = useState<NextStep | null>(null)
   const slow = useSlow(saving)
   const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
+  const offline = useOfflineLine()
 
   if (loading || !pending || !answers) return { kind: 'loading', sport, scheme }
 
@@ -264,7 +285,8 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       maxesUpdated: answers.maxesUpdated,
       skillLevelUp: skillLevelUp(pending, answers.difficulty),
       saving,
-      error: error ?? (slow ? STILL_SAVING_CHECK_IN : null),
+      error:
+        error ?? (slow ? (offline ? STILL_SAVING_CHECK_IN_OFFLINE : STILL_SAVING_CHECK_IN) : null),
       // The server takes a check-in once, so a slow one is never sent again:
       // the button goes to Today instead
       canLeave: slow,
@@ -277,13 +299,15 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
         setSaving(true)
         setError(null)
         try {
-          await completeReassessment({
+          const request = completeReassessment({
             phaseDifficulty: answers.difficulty,
             energyLevel: answers.energy,
             notes: answers.notes || undefined,
             maxesUpdated: answers.maxesUpdated,
             decision: decisionOf(choice),
           })
+          trackCheckIn(request)
+          await request
           setConfirmed(choice)
         } catch (e) {
           console.error('Failed to complete reassessment:', e)

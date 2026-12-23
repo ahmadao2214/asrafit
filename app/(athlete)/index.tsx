@@ -155,6 +155,7 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
       starting={model.starting}
       startSlow={model.startSlow}
       startPending={model.startPending}
+      checkInSaving={model.checkInSaving}
       locked={model.locked}
       warmupSheet={model.warmupSheet}
       {...model.actions}

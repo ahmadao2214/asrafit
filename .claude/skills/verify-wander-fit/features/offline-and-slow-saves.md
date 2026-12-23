@@ -7,12 +7,14 @@ A Convex mutation waits in memory while the app is offline and is sent on reconn
 ## Sub-features
 
 - `offline-line`: one line above every screen (`offline-line`), after the connection has been gone 4 seconds with the app in front, or 8 seconds on a launch that never connected. Gone on reconnect. It pushes the screen down instead of covering it. Not shown for a short drop, a normal cold start, or time spent in the background.
-- `start-slow`: a start still going after 5 seconds says so under the button (`today-start-slow`, `workout-detail-start-slow`), unless the offline line is showing. The workout opens when the start lands.
-- `sets-not-saved`: a failed set save is sent again by itself, with a growing wait. From the second failure in a row Execute says the sets are on this device (`execute-not-saved`); it clears when one saves. Next never waits for a save.
-- `discard`: a failed discard says so in the dialog (`today-paused-discard-failed`). A slow one closes the dialog, says it is still going (`today-paused-note`) and holds Resume and Discard, because sets logged after a Resume would be refused once the discard lands.
+- `start-slow`: a start still going after 5 seconds says so under the button (`today-start-slow`, `workout-detail-start-slow`), unless the offline line is showing. The workout opens when the start lands if the athlete is on that screen then, also after leaving it and coming back. Otherwise it is paused.
+- `sets-not-saved`: a failed set save is sent again by itself, with a growing wait. From the second failure in a row Execute says the sets are on this device (`execute-not-saved`); it clears when one saves, and hides while the offline line shows. Next never waits for a save.
+- `discard`: a failed discard says so in the dialog (`today-paused-discard-failed`). A slow one closes the dialog, says it is still going (`today-paused-note`) and holds Resume and Discard, because sets logged after a Resume would be refused once the discard lands. The workout detail holds Resume too, for a discard or a finish (`workout-detail-ending`).
 - `finish`: a slow finish lets Done leave for Today while the same save carries on (`finish-note`, then `today-paused-note`). A failed one offers Try again and Finish later (`finish-later`), which pauses the workout. If the finish fails after the athlete left, its sets are saved as plain progress before Resume comes back, and an alert says whether they were.
+- `ended-elsewhere`: a workout finished or discarded on another device takes no more saves, so Execute stops trying. A discarded one says so and goes to Today (`execute-discarded`). The app reads this from the session's status, because production hides why the server refused a save.
 - `profile-sheets`: a slow save says the sheet can be closed. If it fails after that, an alert says what didn't save.
-- `check-in`: slow maxes let Continue go on, and their fields stay as sent until that save settles. A slow check-in offers Go to Today.
+- `check-in`: slow maxes let Continue go on, and their fields stay as sent until that save settles. Back leaves that save too. A slow check-in offers Go to Today, which says it is still saving (`today-check-in-saving`) in place of the check-in card.
+- `one-signal`: while the offline line shows, the slow notes leave "keep the app open" to it.
 
 ## How to get to it (user POV)
 

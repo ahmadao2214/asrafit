@@ -3,8 +3,14 @@ import { Alert, Platform } from 'react-native'
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { OfflineLineContext } from '../../hooks/useOffline'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
-import { SHEET_SAVE_FAILED, STILL_SAVING_SHEET, notSavedTitle } from '../../lib/saveMessages'
+import {
+  SHEET_SAVE_FAILED,
+  STILL_SAVING_SHEET,
+  STILL_SAVING_SHEET_OFFLINE,
+  notSavedTitle,
+} from '../../lib/saveMessages'
 
 let mockProgram: any
 let mockIntakes: any[] | undefined = []
@@ -466,6 +472,22 @@ describe('Profile', () => {
       await act(async () => land(null))
       expect(view.queryByTestId('max-sheet-weight')).toBeNull()
       expect(alert).not.toHaveBeenCalled()
+    })
+
+    it('leaves "keep the app open" to the offline line while that shows', async () => {
+      mockSetMax.mockReturnValueOnce(new Promise(() => {}))
+      const view = render(
+        <OfflineLineContext.Provider value={true}>
+          <ProfilePage />
+        </OfflineLineContext.Provider>,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.press(view.getByTestId('profile-max-back_squat'))
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '150')
+      fireEvent.press(view.getByTestId('max-sheet-save'))
+      await slow()
+      expect(view.getByTestId('max-sheet-error')).toHaveTextContent(STILL_SAVING_SHEET_OFFLINE)
+      expect(STILL_SAVING_SHEET_OFFLINE).not.toMatch(/app open/)
     })
 
     it('opens another lift on its own while one is saving, and says if that one fails', async () => {
