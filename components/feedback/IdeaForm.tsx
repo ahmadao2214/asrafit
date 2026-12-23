@@ -1,5 +1,3 @@
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import { APP_NAME } from '../../lib/appName'
 import type { FeedbackContext } from '../../lib/feedbackContext'
 import {
@@ -33,7 +31,6 @@ export function IdeaForm({
   source: BugSource
   sender: FeedbackSender
 }) {
-  const submitFeatureRequest = useMutation(api.feedback.submitFeatureRequest)
   const title = draft.title.trim()
   const details = draft.details.trim()
 
@@ -80,8 +77,7 @@ export function IdeaForm({
         disabled={!title || !details || sender.sending}
         onPress={() =>
           void sender.send({
-            submit: () =>
-              submitFeatureRequest({ category: draft.category, title, details, context }),
+            submit: () => sender.submitIdea({ category: draft.category, title, details, context }),
             track: { kind: 'feature_request', category: draft.category, source },
             thanks: ['Idea sent!', `Thanks for helping shape ${APP_NAME}.`],
             failed: 'Could not send idea. Please try again.',

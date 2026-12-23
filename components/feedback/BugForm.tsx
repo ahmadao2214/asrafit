@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { YStack } from 'tamagui'
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import { bugContext, createAnonymousBugSender } from '../../lib/feedbackContext'
 import { bugReportNote, sentWorkout } from '../../lib/feedbackReportContext'
 import {
@@ -40,7 +38,6 @@ export function BugForm({
   sender: FeedbackSender
 }) {
   const [postAnonymousBug] = useState(createAnonymousBugSender)
-  const submitBugReport = useMutation(api.feedback.submitBugReport)
   const workout = anonymous ? undefined : sentWorkout(origin.workout)
   const text = { ...draft, title: draft.title.trim(), details: draft.details.trim() }
 
@@ -48,7 +45,7 @@ export function BugForm({
     const context = bugContext(origin.screen)
     return anonymous
       ? postAnonymousBug(text, context, origin.control)
-      : submitBugReport({
+      : sender.submitBug({
           ...text,
           source,
           control: origin.control,
