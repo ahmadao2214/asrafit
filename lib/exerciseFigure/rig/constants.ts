@@ -304,6 +304,7 @@ export const BALL_RADIUS = {
   golf_ball: 0.032,
   cricket_ball: 0.042,
   racquetball: 0.034,
+  field_hockey_ball: 0.04,
 } as const
 
 /**
@@ -350,6 +351,8 @@ export const VENUE = {
   finish_line: { y: 1.65 },
   /** The wicket 1.2 m behind the crease, out of the backlift's reach. */
   stumps: { x: 0.22, y: 1.31, crease: 0.1 },
+  /** Half a real goal's size, with the boards at theirs. `scored()` stops the ball on the back. */
+  field_hockey_goal: { x: [-1.15, 0.85], y: -1.5, top: 1.35, depth: 0.5, board: 0.42 },
   /** The front corner of the court: the wall the ball hits, and the side wall far from the camera. */
   front_wall: { x: 0.9, y: -1.45, top: 1.5, from: [-1.3, 1.6] },
   /** Under the ball, by the front heel. */

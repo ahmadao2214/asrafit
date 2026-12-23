@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(12)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(11)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -228,7 +228,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(15)
+    expect(getters.length).toBe(16)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -474,6 +474,7 @@ describe('payoff gear', () => {
     expect(closest('golf_drive', held(1.05))).toBeLessThan(0.07)
     expect(closest('cricket_drive', held(0.585))).toBeLessThan(0.08)
     expect(closest('racquetball_kill', held(0.33))).toBeLessThan(0.06)
+    expect(closest('field_hockey_hit', held(0.67))).toBeLessThan(0.08)
     expect(
       closest('volleyball_spike', ({ joints, propM }) =>
         between(joints.middle_01_r, centre(propM!))
@@ -524,6 +525,25 @@ describe('payoff gear', () => {
     // Hit at the shins, and into the wall a hand's width off the floor.
     expect(ball(1.35)[2]).toBeLessThan(0.35)
     expect(low).toBeLessThan(0.15)
+  })
+
+  it('puts the field hockey ball between the posts, onto the boards', () => {
+    const { x, y, depth, board } = VENUE.field_hockey_goal
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.field_hockey_hit))
+    const ball = (t: number) => sampleMotion(motion, t).prop2M!.map((row) => row[3])
+    const r = BALL_RADIUS.field_hockey_ball
+    let furthest = 0
+    for (let t = 1.35; t < 1.8; t += 1 / 240) {
+      const at = ball(t)
+      furthest = Math.min(furthest, at[1])
+      if (at[1] > y) continue
+      expect(at[0]).toBeGreaterThan(x[0] + r)
+      expect(at[0]).toBeLessThan(x[1] - r)
+      expect(at[2]).toBeLessThan(board)
+    }
+    expect(Math.abs(furthest - (y - depth + r))).toBeLessThan(0.05)
+    // On the floor until it is hit, not in it.
+    expect(Math.abs(ball(1.2)[2] - r)).toBeLessThan(0.015)
   })
 
   it('swings the cricket bat clear of the wicket', () => {
@@ -662,6 +682,7 @@ describe('payoff gear', () => {
       'golf',
       'cricket',
       'racquetball',
+      'field-hockey',
     ]) {
       const player = createPayoffSequencePlayer({ sport })
       const t = play(player, 0, 3.45)

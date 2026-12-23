@@ -690,6 +690,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   cricket_ball: true,
   racquetball_racquet: true,
   racquetball: true,
+  field_hockey_stick: true,
+  field_hockey_ball: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -938,6 +940,19 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         neck: 0.125,
         grip: 0.0165,
       })
+      return
+    case 'field_hockey_stick': {
+      // The shaft, then the J: it turns up away from the player, its flat face at the goal (+Y).
+      const hook = Array.from({ length: 11 }, (_, k): Vec3 => {
+        const a = (k / 10) * 2.75
+        return [-0.058 * (1 - Math.cos(a)), 0, 0.615 + 0.058 * Math.sin(a)]
+      })
+      tube(m, [[0, 0, 0.05], ...hook], 0.0235, MAT_WOOD, false, 14, bone, [0, 1, 0])
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.245, 0.24, 0.0185, 0.004, MAT_NAVY, 16)
+      return
+    }
+    case 'field_hockey_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.field_hockey_ball, MAT_WHITE, 24, 14)
       return
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
@@ -1353,6 +1368,27 @@ function venue(m: Geometry, kind: SportVenue): void {
           8
         )
       floorLine(m, [x, crease], [1.3, 0.03])
+      return
+    }
+    case 'field_hockey_goal': {
+      // Two posts and a bar, and the boards round the foot of the net that the ball rattles.
+      const { x, y, top, depth, board } = VENUE.field_hockey_goal
+      const back = y - depth
+      const post = (pts: Vec3[]) => tube(m, pts, 0.032, MAT_WHITE, false, 12)
+      for (const s of x)
+        post([
+          [s, y, 0],
+          [s, y, top],
+        ])
+      post([
+        [x[0] - 0.032, y, top],
+        [x[1] + 0.032, y, top],
+      ])
+      const middle = (x[0] + x[1]) / 2
+      slab(m, [middle, back - 0.012, board / 2], [(x[1] - x[0]) / 2, 0.012, board / 2], MAT_NAVY)
+      for (const s of x)
+        slab(m, [s, y - depth / 2, board / 2], [0.012, depth / 2, board / 2], MAT_NAVY)
+      floorLine(m, [middle, y], [(x[1] - x[0]) / 2 + 0.4, 0.03])
       return
     }
     case 'front_wall': {

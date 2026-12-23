@@ -476,6 +476,26 @@ def waiting(along, out, radius, velocity, floor=0):
     return place
 
 
+# The back of VENUE.hockey_goal in the app's constants.
+HOCKEY_GOAL = -2.0
+
+
+def scored(along, out, radius, velocity, back):
+    """A ball or puck that waits for the stick, flies into the goal and drops off the back of it."""
+    fly = waiting(along, out, radius, velocity, radius)
+
+    def place(reel, t, _):
+        axes, at = fly(reel, t, _)
+        late = (back + radius - at.y) / -velocity.y
+        if late > 0:
+            in_at = max(0, (reel.mark.y - back - radius) / -velocity.y)
+            high = max(radius, reel.mark.z + velocity.z * in_at - .5 * G * in_at ** 2)
+            # It comes off slowly and is still before the goal goes.
+            at = V(reel.mark.x + velocity.x * in_at, back + radius + .3 * (1 - math.exp(-3 * late)), max(radius, high - .5 * G * late ** 2))
+        return axes, at
+    return place
+
+
 # VENUE.front_wall.y in the app's constants.
 FRONT_WALL = -1.45
 
@@ -774,6 +794,25 @@ def kill_shot(rig):
     ))
 
 
+def low_shot(rig):
+    """Field Hockey: the hit on goal, bent low over the ball, right hand well down the stick, and a
+    follow-through that stays below the shoulder."""
+    return strokes(rig, dict(
+        hit=1.35, face=(.3, -1, 0),
+        hands=dict(l=Grip(-.15, math.pi), r=Grip(.15, 0)),
+        root=((0, .10, .20, .80), (.5, .11, .22, .77), (.8, .09, .12, .73), (1.1, .06, -.04, .66), (1.35, .04, -.12, .61), (1.6, .04, -.16, .62), (2.0, .04, -.15, .68), (2.4, .05, -.15, .72)),
+        hips=((0, -1.35, .5, 0), (.5, -1.5, .5, 0), (.9, -1.5, .5, .05), (1.15, -1.25, .52, .08), (1.35, -.95, .5, .06), (1.65, -.6, .4, 0), (2.4, -.5, .25, 0)),
+        chest=((0, -1.35, .85, 0), (.5, -1.7, .82, 0), (.9, -1.95, .82, .02), (1.15, -1.65, .92, .05), (1.35, -1.1, 1.0, .04), (1.55, -.65, .85, 0), (1.8, -.4, .6, 0), (2.4, -.4, .3, 0)),
+        head=((0, -1.0, .75, 0), (.9, -1.05, .72, 0), (1.38, -1.0, .85, 0), (1.62, -.5, .5, 0), (2.4, -.3, .12, 0)),
+        foot_l=((0, -.02, -.04, -1.4, 0, 0), (.55, -.02, -.04, -1.4, 0, 0), (.64, -.02, -.06, -1.35, .2, .01), (.82, -.03, -.28, -1.05, .05, .09), (.99, -.04, -.50, -.85, -.12, .012), (1.04, -.04, -.51, -.83, 0, 0), (2.4, -.04, -.51, -.83, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.3, .45, 0), (1.65, 0, .42, -.9, .85, 0), (2.4, 0, .42, -.8, .85, 0)),
+        grip=((0, -.42, .02, .66), (.45, -.40, .08, .68), (.70, -.34, .24, .74), (.92, -.28, .32, .78), (1.10, -.32, .22, .72), (1.23, -.42, -.05, .62), (1.35, -.46, -.36, .618), (1.45, -.42, -.62, .65), (1.58, -.28, -.80, .74), (1.76, -.12, -.84, .86), (2.4, -.05, -.74, .92)),
+        along=((0, -.52, -.05, -.85), (.45, -.50, .15, -.84), (.70, -.40, .85, -.35), (.92, -.22, .97, .10), (1.10, -.30, .92, -.12), (1.23, -.50, .55, -.66), (1.35, -.52, .02, -.85), (1.45, -.48, -.62, -.62), (1.58, -.25, -.95, -.10), (1.76, 0, -.96, .26), (2.4, .1, -.9, .35)),
+        pole_l=((0, -.2, -.8, .1), (.9, -.5, -.7, .1), (1.35, -.1, -.9, .3), (1.65, .7, -.3, .1), (2.4, .8, .1, -.4)),
+        pole_r=((0, .2, .7, -.6), (.9, .2, .55, -.85), (1.35, .1, .7, -.7), (1.65, -.7, .5, -.4), (2.4, -.8, .2, -.6)),
+    ))
+
+
 def golfer(rig):
     """Golf: the recorded driver swing, on feet that stay put, with the hands closed on the club."""
     frames, turn = [], m.rz(QUARTER)
@@ -853,6 +892,10 @@ REELS = {
         pose=kill_shot, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
         stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=killed(.33, .002, .034, .5, V(.3, -21, -2.4))),
+    'field_hockey_hit': dict(
+        pose=low_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=scored(.67, .025, .04, V(4.8, -15, 1.5), HOCKEY_GOAL)),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
@@ -1283,7 +1326,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():
