@@ -402,7 +402,8 @@ function testFaults(
   it('has every check fail for at least one fault', () => {
     const caught = faults.flatMap(caughtBy)
     expect([...ran].filter((name) => !caught.includes(name))).toEqual([])
-  })
+    // Every check against every fault: the ski erg's took over five seconds on CI.
+  }, 20_000)
 }
 
 describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
