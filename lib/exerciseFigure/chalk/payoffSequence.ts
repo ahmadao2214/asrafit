@@ -2557,7 +2557,9 @@ export function createPayoffSequencePlayer({
       // move away, before the turn could bring a net across the athlete.
       // The ice comes sooner: the skates have to be there when the feet come down on them.
       const early = chain.env === 'ice_rink' && !s.b.clip.loop && s.b.time < 1
-      const gone = 1 - smooth(early ? 0.35 : 0.72, early ? 0.7 : 0.97, s.framing.venue)
+      // After a tap on Sharpen the feet are on them before the camera is halfway there.
+      const [from, to] = !early ? [0.72, 0.97] : mode === 'sharpen' ? [0.02, 0.2] : [0.35, 0.7]
+      const gone = 1 - smooth(from, to, s.framing.venue)
       if (gone < 0.998) {
         M = envM
         if (chain.env === 'soccer_goal')
