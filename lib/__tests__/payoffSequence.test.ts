@@ -798,7 +798,9 @@ describe('payoff muscle glow', () => {
       'fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}'
     )
     expect(CHALK_SHADER.match(/let fades=sideFade\(\);/g)).toHaveLength(2)
-    expect(CHALK_SHADER).toContain('let fade=min(fades.x,fades.y);\n let glow=1.-clamp(fade,0.,1.);')
+    expect(CHALK_SHADER).toContain(
+      'let fade=min(fades.x,fades.y);\n let glow=1.-clamp(fade,0.,1.);'
+    )
     expect(CHALK_SHADER).toContain('let glow=1.-clamp(min(fades.x,fades.y),0.,1.);')
     expect(CHALK_SHADER).toContain('col=mix(col,mix(band,tint,inside),line*glow);')
     expect(CHALK_SHADER).toContain(

@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · The muscle glow's full fade sweep runs on GitHub, drawn in software by headless Chrome (`glow-check.yml`), and compares every figure with the base branch · the same sweep on a laptop's GPU ended in a hard restart (#500).
 - 2026-12-22 · Builder · #498 · Step 6 plays its own move for twelve more sport slugs (both Track events share one). Football's catch and Weightlifting's clean and jerk are posed here, because the football reel ends face down and the weightlifting reel has no clean. The other fifteen sports keep their category's chain (`docs/STEP6_SPORT_PAYOFF_DELTA.md`).
 - 2026-12-22 · Builder · #498 · The payoff sports' gear compiles as a second shader. One added branch in the shared one changed three pixels across the demos and the dunk, so those keep the exact text they had.
 - 2026-12-22 · Builder · #498 · The Track finish gantry stands on one post, on the far side. A near post crossed the runner, and moving it further toward the camera would leave the depth the shader draws.

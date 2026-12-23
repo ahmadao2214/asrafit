@@ -10,7 +10,8 @@
  *   pixel by more than 24 of 255. An outline that switches instead of fading fails it. Both sides
  *   together, then each side alone, on every clip that lights a muscle, for both athletes. The
  *   pose is the clip's key phase and two more points of the loop, so limbs cross on screen.
- * - start: the one step from a still, lit in full, to moving glow (0.998). Reported, not judged.
+ * - start: the one step from a still, lit in full, to moving glow (0.998) changes under 0.1% of
+ *   the pixels by more than that: stray dots, never an outline.
  * - `--same-as`: every clip and all of Step 6 draw exactly what the other checkout draws.
  *   Its node_modules can be a link to this one's.
  *
@@ -33,6 +34,7 @@ import type { DemoJob, Frame, Jump, PayoffJob } from './glow/page'
 const STEP = 0.02
 const TOP = 0.998
 const LIMIT = 24
+const START_SHARE = 0.001
 const WIDTH = 420
 const ATHLETES = ['standard', 'female'] as const
 const SIDES = { both: [1, 1], left: [1, 0], right: [0, 1] } as const
@@ -130,16 +132,19 @@ async function snaps(): Promise<string[]> {
         const worst = fade.reduce((a: Jump, b: Jump) => (b.change > a.change ? b : a))
         fades++
         most = Math.max(most, worst.change)
-        leaving = Math.max(leaving, start.change)
+        leaving = Math.max(leaving, start.share)
+        const where = `${demo.clip} (${demo.athlete}, ${side}, phase ${phase.toFixed(2)})`
+        if (start.share > START_SHARE)
+          wrong.push(`${where}: ${(start.share * 100).toFixed(2)}% of pixels jump leaving a still`)
         if (worst.change > LIMIT)
           wrong.push(
-            `${demo.clip} (${demo.athlete}, ${side}, phase ${phase.toFixed(2)}): ${worst.change} ` +
+            `${where}: ${worst.change} ` +
               `at glow ${glows[fade.indexOf(worst) + 1].toFixed(3)}, pixel ${worst.x},${worst.y}`
           )
       }
   await figure.close()
   console.log(`${fades} fades, biggest step ${most} of 255 (limit ${LIMIT})`)
-  console.log(`From a still into movement: biggest change ${leaving} of 255`)
+  console.log(`Leaving a still: at most ${(leaving * 100).toFixed(3)}% of pixels jump`)
   return wrong
 }
 

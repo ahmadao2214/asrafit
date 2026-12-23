@@ -1,7 +1,7 @@
 # Muscle glow: show when each muscle works
 
 Issue: [#500](https://github.com/ahmadao2214/asrafit/issues/500). Status: **approved by Azhar, 2026-12-22.**
-Built on top of [#448](https://github.com/ahmadao2214/asrafit/pull/448), which stays unmerged until Azhar says otherwise.
+Built on [#502](https://github.com/ahmadao2214/asrafit/pull/502), which sits on [#448](https://github.com/ahmadao2214/asrafit/pull/448). Both stay unmerged until Azhar says otherwise.
 
 ## Goal
 
@@ -71,7 +71,7 @@ To be settled by looking, on the six-clip phone comparison in PR 2.
 
 **Stills.** A one-sided still lights whichever side is brighter at that frame, drawn at full (0.5 for stretches). If both are off at that frame, it uses a side named in the clip's entry, so a still is never blank. When playback starts again, the glow eases from the still to the curve over 0.15 s instead of jumping. If the still's side is not the next one to light, it reaches zero before the other side starts. Every demo begins this way, because the app holds a still until it knows the Reduce Motion setting.
 
-**A moving glow never quite reaches full.** The shader draws fully lit muscle one way and fading muscle another, and crossing between them makes outlines jump. Step 6 avoids that by stopping at 0.998. A moving curve does the same. Only stills, steady-full holds and clips without an entry use exactly full. Leaving a still therefore crosses that line once, as the movement starts. PR 1 renders that moment. If the outline visibly jumps, bring Azhar the choice of drawing those stills at 0.998 too, which would change their outlines slightly.
+**A moving glow never quite reaches full.** The shader draws fully lit muscle one way and fading muscle another, and crossing between them makes outlines jump. Step 6 avoids that by stopping at 0.998. A moving curve does the same. Only stills, steady-full holds and clips without an entry use exactly full. Leaving a still therefore crosses that line once, as the movement starts. PR 1 renders that moment: the outline holds, and only stray pixels change.
 
 **The shader needs four changes** in `shader.ts`:
 
@@ -112,7 +112,7 @@ Step 6 keeps its own glow and must not change.
 |---|---|
 | Coverage | Every shown clip has an entry, or is one of the 13 that light nothing |
 | Curves | Brightness and side match at the start and end of every loop, moving glow stays at or below 0.998, and the two sides either share one curve or are never lit at the same time |
-| No snaps | No outline pixel changes by more than 24/255 per 0.02 step of glow from 0 to 0.998, with the pose held still, including stripes, one side lit alone, limbs that overlap on screen, and both athletes. The start of playback from a still is rendered and looked at separately |
+| No snaps | No outline pixel changes by more than 24/255 per 0.02 step of glow from 0 to 0.998, with the pose held still, including stripes, one side lit alone, limbs that overlap on screen, and both athletes. The step out of a still changes under 0.1% of the pixels by more than that |
 | Flashes | At most 3 in any one second, for every clip × 5 skin tones. Brightness and saturated-red flashes are counted separately, and left and right pulses are added together in one shared one-second window |
 | Stills | Identical to today's, except the one-sided moves and stretches listed at the end. Every one-sided still lights exactly one side, and no lit clip has a blank still |
 | Step 6 | Identical to before |

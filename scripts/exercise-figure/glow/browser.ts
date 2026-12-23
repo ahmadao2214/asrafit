@@ -1,9 +1,26 @@
 /** Opens the drawing page in headless Chrome, which has a real GPU without a simulator. */
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import type { FigureApi } from './page'
 
-const HERE = import.meta.dir
+/** The parts of Bun used here. The project doesn't install its types. */
+declare const Bun: {
+  build(options: object): Promise<{
+    success: boolean
+    logs: unknown[]
+    outputs: { text(): Promise<string> }[]
+  }>
+  resolveSync(path: string, from: string): string
+}
+interface Resolver {
+  onResolve(
+    options: { filter: RegExp },
+    find: (asked: { path: string; importer: string }) => { path: string } | undefined
+  ): void
+}
+
+const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../../..')
 
 async function bundle(root: string): Promise<string> {
@@ -14,7 +31,7 @@ async function bundle(root: string): Promise<string> {
     plugins: [
       {
         name: 'figure-root',
-        setup(build) {
+        setup(build: Resolver) {
           // Another checkout's figure behind the same page, to compare the two.
           build.onResolve({ filter: /^\.\.\/\.\.\/\.\.\// }, ({ path, importer }) => {
             if (!importer.endsWith('glow/page.ts')) return undefined
@@ -44,7 +61,11 @@ export async function openFigure(root = ROOT): Promise<Figure> {
     channel: process.env.CHROME_PATH ? undefined : 'chrome',
     // A CI machine has no GPU. There Chrome draws in software: slower, but it runs the same shader.
     args: process.env.CI
-      ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader']
+      ? [
+          '--enable-unsafe-webgpu',
+          '--use-webgpu-adapter=swiftshader',
+          '--enable-unsafe-swiftshader',
+        ]
       : ['--enable-unsafe-webgpu'],
   })
   const page = await browser.newPage()

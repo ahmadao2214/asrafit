@@ -40,11 +40,15 @@ export interface PayoffJob {
 /** The largest change of any colour channel between two frames, and where. */
 export interface Jump {
   change: number
+  /** Share of the figure's frame that changed by more than `NOTICED`, 0 to 1. */
+  share: number
   x: number
   y: number
 }
 
 const FORMAT = 'rgba8unorm'
+/** A change of one colour channel, of 255, that counts towards `share`. */
+const NOTICED = 24
 let gpu: Promise<GPUDevice> | undefined
 let failure = ''
 const getDevice = () =>
@@ -142,14 +146,20 @@ const digest = async (pixels: Uint8Array<ArrayBuffer>) =>
 function biggest(a: Uint8Array, b: Uint8Array, width: number): Jump {
   let change = 0
   let at = 0
-  for (let i = 0; i < a.length; i++) {
-    const d = Math.abs(a[i] - b[i])
+  let noticed = 0
+  for (let i = 0; i < a.length; i += 4) {
+    const d = Math.max(
+      Math.abs(a[i] - b[i]),
+      Math.abs(a[i + 1] - b[i + 1]),
+      Math.abs(a[i + 2] - b[i + 2])
+    )
+    if (d > NOTICED) noticed++
     if (d > change) {
       change = d
       at = i >> 2
     }
   }
-  return { change, x: at % width, y: Math.floor(at / width) }
+  return { change, share: noticed / (a.length / 4), x: at % width, y: Math.floor(at / width) }
 }
 
 const api = {
