@@ -13,7 +13,7 @@ import { internalMutation, internalQuery } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
-import { athleteDayArgs } from './athleteClock'
+import { athleteDate, athleteDayArgs, athleteToday, isoDate } from './athleteClock'
 import { slotKey } from './blockCompletion'
 import {
   agreed,
@@ -23,7 +23,12 @@ import {
   commitResult,
   dayExercises,
   dayExercisesFields,
-  inProgramRange,
+  hasSlot,
+  loggedLifts,
+  loggedValidator,
+  setupShown,
+  setupValidator,
+  WEEKDAYS,
   openSession,
   phaseValidator,
   previewChange,
@@ -34,6 +39,7 @@ import {
   type Athlete,
 } from './chatHandsCore'
 import { writeExerciseOrder } from './gppWorkoutSessions'
+import { estimateSessionMinutes } from './intensityScaling'
 import { isPhaseUnlocked, unlockedPhasesFor } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import {
@@ -43,88 +49,135 @@ import {
   todayWorkoutFor,
 } from './scheduleOverrides'
 import type { WorkoutSlotRef } from './scheduleOverrides'
+import { trainingSchedule } from './trainingDays'
+import { trainingDaysNow } from './trainingDaysChange'
+import { pendingCheckIn, sportAndSeason } from './userPrograms'
+import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { slotDates } from './workoutCalendar'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
-
-const emptyDay = () => ({ warmup: [], main: [] })
+import { phaseWord } from '../lib/sportScreen'
 
 export const readProgram = internalQuery({
-  args: athlete,
+  args: { ...athlete, ...athleteDayArgs },
   returns: v.union(
     v.null(),
     v.object({
       phase: phaseValidator,
+      phaseName: v.string(),
       week: v.number(),
+      weeksPerPhase: v.number(),
       day: v.number(),
       skillLevel: v.union(v.literal('Novice'), v.literal('Moderate'), v.literal('Advanced')),
+      sport: v.union(v.string(), v.null()),
       categoryId: v.number(),
       unlockedPhases: v.array(phaseValidator),
+      checkInDue: v.boolean(),
+      seasonStart: v.union(v.string(), v.null()),
+      trainingDays: v.array(v.string()),
+      equipment: setupValidator,
+      maxes: v.array(v.object({ name: v.string(), weightLb: v.number(), date: v.string() })),
     })
   ),
   handler: async (ctx, args) => {
     const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return null
-    const { program } = found
+    const { user, program } = found
+    const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
+    const dateOf = (at: number) => isoDate(athleteDate(at, args))
+    const maxes = await ctx.db
+      .query('user_maxes')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .collect()
     return {
       phase: program.currentPhase,
+      phaseName: phaseWord(program.currentPhase),
       week: program.currentWeek,
+      weeksPerPhase: program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE,
       day: program.currentDay,
       skillLevel: program.skillLevel,
+      sport: sportName,
       categoryId: program.gppCategoryId,
       unlockedPhases: unlockedPhasesFor(program),
+      checkInDue: (await pendingCheckIn(ctx, program)) !== undefined,
+      seasonStart: seasonStartsAt === null ? null : dateOf(seasonStartsAt),
+      trainingDays: trainingDaysNow(program, intake, isoDate(athleteToday(args))).days.map(
+        (day) => WEEKDAYS[day]
+      ),
+      equipment: setupShown(program.equipmentSetup),
+      maxes: await Promise.all(
+        maxes.map(async (max) => ({
+          name: (await ctx.db.get(max.exerciseId))?.name ?? 'Unknown exercise',
+          weightLb: max.oneRepMax,
+          date: dateOf(max.recordedAt),
+        }))
+      ),
     }
   },
 })
 
+/** What `read_today` and `read_day` both say about a workout. */
+const workoutFields = {
+  templateId: v.union(v.id('program_templates'), v.null()),
+  name: v.union(v.string(), v.null()),
+  status: statusValidator,
+  minutes: v.union(v.number(), v.null()),
+  equipment: v.union(setupValidator, v.null()),
+  ...dayExercisesFields,
+}
+const noWorkout = {
+  templateId: null,
+  name: null,
+  status: 'none' as const,
+  minutes: null,
+  equipment: null,
+  warmup: [],
+  main: [],
+}
+
 export const readDay = internalQuery({
-  args: { ...athlete, slot: slotValidator },
+  args: { ...athlete, slot: slotValidator, ...athleteDayArgs },
   returns: v.object({
     locked: v.boolean(),
-    templateId: v.union(v.id('program_templates'), v.null()),
-    name: v.union(v.string(), v.null()),
-    status: statusValidator,
-    ...dayExercisesFields,
+    date: v.union(v.string(), v.null()),
+    ...workoutFields,
+    /** A finished workout's own log. */
+    logged: v.union(loggedValidator, v.null()),
   }),
   handler: async (ctx, args) => {
-    const empty = {
-      locked: false,
-      templateId: null,
-      name: null,
-      status: 'none' as const,
-      ...emptyDay(),
-    }
+    const { slot } = args
+    const empty = { ...noWorkout, locked: false, date: null, logged: null }
     const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return empty
     const { user, program } = found
+    if (!isPhaseUnlocked(program, slot.phase)) return { ...empty, locked: true }
 
-    if (!isPhaseUnlocked(program, args.slot.phase)) {
-      return { ...empty, locked: true }
-    }
-    if (!inProgramRange(program, args.slot)) return empty
-
-    const pair = await resolveSlotPair(ctx, program, args.slot, args.slot)
-    const template = pair.templateA
+    const completion = await loadProgramCompletion(ctx, program)
+    const template = hasSlot(found, completion, slot) && completion.workoutAt(slot)
     if (!template) return empty
 
-    const { completion } = pair
-    const completed = completion.sessionFor(args.slot)
+    const done = completion.lastSessionFor(slot)
     // Weeks can repeat a workout: an open one counts only on its own slot
-    const open = completed ? null : await openSession(ctx, user)
+    const open = done ? null : await openSession(ctx, user)
     const openSlot = open?.templateId === template._id && completion.openSlot(open)
-    const session = completed?.scalingSnapshot?.prescriptions
-      ? completed
-      : openSlot && slotKey(openSlot) === slotKey(args.slot)
-        ? open
-        : null
+    const running = openSlot && slotKey(openSlot) === slotKey(slot) ? open : null
+    // One finished before sessions saved their choices shows the plan's rows
+    const session = done?.scalingSnapshot?.prescriptions ? done : running
+    const rows = await resolvedRows(ctx, found, template, { session, week: slot.week })
+    const schedule = trainingSchedule(program, completion.intake)
     return {
       locked: false,
+      date: slotDates(program, schedule, completion, args).shown(slot),
       templateId: template._id,
       name: template.name,
-      status: completed
+      status: done
         ? ('finished' as const)
-        : session
+        : running
           ? ('in_progress' as const)
           : ('not_started' as const),
-      ...dayExercises(await resolvedRows(ctx, found, template, session), undefined),
+      minutes: estimateSessionMinutes(rows),
+      equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
+      ...dayExercises(rows, session?.exerciseOrder),
+      logged: done ? await loggedLifts(ctx, done) : null,
     }
   },
 })
@@ -133,50 +186,38 @@ export const readDay = internalQuery({
 export const readToday = internalQuery({
   args: { ...athlete, ...athleteDayArgs },
   returns: v.object({
-    templateId: v.union(v.id('program_templates'), v.null()),
-    name: v.union(v.string(), v.null()),
-    ...dayExercisesFields,
+    slot: v.union(slotValidator, v.null()),
     /** in_progress: the workout already started, even if its calendar slot was swapped since. */
-    status: statusValidator,
+    ...workoutFields,
     sessionId: v.union(v.id('gpp_workout_sessions'), v.null()),
   }),
   handler: async (ctx, args) => {
-    const none = {
-      templateId: null,
-      name: null,
-      ...emptyDay(),
-      status: 'none' as const,
-      sessionId: null,
-    }
+    const none = { ...noWorkout, slot: null, sessionId: null }
     const found = await assistantAthlete(ctx, args.clerkId)
     if (!found) return none
     const { user, program } = found
-    const today = await todayWorkoutFor(ctx, args.clerkId, args)
-    if (!today) return none
-
-    const template = await ctx.db.get(today._id as Id<'program_templates'>)
-    if (!template) return none
+    const today = await todayWorkoutFor(ctx, args.clerkId, { ...args, namesSlot: true })
     // A workout left running in a phase that was locked again stays unread.
-    if (!isPhaseUnlocked(program, template.phase)) return none
+    if (!today || !isPhaseUnlocked(program, today.phase)) return none
 
-    const open = await openSession(ctx, user)
-    const session = open?.templateId === template._id ? open : null
+    const session = '_isInProgress' in today ? await openSession(ctx, user) : null
     // Today keeps showing a finished pick, and the last workout while a check-in is due
     const completion = await loadProgramCompletion(ctx, program)
     const done = today.slot
       ? completion.isSlotDone(today.slot)
-      : completion.isWorkoutDone(template._id)
-    // Today's rows as the app resolved them; a started workout reads its own saved choices.
-    const rows = session ? await resolvedRows(ctx, found, template, session) : today.exercises
+      : completion.isWorkoutDone(today._id)
     return {
-      templateId: template._id,
-      name: template.name,
-      ...dayExercises(rows, session?.exerciseOrder),
+      slot: today.slot,
+      templateId: today._id,
+      name: today.name,
       status: session
         ? ('in_progress' as const)
         : done
           ? ('finished' as const)
           : ('not_started' as const),
+      minutes: today.estimatedDurationMinutes,
+      equipment: setupShown(today.equipmentSetup),
+      ...dayExercises(today.exercises, session?.exerciseOrder),
       sessionId: session?._id ?? null,
     }
   },
@@ -214,10 +255,11 @@ async function planReorder(
   if (!isOrderOf(args.exerciseOrder, expectedIndexes)) {
     return refuse('bad_order', { expectedIndexes })
   }
+  const rows = await resolvedRows(ctx, who, template, { session, week: template.week })
   return {
     ok: true as const,
     shown: {
-      ...dayExercises(await resolvedRows(ctx, who, template, session), args.exerciseOrder),
+      ...dayExercises(rows, args.exerciseOrder),
       expectedIndexes,
     },
     state: [session.startedAt, normalizeExerciseOrder(session.exerciseOrder, template.exercises)],
@@ -244,17 +286,18 @@ const swapArgs = { slotA: slotValidator, slotB: slotValidator }
 
 async function planSwap(
   ctx: QueryCtx,
-  { user, program }: Athlete,
+  who: Athlete,
   { slotA, slotB }: { slotA: WorkoutSlotRef; slotB: WorkoutSlotRef }
 ) {
+  const { user, program } = who
   if (sameSlot(slotA, slotB)) return refuse('same_slot')
   if (slotA.phase !== slotB.phase) return refuse('different_phases')
   if (!isPhaseUnlocked(program, slotA.phase)) return refuse('locked')
-  if (!inProgramRange(program, slotA) || !inProgramRange(program, slotB)) {
-    return refuse('out_of_range')
-  }
   const pair = await resolveSlotPair(ctx, program, slotA, slotB)
   const { completion, existingOverride, templateA, templateB } = pair
+  if (!hasSlot(who, completion, slotA) || !hasSlot(who, completion, slotB)) {
+    return refuse('out_of_range')
+  }
   if (!templateA || !templateB) return refuse('empty_slot')
   if (
     completion.isSlotDone(slotA) ||

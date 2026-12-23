@@ -4,15 +4,25 @@
  * `commitChange`).
  */
 import { v } from 'convex/values'
-import type { Doc, Id } from './_generated/dataModel'
+import type { Doc } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { requireAssistantAccess } from './assistantAccess'
-import { athleteDoseProfile, dosedRows, loadTemplateExercises, sessionDosedRows } from './doses'
+import {
+  athleteDoseProfile,
+  dosedRows,
+  loadMaxes,
+  loadTemplateExercises,
+  sessionDosedRows,
+} from './doses'
+import { isLoggedSet, reviewedLifts } from './gppWorkoutSessions'
+import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { fingerprintOf } from './trainingDaysChange'
-import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { inProgram } from './trainingDays'
+import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { workoutEquipment } from './workoutEquipment'
 import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
+import { normalizeEquipmentSetup, presetOf, type EquipmentSetup } from '../lib/trainingEquipment'
 
 export const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
@@ -41,17 +51,15 @@ export async function assistantAthlete(ctx: QueryCtx, clerkId: string): Promise<
   return program ? { user, program } : null
 }
 
-/** A slot the program has: week within the phase's weeks, day from 1. */
-export function inProgramRange(program: Doc<'user_programs'>, slot: WorkoutSlotRef): boolean {
-  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-  return (
-    Number.isInteger(slot.week) &&
-    Number.isInteger(slot.day) &&
-    slot.week >= 1 &&
-    slot.week <= weeks &&
-    slot.day >= 1
-  )
-}
+/** A slot the athlete's own days plan: the catalog holds seven days for every week. */
+export const hasSlot = (
+  { program }: Athlete,
+  completion: ProgramCompletion,
+  slot: WorkoutSlotRef
+) =>
+  Number.isInteger(slot.week) &&
+  Number.isInteger(slot.day) &&
+  inProgram(program, completion.intake, slot)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CHANGES
@@ -140,41 +148,60 @@ export const commitResult = v.object({ written: v.boolean(), reason: v.string() 
 // ROWS
 // ─────────────────────────────────────────────────────────────────────────────
 
-const warmupItem = v.object({ exerciseId: v.id('exercises'), name: v.string() })
-const mainItem = v.object({ index: v.number(), exerciseId: v.id('exercises'), name: v.string() })
-export const dayExercisesFields = { warmup: v.array(warmupItem), main: v.array(mainItem) }
-
-type DayExercises = {
-  warmup: Array<{ exerciseId: Id<'exercises'>; name: string }>
-  main: Array<{ index: number; exerciseId: Id<'exercises'>; name: string }>
+const rowFields = {
+  exerciseId: v.id('exercises'),
+  name: v.string(),
+  sets: v.number(),
+  reps: v.string(),
+  targetWeightLb: v.union(v.number(), v.null()),
+  /** Gear the athlete doesn't have, and whether this exercise replaced another for it. */
+  equipmentChange: v.union(
+    v.null(),
+    v.object({ original: v.string(), missing: v.array(v.string()), replaced: v.boolean() })
+  ),
+}
+export const dayExercisesFields = {
+  warmup: v.array(v.object(rowFields)),
+  main: v.array(v.object({ index: v.number(), ...rowFields })),
 }
 
-type TemplateRow = Doc<'program_templates'>['exercises'][number]
-/** A template row after the app chose the exercise the athlete actually does. */
-type ResolvedRow = TemplateRow & { exercise?: Doc<'exercises'> }
+/** A template row at the dose the athlete gets, with the exercise the app chose for them. */
+type DosedRow = Doc<'program_templates'>['exercises'][number] & {
+  exercise?: Doc<'exercises'>
+  scaledSets: number
+  scaledReps: string
+  targetWeight?: number
+  isBodyweight: boolean
+  equipmentChange?: { sourceName: string; missing: string[]; replacementName?: string }
+}
 
 /**
- * The rows the athlete does, never the template's raw picks: an open
- * session's saved choices, or the exercises a start now would choose (a
- * Novice gets Box Jump where the template still says Depth Jump). Rows keep
- * template order, so template indices still address them.
+ * The rows the athlete does, never the template's raw picks: a session's
+ * saved choices, or the exercises a start now would choose (a Novice gets Box
+ * Jump where the template still says Depth Jump), at the sets of the slot's
+ * own week. Rows keep template order, so template indices still address them.
  */
 export async function resolvedRows(
   ctx: QueryCtx,
   { user, program }: Athlete,
   template: Doc<'program_templates'>,
-  session: Doc<'gpp_workout_sessions'> | null
-): Promise<ResolvedRow[]> {
+  { session, week }: { session?: Doc<'gpp_workout_sessions'> | null; week: number }
+): Promise<DosedRow[]> {
   if (session) {
-    const exercises = await loadTemplateExercises(ctx, [template], [session])
-    return sessionDosedRows(session, template.exercises, exercises)
+    const [exercises, maxes] = await Promise.all([
+      loadTemplateExercises(ctx, [template], [session]),
+      session.scalingSnapshot?.prescriptions ? {} : loadMaxes(ctx, user._id),
+    ])
+    return sessionDosedRows(session, template.exercises, exercises, maxes)
   }
   const equipment = workoutEquipment(user, program.equipmentSetup)
-  const [exercises, profile] = await Promise.all([
+  const [exercises, profile, maxes] = await Promise.all([
     loadTemplateExercises(ctx, [template], [], equipment),
     athleteDoseProfile(ctx, user._id, program, template.phase),
+    loadMaxes(ctx, user._id),
   ])
-  return dosedRows(template, exercises, profile, {}, equipment)
+  const templateWeek = mapUserWeekToTemplateWeek(week, program.weeksPerPhase)
+  return dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
 }
 
 /**
@@ -182,20 +209,84 @@ export async function resolvedRows(
  * never moved, then the main exercises in the athlete's saved order. `index`
  * is the template index the app stores in exerciseOrder.
  */
-export function dayExercises(
-  rows: readonly ResolvedRow[],
-  savedOrder: number[] | undefined
-): DayExercises {
-  const nameAt = (index: number) => rows[index].exercise?.name ?? 'Unknown exercise'
-  const warmup = rows.flatMap((row, index) =>
-    isWarmupExercise(row) ? [{ exerciseId: row.exerciseId, name: nameAt(index) }] : []
-  )
-  const main = normalizeExerciseOrder(savedOrder, rows).map((index) => ({
-    index,
-    exerciseId: rows[index].exerciseId,
-    name: nameAt(index),
+export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | undefined) {
+  const shown = (row: DosedRow) => ({
+    exerciseId: row.exerciseId,
+    name: row.exercise?.name ?? 'Unknown exercise',
+    sets: row.scaledSets,
+    reps: row.scaledReps,
+    targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
+    equipmentChange: row.equipmentChange
+      ? {
+          original: row.equipmentChange.sourceName,
+          missing: row.equipmentChange.missing,
+          replaced: row.equipmentChange.replacementName !== undefined,
+        }
+      : null,
+  })
+  return {
+    warmup: rows.filter(isWarmupExercise).map(shown),
+    main: normalizeExerciseOrder(savedOrder, rows).map((index) => ({
+      index,
+      ...shown(rows[index]),
+    })),
+  }
+}
+
+export const setupValidator = v.object({
+  setup: v.union(v.literal('gym'), v.literal('home'), v.literal('bodyweight')),
+  gear: v.array(v.string()),
+})
+
+/** The equipment choice in the app's own three words. */
+export function setupShown(raw: EquipmentSetup | undefined) {
+  const setup = normalizeEquipmentSetup(raw)
+  return { setup: presetOf(setup), gear: setup.gear }
+}
+
+/** Training days by name: an assistant miscounts them as numbers. */
+export const WEEKDAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const
+
+const loggedSet = v.object({
+  reps: v.optional(v.number()),
+  seconds: v.optional(v.number()),
+  weightLb: v.optional(v.number()),
+  rpe: v.optional(v.number()),
+})
+export const loggedValidator = v.array(
+  v.object({
+    exerciseId: v.id('exercises'),
+    name: v.string(),
+    prescribedSets: v.number(),
+    prescribedReps: v.string(),
+    sets: v.array(loggedSet),
+  })
+)
+
+/** What the athlete logged, as the app's review lists it. Their typed notes stay out. */
+export async function loggedLifts(ctx: QueryCtx, session: Doc<'gpp_workout_sessions'>) {
+  const lifts = await reviewedLifts(ctx, session, await ctx.db.get(session.templateId))
+  return lifts.map((lift) => ({
+    exerciseId: lift.exerciseId,
+    name: lift.exerciseName,
+    prescribedSets: lift.prescribedSets,
+    prescribedReps: lift.prescribedReps,
+    sets: lift.sets.filter(isLoggedSet).map((set) => ({
+      // Older holds saved their seconds as reps
+      reps: lift.loggedInSeconds ? undefined : set.repsCompleted,
+      seconds: set.durationSeconds ?? (lift.loggedInSeconds && set.repsCompleted),
+      weightLb: set.weight,
+      rpe: set.rpe,
+    })),
   }))
-  return { warmup, main }
 }
 
 /** none: no workout there. finished: done for where the athlete is now, so not one to offer again. */

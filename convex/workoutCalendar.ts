@@ -2,15 +2,16 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
-import { calendarStart, type ScheduleProgram } from './blockCompletion'
+import { calendarStart, slotKey, type ScheduleProgram } from './blockCompletion'
 import {
   PHASES,
   trainingSchedule,
   weekStartDate,
   type Phase,
+  type TrainingSchedule,
   type WorkoutSlot,
 } from './trainingDays'
-import { loadProgramCompletion } from './programCompletion'
+import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { MAX_DAY_SKEW_MS } from './userPrograms'
 import { athleteDate, athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { countMainExercises } from '../lib/today'
@@ -108,6 +109,27 @@ function doneDateISO(
 ): string | undefined {
   if (!session?.completedAt || session.completedAt < calendarBeganAt(program)) return undefined
   return formatDateISO(athleteDate(session.completedAt, day))
+}
+
+/**
+ * The date of every slot: `planned`, after the athlete's own moves, and
+ * `shown`, where the calendar puts it (a finished workout is on the day it was
+ * done).
+ */
+export function slotDates(
+  program: Doc<'user_programs'>,
+  schedule: TrainingSchedule,
+  completion: ProgramCompletion,
+  day: AthleteDay
+) {
+  const moved = new Map(
+    (completion.override?.dateOverrides ?? []).map((o) => [slotKey(o), o.dateISO])
+  )
+  const planned = (slot: WorkoutSlot) =>
+    moved.get(slotKey(slot)) ?? formatDateISO(schedule.dateOf(slot))
+  const shown = (slot: WorkoutSlot) =>
+    doneDateISO(completion.sessionFor(slot), program, day) ?? planned(slot)
+  return { planned, shown }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -583,13 +605,8 @@ export const getFullProgramCalendar = query({
       return minutes
     }
 
-    // Apply date overrides (which date each slot appears on)
-    const dateOverrides = scheduleOverride?.dateOverrides ?? []
-    const dateOverrideLookup = new Map<string, string>() // slot key -> dateISO
-    for (const override of dateOverrides) {
-      const key = `${override.phase}-${override.week}-${override.day}`
-      dateOverrideLookup.set(key, override.dateISO)
-    }
+    // Which date each slot appears on
+    const dates = slotDates(program, schedule, completion, args)
 
     // Determine unlocked phases
     const unlockedPhases: Phase[] = ['GPP']
@@ -608,9 +625,7 @@ export const getFullProgramCalendar = query({
     }
 
     const inProgressSlot = inProgressSession ? completion.openSlot(inProgressSession) : undefined
-    const inProgressSlotKey = inProgressSlot
-      ? `${inProgressSlot.phase}-${inProgressSlot.week}-${inProgressSlot.day}`
-      : undefined
+    const inProgressSlotKey = inProgressSlot && slotKey(inProgressSlot)
 
     // Build calendar data
     const calendarData: Record<
@@ -657,18 +672,8 @@ export const getFullProgramCalendar = query({
     const placedSessions = new Set<string>()
     for (const slot of schedule.slots) {
       const { phase, week, day } = slot
-      const slotKey = `${phase}-${week}-${day}`
       const isLocked = !unlockedPhases.includes(phase)
-
-      // Determine effective date: check dateOverride first, then use default
-      let effectiveDate: Date
-      const dateOverride = dateOverrideLookup.get(slotKey)
-      if (dateOverride) {
-        effectiveDate = parseDateISO(dateOverride)
-      } else {
-        effectiveDate = schedule.dateOf(slot)
-      }
-      const plannedDateISO = formatDateISO(effectiveDate)
+      const plannedDateISO = dates.planned(slot)
       const doneBy = completion.sessionFor(slot)
       const doneOn = doneDateISO(doneBy, program, args)
       const effectiveDateISO = doneOn ?? plannedDateISO
@@ -685,8 +690,7 @@ export const getFullProgramCalendar = query({
         // move until it ends (see the move mutation's lock)
         const isInProgress = inProgressSession?.templateId.toString() === template._id.toString()
         // The open session's own slot: the one it fills when finished
-        const openHere =
-          isInProgress && inProgressSlotKey === `${slot.phase}-${slot.week}-${slot.day}`
+        const openHere = isInProgress && inProgressSlotKey === slotKey(slot)
         const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
         workoutsOn(effectiveDateISO).push({

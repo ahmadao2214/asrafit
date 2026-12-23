@@ -14,7 +14,8 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 export const INSTRUCTIONS = [
   "AsraFit is the athlete's own training program. The app built it from intake, and it stays the coach.",
   'State a phase, week, day, workout, or exercise only when a tool returned it in this turn. Never guess one.',
-  'This connection does not return sets, reps, or weights, so do not state them. The athlete sees those in the app.',
+  'The app calls the phases Build (GPP), Train (SPP) and Sharpen (SSP). Use those names with the athlete.',
+  'Sets, reps, target weights and maxes come from the app. Report them as returned; do not work out your own. All weights are in pounds.',
   'If a tool says assistant access is off, tell the athlete where to turn it on and stop. Do not call another tool until they say it is on.',
   'If read_program returns no program, say intake is not finished and stop. Do not invent a program.',
   'To change a day: call the preview tool, show the athlete the day as it will look, and wait for a clear yes.',
@@ -34,7 +35,15 @@ const slot = {
   additionalProperties: false,
 } as const
 
-const noArgs = { type: 'object', properties: {}, additionalProperties: false } as const
+/** Optional on a read. Without them a read uses the UTC day. */
+const day = {
+  today: { type: 'string', description: "Athlete's local date (YYYY-MM-DD), if known." },
+  timezoneOffsetMinutes: {
+    type: 'integer',
+    description:
+      'UTC minus local time in minutes (480 for UTC−8). Supply when known so dates match the app.',
+  },
+} as const
 
 const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const
 const write = {
@@ -66,37 +75,26 @@ export const TOOLS = [
     name: 'read_program',
     title: 'Read program',
     description:
-      "The athlete's current phase, week, day, skill level, and which phases are unlocked. Returns program: null when intake is not finished.",
-    inputSchema: noArgs,
+      "The athlete's plan: sport, skill level, current phase, week and day, weeks per phase, unlocked phases, season start, training days, equipment, and their maxes for the main lifts. checkInDue: true means the phase is finished and the athlete has to do the check-in in the app before the next one opens. Returns program: null when intake is not finished.",
+    inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
   {
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder needs it.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        today: { type: 'string', description: "Athlete's local date (YYYY-MM-DD), if known." },
-        timezoneOffsetMinutes: {
-          type: 'integer',
-          description:
-            'UTC minus local time in minutes (480 for UTC−8). Supply when known so focus picks use the same day as the app.',
-        },
-      },
-      additionalProperties: false,
-    },
+      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder needs it.",
+    inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
   {
     name: 'read_day',
     title: 'Read a day',
     description:
-      'The workout scheduled on one calendar slot (phase, week, day; week and day start at 1), including any swap already saved, with its warm-up and main exercises as separate groups. status is not_started, in_progress, finished, or none for a slot with no workout. It shows the template order, not the order of a workout already in progress; use read_today for that. locked: true means that phase is not unlocked yet; say so and do not describe it.',
+      'The workout on one slot of the plan (phase, week, day; week and day start at 1), with its date, and the same details as read_today. It includes any swap or move already saved. A finished workout also has logged: the sets the athlete recorded for each lift. status is not_started, in_progress, finished, or none for a slot with no workout. locked: true means that phase is not unlocked yet; say so and do not describe it.',
     inputSchema: {
       type: 'object',
-      properties: { slot },
+      properties: { slot, ...day },
       required: ['slot'],
       additionalProperties: false,
     },

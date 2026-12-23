@@ -6,20 +6,30 @@ import { ALLOWED, fixture, modules } from '../../jest/chatHandsFixture'
 
 describe('chat hands', () => {
   it("reads today as the app's Today screen, warm-up apart from the main exercises", async () => {
-    const { t, asAthlete, dayOne, stretch, squat, hinge } = await fixture()
-    const screen = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
+    const { t, asAthlete, dayOne, sessionId, stretch, squat, hinge } = await fixture()
+    // Not started, so the sets are the ones a start now would give
+    await t.run((ctx) => ctx.db.patch(sessionId, { status: 'abandoned' }))
+    const screen = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {
+      namesSlot: true,
+    })
     const tool = await t.query(internal.chatHands.readToday, { clerkId: 'clerk_athlete' })
 
     expect(screen?._id).toBe(dayOne)
+    expect({ slot: tool.slot, status: tool.status, minutes: tool.minutes }).toEqual({
+      slot: screen?.slot,
+      status: 'not_started',
+      minutes: screen?.estimatedDurationMinutes,
+    })
     expect(tool.templateId).toBe(screen?._id)
-    expect(tool.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
-    expect(tool.main).toEqual([
+    expect(tool.warmup).toMatchObject([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
+    expect(tool.main).toMatchObject([
       { index: 1, exerciseId: squat, name: 'Goblet Squat' },
       { index: 2, exerciseId: hinge, name: 'Hip Hinge' },
     ])
     // Every exercise on the screen is in exactly one group, in the screen's order.
-    expect([...tool.warmup, ...tool.main].map((row) => row.exerciseId)).toEqual(
-      screen?.exercises.map((row: { exerciseId: typeof squat }) => row.exerciseId)
+    const shown = [...tool.warmup, ...tool.main]
+    expect(shown.map(({ exerciseId, sets, reps }) => [exerciseId, sets, reps])).toEqual(
+      screen?.exercises.map((row) => [row.exerciseId, row.scaledSets, row.scaledReps])
     )
   })
 
@@ -390,13 +400,15 @@ describe('chat hands', () => {
     })
   })
 
-  it('reads the status of the exact day, not of another week with the same workout', async () => {
+  it('reads the sets and status of the exact week when a phase repeats a workout', async () => {
     const { t, sessionId, dayOne } = await fixture()
     await t.run(async (ctx) => {
       const program = (await ctx.db.query('user_programs').first())!
-      // Eight weeks: weeks 2 and 3 hold the same workouts
+      // Eight weeks: weeks 2 and 3 hold the same workout, and week 8 is the easier one
       await ctx.db.patch(program._id, { weeksPerPhase: 8 })
+      const { _id, _creationTime, ...template } = (await ctx.db.get(dayOne))!
       await ctx.db.patch(dayOne, { week: 2 })
+      await ctx.db.insert('program_templates', { ...template, week: 4 })
       await ctx.db.patch(sessionId, {
         scalingSnapshot: {
           categoryId: 2,
@@ -407,14 +419,14 @@ describe('chat hands', () => {
         },
       })
     })
-    const statusOf = async (week: number) =>
-      (
-        await t.query(internal.chatHands.readDay, {
-          clerkId: 'clerk_athlete',
-          slot: { phase: 'GPP', week, day: 1 },
-        })
-      ).status
-    expect([await statusOf(2), await statusOf(3)]).toEqual(['in_progress', 'not_started'])
+    const read = (week: number) =>
+      t.query(internal.chatHands.readDay, {
+        clerkId: 'clerk_athlete',
+        slot: { phase: 'GPP', week, day: 1 },
+      })
+    const [open, repeat, easier] = [await read(2), await read(3), await read(8)]
+    expect([open.status, repeat.status]).toEqual(['in_progress', 'not_started'])
+    expect(easier.main[0].sets).toBeLessThan(repeat.main[0].sets)
   })
 
   describe('a restricted lift the app substitutes', () => {
@@ -455,7 +467,7 @@ describe('chat hands', () => {
         slot: { phase: 'GPP', week: 1, day: 1 },
       })
       for (const read of [today, day]) {
-        expect(read.main).toEqual([
+        expect(read.main).toMatchObject([
           { index: 1, exerciseId: squat, name: 'Goblet Squat' },
           { index: 2, exerciseId: boxJump, name: 'Box Jump' },
         ])
@@ -491,12 +503,14 @@ describe('chat hands', () => {
         exerciseOrder: [2, 1],
       })
       expect(today.status).toBe('in_progress')
-      expect(today.warmup).toEqual([{ exerciseId: stretch, name: "World's Greatest Stretch" }])
+      expect(today.warmup).toMatchObject([
+        { exerciseId: stretch, name: "World's Greatest Stretch" },
+      ])
       for (const read of [today, day]) {
         expect(read.main.map((row) => row.name)).toEqual(['Goblet Squat', 'Box Jump'])
       }
       expect(preview.valid).toBe(true)
-      expect(preview.main).toEqual([
+      expect(preview.main).toMatchObject([
         { index: 2, exerciseId: boxJump, name: 'Box Jump' },
         { index: 1, exerciseId: squat, name: 'Goblet Squat' },
       ])

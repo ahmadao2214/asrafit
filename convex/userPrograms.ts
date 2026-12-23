@@ -140,6 +140,29 @@ export const getByUserId = internalQuery({
   },
 })
 
+/** The athlete's own linked intake, their sport and when their season starts. */
+export async function sportAndSeason(
+  ctx: QueryCtx,
+  user: Doc<'users'>,
+  program: Doc<'user_programs'>
+) {
+  const linked = await ctx.db.get(program.intakeResponseId)
+  const intake = linked?.userId === user._id ? linked : null
+  const sport = intake?.sportId ? await ctx.db.get(intake.sportId) : null
+  // The first game stays on the initial intake, not a later check-in that
+  // copies the same weeks
+  const intakes = await ctx.db
+    .query('intake_responses')
+    .withIndex('by_user', (q) => q.eq('userId', user._id))
+    .collect()
+  const supplied = seasonSource(intakes)
+  return {
+    intake,
+    sportName: sport?.name ?? null,
+    seasonStartsAt: supplied && seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason),
+  }
+}
+
 /**
  * Get current program state (for workout lookup)
  * Returns the coordinates needed to fetch the scheduled workout template
@@ -161,22 +184,7 @@ export const getCurrentProgramState = query({
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .first()
 
-    // Get intake response for sport info. The first game stays on the
-    // initial intake, not a later check-in that copies the same weeks.
-    const linked = await ctx.db.get(program.intakeResponseId)
-    const intake = linked?.userId === user._id ? linked : null
-    const intakes = await ctx.db
-      .query('intake_responses')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .collect()
-    const supplied = seasonSource(intakes)
-
-    // Get sport name
-    let sportName: string | null = null
-    if (intake?.sportId) {
-      const sport = await ctx.db.get(intake.sportId)
-      sportName = sport?.name ?? null
-    }
+    const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
 
     // Get GPP category info
     let categoryName: string | null = null
@@ -204,9 +212,7 @@ export const getCurrentProgramState = query({
       totalProgramWeeks: program.totalProgramWeeks ?? null,
       weeksPerPhase: program.weeksPerPhase ?? null,
       // When the first game is, from the intake that set the season; null with no set season
-      seasonStartsAt: supplied
-        ? seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason)
-        : null,
+      seasonStartsAt,
       // Sport and category info
       sportName,
       categoryName,
@@ -1176,7 +1182,8 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
   return trainingYears(records, Date.now())
 }
 
-async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
+/** The phase whose check-in is due, if one is. */
+export async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
   if (program.reassessmentPendingForPhase) return program.reassessmentPendingForPhase
   const intake = await ctx.db.get(program.intakeResponseId)
   const checkIn = blockCheckInCreationTime(program, intake)

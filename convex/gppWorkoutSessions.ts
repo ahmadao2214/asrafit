@@ -761,7 +761,7 @@ export function isMainRecord(session: Doc<'gpp_workout_sessions'>, index: number
  * they list the same rows for the same session, whatever happened to the
  * template since.
  */
-async function reviewedLifts(
+export async function reviewedLifts(
   ctx: QueryCtx,
   session: Doc<'gpp_workout_sessions'>,
   template: Doc<'program_templates'> | null
