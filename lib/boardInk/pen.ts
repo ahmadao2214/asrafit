@@ -1,8 +1,7 @@
 /**
  * The pen every board drawing is made with. A drawing asks for lines and fills;
  * the pen makes them look like chalk on the chalkboard and like a chisel-tip
- * marker on the whiteboard. Web draws on a canvas (components/boardInk/
- * webPen.ts), native in Skia (components/boardInk/skiaPen.ts).
+ * marker on the whiteboard. Web draws on a canvas, native in Skia.
  */
 import type { Scheme } from '../sportTokens'
 import type { Line, Point } from './geometry'

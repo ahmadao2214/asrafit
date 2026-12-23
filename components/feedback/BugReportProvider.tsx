@@ -59,34 +59,32 @@ export function BugReportProvider({ children }: { children: ReactNode }) {
   }, [reporting, close])
 
   return (
-    <SportOwner.Provider value={user?._id ?? null}>
-      <BugReporter.Provider value={{ ...history, rememberView, open, reporting }}>
-        <RegisterSheet.Provider value={registerSheet}>
-          <View
-            // Always a native view, so opening a sheet doesn't move the whole app to a new one.
-            // On Android that can empty a canvas, the exercise figure included (#466).
-            collapsable={false}
-            style={{ flex: 1 }}
-            aria-hidden={covered || undefined}
-            accessibilityElementsHidden={covered}
-            importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
-          >
-            {children}
-          </View>
-        </RegisterSheet.Provider>
-        {report ? (
-          <BugReportSheet
-            open
-            onOpenChange={close}
-            anonymous={report.anonymous}
-            sport={report.anonymous ? undefined : (sport ?? undefined)}
-            screenRoute={report.screen}
-            control={report.control}
-            source={report.control === 'error' ? 'error_boundary' : 'screen'}
-            workoutContext={report.workout}
-          />
-        ) : null}
-      </BugReporter.Provider>
-    </SportOwner.Provider>
+    <BugReporter.Provider value={{ ...history, rememberView, open, reporting }}>
+      <RegisterSheet.Provider value={registerSheet}>
+        <View
+          // Always a native view, so opening a sheet doesn't move the whole app to a new one.
+          // On Android that can empty a canvas, the exercise figure included (#466).
+          collapsable={false}
+          style={{ flex: 1 }}
+          aria-hidden={covered || undefined}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+        >
+          <SportOwner.Provider value={user?._id ?? null}>{children}</SportOwner.Provider>
+        </View>
+      </RegisterSheet.Provider>
+      {report ? (
+        <BugReportSheet
+          open
+          onOpenChange={close}
+          anonymous={report.anonymous}
+          sport={report.anonymous ? undefined : (sport ?? undefined)}
+          screenRoute={report.screen}
+          control={report.control}
+          source={report.control === 'error' ? 'error_boundary' : 'screen'}
+          workoutContext={report.workout}
+        />
+      ) : null}
+    </BugReporter.Provider>
   )
 }

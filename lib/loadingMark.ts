@@ -105,9 +105,26 @@ export function loadingMarkElapsed(): number {
   return penStartedAt === null || !continuesLoadingMark() ? 0 : Date.now() - penStartedAt
 }
 
+/** The words a screen reader heard last, and when their screen went: Infinity while it is up. */
+let heardWords = { words: '', until: -Infinity }
+
+/** Call when a loading screen's words are read out; the returned function says it has gone. */
+export function loadingWordsHeard(words: string): () => void {
+  const heard = (heardWords = { words, until: Infinity })
+  return () => {
+    heard.until = Date.now()
+  }
+}
+
+/** True when the wait that a screen carries on was just read out in the same words. */
+export function wereLoadingWordsHeard(words: string): boolean {
+  return heardWords.words === words && Date.now() - heardWords.until < LOADING_MARK_HANDOVER_MS
+}
+
 /** Tests only: forget the last mark between cases. */
 export function resetLoadingMarkHandover(): void {
   marksShowing = 0
   markLeftAt = -Infinity
   penStartedAt = null
+  heardWords = { words: '', until: -Infinity }
 }

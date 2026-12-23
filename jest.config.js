@@ -67,7 +67,7 @@ module.exports = {
           '<rootDir>/node_modules/@react-native/jest-preset/jest/mocks/InitializeCore.js',
         // Skia's native binaries don't load in Node; boards render a plain View
         '^@shopify/react-native-skia$': '<rootDir>/jest/skiaMock.tsx',
-        // Nor does Reanimated's runtime, and every button reaches it for its loading mark
+        // Nor does Reanimated's runtime, and every button reaches it for the line that says it is waiting
         '^react-native-reanimated/mock$': '<rootDir>/jest/reanimatedPackageMock.js',
         '^react-native-reanimated$': '<rootDir>/jest/reanimatedMock.tsx',
       },

@@ -185,6 +185,33 @@ describe('LoadingScreen', () => {
       expect(mockAnimation.firstPasses[1]).toBe(LANES_LOOP_MS - 100)
     })
 
+    it('says the same words once, and new words when they change', () => {
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      announce.mockClear()
+      try {
+        const view = render(screenFor('root', 'chalkboard'))
+        wait(LOADING_MARK_DELAY_MS)
+        view.unmount()
+        wait(100)
+        const next = render(screenFor('tab', 'chalkboard'))
+        expect(mark()).toBeTruthy()
+        expect(announce.mock.calls).toEqual([['Loading…']])
+        next.rerender(
+          app(<LoadingScreen key="own" message="Loading workout…" scheme="chalkboard" />)
+        )
+        expect(announce.mock.calls).toEqual([['Loading…'], ['Loading workout…']])
+        next.unmount()
+        wait(1000)
+        render(screenFor('later', 'chalkboard'))
+        wait(LOADING_MARK_DELAY_MS)
+        expect(announce).toHaveBeenCalledTimes(3)
+      } finally {
+        announce.mockRestore()
+      }
+    })
+
     it('holds the carried mark still under Reduce Motion', () => {
       mockReduced = true
       const view = render(screenFor('root', 'chalkboard'))
@@ -232,6 +259,9 @@ describe('LoadingScreen', () => {
       )
     measured(400, 800)
     expect(mark()).toMatchObject({ width: 400, height: 800, size: 288, centerY: 344 })
+    // A screen with no size keeps the last one
+    measured(0, 0)
+    expect(mark()).toMatchObject({ width: 400, height: 800 })
     // On its side the height is what runs out
     measured(800, 400)
     expect(mark()).toMatchObject({ width: 800, height: 400, size: 200 })

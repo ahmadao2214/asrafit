@@ -45,8 +45,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
-let mockReduced = true
-jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced }))
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 jest.mock('@tamagui/toast', () => ({ useToastController: () => ({ show: jest.fn() }) }))
 
 const Providers = ({ children }: { children: React.ReactNode }) => (

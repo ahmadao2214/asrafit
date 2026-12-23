@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
+import { SPORT_MARKS, SPORT_MARK_GRID } from '../../lib/sportMarks'
 import { resolveSportSlug } from '../../lib/sportTokens'
 
 /**
@@ -46,19 +46,14 @@ const HIDDEN =
     : ({ accessible: false, importantForAccessibility: 'no-hide-descendants' } as const)
 
 /** A sport's mark, drawn in one colour. It is decoration: the sport's name sits beside it. */
-export function SportMark({ sport, ...rest }: SportMarkProps) {
-  return <MarkDrawing layers={SPORT_MARKS[resolveSportSlug(sport)]} {...rest} />
-}
-
-/** The drawing itself, for a mark that is not a sport's (the AsraFit mark while loading). */
-export function MarkDrawing({
-  layers,
+export function SportMark({
+  sport,
   size = 44,
   finish = 'line',
   color,
   ground,
   testID,
-}: Omit<SportMarkProps, 'sport'> & { layers: readonly SportMarkLayer[] }) {
+}: SportMarkProps) {
   const weights = sportMarkWeights(size)
   const solid = finish === 'solid'
   const detail = solid ? ground : color
@@ -70,7 +65,7 @@ export function MarkDrawing({
       testID={testID}
       {...HIDDEN}
     >
-      {layers.map((layer, index) => {
+      {SPORT_MARKS[resolveSportSlug(sport)].map((layer, index) => {
         if (layer.kind === 'patch') return <Path key={index} d={layer.d} fill={detail} />
         if (layer.kind === 'seam') {
           return (
