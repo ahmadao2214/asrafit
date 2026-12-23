@@ -72,6 +72,7 @@ const SPORTS: Record<
   'track-distance': { category: 1 },
   'cross-country': { category: 1 },
   'martial-arts': { category: 4 },
+  wrestling: { category: 4 },
   tennis: {
     category: 3,
     strike: 'winner',

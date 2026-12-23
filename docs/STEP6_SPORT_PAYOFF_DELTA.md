@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 15 have their own move, 13 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 16 have their own move, 12 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -30,6 +30,7 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 | --- | --- | --- | --- | --- |
 | Cross Country | Uphill drive | `trail_climb` | A climbing dirt trail | Drive up the hill. |
 | Martial Arts | Roundhouse kick | `roundhouse` | Training mat | Turn your hip over. |
+| Wrestling | Double-leg shot | `double_leg` | Mat with its ring | Shoot, then drive up. |
 
 ## Wave 2: still on the category chain
 
@@ -47,7 +48,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | Racquetball | Rotation | Pinch kill shot | Racquet, ball |
 | Golf | Rotation | Driver swing | Club, ball |
 | Cricket | Rotation | Cover drive | Bat, ball |
-| Wrestling | Strength | Sprawl | None |
 | Ice Hockey | Strength | Slapshot | Stick, puck |
 | Swimming | Strength | Freestyle stroke | To decide: there is no water |
 

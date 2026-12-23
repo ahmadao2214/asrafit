@@ -18,7 +18,7 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['endurance', 'lacrosse', 1],
   ['power', 'gymnastics', 2],
   ['rotation', 'golf', 3],
-  ['strength', 'wrestling', 4],
+  ['strength', 'swimming', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],
   ['pickleball', 'pickleball', 3],
@@ -31,6 +31,7 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['shot', 'wrestling', 4],
   ['roundhouse', 'martial-arts', 4],
   ['climb', 'cross-country', 1],
 ]
@@ -62,6 +63,7 @@ export const MOVES: {
     land: 2.25,
   },
   { sport: 'martial-arts', clip: 'roundhouse', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
+  { sport: 'wrestling', clip: 'double_leg', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
 export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps', 'cross-country']

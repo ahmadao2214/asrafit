@@ -136,6 +136,7 @@ export const ENV_KIND_ID = {
   starting_blocks: 110,
   trail: 121,
   dojo_mat: 122,
+  wrestling_mat: 123,
 } as const
 
 /**

@@ -664,6 +664,7 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   loaded_bar: true,
   trail: true,
   dojo_mat: true,
+  wrestling_mat: true,
 }
 
 /** Whether a clip draws any of the payoff sports' own gear or places: CHALK_GEAR_SHADER's. */
@@ -1229,6 +1230,25 @@ function venue(m: Geometry, kind: SportVenue): void {
         slab(m, [s * 1.7, 0, -0.016], [0.1, 1.6, 0.0155], MAT_BORDER)
       }
       return
+    case 'wrestling_mat': {
+      // One big mat with its ring. The shot runs along Y and ends inside.
+      slab(m, [0, 0.5, -0.02], [2, 2.6, 0.017], MAT_TATAMI)
+      const n = 40
+      const ring = (i: number, r: number) => {
+        const a = (i / n) * 2 * Math.PI
+        return m.vertex(
+          [r * Math.cos(a), 0.3 + r * Math.sin(a), -0.0005],
+          [0, 0, 1],
+          [BONE_ENV, BONE_ENV, 0],
+          MAT_BORDER
+        )
+      }
+      for (let i = 0; i < n; i++) {
+        const [a, b, c, d] = [ring(i, 1.5), ring(i, 1.6), ring(i + 1, 1.6), ring(i + 1, 1.5)]
+        m.I.push(a, b, c, a, c, d)
+      }
+      return
+    }
     case 'trail': {
       const { start, grade, bend } = VENUE.trail
       const rise = (y: number) => grade * bend * Math.log1p(Math.exp((start - y) / bend))

@@ -854,6 +854,11 @@ def hop(t, a, b, lift):
     return smooth((u - .12) / .76), lift * math.sin(math.pi * u) ** 2
 
 
+def bump(t, a, b, c):
+    """Up from `a` to `b` and down again by `c`."""
+    return smooth((t - a) / (b - a)) * (1 - smooth((t - b) / (c - b)))
+
+
 def key(t, *keys):
     return flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
 
@@ -924,6 +929,74 @@ def roundhouse(rig, base):
     return frame, land
 
 
+def double_leg(rig, base):
+    """Wrestling: a double-leg shot at nobody. The level drops, the lead leg steps deep and its knee goes
+    to the mat, the trail leg comes up outside, and the legs drive the body up."""
+    land, KNEE = 2.25, 1.08
+    start = dict(l=V(.17, 1.52, 0), r=V(-.17, 1.16, 0))
+    deep = V(-.17, .60, 0)
+    into = INTO['double_leg']
+
+    def shooter(t):
+        bent = key(t, (.5, .62), (.74, .56), (.92, .62), (KNEE, .34), (1.30, .16), (1.6, .30))
+        root = flow(t, (.45, V(0, 1.36, .74)), (.60, V(0, 1.32, .72)), (.76, V(0, 1.18, .56)), (.92, V(0, .78, .50)),
+                    (KNEE, V(-.02, .36, .46)), (1.22, V(-.03, .20, .46)), (1.36, V(-.02, .13, .47)), (1.6, V(0, .13, .50)))
+        goal = base.at(into + t - land)['joints']
+        up = V(goal['ball_l'].x, goal['ball_l'].y, 0)
+        side_on = key(t, (.5, -.12), (.95, -.10), (1.3, .10), (1.6, 0))
+
+        def pose(z):
+            p = Figure(rig, V(root.x, root.y, z), bent, hip_twist=side_on, chest_twist=side_on * .4, arch=-.10)
+            p.gaze(side_on * .3, -.02)
+            # The lead foot: planted, a long low step, planted again, and up on its toes as the knee goes down.
+            k = smooth((t - .72) / .24)
+            heel = .30 * bump(t, .66, .76, .96) + 1.18 * smooth((t - .95) / .13)
+            p.stand('r', mix(start['r'], deep, k) + Z * (.07 * math.sin(math.pi * k)), heel, -.12, V(-.12, -1, -.35))
+            return p
+        # The knee rests on the mat and goes no lower.
+        z = root.z
+        if t > .95:
+            for _ in range(24):
+                if pose(z).j['calf_r'].z >= .062:
+                    break
+                z += .006
+            lo, hi = z - .006, z
+            for _ in range(12) if z > root.z else ():
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if pose(mid).j['calf_r'].z >= .062 else (mid, hi)
+            z = hi if z > root.z else z
+        p = pose(z)
+        # The trail leg pushes, then comes up and round to the outside.
+        off, on = .92, 1.34
+        k = (t - off) / (on - off)
+        push = .25 + .75 * smooth((t - .70) / .22)
+        if k <= 0:
+            p.stand('l', start['l'], push, .25, V(.2, -1, 0))
+        else:
+            q = clamp(k, 0, 1)
+            at = flow(q, (0, start['l']), (.35, V(.24, 1.02, .16)), (.7, V(.36, .22, .15)), (1, up))
+            p.stand('l', V(at.x, at.y, max(at.z, 0)), 1.0 * (1 - smooth(q / .8)), .25 - .05 * q, V(.25, -1, .1))
+        chest = p.j['spine_05']
+        for side, s in SIDES:
+            # Hands low in the stance, out at knee height for the shot, then pulled in tight.
+            wrist = flow(t, (.5, chest + V(.15 * s, -.40, -.26)), (.78, chest + V(.17 * s, -.40, -.24)),
+                         (.98, V(.20 * s, chest.y - .50, .62)), (1.12, V(.20 * s, chest.y - .47, .56)),
+                         (1.32, V(.12 * s, chest.y - .30, .62)), (1.6, chest + V(.11 * s, -.27, -.22)))
+            palm = slerp(V(-s, 0, -.3), V(-.6 * s, .8, 0), smooth((t - 1.05) / .2))
+            p.hand(side, wrist, V(.55 * s, .35, -.8), slerp(V(-.1 * s, -1, .15), V(-.75 * s, -.6, .1), smooth((t - 1.05) / .22)), palm, .8)
+        return p.frame()
+
+    def frame(t):
+        s = shooter(t)
+        if t < 1.40:
+            return s
+        goal = base.at(into + t - land)
+        # The lead foot steps up level with the other, and both legs drive.
+        return settle(rig, s, goal, smooth((t - 1.40) / .36), dict(l=(1, 0), r=hop(t, 1.40, 1.78, .10)))
+
+    return frame, land
+
+
 def trail_climb(rig, base):
     """Cross country: off the flat and up a trail, short quick steps, driving the knees, and on out
     of the picture still climbing."""
@@ -952,6 +1025,7 @@ def hill(start, grade, bend):
 POSED = {
     'trail_climb': (trail_climb, 'bodyweight_squat'),
     'roundhouse': (roundhouse, 'bodyweight_squat'),
+    'double_leg': (double_leg, 'bodyweight_squat'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
@@ -959,7 +1033,7 @@ POSED = {
 
 
 # The base motion's time at the landing, for the posed moves that settle in it. The others leave.
-INTO = dict(clean_and_jerk=2.86, roundhouse=2.86)
+INTO = dict(clean_and_jerk=2.86, roundhouse=2.86, double_leg=2.86)
 
 
 # ---------------------------------------------------------------- assembling and checking
