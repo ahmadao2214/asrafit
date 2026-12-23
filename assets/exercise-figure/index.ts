@@ -243,6 +243,12 @@ export const PAYOFF_MOTION_BASE64 = {
   get block_dive(): string {
     return require('./block_dive.wfm.ts').default
   },
+  get try_dive(): string {
+    return require('./try_dive.wfm.ts').default
+  },
+  get layout_grab(): string {
+    return require('./layout_grab.wfm.ts').default
+  },
   get double_leg(): string {
     return require('./double_leg.wfm.ts').default
   },

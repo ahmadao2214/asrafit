@@ -32,6 +32,8 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['layout', 'ultimate-frisbee', 1],
+  ['corner', 'rugby', 1],
   ['block', 'swimming', 4],
   ['platform', 'diving', 2],
   ['toetouch', 'cheerleading', 2],
@@ -80,7 +82,11 @@ export const LEAVERS = [
   'cross-country',
   'diving',
   'swimming',
+  'rugby',
+  'ultimate-frisbee',
 ]
+/** The leavers that end lying down: they fade where they lie. */
+export const LIERS = ['rugby', 'ultimate-frisbee']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */

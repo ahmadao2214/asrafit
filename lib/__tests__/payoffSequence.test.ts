@@ -22,6 +22,7 @@ import {
   FRAME,
   CASES,
   LEAVERS,
+  LIERS,
   MOVES,
   faded,
   play,
@@ -86,7 +87,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(8)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(6)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -118,7 +119,41 @@ describe('payoff motions', () => {
     expect(Math.max(...apart)).toBeLessThan(0.025)
   })
 
-  it.each(LEAVERS)('%s runs right out of the picture before the base fades in', (sport) => {
+  it.each(LIERS)(
+    '%s fades where it lies, whole in the picture, before the base fades in',
+    (sport) => {
+      for (const aspect of [0.8, 1.2, 1.6]) {
+        const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
+        player.setAspect(aspect)
+        let hips = 0
+        let edge = 0
+        let first = NaN
+        let was = 0
+        play(player, 0, 5, (b, at) => {
+          const now = faded(b)
+          if (now > was && now < 0.9 && at < 4.18)
+            JOINT_NAMES.forEach((name, k) => {
+              const p = apply(b, k, REST[name])
+              const right = p[0] * b[BONE_FLOATS] + p[1] * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
+              edge = Math.max(edge, Math.abs(right) * b[BONE_FLOATS + 11])
+              if (name === 'pelvis') hips = Math.max(hips, p[2])
+            })
+          if (now < 0.02 && was >= 0.02) first = at
+          was = now
+        })
+        expect([sport, aspect, hips > 0 && hips < 0.2, edge < 1]).toEqual([
+          sport,
+          aspect,
+          true,
+          true,
+        ])
+        expect(first).toBeLessThan(PAYOFF_TIMES.land + 0.02)
+      }
+    }
+  )
+
+  const runners = LEAVERS.filter((sport) => !LIERS.includes(sport))
+  it.each(runners)('%s runs right out of the picture before the base fades in', (sport) => {
     const categoryId = CASES.find(([, s]) => s === sport)![2]
     // From a tall phone's canvas to a short, wide window's.
     for (const aspect of [0.8, 1.2, 1.6]) {
@@ -148,30 +183,29 @@ describe('payoff motions', () => {
     }
   })
 
-  it('starts afresh when a tap lands after the run has left the picture', () => {
-    for (const sport of LEAVERS)
-      for (let tap = 3.6; tap < 4.4; tap += 0.05)
-        for (const phase of PAYOFF_PHASES) {
-          const player = createPayoffSequencePlayer({ sport })
-          const t = playTo(player, tap)
-          player.selectPhase(phase)
-          let last: number | null = null
-          let slide = 0
-          let away = 0
-          play(player, t, 1.2, (b) => {
-            const o = JOINT_NAMES.indexOf('pelvis') * 16 + 12
-            const at = b[o] * b[BONE_FLOATS] + b[o + 1] * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
-            const drawn = faded(b) < 0.98
-            const half = 1 / b[BONE_FLOATS + 11]
-            if (drawn && last !== null) slide = Math.max(slide, Math.abs(at - last))
-            // Drawn in full, yet out of the picture or under the water.
-            const under = b[o + 2] < waterAt(player, b)
-            if (faded(b) < 0.02 && (under || Math.abs(at) > half)) away++
-            last = drawn ? at : null
-          })
-          const at = `${sport} ${tap.toFixed(2)} ${phase}`
-          expect([at, slide < 0.13, away <= 6]).toEqual([at, true, true])
-        }
+  it.each(LEAVERS)('%s starts afresh when a tap lands after it has left the picture', (sport) => {
+    for (let tap = 3.6; tap < 4.4; tap += 0.05)
+      for (const phase of PAYOFF_PHASES) {
+        const player = createPayoffSequencePlayer({ sport })
+        const t = playTo(player, tap)
+        player.selectPhase(phase)
+        let last: number | null = null
+        let slide = 0
+        let away = 0
+        play(player, t, 1.2, (b) => {
+          const o = JOINT_NAMES.indexOf('pelvis') * 16 + 12
+          const at = b[o] * b[BONE_FLOATS] + b[o + 1] * b[BONE_FLOATS + 1] - b[BONE_FLOATS + 3]
+          const drawn = faded(b) < 0.98
+          const half = 1 / b[BONE_FLOATS + 11]
+          if (drawn && last !== null) slide = Math.max(slide, Math.abs(at - last))
+          // Drawn in full, yet out of the picture or under the water.
+          const under = b[o + 2] < waterAt(player, b)
+          if (faded(b) < 0.02 && (under || Math.abs(at) > half)) away++
+          last = drawn ? at : null
+        })
+        const at = `${sport} ${tap.toFixed(2)} ${phase}`
+        expect([at, slide < 0.13, away <= 6]).toEqual([at, true, true])
+      }
   })
 
   it('keeps the ball in the hands when a tap follows the catch', () => {
@@ -232,7 +266,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(19)
+    expect(getters.length).toBe(21)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 

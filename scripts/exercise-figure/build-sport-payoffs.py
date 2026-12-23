@@ -1170,6 +1170,135 @@ def block_dive(rig, base):
     return frame, AWAY
 
 
+ARM = ('upperarm', 'lowerarm', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')
+
+
+def arm_names(rig, side):
+    return {k for k in rig.order if k.endswith('_' + side) and any(n in k for n in ARM)}
+
+
+def dive_flat(rig, base, start, pace, off, on, phase):
+    """A run into a full-length dive: off the right foot, flat out, down on the chest and thighs together,
+    and sliding on. `start` is where the hips are at 0. Returns the pose at `t`, arms still the run's."""
+    run = Runner()
+    level(run.rig, base)
+    RATE, GRIP = .9, 6.5
+
+    def flat(lift, legs, eyes):
+        p = Figure(rig, V(0, 0, .125), math.pi / 2 - lift, arch=-.10 - lift)
+        p.gaze(0, eyes)
+        for side, s in SIDES:
+            p.limb(side, V(.07 * s, 1, -.05 + legs * .15), V(.02 * s, 1, .06 + legs * (1.2 if s > 0 else .8)), V(0, 1, -.15 + legs), V(0, -.1, -1))
+            p.hand(side, p.j['upperarm_' + side] + V(.05 * s, -.52, 0), V(.8 * s, .2, -.3), V(0, -1, 0), V(0, 0, -1), .2)
+        return p.frame()
+
+    def strides(t):
+        return run.at(phase + (t - off) * RATE, start - pace * t, pace / RATE, .04 * smooth((t - off + .3) / .3))
+
+    LEAN = .95
+    left = strides(off)
+    fly = turned(flat(.10, .05, .95), m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+    down = flat(.06, .02, .80)
+    far = mass(left['joints']).y - mass(down['joints']).y
+    T = on - off
+    hit = turned(down, m.rx(0), V(0, 0, 0), V(0, far - pace * .94 * T, 0))
+
+    def at(t):
+        if t < off:
+            return strides(t)
+        k = t - on
+        if k < 0:
+            u = 1 + k / T
+            turn = key(u, (0, 0), (.3, .28), (.65, .78), (1, LEAN))
+            level_now = turned(down, m.rx(-LEAN), V(0, 0, 0), V(0, 0, 0))
+            return airborne(rig, t, off, on, left, hit, [(off, off + .55 * T, fly), (on - .35 * T, on, level_now)], m.rx(turn))
+        # The legs whip up a little as the body stops falling, and the grass slows the slide.
+        pose = flat(.06, .02 + .30 * bump(k, 0, .11, .42), .80)
+        slid = min(k, pace / GRIP)
+        return turned(pose, m.rx(0), V(0, 0, 0), V(0, hit['joints']['pelvis'].y - pace * .94 * slid + GRIP * slid * slid / 2, 0))
+
+    return at
+
+
+def reached(rig, f, side, wrist, pole, along, palm, grip, w=1):
+    """Pose `f` with one arm sent to `wrist`, by `w`."""
+    p = m.Pose.__new__(m.Pose)
+    p.rig, p.j = rig, dict(f['joints'])
+    p.hand(side, wrist, pole, along, palm, grip)
+    f['joints'] = blend_dirs(rig, f['joints'], p.j, w, arm_names(rig, side))
+
+
+def try_dive(rig, base):
+    """Rugby: the ball in two hands all the way, a dive for the corner, and the ball pressed down over the
+    try line."""
+    off, on, pace, R = .92, 1.40, 5.3, .096
+    at = dive_flat(rig, base, 5.95, pace, off, on, .165)
+
+    def frame(t):
+        f = at(t)
+        j = f['joints']
+        chest = (j['upperarm_l'] + j['upperarm_r']) * .5
+        c = chest + flow(t, (.3, V(0, -.27, -.23)), (off - .10, V(0, -.27, -.21)), (off + .10, V(0, -.42, -.05)), (off + .28, V(0, -.50, .02)), (on, V(0, -.50, -.10)), (3, V(0, -.50, -.10)))
+        down = smooth((t - on + .10) / .11)
+        c = V(c.x * (1 - down), c.y, max(R + .004, mix(c, V(c.x, c.y, R + .004), down).z))
+        # Point up in the run, along the arms in the dive.
+        d = flow(t, (.3, V(0, -.62, .78)), (off - .08, V(0, -.70, .70)), (off + .22, V(0, -1, .10)), (on, V(0, -1, 0)), (3, V(0, -1, 0))).unit()
+        for side, s in SIDES:
+            out = X * s
+            reached(rig, f, side, c + out * (R + .052) - d * .037, V(1.1 * s, .3, .1 - .8 * (1 - down)), d + out * -.52, out * -1, 0)
+        side = X
+        f['propM'] = m.transform(m.matrix((side, d.cross(side), d)), c)
+        return f
+
+    return frame, AWAY
+
+
+def layout_grab(rig, base):
+    """Ultimate: the disc floats on ahead, sinking, and the runner dives flat out and takes it by the rim
+    just off the grass."""
+    off, on, pace = .92, 1.40, 5.4
+    grab = on - .07
+    at = dive_flat(rig, base, 5.95, pace, off, on, .165)
+
+    def arms(t, under=None):
+        f = at(t)
+        j = f['joints']
+        sh = j['upperarm_r']
+        w = smooth((t - off + .06) / .26)
+        far = flow(t, (off, V(.02, -.40, .20)), (off + .30, V(.04, -.535, .06)), (grab, V(.05, -.54, .02)), (on + .06, V(.05, -.53, -.10)), (3, V(.05, -.53, -.10)))
+        wrist = sh + far
+        # The hand comes in level with the disc, from behind its rim, never down through it.
+        if under is not None:
+            wrist = mix(wrist, V(wrist.x, wrist.y, under), smooth((t - grab + .24) / .16))
+        wrist = V(wrist.x, wrist.y, max(wrist.z, .055))
+        reached(rig, f, 'r', wrist, V(-.6, .2, -.6), V(.05, -1, .06), V(-.31, .05, .95), .30, w)
+        # The other arm goes out ahead and lower, to take the landing.
+        sh = j['upperarm_l']
+        low = sh + flow(t, (off, V(.10, -.36, -.10)), (off + .30, V(.17, -.44, -.14)), (on, V(.20, -.42, -.12)), (3, V(.20, -.42, -.12)))
+        low = V(low.x, low.y, max(low.z, .045))
+        reached(rig, f, 'l', low, V(.9, .2, .3), V(.05, -1, .02), V(0, .1, -1), .15, w)
+        return f
+
+    def held(f):
+        j = f['joints']
+        knuckle = j['middle_01_r']
+        return knuckle + V(0, -.118, .020)
+
+    mark = held(arms(grab))
+    below = mark.z - arms(grab)['joints']['hand_r'].z
+    flown = lambda a: mark + V(.10 * a, 3.9 * a, .55 * a + .55 * a * a)
+
+    def frame(t):
+        a = grab - t
+        f = arms(t, flown(a).z - below if a > 0 else None)
+        flat = m.mm(m.rx(-.05), m.ry(-.30 - .10 * smooth(a / .6)))
+        c = held(f) if a <= 0 else flown(a)
+        f['propM'] = m.transform(flat, c)
+        return f
+
+    return frame, AWAY
+
+
 def poms(s):
     """A pom-pom in each fist, turning with the hand."""
     out = dict(s)
@@ -1317,6 +1446,8 @@ POSED = {
     'platform_dive': (platform_dive, 'bodyweight_squat'),
     'block_dive': (block_dive, 'bodyweight_squat'),
     'double_leg': (double_leg, 'bodyweight_squat'),
+    'try_dive': (try_dive, 'lunge'),
+    'layout_grab': (layout_grab, 'lunge'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
@@ -1451,7 +1582,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008,
+TOL = dict(layout_grab=.0016, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008,
            trail_climb=.0013, back_tuck=.0015, toe_touch=.0015)
 
 

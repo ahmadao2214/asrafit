@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 20 have their own move, 8 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 22 have their own move, 6 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -35,6 +35,8 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 | Cheerleading | Toe-touch jump, landed | `toe_touch` | Pom-poms | Jump and hit your toe touch. |
 | Diving | Forward dive in pike: off both feet, hands to the toes at the top, and in hands first. Leaves under the water. | `platform_dive` | A low platform with an ember lip, water, and a splash | Jump high, then fold. |
 | Swimming | Track start: hands on the block's edge, both legs drive, flat over the water, and in through one hole. Leaves under the water. | `block_dive` | A starting block, the pool's edge, water, a lane rope, and a splash | Push long off the block. |
+| Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag | Dive and ground it. |
+| Ultimate Frisbee | Layout catch: the disc floats on ahead, the runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring, the end zone's line, the sideline and a cone | Lay out and grab it. |
 
 ## Wave 2: still on the category chain
 
@@ -44,8 +46,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | --- | --- | --- | --- |
 | Field Hockey | Endurance | Reverse-stick shot | Stick, ball |
 | Lacrosse | Endurance | Cradle and overhand shot | Stick, ball |
-| Rugby | Endurance | Diving try | Ball |
-| Ultimate Frisbee | Endurance | Layout catch | Disc |
 | Racquetball | Rotation | Pinch kill shot | Racquet, ball |
 | Golf | Rotation | Driver swing | Club, ball |
 | Cricket | Rotation | Cover drive | Bat, ball |
@@ -56,6 +56,7 @@ The planned first move is the first one #498 lists for each sport. The line in S
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive), Weightlifting (its reel has no clean) and Track (Sprints/Jumps), which has no reel of a block start. The two runs use the strides of the app's own `sprint` motion; the catch, the set position and the drive out of the blocks are posed.
 - **Football and both Track finishes run out of the picture.** The athlete never stops to pose. The board is empty for up to 0.4 s, depending on the sport and the screen's shape, then the base motion fades in at the landing.
 - **Diving and Swimming go under the water.** It is a solid block, so whoever goes in is gone. The swimmer and the diver wear the figure's own kit and shoes.
+- **Rugby and Ultimate Frisbee fade out lying down,** while they still slide. They are in the picture to the end.
 - **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
 - **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.

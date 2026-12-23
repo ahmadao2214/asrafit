@@ -77,6 +77,8 @@ const SPORTS: Record<
   cheerleading: { category: 2, hands: 'r' },
   diving: { category: 2 },
   swimming: { category: 4 },
+  rugby: { category: 1, hands: 'lr' },
+  'ultimate-frisbee': { category: 1 },
   tennis: {
     category: 3,
     strike: 'winner',

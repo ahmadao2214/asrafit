@@ -87,6 +87,8 @@ it('names the move of every sport that has its own, with a season or not', () =>
     baseball: 'Send it over the fence.',
     softball: 'Send it over the fence.',
     badminton: 'Smash it down.',
+    'ultimate-frisbee': 'Lay out and grab it.',
+    rugby: 'Dive and ground it.',
     swimming: 'Push long off the block.',
     diving: 'Jump high, then fold.',
     cheerleading: 'Jump and hit your toe touch.',

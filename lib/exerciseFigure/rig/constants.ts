@@ -107,6 +107,8 @@ export const PROP_KIND_ID = {
   // The six stick-and-ball sports of this wave take 114 to 120.
   pom_pom: 121,
   splash: 122,
+  rugby_ball: 123,
+  disc: 124,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -145,6 +147,8 @@ export const ENV_KIND_ID = {
   panel_mat: 124,
   dive_platform: 125,
   swim_block: 126,
+  try_line: 127,
+  disc_field: 128,
 } as const
 
 /**
@@ -319,6 +323,9 @@ export const VENUE = {
   /** The deck's top is the floor and it ends at y 0. This is how far down the water is. */
   dive_platform: { water: -1.7 },
   swim_block: { water: -0.75 },
+  /** Where the line runs across, on the dive's way. */
+  try_line: { y: -1.9 },
+  disc_field: { y: -1.2 },
   volleyball_net: {
     y: -1.268,
     x: [-1.75, 2.375],

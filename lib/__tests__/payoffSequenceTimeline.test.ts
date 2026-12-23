@@ -10,6 +10,7 @@ import {
   CASES,
   ATHLETES,
   LEAVERS,
+  LIERS,
   faded,
   play,
   playTo,
@@ -24,7 +25,9 @@ import {
  * Every bone stays a rotation, and the hips never jump on screen. Someone who sprints out of the
  * picture crosses it at up to 7.4 m/s, or 0.124 m a frame.
  */
-function watchBody(player: PayoffSequencePlayer, leaves: boolean) {
+function watchBody(player: PayoffSequencePlayer, sport: string) {
+  const leaves = LEAVERS.includes(sport)
+  const lowest = LIERS.includes(sport) ? 0.1 : 0.3
   const pelvis = JOINT_NAMES.indexOf('pelvis') * 16
   let last: number | null = null
   let step = 0
@@ -51,7 +54,7 @@ function watchBody(player: PayoffSequencePlayer, leaves: boolean) {
     wrong: () => ({
       skewed: skew > 1e-5,
       jumped: step > 1,
-      sunk: !(low > 0.3),
+      sunk: !(low > lowest),
     }),
   }
 }
@@ -99,7 +102,7 @@ describe('payoff timeline', () => {
         const { glow } = player.getInk()
         if (!(glow >= 0 && glow <= 1)) bad ??= `${label} glow ${glow}`
       }
-      const body = watchBody(player, LEAVERS.includes(sport))
+      const body = watchBody(player, sport)
       const tail = athlete === 'female' ? watchTail() : null
       const opening = check('open')
       let t = play(player, 0, 8, (block, at) => {

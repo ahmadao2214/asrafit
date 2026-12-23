@@ -687,6 +687,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   shuttle: true,
   pom_pom: true,
   splash: true,
+  rugby_ball: true,
+  disc: true,
   baseball_bat: true,
   baseball: true,
   softball_bat: true,
@@ -708,6 +710,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   panel_mat: true,
   dive_platform: true,
   swim_block: true,
+  try_line: true,
+  disc_field: true,
 }
 
 /** Whether a clip draws any of the payoff sports' own gear or places: CHALK_GEAR_SHADER's. */
@@ -1039,6 +1043,58 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       )
       return
     }
+    case 'rugby_ball': {
+      // Fatter and blunter than a football, white with a navy band round each end, and no laces.
+      const L = 0.142
+      const at = (u: number): [number, number] => [L * u, 0.096 * Math.pow(1 - u * u, 0.62)]
+      const part = (from: number, to: number, n: number, mat: number) =>
+        lathe(
+          m,
+          bone,
+          Array.from({ length: n }, (_, k) => at(from + ((to - from) * k) / (n - 1))),
+          mat,
+          28
+        )
+      part(-0.9999, -0.74, 7, MAT_WHITE)
+      part(-0.74, -0.46, 5, MAT_NAVY)
+      part(-0.46, 0.46, 12, MAT_WHITE)
+      part(0.46, 0.74, 5, MAT_NAVY)
+      part(0.74, 0.9999, 7, MAT_WHITE)
+      return
+    }
+    case 'disc': {
+      // A flat top, a rolled rim, and one painted ring.
+      const R = 0.137
+      const rows = (a: [number, number][], mat: number) => lathe(m, bone, a, mat, 40)
+      rows(
+        [
+          [0.012, 0.0005],
+          [0.012, R * 0.52],
+        ],
+        MAT_WHITE
+      )
+      rows(
+        [
+          [0.012, R * 0.52],
+          [0.0115, R * 0.72],
+        ],
+        MAT_RIM
+      )
+      rows(
+        [
+          [0.0115, R * 0.72],
+          [0.009, R * 0.88],
+          [0.002, R * 0.98],
+          [-0.007, R],
+          [-0.014, R * 0.985],
+          [-0.014, R * 0.95],
+          [0.004, R * 0.93],
+          [0.007, 0.0005],
+        ],
+        MAT_WHITE
+      )
+      return
+    }
     case 'football': {
       const L = 0.143
       const rows = Array.from({ length: 24 }, (_, k): [number, number] => {
@@ -1360,6 +1416,50 @@ function venue(m: Geometry, kind: SportVenue): void {
       for (let i = -3; i <= 3; i++)
         slab(m, [0, i * 0.6, -0.025], [0.85, 0.3, 0.0245], i % 2 ? MAT_WATER : MAT_TATAMI)
       return
+    case 'try_line': {
+      const { y } = VENUE.try_line
+      // The corner: the try line, the touchline that meets it on the far side, and its flag.
+      const far = 1.25
+      floorLine(m, [far - 1.3, y], [1.3, 0.055])
+      floorLine(m, [far, y + 1], [0.055, 4])
+      tube(
+        m,
+        [
+          [far + 0.1, y - 0.1, 0],
+          [far + 0.1, y - 0.1, 1.55],
+        ],
+        0.016,
+        MAT_WHITE,
+        true,
+        8,
+        BONE_ENV
+      )
+      slab(m, [far + 0.1, y + 0.07, 1.42], [0.006, 0.17, 0.11], MAT_RIM)
+      return
+    }
+    case 'disc_field': {
+      const { y } = VENUE.disc_field
+      // The end zone's front line and the cone on its far corner.
+      const far = 1.25
+      floorLine(m, [far - 1.3, y], [1.3, 0.05])
+      floorLine(m, [far, y + 0.5], [0.05, 4])
+      m.loft(
+        'rod',
+        20,
+        [
+          [0.002, 0.13],
+          [0.02, 0.12],
+          [0.2, 0.03],
+          [0.202, 0.001],
+        ],
+        ([z, r], x, w) => ({
+          p: mul([far + r * x, y + r * w, z], 1000),
+          b: [BONE_ENV, BONE_ENV, 0],
+          mat: MAT_RIM,
+        })
+      )
+      return
+    }
     case 'dive_platform': {
       const { water } = VENUE.dive_platform
       // A thin deck held out over the pool by one column behind.

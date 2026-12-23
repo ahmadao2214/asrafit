@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Twenty sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Twenty-two sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -83,6 +83,8 @@ type SportChainId =
   | 'toetouch'
   | 'platform'
   | 'block'
+  | 'corner'
+  | 'layout'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -642,6 +644,54 @@ const DIRECTIONS = {
       2.9
     ),
   },
+  try_dive: {
+    ink: LEGS,
+    effort: drive(0.5, 1),
+    // Alongside, then a little ahead, and low for the slide.
+    shot: riding(
+      -84,
+      6,
+      track([
+        [0.4, 3.3],
+        [0.9, 0.6],
+        [1.15, -0.35],
+        [1.4, -1.5],
+        [1.7, -2.4],
+        [2, -2.75],
+      ]),
+      track([
+        [0.5, 1.05],
+        [0.9, 0.95],
+        [1.4, 0.62],
+      ]),
+      always(2.6),
+      3.1
+    ),
+  },
+  layout_grab: {
+    ink: LEGS,
+    effort: drive(0.5, 1),
+    // Alongside, then a little ahead, and low for the slide.
+    shot: riding(
+      -84,
+      6,
+      track([
+        [0.4, 2.7],
+        [0.9, 0.35],
+        [1.15, -0.45],
+        [1.4, -1.75],
+        [1.7, -2.7],
+        [2, -3.1],
+      ]),
+      track([
+        [0.5, 1.05],
+        [0.9, 0.95],
+        [1.4, 0.62],
+      ]),
+      always(2.6),
+      3.1
+    ),
+  },
   toe_touch: {
     ink: LEGS,
     effort: drive(0.6, 1.05),
@@ -749,6 +799,8 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   toe_touch: TOUCHDOWN + TAIL,
   platform_dive: AWAY + 0.1,
   block_dive: AWAY + 0.1,
+  try_dive: AWAY + 0.1,
+  layout_grab: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -1039,6 +1091,8 @@ interface SportMove {
   held: number
   /** The athlete runs out of the picture instead of landing, and the base fades in without them. */
   leaves?: boolean
+  /** It leaves by fading where it lies, sliding on the grass, not by going out of the picture. */
+  lies?: boolean
   /** Where the move takes over, and for how long the two blend. */
   at?: number
   blend?: number
@@ -1052,7 +1106,7 @@ const CUT = 1e-4
 const middle = (s: Segment) => s.at + s.blend / 2
 
 function sportChain(move: SportMove): Chain {
-  const { clip, base, into, leaves, blend = 0.3 } = move
+  const { clip, base, into, leaves, lies, blend = 0.3 } = move
   const opener = OPENERS[move.opener]
   const { at = opener.at } = move
   const start = LAND - TOUCHDOWN
@@ -1076,7 +1130,7 @@ function sportChain(move: SportMove): Chain {
     time,
     shift: 0,
     hop: move.hop ?? 0.06,
-    gone: leaves ? (s) => smooth(AWAY - 0.12, AWAY - 0.02, s) : undefined,
+    gone: leaves ? (s) => smooth(AWAY - (lies ? 0.3 : 0.12), AWAY - 0.02, s) : undefined,
   }
   // A run is cut away from once it is out of the picture, so the base never has to be run into.
   const lands: Segment = leaves
@@ -1394,6 +1448,34 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     hit: 1.34,
     strike: 'dive',
     held: 1.36,
+  }),
+  corner: sportChain({
+    clip: 'try_dive',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 1.95,
+    leaves: true,
+    lies: true,
+    prop: 'rugby_ball',
+    env: 'try_line',
+    drive: 0.5,
+    hit: 1.41,
+    strike: 'try',
+    held: 1.2,
+  }),
+  layout: sportChain({
+    clip: 'layout_grab',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 1.95,
+    leaves: true,
+    lies: true,
+    prop: 'disc',
+    env: 'disc_field',
+    drive: 0.5,
+    hit: 1.33,
+    strike: 'catch',
+    held: 1.33,
   }),
   climb: sportChain({
     clip: 'trail_climb',
@@ -1755,9 +1837,11 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   cheerleading: 'toetouch',
   diving: 'platform',
   swimming: 'block',
+  rugby: 'corner',
+  'ultimate-frisbee': 'layout',
 }
 
-/** Twenty sports have a chain of their own. Every other gets its training category's. */
+/** Twenty-two sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -2226,6 +2310,8 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
 }
 
 const PROP2_MATRIX = PROP_MATRIX + 16
+/** Hips this low are on the ground: no other finish brings them under half a metre. */
+const LYING = 0.3
 /** The scene's equipment flag for a place whose floor ends over water (`scene.flags.x`). */
 const OVER_WATER = 3
 /** How high the water of a place stands, where it has any. */
@@ -2240,6 +2326,7 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   gridiron_catch: 1,
   platform_dive: Infinity,
   block_dive: Infinity,
+  layout_grab: 1.33,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
 /** A tap on the move that is playing: its ball leaves before the new one comes in. */
@@ -2433,11 +2520,11 @@ export function createPayoffSequencePlayer({
 
   const now = (at = clock) => sampleChain(chains[mode], at, from)
 
-  /** Whether the hips are past the edge of the picture, or under the water. */
+  /** Whether the hips are past the edge of the picture, under the water, or down on the grass. */
   function hasLeft({ b, framing: { yaw, off, width, height } }: Sample) {
     const across = Math.abs(off * Math.sin((yaw * Math.PI) / 180))
     if (b.clip.loop) return false
-    const under = b.clip.high(wrap(b.clip, b.time)) < (waterOf(chain.env) ?? -Infinity)
+    const under = b.clip.high(wrap(b.clip, b.time)) < (waterOf(chain.env) ?? LYING)
     return under || across > Math.max(width, height * aspect) / 2
   }
 
