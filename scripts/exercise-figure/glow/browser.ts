@@ -45,6 +45,16 @@ async function bundle(root: string): Promise<string> {
   return built.outputs[0].text()
 }
 
+/** The longest one step may take. A browser that dies without a word would hang the check. */
+const PATIENCE = 180_000
+function within<T>(work: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Chrome stopped answering: ${what}`)), PATIENCE)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
 export interface Figure {
   run<K extends keyof FigureApi>(
     name: K,
@@ -78,13 +88,17 @@ export async function openFigure(root = ROOT): Promise<Figure> {
   await page.waitForFunction(() => 'figure' in globalThis)
   return {
     run: (name, job) =>
-      page.evaluate(
-        ([method, input]) =>
-          (globalThis as unknown as { figure: Record<string, (j: unknown) => never> }).figure[
-            method
-          ](input),
-        [name, job] as const
+      within(
+        page.evaluate(
+          ([method, input]) =>
+            (globalThis as unknown as { figure: Record<string, (j: unknown) => never> }).figure[
+              method
+            ](input),
+          [name, job] as const
+        ),
+        name
       ),
-    close: () => browser.close(),
+    // Not worth failing for: the process ends right after.
+    close: () => within(browser.close(), 'closing').catch(() => {}),
   }
 }

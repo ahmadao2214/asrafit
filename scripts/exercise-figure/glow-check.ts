@@ -83,6 +83,16 @@ for (const sport of ALL_SPORTS)
     if (!chains.has(chain)) chains.set(chain, { sport, categoryId })
   }
 
+/** Says how far a long run is, so a stuck one shows. */
+function progress(total: number) {
+  const began = Date.now()
+  let done = 0
+  return (what: string) => {
+    if (++done % 10 === 0 || done === total)
+      console.log(`${done}/${total}, ${Math.round((Date.now() - began) / 1000)} s: ${what}`)
+  }
+}
+
 async function sameAs(root: string): Promise<string[]> {
   const loops: [string, DemoJob][] = demos.map((demo) => {
     const [key, ...rest] = poses(demo.clip)
@@ -102,9 +112,16 @@ async function sameAs(root: string): Promise<string[]> {
   )
   const draw = async (figure: Figure) => {
     const seen = new Map<string, string[]>()
-    for (const [name, job] of mine(loops)) seen.set(name, await figure.run('hashes', job))
-    if (!only)
-      for (const [name, job] of mine(payoffs)) seen.set(name, await figure.run('payoffHashes', job))
+    const steps = only ? [] : mine(payoffs)
+    const tell = progress(mine(loops).length + steps.length)
+    for (const [name, job] of mine(loops)) {
+      seen.set(name, await figure.run('hashes', job))
+      tell(name)
+    }
+    for (const [name, job] of steps) {
+      seen.set(name, await figure.run('payoffHashes', job))
+      tell(name)
+    }
     await figure.close()
     return seen
   }
@@ -135,7 +152,8 @@ async function snaps(): Promise<string[]> {
   let fades = 0
   let most = 0
   let leaving = 0
-  for (const demo of mine(lit))
+  const tell = progress(mine(lit).length)
+  for (const demo of mine(lit)) {
     for (const [side, [left, right]] of Object.entries(SIDES))
       for (const phase of poses(demo.clip)) {
         const azimuth = phase === poses(demo.clip)[2] ? 140 : 0
@@ -154,6 +172,8 @@ async function snaps(): Promise<string[]> {
               `at glow ${glows[fade.indexOf(worst) + 1].toFixed(3)}, pixel ${worst.x},${worst.y}`
           )
       }
+    tell(`${demo.clip} (${demo.athlete})`)
+  }
   const symmetrical = demos.filter(({ clip }) => clip === MIDDLE || SYMMETRICAL.includes(clip))
   for (const demo of mine(symmetrical)) {
     const { left, right } = await figure.run('sides', {
