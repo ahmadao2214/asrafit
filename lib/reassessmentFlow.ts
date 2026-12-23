@@ -2,7 +2,7 @@ import type { Phase } from '../types'
 import type { PhaseName } from './todayScorebug'
 
 /**
- * The end-of-block check-in as the redesign screens show it (SPEC.md slice 6).
+ * The end-of-block check-in as the redesign screens show it.
  * Pure mapping between the Convex shapes (`getReassessmentStatus`,
  * `getCoreLiftExercises`, `completeReassessment`) and the props of
  * CheckInScreen, ReassessmentMaxesScreen and ReassessmentScreen.

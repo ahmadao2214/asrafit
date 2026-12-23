@@ -200,7 +200,7 @@ and serving deployments separately before merging or deploying this code.
    has switched. On any mismatch keep the pause set. Reconcile pending webhook
    deliveries by source instance and subject. A 503 requests a retry but
    does not guarantee delivery.
-4. While paused, put the [verification record](controlled-verification/SPEC.md)
+4. While paused, put the [verification record](#who-each-setting-lets-in)
    in `IDENTITY_CUTOVER_ACCESS` privately. Check its exact destination issuer,
    subject and **original** Convex user ID against the reviewed pair. Set
    `IDENTITY_CUTOVER_PAUSED=0` explicitly. Only that founder can read the
@@ -218,6 +218,27 @@ and serving deployments separately before merging or deploying this code.
    obtain sign-off. Raise and verify the pause, replace the record with
    `IDENTITY_CUTOVER_ACCESS=open`, then set `IDENTITY_CUTOVER_PAUSED=0`.
    Check reads and writes before lifting external restrictions.
+
+### Who each setting lets in
+
+`convex/authHelpers.ts` reads both settings on every call.
+
+| Settings | Athlete traffic |
+| --- | --- |
+| `IDENTITY_CUTOVER_PAUSED=1` | Closed, whatever the access setting says. Only this value unlocks the mapping mutation. |
+| `IDENTITY_CUTOVER_PAUSED=0` and `IDENTITY_CUTOVER_ACCESS=open` | Open, for the one configured issuer. |
+| `IDENTITY_CUTOVER_PAUSED=0` and a verification record in `IDENTITY_CUTOVER_ACCESS` | One pinned account can read its own plan, History and settings. Every write, account creation and deletion stays blocked. |
+| Anything else, including a missing or malformed value | Closed |
+
+The verification record is one JSON object with exactly `mode` (`"verify"`),
+`issuer`, `subject` and `userId`. The last three are the destination issuer, the
+destination Clerk subject and the original Convex user ID. The session must
+match the issuer and subject, and the subject must resolve to exactly one
+`users` row with that ID. Keep the record in deployment settings, never in the
+repo.
+
+In every mode except open, MCP requests and the Clerk webhook return 503, and
+MCP discovery returns 404.
 
 ### Disposable rehearsal
 

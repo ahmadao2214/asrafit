@@ -643,7 +643,7 @@ describe('identity transition: old clients and old webhooks', () => {
   })
 })
 
-// ── Controlled verification (docs/controlled-verification/SPEC.md) ──────────
+// ── Controlled verification (docs/PRODUCTION_AUTH_CUTOVER.md) ──────────────
 
 const OTHER_SECRET = `whsec_${Buffer.from('old-instance-endpoint-signing-key').toString('base64')}`
 const HELD = ['user_HeldA', 'user_HeldB']

@@ -127,7 +127,9 @@ an iOS build with the `testflight` profile, then a TestFlight upload. Testers in
 `npx eas-cli workflow:runs` and on expo.dev. Don't push a second tag and don't
 start `eas workflow:run` in that minute: each one is another build. On
 2026-12-18 a tag push plus a manual run built every attempt twice (builds 79
-and 80, then 81 and 82).
+and 80, then 81 and 82). The release workflow waits five minutes for the run
+after it pushes a tag. If none appears, the job fails and prints what to check
+and the command to run.
 
 **Don't use `eas workflow:run` for releases.** It works on any workflow file
 whatever its `on:` says, so nothing in the file stops it; the rule is this

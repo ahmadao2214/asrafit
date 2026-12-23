@@ -3,7 +3,7 @@ import { FlowErrorBoundary } from '../../components/FlowErrorBoundary'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 
 /**
- * The end-of-block check-in, three steps (SPEC.md slice 6):
+ * The end-of-block check-in, three steps:
  * 1. celebration — Check-in: how the block felt (the path Today links to)
  * 2. maxes — update the core-lift maxes, or skip
  * 3. results — the result in words, then advance to the next phase
