@@ -1,0 +1,40 @@
+# #396: a screen whose query fails says so in its own place instead of taking
+# the whole app down. A link to a workout with a malformed id makes the real
+# query fail on the server. The way out goes to Today, and the tabs still work.
+url: ${VERIFY_URL}
+---
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.badWorkoutUrl = base + '/workout/execute/not-a-workout'}
+- openLink: ${output.badWorkoutUrl}
+- extendedWaitUntil:
+    visible: 'This workout didn’t load'
+    timeout: 90000
+- assertVisible: 'Your saved sets are safe.*'
+- assertNotVisible: 'Something went wrong'
+- takeScreenshot: 03-workout-error
+# Trying again asks the server again, and it still can't answer
+- tapOn:
+    id: 'screen-error-retry|Try again'
+- extendedWaitUntil:
+    visible: 'This workout didn’t load'
+    timeout: 30000
+- tapOn:
+    id: 'screen-error-leave|Go to Today'
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- takeScreenshot: 04-today
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible:
+      id: 'history-supporting|history-empty'
+    timeout: 30000
+- takeScreenshot: 05-history
+- runFlow: ../subflows/_evidence-stop.yaml

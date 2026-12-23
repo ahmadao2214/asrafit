@@ -406,8 +406,20 @@ export function useExecuteScreen(
     if (completedBefore) navigation.toToday()
   }, [completedBefore, navigation])
 
-  const status: 'loading' | 'warmup' | 'empty' | 'finished' | 'info' | 'execute' =
-    !session || !template || completedBefore
+  // Gone, or discarded here or on another device: nothing can be saved to it
+  const gone = session === null ? 'missing' : session?.status === 'abandoned' ? 'discarded' : null
+
+  const status:
+    | 'loading'
+    | 'missing'
+    | 'discarded'
+    | 'warmup'
+    | 'empty'
+    | 'finished'
+    | 'info'
+    | 'execute' = gone
+    ? gone
+    : !session || !template || completedBefore
       ? 'loading'
       : summary
         ? 'finished'
@@ -467,7 +479,8 @@ export function useExecuteScreen(
    * pauses and goes to Today.
    */
   const handleHardwareBack = useCallback(() => {
-    if (status === 'loading' || covered) {
+    if (gone) navigation.toToday()
+    else if (status === 'loading' || covered) {
       pauseUnloaded()
       navigation.toToday()
     } else if (editingSet !== null) setEditingSet(null)
@@ -477,6 +490,7 @@ export function useExecuteScreen(
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
     else navigation.toToday()
   }, [
+    gone,
     covered,
     editingSet,
     overlay,

@@ -3,7 +3,13 @@ import { useCallback, useEffect } from 'react'
 import { YStack } from 'tamagui'
 import { LoadingScreen } from '../../components/loading'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
+import {
+  ActionButton,
+  Body,
+  Supporting,
+  SystemThemeProvider,
+  useSystemRoles,
+} from '../../components/system'
 import {
   ProgramMonthScreen,
   ProgramScreen,
@@ -17,6 +23,7 @@ import { DEFAULT_SPORT } from '../../lib/sportTokens'
 /** Loading, signed-out, and no-program states, on the board ground. */
 function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-program' }) {
   const roles = useSystemRoles()
+  const router = useRouter()
   if (status === 'loading') {
     return <LoadingScreen scheme={roles.scheme} ground="board" testID="program-status" />
   }
@@ -31,11 +38,23 @@ function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-prog
       testID="program-status"
     >
       {status === 'signed-out' ? (
-        <Body>Please sign in to view your program.</Body>
+        <>
+          <Body>Sign in to see your program.</Body>
+          <ActionButton
+            label="Sign in"
+            onPress={() => router.replace('/(auth)/sign-in')}
+            testID="program-sign-in"
+          />
+        </>
       ) : (
         <>
           <Body fontWeight="600">No program yet</Body>
-          <Supporting text="center">Complete the intake to build your training program.</Supporting>
+          <Supporting text="center">Answer a few questions and your plan shows up here.</Supporting>
+          <ActionButton
+            label="Get Started"
+            onPress={() => router.replace('/')}
+            testID="program-get-started"
+          />
         </>
       )}
     </YStack>

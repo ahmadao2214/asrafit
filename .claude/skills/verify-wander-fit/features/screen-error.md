@@ -1,0 +1,33 @@
+# Screen errors
+
+A screen that fails to load says so in its own place, with a way to try again and a way out, instead of replacing the whole app (#396). The usual cause is a query that fails on the server: Convex throws it while the screen renders.
+
+## Sub-features
+
+- `screen-error`: any screen under `app/(athlete)` that throws shows "{Screen} didn’t load" (`components/ScreenErrorBoundary.tsx`), given to every one of them by `screenErrorBoundary` in `app/(athlete)/_layout.tsx`. The tab bar stays and the other tabs work.
+- `screen-error-retry`: "Try again" runs the failed query again. So does leaving the tab and coming back.
+- `screen-error-leave`: screens without a tab bar (a workout, Training Science, App settings) offer "Go to Today" or "Go to Profile".
+- `screen-error-report-bug`: the bug button.
+- `app-opens-on-an-error`: when the program can't be read as the app opens, the tabs open and Today says so.
+- `quiet-parts`: when the app tour can't load, there is no tour and no message. When the tab bar can't read the sport, it shows in the default colors.
+- `ways-out`: Program with no plan offers "Get Started" (`program-get-started`). A workout that was discarded or doesn't exist offers "Go to Today". Signed out, Program and a workout offer "Sign in".
+
+Each error goes to Sentry once, also when several screens throw the same failed request.
+
+## How to get to it (user POV)
+
+It needs the server to fail. The one link that does it on purpose is a workout with a malformed id: `/workout/execute/not-a-workout`.
+
+## Driving it with Maestro
+
+Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and the E2E deployment has current functions.
+
+- `node scripts/verify/run.mjs all screen-error` signs in, opens that link, tries again, goes to Today and opens History.
+
+A flow can't make a tab's own query fail. Do that by hand on the web export: rewrite a query's `QueryUpdated` into `QueryFailed` on the Convex WebSocket (Playwright's `routeWebSocket`).
+
+## Gotchas
+
+- Convex runs a failed query again only once nothing on screen, or mounted under it, still asks for it. Anything that catches such an error has to stop asking. The route the app opens on (`app/index.tsx`) stays mounted under the tabs after a direct link, so it has a boundary of its own.
+- If the signed-in account itself can't be read, no screen can show, and the whole-app error screen is still what the athlete gets.
+- Unit coverage: `app/__tests__/athlete-screen-error.test.tsx`, on the real router.

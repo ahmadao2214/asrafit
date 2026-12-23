@@ -2,13 +2,13 @@ import { useTodayLaunch } from '../../components/launch/LaunchContext'
 import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
-import { useIsFocused } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { YStack } from 'tamagui'
 import { LoadingScreen } from '../../components/loading'
 import { useAppTour } from '../../components/tour/targets'
 import { RatingFeedbackSheet } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
-import { Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
+import { ActionButton, Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
@@ -20,6 +20,7 @@ import type { Phase } from '../../types'
 /** Loading and signed-out states, on the instrument ground. */
 function TodayStatus({ signedOut }: { signedOut: boolean }) {
   const roles = useSystemRoles()
+  const router = useRouter()
   if (!signedOut) {
     return (
       <LoadingScreen scheme={roles.scheme} message="Loading your program…" testID="today-status" />
@@ -35,7 +36,13 @@ function TodayStatus({ signedOut }: { signedOut: boolean }) {
       px="$4"
       testID="today-status"
     >
-      <Body>Error loading user data</Body>
+      <Body>Your account didn’t load.</Body>
+      {/* The root finds the account again, or opens the First Run for someone signed out */}
+      <ActionButton
+        label="Try again"
+        onPress={() => router.replace('/')}
+        testID="today-status-retry"
+      />
       <SignOutButton />
       <BugAction />
     </YStack>

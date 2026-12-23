@@ -115,6 +115,7 @@ function focus() {
 }
 const mockSetParams = jest.fn()
 const mockPush = jest.fn()
+const mockReplace = jest.fn()
 const mockNavigate = jest.fn()
 const mockMove = jest.fn().mockResolvedValue({ success: true })
 
@@ -147,7 +148,12 @@ jest.mock('../../convex/_generated/api', () => ({
   },
 }))
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, navigate: mockNavigate, setParams: mockSetParams }),
+  useRouter: () => ({
+    push: mockPush,
+    replace: mockReplace,
+    navigate: mockNavigate,
+    setParams: mockSetParams,
+  }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (effect: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual('react')
@@ -216,6 +222,8 @@ describe('Program route', () => {
     rerender(route())
     expect(getByText('No program yet')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
+    fireEvent.press(getByText('Get Started'))
+    expect(mockReplace).toHaveBeenCalledWith('/')
   })
 
   it("draws the athlete's scorebug, season slider and this week from the calendar", () => {

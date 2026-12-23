@@ -4,6 +4,11 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Builder · A screen that fails to load is replaced on its own, through Expo Router's `screenErrorBoundary` on the athlete layout, and tries again when the athlete comes back to it · one setting covers every screen under the tabs, new ones too (#396).
+- 2026-12-22 · Builder · If the program can't be read as the app opens, the tabs open and Today says so · the athlete keeps the other tabs, where the whole-app error screen has none (#396).
+- 2026-12-22 · Builder · When the app tour can't load, there is no tour and no message · the screens say what went wrong, and nobody misses a tour (#396).
+- 2026-12-22 · Builder · Sentry gets one event for each failed Convex request, by its request ID, however many screens throw it · one failure looked like several (#396).
+- 2026-12-22 · Builder · Jest compiles `standard-navigation` · Expo Router needs it, and a test of the real tabs can't load without it (#396).
 - 2026-12-22 · Builder · After a check-in, an open workout moved into the new phase keeps its date. The new phase's workout planned there gets a free date in its own week by the rule a save of training days uses, saved like a move · one workout a date, and the athlete's own move wins (#462).
 - 2026-12-22 · Builder · When a week of the new phase has no free date for that (seven days a week, or six with two moved workouts), the phase starts the day after the last moved workout · a few days' later start loses no workout and leaves nothing to move, where a save waits a whole week because its weeks already have dates (#462).
 - 2026-12-22 · Builder · Open means open as the calendar shows it after the check-in · a later save of training days judges it the same way, so the two can't disagree (#462).

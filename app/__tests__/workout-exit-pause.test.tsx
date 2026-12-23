@@ -166,3 +166,29 @@ describe('Exiting a workout', () => {
     expect(mockReplace).not.toHaveBeenCalled()
   })
 })
+
+describe('A session that can no longer be logged', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('says a workout discarded elsewhere is gone, and goes to Today', () => {
+    const view = renderSession()
+    expect(view.getByTestId('execute-exit')).toBeTruthy()
+    mockSession = { ...mockSession, status: 'abandoned' }
+    view.rerender(<WorkoutExecutionScreen />)
+    expect(view.getByText('This workout was discarded.')).toBeTruthy()
+    expect(view.queryByTestId('execute-exit')).toBeNull()
+    fireEvent.press(view.getByText('Go to Today'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    expect(mockPause).not.toHaveBeenCalled()
+  })
+
+  it('stops loading when the session does not exist', () => {
+    mockSession = null
+    const { getByText } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    expect(getByText('Workout not found')).toBeTruthy()
+    fireEvent.press(getByText('Go to Today'))
+    expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+})
