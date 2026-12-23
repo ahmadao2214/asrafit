@@ -1,8 +1,10 @@
 # Flow layout
 
-`.maestro/web/<flow>.yaml` is the web entry. It sets `url: ${VERIFY_URL}`, launches the app, and `runFlow`s `.maestro/journeys/<flow>.yaml`. Sign-in, evidence start, and evidence stop live in `.maestro/subflows/`. `.maestro/native/native-launch.yaml` is a standalone iOS launch/relaunch regression with `appId: com.offseason.asrafit`; it does not sign in or reset an account. Future native journey entries should launch and `runFlow` the shared journey.
+Web flows are Maestro YAML, but Playwright runs them by default (`scripts/verify/pw-runner.mjs`). The sections marked **Maestro CLI only** apply to web runs with `VERIFY_ENGINE=maestro`. Native flows always run under Maestro.
 
-Credentials are Maestro env vars. The runner passes `PERSONA_EMAIL` and `PERSONA_PASSWORD` with `-e`. The sign-in subflow reads `${PERSONA_EMAIL}` and signs in with Clerk's test code `424242`; Save plan uses the password only if Clerk requires it.
+`.maestro/web/<flow>.yaml` is the web entry. It sets `url: ${VERIFY_URL}`, launches the app, and `runFlow`s `.maestro/journeys/<flow>.yaml`. Sign-in, evidence start, and evidence stop live in `.maestro/subflows/`. `.maestro/native/native-launch.yaml` is a standalone launch/relaunch regression for iOS and Android with `appId: com.offseason.asrafit`; it does not sign in or reset an account. Other native entries launch and `runFlow` the shared journey where one exists.
+
+Credentials are env vars. The runner passes `PERSONA_EMAIL` and `PERSONA_PASSWORD` to each flow. The sign-in subflow reads `${PERSONA_EMAIL}` and signs in with Clerk's test code `424242`; Save plan uses the password only if Clerk requires it.
 
 ## Maestro web and testID
 
@@ -24,7 +26,7 @@ The entry file chooses the driver. `url:` starts Chromium. `appId:` starts a sim
 
 ## Hold gestures and the settle wait
 
-Checked with Maestro 2.12.1 and Chrome 157 on the old activation flow (since replaced by the First Run).
+**Maestro CLI only.** Checked with Maestro 2.12.1 and Chrome 157 on the old activation flow (since replaced by the First Run).
 
 `longPressOn` does trigger a 2-second hold on web. `CdpWebDriver.longPress` moves the mouse to the element, then runs Selenium `clickAndHold`, a 3000 ms pause, and `release`. The old commitment button committed during that press, and the program was created at GPP week 1 day 1.
 
@@ -36,7 +38,7 @@ A screen that sits under a fixed bottom bar can still put its target below the 6
 
 ## DevTools transport crash
 
-Checked with Maestro 2.12.1 against CI logs from 2026-11-22 and 2026-11-23 (#174).
+**Maestro CLI only.** Checked with Maestro 2.12.1 against CI logs from 2026-11-22 and 2026-11-23 (#174).
 
 Maestro's web driver opens a new DevTools websocket for every JS call. Now and then, in the first ten seconds after `launchApp`, Chrome closes one before it answers. `maestro.log` then shows `Failed to execute JS` with `No message with id N received within 30000ms`, and the command fails with `null cannot be cast to non-null type kotlin.Int`. Despite the message, the socket closed within seconds; nothing waited 30 seconds. The driver's `executeJS` retries only navigation errors, so it returns null, and `deviceInfo` throws on the null width.
 

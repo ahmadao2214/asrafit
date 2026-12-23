@@ -41,7 +41,7 @@ import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useSportScheme } from './useSportScheme'
 
 /**
- * Adapters for the end-of-block check-in (SPEC.md slice 6). Each turns the
+ * Adapters for the end-of-block check-in. Each turns the
  * Convex queries and mutations the old routes made into the props of one
  * redesign screen:
  *

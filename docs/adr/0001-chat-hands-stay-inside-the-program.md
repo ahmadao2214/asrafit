@@ -6,13 +6,23 @@ Workout sharing is open to every athlete, at any age, once they turn it on (Azha
 
 The chat shows the day as it will look and writes only after the athlete accepts. If the day changed after the chat read it, that acceptance does not apply and the chat reads the day again. A change can be undone by making the opposite one where the app allows it (a missed workout moved to today can't go back into the past), so there is no separate undo ledger.
 
-The first connection is one remote MCP server. It reads the athlete's program, the prescribed days in unlocked phases with their sets, reps and weights, the athlete's maxes and what they logged, and it saves only confirmed changes. Sets, reps and maxes are read, never written: the app works out the doses, and a misheard max would raise the weights it prescribes. A locked phase stays unread and unchanged. The chat states a phase, a day, an exercise, a set, or a rep only when a tool returned it on that turn. Logging a set stays in the app. Intake is the next slice: the chat submits answers the athlete stated, and the app recomputes the program. The library-add slice stays after intake.
+The first connection is one remote MCP server. It reads the athlete's program, the prescribed days in unlocked phases with their sets, reps and weights, the athlete's maxes and what they logged, and it saves only confirmed changes. Sets, reps and maxes are read, never written: the app works out the doses, and a misheard max would raise the weights it prescribes. A locked phase stays unread and unchanged. The chat states a phase, a day, an exercise, a set, or a rep only when a tool returned it on that turn. Logging a set stays in the app, because the phone holds unsaved sets during a workout and a second writer could make the athlete's own save fail. Intake is the next slice: the chat submits answers the athlete stated, and the app recomputes the program. The library-add slice stays after intake.
 
 On a deployment with an HTTPS issuer and open identity cutover, athletes can allow access in App settings and connect their assistant. Until they do, every tool reports that access is off. The reply gives no details about enrollment.
+
+## What a yes covers
+
+A yes covers exactly what the preview showed: the tool, all its arguments and the state it was worked out from. If any of them changed, the save is refused as `stale` and nothing is written. A save never reports success when nothing was saved.
+
+An exercise order set before a workout starts is stored with the plan (`plannedOrders`), and the server never applies it by itself. The app shows it and sends it when the athlete starts. Dragging in the app wins over it, and starting the workout or doing the check-in clears it.
+
+Swap can put another workout in a missed slot. Move can't.
 
 ## Permission before any read (#307)
 
 Signing in to the connection proves who the athlete is. It is not permission to share their training. The athlete allows assistant access in App Settings after reading what is shared, what can change, who receives it and how to stop. Each read, preview and write checks that permission in its own transaction, so it stops working as soon as the athlete turns it off. Accepting a change stays a separate yes for each change. `docs/ASSISTANT_DATA_ACCESS.md` has the flow, the data and the steps outside this repo.
+
+Still open: whether athletes aged 14 to 17 can share training logs with an AI company on their own yes. The legal review in #369 should cover it.
 
 ## Later slice, agreed and not started
 

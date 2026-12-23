@@ -17,7 +17,7 @@ import { OfflineLineContext } from '../../hooks/useOffline'
 import { SPORT_MARKS } from '../../lib/sportMarks'
 import { sportTheme } from '../../lib/sportTokens'
 
-// The end-of-block check-in routes on the redesign screens (SPEC.md slice 6):
+// The end-of-block check-in routes on the redesign screens:
 // celebration → CheckInScreen, maxes → ReassessmentMaxesScreen,
 // results → ReassessmentScreen, each fed by hooks/useReassessment.
 
