@@ -10,7 +10,8 @@
  * it means. The script finds the drives, pauses, flights and releases in that signal. A clip it
  * can't read is `byHand`: its points come from the table, with the reason here.
  *
- * The table is what the app uses, and may be corrected by hand. This only proposes.
+ * The table is what the app uses. To correct a clip by hand, change its entry there and make its
+ * recipe here `byHand`, with the reason: a test compares every other clip with its motion.
  */
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import type { Effort, EffortKind, GlowCurve } from '../../lib/exerciseFigure/chalk/effort'
@@ -846,48 +847,70 @@ function argument(name: string): string | undefined {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] : undefined
 }
-const only = argument('--clips')?.split(',')
-const [table, diff] = ['--table', '--diff'].map((flag) => process.argv.includes(flag))
-let different = 0
-for (const name of Object.keys(RECIPES)) {
-  if (only && !only.includes(name)) continue
-  const clip = load(name)
-  const { effort, confident, notes } = propose(clip)
-  const { kind, left, right } = effort
-  if (table) {
-    const sides = right ? `left: ${print(left)}, right: ${print(right)}` : `left: ${print(left)}`
-    console.log(`  ${name}: { kind: '${kind}', ${sides} },`)
-    continue
-  }
-  if (diff) {
-    const now = EFFORT_BY_CLIP[name]
-    if (JSON.stringify(now) === JSON.stringify(effort)) continue
-    different++
-    console.log(`${name}\n  proposed ${JSON.stringify(effort)}\n  table    ${JSON.stringify(now)}`)
-    continue
-  }
-  const lit = (points: GlowCurve | undefined) => points?.some(([, g]) => g > 0)
-  const side = !right
-    ? 'both'
-    : lit(left) && lit(right)
-      ? 'each in turn'
-      : lit(left)
-        ? 'left'
-        : 'right'
-  console.log(
-    `${name}: ${kind}, ${clip.period.toFixed(2)} s, ${side}, ` +
-      `${confident ? 'confident' : 'CHECK'}${notes.length ? ` (${notes.join('; ')})` : ''}`
+/** Clips whose entry is kept by hand, because the motion can't be read. */
+export const byHandNames = Object.keys(RECIPES).filter((name) => RECIPES[name].type === 'byHand')
+/** What the motion says, for every other clip. */
+export const readEfforts = (): Record<string, Effort> =>
+  Object.fromEntries(
+    Object.keys(RECIPES)
+      .filter((name) => !byHandNames.includes(name))
+      .map((name) => [name, propose(load(name)).effort])
   )
-  for (const [label, points] of [
-    [right ? 'left' : 'both', left],
-    ['right', right],
-  ] as const) {
-    if (!points || !lit(points)) continue
-    console.log(`  ${label}: ${show(points)}`)
-    const peak = peakOf(points)
-    console.log(`  peak ${peak.toFixed(2)}: ${pose(clip, peak)}`)
-    if (only)
-      for (const [p, g] of points) console.log(`    ${p.toFixed(3)} glow ${g}: ${pose(clip, p)}`)
+
+function main() {
+  const only = argument('--clips')?.split(',')
+  const [table, diff] = ['--table', '--diff'].map((flag) => process.argv.includes(flag))
+  let different = 0
+  let read = 0
+  for (const name of Object.keys(RECIPES)) {
+    if (only && !only.includes(name)) continue
+    const clip = load(name)
+    const { effort, confident, notes } = propose(clip)
+    const { kind, left, right } = effort
+    if (table) {
+      const sides = right ? `left: ${print(left)}, right: ${print(right)}` : `left: ${print(left)}`
+      console.log(`  ${name}: { kind: '${kind}', ${sides} },`)
+      continue
+    }
+    if (diff) {
+      if (byHandNames.includes(name)) continue
+      read++
+      const now = EFFORT_BY_CLIP[name]
+      if (JSON.stringify(now) === JSON.stringify(effort)) continue
+      different++
+      console.log(
+        `${name}\n  proposed ${JSON.stringify(effort)}\n  table    ${JSON.stringify(now)}`
+      )
+      continue
+    }
+    const lit = (points: GlowCurve | undefined) => points?.some(([, g]) => g > 0)
+    const side = !right
+      ? 'both'
+      : lit(left) && lit(right)
+        ? 'each in turn'
+        : lit(left)
+          ? 'left'
+          : 'right'
+    console.log(
+      `${name}: ${kind}, ${clip.period.toFixed(2)} s, ${side}, ` +
+        `${confident ? 'confident' : 'CHECK'}${notes.length ? ` (${notes.join('; ')})` : ''}`
+    )
+    for (const [label, points] of [
+      [right ? 'left' : 'both', left],
+      ['right', right],
+    ] as const) {
+      if (!points || !lit(points)) continue
+      console.log(`  ${label}: ${show(points)}`)
+      const peak = peakOf(points)
+      console.log(`  peak ${peak.toFixed(2)}: ${pose(clip, peak)}`)
+      if (only)
+        for (const [p, g] of points) console.log(`    ${p.toFixed(3)} glow ${g}: ${pose(clip, p)}`)
+    }
   }
+  if (diff)
+    console.log(
+      `${different} of ${read} clips differ from the table (${byHandNames.length} more are timed by hand)`
+    )
 }
-if (diff) console.log(`${different} clips differ from the table`)
+
+if (import.meta.main) main()

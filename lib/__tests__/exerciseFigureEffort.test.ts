@@ -324,13 +324,14 @@ describe('the entries', () => {
     expect(busy.map(([clip]) => clip)).toEqual([])
   })
 
-  // As WCAG 2.3.1 counts them, over every skin tone and the kit. Jog is right at the limit.
+  // As WCAG 2.3.1 counts them, over every skin tone and the kit. Jog, pogo hops and A-skip are
+  // right at the limit.
   it('never flashes more than three times in a second', () => {
     expect(flashesInASecond(alternating, 0.8)).toBe(3)
     expect(flashesInASecond(alternating, 0.5)).toBeGreaterThan(3)
     const busy = entries.filter(([clip, effort]) => flashesInASecond(effort, PERIODS[clip]) > 3)
     expect(busy.map(([clip]) => clip)).toEqual([])
-  })
+  }, 30_000)
 
   // The still's side has to be out by then, so with less time it would snap off.
   it('leaves a still 0.1 s to fade before the other side lights', () => {

@@ -4,7 +4,8 @@ import type { Effort } from './effort'
 /**
  * When each clip's muscles work. Proposed from the motion by
  * `scripts/exercise-figure/glow-timing.ts`, which also explains the ones timed by hand.
- * To correct one, change its line here. Phases are shares of the loop.
+ * To correct one, change its line here and mark it `byHand` in that script. Phases are shares of
+ * the loop.
  */
 // prettier-ignore
 export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {

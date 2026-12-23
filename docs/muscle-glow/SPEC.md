@@ -1,6 +1,6 @@
 # Muscle glow: show when each muscle works
 
-Issue: [#500](https://github.com/ahmadao2214/asrafit/issues/500). Status: **approved by Azhar, 2026-12-22.**
+Issue: [#500](https://github.com/ahmadao2214/asrafit/issues/500). Status: **plan approved by Azhar on 2026-12-22, timing on 2026-12-23.**
 Built on [#502](https://github.com/ahmadao2214/asrafit/pull/502), which sits on [#448](https://github.com/ahmadao2214/asrafit/pull/448). Both stay unmerged until Azhar says otherwise.
 
 ## Goal
@@ -26,7 +26,7 @@ These replace the issue text where they differ. The issue faded to neutral on th
 
 ## How each kind of movement glows
 
-The counts are a first sort by muscle profile. The phone page is where they get corrected.
+The clips are sorted by muscle profile.
 
 | Kind | Clips | Glow |
 |---|---|---|
@@ -51,11 +51,11 @@ Every clip is listed by kind at the end, with the one-sided ones marked.
 - **Alternating with the foot on the floor:** jog (2.5), lateral skip, sled push, tank push (1.8) and heel-toe walk (1.3).
 - **Jumping jacks:** both legs, one pulse per landing. **Pogo hops** (a jump) do the same, about 2.2 a second.
 
-## Starting values
+## Values
 
-To be settled by looking, on the six-clip phone comparison in PR 2.
+Approved on 2026-12-23, on a phone page with every clip moving.
 
-| Setting | Start at |
+| Setting | Value |
 |---|---|
 | Lowering | 0.4 |
 | Stretches | 0.5 |
@@ -63,7 +63,7 @@ To be settled by looking, on the six-clip phone comparison in PR 2.
 
 ## How it is built
 
-**Timing is data, one entry per clip.** A new `lib/exerciseFigure/chalk/effort.ts` holds, for each clip, its kind, and a list of `[loop phase, brightness]` points for each side. Most clips use the same list for both; alternating clips need two. No clip is shared by exercises with different muscle profiles, so one entry per clip is enough. A correction from Greg is a one-line change.
+**Timing is data, one entry per clip.** A new `lib/exerciseFigure/chalk/effort.ts` holds, for each clip, its kind, and a list of `[loop phase, brightness]` points for each side. Most clips use the same list for both; alternating clips need two. No clip is shared by exercises with different muscle profiles, so one entry per clip is enough. A correction from Greg is one line here, and one in the timing script to say it was made by hand.
 
 **Timing comes from the movement, not from `FIGURE_KEY_PHASE`.** That value marks the clearest still pose. It holds the barbell bench press at lockout and the dumbbell bench at the bottom, and 79 of the 176 clips share the value 0.35. A script in `scripts/exercise-figure/` proposes the points from the joint positions: hip height, elbow and knee angle, hand height, foot contact. It lists the clips it can't read confidently, and those are timed by hand.
 
@@ -119,9 +119,9 @@ Step 6 keeps its own glow and must not change.
 | Speed | No measurable frame-time loss on Azhar's Android phone |
 | Repo | `bun run test:ci`, `bun run typecheck`, lint and format pass |
 
-Figure colours are the same on both boards, so the curves need checking once. The flash check needs to be new. The one in #448 tests brightness only, for the shorts on Chalkboard. Ember on the navy kit also counts as a [saturated-red flash](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html). It uses the older, stricter WCAG formula for red, which makes Ember on skin count too. Jog is the closest to the limit: at 2.5 pulses a second, #448's way of counting gives it exactly 3. If it ever counts above 3, it moves to a shared pulse. The flash check runs on the curves for every clip, and on rendered frames for jog.
+Figure colours are the same on both boards, so the curves need checking once. The flash check needs to be new. The one in #448 tests brightness only, for the shorts on Chalkboard. Ember on the navy kit also counts as a [saturated-red flash](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html). It uses the older, stricter WCAG formula for red, which makes Ember on skin count too. Jog is closest to the limit, with pogo hops and A-skip: at 2.5 pulses a second, #448's way of counting gives it exactly 3. If it ever counts above 3, it moves to a shared pulse. The flash check runs on the curves for every clip, and on rendered frames for jog.
 
-**What the flash check found.** On the curves, every clip counts 3 or fewer, and jog exactly 3. On rendered frames of jog with the pose held, the muscle colour counts 3 as well. Two kinds of pixel count more: a pixel of one leg paired with a differently shaded pixel of the other can reach 3.5 (5 to 7% of pairs), and thin outlines, which turn lighter before they go dark, reach 6. WCAG only counts flashes that cover a large area, and everything that flashes here is about 2% of the figure's picture. Whether jog keeps alternating is Azhar's decision.
+**What the flash check found.** On the curves, every clip counts 3 or fewer. Jog, pogo hops and A-skip count exactly 3. Jog was also measured once on rendered frames, with the pose held (the script is not in the repo). Its muscle colour counts 3 there too. Two kinds of pixel count more: a pixel of one leg paired with a differently shaded pixel of the other can reach 3.5 (5 to 7% of pairs), and thin outlines, which turn lighter before they go dark, reach 6. WCAG only counts flashes that cover a large area, and everything that flashes here is about 2% of the figure's picture. Azhar approved the timing with jog alternating, so it stays.
 
 **Proof recording** for PR 2, on the iPhone 18 Pro simulator as the issue asks: a strength lift, a jump, a hold, a fast drill, a one-sided move, and a Reduce Motion still. An independent reviewer checks each PR before Azhar sees it.
 
@@ -153,7 +153,7 @@ One side setting can't show different muscles working on opposite sides, so thes
 
 ## Every clip, by kind
 
-`*` lights one side at a time (42 clips). This is the proposed sort. The phone page settles it.
+`*` lights one side at a time (42 clips). Azhar approved the timing of each one on 2026-12-23.
 
 - **Reps (75):** goblet, lunge*, rdl, back squat, pull up, push press, front squat, hip thrust, trap bar deadlift, single leg glute bridge*, bench press, kroc row*, single leg rdl*, woodchop, inverted row, toes to bar, push up, side plank hip dip, overhead press, bulgarian split squat*, cossack squat*, conventional deadlift, hanging leg raise, db shoulder press, kickstand rdl*, step up*, glute bridge, assisted pistol squat*, bodyweight squat, deficit reverse lunge*, low box step up*, assisted squat, lateral lunge*, lateral step up*, single leg hip thrust*, single leg squat box*, walking lunge*, bicycle crunch, inchworm, lying leg raise, walking lunge rotation*, walking rdl reach*, assisted pull up, bar row, close grip bench press, db lateral raise, decline push up, diamond pushup, ez curl skullcrusher, feet elevated inverted row, half kneeling press*, incline push up, kneeling med ball rotation, landmine press*, pike pushup, sa db floor press*, scapular pull up, trx row, wall handstand push up, wall push up, band row, cable row, chest supported row, close grip lat pulldown, db bench press, db row*, face pull, hamstring curl, incline bench press, incline db press, lat pulldown, sa db bench press*, sa rotational bench press*, single arm cable row*, straight arm pulldown. Added later: rower, ski erg.
 - **Jumps and throws (20):** jump squat, box jump warmup, kettlebell swing, skater jump*, split squat jump*, vertical jump warmup, alternating lunge jump*, broad jump, consecutive broad jumps, depth jump, pogo hops, burpee, squat thrust, explosive pushup, med ball chest pass, med ball overhead pass, med ball overhead throw warmup, med ball rotational throw, med ball slam, rotational med ball slam.
