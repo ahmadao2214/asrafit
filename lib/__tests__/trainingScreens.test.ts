@@ -217,7 +217,7 @@ describe('Today', () => {
       exerciseCount: 3,
       done: false,
     })
-    // Option C: the card names the workout and counts its lifts; it lists none
+    // The card names the workout and counts its lifts; it lists none
     expect(card).not.toHaveProperty('lifts')
     // The week is on Today's date row, not the card: no week line, no week bars
     expect(card).not.toHaveProperty('weekLabel')
@@ -228,7 +228,7 @@ describe('Today', () => {
     ).toBeNull()
   })
 
-  // Review round 2, B: complete the focused workout, start it again from the
+  // Complete the focused workout, start it again from the
   // detail, discard that attempt. The latest session is the abandoned redo,
   // but the workout's slot is done, so Today must not offer Start (a redo).
   it('reads done from the program slots, so a discarded redo leaves the workout done', () => {
@@ -904,9 +904,8 @@ describe('Program week offsets', () => {
 })
 
 /**
- * The program calendar as convex getDateForWorkout lays it out: every slot,
- * Build to Sharpen, on the next training day from the program's start,
- * never shifting when the athlete falls behind. (The reviewer's probe.)
+ * A program calendar: every slot, Build to Sharpen, on the next training day
+ * from the program's start, never shifting when the athlete falls behind.
  */
 function laidOut(
   start: Date,

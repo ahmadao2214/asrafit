@@ -10,7 +10,7 @@ import {
 } from '../exerciseFigure/renderer/figureWgsl'
 import { PACKED_FLOATS } from '../exerciseFigure/types'
 
-// The r5 approved clips' ground line spans, metres along camera right (post.py, from the
+// The r5 approved clips' ground line spans, metres along camera right (measured on the
 // approved frames: what sits within 90 px of the floor over the loop, plus the overhang).
 const R5_GROUND: Record<string, [number, number]> = {
   goblet: [-0.5416, 0.4269],

@@ -43,6 +43,8 @@ so each one waits for his tap.
   was held for a Convex deploy. It never asks for a build; a merge does, and so
   does **Run workflow** on the workflow's GitHub page (the way to ask again).
   A commit that is already live is never published or deployed twice.
+- **Only the pipeline deploys the web app.** The Vercel project's Git link is
+  disconnected on purpose. Don't reconnect it.
 - **Backend first.** The plan reads production Convex's function list. If the
   app calls something production doesn't have, nothing ships and the run says
   what's missing. Deploy Convex (Azhar's yes each time); the next run ships it,
@@ -127,7 +129,9 @@ an iOS build with the `testflight` profile, then a TestFlight upload. Testers in
 `npx eas-cli workflow:runs` and on expo.dev. Don't push a second tag and don't
 start `eas workflow:run` in that minute: each one is another build. On
 2026-12-18 a tag push plus a manual run built every attempt twice (builds 79
-and 80, then 81 and 82).
+and 80, then 81 and 82). The release workflow waits five minutes for the run
+after it pushes a tag. If none appears, the job fails and prints what to check
+and the command to run.
 
 **Don't use `eas workflow:run` for releases.** It works on any workflow file
 whatever its `on:` says, so nothing in the file stops it; the rule is this

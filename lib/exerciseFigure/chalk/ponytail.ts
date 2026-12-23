@@ -2,7 +2,7 @@
  * Her ponytail, simulated live one 60 Hz frame at a time.
  *
  * This is the landing page's tail (`gallery/asrafit-33/source/hair.ts`, `simulate`), rewritten
- * to advance a single frame with no allocations (`docs/exercise-figure/ponytail-live-spike.md`).
+ * to advance a single frame with no allocations.
  * Ten points, root first: 0 is the tie on the back of the head and 1 the first link out of it,
  * both carried by the head (point 1 swings up rather than go under the floor). Points 2–9 hang
  * under gravity, with most of their damping inside the tail and a little air drag. They are

@@ -1,5 +1,5 @@
 /**
- * The data contract of the redesigned workout screens, and the pure functions
+ * The data contract of the workout screens, and the pure functions
  * that build it from a session.
  *
  * Each screen in `components/screens/training/` takes one of these objects as
@@ -109,7 +109,7 @@ export interface ExerciseDetailData {
   name: string
   /** "Lower body · Barbell", or null. */
   summary: string | null
-  /** The form demo card. Null until the app has demos. */
+  /** A caption card for the form demo. Always null: the live demo draws in its place. */
   demo: { caption: string; view: string } | null
   /** "4 × 6 @ 135 lb". */
   prescription: string
@@ -203,14 +203,14 @@ export interface SetEditData {
 
 export type FinishClapCardKind = 'pr' | 'week' | 'volume' | 'sets' | 'topSet' | 'reps' | 'exercises'
 
-/** One card of the finish strip's Clap-to-Cycle deck: what the chalk dust spells. */
+/** One card of the finish strip: a face of the Coach Seal, which a tap flips to the next. */
 export interface FinishClapCard {
   kind: FinishClapCardKind
-  /** The chalk-dust headline: "3 / 3", "14.2K", "16", "245". */
+  /** The headline inside the seal: "3 / 3", "14.2K", "16", "245". */
   hero: string
-  /** The small line above the dust: "WEEK 4 COMPLETE", "NEW BEST · BACK SQUAT". */
+  /** The small line above the headline: "WEEK 4 COMPLETE", "NEW BEST · BACK SQUAT". */
   eyebrow: string
-  /** The line below the dust: "SESSIONS", "LB MOVED", "SETS LOGGED", "LB". */
+  /** The line below the headline: "SESSIONS", "LB MOVED", "SETS LOGGED", "LB". */
   unit: string
   /** The card in plain words, for VoiceOver and TalkBack. */
   accessibilityLabel: string
@@ -247,7 +247,7 @@ export interface FinishData {
   stats: { value: string; label: string }[]
   message: string
   logged: { id: string; name: string; detail: string; done: boolean }[]
-  /** The finish strip's cards, in clap order. Never empty when built by `finishData`. */
+  /** The finish strip's cards, in the order taps show them. Never empty when built by `finishData`. */
   clapDeck?: readonly FinishClapCard[]
 }
 
@@ -575,7 +575,8 @@ export function workoutReviewData(input: {
   exercises: readonly CompletedExercise[]
   /**
    * The workout as this session prescribed it, for each lift's plan line and
-   * the unit of its logged sets, matched by exercise. Empty when the workout is gone: the rows have no plan line.
+   * the unit of its logged sets, matched by exercise. Empty when the workout
+   * is gone: the rows have no plan line.
    */
   plan: readonly PrescribedExercise[]
 }): WorkoutReviewData {
@@ -979,11 +980,9 @@ export function setEditData(input: {
 
 /**
  * Whether Set edit's button logs the set it opened on: the set in hand. The
- * athlete enters what they just did (6 reps, not 8) and expects it logged;
- * when Save only planned it, the set and the workout finished as "Not
- * logged". The sheet's quiet "Save without logging" plans the set in hand
- * instead (a load added before lifting), and any later unlogged set is
- * planned by its Save.
+ * athlete enters what they just did (6 reps, not 8) and expects it logged. The
+ * sheet's quiet "Save without logging" plans that set instead (a load added
+ * before lifting), and Save plans any later unlogged set.
  */
 export function sheetLogsSet(sets: readonly SetData[], setIndex: number): boolean {
   return setIndex === nextSetIndex(sets)
@@ -1016,12 +1015,6 @@ export function editedSet(
   }
 }
 
-/**
- * What Save in Set edit writes for a set that isn't logged: the reps, load and
- * RPE become its plan, and it isn't logged (Log Set does that). Later unlogged
- * sets that were planned at the same load take the new load too, so adding a
- * load to the set in hand carries through the lift. A load of 0 is no load.
- */
 /** The RPE the set edit sheet shows when a set has none. */
 export const SET_EDIT_DEFAULT_RPE = 7
 
@@ -1031,6 +1024,12 @@ function plannedRpe(saved: number | undefined, edited: number | null): number | 
   return edited
 }
 
+/**
+ * What Save in Set edit writes for a set that isn't logged: the reps, load and
+ * RPE become its plan, and it isn't logged (Log Set does that). Later unlogged
+ * sets that were planned at the same load take the new load too, so adding a
+ * load to the set in hand carries through the lift. A load of 0 is no load.
+ */
 export function plannedSets(
   sets: readonly SetData[],
   setIndex: number,
@@ -1101,7 +1100,7 @@ const sameLift = (a: FinishLift, b: FinishLift) =>
   a.liftName.toLowerCase() === b.liftName.toLowerCase() && cardLoad(a.load) === cardLoad(b.load)
 
 /**
- * The finish strip's Clap-to-Cycle deck. Only cards backed by real, non-zero
+ * The finish strip's cards. Only cards backed by real, non-zero
  * data; the opening card follows the day's biggest news:
  * 1. A new best: pr, (week if complete), volume, sets, topSet, (week if mid-week).
  * 2. The week completes: week, volume, sets, topSet (or sets, reps, exercises on bodyweight).

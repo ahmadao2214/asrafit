@@ -1,7 +1,7 @@
 import config from '../../tamagui.config'
 import { RADIUS, RADIUS_ROLES, SPACE, SPACE_GRID } from '../spaceScale'
 
-// Spacing and radius from the design audit's system contract
+// Spacing and radius, as tamagui.config.ts builds its tokens from them
 const tokens = (config as unknown as { tokens: Record<string, Record<string, { val: number }>> })
   .tokens
 

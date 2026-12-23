@@ -1,6 +1,6 @@
 /**
- * The runtime exercise figure, as WGSL: Chalk-Rub Pastel · The Wedge (locked 2026-12-02,
- * docs/exercise-figure/README.md).
+ * The earlier exercise figure, as WGSL: Chalk-Rub Pastel · The Wedge. The app draws the one in
+ * `chalk/`; this stays for reference tests and tooling (docs/exercise-figure/README.md).
  *
  * The character is the signed-distance figure (round cones and ellipsoids on the recorded
  * joints, smooth unions per body part, limb blends near each attachment, garments a few

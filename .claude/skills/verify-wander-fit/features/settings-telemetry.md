@@ -18,7 +18,6 @@ An athlete turns usage analytics off or back on from App Settings, and the choic
 Preconditions:
 
 - `node scripts/verify/run.mjs doctor` passed; the e2e URL is set.
-- The backend has this branch's Convex functions (`users:updateTelemetryPreferences`). CI's PR preview does; the shared dev deployment may not.
 - The persona is `--state onboarded`. `run.mjs all` creates it.
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all settings-telemetry`. It exits `0` with `- settings-telemetry: passed`, and the persona is deleted.
@@ -29,7 +28,7 @@ Preconditions:
 - **Restore.** It taps the switch again and waits for `id: settings-analytics-on`.
 - **Keyboard (#181).** The tap leaves focus on the switch. Space (`inputText: " "`) turns analytics off (`settings-analytics-off`), and `pressKey: Enter` turns it back on (`settings-analytics-on`).
 - **Side effect.** `analyticsOptOut` on the persona's `users` row, read back through the reopened screen.
-- **Proof.** `e2e-artifacts/settings-telemetry/web/<timestamp>/settings-telemetry/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
+- **Proof.** `e2e-artifacts/settings-telemetry/web/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
 
 ## Gotchas
 

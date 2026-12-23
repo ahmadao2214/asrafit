@@ -1,13 +1,13 @@
 import type { Box, Pt } from './types'
 
-// The coach's hand from play-reference.html, without the DOM. The reference
-// sampled paths with getTotalLength; this samples them in plain math so iOS,
-// Android, web and the Node checker all draw the same points.
+// The coach's hand, without the DOM: paths are sampled in plain math, not with
+// getTotalLength, so iOS, Android, web and the Node checker all draw the same
+// points.
 
 export type SamplePt = Pt & { s: number; tx: number; ty: number; nx: number; ny: number }
 export type Sampled = { pts: SamplePt[]; L: number; closed: boolean }
 
-/** Park–Miller, as in the reference. Same seed, same hand. */
+/** Park–Miller. Same seed, same hand. */
 export function seededRandom(seed: number): () => number {
   let state = Math.max(1, Math.floor(Math.abs(seed)) % 2147483647)
   return () => {

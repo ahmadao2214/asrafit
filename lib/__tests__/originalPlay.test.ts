@@ -1,7 +1,7 @@
 import { SCHEMES, sportTheme } from '../sportTokens'
 import { ORIGINAL_PLAY, renderOriginalPlay } from '../originalPlay'
 
-// The route in play-final.html. These strings are the geometry contract.
+// The original route. These strings are the geometry contract.
 const LONG = ['M58 394 Q26 316 66 232', 'M66 232 Q150 318 254 268', 'M254 268 Q302 214 214 172']
 const SHORT = ['M90 356 Q66 290 106 234', 'M106 234 Q180 304 250 262', 'M250 262 Q290 212 214 172']
 

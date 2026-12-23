@@ -2,7 +2,7 @@ import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'reac
 import { sportTheme, type Scheme } from '../lib/sportTokens'
 import type { SportThemeName } from '../lib/sportTamaguiTheme'
 
-// Helpers for screens that moved onto the basketball sport theme (issue #209).
+// Helpers for tests of screens on a sport theme.
 // Every expected colour comes from sportTheme(), never a new hex.
 
 type Styled = { props: { style?: unknown }; parent: Styled | null }

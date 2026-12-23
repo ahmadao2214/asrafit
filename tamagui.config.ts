@@ -24,28 +24,18 @@ import {
 import { buildAllSportTamaguiThemes } from './lib/sportTamaguiTheme'
 import { sportTheme } from './lib/sportTokens'
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// ATHLETIC MOMENTUM DESIGN SYSTEM
-// Youth GPP Training App - Strava-inspired, sporty & bold
-// ═══════════════════════════════════════════════════════════════════════════════
-
-// ─────────────────────────────────────────────────────────────────────────────
-// NEUTRAL PRIMARY (issue #210)
+// ── NEUTRAL PRIMARY (issue #210) ──
 // The primary is the sport board's neutral button face, read from
 // sportTheme(): ink on the whiteboard for light, chalk on the chalkboard for
 // dark. Labels on a $primary fill use $background, never $primaryText.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const LIGHT_PRIMARY = sportTheme('basketball', 'whiteboard').button.hex
 const DARK_PRIMARY = sportTheme('basketball', 'chalkboard').button.hex
 
-// ─────────────────────────────────────────────────────────────────────────────
-// BRAND COLOR TOKENS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── BRAND COLOR TOKENS ──
 
 const brandColors = {
-  // Blue tints with a caller: $brand1 tints the Today card, $brand2 the
-  // RadioButton surface. Neither is the primary (issue #210).
+  // Blue tints. No component uses either, and neither is the primary (issue #210).
   brand1: '#EFF6FF',
   brand2: '#DBEAFE',
 
@@ -147,9 +137,7 @@ const semanticColors = {
   errorDark: '#E11D48',
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CUSTOM TOKENS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── TOKENS ──
 
 // Spacing on a 4pt grid and three radius roles, from lib/spaceScale.ts
 const customTokens = createTokens({
@@ -157,13 +145,9 @@ const customTokens = createTokens({
   space: spaceTokens(),
   radius: { ...RADIUS, true: RADIUS[3] },
   color: {
-    // Brand colors
     ...brandColors,
-    // Intensity colors
     ...intensityColors,
-    // Category colors
     ...categoryColors,
-    // Semantic colors
     ...semanticColors,
     // Base Tamagui colors for compatibility
     ...blue,
@@ -178,9 +162,7 @@ const customTokens = createTokens({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// LIGHT THEME
-// ─────────────────────────────────────────────────────────────────────────────
+// ── LIGHT THEME ──
 
 const lightTheme = {
   // Base background and surfaces
@@ -196,7 +178,6 @@ const lightTheme = {
   surfaceHover: '#F8FAFC',
   surfaceActive: '#F1F5F9',
 
-  // Text colors
   color: '#0F172A', // Deep Navy - primary text
   colorHover: '#1E293B',
   colorPress: '#334155',
@@ -231,33 +212,25 @@ const lightTheme = {
   accentPress: '#C2410C',
   accentBackground: '#FFF7ED',
 
-  // Border colors
   borderColor: '#E2E8F0',
   borderColorHover: '#CBD5E1',
   borderColorPress: '#94A3B8',
   borderColorFocus: LIGHT_PRIMARY,
 
-  // Placeholder
   placeholderColor: '#94A3B8',
 
-  // Shadow
   shadowColor: 'rgba(15, 23, 42, 0.08)',
   shadowColorHover: 'rgba(15, 23, 42, 0.12)',
 
-  // Tab bar
   tabActive: LIGHT_PRIMARY,
   tabInactive: '#64748B',
 
-  // Brand colors in theme
   ...brandColors,
 
-  // Intensity colors
   ...intensityColors,
 
-  // Category colors
   ...categoryColors,
 
-  // Semantic
   ...semanticColors,
 
   // Preserve Tamagui color scales for compatibility
@@ -272,9 +245,7 @@ const lightTheme = {
   ...slate,
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DARK THEME
-// ─────────────────────────────────────────────────────────────────────────────
+// ── DARK THEME ──
 
 const darkTheme = {
   // Base background and surfaces
@@ -290,7 +261,6 @@ const darkTheme = {
   surfaceHover: '#334155',
   surfaceActive: '#475569',
 
-  // Text colors
   color: '#F8FAFC', // Light text on dark
   colorHover: '#E2E8F0',
   colorPress: '#CBD5E1',
@@ -325,25 +295,20 @@ const darkTheme = {
   accentPress: '#F97316',
   accentBackground: '#431407',
 
-  // Border colors
   borderColor: '#334155',
   borderColorHover: '#475569',
   borderColorPress: '#64748B',
   borderColorFocus: DARK_PRIMARY,
 
-  // Placeholder
   placeholderColor: '#64748B',
 
-  // Shadow
   shadowColor: 'rgba(0, 0, 0, 0.3)',
   shadowColorHover: 'rgba(0, 0, 0, 0.4)',
 
-  // Tab bar
   tabActive: DARK_PRIMARY,
   tabInactive: '#94A3B8',
 
-  // Blue tints with a caller (see brandColors). brand1 tints a card; it was
-  // the page background, so tinted cards vanished.
+  // brand1 must differ from the page background, or a card tinted with it vanishes.
   brand1: '#172554',
   brand2: '#1E293B',
 
@@ -428,12 +393,9 @@ const darkTheme = {
   ...slateDark,
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// INTENSITY SUB-THEMES
+// ── INTENSITY SUB-THEMES ──
 // These can wrap workout cards/screens based on selected intensity
-// ─────────────────────────────────────────────────────────────────────────────
 
-// Light mode intensity sub-themes
 const lightIntensityLow = {
   ...lightTheme,
   background: '#ECFDF5',
@@ -467,7 +429,6 @@ const lightIntensityHigh = {
   accent: '#EF4444',
 }
 
-// Dark mode intensity sub-themes
 const darkIntensityLow = {
   ...darkTheme,
   background: '#022C22',
@@ -501,9 +462,7 @@ const darkIntensityHigh = {
   accent: '#EF4444',
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FONT DEFINITIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── FONT DEFINITIONS ──
 
 // Heading font - Bebas Neue for bold, athletic headers
 const headingFont = createFont({
@@ -658,9 +617,7 @@ const bodyFont = createFont({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FINAL CONFIG
-// ─────────────────────────────────────────────────────────────────────────────
+// ── FINAL CONFIG ──
 
 const customConfig = {
   ...defaultConfig,
@@ -675,9 +632,9 @@ const customConfig = {
     dark_intensity_low: darkIntensityLow,
     dark_intensity_medium: darkIntensityMedium,
     dark_intensity_high: darkIntensityHigh,
-    // Option A2 sport themes: 2 full base schemes (chalkboard/whiteboard) plus
-    // 54 minimal 2-key nested sub-themes (`chalkboard_<sportKey>`, `whiteboard_<sportKey>`)
-    // overriding only `marker` and `boardSurface` across all 27 seeded sports.
+    // Sport themes: two full schemes (chalkboard and whiteboard), plus a nested
+    // sub-theme per sport on each (`chalkboard_<sportKey>`, `whiteboard_<sportKey>`)
+    // that overrides only `marker` and `boardSurface`.
     ...buildAllSportTamaguiThemes(darkTheme, lightTheme),
   },
   fonts: {
@@ -698,15 +655,10 @@ declare module 'tamagui' {
   interface TamaguiCustomConfig extends Conf {}
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DESIGN SYSTEM EXPORTS
-// Convenience exports for using in components
-// ─────────────────────────────────────────────────────────────────────────────
+// ── EXPORTS FOR COMPONENTS ──
 
-// Intensity level type for type-safe usage
 export type IntensityLevel = 'low' | 'medium' | 'high'
 
-// Map intensity to theme name
 export const intensityThemeMap = {
   low: 'intensity_low',
   medium: 'intensity_medium',
@@ -716,32 +668,27 @@ export const intensityThemeMap = {
 // GPP Category IDs to accent colors
 export const categoryAccentColors = {
   1: {
-    // Endurance
     primary: categoryColors.catEndurance,
     light: categoryColors.catEnduranceLight,
     dark: categoryColors.catEnduranceDark,
   },
   2: {
-    // Power
     primary: categoryColors.catPower,
     light: categoryColors.catPowerLight,
     dark: categoryColors.catPowerDark,
   },
   3: {
-    // Rotation
     primary: categoryColors.catRotation,
     light: categoryColors.catRotationLight,
     dark: categoryColors.catRotationDark,
   },
   4: {
-    // Strength
     primary: categoryColors.catStrength,
     light: categoryColors.catStrengthLight,
     dark: categoryColors.catStrengthDark,
   },
 } as const
 
-// Brand color constants for direct use
 /** The light primary: the whiteboard button face (issue #210). */
 export const brandPrimary = LIGHT_PRIMARY
 
@@ -750,5 +697,5 @@ export const tabTints = {
   light: { active: lightTheme.tabActive, inactive: lightTheme.tabInactive },
   dark: { active: darkTheme.tabActive, inactive: darkTheme.tabInactive },
 } as const
-export const brandAccent = '#F97316' // Flame Orange
-export const brandNavy = '#0F172A' // Deep Navy
+export const brandAccent = '#F97316'
+export const brandNavy = '#0F172A'
