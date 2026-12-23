@@ -793,7 +793,13 @@ describe('payoff muscle glow', () => {
   })
 
   it('fades the fill, its edge, its contour and its seal together', () => {
-    expect(CHALK_SHADER.match(/let glow=1\.-clamp\(paint\.marker\.w,0\.,1\.\);/g)).toHaveLength(2)
+    // Both passes take the brighter side, and the payoff leaves both sides to the palette.
+    expect(CHALK_SHADER).toContain(
+      'fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}'
+    )
+    expect(CHALK_SHADER.match(/let fades=sideFade\(\);/g)).toHaveLength(2)
+    expect(CHALK_SHADER).toContain('let fade=min(fades.x,fades.y);\n let glow=1.-clamp(fade,0.,1.);')
+    expect(CHALK_SHADER).toContain('let glow=1.-clamp(min(fades.x,fades.y),0.,1.);')
     expect(CHALK_SHADER).toContain('col=mix(col,mix(band,tint,inside),line*glow);')
     expect(CHALK_SHADER).toContain(
       'if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}'

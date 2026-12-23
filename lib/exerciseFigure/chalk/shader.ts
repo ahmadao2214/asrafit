@@ -1,4 +1,5 @@
 import { sportTheme, type Scheme } from '../../sportTokens'
+import { JOINT_NAMES } from '../motion'
 import { hexRgb } from '../palette'
 import { HAIR_HIGH, HAIR_LOW, WIDTH } from './female'
 import { TAIL_POINTS, TAIL_RINGS, TAIL_SIDES } from './tail'
@@ -15,6 +16,15 @@ const SLIM = (() => {
   }
   return fn + `return ${f(WIDTH[WIDTH.length - 1][1])};}`
 })()
+
+/** One bit per joint in JOINT_NAMES order, set on the joints of one side. */
+const sideBits = (suffix: string) => {
+  const words = [0, 0]
+  JOINT_NAMES.forEach((name, i) => {
+    if (name.endsWith(suffix)) words[i >> 5] |= 1 << (i & 31)
+  })
+  return `vec2u(${words.map((w) => `${w >>> 0}u`).join(',')})`
+}
 
 /** Paint for materials 10..16 (apparatus.ts), sRGB. The rim and the square are the board's Ember pen. */
 function apparatusPaint(scheme: Scheme): string {
@@ -111,7 +121,10 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
  * `scene.tail`. At 0 every value is computed exactly as before she existed.
  * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
  * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
- * as in every exercise demo) to 1 (no pigment, edge or contour at all). */
+ * as in every exercise demo) to 1 (no pigment, edge or contour at all).
+ * `scene.hair.z` and `.w` do the same for the athlete's left and right side (`effort.ts`). Either
+ * both sides hold the same fade, or one is fully faded: that resting side is drawn with no
+ * working muscle, except the core and lower back, which work on both sides at once. */
 const chalkShader = (gear: boolean) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
@@ -192,7 +205,8 @@ struct Out {
  @builtin(position) position:vec4f, @location(0) normal:vec3f,
  @location(1) mat:vec4f, @location(2) local:vec3f,
  @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32,
- @location(6) @interpolate(flat) gone:f32
+ @location(6) @interpolate(flat) gone:f32,
+ @location(7) @interpolate(flat) side:i32, @location(8) middle:vec2f
 }
 ${SLIM}
 fn tailPoint(i:i32)->vec3f{return scene.tail[clamp(i,0,${TAIL_POINTS - 1})].xyz;}
@@ -220,6 +234,15 @@ fn tailVertex(ring:u32,side:u32,head:mat4x4f)->TailVertex{
  out.n=normalize(x*(cos(a)*.82)+y*sin(a));
  return out;
 }
+// 1 on a joint of the left side, -1 on the right, 0 on the spine, the head and equipment.
+fn jointSide(j:u32)->i32{
+ if(j>63u){return 0;}
+ let w=j/32u;let bit=1u<<(j%32u);
+ let l=${sideBits('_l')};let r=${sideBits('_r')};
+ return select(select(0,-1,(r[w]&bit)!=0u),1,(l[w]&bit)!=0u);
+}
+// How far each side has faded: left, right.
+fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}
 fn matrix(j:u32)->mat4x4f {
  if(j<55u){return bone[j];}
  return scene.equipment[j-55u];
@@ -280,6 +303,12 @@ fn deform(v:In)->Out{
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
  out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
  out.gone=select(0.,scene.hair.y,v.joints.x==57u);
+ // The core and the lower back alone, for the side at rest.
+ let middle=vec2f(dot(v.m3.yz,paint.primary[3].yz),dot(v.m3.yz,paint.support[3].yz));
+ out.middle=select(middle,vec2f(0.),v.joints.w==2u);
+ // Limbs and shoulders take their joint's side: the inner thighs cross the midline. 0 is the trunk.
+ let near=jointSide(v.joints.x);
+ out.side=select(select(near,jointSide(v.joints.y),near==0),0,v.joints.w==3u);
  return out;
 }
 @vertex fn skin(v:In)->Out{return deform(v);}
@@ -388,10 +417,15 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
  col+=vec3f(.09*(.5-grain)*select(.25,.48,m<.5 && !jerseyMask));
  col*=mix(1.,v.mat.y,.35);
  let ma=paint.marker.xyz;
- let glow=1.-clamp(paint.marker.w,0.,1.);
+ let fades=sideFade();
+ let fade=min(fades.x,fades.y);
+ let glow=1.-clamp(fade,0.,1.);
+ let left=select(v.side>0,v.local.x>0.,v.side==0);
+ let resting=select(fades.y,fades.x,left)>fade;
 
  var core=v.mat.z;
  var help=v.mat.w;
+ var middle=v.middle;
  // Compression panels. The pelvis covers both proximal lofts at deep flexion.
  if((trunk || leg) && z<.115 && z>-.46){
 
@@ -409,6 +443,7 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
   let masks=vec4f(quad,glute,ham,flex);
   core=min(1.,dot(masks,vec4f(paint.primary[0].xyz,paint.primary[3].w)));
   help=min(1.,dot(masks,vec4f(paint.support[0].xyz,paint.support[3].w)));
+  middle=vec2f(0.);
  }
  if(trunk && z>.116 && z<.57){
   let side=smoothstep(-.046,.023,p.y);
@@ -421,10 +456,12 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
   let front=1.-side;
   core=max(core*front,dot(vec3f(lat,back,lower),vec3f(paint.primary[2].xy,paint.primary[3].z)));
   help=max(help*front,dot(vec3f(lat,back,lower),vec3f(paint.support[2].xy,paint.support[3].z)));
+  middle=max(middle*front,lower*vec2f(paint.primary[3].z,paint.support[3].z));
  }
  if(trunk && paint.primary[3].y>.5){
   let oblique=smoothstep(.104,.17,z)*(1.-smoothstep(.266,.353,z))*(1.-smoothstep(.001,.067,p.y));
   core=max(core,oblique);
+  middle.x=max(middle.x,oblique);
  }
  // Project a fixed diagonal in the bind pose. The projection factor is
  // constant for the rep and independent of limb velocity or camera pitch.
@@ -440,9 +477,11 @@ ${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(
  if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
  let support=mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe);
  let band=vec3f(.034,.029,.025);
- let ds=clamp(fwidth(help)*.47,.025,.32);
- col=mix(col,support,smoothstep(.61-ds,.61+ds,help));
- let grad=length(vec2f(dpdx(core),dpdy(core)));
+ // Slopes are taken before the side at rest is cut away, so the cut draws no edge of its own.
+ let ds=clamp(select(fwidth(help),fwidth(middle.y),resting)*.47,.025,.32);
+ let grad=select(length(vec2f(dpdx(core),dpdy(core))),length(vec2f(dpdx(middle.x),dpdy(middle.x))),resting);
+ if(resting){core=middle.x;help=middle.y;}
+ col=mix(col,support,smoothstep(.61-ds,.61+ds,help)*glow);
  let dw=clamp(grad*scene.viewport.w*1.04,.062,.363);
  let line=smoothstep(.46-dw*1.33,.46-dw*.88,core);
  let inside=smoothstep(.46-dw*.14,.46+dw*.27,core);
@@ -481,7 +520,8 @@ fn outlined(a:f32)->f32{
  let xy=vec2i(pos.xy);
  let halfSize=scene.viewport.xy*.5;
  let dark=paint.bg.w<.5;
- let glow=1.-clamp(paint.marker.w,0.,1.);
+ let fades=sideFade();
+ let glow=1.-clamp(min(fades.x,fades.y),0.,1.);
  // Fade the muscle contour out smoothly as glow drops toward .35.
  let contour=glow*smoothstep(.35,.6,glow);
  let fadeEdge=1.-smoothstep(0.,.85,glow);

@@ -1,6 +1,7 @@
 import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '../motion'
 import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
+import { EFFORT_BY_CLIP, createGlowClock, type Effort } from './effort'
 import { narrow } from './female'
 import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
 import { orbitBounds } from './orbit'
@@ -182,6 +183,8 @@ function createTailClock(
 export type ChalkPlayerOptions = {
   /** Which athlete to draw. Defaults to the standard athlete. */
   athlete?: Athlete
+  /** When its muscles work. Defaults to the clip's own entry; for the glow checks. */
+  effort?: Effort
 }
 
 /** Clip-local state is reused throughout a loop, including paused redraws. */
@@ -189,7 +192,7 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
   // A clip whose ponytail still fails its checks draws the standard athlete until it's repaired.
   const athlete: Athlete =
     options.athlete === 'female' && !PONYTAIL_HELD_BACK.has(clip) ? 'female' : 'standard'
-  return createPlayer(clip, base64, athlete)
+  return createPlayer(clip, base64, athlete, options.effort)
 }
 
 /** Measure the female tail even on clips that still fall back in the app. */
@@ -197,7 +200,12 @@ export function createPonytailGatePlayer(clip: string, base64: string) {
   return createPlayer(clip, base64, 'female')
 }
 
-function createPlayer(clip: string, base64: string, athlete: Athlete) {
+function createPlayer(
+  clip: string,
+  base64: string,
+  athlete: Athlete,
+  effort: Effort | undefined = EFFORT_BY_CLIP[clip]
+) {
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
   const period = motion.loopFrames / c.fps
@@ -229,11 +237,13 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
   matrix(block, BONE_FLOATS + 44, c.envM)
   block[BONE_FLOATS + SCENE_HAIR] = athlete === 'female' ? 1 : 0
   const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
+  const glow = effort ? createGlowClock(effort, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
   let previousAngle = NaN
   /** How the motion is framed from any side. Measured once, over the whole loop. */
   const framing = () => (orbit ??= orbitBounds(motion, c))
-  function packed(t: number, azimuth = 0) {
+  /** The block for time `t`. `still` says this frame is held on screen, not part of a loop. */
+  function packed(t: number, azimuth = 0, still = false) {
     const angle = Number.isFinite(azimuth) ? azimuth : 0
     if (angle !== previousAngle) {
       const a = ((view.yaw + angle) * Math.PI) / 180
@@ -272,6 +282,11 @@ function createPlayer(clip: string, base64: string, athlete: Athlete) {
     matrix(block, PROP_MATRIX, frame.propM)
     matrix(block, BONE_FLOATS + 28, frame.prop2M)
     tail?.(t, block)
+    if (glow) {
+      const [left, right] = glow(t, still)
+      block[BONE_FLOATS + SCENE_HAIR + 2] = 1 - left
+      block[BONE_FLOATS + SCENE_HAIR + 3] = 1 - right
+    }
     return block
   }
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) =>

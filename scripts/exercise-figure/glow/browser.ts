@@ -1,0 +1,69 @@
+/** Opens the drawing page in headless Chrome, which has a real GPU without a simulator. */
+import { resolve } from 'node:path'
+import { chromium } from 'playwright-core'
+import type { FigureApi } from './page'
+
+const HERE = import.meta.dir
+const ROOT = resolve(HERE, '../../..')
+
+async function bundle(root: string): Promise<string> {
+  const built = await Bun.build({
+    entrypoints: [resolve(HERE, 'page.ts')],
+    target: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false' },
+    plugins: [
+      {
+        name: 'figure-root',
+        setup(build) {
+          // Another checkout's figure behind the same page, to compare the two.
+          build.onResolve({ filter: /^\.\.\/\.\.\/\.\.\// }, ({ path, importer }) => {
+            if (!importer.endsWith('glow/page.ts')) return undefined
+            return { path: Bun.resolveSync(resolve(root, path.slice(9)), root) }
+          })
+        },
+      },
+    ],
+  })
+  if (!built.success) throw new AggregateError(built.logs, 'The page did not build')
+  return built.outputs[0].text()
+}
+
+export interface Figure {
+  run<K extends keyof FigureApi>(
+    name: K,
+    job: Parameters<FigureApi[K]>[0]
+  ): Promise<Awaited<ReturnType<FigureApi[K]>>>
+  close(): Promise<void>
+}
+
+/** `root` is the checkout whose figure is drawn. Default: this one. */
+export async function openFigure(root = ROOT): Promise<Figure> {
+  const code = await bundle(root)
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH,
+    channel: process.env.CHROME_PATH ? undefined : 'chrome',
+    // A CI machine has no GPU. There Chrome draws in software: slower, but it runs the same shader.
+    args: process.env.CI
+      ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--enable-unsafe-webgpu'],
+  })
+  const page = await browser.newPage()
+  // WebGPU needs a secure page. Nothing leaves the machine: every request is answered here.
+  await page.route('**/*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Figure</title>' })
+  )
+  await page.goto('https://figure.test/')
+  await page.addScriptTag({ content: code, type: 'module' })
+  await page.waitForFunction(() => 'figure' in globalThis)
+  return {
+    run: (name, job) =>
+      page.evaluate(
+        ([method, input]) =>
+          (globalThis as unknown as { figure: Record<string, (j: unknown) => never> }).figure[
+            method
+          ](input),
+        [name, job] as const
+      ),
+    close: () => browser.close(),
+  }
+}
