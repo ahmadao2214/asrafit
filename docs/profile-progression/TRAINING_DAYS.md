@@ -6,18 +6,16 @@ It replaces the #266 section of the profile and progression draft (`t3/profile-p
 
 ## Design
 
-One sheet from the open Training days row on Profile, on `SystemSheet`.
+Changed by Azhar on 2026-12-22, after the first version shipped (#468): it had too much copy, and the workouts didn't belong on this screen.
 
-- Seven weekday buttons in a fixed order. Tapping one adds or removes it. At least one stays on.
-- Each chosen day shows its workout and its date in the first new week. The list updates on every tap.
-- A changed row says how: "Jan 1, was Wed" or "Jan 2, added to your week". There is no "New" label.
-- The line under the title says what the list is: "First week: Dec 28 to Jan 3. This week stays as is."
-- A line under the list says: "Later weeks use the same days. You can still move a workout in Program."
-- A workout that leaves the week is named and struck through: "Leaves every week from Dec 28."
-- Two totals sit above Save: workouts each week, and workouts in the whole phase with the date it ends.
-- With large text or on a short phone, one sentence replaces the totals and stays above Save. It names what leaves.
-- Save names the days ("Save Mon, Fri"). Afterwards Profile repeats the start date and every exception.
-- A failed save keeps the sheet and the choice, and says the days were not changed.
+One short sheet, on `SystemSheet`. The Training days row on Profile opens it with one tap.
+
+- Seven weekday tiles, Monday first, as in the First Run. Tapping one adds or removes it. At least one stays on.
+- One line, once the days are different: "Starts Dec 28".
+- Save. It is off until the days are different.
+- The row on Profile then says "4 a week from Dec 28", until the change begins.
+- Nothing else. No workouts, dates per day, totals, hints or questions. Program shows the workouts.
+- A failed save keeps the sheet and the choice: "Not saved. Check your connection." If the sheet was closed, the row says "Not saved".
 
 ## Rules
 
@@ -26,7 +24,7 @@ One sheet from the open Training days row on Profile, on `SystemSheet`.
 3. They carry on through the later phases. The number of weeks in a phase does not change.
 4. Workouts follow their order in the week. The first chosen day gets workout 1, so dropping a day drops the last workout, not that day's workout.
 5. A week with a paused or open workout is not changed.
-6. Save checks the preview again inside the write. If anything moved, nothing is written and the new preview is shown.
+6. Save checks the preview again inside the write. If the plan changed, nothing is written. The app sends it once more as it is now, or, when the start date is another one, says so and waits for a second tap.
 
 ## What the prototype does not cover
 
@@ -36,7 +34,7 @@ Azhar approved these recommendations with the spec.
 
 The app numbers workouts from the first training day on or after the plan's start (`findFirstTrainingDate` in `convex/workoutCalendar.ts`). A Mon, Wed, Fri athlete who started on a Thursday has workout 1 on Friday and workout 3 on Wednesday.
 
-**Recommendation:** the sheet starts its list on the weekday the first new week starts, so dates always run downward. An athlete whose week starts on Friday sees Fri first and Thu last.
+The sheet has no dates per day, so its tiles stay Monday first.
 
 ### Changing days must not move old dates
 
@@ -56,13 +54,13 @@ The training week and later dates do not change when one workout is done early o
 
 ### Several moved workouts
 
-**Recommendation:** a moved workout stays on its date whenever its slot survives and the date is free. If any week has a conflict, ask once per week, soonest first, at most one question on screen. Save stays off until all are answered.
+**Recommendation:** a moved workout stays on its date whenever its slot survives and the date is free. If the new days have no place for it, or put another workout on its date, it still keeps its date and that week's last other workout makes way. The sheet doesn't ask (2026-12-22): the move was the athlete's own choice, and Program can change it.
 
 ### Swapped workouts
 
 An athlete can put one workout in another's slot.
 
-**Recommendation:** a swap stays while its slot exists. The list shows the swapped workout, not the default. If the slot leaves, ask as for a moved workout.
+**Recommendation:** a swap stays while its slot exists. If the slot leaves, it is kept as a moved workout is.
 
 ### Ahead of or behind the calendar
 
@@ -87,7 +85,7 @@ Program only moves a workout within its Sunday to Saturday week, and the streak 
 - [ ] Convex tests: a workout done early or late shows once, on the day it was done, and later dates do not move.
 - [ ] Convex tests: each rule and recommendation above, including a workout started between preview and save, a repeat save, an empty choice and another athlete's program.
 - [ ] Convex tests: a phase that mixes 3 and 4 workout weeks reaches its check-in at the right total.
-- [ ] Component tests: labels, first-week line, conflict question, failed save, Cancel, last day, large text.
+- [ ] Component tests: labels, the start date, a kept move, failed save, Close, last day.
 - [ ] A Maestro flow, "change days from Profile", with a feature-map entry. Today, Program and the calendar show the new days.
 - [ ] `bun run test:ci` and `bun run typecheck` pass, a recording is in the PR, and Astra has reviewed the diff.
 
