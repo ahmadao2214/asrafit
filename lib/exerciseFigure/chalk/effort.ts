@@ -30,7 +30,7 @@ export const RESUME_SECONDS = 0.15
 /** How finely the curves are searched, in seconds and in phase. */
 const SEARCH_STEP = 1 / 240
 
-export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {}
+export { EFFORT_BY_CLIP } from './effortByClip'
 
 function at(curve: GlowCurve, phase: number): number {
   if (curve.length === 1) return curve[0][1]

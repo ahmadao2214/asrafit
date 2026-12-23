@@ -7,10 +7,14 @@ import {
   movingGlow,
   stillGlow,
   type Effort,
+  type EffortKind,
+  type GlowCurve,
 } from '../exerciseFigure/chalk/effort'
+import { musclesForExercise } from '../exerciseFigure/chalk/muscles'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
+import { FIGURE_CLIP_BY_SLUG, teachingClipForSlug } from '../exerciseFigure/clips'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
 
 const both: Effort = {
@@ -35,6 +39,59 @@ const alternating: Effort = {
     [0.9, 0],
   ],
 }
+/** The spec's list (docs/muscle-glow/SPEC.md), by clip. A star lights one side at a time. */
+const SPEC: Readonly<Record<EffortKind, string>> = {
+  rep: `
+    goblet lunge* rdl back_squat pull_up push_press front_squat hip_thrust trap_bar_deadlift
+    single_leg_glute_bridge* bench_press kroc_row* single_leg_rdl* woodchop inverted_row
+    toes_to_bar push_up side_plank_hip_dip overhead_press bulgarian_split_squat*
+    cossack_squat* conventional_deadlift hanging_leg_raise db_shoulder_press kickstand_rdl*
+    step_up* glute_bridge assisted_pistol_squat* bodyweight_squat deficit_reverse_lunge*
+    low_box_step_up* assisted_squat lateral_lunge* lateral_step_up_clean*
+    single_leg_hip_thrust* single_leg_squat_box_clean* walking_lunge* bicycle_crunch
+    inchworm lying_leg_raise walking_lunge_rotation* walking_rdl_reach* assisted_pull_up
+    bar_row close_grip_bench_press db_lateral_raise decline_push_up diamond_pushup
+    ez_curl_skullcrusher feet_elevated_inverted_row half_kneeling_press* incline_push_up
+    kneeling_med_ball_rotation landmine_press* pike_pushup sa_db_floor_press*
+    scapular_pull_up trx_row wall_handstand_push_up wall_push_up adapt_band_row
+    adapt_cable_row adapt_chest_supported_row adapt_close_grip_lat_pulldown
+    adapt_db_bench_press adapt_db_row* adapt_face_pull adapt_hamstring_curl
+    adapt_incline_bench_press adapt_incline_db_press adapt_lat_pulldown
+    adapt_sa_db_bench_press* adapt_sa_rotational_bench_press* adapt_single_arm_cable_row*
+    adapt_straight_arm_pulldown`,
+  jump: `
+    jump_squat box_jump_warmup kettlebell_swing skater_jump* split_squat_jump*
+    vertical_jump_warmup alternating_lunge_jump* broad_jump consecutive_broad_jumps
+    depth_jump pogo_hops burpee squat_thrust explosive_pushup med_ball_chest_pass
+    med_ball_overhead_pass med_ball_overhead_throw_warmup med_ball_rotational_throw
+    med_ball_slam rotational_med_ball_slam`,
+  lowering: `
+    drop_landing snap_down negative_pull_up nordic_curl deceleration_skater_jump*`,
+  hold: `
+    plank glute_bridge_march plank_shoulder_taps bear_crawl_hold side_plank hollow_body_hold
+    knee_plank knee_side_plank reverse_plank single_arm_plank stability_ball_plank
+    double_overhead_carry farmers_carry front_rack_carry goblet_carry overhead_plate_carry
+    single_arm_overhead_carry* suitcase_carry* trap_bar_carry zercher_carry bear_crawl
+    quadruped_belly_lift reverse_bear_crawl tall_kneeling_pallof_hold dead_bug
+    dead_bug_with_reach bird_dog bird_dog_band bird_dog_crunch pallof_press
+    pallof_press_march mountain_climbers`,
+  gait: `
+    lateral_shuffle high_knees jumping_jacks a_skip b_skip butt_kicks carioca heel_toe_walk*
+    jog* lateral_skip* power_skip shuttle_sprint skip sled_push* sprint tank_push*`,
+  stretch: `
+    wgs hip_90_90 hip_circles standing_rotation_reach walking_knee_hug* walking_spiderman
+    adapt_arm_circles adapt_hip_flexor_stretch* adapt_thoracic_rotation
+    arm_cross_body_stretch* cat_cow scorpion_stretch* shoulder_pass_through
+    walking_cradle_stretch* walking_quad_stretch*`,
+}
+
+/** Seconds in one loop of each clip in the table. */
+const PERIODS: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.keys(EFFORT_BY_CLIP).map((clip) => [
+    clip,
+    createChalkPlayer(clip, MOTION_BASE64[clip]).period,
+  ])
+)
 const PHASES = Array.from({ length: 400 }, (_, i) => i / 400)
 
 /** Whether the sides are ever lit at once. Between two neighbouring points of either curve, a
@@ -46,6 +103,33 @@ function overlaps(effort: Effort): boolean {
     const next = points[i + 1] ?? points[0] + 1
     return movingGlow(effort, (p + next) / 2).every((glow) => glow > 0)
   })
+}
+
+/** The quickest fade, as the seconds it would take to go from dark to full. */
+function quickestFade(curve: GlowCurve, period: number): number {
+  return Math.min(
+    ...curve.map(([p, glow], i) => {
+      const [to, next] = curve[i + 1] ?? [curve[0][0] + 1, curve[0][1]]
+      return ((to - p) * period) / Math.abs(next - glow)
+    })
+  )
+}
+
+/** The most pulses in any one second, both sides added together. */
+function pulsesInASecond(effort: Effort, period: number): number {
+  const STEP = 1 / 120
+  const rises: number[] = []
+  let low = false
+  for (let t = 0; t < 2 * period + 2; t += STEP) {
+    const glow = Math.max(...movingGlow(effort, t / period))
+    if (glow < 0.45) low = true
+    else if (low && glow > 0.9) {
+      rises.push(t)
+      low = false
+    }
+  }
+  // Two rises exactly a second apart are not in the same second.
+  return Math.max(0, ...rises.map((t) => rises.filter((u) => u >= t && u < t + 1 - STEP).length))
 }
 
 describe('glow curves', () => {
@@ -124,9 +208,17 @@ describe('the figure', () => {
   ]
 
   it('stays lit in full without an entry', () => {
+    const unlisted = 'foam_roll_quads'
+    expect(EFFORT_BY_CLIP).not.toHaveProperty(unlisted)
+    const player = createChalkPlayer(unlisted, MOTION_BASE64[unlisted])
+    for (const p of [0, 0.3, 0.7]) expect(fades(player.packed(p * player.period))).toEqual([0, 0])
+  })
+
+  it('follows its entry', () => {
     const player = createChalkPlayer(clip, MOTION_BASE64[clip])
-    if (!EFFORT_BY_CLIP[clip])
-      for (const p of [0, 0.3, 0.7]) expect(fades(player.packed(p * player.period))).toEqual([0, 0])
+    const [left] = movingGlow(EFFORT_BY_CLIP[clip], 0.2)
+    expect(left).toBeCloseTo(0.4, 5)
+    expect(fades(player.packed(0.2 * player.period))[0]).toBeCloseTo(1 - left, 5)
   })
 
   it('carries each side to the shader, and tells a still from the loop', () => {
@@ -149,6 +241,57 @@ describe('the figure', () => {
 
 describe('the entries', () => {
   const entries = Object.entries(EFFORT_BY_CLIP)
+
+  it('covers every clip the app shows with a muscle lit, and no others', () => {
+    const lit = Object.keys(FIGURE_CLIP_BY_SLUG).filter((slug) => {
+      const { primary, supporting } = musclesForExercise(slug)
+      return primary.length + supporting.length > 0
+    })
+    const clips = new Set(lit.map((slug) => teachingClipForSlug(slug)))
+    expect(Object.keys(EFFORT_BY_CLIP).sort()).toEqual([...clips].sort())
+  })
+
+  it('matches the kinds and one-sided clips in the spec', () => {
+    const table = Object.fromEntries(
+      Object.keys(SPEC).map((kind) => [
+        kind,
+        entries
+          .filter(([, effort]) => effort.kind === kind)
+          .map(([clip, effort]) => clip + (effort.right ? '*' : ''))
+          .sort(),
+      ])
+    )
+    const spec = Object.entries(SPEC).map(([kind, clips]) => [
+      kind,
+      clips.trim().split(/\s+/).sort(),
+    ])
+    expect(table).toEqual(Object.fromEntries(spec))
+  })
+
+  it('takes at least 0.15 s from dark to full', () => {
+    const quick = entries.flatMap(([clip, { left, right }]) =>
+      [left, right ?? left]
+        .map((curve) => quickestFade(curve, PERIODS[clip]))
+        .filter((seconds) => seconds < 0.15)
+        .map((seconds) => `${clip} ${seconds.toFixed(3)}`)
+    )
+    expect(quick).toEqual([])
+  })
+
+  it('never pulses more than three times in a second', () => {
+    expect(pulsesInASecond(alternating, 0.8)).toBe(3)
+    expect(pulsesInASecond(alternating, 0.5)).toBe(4)
+    const busy = entries.filter(([clip, effort]) => pulsesInASecond(effort, PERIODS[clip]) > 3)
+    expect(busy.map(([clip]) => clip)).toEqual([])
+  })
+
+  it('reaches full in every clip that is not a stretch, and stays soft in a stretch', () => {
+    const wrong = entries.filter(([, { kind, left, right }]) => {
+      const peak = Math.max(...[...left, ...(right ?? [])].map(([, glow]) => glow))
+      return peak !== (kind === 'stretch' ? 0.5 : 1)
+    })
+    expect(wrong.map(([clip]) => clip)).toEqual([])
+  })
 
   it('has rising phases and brightness within range', () => {
     const bad = entries.filter(([, { left, right }]) =>
