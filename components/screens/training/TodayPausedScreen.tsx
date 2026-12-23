@@ -1,6 +1,7 @@
 import React from 'react'
 import { YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
+import { DISCARD_FAILED } from '../../../lib/saveMessages'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { PausedLift, ScorebugData, SessionClockData } from '../../../lib/trainingScreens'
@@ -9,6 +10,7 @@ import {
   Body,
   DIVIDER_OPACITY,
   SectionTitle,
+  StatusNote,
   SystemThemeProvider,
   TextAction,
   hexWithAlpha,
@@ -43,6 +45,10 @@ export interface TodayPausedScreenProps {
   clock?: SessionClockData | null
   /** True while Resume or Discard is in flight. */
   busy?: boolean
+  /** The last discard failed: said in the dialog, or under the buttons once it is closed. */
+  discardFailed?: boolean
+  /** What `busy` is waiting for, once that is slow. */
+  note?: string | null
   /** Shows the dialog that asks before the session is thrown away. */
   confirmingDiscard?: boolean
   onResumeWorkout?: () => void
@@ -56,11 +62,13 @@ export interface TodayPausedScreenProps {
 
 function DiscardDialog({
   busy,
+  failed,
   onConfirmDiscard,
   onKeepWorkout,
   testID,
 }: {
   busy: boolean
+  failed: boolean
   onConfirmDiscard?: () => void
   onKeepWorkout?: () => void
   testID: string
@@ -83,9 +91,10 @@ function DiscardDialog({
       >
         <YStack gap="$1.5">
           <SectionTitle>{DISCARD_TITLE}</SectionTitle>
-          <Body>
-            {"The sets you logged won't count. You can start this workout fresh any time."}
-          </Body>
+          <Body>The sets you logged won’t count. You can start this workout fresh any time.</Body>
+          {failed ? (
+            <StatusNote testID={`${testID}-discard-failed`}>{DISCARD_FAILED}</StatusNote>
+          ) : null}
         </YStack>
         <YStack gap="$1">
           <ActionButton
@@ -118,6 +127,8 @@ function TodayPausedInner({
   lifts,
   clock,
   busy = false,
+  discardFailed = false,
+  note = null,
   confirmingDiscard = false,
   onResumeWorkout,
   onDiscardWorkout,
@@ -127,6 +138,7 @@ function TodayPausedInner({
   testID,
 }: Required<Pick<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<TodayPausedScreenProps, 'sport' | 'scheme' | 'testID'>) {
+  const below = note ?? (discardFailed && !confirmingDiscard ? DISCARD_FAILED : null)
   const next = lifts.find((lift) => lift.status === 'next')
   // Told from the session itself: paused only when the athlete paused it.
   const running = Boolean(clock && clock.pausedAt === undefined)
@@ -167,6 +179,7 @@ function TodayPausedInner({
             <Scrim testID={`${testID}-scrim`} />
             <DiscardDialog
               busy={busy}
+              failed={discardFailed}
               onConfirmDiscard={onConfirmDiscard}
               onKeepWorkout={onKeepWorkout}
               testID={testID}
@@ -216,6 +229,7 @@ function TodayPausedInner({
           scheme={scheme}
           testID={`${testID}-discard`}
         />
+        {below ? <StatusNote testID={`${testID}-note`}>{below}</StatusNote> : null}
       </YStack>
     </TrainingScreen>
   )

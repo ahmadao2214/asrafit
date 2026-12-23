@@ -1,8 +1,16 @@
 import React from 'react'
-import { Platform } from 'react-native'
+import { Alert, Platform } from 'react-native'
 import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { OfflineLineContext } from '../../hooks/useOffline'
+import { SLOW_SAVE_MS } from '../../hooks/useSlow'
+import {
+  SHEET_SAVE_FAILED,
+  STILL_SAVING_SHEET,
+  STILL_SAVING_SHEET_OFFLINE,
+  notSavedTitle,
+} from '../../lib/saveMessages'
 
 let mockProgram: any
 let mockIntakes: any[] | undefined = []
@@ -432,6 +440,97 @@ describe('Profile', () => {
     } finally {
       log.mockRestore()
     }
+  })
+
+  describe('a slow save', () => {
+    let alert: jest.SpyInstance
+    beforeEach(() => {
+      jest.useFakeTimers()
+      alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      alert.mockRestore()
+      jest.useRealTimers()
+    })
+    const slow = () =>
+      act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+
+    it('says the max is still saving, can be closed, and reopens on it without sending it twice', async () => {
+      let land!: (value: null) => void
+      mockSetMax.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      const view = renderProfile()
+      fireEvent.press(view.getByTestId('profile-max-back_squat'))
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '150')
+      fireEvent.press(view.getByTestId('max-sheet-save'))
+      expect(view.queryByTestId('max-sheet-error')).toBeNull()
+      await slow()
+      expect(view.getByTestId('max-sheet-error')).toHaveTextContent(STILL_SAVING_SHEET)
+      fireEvent.press(view.getByTestId('max-sheet-close'))
+      expect(view.queryByTestId('max-sheet-weight')).toBeNull()
+      fireEvent.press(view.getByTestId('profile-max-back_squat'))
+      expect(view.getByTestId('max-sheet-weight').props.value).toBe('150')
+      fireEvent.press(view.getByTestId('max-sheet-save'))
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      await act(async () => land(null))
+      expect(view.queryByTestId('max-sheet-weight')).toBeNull()
+      expect(alert).not.toHaveBeenCalled()
+    })
+
+    it('leaves "keep the app open" to the offline line while that shows', async () => {
+      mockSetMax.mockReturnValueOnce(new Promise(() => {}))
+      const view = render(
+        <OfflineLineContext.Provider value={true}>
+          <ProfilePage />
+        </OfflineLineContext.Provider>,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.press(view.getByTestId('profile-max-back_squat'))
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '150')
+      fireEvent.press(view.getByTestId('max-sheet-save'))
+      await slow()
+      expect(view.getByTestId('max-sheet-error')).toHaveTextContent(STILL_SAVING_SHEET_OFFLINE)
+      expect(STILL_SAVING_SHEET_OFFLINE).not.toMatch(/app open/)
+    })
+
+    it('opens another lift on its own while one is saving, and says if that one fails', async () => {
+      let fail!: (error: Error) => void
+      mockSetMax.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      const view = renderProfile()
+      fireEvent.press(view.getByTestId('profile-max-back_squat'))
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '150')
+      fireEvent.press(view.getByTestId('max-sheet-save'))
+      fireEvent.press(view.getByTestId('max-sheet-close'))
+      fireEvent.press(view.getByTestId('profile-max-trap_bar_deadlift'))
+      expect(view.getByTestId('max-sheet-weight').props.value).toBe('235')
+      await act(async () => fail(new Error('server')))
+      expect(alert).toHaveBeenCalledTimes(1)
+      expect(alert.mock.calls[0][0]).toBe(notSavedTitle('Your Back squat max'))
+      expect(view.queryByTestId('max-sheet-error')).toBeNull()
+      expect(view.getByTestId('max-sheet-weight').props.value).toBe('235')
+    })
+
+    it('lets a slow gender save be closed, and says if it then fails', async () => {
+      let fail!: (error: Error) => void
+      mockSetGender.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      const view = renderProfile()
+      fireEvent.press(view.getByTestId('profile-gender'))
+      fireEvent.press(view.getByTestId('gender-sheet-female'))
+      fireEvent.press(view.getByTestId('gender-sheet-save'))
+      await slow()
+      expect(view.getByTestId('gender-sheet-error')).toHaveTextContent(STILL_SAVING_SHEET)
+      fireEvent.press(view.getByTestId('gender-sheet-close'))
+      await act(async () => fail(new Error('server')))
+      expect(alert.mock.calls[0][0]).toBe(notSavedTitle('Your gender'))
+      // Opened again: the answer is kept, with why it isn't saved
+      fireEvent.press(view.getByTestId('profile-gender'))
+      expect(view.getByTestId('gender-sheet-error')).toHaveTextContent(SHEET_SAVE_FAILED)
+      await act(async () => {
+        fireEvent.press(view.getByTestId('gender-sheet-save'))
+      })
+      expect(mockSetGender).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('Add your maxes', () => {

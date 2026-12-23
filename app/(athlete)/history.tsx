@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useRouter } from 'expo-router'
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
-import { RecordLoadingScreen } from '../../components/screens/record/RecordLoadingScreen'
+import { HistorySkeleton } from '../../components/screens/record/HistorySkeleton'
 import { useHistoryScreen } from '../../hooks/useHistoryScreen'
 
 /**
@@ -37,7 +37,7 @@ export default function HistoryPage() {
   const { sport, scheme, state } = useHistoryScreen(navigation)
 
   if (state.kind === 'loading') {
-    return <RecordLoadingScreen sport={sport} scheme={scheme} testID="history-loading" />
+    return <HistorySkeleton sport={sport} scheme={scheme} />
   }
 
   if (state.kind === 'empty') {

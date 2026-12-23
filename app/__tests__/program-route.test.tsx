@@ -209,8 +209,8 @@ describe('Program route', () => {
       </BugReporter.Provider>
     )
     mockCalendar = undefined
-    const { getByText, queryByRole, rerender } = render(route(), { wrapper })
-    expect(getByText('Loading…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
+    const { getByText, getByTestId, queryByRole, rerender } = render(route(), { wrapper })
+    expect(getByTestId('program-loading')).toBeTruthy()
     expect(queryByRole('button', { name: /report/i })).toBeNull()
     mockCalendar = null
     rerender(route())

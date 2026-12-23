@@ -40,6 +40,8 @@ export interface MaxSheetProps {
   onSave?: (entries: MaxEntry[]) => void
   /** e.g. `Sep 28`, for a single saved lift. */
   lastTestedLabel?: string | null
+  /** The entries of a save that is in flight or failed, for a sheet opened again. */
+  submitted?: readonly MaxEntry[]
   /** Save is in flight: the button shows its spinner and takes no second press. */
   saving?: boolean
   /** Why the last save failed, in words. */
@@ -206,6 +208,7 @@ function LiftSet({
 
 function MaxEditor({
   lifts,
+  submitted,
   onSave,
   lastTestedLabel,
   saving,
@@ -215,7 +218,12 @@ function MaxEditor({
   testID: string
 }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(lifts.map((lift) => [lift.slug, maxSheetDraft(lift)]))
+    Object.fromEntries(
+      lifts.map((lift) => {
+        const sent = submitted?.find((entry) => entry.slug === lift.slug)
+        return [lift.slug, maxSheetDraft(sent ? { ...lift, value: sent.oneRepMax } : lift)]
+      })
+    )
   )
   const several = lifts.length > 1
   const { width } = useWindowDimensions()
@@ -317,7 +325,6 @@ export function MaxSheet({
         headerAction={
           <TextAction
             label="Close"
-            disabled={editor.saving}
             onPress={() => onOpenChange(false)}
             testID={`${testID}-close`}
           />

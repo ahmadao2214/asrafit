@@ -2,11 +2,23 @@ import React from 'react'
 import { Alert } from 'react-native'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
-import { render, fireEvent, act } from '@testing-library/react-native'
+import { render, renderHook, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
+import { OfflineLineContext } from '../../hooks/useOffline'
+import { SLOW_SAVE_MS } from '../../hooks/useSlow'
+import { useSessionEnding } from '../../lib/endingSessions'
+import {
+  FINISH_FAILED,
+  FINISH_FAILED_DISCARDED,
+  FINISH_FAILED_LATER,
+  FINISH_FAILED_LATER_TITLE,
+  FINISH_FAILED_SETS_UNSAVED,
+  STILL_FINISHING,
+  STILL_FINISHING_OFFLINE,
+} from '../../lib/saveMessages'
 
 // Finishing a workout: the last lift leads to the finish summary, which
 // completes the session as it shows (#373). Done only waits for that save and
@@ -44,8 +56,14 @@ let mockSportPending = false
 const mockPause = jest.fn().mockResolvedValue({ success: true })
 const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
+// The session as the server has it now, read once this screen is gone
+const mockReadSession = jest.fn()
+const mockConvex = { query: () => mockReadSession() }
+/** What a refused save says in production: never why. */
+const SERVER_ERROR = '[Request ID: 0a1b2c3d4e5f6071] Server Error'
 
 jest.mock('convex/react', () => ({
+  useConvex: () => mockConvex,
   useQuery: (name: string) =>
     name === 'getById' ? mockSession : name === 'getFullProgramCalendar' ? mockCalendar : null,
   useMutation: (name: string) =>
@@ -101,8 +119,12 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
 
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
+/** Whether the app's offline line shows. */
+let offline = false
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
-  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+  <TamaguiProvider config={config}>
+    <OfflineLineContext.Provider value={offline}>{children}</OfflineLineContext.Provider>
+  </TamaguiProvider>
 )
 
 /** A session on its last lift, with one set left to log. */
@@ -727,5 +749,262 @@ describe('Finishing a workout', () => {
     // The logged sets stayed as they were frozen
     expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
     mockCalendar = null
+  })
+
+  it('moves to the next lift without waiting for a save that hangs or fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const save of [() => new Promise(() => {}), () => Promise.reject(new Error('server'))]) {
+        mockUpdateProgress.mockImplementationOnce(save)
+        const { getByTestId, unmount } = renderLastLift({
+          exercises: [
+            { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [logged, open] },
+            { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open] },
+          ],
+        })
+        expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+        expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+        unmount()
+      }
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  describe('when the save is slow or fails', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    /** The summary with its save on the way, and what settles it. */
+    async function slowFinish() {
+      let settle!: (value: unknown) => void
+      let fail!: (error: Error) => void
+      mockComplete.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle = resolve
+            fail = reject
+          })
+      )
+      const view = renderLastLift()
+      await act(async () => {
+        fireEvent.press(view.getByTestId('execute-next'))
+      })
+      return { ...view, settle, fail }
+    }
+    const slow = () =>
+      act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+
+    it('lets Done go once it is slow, with the one save left to land', async () => {
+      const { getByTestId, queryByTestId, settle } = await slowFinish()
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(queryByTestId('finish-note')).toBeNull()
+      expect(mockReplace).not.toHaveBeenCalled()
+      await slow()
+      expect(getByTestId('finish-note')).toHaveTextContent(STILL_FINISHING)
+      await act(async () => {
+        fireEvent.press(getByTestId('finish-primary'))
+      })
+      expect(mockReplace.mock.calls).toEqual([['/(athlete)']])
+      await act(async () => settle({ success: true }))
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads complete when a slow save lands with the athlete still there', async () => {
+      const { getByTestId, queryByTestId, settle } = await slowFinish()
+      await slow()
+      await act(async () => settle({ success: true }))
+      expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+      expect(queryByTestId('finish-note')).toBeNull()
+      expect(mockReplace).not.toHaveBeenCalled()
+    })
+
+    it('tells an athlete who left that the save failed after all', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await slow()
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-primary'))
+        })
+        expect(alert).not.toHaveBeenCalled()
+        mockPause.mockClear()
+        await act(async () => fail(new Error('server')))
+        // The sets logged just before Finish go out with a pause, so the
+        // workout nobody has open stops counting time
+        expect(mockPause).toHaveBeenCalledTimes(1)
+        expect(mockPause.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
+        expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_LATER]])
+      } finally {
+        alert.mockRestore()
+        error.mockRestore()
+      }
+    })
+
+    it.each([
+      ['finished', 'completed', []],
+      ['discarded', 'abandoned', [[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_DISCARDED]]],
+    ])(
+      'a slow Finish the athlete left, for a workout %s on another device',
+      async (_how, status, told) => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+          const { getByTestId, fail, unmount } = await slowFinish()
+          await slow()
+          await act(async () => {
+            fireEvent.press(getByTestId('finish-primary'))
+          })
+          unmount()
+          mockPause.mockClear()
+          mockUpdateProgress.mockClear()
+          mockUpdateProgress.mockRejectedValue(new Error(SERVER_ERROR))
+          mockReadSession.mockResolvedValue({ status })
+          await act(async () => fail(new Error(SERVER_ERROR)))
+          await act(async () => {
+            await jest.advanceTimersByTimeAsync(22_000)
+          })
+          expect(alert.mock.calls).toEqual(told)
+          expect(mockUpdateProgress).not.toHaveBeenCalled()
+          expect(mockPause).not.toHaveBeenCalled()
+        } finally {
+          mockReadSession.mockReset()
+          mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
+          alert.mockRestore()
+          error.mockRestore()
+        }
+      }
+    )
+
+    it('stops retrying the sets, and says so, when the workout is discarded on another device', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const view = renderLastLift()
+        mockUpdateProgress.mockClear()
+        mockUpdateProgress.mockRejectedValue(new Error(SERVER_ERROR))
+        fireEvent.press(view.getByTestId('execute-primary'))
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(8000)
+        })
+        expect(view.getByTestId('execute-not-saved')).toBeTruthy()
+        mockSession = { ...mockSession, status: 'abandoned' }
+        view.rerender(<WorkoutExecutionScreen />)
+        const sent = mockUpdateProgress.mock.calls.length
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(120_000)
+        })
+        expect(mockUpdateProgress).toHaveBeenCalledTimes(sent)
+        expect(view.queryByTestId('execute-not-saved')).toBeNull()
+        expect(view.getByText('This workout was discarded.')).toBeTruthy()
+      } finally {
+        mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
+        error.mockRestore()
+      }
+    })
+
+    it('leaves unsaved sets to the offline line while that shows', async () => {
+      offline = true
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, queryByTestId } = renderLastLift()
+        mockUpdateProgress.mockRejectedValue(new Error(SERVER_ERROR))
+        fireEvent.press(getByTestId('execute-primary'))
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(8000)
+        })
+        expect(queryByTestId('execute-not-saved')).toBeNull()
+      } finally {
+        offline = false
+        mockUpdateProgress.mockReset().mockResolvedValue({ success: true })
+        error.mockRestore()
+      }
+    })
+
+    it('offers no Try again on the summary of a workout discarded on another device', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const view = await slowFinish()
+        await act(async () => view.fail(new Error(SERVER_ERROR)))
+        expect(view.getByTestId('finish-later')).toBeTruthy()
+        mockSession = { ...mockSession, status: 'abandoned' }
+        view.rerender(<WorkoutExecutionScreen />)
+        expect(view.queryByTestId('finish-primary')).toBeNull()
+        expect(view.queryByTestId('finish-later')).toBeNull()
+        fireEvent.press(view.getByText('Go to Today'))
+        expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+      } finally {
+        error.mockRestore()
+      }
+    })
+
+    it('leaves "keep the app open" to the offline line while that shows', async () => {
+      offline = true
+      try {
+        const { getByTestId } = await slowFinish()
+        await slow()
+        expect(getByTestId('finish-note')).toHaveTextContent(STILL_FINISHING_OFFLINE)
+        expect(STILL_FINISHING_OFFLINE).not.toMatch(/app open/)
+      } finally {
+        offline = false
+      }
+    })
+
+    it('keeps trying to save the sets of a finish that failed, then says they may be missing', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await slow()
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-primary'))
+        })
+        mockPause.mockClear()
+        mockPause.mockRejectedValue(new Error('server'))
+        await act(async () => fail(new Error('server')))
+        const ending = renderHook(() => useSessionEnding('session_1'))
+        expect(ending.result.current).toBe('finishing')
+        expect(alert).not.toHaveBeenCalled()
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(22_000)
+        })
+        expect(mockPause).toHaveBeenCalledTimes(4)
+        expect(alert.mock.calls).toEqual([[FINISH_FAILED_LATER_TITLE, FINISH_FAILED_SETS_UNSAVED]])
+        expect(ending.result.current).toBeUndefined()
+      } finally {
+        mockPause.mockReset().mockResolvedValue({ success: true })
+        alert.mockRestore()
+        error.mockRestore()
+      }
+    })
+
+    it('says the sets are safe after a failure, and Finish later pauses with them', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const { getByTestId, fail } = await slowFinish()
+        await act(async () => fail(new Error('server')))
+        expect(getByTestId('finish-note')).toHaveTextContent(FINISH_FAILED)
+        await act(async () => {
+          fireEvent.press(getByTestId('finish-later'))
+        })
+        expect(mockPause).toHaveBeenCalledTimes(1)
+        expect(mockPause.mock.calls[0][0].exercises[0].sets).toHaveLength(2)
+        expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+        expect(mockComplete).toHaveBeenCalledTimes(1)
+      } finally {
+        error.mockRestore()
+      }
+    })
   })
 })

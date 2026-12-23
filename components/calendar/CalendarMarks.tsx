@@ -41,7 +41,7 @@ export function Ink({
   )
 }
 
-const ROW_MARK = 28
+export const ROW_MARK = 28
 
 /** The same mark beside a workout in a list. Decoration: the row's label says it. */
 export const RowMark = memo(function RowMark({ id, done }: { id: string; done: boolean }) {

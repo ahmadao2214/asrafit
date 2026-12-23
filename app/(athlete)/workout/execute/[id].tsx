@@ -105,6 +105,22 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   // The report is a sheet, which closes itself.
   useAndroidBack(screen.handleHardwareBack)
 
+  if (screen.status === 'missing' || screen.status === 'discarded') {
+    return (
+      <WorkoutStatusScreen
+        sport={sport}
+        scheme={scheme}
+        message={
+          screen.status === 'discarded' ? 'This workout was discarded.' : 'Workout not found'
+        }
+        reportable={screen.status === 'missing'}
+        actionLabel="Go to Today"
+        onAction={navigation.toToday}
+        testID={`execute-${screen.status}`}
+      />
+    )
+  }
+
   if (screen.status === 'loading' || sportPending) {
     return (
       <WorkoutStatusScreen

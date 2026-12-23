@@ -91,17 +91,17 @@ export interface MonthCalendarProps {
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 /** The screen's own gutter, which the calendar's ground runs past to both edges. */
-const SCREEN_GUTTER = 16
+export const SCREEN_GUTTER = 16
 /** Seven columns between these leave the first and last date on the screen's gutter. */
-const SIDE = 19
+export const CALENDAR_SIDE = 19
 const DATE_HEIGHT = 20
-const DATE_TOP = 3
+export const DATE_TOP = 3
 /** A five-week month's row. A six-week month fits the same height, so the list below never jumps. */
 const ROW_HEIGHT = 56
 const PRESSED = 0.6
 
 /** The sizes a page is drawn at. The date grows with the phone's text, and the rows with it. */
-function useGridSize() {
+export function useGridSize() {
   const scale = Math.max(1, Math.min(useFontScale(), MAX_FONT_SCALE.running))
   return useMemo(() => {
     const date = Math.round(DATE_HEIGHT * scale)
@@ -115,7 +115,7 @@ type GridSize = ReturnType<typeof useGridSize>
 function markPlace(size: GridSize, rowHeight: number, row: number, column: number, width: number) {
   const free = rowHeight - DATE_TOP - size.date
   return {
-    x: SIDE + ((column + 0.5) * (width - SIDE * 2)) / 7,
+    x: CALENDAR_SIDE + ((column + 0.5) * (width - CALENDAR_SIDE * 2)) / 7,
     y: row * rowHeight + DATE_TOP + size.date + free * 0.42,
     reach: free < 28 ? 11.5 : 13,
   }
@@ -214,7 +214,7 @@ const MonthPage = memo(function MonthPage({
 
   return (
     <View
-      style={{ width, height: size.height, paddingHorizontal: SIDE }}
+      style={{ width, height: size.height, paddingHorizontal: CALENDAR_SIDE }}
       accessibilityElementsHidden={!live}
       importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}
       aria-hidden={!live}
@@ -484,7 +484,7 @@ export function MonthCalendar({
         <XStack
           pt="$2"
           pb="$0.5"
-          px={SIDE}
+          px={CALENDAR_SIDE}
           aria-hidden
           importantForAccessibility="no-hide-descendants"
         >

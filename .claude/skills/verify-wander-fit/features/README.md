@@ -39,6 +39,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator, and the Android sign-in return link (`oauth-return`).
 - [Native Workout detail scroll](./workout-detail-scroll.md) covers scrolling Workout detail from a lift row on Android, without opening a lift or starting the workout (#407).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
+- [Offline, slow saves and failed saves](./offline-and-slow-saves.md) covers the offline line, and what Start, Discard, Finish, set saves, Profile sheets and the check-in say when a save is slow or fails (#348).
 - [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
 - [Profile experience](./profile-experience.md) covers correcting the training experience answer from Profile: what it changes, the save, and the finished workouts it keeps (#385).
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.

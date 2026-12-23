@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { YStack } from 'tamagui'
 import { STAGE_MAX_WIDTH, stageLayout } from '../../../lib/firstRunStage'
 import { tripTarget, type TripAnswers, type TripStep } from '../../../lib/sportBoards/trip'
@@ -71,6 +72,7 @@ function FirstRunShellInner({
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
+  const keyboardOffset = useKeyboardOffset()
   const roles = useSystemRoles()
   const window = useStageWindow()
   const store = useFirstRunStage()
@@ -106,6 +108,7 @@ function FirstRunShellInner({
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={keyboardOffset}
         style={{ flex: 1 }}
         enabled={Platform.OS === 'ios'}
       >
