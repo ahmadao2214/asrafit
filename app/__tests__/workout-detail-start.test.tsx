@@ -936,12 +936,33 @@ describe('Workout detail', () => {
       view.rerender(<WorkoutDetailRoute />)
     }
     expect(view.getByTestId('workout-review-again')).toBeTruthy()
+    // Do again opens a new preview, without the order dragged in the last one
+    const again = () =>
+      act(async () => {
+        fireEvent.press(view.getByTestId('workout-review-again'))
+      })
+    const start = () =>
+      act(async () => {
+        fireEvent.press(view.getByTestId('workout-detail-primary'))
+      })
+    await again()
+    await start()
+    expect(mockStart.mock.lastCall![0].exerciseOrder).toBeUndefined()
+    // One dragged in this preview counts
+    fireEvent.press(view.getByTestId('workout-detail-reorder'))
+    fireEvent(view.getAllByTestId(/workout-detail-lift-.*-grip$/)[0], 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
+    await start()
+    expect(mockStart.mock.lastCall![0].exerciseOrder).toEqual([2, 1])
+    for (const focused of [false, true]) {
+      mockFocused = focused
+      view.rerender(<WorkoutDetailRoute />)
+    }
     // At a gym Do again starts at once: not in an order left behind in the preview
     mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: { mode: 'gym', gear: [] } }
     view.rerender(<WorkoutDetailRoute />)
-    await act(async () => {
-      fireEvent.press(view.getByTestId('workout-review-again'))
-    })
+    await again()
     expect(mockStart.mock.lastCall![0].exerciseOrder).toBeUndefined()
   })
 

@@ -190,6 +190,8 @@ export function useWorkoutDetailScreen(
     // Home shows what it would change first, as Today does; Gym starts right away
     if (isCompleted && template.equipmentSetup?.mode === 'home') {
       setRedoPreview(copy)
+      // Each preview opens in the workout's own order, not one dragged in an earlier preview
+      setLocalOrder(null)
       return
     }
     await startWorkout({
