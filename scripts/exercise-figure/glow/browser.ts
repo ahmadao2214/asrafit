@@ -47,10 +47,11 @@ async function bundle(root: string): Promise<string> {
 
 /** The longest one step may take. A browser that dies without a word would hang the check. */
 const PATIENCE = 180_000
+class Silent extends Error {}
 function within<T>(work: Promise<T>, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Chrome stopped answering: ${what}`)), PATIENCE)
+    timer = setTimeout(() => reject(new Silent(`Chrome stopped answering: ${what}`)), PATIENCE)
   })
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
@@ -63,9 +64,7 @@ export interface Figure {
   close(): Promise<void>
 }
 
-/** `root` is the checkout whose figure is drawn. Default: this one. */
-export async function openFigure(root = ROOT): Promise<Figure> {
-  const code = await bundle(root)
+async function openPage(code: string) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH,
     channel: process.env.CHROME_PATH ? undefined : 'chrome',
@@ -86,19 +85,39 @@ export async function openFigure(root = ROOT): Promise<Figure> {
   await page.goto('https://figure.test/')
   await page.addScriptTag({ content: code, type: 'module' })
   await page.waitForFunction(() => 'figure' in globalThis)
+  return { browser, page }
+}
+
+/** `root` is the checkout whose figure is drawn. Default: this one. */
+export async function openFigure(root = ROOT): Promise<Figure> {
+  const code = await bundle(root)
+  let chrome = await openPage(code)
+  // Not worth failing for: a browser that will not close dies with this process.
+  const close = () => within(chrome.browser.close(), 'closing').catch(() => {})
   return {
-    run: (name, job) =>
-      within(
-        page.evaluate(
-          ([method, input]) =>
-            (globalThis as unknown as { figure: Record<string, (j: unknown) => never> }).figure[
-              method
-            ](input),
-          [name, job] as const
-        ),
-        name
-      ),
-    // Not worth failing for: the process ends right after.
-    close: () => within(browser.close(), 'closing').catch(() => {}),
+    async run(name, job) {
+      const step = () =>
+        within(
+          chrome.page.evaluate(
+            ([method, input]) =>
+              (globalThis as unknown as { figure: Record<string, (j: unknown) => never> }).figure[
+                method
+              ](input),
+            [name, job] as const
+          ),
+          name
+        )
+      try {
+        return await step()
+      } catch (error) {
+        if (!(error instanceof Silent)) throw error
+        // Software Chrome hangs now and then. No step needs an earlier one, so a new browser can redo it.
+        console.warn(`${error.message}. Trying once more in a new browser.`)
+        void close()
+        chrome = await openPage(code)
+        return step()
+      }
+    },
+    close,
   }
 }

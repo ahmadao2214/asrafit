@@ -35,7 +35,9 @@ export interface PayoffJob {
   athlete: Athlete
   width: number
   height: number
-  seconds: number
+  /** Which frames to draw: `to` is left out. */
+  from: number
+  to: number
   fps: number
 }
 /** The largest change of any colour channel between two frames, and where. */
@@ -241,7 +243,7 @@ const api = {
       height: job.height,
     })
     const out: string[] = []
-    for (let i = 0; i < job.seconds * job.fps; i++)
+    for (let i = job.from; i < job.to; i++)
       out.push(await digest(await c.draw(player.packed(i / job.fps))))
     c.destroy()
     return out
