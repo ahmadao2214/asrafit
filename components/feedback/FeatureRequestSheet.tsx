@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useColorScheme } from 'react-native'
 import { useMutation } from 'convex/react'
 import { api } from '../../convex/_generated/api'
+import { useAppColorScheme } from '../../hooks/useAppearancePreference'
 import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { ActionButton } from '../system'
@@ -43,7 +43,7 @@ export function FeatureRequestSheet({
   sport,
   scheme,
 }: FeatureRequestSheetProps) {
-  const colorScheme = useColorScheme()
+  const colorScheme = useAppColorScheme()
   const toast = useFeedbackToast({ sport, scheme })
   const submitFeatureRequest = useMutation(
     api.feedback?.submitFeatureRequest as typeof api.feedback.submitFeatureRequest
@@ -85,7 +85,7 @@ export function FeatureRequestSheet({
     try {
       const context = buildFeedbackContext({
         screenRoute,
-        colorScheme: colorScheme === 'dark' ? 'dark' : 'light',
+        colorScheme,
         programContext,
       })
 
