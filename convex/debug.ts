@@ -534,7 +534,7 @@ export const setupReassessmentTest = internalMutation({
       maxes: coreMaxes,
       instructions: [
         `1. The athlete logs in as ${args.userEmail}`,
-        "2. They see their scheduled workout (GPP Week 4, Day 3 - last workout)",
+        '2. They see their scheduled workout (GPP Week 4, Day 3 - last workout)',
         '3. They start and complete the workout',
         '4. After completion, the reassessment prompt appears',
         "5. They can dismiss it → dashboard shows 'Phase Assessment Ready' banner",
@@ -759,11 +759,11 @@ export const setupReassessmentBlocked = internalMutation({
       },
       sessionsCreated: sessionsCreated.length,
       instructions: [
-        "1. Greg's GPP phase is marked as complete",
+        '1. The GPP phase is marked as complete',
         "2. reassessmentPendingForPhase = 'GPP' is set",
         "3. Dashboard should show 'Phase Assessment Ready' banner",
         '4. SPP workouts should be BLOCKED until reassessment is completed',
-        '5. Greg must complete the 4-screen reassessment flow to unlock SPP',
+        '5. The athlete must complete the 4-screen reassessment flow to unlock SPP',
       ],
     }
   },

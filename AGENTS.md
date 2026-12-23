@@ -13,7 +13,7 @@ Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** ski
 
 - Wrap any screen with input fields in `KeyboardAvoidingView` (`behavior="padding"` and `enabled` on iOS only), around a `ScrollView` with `keyboardShouldPersistTaps="handled"`. Example: `/components/screens/onboarding/SignInScreen.tsx`.
 - Build sheets on `/components/system/SystemSheet.tsx`. It already handles the keyboard, the safe area and Android Back. Don't build another raw Tamagui `Sheet`.
-- Add `useSafeAreaInsets()` to the padding at the top of a header and the bottom of a footer. A sheet or overlay uses `useWindowInsets()` instead, because the offline line changes the insets below it. Examples: `/components/screens/record/RecordShell.tsx`, `/components/screens/training/ExecuteQueueScreen.tsx`.
+- Add `useSafeAreaInsets()` to the padding at the top of a header and the bottom of a footer. Examples: `/components/screens/record/RecordShell.tsx`, `/components/screens/training/ExecuteQueueScreen.tsx`. Something that covers the whole window (a modal or a sheet) uses `useWindowInsets()` instead, so it also clears the status bar while the offline line is showing.
 - Route files in `app/` are thin. The screen component or shell they render owns the keyboard and safe-area handling: `FirstRunShell`, `RecordShell` and `SystemSheet` already do it for the screens built on them.
 
 ## 1RM Core Lifts
@@ -63,7 +63,7 @@ if (data === undefined) {
 
 - A query that needs a signed-in user passes `"skip"` until the user is loaded: `useQuery(api.module.queryName, user ? { /* args */ } : "skip")`.
 - A button that calls a mutation shows that it is working and clears that state in `finally`, so a failed save never leaves it stuck.
-- Never push a branch's functions to the shared `wander-fit-e2e` dev deployment. It breaks CI runs that are using it. Pull requests get their own preview deployment.
+- Never push a branch's functions to the shared `wander-fit-e2e` dev deployment. It breaks CI runs that are using it. A pull request that changes the backend gets its own preview deployment.
 
 ## Testing Requirements
 
