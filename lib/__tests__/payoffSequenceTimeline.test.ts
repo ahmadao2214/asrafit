@@ -138,7 +138,9 @@ describe('payoff timeline', () => {
         play(player, t, 0.6, (b) => tail.see(b))
         expect([tap, tail.wrong().whipped]).toEqual([tap, false])
       }
-    }
+    },
+    // Well under a second a sport alone, but a busy Mac has passed 5 s.
+    30_000
   )
 
   it('films the dunk from the front of the board and never shows its back', () => {
