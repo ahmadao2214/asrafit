@@ -82,27 +82,6 @@ jest.mock('../../components/SignOutButton', () => ({
   useSignOutFollow: () => {},
 }))
 
-jest.mock('../../components/feedback/RatingFeedbackSheet', () => ({
-  RatingFeedbackSheet: ({ open }: { open: boolean }) => {
-    const { Text } = require('react-native')
-    return open ? <Text testID="rating-sheet-open">Rating open</Text> : null
-  },
-}))
-
-jest.mock('../../components/feedback/BugReportSheet', () => ({
-  BugReportSheet: ({ open }: { open: boolean }) => {
-    const { Text } = require('react-native')
-    return open ? <Text testID="bug-sheet-open">Bug open</Text> : null
-  },
-}))
-
-jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
-  FeatureRequestSheet: ({ open }: { open: boolean }) => {
-    const { Text } = require('react-native')
-    return open ? <Text testID="feature-sheet-open">Feature open</Text> : null
-  },
-}))
-
 import ProfilePage from '../(athlete)/profile'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (

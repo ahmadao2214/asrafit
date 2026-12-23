@@ -6,7 +6,7 @@ import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useRememberedSport } from '../../hooks/useRememberAthleteSport'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
 import type { SportSlug } from '../../lib/sportTokens'
-import { useReportBug } from '../feedback/BugAction'
+import { ReportBugAction } from '../feedback'
 import { ActionButton, Display, Supporting, TextAction, useSystemRoles } from '../system'
 import { BrokenKit } from './BrokenKit'
 import { FIX_SHOWS_MS, UNDER_FLOOR } from './brokenKitProps'
@@ -48,7 +48,6 @@ export function FailedScreen({
   const reduced = useReducedMotion()
   const focused = useScreenFocused()
   const sport = useRememberedSport() ?? NO_SPORT
-  const reportBug = useReportBug('error')
   const [board, setBoard] = useState({ width: 0, height: 0 })
   const [fixing, setFixing] = useState(false)
   // Unknown Reduce Motion (native's first tick) counts as reduced
@@ -124,15 +123,7 @@ export function FailedScreen({
               <TextAction label={leave.label} onPress={leave.onPress} testID={leave.testID} />
             </YStack>
           ) : null}
-          {reportBug ? (
-            <YStack>
-              <TextAction
-                label="Report a bug"
-                onPress={reportBug}
-                testID={`${testID}-report-bug`}
-              />
-            </YStack>
-          ) : null}
+          <ReportBugAction control="error" testID={`${testID}-report-bug`} />
         </YStack>
       </YStack>
     </YStack>

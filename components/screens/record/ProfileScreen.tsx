@@ -19,6 +19,7 @@ import { XStack, YStack } from 'tamagui'
 import { APP_NAME } from '../../../lib/appName'
 import { liftList, noMaxesSet } from '../../../lib/profileScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import type { FeedbackKind } from '../../feedback'
 import {
   Body,
   Caption,
@@ -92,8 +93,6 @@ export const SAMPLE_UNSET_MAXES: readonly ProfileMax[] = SAMPLE_MAXES.map((max) 
   value: null,
 }))
 
-export type ProfileFeedback = 'rate' | 'bug' | 'feature'
-
 export interface ProfileScreenProps {
   sport: Sport | string
   scheme: Scheme
@@ -113,7 +112,7 @@ export interface ProfileScreenProps {
   /** With a section, Training Science opens on it (a Training info row's link). */
   onOpenTrainingScience?: (section?: ScienceLink) => void
   /** The Feedback & support group shows only when this is wired. */
-  onOpenFeedback?: (which: ProfileFeedback) => void
+  onOpenFeedback?: (kind: FeedbackKind) => void
   /** The Settings group shows only when this is wired. */
   onOpenSettings?: () => void
   onReplayTour?: () => void
@@ -589,7 +588,7 @@ export function ProfileScreen({
             icon={Star}
             label={`Rate ${APP_NAME}`}
             supporting="Share a quick private rating"
-            onPress={() => onOpenFeedback('rate')}
+            onPress={() => onOpenFeedback('rating')}
             testID={`${testID}-feedback-rate`}
           />
           <TourTarget id="report">
@@ -605,7 +604,7 @@ export function ProfileScreen({
             icon={Sparkles}
             label="Request a feature"
             supporting="Suggest an improvement"
-            onPress={() => onOpenFeedback('feature')}
+            onPress={() => onOpenFeedback('idea')}
             testID={`${testID}-feedback-feature`}
           />
         </RecordGroup>

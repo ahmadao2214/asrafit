@@ -27,6 +27,7 @@ import {
 import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import { useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
+import { FeedbackFlag } from '../../feedback'
 import {
   Body,
   Divider,
@@ -485,18 +486,21 @@ function ProgramInner({
           phase's marker (the words at 0.72 when locked). Away from this
           week, a tap brings the ruler home.
         */}
-        <Scorebug
-          sport={sport}
-          scheme={scheme}
-          week={card.week}
-          phase={phaseOfWeek}
-          locked={card.locked}
-          instant={stepped}
-          onPress={card.thisWeek ? undefined : goHome}
-          actionLabel="Back to this week."
-          chevron={false}
-          testID={`${testID}-scorebug`}
-        />
+        <XStack items="center" justify="space-between" gap="$3">
+          <Scorebug
+            sport={sport}
+            scheme={scheme}
+            week={card.week}
+            phase={phaseOfWeek}
+            locked={card.locked}
+            instant={stepped}
+            onPress={card.thisWeek ? undefined : goHome}
+            actionLabel="Back to this week."
+            chevron={false}
+            testID={`${testID}-scorebug`}
+          />
+          <FeedbackFlag screen="program" />
+        </XStack>
         {notice ? <Supporting testID={`${testID}-notice`}>{notice}</Supporting> : null}
       </YStack>
 

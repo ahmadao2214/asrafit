@@ -23,6 +23,7 @@ import {
   useScaledType,
   useSystemRoles,
   type LineSpan,
+  type TextActionIcon,
 } from '../system'
 
 /** The words-colour label above a field or a set of choices. */
@@ -132,6 +133,8 @@ export interface FeedbackFieldProps {
   androidUncontrolled?: boolean
   /** Shows "N characters left" once fewer than this many remain. */
   countdownFrom?: number
+  /** The placeholder says enough on screen; screen readers still hear the label. */
+  hideLabel?: boolean
   /** Extra TextInput props (autoCapitalize, editable, nativeID...). */
   inputProps?: Omit<TextInputProps, 'value' | 'defaultValue' | 'onChangeText' | 'style' | 'testID'>
   testID: string
@@ -155,6 +158,7 @@ export function FeedbackField({
   multiline = false,
   androidUncontrolled = false,
   countdownFrom,
+  hideLabel = false,
   inputProps,
   testID,
 }: FeedbackFieldProps) {
@@ -171,7 +175,7 @@ export function FeedbackField({
 
   return (
     <YStack gap="$2">
-      <FieldLabel>{label}</FieldLabel>
+      {hideLabel ? null : <FieldLabel>{label}</FieldLabel>}
       <TextInput
         testID={testID}
         {...(Platform.OS === 'android' && androidUncontrolled
@@ -240,7 +244,7 @@ export function FeedbackField({
 
 export interface FeedbackChoicesProps<T extends string> {
   label: string
-  options: ReadonlyArray<{ value: T; label: string }>
+  options: ReadonlyArray<{ value: T; label: string; icon?: TextActionIcon }>
   /** Undefined until the athlete picks one. */
   value: T | undefined
   onChange: (value: T) => void
@@ -283,7 +287,7 @@ export function FeedbackChoices<T extends string>({
         aria-label={label}
         accessibilityLabel={label}
       >
-        {options.map((option) => {
+        {options.map(({ icon: Icon, ...option }) => {
           const selected = option.value === value
           const stroke = selected ? 2 : 1
           return (
@@ -315,20 +319,24 @@ export function FeedbackChoices<T extends string>({
                 cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
               })}
             >
-              <Text
-                fontFamily="$body"
-                fontSize={type.fontSize}
-                lineHeight={type.lineHeight}
-                maxFontSizeMultiplier={MAX_FONT_SCALE.running}
-                text="center"
-                // One weight: a bolder pick would widen the chip and push its neighbours.
-                fontWeight="600"
-                color={selected ? roles.marker : roles.words}
-                selectable={false}
-                pointerEvents="none"
-              >
-                {option.label}
-              </Text>
+              <XStack items="center" gap="$2" pointerEvents="none">
+                {Icon ? (
+                  <Icon size={18} color={selected ? roles.marker : roles.words} aria-hidden />
+                ) : null}
+                <Text
+                  fontFamily="$body"
+                  fontSize={type.fontSize}
+                  lineHeight={type.lineHeight}
+                  maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+                  text="center"
+                  // One weight: a bolder pick would widen the chip and push its neighbours.
+                  fontWeight="600"
+                  color={selected ? roles.marker : roles.words}
+                  selectable={false}
+                >
+                  {option.label}
+                </Text>
+              </XStack>
             </Pressable>
           )
         })}

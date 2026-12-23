@@ -12,6 +12,7 @@ import { Check, Bug } from '@tamagui/lucide-icons'
 import { View, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
   Body,
   DIVIDER_OPACITY,
@@ -346,45 +347,20 @@ export function Segmented<T extends string>({
 }
 
 /**
- * Report a problem with what is on screen: a quiet bug icon, the screen's only
- * way to report. The label names what the report is about.
- */
-export function ReportControl({
-  label,
-  onPress,
-  testID,
-}: {
-  label: string
-  onPress: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  return (
-    <IconControl label={label} onPress={onPress} testID={testID}>
-      <YStack opacity={MUTED_OPACITY}>
-        <Bug size={18} color={roles.words} />
-      </YStack>
-    </IconControl>
-  )
-}
-
-/**
  * Back, then the context line on the right. Shared by the detail screens.
- * With `onReport`, a bug icon closes the row.
+ * With `feedback`, the flag closes the row.
  */
 export function DetailTopBar({
   context,
   onBack,
   backLabel = 'Back',
-  onReport,
-  reportLabel = 'Report a problem',
+  feedback,
   testID,
 }: {
   context: string
   onBack?: () => void
   backLabel?: string
-  onReport?: () => void
-  reportLabel?: string
+  feedback?: FeedbackOrigin
   testID: string
 }) {
   return (
@@ -393,11 +369,7 @@ export function DetailTopBar({
       <Supporting numeric text="right" flex={1} testID={`${testID}-context`}>
         {context}
       </Supporting>
-      {onReport ? (
-        <XStack mr={-12}>
-          <ReportControl label={reportLabel} onPress={onReport} testID={`${testID}-report`} />
-        </XStack>
-      ) : null}
+      {feedback ? <FeedbackFlag {...feedback} /> : null}
     </XStack>
   )
 }

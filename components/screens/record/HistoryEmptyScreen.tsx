@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react'
-import { YStack } from 'tamagui'
+import { XStack, YStack } from 'tamagui'
 import { BOARD_VIEWBOX, boardGeometry } from '../../../lib/sportBoards'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SportBoard } from '../../board/SportBoard'
+import { FeedbackFlag } from '../../feedback'
 import { ActionButton, SectionTitle, Supporting, type SystemTabId } from '../../system'
 import { TourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
@@ -55,6 +56,9 @@ export function HistoryEmptyScreen({
         />
       }
     >
+      <XStack justify="flex-end">
+        <FeedbackFlag screen="history" />
+      </XStack>
       <YStack items="center">
         <SportBoard
           sport={sport}

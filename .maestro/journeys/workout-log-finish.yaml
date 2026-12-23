@@ -112,19 +112,28 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 01-workout-detail
-# The detail's one bug action opens the bug report for this workout; Close
+# The detail's one flag opens Send feedback, which names this workout; Close
 # dismisses it and leaves the detail as it was. Web reports a labelled
 # control's accessibility label as its id, so each tap takes either.
 - tapOn:
-    id: "workout-detail-report|Report a problem with this workout"
+    id: "send-feedback|Send feedback"
 - extendedWaitUntil:
     visible:
       id: "bug-title-input|Short summary"
     timeout: 15000
-- assertVisible: "Report a bug"
+- repeat:
+    while:
+      notVisible: "Sent with your account, app version and .+\\. Leave out health and personal details\\."
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 45%"
+          duration: 400
+- assertVisible: "Sent with your account, app version and .+\\. Leave out health and personal details\\."
 - takeScreenshot: 01b-detail-report-open
 - tapOn:
-    id: "bug-report-sheet-close|Close"
+    id: "feedback-close|Close"
 - extendedWaitUntil:
     notVisible:
       id: "bug-title-input|Short summary"
@@ -179,8 +188,8 @@ url: ${VERIFY_URL}
       visible:
         id: "warmup-skip|Skip warm-up"
     commands:
-      - assertNotVisible:
-          id: "report-bug|Report a bug"
+      - assertVisible:
+          id: "send-feedback|Send feedback"
       - tapOn:
           id: "warmup-skip|Skip warm-up"
 
@@ -204,20 +213,29 @@ url: ${VERIFY_URL}
     id: execute-load
 - takeScreenshot: 02-set-logged
 
-# Execute's bug action names the lift in hand; Close dismisses the report
+# On Execute it names the lift and the set in hand; Close dismisses it
 # without touching the log: set 1 stays Done, set 2 stays in hand
 - tapOn:
-    id: "execute-report|Report a problem with (?!this workout).*"
+    id: "send-feedback|Send feedback"
 - extendedWaitUntil:
     visible:
       id: "bug-title-input|Short summary"
     timeout: 15000
-- assertVisible: "Report a bug"
+- repeat:
+    while:
+      notVisible: "Sent with your account, app version, .+ and set 2\\. Leave out health and personal details\\."
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 45%"
+          duration: 400
+- assertVisible: "Sent with your account, app version, .+ and set 2\\. Leave out health and personal details\\."
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 02a-execute-report-open
 - tapOn:
-    id: "bug-report-sheet-close|Close"
+    id: "feedback-close|Close"
 - extendedWaitUntil:
     notVisible:
       id: "bug-title-input|Short summary"
@@ -243,7 +261,7 @@ url: ${VERIFY_URL}
       - assertNotVisible:
           id: execute-exercise-info-prescription
       - assertNotVisible:
-          id: "report-bug|Report a bug"
+          id: "report-bug|Report a bug|send-feedback|Send feedback"
       - takeScreenshot: 02b-coaching-cues
       - tapOn:
           id: "execute-exercise-info-back|Back"
@@ -364,7 +382,7 @@ url: ${VERIFY_URL}
     visible: "Session complete"
     timeout: 30000
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # Confirmation of our own save keeps the log and the normal Done action.
 - assertNotVisible: "Workout already complete"
 - assertVisible:

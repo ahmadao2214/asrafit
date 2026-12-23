@@ -1035,7 +1035,7 @@ describe('sharding and affected-flow selection', () => {
     )
     // The feedback sheets are also opened from workout screens and the crash screen.
     expect(
-      selectAffectedFlows(['components/feedback/BugReportSheet.tsx'], { available }).flows
+      selectAffectedFlows(['components/feedback/SendFeedbackSheet.tsx'], { available }).flows
     ).toEqual(prAll)
     // Shared/backend helpers must ALWAYS force the full PR suite
     expect(selectAffectedFlows(['lib/firstRunRoutes.ts'], { available }).flows).toEqual(prAll)

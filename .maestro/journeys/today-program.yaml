@@ -30,7 +30,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Start Workout"
 - takeScreenshot: 01-today
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # The board's warm-up row opens the warm-up over Today, reading only; Close
 # returns to the board. Web reports a labelled element by its label, hence the alternatives.
 - runFlow:
@@ -66,8 +66,8 @@ url: ${VERIFY_URL}
     id: "program-week-title|This week · .*"
 - assertNotVisible: "Back to this week"
 - takeScreenshot: 02-program
-- assertNotVisible:
-    id: "report-bug|Report a bug"
+- assertVisible:
+    id: "send-feedback|Send feedback"
 # Tap a Train tick to the right of the fixed caret on the web ruler.
 - tapOn:
     point: "68%,19%"
@@ -130,7 +130,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Week \\d+ of \\d+"
 - assertNotVisible: ".*Drop here.*"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 03-week-schedule
 # The tap path (drag has no web Maestro gesture): Move on the first workout
 # that can move picks it up. Its targets read what will happen: "Move to

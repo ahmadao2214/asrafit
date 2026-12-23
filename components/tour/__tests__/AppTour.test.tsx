@@ -15,7 +15,7 @@ import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
 import { TextScalePreview } from '../../system'
-import { BugReporter } from '../../feedback/BugAction'
+import { FeedbackOpener } from '../../feedback/opener'
 import { OfflineLineSpaceContext } from '../../../hooks/useWindowInsets'
 import { AppTourProvider, TOUR_OPEN_DELAY_MS } from '../AppTourProvider'
 import { useAppTour } from '../targets'
@@ -345,9 +345,9 @@ describe('app tour', () => {
   it('waits behind a report and keeps the tour free of report controls', async () => {
     const open = jest.fn()
     const view = (reporting: boolean) => (
-      <BugReporter.Provider value={{ current: 'program', reporting, open }}>
+      <FeedbackOpener.Provider value={{ current: 'program', isOpen: reporting, open }}>
         {app()}
-      </BugReporter.Provider>
+      </FeedbackOpener.Provider>
     )
     let complete!: (won: boolean) => void
     mockClaim.mockReturnValueOnce(

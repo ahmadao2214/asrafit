@@ -3,7 +3,7 @@ import { AccessibilityInfo } from 'react-native'
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
-import { BugReporter } from '../../components/feedback/BugAction'
+import { FeedbackOpener } from '../../components/feedback/opener'
 import { TourContext } from '../../components/tour/targets'
 import { sportTheme } from '../../lib/sportTokens'
 
@@ -207,21 +207,33 @@ afterEach(() => {
 })
 
 describe('Program route', () => {
-  it('keeps loading and the pre-intake empty state free of reporting controls', () => {
+  it('sends feedback about Program from the flag beside the week', () => {
+    const open = jest.fn()
+    const { getByRole } = render(
+      <FeedbackOpener.Provider value={{ current: 'program', isOpen: false, open }}>
+        <ProgramRoute />
+      </FeedbackOpener.Provider>,
+      { wrapper }
+    )
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+    expect(open).toHaveBeenCalledWith({ screen: 'program', control: 'screen' })
+  })
+
+  it('keeps loading and the pre-intake empty state free of the feedback flag', () => {
     const open = jest.fn()
     const route = () => (
-      <BugReporter.Provider value={{ current: 'program', reporting: false, open }}>
+      <FeedbackOpener.Provider value={{ current: 'program', isOpen: false, open }}>
         <ProgramRoute />
-      </BugReporter.Provider>
+      </FeedbackOpener.Provider>
     )
     mockCalendar = undefined
     const { getByText, getByTestId, queryByRole, rerender } = render(route(), { wrapper })
     expect(getByTestId('program-loading')).toBeTruthy()
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
     mockCalendar = null
     rerender(route())
     expect(getByText('No program yet')).toBeTruthy()
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
     fireEvent.press(getByText('Get Started'))
     expect(mockReplace).toHaveBeenCalledWith('/')
   })

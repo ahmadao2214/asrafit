@@ -1,12 +1,11 @@
 import { useTodayLaunch } from '../../components/launch/LaunchContext'
-import { BugAction } from '../../components/feedback/BugAction'
 import { useQuery } from 'convex/react'
 import { api } from 'convex/_generated/api'
 import { useIsFocused, useRouter } from 'expo-router'
 import { YStack } from 'tamagui'
 import { TodaySkeleton } from '../../components/screens/training/TodaySkeleton'
 import { useAppTour } from '../../components/tour/targets'
-import { RatingFeedbackSheet } from '../../components/feedback'
+import { RatingPromptSheet, ReportBugAction } from '../../components/feedback'
 import { SignOutButton } from '../../components/SignOutButton'
 import { ActionButton, Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
@@ -15,7 +14,6 @@ import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScreen'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme } from '../../lib/sportTokens'
-import type { Phase } from '../../types'
 
 /** The signed-out state, on the instrument ground. */
 function TodaySignedOut() {
@@ -39,7 +37,7 @@ function TodaySignedOut() {
         testID="today-status-retry"
       />
       <SignOutButton />
-      <BugAction />
+      <ReportBugAction />
     </YStack>
   )
 }
@@ -73,22 +71,12 @@ function TodayFeedbackPrompts({ scheme }: { scheme: Scheme }) {
 
   if (!ratingSheetOpen || deferFeedback || !isFocused) return null
   return (
-    <RatingFeedbackSheet
-      open={ratingSheetOpen}
-      onOpenChange={setRatingSheetOpen}
-      trigger="post_workout_prompt"
-      screenRoute="/(athlete)"
-      programContext={
-        programState
-          ? {
-              phase: programState.phase as Phase,
-              week: programState.week,
-              day: programState.day,
-              skillLevel: programState.skillLevel,
-            }
-          : undefined
-      }
-      onDismiss={handleDismissRatingPrompt}
+    <RatingPromptSheet
+      onDismiss={() => {
+        handleDismissRatingPrompt()
+        setRatingSheetOpen(false)
+      }}
+      onSent={() => setRatingSheetOpen(false)}
       sport={resolveSportSlug(programState?.sportName)}
       scheme={scheme}
     />

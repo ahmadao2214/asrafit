@@ -106,7 +106,7 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "today-paused-status|Paused"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 03-today-paused
 
 # Resume opens the same exercise with set 1 still logged
