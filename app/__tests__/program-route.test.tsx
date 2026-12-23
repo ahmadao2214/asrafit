@@ -46,8 +46,7 @@ const BASE_CALENDAR = {
   trainingDays: [1, 3, 5],
   weeksPerPhase: 3,
 }
-// December fills every day of the week of Nov 29 – Dec 5 but Sunday Nov 29,
-// so a December workout's free day in its week is in November.
+// The plan runs into December, with a locked Train phase from the 14th
 const DECEMBER_CALENDAR = {
   ...BASE_CALENDAR,
   calendarData: {
@@ -58,17 +57,9 @@ const DECEMBER_CALENDAR = {
     '2026-12-04': { workouts: [entry('t11', 'Upper Push/Pull', 3, 5)] },
     '2026-12-05': { workouts: [entry('t12', 'Power & Conditioning', 3, 6)] },
     '2026-12-09': { workouts: [entry('t13', 'Lower Body Foundation', 4, 1)] },
-  },
-}
-// Sat Nov 28 holds the week's last workout and Fri Nov 27 is cleared, so from
-// Saturday on the week has no free day.
-const FULL_SATURDAY_CALENDAR = {
-  ...BASE_CALENDAR,
-  calendarData: {
-    ...BASE_CALENDAR.calendarData,
-    '2026-11-25': { workouts: [entry('t5', 'Upper Push/Pull', 2, 2, true)] },
-    '2026-11-27': { workouts: [] },
-    '2026-11-28': { workouts: [entry('t6', 'Power & Conditioning', 2, 3)] },
+    '2026-12-14': {
+      workouts: [{ ...entry('t14', 'Upper Strength', 1, 1), phase: 'SPP', isLocked: true }],
+    },
   },
 }
 // Tue Nov 24 holds a redo of week 3's copy: its week and day are its template's
@@ -83,6 +74,9 @@ const redo = (sessionId?: string) => ({
     },
   },
 })
+/** A date in 2026 on the month's calendar; `month` counts from 0. */
+const cell = (month: number, date: number) =>
+  `program-month-calendar-day-${Date.UTC(2026, month, date) / 864e5}`
 let mockCalendar: typeof BASE_CALENDAR | null | undefined = BASE_CALENDAR
 const mockTodayWorkout = {
   _id: 't5',
@@ -269,7 +263,7 @@ describe('Program route', () => {
     const { getByTestId, rerender } = render(program(false), { wrapper })
     fireEvent.press(getByTestId('program-view-week'))
     fireEvent.press(getByTestId('program-week-view-month'))
-    expect(getByTestId('program-month-date-25')).toBeTruthy()
+    expect(getByTestId(cell(10, 25))).toBeTruthy()
     rerender(program(true))
     expect(getByTestId('program-season')).toBeTruthy()
     expect(mockMove).not.toHaveBeenCalled()
@@ -305,7 +299,7 @@ describe('Program route', () => {
     expect(getByTestId('program-week-day-23-done')).toHaveTextContent('Done')
 
     fireEvent.press(getByTestId('program-week-day-25-move'))
-    expect(getByText('Drag it, or tap a day to move or swap.')).toBeTruthy()
+    expect(getByText('Pick a day for Upper Push/Pull')).toBeTruthy()
     expect(getByTestId('program-week-day-26-target-label')).toHaveTextContent('Move to Thu, Nov 26')
     await act(async () => {
       fireEvent.press(getByTestId('program-week-day-26-target'))
@@ -446,8 +440,12 @@ describe('Program route', () => {
     fireEvent.press(getByTestId('program-view-week'))
     fireEvent.press(getByTestId('program-week-view-month'))
     expect(getByText('November 2026')).toBeTruthy()
-    expect(getByTestId('program-month-date-25').props.accessibilityLabel).toBe('Wed, Nov 25, Today')
-    expect(getByTestId('program-month-date-16').props.accessibilityLabel).toBe('Mon, Nov 16, Done')
+    expect(getByTestId(cell(10, 25)).props.accessibilityLabel).toBe(
+      'Today, Wednesday, November 25, Upper Push/Pull'
+    )
+    expect(getByTestId(cell(10, 16)).props.accessibilityLabel).toBe(
+      'Monday, November 16, Lower Body Foundation, Done'
+    )
     fireEvent.press(getByText('Upper Push/Pull'))
     expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/t5?from=program&slot=GPP-2-2')
   })
@@ -463,7 +461,7 @@ describe('Program route', () => {
     fireEvent.press(getByTestId('program-view-week'))
     fireEvent.press(getByText('Redo'))
     fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-date-24'))
+    fireEvent.press(getByTestId(cell(10, 24)))
     fireEvent.press(getByText('Redo'))
     expect(mockPush.mock.calls).toEqual([[route], [route]])
   })
@@ -593,128 +591,139 @@ describe('Program route', () => {
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 
-  it('reschedules from the month: picks the workout up and moves it to the tapped free date', async () => {
-    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-reschedule'))
-    // Past dates and dates with a session take no drop
-    expect(queryByTestId('program-month-drop-24')).toBeNull()
-    expect(queryByTestId('program-month-drop-27')).toBeNull()
+  /** Opens Program's schedule on the month. */
+  function openMonth() {
+    const rendered = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(rendered.getByTestId('program-view-week'))
+    fireEvent.press(rendered.getByTestId('program-week-view-month'))
+    return rendered
+  }
+  const sentTo = (targetDateISO: string, slot: { week: number; day: number }) => ({
+    ...ATHLETE_DAY,
+    sourcePhase: 'GPP',
+    sourceWeek: slot.week,
+    sourceDay: slot.day,
+    targetDateISO,
+  })
+
+  it('moves and swaps from the month: within the week, to another week, and to another month', async () => {
+    mockCalendar = DECEMBER_CALENDAR
+    const { getByTestId } = openMonth()
+    const move = async (to: string) => {
+      fireEvent.press(getByTestId('program-month-workout-0-move'))
+      await act(async () => {
+        fireEvent.press(getByTestId(to))
+      })
+    }
+    // Free days: this week, and next week in the next month's first row
+    await move(cell(10, 28))
+    expect(mockMove).toHaveBeenLastCalledWith(sentTo('2026-11-28', { week: 2, day: 2 }))
+    fireEvent.press(getByTestId(cell(10, 25)))
+    await move(cell(10, 29))
+    expect(mockMove).toHaveBeenLastCalledWith(sentTo('2026-11-29', { week: 2, day: 2 }))
+    // A swap within the week
+    fireEvent.press(getByTestId(cell(10, 25)))
+    await move(cell(10, 27))
+    expect(mockMove).toHaveBeenLastCalledWith(sentTo('2026-11-27', { week: 2, day: 2 }))
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith(
+      'Swapped Upper Push/Pull with Power & Conditioning.'
+    )
+    // Another month, on a locked phase's day: it takes a move
+    fireEvent.press(getByTestId(cell(10, 25)))
+    fireEvent.press(getByTestId('program-month-workout-0-move'))
+    fireEvent.press(getByTestId('program-month-calendar-next'))
+    expect(getByTestId('program-month-moving')).toHaveTextContent('Pick a day for Upper Push/Pull')
+    expect(getByTestId(cell(11, 9)).props.accessibilityLabel).toBe(
+      'Swap with Lower Body Foundation, Wed, Dec 9'
+    )
+    expect(getByTestId(cell(11, 14)).props.accessibilityLabel).toBe('Move to Mon, Dec 14')
     await act(async () => {
-      fireEvent.press(getByTestId('program-month-drop-28'))
+      fireEvent.press(getByTestId(cell(11, 14)))
     })
-    expect(mockMove).toHaveBeenCalledWith({
-      ...ATHLETE_DAY,
-      sourcePhase: 'GPP',
-      sourceWeek: 2,
-      sourceDay: 2,
-      targetDateISO: '2026-11-28',
+    expect(mockMove).toHaveBeenLastCalledWith(sentTo('2026-12-14', { week: 2, day: 2 }))
+    expect(mockMove).toHaveBeenCalledTimes(4)
+  })
+
+  it('swaps from the week with a workout in another week', async () => {
+    mockCalendar = DECEMBER_CALENDAR
+    const { getByTestId } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-day-25-move'))
+    fireEvent.press(getByTestId('program-week-next'))
+    // Still picked up, and Cancel still there
+    expect(getByTestId('program-week-cancel-move')).toBeTruthy()
+    expect(getByTestId('program-week-day-29-target-label')).toHaveTextContent('Move to Sun, Nov 29')
+    await act(async () => {
+      fireEvent.press(getByTestId('program-week-day-2-target'))
     })
-    expect(queryByTestId('program-month-drop-29')).toBeNull()
+    expect(mockMove).toHaveBeenCalledWith(sentTo('2026-12-02', { week: 2, day: 2 }))
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith(
+      'Swapped Upper Push/Pull with Power & Conditioning.'
+    )
+  })
+
+  it('keeps the workout picked up from Month to Week and back, through other months and weeks', async () => {
+    mockCalendar = DECEMBER_CALENDAR
+    const { getByTestId } = openMonth()
+    fireEvent.press(getByTestId('program-month-workout-0-move'))
+    fireEvent.press(getByTestId('program-month-calendar-next'))
+    fireEvent.press(getByTestId('program-month-view-week'))
+    // December's week with its first workout still to do
+    expect(getByTestId('program-week-title')).toHaveTextContent('Nov 29 – Dec 5, 2026')
+    expect(getByTestId('program-week-moving')).toHaveTextContent('Pick a day for Upper Push/Pull')
+    fireEvent.press(getByTestId('program-week-view-month'))
+    expect(getByTestId('program-month-calendar-title')).toHaveTextContent('December 2026')
+    await act(async () => {
+      fireEvent.press(getByTestId(cell(11, 8)))
+    })
+    expect(mockMove).toHaveBeenCalledWith(sentTo('2026-12-08', { week: 2, day: 2 }))
+  })
+
+  it('puts a month move back when it doesn’t save, with the server’s reason from either error', async () => {
+    const { getByTestId } = openMonth()
+    const refuse = async (error: unknown) => {
+      mockMove.mockRejectedValueOnce(error)
+      fireEvent.press(getByTestId('program-month-workout-0-move'))
+      await act(async () => {
+        fireEvent.press(getByTestId(cell(10, 28)))
+      })
+    }
+    // A ConvexError carries its message in `data`
+    await refuse(
+      Object.assign(new Error('Server Error'), { data: 'Cannot move workout to a past date' })
+    )
+    expect(getByTestId('program-month-notice')).toHaveTextContent(
+      "That day has passed. It's back where it was."
+    )
+    expect(getByTestId(`${cell(10, 25)}-word`)).toHaveTextContent('Upper')
+    expect(() => getByTestId(`${cell(10, 28)}-word`)).toThrow()
+    // The day it went back to is the one listed
+    expect(getByTestId('program-month-selected-day')).toHaveTextContent(/Wednesday, November 25/)
+    await refuse(new Error('Network request failed'))
+    expect(getByTestId('program-month-notice')).toHaveTextContent(
+      "Couldn't save the move. It's back where it was. Try again."
+    )
   })
 
   it('cancels a month move without moving anything', () => {
-    const { getByTestId, queryByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-reschedule'))
+    const { getByTestId, queryByTestId } = openMonth()
+    fireEvent.press(getByTestId('program-month-workout-0-move'))
+    expect(getByTestId(`${cell(10, 28)}-takes`)).toBeTruthy()
     fireEvent.press(getByTestId('program-month-cancel-move'))
-    expect(queryByTestId('program-month-drop-28')).toBeNull()
+    expect(queryByTestId(`${cell(10, 28)}-takes`)).toBeNull()
     expect(mockMove).not.toHaveBeenCalled()
   })
 
   it("opens the Week view on the week of the month's selected workout, not the last week open", () => {
     mockCalendar = DECEMBER_CALENDAR
-    const { getByTestId, getByText, queryByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    expect(getByText('Nov 22 – 28, 2026')).toBeTruthy()
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-next'))
+    const { getByTestId, getByText, queryByTestId } = openMonth()
+    fireEvent.press(getByTestId('program-month-calendar-next'))
     expect(getByText('December 2026')).toBeTruthy()
-    fireEvent.press(getByTestId('program-month-date-9'))
+    fireEvent.press(getByTestId(cell(11, 9)))
     fireEvent.press(getByTestId('program-month-view-week'))
     expect(getByText('Dec 6 – 12, 2026')).toBeTruthy()
     // Nothing was picked up, so nothing moves
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Drag a workout to another day, or tap Move.'
-    )
     expect(queryByTestId('program-week-cancel-move')).toBeNull()
-  })
-
-  it("follows the month's Week view hint to the week with the free day, still moving the workout", async () => {
-    mockCalendar = DECEMBER_CALENDAR
-    const { getByTestId, getByText, queryByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-next'))
-    fireEvent.press(getByTestId('program-month-date-2'))
-    fireEvent.press(getByTestId('program-month-reschedule'))
-    expect(getByTestId('program-month-move-hint')).toHaveTextContent(
-      'No free day this week in December.'
-    )
-    fireEvent.press(getByTestId('program-month-move-in-week'))
-
-    expect(getByText('Nov 29 – Dec 5, 2026')).toBeTruthy()
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Drag it, or tap a day to move or swap.'
-    )
-    // Sunday Nov 29 is the week's one free day; the other workouts would swap
-    expect(getByTestId('program-week-day-29-target-label')).toHaveTextContent('Move to Sun, Nov 29')
-    expect(getByTestId('program-week-day-1-target-label')).toHaveTextContent(
-      'Swap with Upper Push/Pull'
-    )
-    await act(async () => {
-      fireEvent.press(getByTestId('program-week-day-29-target'))
-    })
-    expect(mockMove).toHaveBeenCalledWith({
-      ...ATHLETE_DAY,
-      sourcePhase: 'GPP',
-      sourceWeek: 3,
-      sourceDay: 3,
-      targetDateISO: '2026-11-29',
-    })
-    expect(queryByTestId('program-week-cancel-move')).toBeNull()
-  })
-
-  // Review round 2, D: on a Saturday, the month says the workout's week has no
-  // free day left. Switching to Week with the move carried over said "Tap a
-  // free day…" with nothing to tap; it says nothing can take it (no free day,
-  // no workout to swap with), with Cancel.
-  it('says there is no free day in the Week view when a carried-over move has nowhere to go', () => {
-    jest.setSystemTime(new Date(2026, 10, 28, 9, 0, 0))
-    mockCalendar = FULL_SATURDAY_CALENDAR
-    const { getByTestId, queryByTestId, queryAllByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    fireEvent.press(getByTestId('program-week-view-month'))
-    fireEvent.press(getByTestId('program-month-reschedule'))
-    expect(getByTestId('program-month-move-hint')).toHaveTextContent('No free day left this week.')
-
-    fireEvent.press(getByTestId('program-month-view-week'))
-    expect(getByTestId('program-week-title')).toHaveTextContent('Nov 22 – 28, 2026')
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'No free day or workout to swap with this week.'
-    )
-    expect(queryAllByTestId(/^program-week-day-\d+-target$/)).toHaveLength(0)
-
-    fireEvent.press(getByTestId('program-week-cancel-move'))
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'Drag a workout to another day, or tap Move.'
-    )
-    expect(queryByTestId('program-week-cancel-move')).toBeNull()
-    expect(mockMove).not.toHaveBeenCalled()
-  })
-
-  it("says there is no free day when today's workout is picked up in the Week view on a full week", () => {
-    jest.setSystemTime(new Date(2026, 10, 28, 9, 0, 0))
-    mockCalendar = FULL_SATURDAY_CALENDAR
-    const { getByTestId } = render(<ProgramRoute />, { wrapper })
-    fireEvent.press(getByTestId('program-view-week'))
-    fireEvent.press(getByTestId('program-week-day-28-move'))
-    expect(getByTestId('program-week-helper')).toHaveTextContent(
-      'No free day or workout to swap with this week.'
-    )
-    expect(getByTestId('program-week-cancel-move')).toBeTruthy()
   })
 
   it('switches to another tab through the router', () => {
