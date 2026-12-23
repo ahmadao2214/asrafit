@@ -1,4 +1,4 @@
-import { api, internal } from '../_generated/api'
+import { api } from '../_generated/api'
 import { SUPPORTED_PROTOCOL_VERSIONS, TOOLS } from '../mcpProtocol'
 import { clearJwksCache } from '../clerkOAuth'
 import { ACCESS_OFF_MESSAGE } from '../assistantAccess'
@@ -273,8 +273,6 @@ describe('MCP sign-in and tool calls', () => {
     const { t } = await fixture()
     const { body } = await rpc(t, await sign(key), 'tools/list')
     const names = body.result.tools.map((tool: { name: string }) => tool.name)
-    const listed = await t.query(internal.chatHands.listTools, {})
-    expect(names).toEqual(listed.tools)
     expect(names).not.toContain('easier_or_harder')
     for (const tool of body.result.tools) {
       expect({ name: tool.name, readOnly: tool.annotations.readOnlyHint }).toEqual({
@@ -424,7 +422,7 @@ describe('MCP assistant access', () => {
     }
   )
 
-  it('returns stale if the athlete finishes a workout after previewing a swap', async () => {
+  it('saves nothing if the athlete finishes a workout after previewing a swap', async () => {
     const f = await fixture()
     const token = await sign(key)
     const slots = { slotA: slot(1), slotB: slot(2) }
@@ -435,7 +433,7 @@ describe('MCP assistant access', () => {
     )
     const before = await changeable(f)
     const result = await callTool(f.t, token, 'commit_swap', { ...slots, version, accepted: true })
-    expect(result.structuredContent).toEqual({ written: false, reason: 'stale' })
+    expect(result.structuredContent).toEqual({ written: false, reason: 'completed' })
     expect(await changeable(f)).toEqual(before)
   })
 
@@ -513,7 +511,11 @@ describe('MCP assistant access', () => {
       sessionId: f.sessionId,
       exerciseOrder: [2, 1],
     })
-    expect(result.structuredContent).toMatchObject({ valid: false, main: [], version: null })
+    expect(result.structuredContent).toEqual({
+      valid: false,
+      reason: 'no_session',
+      version: null,
+    })
   })
 
   it('leaves the app itself working with access off', async () => {

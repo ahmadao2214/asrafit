@@ -127,7 +127,7 @@ export const areTrainingDays = (days: readonly number[]) =>
   days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6)
 
 /** A short check that two answers are the same. Not a security measure (FNV-1a, twice). */
-function fingerprintOf(value: unknown): string {
+export function fingerprintOf(value: unknown): string {
   const text = JSON.stringify(value)
   const hash = (seed: number) => {
     let h = seed

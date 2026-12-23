@@ -4,13 +4,19 @@ import { FOUNDER_PATH, founderPage, founderPreflight } from './founderPage'
 import { bugRateKey, parseSignedOutBug } from './bugIntake'
 import { cleanSignup } from './waitlist'
 import { verifySvixSignature } from './clerkWebhook'
-import { httpRouter } from 'convex/server'
+import { httpRouter, type FunctionReference } from 'convex/server'
 import { httpAction } from './_generated/server'
 import type { ActionCtx } from './_generated/server'
 import { internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
 import { ACCESS_OFF_MESSAGE, isAccessOff } from './assistantAccess'
-import { handleMessage, PARSE_ERROR, ToolRefusal, type CallTool } from './mcpProtocol'
+import {
+  handleMessage,
+  PARSE_ERROR,
+  TOOLS,
+  ToolRefusal,
+  type CallTool,
+  type ToolName,
+} from './mcpProtocol'
 import {
   CORS_HEADERS,
   MCP_PATH,
@@ -35,8 +41,6 @@ const env = (): McpEnv => ({
   CLERK_JWT_ISSUER_DOMAIN: process.env.CLERK_JWT_ISSUER_DOMAIN,
 })
 
-type Slot = { phase: 'GPP' | 'SPP' | 'SSP'; week: number; day: number }
-
 /**
  * Each tool runs an internal chat-hands function as the athlete whose Clerk
  * OAuth token was verified for this request. Convex validators reject
@@ -57,52 +61,38 @@ function toolsFor(ctx: ActionCtx, clerkId: string): CallTool {
   }
 }
 
+/** A read or a preview is a query, so it can't change anything. */
+const TOOL_FUNCTIONS: {
+  [Name in ToolName]: FunctionReference<
+    Name extends `commit_${string}` ? 'mutation' : 'query',
+    'internal'
+  >
+} = {
+  read_program: internal.chatHands.readProgram,
+  read_today: internal.chatHands.readToday,
+  read_day: internal.chatHands.readDay,
+  preview_reorder: internal.chatHands.previewReorder,
+  commit_reorder: internal.chatHands.commitReorder,
+  preview_swap: internal.chatHands.previewSwap,
+  commit_swap: internal.chatHands.commitSwap,
+}
+
+const isCommit = (name: ToolName) => name.startsWith('commit_')
+
 function toolRunner(ctx: ActionCtx, clerkId: string): CallTool {
   return async (name, args) => {
-    switch (name) {
-      case 'read_program': {
-        const program = await ctx.runQuery(internal.chatHands.readProgram, { clerkId })
-        return program
-          ? { program }
-          : { program: null, message: 'No program yet: intake is not finished in the app.' }
-      }
-      case 'read_today':
-        return await ctx.runQuery(internal.chatHands.readToday, {
-          clerkId,
-          today: args.today as string | undefined,
-          timezoneOffsetMinutes: args.timezoneOffsetMinutes as number | undefined,
-        })
-      case 'read_day':
-        return await ctx.runQuery(internal.chatHands.readDay, { clerkId, slot: args.slot as Slot })
-      case 'preview_reorder':
-        return await ctx.runQuery(internal.chatHands.previewReorder, {
-          clerkId,
-          sessionId: args.sessionId as Id<'gpp_workout_sessions'>,
-          exerciseOrder: args.exerciseOrder as number[],
-        })
-      case 'commit_reorder':
-        return await ctx.runMutation(internal.chatHands.commitReorder, {
-          clerkId,
-          sessionId: args.sessionId as Id<'gpp_workout_sessions'>,
-          exerciseOrder: args.exerciseOrder as number[],
-          version: args.version as string,
-          accepted: args.accepted as boolean,
-        })
-      case 'preview_swap':
-        return await ctx.runQuery(internal.chatHands.previewSwap, {
-          clerkId,
-          slotA: args.slotA as Slot,
-          slotB: args.slotB as Slot,
-        })
-      case 'commit_swap':
-        return await ctx.runMutation(internal.chatHands.commitSwap, {
-          clerkId,
-          slotA: args.slotA as Slot,
-          slotB: args.slotB as Slot,
-          version: args.version as string,
-          accepted: args.accepted as boolean,
-        })
-    }
+    const known = Object.keys(TOOLS.find((tool) => tool.name === name)!.inputSchema.properties)
+    const given = Object.fromEntries(known.map((key) => [key, args[key]]))
+    // The verified athlete goes last, so no argument can name another one
+    const call = { ...given, clerkId }
+    const run = TOOL_FUNCTIONS[name]
+    const result = isCommit(name)
+      ? await ctx.runMutation(run as FunctionReference<'mutation', 'internal'>, call)
+      : await ctx.runQuery(run as FunctionReference<'query', 'internal'>, call)
+    if (name !== 'read_program') return result
+    return result
+      ? { program: result }
+      : { program: null, message: 'No program yet: intake is not finished in the app.' }
   }
 }
 

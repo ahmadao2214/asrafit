@@ -44,22 +44,24 @@ const write = {
   openWorldHint: false,
 } as const
 
-export type ToolName =
-  | 'read_program'
-  | 'read_today'
-  | 'read_day'
-  | 'preview_reorder'
-  | 'commit_reorder'
-  | 'preview_swap'
-  | 'commit_swap'
-
-export const TOOLS: Array<{
-  name: ToolName
+type Tool = {
+  name: `${'read' | 'preview' | 'commit'}_${string}`
   title: string
   description: string
-  inputSchema: object
+  inputSchema: {
+    type: 'object'
+    properties: object
+    required?: readonly string[]
+    additionalProperties: false
+  }
   annotations: object
-}> = [
+}
+
+/**
+ * The one list of tools. `convex/http.ts` maps each name to its function, and
+ * a call passes on only the arguments named here.
+ */
+export const TOOLS = [
   {
     name: 'read_program',
     title: 'Read program',
@@ -72,7 +74,7 @@ export const TOOLS: Array<{
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId and version are set only when status is in_progress; a reorder needs them.",
+      "Today's workout as the app shows it: its name, the warm-up (always done first, in this order), and the main exercises in the athlete's current order. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder needs it.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -104,7 +106,7 @@ export const TOOLS: Array<{
     name: 'preview_reorder',
     title: 'Preview a reorder',
     description:
-      "Shows today's in-progress workout with its main exercises in a new order. exerciseOrder lists the index of every main exercise from read_today, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false means the list was wrong; expectedIndexes lists the indexes it must contain. Otherwise show the result and ask the athlete to accept. version is an opaque token for the current order; pass it to commit_reorder unchanged.",
+      "Shows today's in-progress workout with its main exercises in a new order. exerciseOrder lists the index of every main exercise from read_today, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false means the list was wrong; expectedIndexes lists the indexes it must contain. Otherwise show the result and ask the athlete to accept. Pass version to commit_reorder unchanged.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -165,7 +167,9 @@ export const TOOLS: Array<{
     },
     annotations: write,
   },
-]
+] as const satisfies readonly Tool[]
+
+export type ToolName = (typeof TOOLS)[number]['name']
 
 const TOOL_SET = new Set<string>(TOOLS.map((tool) => tool.name))
 

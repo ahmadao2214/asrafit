@@ -1,5 +1,5 @@
 import { api, internal } from '../_generated/api'
-import { TOOL_NAMES } from '../chatHandsVersion'
+import { TOOLS } from '../mcpProtocol'
 import { ASSISTANT_ACCESS_VERSION, assistantAccessAllowed } from '../../lib/assistantAccess'
 import { fixture } from '../../jest/chatHandsFixture'
 
@@ -61,7 +61,7 @@ describe('assistant access', () => {
   it('needs a new disclosure version when the tools change', () => {
     // A new or renamed tool may share something the athlete never agreed to.
     // Check ASSISTANT_DISCLOSURE, bump the version, then update both here.
-    expect({ version, tools: [...TOOL_NAMES] }).toEqual({
+    expect({ version, tools: TOOLS.map((tool) => tool.name) }).toEqual({
       version: '2026-12-16.3',
       tools: [
         'read_program',
