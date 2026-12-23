@@ -8,7 +8,12 @@ import {
   teachingClipForSlug,
 } from '../exerciseFigure/clips'
 import { createFigurePlayer } from '../exerciseFigure/figurePlayer'
-import { base64ToBytes } from '../exerciseFigure/motion'
+import {
+  base64ToBytes,
+  createFrameInputs,
+  decodeMotion,
+  sampleMotion,
+} from '../exerciseFigure/motion'
 import { COMPOSE_WGSL } from '../exerciseFigure/renderer/figureWgsl'
 
 describe('exercise figure clips', () => {
@@ -127,6 +132,31 @@ describe('exercise figure clips', () => {
     )
     expect(outside).toEqual([])
   })
+
+  // #520: the elbows flapped 64 to 69 degrees out to the sides.
+  it.each(['jog', 'skip', 'a_skip', 'b_skip', 'power_skip', 'butt_kicks'])(
+    'keeps the elbows by the ribs in %s',
+    (clip) => {
+      const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+      const frame = createFrameInputs(motion)
+      let widest = 0
+      for (let i = 0; i < 50; i++) {
+        sampleMotion(motion, ((i / 50) * motion.loopFrames) / motion.consts.fps, frame)
+        for (const [side, other] of [
+          ['l', 'r'],
+          ['r', 'l'],
+        ]) {
+          const shoulder = frame.joints[`upperarm_${side}`]
+          const out = shoulder.map((v, k) => v - frame.joints[`upperarm_${other}`][k])
+          const upperArm = frame.joints[`lowerarm_${side}`].map((v, k) => v - shoulder[k])
+          const sideways = out.reduce((sum, v, k) => sum + v * upperArm[k], 0)
+          const angle = Math.asin(sideways / Math.hypot(...out) / Math.hypot(...upperArm))
+          widest = Math.max(widest, (angle * 180) / Math.PI)
+        }
+      }
+      expect(widest).toBeLessThan(30)
+    }
+  )
 
   it('bakes no paper colour into the shader: the board comes from the palette', () => {
     expect(COMPOSE_WGSL).not.toMatch(/const BG = vec3f/)
