@@ -63,4 +63,17 @@ describe('backend check', () => {
   it('finds the functions this app calls today', () => {
     expect(calledFunctions().has('users.js:getCurrentUser')).toBe(true)
   })
+
+  // The check reads comments too: one that named a made-up function held every
+  // release until it was reworded.
+  it('finds every function the app names in this repo', () => {
+    const convex = path.resolve(import.meta.dirname, '../../convex')
+    const undefinedHere = [...calledFunctions()].filter((ref) => {
+      const [file, name] = ref.split('.js:')
+      const source = path.join(convex, `${file}.ts`)
+      if (!fs.existsSync(source)) return true
+      return !new RegExp(`export (const|function) ${name}\\b`).test(fs.readFileSync(source, 'utf8'))
+    })
+    expect(undefinedHere).toEqual([])
+  })
 })
