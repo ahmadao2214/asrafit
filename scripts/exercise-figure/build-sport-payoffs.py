@@ -375,19 +375,24 @@ def reel_ball(turns, floor=.04):
     return place
 
 
-def returned(reel, t, out):
-    """Pickleball: the reel's ball comes in through the net. This one drops over the tape, bounces
-    once and rises to the paddle."""
-    axes, c = reel_ball((6, 5), .044)(reel, t, out)
-    hit, UP, FLOOR = reel.s['hit'], .25, .04
-    if t < hit:
-        end = reel_ball((6, 5), .044)(reel, hit, out)[1]
-        a = t - hit + UP
-        y = end.y - 2.6 * (hit - t)
-        rise = (end.z - FLOOR + .5 * G * UP * UP) / UP
-        c = V(end.x, y, FLOOR + (rise * a if a > 0 else 4.75 * -a) - .5 * G * a * a)
-        c = V(c.x, max(-5.5, c.y), max(FLOOR, c.z))
-    return axes, c
+def returned(turns, floor, speed, up, drop):
+    """The reels' balls come in through the net. This one drops over the tape, bounces once and
+    rises to the strings: `speed` toward the athlete, `up` seconds from the bounce to the hit."""
+    reeled = reel_ball(turns, floor)
+    low = .04
+
+    def place(reel, t, out):
+        axes, c = reeled(reel, t, out)
+        if t < reel.s['hit']:
+            # The last frame before the hit: between frames, the reel's ball is already on its way out.
+            hit = math.floor(reel.s['hit'] * FPS + 1e-6) / FPS
+            end = reeled(reel, hit, out)[1]
+            a = t - hit + up
+            y = end.y - speed * (hit - t)
+            rise = (end.z - low + .5 * G * up * up) / up
+            c = V(end.x, max(-5.5, y), max(low, low + (rise * a if a > 0 else drop * -a) - .5 * G * a * a))
+        return axes, c
+    return place
 
 
 def setter(reel, t, out):
@@ -466,11 +471,11 @@ REELS = {
     'pickleball_drop': dict(firm=True,
         source='pickleball', first=-8, turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.3,
         clock=((0, -8), (2.25, 127), (2.8, 160)), stay=('l', 1.9), settle=(1.75, 2.25),
-        feet=dict(l=(1.8, 2.1, 0), r=(1.8, 2.25, 0)), ball=returned),
+        feet=dict(l=(1.8, 2.1, 0), r=(1.8, 2.25, 0)), ball=returned((6, 5), .044, 2.6, .25, 4.75)),
     'tennis_forehand': dict(firm=True, near=.0155,
         source='tennis', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.32,
         clock=((0, 5), (2.25, 140), (2.8, 173)), stay=('l', 1.9), settle=(1.75, 2.25),
-        feet=dict(l=(1.7, 2.05, 0), r=(1.75, 2.25, 0)), ball=reel_ball((8, -9), .04)),
+        feet=dict(l=(1.7, 2.05, 0), r=(1.75, 2.25, 0)), ball=returned((8, -9), .04, 2.5, .28, 5.4)),
     'badminton_smash': dict(firm=True, near=.006,
         source='badminton', turn=QUARTER, base='lunge', into=1.95, land=2.25, hit=1.3,
         clock=((0, 18), (2.25, 153), (2.8, 186)), stay=('r', 1.8), settle=(1.72, 2.25),
@@ -557,8 +562,8 @@ def catch(rig, base):
             f = dict(f, joints=blend_dirs(rig, f['joints'], goal['joints'], w, names))
         if t < grab:
             a = grab - t
-            c = mark + V(0, -4.6 * a, .9 * a - .5 * 6 * a * a)
-            d = V(0, -4.6, .9 - 6 * a).unit() * -1
+            c = mark + V(0, -3.4 * a, .9 * a - .5 * 4 * a * a)
+            d = V(0, -3.4, .9 - 4 * a).unit() * -1
         else:
             c = held(f, t)
             d = V(0, 1, -.15).unit()

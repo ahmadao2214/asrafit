@@ -419,7 +419,30 @@ const DIRECTIONS = {
     ink: BASE,
     // Down into the lunge, then a soft hand.
     effort: drive(0.72, 1.34),
-    shot: riding(-108, 5, always(-0.4), always(1.05), always(2.75), 2.3),
+    // Back far enough to see the ball drop over the net.
+    shot: riding(
+      -108,
+      5,
+      track([
+        [0, -0.4],
+        [0.45, -0.58],
+        [1.5, -0.58],
+        [2.2, -0.4],
+      ]),
+      track([
+        [0, 1.05],
+        [0.45, 1.2],
+        [1.5, 1.2],
+        [2.2, 1.05],
+      ]),
+      track([
+        [0, 2.75],
+        [0.45, 3.3],
+        [1.5, 3.3],
+        [2.2, 2.75],
+      ]),
+      2.3
+    ),
   },
   tennis_forehand: {
     ink: LEGS,
@@ -428,12 +451,25 @@ const DIRECTIONS = {
     shot: riding(
       -108,
       4,
+      // Back far enough to see the ball drop over the net.
       track([
-        [1.0, 0.12],
+        [0, 0.12],
+        [0.5, -0.2],
+        [1.0, -0.2],
         [1.6, -0.36],
       ]),
-      always(1.1),
-      always(2.85),
+      track([
+        [0, 1.1],
+        [0.5, 1.3],
+        [1.5, 1.3],
+        [2.2, 1.1],
+      ]),
+      track([
+        [0, 2.85],
+        [0.5, 3.6],
+        [1.5, 3.6],
+        [2.2, 2.85],
+      ]),
       2.3
     ),
   },
@@ -526,17 +562,18 @@ const DIRECTIONS = {
       track([
         [0, 2.1],
         [0.3, 1.2],
-        [0.6, 0.5],
-        [1, 0.2],
+        [0.6, 0.35],
+        [0.9, 0],
         [2.4, 0],
       ]),
       track([
         [0, 1.35],
-        [0.7, 1.72],
+        [0.7, 1.82],
       ]),
+      // Wide enough for the pylon behind and the pass coming in.
       track([
         [0, 2.9],
-        [0.7, 3.7],
+        [0.7, 4],
       ]),
       2.6
     ),

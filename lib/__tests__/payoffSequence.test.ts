@@ -929,15 +929,19 @@ describe('payoff gear', () => {
     }
   })
 
-  it('brings the pickleball in over the net, not through it', () => {
-    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.pickleball_drop))
-    const { y, top } = VENUE.pickleball_net
+  it.each([
+    ['pickleball_drop', 'pickleball_net', BALL_RADIUS.pickleball],
+    ['tennis_forehand', 'tennis_net', BALL_RADIUS.tennis_ball],
+    ['badminton_smash', 'badminton_net', 0.04],
+  ] as const)('brings the ball of %s in over the net, not through it', (clip, kind, radius) => {
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
+    const { y, top } = VENUE[kind]
     let crossed = 0
     for (let t = 0.3; t < 1.3; t += 1 / 240) {
       const ball = sampleMotion(motion, t).prop2M!
-      if (Math.abs(ball[1][3] - y) > BALL_RADIUS.pickleball) continue
+      if (Math.abs(ball[1][3] - y) > radius) continue
       crossed++
-      expect(ball[2][3] - BALL_RADIUS.pickleball).toBeGreaterThan(top)
+      expect(ball[2][3] - radius).toBeGreaterThan(top)
     }
     expect(crossed).toBeGreaterThan(3)
   })
