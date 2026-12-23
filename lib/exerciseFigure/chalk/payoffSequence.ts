@@ -104,13 +104,13 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u
 
 // ---------------------------------------------------------------- motions and how each is shown
 
-/** The muscles inked while a motion plays. The payoff hatches no supporting muscle. */
+/** The muscles inked while a motion plays. A supporting one is a solid, weaker tint of the same Ember. */
 interface Ink {
   primary: readonly string[]
   supporting: readonly string[]
 }
-const LEGS: Ink = { primary: ['quads', 'glutes', 'calves'], supporting: [] }
-const BASE: Ink = { primary: ['quads', 'glutes'], supporting: [] }
+const LEGS: Ink = { primary: ['quads', 'glutes', 'calves'], supporting: ['core'] }
+const BASE: Ink = { primary: ['quads', 'glutes'], supporting: ['core'] }
 const TRUNK: Ink = { primary: ['core'], supporting: [] }
 
 /** A camera: turn and tilt in degrees, the point it centres on, and the metres that must fit. */
@@ -1043,6 +1043,10 @@ const PRIMARY = 8
 const SUPPORTING = 24
 /** Where the palette says how far the working muscle has faded out (`paint.marker.w`). */
 const FADE = 7
+/** Where it says how strongly a supporting muscle is tinted (`paint.hatch.w`). At 0 it is hatched. */
+const TINT = 67
+/** A supporting muscle's share of the marker at full glow. */
+export const SUPPORTING_TINT = 0.5
 /** Below this the muscles are at rest. */
 const RESTING = 0.005
 
@@ -1058,6 +1062,7 @@ function writeInk(palette: Float32Array, ink: Ink, glow: number) {
   })
   // Keep payoff slightly under 1 so material stays in 11..13 (zero .999 outline jump); demos pass 0.
   palette[FADE] = Math.max(1 - glow, 0.002)
+  palette[TINT] = SUPPORTING_TINT * glow
 }
 
 // ---------------------------------------------------------------- the player

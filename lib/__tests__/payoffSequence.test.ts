@@ -2,6 +2,7 @@ import { MOTION_BASE64, PAYOFF_MOTION_BASE64 } from '../../assets/exercise-figur
 import {
   PAYOFF_PHASES,
   PAYOFF_TIMES,
+  SUPPORTING_TINT,
   createPayoffSequencePlayer,
   payoffChainFor,
   payoffClips,
@@ -403,16 +404,14 @@ describe('payoff muscle glow', () => {
     }
   })
 
-  it.each(CASES)('%s never snaps, and never hatches', (_chain, sport, categoryId) => {
+  it.each(CASES)('%s never snaps, the lit core included', (_chain, sport, categoryId) => {
     const player = createPayoffSequencePlayer({ sport, categoryId })
     let last: Lit | null = null
     let step = 0
     let snap = 0
-    let hatched = 0
     const watch = () => {
       const { glow, primary, supporting } = player.getInk()
-      const muscles = primary.join()
-      hatched += supporting.length
+      const muscles = [...primary, '+', ...supporting].join()
       if (last) step = Math.max(step, Math.abs(glow - last.glow))
       // Different muscles may only take over while next to nothing is lit.
       if (last && last.muscles !== muscles) snap = Math.max(snap, last.glow, glow)
@@ -423,7 +422,6 @@ describe('payoff muscle glow', () => {
       player.selectPhase(phase)
       t = play(player, t, 1.3, watch)
     }
-    expect(hatched).toBe(0)
     expect(step).toBeLessThan(0.3)
     expect(snap).toBeLessThan(0.25)
   })
@@ -448,12 +446,18 @@ describe('payoff muscle glow', () => {
     const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     const luminance = (rgb: readonly number[]) =>
       0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2])
-    const shorts = chalkPalette('', 'basketball', 'chalkboard').slice(14 * 4, 14 * 4 + 3)
-    const marker = chalkPalette('', 'basketball', 'chalkboard').slice(4, 7)
-    const lumAt = (glow: number) =>
-      luminance([0, 1, 2].map((i) => shorts[i] * (1 - glow) + marker[i] * glow))
+    const palette = chalkPalette('', 'basketball', 'chalkboard')
+    const marker = palette.slice(4, 7)
+    const over = (cloth: number, tint: number) => (glow: number) =>
+      luminance(
+        [0, 1, 2].map((i) => palette[cloth + i] * (1 - glow * tint) + marker[i] * glow * tint)
+      )
+    // The legs over the dark shorts, and the core over the shirt.
+    const surfaces = [over(56, 1), over(48, SUPPORTING_TINT)]
 
-    const worstFlashes = (samples: { at: number; glow: number }[]) => {
+    const worstFlashes = (samples: { at: number; glow: number }[]) =>
+      Math.max(...surfaces.map((lumAt) => flashes(samples, lumAt)))
+    const flashes = (samples: { at: number; glow: number }[], lumAt: (glow: number) => number) => {
       // Collect alternating extrema where luminance moved by at least 0.10 (WCAG flash threshold).
       const flips: number[] = []
       let dir: -1 | 0 | 1 = 0
@@ -526,7 +530,7 @@ describe('payoff muscle glow', () => {
     }
   })
 
-  it('fades the pigment and leaves the muscle flags whole', () => {
+  it('fades the pigment, tints the core, and leaves the muscle flags whole', () => {
     const g = globalThis as Record<string, unknown>
     g.GPUBufferUsage ??= { UNIFORM: 1, COPY_DST: 2, VERTEX: 32, INDEX: 64 }
     g.GPUTextureUsage ??= { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4, COPY_DST: 8 }
@@ -561,23 +565,34 @@ describe('payoff muscle glow', () => {
     let dimmed = 0
     play(player, 0, 5, (block) => {
       renderer.render(anything as GPUTextureView, block)
-      const { glow, primary } = player.getInk()
+      const { glow, primary, supporting } = player.getInk()
       if (glow > 0.1 && glow < 0.9) dimmed++
       expect(live[7]).toBeCloseTo(Math.max(1 - glow, 0.002), 6)
       expect(Array.from(live.subarray(8, 24))).toEqual(
         CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && primary.includes(name)))
       )
-      expect(live.slice(24, 40).every((v) => v === 0)).toBe(true)
+      expect(Array.from(live.subarray(24, 40))).toEqual(
+        CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && supporting.includes(name)))
+      )
+      // Solid and weaker than the legs, and it fades out with them.
+      expect(live[67]).toBeCloseTo(SUPPORTING_TINT * glow, 6)
     })
     expect(dimmed).toBeGreaterThan(20)
     // The caller's own palette is never written to.
     expect(palette).toEqual(before)
   })
 
-  it('leaves every exercise demo inked in full', () => {
+  it('leaves every exercise demo inked in full, with its hatching', () => {
     for (const slug of ['', 'back_squat', 'jump_squat', 'cable_woodchop'])
-      for (const scheme of ['chalkboard', 'whiteboard'] as const)
-        expect(chalkPalette(slug, 'basketball', scheme)[7]).toBe(0)
+      for (const scheme of ['chalkboard', 'whiteboard'] as const) {
+        const palette = chalkPalette(slug, 'basketball', scheme)
+        expect([palette[7], palette[67]]).toEqual([0, 0])
+      }
+    // At 0 the shader takes the hatching exactly as it was, and nothing else reads the switch.
+    expect(CHALK_SHADER).toContain(
+      'let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);'
+    )
+    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(3)
   })
 
   it('fades the fill, its edge, its contour and its seal together', () => {
