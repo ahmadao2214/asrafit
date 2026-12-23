@@ -76,7 +76,7 @@ Baseball goes first in batch 2. Both pilot moves are hand-animated, so Baseball 
    - Tennis: kettlebell and racket take turns in the first, ball in the second, net in the third. The kettlebell leaves after the woodchop and comes back for the return lunge, as it does today. The two are never shown together, and each keeps its own grip. The equipment mesh is built once per sequence today, so `renderer.ts` loads both at the start and draws the one the current move needs. That also covers Reduce Motion, which jumps straight from one still to the next. The player never blends one into the other, and the kettlebell's hand fit is off while the racket shows. The tennis ball stays hidden while the kettlebell is held, because the kettlebell's grip follows whichever moving prop is nearer. The kettlebell keeps its ready-made mesh, which `meshes.ts` skips today when there is fixed equipment.
 4. **A closer, smaller goal.** The renderer cuts off anything more than 4 m in front of or behind the scene's origin, and the landing goal is about 10.6 m away. The whole goal and net must fit inside that range from every camera angle used, so the goal can be smaller than a real one. The corner of the net hangs on the second prop's bone, so the ball pushes it back. Azhar read the first version, with a rigid net, as a miss.
 5. **Finishes by sport**, in one list that holds the motion, equipment and caption. A sport on the list uses it. Any other sport uses its category's ending and today's caption. Removing a sport from the list brings both back.
-6. **Named moments** for each finish: load, contact and landing. Glow, the Reduce Motion still and the tests all use them. The still is the contact pose, shown when the athlete picks Sharpen.
+6. **Named moments** for each finish: load, contact and landing. Glow, the Reduce Motion still and the tests all use them. The still is the contact pose or the moment just after it, whichever shows the ball and the athlete clearly, shown when the athlete picks Sharpen.
 
 ### Settled by trying it
 
@@ -90,7 +90,7 @@ The Builder tries the options in each row, then recommends one from what it meas
 
 ### Pilot pass marks
 
-A script measures marks 1, 2 and 4 on what the player draws, at 60 frames a second. It covers the whole sequence with both joins, both athletes, and the two ways to see a finish: the opening, and tapping Sharpen. The output goes in the PR.
+A script measures marks 1, 2 and 5 on what the player draws, at 60 frames a second. It covers the whole sequence with both joins, both athletes, and the two ways to see a finish: the opening, and tapping Sharpen. The output goes in the PR.
 
 | # | Mark | How it is checked |
 |---|---|---|
@@ -102,6 +102,10 @@ A script measures marks 1, 2 and 4 on what the player draws, at 60 frames a seco
 | 6 | As smooth as the dunk on Azhar's Android phone | He plays the dunk and both finishes in Chrome, from a web build of the PR on the review site. After release he checks again in the installed app. If a finish stutters there, its sport comes off the list. |
 
 A tap on Sharpen fades from whatever pose is showing, so feet drag during that fade. The dunk does this today. The fade should look no worse than the dunk's.
+
+**Waiting for Azhar's OK.** Mark 1 is judged on each sport's own finish. The two opening moves and the resting stance come from motions already in the app, and there a shoe drifts 3 to 4 cm in the lunge. The script prints both numbers on every run but does not fail on them. Fixing them means changing motions that exercise demos also use. Basketball's dunk shipped in #448 and slides 2.1 cm; the script prints it for reference.
+
+Mark 5 counts the motion and the code only that sport loads. The net and racquet code that several sports share is not counted against any one of them.
 
 The source clips start close to mark 1. In a quick check of their plants, Soccer slid 0 mm and Tennis up to 9.4 mm. Neither has been measured in the app.
 

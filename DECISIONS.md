@@ -4,6 +4,7 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-22 · Lead · #498 · Tennis, Pickleball and Football show the ball arriving, from a camera set further back; the shuttle is drawn 1.4 times its real size; the distance runner crosses the line arms up · blind reviewers misread those clips when the ball was in shot for only two or three frames.
 - 2026-12-22 · Azhar · #498 · All 12 sports of the first wave are built together in #502, and foot slide is not judged in the 0.3 s fade after a Sharpen tap · the plan is `docs/signature-moves/SPEC.md`.
 - 2026-12-22 · Lead · #498 · Only the last move belongs to the sport: the two opening moves and the resting stance are the training category's, kettlebell included · it is the agreed plan, and #502 had put a jump squat in front of every sport.
 - 2026-12-22 · Lead · #498 · Track (Sprints/Jumps) starts from the blocks and Track (Distance) keeps the finish, on a painted line with nothing overhead. Football gets one pylon at the corner of the end zone · Azhar read the gantry as a hurdle and the two pylons as a small field goal.
