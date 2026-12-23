@@ -1,5 +1,14 @@
 import { useContext, useLayoutEffect } from 'react'
-import { AccessibilityInfo, AppState, Dimensions, Image, Platform, Text, View, type HostInstance } from 'react-native'
+import {
+  AccessibilityInfo,
+  AppState,
+  Dimensions,
+  Image,
+  Platform,
+  Text,
+  View,
+  type HostInstance,
+} from 'react-native'
 import { Image as SvgImage } from 'react-native-svg'
 import { withTiming } from 'react-native-reanimated'
 import { act, render } from '@testing-library/react-native'
