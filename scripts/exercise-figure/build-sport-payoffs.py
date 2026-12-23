@@ -1887,11 +1887,21 @@ def toe_touch(rig, base):
     top.gaze(0, .02)
     for side, s in SIDES:
         out = V(.90 * s, -.40, .17)
-        top.limb(side, out + V(0, 0, .02), out, out + V(0, 0, -.10), V(0, -.35, 1))
+        # Toes pointed along the shin, with the knee and the laces up.
+        top.limb(side, out + V(0, 0, .02), out, out, V(0, -.12, 1))
         top.hand(side, top.j['upperarm_' + side] + V(.93 * s, -.36, -.02).unit() * .526, V(.2 * s, .5, -.6), None, V(0, -.3, -1), .35)
 
+    # On the way down the legs snap together under the hips, toes to the floor, before the feet take it.
+    snap = Figure(rig, V(0, 0, 0), .10, arch=-.05)
+    snap.gaze(0, .06)
+    for side, s in SIDES:
+        snap.limb(side, V(.02 * s, -.16, -1), V(.0, -.02, -1), V(.05 * s, -.55, -.85), V(0, -1, .5))
+        way, reach, palm = arms(on - .06, side, s)
+        snap.hand(side, snap.j['upperarm_' + side] + way.unit() * reach, V(.6 * s, .5, -.3), None, palm, .35)
+
     jump = leap(rig, base, into, land, off, on, dict(l=V(.065, -.14, 0), r=V(-.065, -.14, 0)), .82, arms,
-                lambda side, s, goal: V(.065 * s, goal['ball_' + side].y, 0), [(off + .03, off + .27, top.frame())], lambda t: None)
+                lambda side, s, goal: V(.065 * s, goal['ball_' + side].y, 0),
+                [(off + .03, off + .27, top.frame()), (on - .21, on - .05, snap.frame())], lambda t: None)
 
     def frame(t):
         s = jump(t)
