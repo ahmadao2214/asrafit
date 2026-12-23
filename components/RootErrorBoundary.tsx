@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
 import { ErrorBoundary as ExpoRouterErrorBoundary, type ErrorBoundaryProps } from 'expo-router'
 import { useSportScheme } from '../hooks/useSportScheme'
 import { BUG_CONTROLS, BUG_SCREENS } from '../lib/bugScreens'
@@ -93,6 +94,8 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
       enabled={Platform.OS === 'ios'}
       style={{ flex: 1, backgroundColor: bg }}
     >
+      {/* The root layout's status bar is gone with it; match the board, not the device */}
+      <StatusBar style={chalkboard ? 'light' : 'dark'} />
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"

@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
+import { AccessibilityInfo, Platform, StyleSheet } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { APPEARANCE_KEY } from '../../lib/appearancePreference'
 import { sportTheme } from '../../lib/sportTokens'
@@ -105,7 +105,10 @@ jest.mock('expo-router', () => {
 
 import RootLayout from '../_layout'
 import { RootErrorFallback } from '../../components/RootErrorBoundary'
-import { APPEARANCE_SAVE_ERROR } from '../../components/settings/AppearanceSheet'
+import {
+  APPEARANCE_NOT_KEPT,
+  APPEARANCE_SAVE_ERROR,
+} from '../../components/settings/AppearanceSheet'
 import { NOT_SAVED } from '../../components/screens/record/SettingsScreen'
 import { appearanceStore } from '../../lib/appearanceStorage'
 
@@ -194,6 +197,61 @@ describe('App settings: Appearance (#261)', () => {
     fireEvent.press(view.getByTestId('settings-appearance'))
     fireEvent.press(view.getByTestId('settings-appearance-chalkboard'))
     expect(view.queryByText(APPEARANCE_SAVE_ERROR)).toBeNull()
+  })
+
+  describe('saying a failed save', () => {
+    const os = Platform.OS
+    let announce: jest.SpyInstance
+    beforeEach(() => {
+      announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => {})
+      // already a mock in React Native's Jest setup, so it holds earlier tests' calls
+      announce.mockClear()
+    })
+    afterEach(() => {
+      announce.mockRestore()
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true })
+    })
+
+    // Android too: FeedbackError's alert role is not a live region there
+    it.each(['ios', 'android'])('tells the %s screen reader once per failure', (platform) => {
+      Object.defineProperty(Platform, 'OS', { value: platform, configurable: true })
+      const view = render(<RootLayout />)
+      fireEvent.press(view.getByTestId('settings-appearance'))
+      fireEvent.press(view.getByTestId('settings-appearance-whiteboard'))
+      expect(announce).not.toHaveBeenCalled()
+
+      mockKeychain.fail = true
+      fireEvent.press(view.getByTestId('settings-appearance-chalkboard'))
+      expect(announce.mock.calls).toEqual([[APPEARANCE_SAVE_ERROR]])
+      // closing and reopening on the same failure adds nothing
+      fireEvent.press(view.getByTestId('settings-appearance-done'))
+      fireEvent.press(view.getByTestId('settings-appearance'))
+      expect(announce).toHaveBeenCalledTimes(1)
+
+      // a save that works, then a new failure
+      mockKeychain.fail = false
+      fireEvent.press(view.getByTestId('settings-appearance-chalkboard'))
+      mockKeychain.fail = true
+      fireEvent.press(view.getByTestId('settings-appearance-whiteboard'))
+      expect(announce.mock.calls).toEqual([[APPEARANCE_SAVE_ERROR], [APPEARANCE_SAVE_ERROR]])
+    })
+
+    it.each(['ios', 'android'])('tells it on %s when the sheet has already closed', (platform) => {
+      Object.defineProperty(Platform, 'OS', { value: platform, configurable: true })
+      const view = render(<RootLayout />)
+      fireEvent.press(view.getByTestId('settings-appearance'))
+      fireEvent.press(view.getByTestId('settings-appearance-done'))
+      mockKeychain.fail = true
+      act(() => appearanceStore.choose('chalkboard'))
+      expect(announce.mock.calls).toEqual([[APPEARANCE_NOT_KEPT]])
+
+      // leaving App settings and coming back doesn't repeat it
+      view.unmount()
+      render(<RootLayout />)
+      expect(announce).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('opens on the saved board from the first render', () => {

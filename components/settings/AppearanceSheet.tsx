@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { YStack } from 'tamagui'
 import { APPEARANCES, APPEARANCE_COPY, type Appearance } from '../../lib/appearancePreference'
 import type { Scheme, Sport } from '../../lib/sportTokens'
@@ -7,6 +8,9 @@ import { ChoiceRow, SystemSheet, TextAction } from '../system'
 
 export const APPEARANCE_SAVE_ERROR =
   "Couldn't save this on your device. It stays until the app closes. Choose again to retry."
+
+/** Said when a choice couldn't be kept and the sheet is already closed. */
+export const APPEARANCE_NOT_KEPT = "Appearance couldn't be saved on this device."
 
 interface AppearanceSheetProps {
   open: boolean
@@ -29,6 +33,16 @@ export function AppearanceSheet({
   scheme,
   saveFailed = false,
 }: AppearanceSheetProps) {
+  // Say a failure once, when it happens; never again on a remount or on reopening (as
+  // SkinToneSheet does). The message's alert role speaks on web only: iOS has no live
+  // region and FeedbackError sets none for Android, so both are told here, open or closed.
+  const failedBefore = useRef(saveFailed)
+  useEffect(() => {
+    const appeared = saveFailed && !failedBefore.current
+    failedBefore.current = saveFailed
+    if (!appeared || Platform.OS === 'web') return
+    AccessibilityInfo.announceForAccessibility(open ? APPEARANCE_SAVE_ERROR : APPEARANCE_NOT_KEPT)
+  }, [saveFailed, open])
   return (
     <SystemSheet
       open={open}

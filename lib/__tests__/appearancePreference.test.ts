@@ -99,7 +99,7 @@ it('only the appearance hook reads the device scheme, so no screen can miss the 
       .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__'))
       .map((file) => path.join(dir, file))
       .filter((file) =>
-        /\buseColorScheme\b(?!`)|\bAppearance\.getColorScheme\b/.test(
+        /\buseColorScheme\b(?!`)|\bAppearance\.(getColorScheme|addChangeListener)\b|prefers-color-scheme/.test(
           fs.readFileSync(path.join(root, file), 'utf8')
         )
       )
