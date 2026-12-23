@@ -188,6 +188,15 @@ describe('end-of-block check-in', () => {
 
   it('Repeat runs the same phase from week 1, with no unlock and no skill change', async () => {
     const { t, ids, asAthlete } = await setup({ completedInBlock: 3 })
+    await t.run(async (ctx) => {
+      const { userId } = (await ctx.db.get(ids.programId))!
+      const [templateId] = ids.templateIds
+      const planned = { phase: 'GPP' as const, week: 1, day: 1, templateId, exerciseOrder: [0] }
+      await ctx.db.insert('user_schedule_overrides', {
+        ...{ userId, userProgramId: ids.programId, slotOverrides: [], createdAt: 1, updatedAt: 1 },
+        plannedOrders: [planned],
+      })
+    })
     const before = await t.run((ctx) => ctx.db.get(ids.programId))
     const result = await asAthlete.mutation(api.userPrograms.completeReassessment, {
       ...checkIn,
@@ -202,6 +211,9 @@ describe('end-of-block check-in', () => {
       currentDay: 1,
       skillLevel: 'Novice',
     })
+    // The same workouts come back, without the order set in the last run
+    const overrides = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
+    expect(overrides).not.toHaveProperty('plannedOrders')
     expect(program?.reassessmentPendingForPhase).toBeUndefined()
     expect(program?.sppUnlockedAt).toBeUndefined()
     expect(program!.phaseStartDate).toBeGreaterThan(before!.phaseStartDate)

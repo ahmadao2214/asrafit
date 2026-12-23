@@ -38,7 +38,7 @@ import {
   statusValidator,
   type Athlete,
 } from './chatHandsCore'
-import { writeExerciseOrder } from './gppWorkoutSessions'
+import { openingOrder, writeExerciseOrder } from './gppWorkoutSessions'
 import { estimateSessionMinutes } from './intensityScaling'
 import { isPhaseUnlocked, unlockedPhasesFor } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
@@ -47,6 +47,7 @@ import {
   resolveSlotPair,
   swappedOverrides,
   todayWorkoutFor,
+  writeOverride,
 } from './scheduleOverrides'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { trainingSchedule } from './trainingDays'
@@ -167,7 +168,10 @@ export const readDay = internalQuery({
       status,
       minutes: estimateSessionMinutes(rows),
       equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
-      ...dayExercises(rows, session?.exerciseOrder),
+      ...dayExercises(
+        rows,
+        await openingOrder(ctx, found.user._id, completion, slot, template._id)
+      ),
       logged: done ? await loggedLifts(ctx, done) : null,
     }
   },
@@ -197,6 +201,10 @@ export const readToday = internalQuery({
     const done = today.slot
       ? completion.isSlotDone(today.slot)
       : completion.isWorkoutDone(today._id)
+    const order =
+      session || !today.slot
+        ? session?.exerciseOrder
+        : await openingOrder(ctx, user._id, completion, today.slot, today._id)
     return {
       slot: today.slot,
       templateId: today._id,
@@ -208,7 +216,7 @@ export const readToday = internalQuery({
           : ('not_started' as const),
       minutes: today.estimatedDurationMinutes,
       equipment: setupShown(today.equipmentSetup),
-      ...dayExercises(today.exercises, session?.exerciseOrder),
+      ...dayExercises(today.exercises, order),
       sessionId: session?._id ?? null,
     }
   },
@@ -224,38 +232,89 @@ function isOrderOf(order: readonly number[], allowed: readonly number[]): boolea
   )
 }
 
+/** One of the two: a workout under way, or a slot not started yet. */
 const reorderArgs = {
-  sessionId: v.id('gpp_workout_sessions'),
+  sessionId: v.optional(v.id('gpp_workout_sessions')),
+  slot: v.optional(slotValidator),
   exerciseOrder: v.array(v.number()),
 }
+type ReorderArgs = {
+  sessionId?: Id<'gpp_workout_sessions'>
+  slot?: WorkoutSlotRef
+  exerciseOrder: number[]
+}
 
-async function planReorder(
-  ctx: QueryCtx,
-  who: Athlete,
-  args: { sessionId: Id<'gpp_workout_sessions'>; exerciseOrder: number[] }
-) {
-  const session = await ctx.db.get(args.sessionId)
-  if (!session || session.userId !== who.user._id || session.status !== 'in_progress') {
-    return refuse('no_session')
-  }
-  const template = await ctx.db.get(session.templateId)
-  if (!template) return refuse('no_session')
-  if (!isPhaseUnlocked(who.program, template.phase)) return refuse('locked')
+async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
+  const { sessionId, slot, exerciseOrder } = args
+  if (!sessionId === !slot) return refuse('session_or_slot')
+  const found = sessionId
+    ? await startedWorkout(ctx, who, sessionId)
+    : await unstartedWorkout(ctx, who, slot!)
+  if (found.reason !== undefined) return refuse(found.reason)
+  const { template, session, week, order, save } = found
 
   const expectedIndexes = mainTemplateIndices(template.exercises)
-  if (!isOrderOf(args.exerciseOrder, expectedIndexes)) {
+  if (!isOrderOf(exerciseOrder, expectedIndexes)) {
     return refuse('bad_order', { expectedIndexes })
   }
-  const rows = await resolvedRows(ctx, who, template, { session, week: template.week })
+  const rows = await resolvedRows(ctx, who, template, { session, week })
   return {
     ok: true as const,
     shown: {
-      ...dayExercises(rows, args.exerciseOrder),
+      name: template.name,
+      ...dayExercises(rows, exerciseOrder),
       expectedIndexes,
     },
-    state: [session.startedAt, normalizeExerciseOrder(session.exerciseOrder, template.exercises)],
+    state: [template._id, session?.startedAt, normalizeExerciseOrder(order, template.exercises)],
+    write: (ctx: MutationCtx) => save(ctx, exerciseOrder),
+  }
+}
+
+async function startedWorkout(
+  ctx: QueryCtx,
+  { user, program }: Athlete,
+  sessionId: Id<'gpp_workout_sessions'>
+) {
+  const session = await ctx.db.get(sessionId)
+  if (!session || session.userId !== user._id || session.status !== 'in_progress') {
+    return { reason: 'no_session' }
+  }
+  const template = await ctx.db.get(session.templateId)
+  if (!template) return { reason: 'no_session' }
+  if (!isPhaseUnlocked(program, template.phase)) return { reason: 'locked' }
+  return {
+    template,
+    session,
+    week: template.week,
+    order: session.exerciseOrder,
     // Same shape the workout screen saves: main exercises' template indices.
-    write: (ctx: MutationCtx) => writeExerciseOrder(ctx, session, args.exerciseOrder),
+    save: (ctx: MutationCtx, order: number[]) => writeExerciseOrder(ctx, session, order),
+  }
+}
+
+/** Its order waits on the slot; the app shows it and sends it at Start. */
+async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRef) {
+  const { user, program } = who
+  if (!isPhaseUnlocked(program, slot.phase)) return { reason: 'locked' }
+  const completion = await loadProgramCompletion(ctx, program)
+  const workout =
+    hasSlot(who, completion, slot) && workoutOn(completion, slot, await openSession(ctx, user))
+  if (!workout) return { reason: 'empty_slot' }
+  const { template, status } = workout
+  if (status === 'finished') return { reason: 'completed' }
+  if (status === 'in_progress') return { reason: 'in_progress' }
+  return {
+    template,
+    session: null,
+    week: slot.week,
+    order: await openingOrder(ctx, user._id, completion, slot, template._id),
+    save: (ctx: MutationCtx, exerciseOrder: number[]) => {
+      const { phase, week, day } = slot
+      const { override } = completion
+      const others = (override?.plannedOrders ?? []).filter((o) => !sameSlot(o, slot))
+      const planned = { phase, week, day, templateId: template._id, exerciseOrder }
+      return writeOverride(ctx, program, override, { plannedOrders: [...others, planned] })
+    },
   }
 }
 

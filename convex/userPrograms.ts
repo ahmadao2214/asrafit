@@ -1560,6 +1560,7 @@ export const completeReassessment = mutation({
         todayFocusTemplateId: undefined,
         todayFocusSetAt: undefined,
         dateOverrides,
+        plannedOrders: undefined,
         updatedAt: now,
       })
     }

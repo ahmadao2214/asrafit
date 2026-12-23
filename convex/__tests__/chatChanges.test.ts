@@ -1,5 +1,5 @@
 import type { FunctionArgs } from 'convex/server'
-import { internal } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { MutationCtx } from '../_generated/server'
 import { fixture } from '../../jest/chatHandsFixture'
 
@@ -51,6 +51,19 @@ const saves = [
       ctx.db.patch((await ctx.db.query('gpp_workout_sessions').first())!._id, {
         exerciseOrder: [2, 1],
       }),
+  },
+  {
+    name: 'reorder before starting',
+    preview: chatHands.previewReorder,
+    commit: chatHands.commitReorder,
+    args: () => ({ slot: slot(2), exerciseOrder: [1, 0] }),
+    otherArgs: { exerciseOrder: [0, 1] },
+    meanwhile: async (ctx) => {
+      const templates = await ctx.db.query('program_templates').collect()
+      const { _id } = templates.find((template) => template.day === 2)!
+      const planned = { ...slot(2), templateId: _id, exerciseOrder: [1, 0] }
+      await saveOverrides(ctx, { plannedOrders: [planned] })
+    },
   },
   {
     name: 'swap',
@@ -188,6 +201,34 @@ describe('what an assistant can change', () => {
         accepted: true,
       })
     ).toEqual({ written: true, reason: 'ok' })
+  })
+
+  it('shows the app an order set before starting, and leaves the start to the app', async () => {
+    const { t, asAthlete, dayTwo } = await fixture()
+    await t.run((ctx) => endWorkout(ctx as MutationCtx))
+    const change = { clerkId, slot: slot(2), exerciseOrder: [1, 0] }
+    const { version } = await t.query(chatHands.previewReorder, change)
+    await t.mutation(chatHands.commitReorder, { ...change, version: version!, accepted: true })
+
+    const page = { templateId: dayTwo, slot: slot(2) }
+    const opened = () => asAthlete.query(api.programTemplates.getWorkoutWithScaling, page)
+    expect((await opened())?.plannedOrder).toEqual([1, 0])
+    const day = await t.query(chatHands.readDay, { clerkId, slot: slot(2) })
+    expect(day.main.map(({ index }) => index)).toEqual([1, 0])
+
+    // The athlete dragged it back, so the app sends no order. Started ahead of
+    // its day, it also moves to today's slot
+    const { sessionId, cascadeApplied } = await asAthlete.mutation(
+      api.gppWorkoutSessions.startSession,
+      { ...page, today: '2027-01-04', timezoneOffsetMinutes }
+    )
+    expect(cascadeApplied).toBe(true)
+    const [session, overrides] = await t.run(async (ctx) => [
+      await ctx.db.get(sessionId),
+      await ctx.db.query('user_schedule_overrides').first(),
+    ])
+    expect(session).not.toHaveProperty('exerciseOrder')
+    expect(overrides).toMatchObject({ plannedOrders: [] })
   })
 
   it('refuses a dated change without a time zone, and gear the app does not know', async () => {

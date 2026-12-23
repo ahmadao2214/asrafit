@@ -235,6 +235,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
         slot: completion.slotForClient(completion.openSlot(inProgressSession)),
         equipmentSetup: inProgressSession.equipmentSetup,
         exercises,
+        // Its session has its own
+        plannedOrder: undefined,
         estimatedDurationMinutes: estimateSessionMinutes(exercises),
         _isInProgress: true,
         _isFocusOverride: false,
@@ -256,7 +258,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
     const slot = completion.slotForClient(held)
     // The week of the slot the workout fills, as startSession will save it
-    const { profile } = await startDoseProfile(ctx, user._id, program, template, day, {
+    const { plan, profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
       slot: day.namesSlot && slot ? held : undefined,
     })
@@ -277,6 +279,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       ...template,
       slot,
       exercises,
+      plannedOrder: plan.plannedOrder,
       equipmentSetup: equipment.setup,
       // The length of the dose the athlete will see
       estimatedDurationMinutes: estimateSessionMinutes(exercises),
@@ -510,7 +513,11 @@ export async function writeOverride(
   change: Partial<
     Pick<
       Doc<'user_schedule_overrides'>,
-      'todayFocusTemplateId' | 'todayFocusSetAt' | 'slotOverrides' | 'dateOverrides'
+      | 'todayFocusTemplateId'
+      | 'todayFocusSetAt'
+      | 'slotOverrides'
+      | 'dateOverrides'
+      | 'plannedOrders'
     >
   >
 ) {

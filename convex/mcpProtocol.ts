@@ -62,6 +62,12 @@ const timezone = {
   },
 } as const
 
+const reorder = {
+  sessionId: { type: 'string' },
+  slot,
+  exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
+} as const
+
 const trainingDays = {
   days: {
     type: 'array',
@@ -141,7 +147,7 @@ export const TOOLS = [
     name: 'read_today',
     title: "Read today's workout",
     description:
-      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder needs it.",
+      "Today's workout as the app shows it: name, slot, minutes, equipment, the warm-up (always done first, in this order), and the main exercises in the athlete's current order, each with sets, reps and target weight. targetWeightLb is null when the exercise has none or the athlete has no max for it. equipmentChange, when set, says which exercise the athlete lacks gear for: replaced: true means this one stands in for it, false means there is no replacement. Present the warm-up and the main exercises as separate groups. status is in_progress when a workout was already started (it stays today's workout even if its calendar slot was swapped since), not_started, finished (already done: say so, do not offer it again), or none when there is no workout. Each main exercise has an index: a fixed id for that exercise in this workout, not its position. A reorder lists those indexes. sessionId is set only when status is in_progress; a reorder then needs it instead of the slot.",
     inputSchema: { type: 'object', properties: day, additionalProperties: false },
     annotations: read,
   },
@@ -199,14 +205,11 @@ export const TOOLS = [
     name: 'preview_reorder',
     title: 'Preview a reorder',
     description:
-      "Shows today's in-progress workout with its main exercises in a new order. exerciseOrder lists the index of every main exercise from read_today, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false means the list was wrong; expectedIndexes lists the indexes it must contain. Otherwise show the result and ask the athlete to accept. Pass version to commit_reorder unchanged.",
+      "Shows a workout with its main exercises in a new order. Name the workout by sessionId (from read_today) when it is in progress, or by slot when it hasn't started; never both. exerciseOrder lists the index of every main exercise from read_today or read_day, each exactly once, in the new order; copy the indexes, do not renumber them. The warm-up does not move and is not listed. Changes nothing. valid: false gives a reason: bad_order (expectedIndexes lists the indexes it must contain), session_or_slot, no_session, in_progress (use its sessionId), completed, locked, empty_slot or no_program. Otherwise show the result and ask the athlete to accept. Pass version to commit_reorder unchanged.",
     inputSchema: {
       type: 'object',
-      properties: {
-        sessionId: { type: 'string' },
-        exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
-      },
-      required: ['sessionId', 'exerciseOrder'],
+      properties: reorder,
+      required: ['exerciseOrder'],
       additionalProperties: false,
     },
     annotations: read,
@@ -215,15 +218,11 @@ export const TOOLS = [
     name: 'commit_reorder',
     title: 'Save a reorder',
     description:
-      'Saves the main-exercise order the athlete accepted. Pass the same exerciseOrder and the version from preview_reorder. accepted must be true only after the athlete said yes to that preview. reason: stale means the day changed; read it again.',
+      'Saves the main-exercise order the athlete accepted. Pass the same arguments and the version from preview_reorder. A workout not started yet opens in this order in the app, where the athlete can still drag it.',
     inputSchema: {
       type: 'object',
-      properties: {
-        sessionId: { type: 'string' },
-        exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
-        ...agreed,
-      },
-      required: ['sessionId', 'exerciseOrder', 'version', 'accepted'],
+      properties: { ...reorder, ...agreed },
+      required: ['exerciseOrder', 'version', 'accepted'],
       additionalProperties: false,
     },
     annotations: write,
