@@ -50,11 +50,10 @@ import {
   writeOverride,
 } from './scheduleOverrides'
 import type { WorkoutSlotRef } from './scheduleOverrides'
-import { trainingSchedule } from './trainingDays'
+import { slotDates } from './slotDates'
 import { trainingDaysNow } from './trainingDaysChange'
 import { pendingCheckIn, sportAndSeason } from './userPrograms'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
-import { slotDates } from './workoutCalendar'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 
@@ -164,10 +163,9 @@ export const readDay = internalQuery({
     if (!workout) return empty
     const { template, session, done, status } = workout
     const rows = await resolvedRows(ctx, found, template, { session, week: slot.week })
-    const schedule = trainingSchedule(program, completion.intake)
     return {
       locked: false,
-      date: slotDates(program, schedule, completion, args).shown(slot),
+      date: slotDates(program, completion, args).shown(slot),
       templateId: template._id,
       name: template.name,
       status,
@@ -201,11 +199,7 @@ export const readToday = internalQuery({
     if (!today || !isPhaseUnlocked(program, today.phase)) return none
 
     const session = '_isInProgress' in today ? await openSession(ctx, user) : null
-    // Today keeps showing a finished pick, and the last workout while a check-in is due
     const completion = await loadProgramCompletion(ctx, program)
-    const done = today.slot
-      ? completion.isSlotDone(today.slot)
-      : completion.isWorkoutDone(today._id)
     const order =
       session || !today.slot
         ? session?.exerciseOrder
@@ -216,7 +210,7 @@ export const readToday = internalQuery({
       name: today.name,
       status: session
         ? ('in_progress' as const)
-        : done
+        : today.done
           ? ('finished' as const)
           : ('not_started' as const),
       minutes: today.estimatedDurationMinutes,
