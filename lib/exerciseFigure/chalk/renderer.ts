@@ -1,11 +1,12 @@
 import type { Athlete } from '../athlete'
 import type { ClipConsts, FigureRenderer, FigureRendererOptions } from '../types'
+import { hasSportGear } from './apparatus'
 import { meshesForClip } from './meshes'
 import { CHALK_PALETTE_FLOATS } from './palette'
 import { BONE_FLOATS } from './pose'
 import { VERTEX_BYTES } from './sculpt'
 import { TAIL_POINTS } from './tail'
-import { CHALK_SHADER } from './shader'
+import { CHALK_GEAR_SHADER, CHALK_SHADER } from './shader'
 
 export { BONE_FLOATS }
 // Camera axes, three equipment transforms, dimensions, flags, the athlete (`hair`), the
@@ -79,7 +80,9 @@ export function createChalkRenderer(
   }
   const meshes = meshesForClip(clip, athlete).map(mesh)
 
-  const module = device.createShaderModule({ code: CHALK_SHADER })
+  const module = device.createShaderModule({
+    code: hasSportGear(clip) ? CHALK_GEAR_SHADER : CHALK_SHADER,
+  })
   const attributes: GPUVertexFormat[] = [
     'float32x4',
     'float32x4',

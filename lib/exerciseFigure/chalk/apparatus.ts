@@ -11,18 +11,23 @@
  * Each piece is in its bind space, metres. Materials: 6 dark iron, 7 bright steel, 8 pad /
  * surface, 9 frame. From 10 up they are the ball's and the hoop's own paint (`apparatusPaint` in
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
- * 14 board line, 15 net, 16 shooter's square.
+ * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
+ * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
+ * 27 cord (nets and strings, too thin for an inner outline).
  */
 import { loadPropSdf } from '../props'
 import {
+  BALL_RADIUS,
   BARBELL_CENTRE,
   BASKETBALL_RADIUS,
   DOWEL_HALF_LEN,
   DOWEL_RADIUS,
   DUMBBELL_CENTRE,
+  ENV_KIND_ID,
   HOOP,
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
+  PROP_KIND_ID,
   TRAPBAR_HALF_GRIP_X,
   TRAPBAR_HALF_LEN_Y,
   TRAPBAR_PLATE_FROM,
@@ -35,8 +40,9 @@ import {
   CABLE_BAR_RADIUS,
   CABLE_RADIUS,
   LAT_MACHINE,
+  VENUE,
 } from '../rig/constants'
-import type { ClipConsts, EnvKind, PropKind, Vec3 } from '../types'
+import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
 import { add, cross, len, mul, sub, unit } from './pose'
 import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './sculpt'
 
@@ -54,6 +60,19 @@ const MAT_BOARD = 13
 const MAT_LINE = 14
 const MAT_NET = 15
 const MAT_SQUARE = 16
+const MAT_BALL = {
+  soccer_ball: 17,
+  volleyball: 18,
+  pickleball: 19,
+  tennis_ball: 20,
+  baseball: 21,
+  softball: 22,
+} as const
+const MAT_FOOTBALL = 23
+const MAT_WOOD = 24
+const MAT_NAVY = 25
+const MAT_WHITE = 26
+const MAT_CORD = 27
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -339,6 +358,7 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
     )
   else if (kind === 'cable_bar') cableBar(m, bone)
   else if (kind === 'basketball') basketball(m, bone)
+  else if (kind) gear(m, kind, bone)
 }
 
 function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
@@ -405,17 +425,24 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     latMachine(m, d)
   } else if (kind === 'hoop') {
     hoop(m)
+  } else if (kind) {
+    venue(m, kind)
   }
 }
 
-/** A round tube along `pts`. Its rings are framed from the vertical, so they never twist. */
+/**
+ * A round tube along `pts`. Its rings are framed from the vertical, so they never twist, or from
+ * `across`, a direction the tube never runs in.
+ */
 function tube(
   m: Geometry,
   pts: readonly Vec3[],
   r: number,
   mat: number,
   closed = false,
-  N = 10
+  N = 10,
+  bone = BONE_ENV,
+  across?: Vec3
 ): void {
   const n = pts.length
   const rows = closed ? [...pts.keys(), 0] : [...pts.keys()]
@@ -423,11 +450,11 @@ function tube(
     const a = pts[closed ? (k + n - 1) % n : Math.max(0, k - 1)]
     const b = pts[closed ? (k + 1) % n : Math.min(n - 1, k + 1)]
     const t = unit(sub(b, a))
-    const u = unit(cross(t, Math.abs(t[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]))
+    const u = unit(cross(t, across ?? (Math.abs(t[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1])))
     const v = cross(t, u)
     return {
       p: mul(add(pts[k], add(mul(u, r * x), mul(v, r * y))), 1000),
-      b: [BONE_ENV, BONE_ENV, 0],
+      b: [bone, bone, 0],
       mat,
     }
   })
@@ -524,6 +551,472 @@ function hoop(m: Geometry): void {
     18
   )
   slab(m, [x, pole.y, 0.02], [0.3, 0.24, 0.02], MAT_IRON)
+}
+
+// ---------------------------------------------------------------- the payoff sports' gear
+
+/** Whether a clip draws any of the payoff sports' own gear or places: CHALK_GEAR_SHADER's. */
+export const hasSportGear = ({ prop, prop2, env }: ClipConsts): boolean =>
+  [prop, prop2].some((kind) => kind && PROP_KIND_ID[kind] > PROP_KIND_ID.basketball) ||
+  Boolean(env && ENV_KIND_ID[env] > ENV_KIND_ID.hoop)
+
+//
+// What is held has its grip at the origin, its shaft along +Z and its face along Y. The motions
+// are posed to these frames by scripts/exercise-figure/build-sport-payoffs.py.
+
+/** A shaft turned on a lathe: `[z, radius]` from the butt up. */
+function lathe(m: Geometry, bone: number, rows: [number, number][], mat: number, N = 20): void {
+  m.loft('rod', N, rows, ([z, r], x, y) => ({
+    p: mul([r * x, r * y, z], 1000),
+    b: [bone, bone, 0],
+    mat,
+  }))
+}
+
+/** A flat plate in the X-Z plane from a convex outline, its faces and edge separately lit. */
+function plate(
+  m: Geometry,
+  bone: number,
+  outline: readonly [number, number][],
+  half: number,
+  face: number,
+  edge: number
+): void {
+  const n = outline.length
+  const mid: [number, number] = [0, 1].map(
+    (k) => outline.reduce((sum, p) => sum + p[k], 0) / n
+  ) as [number, number]
+  const bones: Vec3 = [bone, bone, 0]
+  for (const s of [-1, 1]) {
+    const normal: Vec3 = [0, s, 0]
+    const c = m.vertex([mid[0], s * half, mid[1]], normal, bones, face)
+    const rim = outline.map(([x, z]) => m.vertex([x, s * half, z], normal, bones, face))
+    rim.forEach((a, k) => {
+      const b = rim[(k + 1) % n]
+      m.I.push(...(s > 0 ? [c, b, a] : [c, a, b]))
+    })
+  }
+  outline.forEach(([x, z], k) => {
+    const [x1, z1] = outline[(k + 1) % n]
+    const normal = unit([z1 - z, 0, x - x1])
+    const [a, b, c, d] = [
+      [x, -half, z],
+      [x1, -half, z1],
+      [x1, half, z1],
+      [x, half, z],
+    ].map((p) => m.vertex(p as Vec3, normal, bones, edge))
+    m.I.push(a, b, c, a, c, d)
+  })
+}
+
+interface Racquet {
+  /** Centre of the head along the shaft, and its half width and half length. */
+  head: number
+  rx: number
+  rz: number
+  /** Thickness of the head's frame, and of a string. */
+  frame: number
+  string: number
+  gap: number
+  /** Where the shaft splits toward the head, and how wide the head's shoulders are there. */
+  neck: number
+  grip: number
+}
+
+function racquet(m: Geometry, bone: number, r: Racquet): void {
+  const at = (a: number, k = 1): Vec3 => [
+    r.rx * k * Math.sin(a),
+    0,
+    r.head - r.rz * k * Math.cos(a),
+  ]
+  const ring = Array.from({ length: 48 }, (_, k) => at((2 * Math.PI * k) / 48))
+  tube(m, ring, r.frame, MAT_RIM, true, 10, bone, [0, 1, 0])
+  for (const s of [-1, 1])
+    tube(
+      m,
+      [[s * 0.004, 0, r.neck], at(s * 0.62)],
+      r.frame * 0.85,
+      MAT_RIM,
+      false,
+      10,
+      bone,
+      [0, 1, 0]
+    )
+  const line = (a: Vec3, b: Vec3) => tube(m, [a, b], r.string, MAT_CORD, false, 5, bone, [0, 1, 0])
+  for (let x = r.gap / 2; x < r.rx * 0.96; x += r.gap) {
+    const h = r.rz * Math.sqrt(1 - (x / r.rx) ** 2)
+    for (const s of [-1, 1]) line([s * x, 0, r.head - h], [s * x, 0, r.head + h])
+  }
+  for (let z = r.gap / 2; z < r.rz * 0.96; z += r.gap) {
+    const w = r.rx * Math.sqrt(1 - (z / r.rz) ** 2)
+    for (const s of [-1, 1]) line([-w, 0, r.head + s * z], [w, 0, r.head + s * z])
+  }
+  lathe(
+    m,
+    bone,
+    [
+      [0.09, 0.004],
+      [0.095, r.frame],
+      [r.neck + 0.004, r.frame],
+      [r.neck + 0.012, 0.003],
+    ],
+    MAT_NAVY,
+    12
+  )
+  lathe(
+    m,
+    bone,
+    [
+      [-0.085, 0.004],
+      [-0.085, r.grip + 0.004],
+      [-0.07, r.grip + 0.003],
+      [-0.06, r.grip],
+      [0.1, r.grip * 0.92],
+      [0.106, r.frame],
+    ],
+    MAT_NAVY,
+    14
+  )
+}
+
+const BAT: Record<
+  'baseball_bat' | 'softball_bat',
+  { body: [number, number][]; mat: number; band: [number, number] }
+> = {
+  baseball_bat: {
+    body: [
+      [-0.122, 0.006],
+      [-0.12, 0.024],
+      [-0.108, 0.0245],
+      [-0.096, 0.0135],
+      [0.05, 0.0125],
+      [0.18, 0.0145],
+      [0.34, 0.0235],
+      [0.47, 0.032],
+      [0.6, 0.0335],
+      [0.69, 0.033],
+      [0.712, 0.028],
+      [0.72, 0.008],
+    ],
+    mat: MAT_WOOD,
+    band: [0.44, 0.455],
+  },
+  softball_bat: {
+    body: [
+      [-0.122, 0.006],
+      [-0.12, 0.024],
+      [-0.108, 0.0245],
+      [-0.096, 0.0145],
+      [0.13, 0.0145],
+      [0.3, 0.021],
+      [0.43, 0.0295],
+      [0.68, 0.0305],
+      [0.7, 0.026],
+      [0.708, 0.008],
+    ],
+    mat: MAT_NAVY,
+    band: [0.47, 0.63],
+  },
+}
+
+function gear(m: Geometry, kind: SportGear, bone: number): void {
+  switch (kind) {
+    case 'pickleball_paddle': {
+      // The outline of the reel's paddle: a throat that opens into a rounded square.
+      const right: [number, number][] = [
+        [0.015, 0.065],
+        [0.034, 0.081],
+        [0.074, 0.109],
+        [0.089, 0.124],
+        [0.096, 0.148],
+        [0.096, 0.304],
+        ...[1, 2, 3, 4].map((k): [number, number] => {
+          const a = (k * Math.PI) / 8
+          return [0.058 + 0.038 * Math.cos(a), 0.304 + 0.038 * Math.sin(a)]
+        }),
+      ]
+      const left = right.map(([x, z]): [number, number] => [-x, z]).reverse()
+      plate(m, bone, [...right, ...left], 0.0085, MAT_NAVY, MAT_RIM)
+      lathe(
+        m,
+        bone,
+        [
+          [-0.075, 0.004],
+          [-0.075, 0.021],
+          [-0.062, 0.018],
+          [0.07, 0.016],
+          [0.085, 0.006],
+        ],
+        MAT_WHITE,
+        14
+      )
+      return
+    }
+    case 'tennis_racquet':
+      racquet(m, bone, {
+        head: 0.485,
+        rx: 0.13,
+        rz: 0.17,
+        frame: 0.0085,
+        string: 0.0013,
+        gap: 0.026,
+        neck: 0.215,
+        grip: 0.0165,
+      })
+      return
+    case 'badminton_racquet':
+      racquet(m, bone, {
+        head: 0.455,
+        rx: 0.108,
+        rz: 0.138,
+        frame: 0.006,
+        string: 0.0011,
+        gap: 0.024,
+        neck: 0.3,
+        grip: 0.0145,
+      })
+      return
+    case 'shuttle': {
+      sphere(m, bone, [0, 0, 0], 0.017, MAT_RIM, 16, 9)
+      // The skirt: open, so its inside shows.
+      const skirt: [number, number][] = [
+        [0.012, 0.014],
+        [0.05, 0.026],
+        [0.092, 0.042],
+        [0.09, 0.038],
+        [0.05, 0.022],
+        [0.02, 0.004],
+      ]
+      lathe(m, bone, skirt, MAT_WHITE, 20)
+      return
+    }
+    case 'baseball_bat':
+    case 'softball_bat': {
+      const { body, mat, band } = BAT[kind]
+      lathe(m, bone, body, mat, 22)
+      // Tape on the handle and one Ember band on the barrel.
+      lathe(
+        m,
+        bone,
+        [
+          [-0.094, 0.01],
+          [-0.092, 0.0158],
+          [0.12, 0.0158],
+          [0.124, 0.01],
+        ],
+        kind === 'baseball_bat' ? MAT_NAVY : MAT_WHITE,
+        18
+      )
+      const wide = kind === 'baseball_bat' ? 0.0322 : 0.0315
+      lathe(
+        m,
+        bone,
+        [
+          [band[0] - 0.002, 0.02],
+          [band[0], wide],
+          [band[1], wide],
+          [band[1] + 0.002, 0.02],
+        ],
+        MAT_RIM,
+        22
+      )
+      return
+    }
+    case 'football': {
+      const L = 0.143
+      const rows = Array.from({ length: 24 }, (_, k): [number, number] => {
+        const u = -1 + (2 * (k + 0.05)) / 23.1
+        return [L * u, 0.086 * Math.pow(Math.max(0, 1 - u * u), 0.78)]
+      })
+      lathe(m, bone, rows, MAT_FOOTBALL, 32)
+      // The laces stand proud along the top.
+      for (let k = -3; k <= 3; k++)
+        tube(
+          m,
+          [
+            [-0.013, 0.0835 - 0.0008 * k * k, k * 0.0135],
+            [0, 0.087 - 0.0008 * k * k, k * 0.0135],
+            [0.013, 0.0835 - 0.0008 * k * k, k * 0.0135],
+          ],
+          0.0034,
+          MAT_WHITE,
+          false,
+          6,
+          bone
+        )
+      return
+    }
+    default:
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS[kind], MAT_BALL[kind], 48, 30)
+  }
+}
+
+interface Net {
+  y: number
+  x: readonly [number, number]
+  top: number
+  bottom: number
+  mesh: number
+}
+
+/** A net across the court: square mesh, taped edges, and a post at each end. */
+function net(m: Geometry, { y, x: [from, to], top, bottom, mesh }: Net, tape: number): void {
+  const cord = (a: Vec3, b: Vec3, r = 0.0032) => tube(m, [a, b], r, MAT_CORD, false, 4)
+  const across = Math.round((to - from) / mesh)
+  for (let k = 1; k < across; k++) {
+    const x = from + ((to - from) * k) / across
+    cord([x, y, bottom], [x, y, top])
+  }
+  const up = Math.round((top - bottom) / mesh)
+  for (let k = 0; k < up; k++) {
+    const z = bottom + ((top - bottom) * k) / up
+    cord([from, y, z], [to, y, z])
+  }
+  slab(m, [(from + to) / 2, y, top], [(to - from) / 2, 0.007, tape], MAT_WHITE)
+  for (const x of [from, to]) {
+    tube(
+      m,
+      [
+        [x, y, 0.01],
+        [x, y, top + 0.05],
+      ],
+      0.032,
+      MAT_NAVY,
+      false,
+      14
+    )
+    slab(m, [x, y, 0.012], [0.14, 0.14, 0.012], MAT_NAVY)
+  }
+}
+
+/** A painted line on the floor. */
+const floorLine = (m: Geometry, [x, y]: readonly number[], [w, h]: readonly number[]) =>
+  slab(m, [x, y, 0.002], [w, h, 0.002], MAT_LINE)
+
+function venue(m: Geometry, kind: SportVenue): void {
+  switch (kind) {
+    case 'soccer_goal': {
+      const { y, x, top, depth } = VENUE.soccer_goal
+      const [from, to] = x
+      const back = y - depth
+      const post = (pts: Vec3[], r = 0.05) => tube(m, pts, r, MAT_WHITE, false, 16)
+      for (const s of x)
+        post([
+          [s, y, 0],
+          [s, y, top + 0.05],
+        ])
+      post([
+        [from - 0.05, y, top],
+        [to + 0.05, y, top],
+      ])
+      const cord = (pts: Vec3[]) => tube(m, pts, 0.0042, MAT_CORD, false, 4)
+      const n = 16
+      const roof = y - depth * 0.45
+      for (let k = 0; k <= n; k++) {
+        const s = from + ((to - from) * k) / n
+        cord([
+          [s, y, top],
+          [s, roof, top],
+          [s, back, 0.02],
+        ])
+      }
+      for (let k = 1; k <= 13; k++) {
+        const u = k / 13
+        const z = top * (1 - u) + 0.02
+        const at = roof + (back - roof) * u
+        cord([
+          [from, y, z],
+          [from, at, z],
+        ])
+        cord([
+          [from, at, z],
+          [to, at, z],
+        ])
+        cord([
+          [to, at, z],
+          [to, y, z],
+        ])
+      }
+      floorLine(m, [(from + to) / 2, y], [(to - from) / 2 + 0.5, 0.06])
+      return
+    }
+    case 'volleyball_net':
+      net(m, VENUE[kind], 0.035)
+      // The antennas over the sidelines.
+      for (const x of VENUE[kind].x)
+        tube(
+          m,
+          [
+            [x, VENUE[kind].y, VENUE[kind].top],
+            [x, VENUE[kind].y, VENUE[kind].top + 0.5],
+          ],
+          0.011,
+          MAT_RIM,
+          false,
+          8
+        )
+      return
+    case 'badminton_net':
+    case 'tennis_net':
+    case 'pickleball_net':
+      net(m, VENUE[kind], kind === 'tennis_net' ? 0.03 : 0.025)
+      return
+    case 'home_plate': {
+      const { x, y } = VENUE.home_plate
+      const h = 0.216
+      // The point is toward the catcher, away from the pitcher at -Y.
+      const outline: [number, number][] = [
+        [x - h, y - h],
+        // An even number of triangles: the GPU takes 16-bit indices in pairs.
+        [x, y - h],
+        [x + h, y - h],
+        [x + h, y],
+        [x, y + h],
+        [x - h, y],
+      ]
+      const up: Vec3 = [0, 0, 1]
+      const ids = outline.map(([a, b]) =>
+        m.vertex([a, b, 0.006], up, [BONE_ENV, BONE_ENV, 0], MAT_WHITE)
+      )
+      for (let k = 1; k < ids.length - 1; k++) m.I.push(ids[0], ids[k], ids[k + 1])
+      // The batter's box.
+      const near = x + h + 0.15
+      const far = near + 1.22
+      for (const s of [near, far]) floorLine(m, [s, y], [0.045, 0.92])
+      for (const s of [-1, 1]) floorLine(m, [(near + far) / 2, y + s * 0.92], [0.61 + 0.045, 0.045])
+      return
+    }
+    case 'end_zone': {
+      const { y } = VENUE.end_zone
+      floorLine(m, [0, y], [2.4, 0.06])
+      for (const x of [-1.15, 1.15]) slab(m, [x, y - 0.12, 0.23], [0.055, 0.055, 0.23], MAT_RIM)
+      return
+    }
+    case 'loaded_bar':
+      barOrDumbbell(m, BONE_ENV, false)
+      return
+    case 'finish_gantry': {
+      const { y, x, top } = VENUE.finish_gantry
+      for (const s of [-1, 1]) {
+        tube(
+          m,
+          [
+            [s * x, y, 0.01],
+            [s * x, y, top],
+          ],
+          0.04,
+          MAT_NAVY,
+          false,
+          14
+        )
+        slab(m, [s * x, y, 0.015], [0.16, 0.2, 0.015], MAT_NAVY)
+        // The lane.
+        floorLine(m, [s * 0.61, y], [0.045, 3.4])
+      }
+      slab(m, [0, y, top], [x + 0.06, 0.045, 0.15], MAT_RIM)
+      floorLine(m, [0, y], [x + 0.1, 0.05])
+    }
+  }
 }
 
 function latMachine(m: Geometry, [seatZ, padZ, pulleyZ, padOffset]: readonly number[]): void {

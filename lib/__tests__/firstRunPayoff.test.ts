@@ -22,6 +22,7 @@ import {
   weekChanges,
   type CategoryId,
 } from '../firstRunPayoff'
+import { payoffChainFor } from '../exerciseFigure/chalk/payoffSequence'
 import { ALL_SPORTS } from '../sportTokens'
 import { HOME_GEAR, type EquipmentPreset } from '../trainingEquipment'
 
@@ -179,20 +180,51 @@ describe('payoffCueLine', () => {
     expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
   })
 
+  it('names the move of every sport that has its own, with a season or not', () => {
+    const lines = {
+      soccer: 'Put it upper 90.',
+      volleyball: 'Rise above the net.',
+      pickleball: 'Drop it in the kitchen.',
+      football: 'Go up and get it.',
+      weightlifting: 'Lock it overhead.',
+      'general-fitness': 'Explode onto the box.',
+      'track-sprints-jumps': 'Finish through the line.',
+      'track-distance': 'Finish through the line.',
+      tennis: 'Rip the winner.',
+      baseball: 'Send it over the fence.',
+      softball: 'Send it over the fence.',
+      badminton: 'Smash it down.',
+    }
+    for (const endsInTime of [true, false])
+      expect(
+        Object.fromEntries(
+          Object.keys(lines).map((sport) => [sport, payoffCueLine(sport, 'sharpen', endsInTime)])
+        )
+      ).toEqual(lines)
+  })
+
+  it('has a line of its own for exactly the sports with a move of their own', () => {
+    for (const slug of ALL_SPORTS) {
+      const own = !/^(Take it to your first|Bring it to game)/.test(payoffCueLine(slug, 'sharpen'))
+      const chain = payoffChainFor(slug, 1)
+      expect({ slug, own }).toEqual({ slug, own: chain !== 'endurance' })
+    }
+  })
+
   it('takes every other sport to its first event', () => {
-    expect(payoffCueLine('soccer', 'sharpen', true)).toBe('Take it to your first game.')
+    expect(payoffCueLine('lacrosse', 'sharpen', true)).toBe('Take it to your first game.')
     expect(payoffCueLine('swimming', 'sharpen', true)).toBe('Take it to your first meet.')
   })
 
   it('names no event the plan doesn’t end before', () => {
     const line = (seasonStart: string | null) => {
       const { endsInTime } = buildRunwaySummary({
-        sport: 'soccer',
+        sport: 'lacrosse',
         seasonStart,
         trainingDays: MWF,
         now: NOW,
       })
-      return payoffCueLine('soccer', 'sharpen', endsInTime)
+      return payoffCueLine('lacrosse', 'sharpen', endsInTime)
     }
     expect(line(null)).toBe('Bring it to game speed.')
     // The plan is longer than three weeks, so it outlasts the first game.

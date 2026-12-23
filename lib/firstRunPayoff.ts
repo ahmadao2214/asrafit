@@ -42,9 +42,26 @@ export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): st
   return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
 }
 
+/** What the athlete on the stage is about to do, for the sports whose payoff is their own move. */
+const SHARPEN_LINES: Partial<Record<Sport, string>> = {
+  badminton: 'Smash it down.',
+  baseball: 'Send it over the fence.',
+  basketball: 'Take it to the rim.',
+  football: 'Go up and get it.',
+  'general-fitness': 'Explode onto the box.',
+  pickleball: 'Drop it in the kitchen.',
+  soccer: 'Put it upper 90.',
+  softball: 'Send it over the fence.',
+  tennis: 'Rip the winner.',
+  'track-distance': 'Finish through the line.',
+  'track-sprints-jumps': 'Finish through the line.',
+  volleyball: 'Rise above the net.',
+  weightlifting: 'Lock it overhead.',
+}
+
 /**
  * The finish's one quiet line, about what the athlete on the stage is doing.
- * Basketball dunks; every other sport is told where its plan leads: its first
+ * A sport with its own move names it; every other is told where its plan leads: its first
  * event, but only when the plan ends before it (`RunwaySummary.endsInTime`).
  */
 export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime = true): string {
@@ -54,10 +71,12 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
     case 'train':
       return 'Add speed.'
     case 'sharpen':
-      if (resolveSportSlug(sport) === 'basketball') return 'Take it to the rim.'
-      return endsInTime
-        ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
-        : 'Bring it to game speed.'
+      return (
+        SHARPEN_LINES[resolveSportSlug(sport)] ??
+        (endsInTime
+          ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
+          : 'Bring it to game speed.')
+      )
     case 'ready':
       return 'Week 1 starts here.'
   }
@@ -303,9 +322,16 @@ const SLOTS: readonly { name: string; minutes: number; moves: ByCategory }[] = [
   {
     name: 'Lower Body A',
     minutes: 42,
-    moves: { ...every(['front_squat', 'goblet_squat', 'jump_squat']), 1: ['reverse_lunge'] },
+    moves: {
+      ...every(['front_squat', 'goblet_squat', 'jump_squat']),
+      1: ['reverse_lunge'],
+    },
   },
-  { name: 'Upper Body A', minutes: 40, moves: every(['bench_press', 'push_up']) },
+  {
+    name: 'Upper Body A',
+    minutes: 40,
+    moves: every(['bench_press', 'push_up']),
+  },
   {
     name: 'Power & Conditioning',
     minutes: 38,
@@ -325,7 +351,11 @@ const SLOTS: readonly { name: string; minutes: number; moves: ByCategory }[] = [
       4: ['goblet_squat', 'reverse_lunge'],
     },
   },
-  { name: 'Upper Body B', minutes: 40, moves: every(['bench_press', 'push_up']) },
+  {
+    name: 'Upper Body B',
+    minutes: 40,
+    moves: every(['bench_press', 'push_up']),
+  },
   {
     name: 'Full Body Athletic',
     minutes: 45,
@@ -448,7 +478,10 @@ export function weekChanges(
     const was = before.find((one) => one.slotIndex === session.slotIndex)
     if (was?.day === session.day) continue
     const change = was ? `was ${DAY_SHORT[was.day]}` : 'added to your week'
-    notes[session.slotIndex] = { change, caption: `${shortDate(session.date)}, ${change}` }
+    notes[session.slotIndex] = {
+      change,
+      caption: `${shortDate(session.date)}, ${change}`,
+    }
   }
   return {
     notes,

@@ -25,7 +25,23 @@ export type PropKind =
   | 'dowel'
   | 'cable_bar'
   | 'basketball'
+  | SportGear
   | null
+/** Drawn only by the plan payoff's sports (`chalk/apparatus.ts`). No exercise uses them. */
+export type SportGear =
+  | 'soccer_ball'
+  | 'volleyball'
+  | 'pickleball_paddle'
+  | 'pickleball'
+  | 'tennis_racquet'
+  | 'tennis_ball'
+  | 'badminton_racquet'
+  | 'shuttle'
+  | 'baseball_bat'
+  | 'baseball'
+  | 'softball_bat'
+  | 'softball'
+  | 'football'
 export type EnvKind =
   | 'bench'
   | 'box'
@@ -38,7 +54,20 @@ export type EnvKind =
   | 'wall'
   | 'lat_machine'
   | 'hoop'
+  | SportVenue
   | null
+/** The one landmark of the court or field behind each payoff sport. */
+export type SportVenue =
+  | 'soccer_goal'
+  | 'volleyball_net'
+  | 'pickleball_net'
+  | 'tennis_net'
+  | 'badminton_net'
+  | 'home_plate'
+  | 'end_zone'
+  | 'finish_gantry'
+  /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
+  | 'loaded_bar'
 
 /** A level orthographic camera. */
 export interface FigureCamera {
@@ -94,7 +123,12 @@ export interface FigureRendererOptions<P = FigurePalette> {
   width: number
   height: number
   /** Prop signed-distance grid, 8-bit: value = clamp(d / 0.014, -1, 1) * 127 + 128. Index (i * ny + j) * nz + k. */
-  propSdf?: { data: Uint8Array; shape: [number, number, number]; voxelM: number; ijk0: Vec3 }
+  propSdf?: {
+    data: Uint8Array
+    shape: [number, number, number]
+    voxelM: number
+    ijk0: Vec3
+  }
   /** The colours, in the renderer’s own palette format. */
   palette?: P
   /** Measure GPU time per pass (needs the `timestamp-query` device feature). Development only. */

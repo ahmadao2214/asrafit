@@ -1,7 +1,8 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Basketball squats, jumps, dunks and lands back in the squat. Every other sport
- * runs its training category's chain, from motions the app already ships.
+ * on one canvas. Twelve sports finish with a move of their own (basketball squats, jumps, dunks and
+ * lands back in the squat). Every other sport runs its training category's chain, from motions the
+ * app already ships.
  *
  * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
  * blend (skinning, renderer, ponytail physics) is the exercise figure's own.
@@ -53,7 +54,26 @@ export type PayoffPhase = (typeof PAYOFF_PHASES)[number]
 /** What the words beside the figure are about: a phase, or `ready` once the opening has landed. */
 export type PayoffCue = PayoffPhase | 'ready'
 /** `endurance`, `power`, `rotation` and `strength` are training categories 1 to 4. */
-export type PayoffChainId = 'basketball' | 'endurance' | 'power' | 'rotation' | 'strength'
+export type PayoffChainId =
+  | 'basketball'
+  | SportChainId
+  | 'endurance'
+  | 'power'
+  | 'rotation'
+  | 'strength'
+/** The sports, besides basketball, whose third phase is their own move. */
+type SportChainId =
+  | 'badminton'
+  | 'baseball'
+  | 'fitness'
+  | 'football'
+  | 'pickleball'
+  | 'soccer'
+  | 'softball'
+  | 'tennis'
+  | 'track'
+  | 'volleyball'
+  | 'weightlifting'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -142,6 +162,33 @@ const still =
   })
 
 const DUNK = 'basketball_dunk'
+/** Clip seconds at which a move built by `build-sport-payoffs.py` is on its base motion. */
+const TOUCHDOWN = 2.25
+/** The base motion's own frames after that, for the blend into it. */
+const TAIL = 0.45
+/** Lit from `on` until the contact at `hit`: the drive glows, the strike and the finish are clean. */
+const drive = (on: number, hit: number): Track =>
+  track([
+    [on, 0],
+    [on + 0.2, 1],
+    [hit - 0.2, 1],
+    [hit, 0],
+  ])
+/** A camera at one turn and size that rides along the run. */
+const riding =
+  (yaw: number, pitch: number, along: Track, z: Track, height: Track, width: number) =>
+  (t: number): Shot => ({
+    yaw,
+    pitch,
+    y: along(t),
+    z: z(t),
+    height: height(t),
+    width,
+  })
+const always =
+  (v: number): Track =>
+  () =>
+    v
 /** The dunk ends on this frame of `bodyweight_squat`, to 0.19 mm. */
 const SQUAT_BOTTOM = 1.733
 
@@ -171,6 +218,29 @@ const dunkShot = {
   height: track([
     [0, 3],
     [0.6, 3.76],
+  ]),
+}
+const soccerShot = {
+  yaw: track([
+    [0, -116],
+    [0.7, -118],
+    [1.4, -140],
+  ]),
+  y: track([
+    [0, 3.7],
+    [0.6, 2.1],
+    [1.1, 0.4],
+    [1.5, -0.75],
+    [2.7, -0.75],
+  ]),
+  z: track([
+    [0, 0.95],
+    [1.4, 1.2],
+  ]),
+  height: track([
+    [0, 2.5],
+    [0.7, 2.6],
+    [1.4, 3.6],
   ]),
 }
 const broadShotY = track([
@@ -303,14 +373,182 @@ const DIRECTIONS = {
       width: 1.9,
     }),
   },
+  volleyball_spike: {
+    ink: LEGS,
+    // The two-foot plant and the jump.
+    effort: drive(0.78, 1.4),
+    shot: riding(
+      -71,
+      3,
+      track([
+        [0, 1.0],
+        [0.6, 0.75],
+        [1.3, -0.1],
+        [2.7, -0.2],
+      ]),
+      track([
+        [0, 1.25],
+        [1.2, 1.64],
+      ]),
+      track([
+        [0, 2.7],
+        [1.2, 3.55],
+      ]),
+      2.3
+    ),
+  },
+  soccer_strike: {
+    ink: LEGS,
+    // The last step, the plant and the swing.
+    effort: drive(0.55, 1.13),
+    // Beside the run-up, then round behind the shot as it goes in.
+    shot: (t: number): Shot => ({
+      yaw: soccerShot.yaw(t),
+      pitch: 5,
+      y: soccerShot.y(t),
+      z: soccerShot.z(t),
+      height: soccerShot.height(t),
+      width: 2.9,
+    }),
+  },
+  pickleball_drop: {
+    ink: BASE,
+    // Down into the lunge, then a soft hand.
+    effort: drive(0.72, 1.34),
+    shot: riding(-108, 5, always(-0.4), always(1.05), always(2.75), 2.3),
+  },
+  tennis_forehand: {
+    ink: LEGS,
+    // The load on the back leg and the push off it.
+    effort: drive(0.72, 1.34),
+    shot: riding(
+      -108,
+      4,
+      track([
+        [1.0, 0.12],
+        [1.6, -0.36],
+      ]),
+      always(1.1),
+      always(2.85),
+      2.3
+    ),
+  },
+  badminton_smash: {
+    ink: LEGS,
+    effort: drive(0.7, 1.34),
+    shot: riding(
+      -71,
+      3,
+      track([
+        [0, 0],
+        [0.9, 0.5],
+        [1.5, 0.2],
+        [2.7, -0.45],
+      ]),
+      track([
+        [0, 1.05],
+        [1.1, 1.62],
+      ]),
+      track([
+        [0, 2.5],
+        [1.1, 3.5],
+      ]),
+      2.3
+    ),
+  },
+  baseball_swing: {
+    ink: LEGS,
+    // The stride and the turn of the hips.
+    effort: drive(0.74, 1.37),
+    shot: riding(-100, 5, always(0.12), always(1.08), always(2.6), 2.2),
+  },
+  softball_swing: {
+    ink: LEGS,
+    effort: drive(0.72, 1.34),
+    shot: riding(-100, 5, always(0.08), always(1.08), always(2.6), 2.2),
+  },
+  track_finish: {
+    ink: LEGS,
+    // The last strides, out at the line.
+    effort: drive(0.5, 1.36),
+    shot: riding(
+      -128,
+      4,
+      track([
+        [0, 7.4],
+        [0.6, 5.4],
+        [1.1, 2.5],
+        [1.6, 0.4],
+        [2.7, 0],
+      ]),
+      always(1.22),
+      always(2.9),
+      2.2
+    ),
+  },
+  gridiron_catch: {
+    ink: LEGS,
+    effort: drive(0.55, 1.2),
+    shot: riding(
+      -112,
+      4,
+      track([
+        [0, 2.1],
+        [0.3, 1.2],
+        [0.6, 0.5],
+        [1, 0.2],
+        [2.4, 0],
+      ]),
+      track([
+        [0, 1.35],
+        [0.7, 1.72],
+      ]),
+      track([
+        [0, 2.9],
+        [0.7, 3.7],
+      ]),
+      2.6
+    ),
+  },
+  clean_and_jerk: {
+    ink: LEGS,
+    // The pull off the floor, then the dip and drive. The lockout is clean.
+    effort: track([
+      [0.05, 0],
+      [0.25, 1],
+      [0.42, 1],
+      [0.66, 0.1],
+      [0.9, 0.1],
+      [1.08, 1],
+      [1.2, 1],
+      [1.42, 0],
+    ]),
+    shot: riding(-42, 5, always(-0.05), always(1.12), always(2.62), 1.95),
+  },
 } satisfies Record<string, Direction>
 type ClipId = keyof typeof DIRECTIONS
+
+/** The payoff's own motions, which play once, and the seconds each performs for. */
+const PERFORMED: Partial<Record<ClipId, number>> = {
+  // The dunk file closes its loop after 2.00 s, but the performance ends there.
+  [DUNK]: 2,
+  gridiron_catch: 2 + TAIL,
+  volleyball_spike: TOUCHDOWN + TAIL,
+  soccer_strike: TOUCHDOWN + TAIL,
+  pickleball_drop: TOUCHDOWN + TAIL,
+  tennis_forehand: TOUCHDOWN + TAIL,
+  badminton_smash: TOUCHDOWN + TAIL,
+  baseball_swing: TOUCHDOWN + TAIL,
+  softball_swing: TOUCHDOWN + TAIL,
+  track_finish: TOUCHDOWN + TAIL,
+  clean_and_jerk: TOUCHDOWN + TAIL,
+}
 
 interface Clip extends Direction {
   id: ClipId
   motion: Motion
   rolls: RollTable
-  /** Seconds in the loop, or in the one-shot dunk. */
+  /** Seconds in the loop, or in the one-shot performance. */
   duration: number
   loop: boolean
   /** The hips' place along the run, by motion time. */
@@ -323,8 +561,12 @@ const clips = new Map<ClipId, Clip>()
 function loadClip(id: ClipId): Clip {
   let clip = clips.get(id)
   if (clip) return clip
-  const loop = id !== DUNK
-  const data = loop ? MOTION_BASE64[id] : PAYOFF_MOTION_BASE64[DUNK]
+  const performed = PERFORMED[id]
+  const loop = performed === undefined
+  // The lookup is what loads a payoff's file, so only the chain that plays it pays for it.
+  const data = loop
+    ? MOTION_BASE64[id]
+    : PAYOFF_MOTION_BASE64[id as keyof typeof PAYOFF_MOTION_BASE64]
   const motion = decodeMotion(base64ToBytes(data))
   const { fps } = motion.consts
   const frame = createFrameInputs(motion)
@@ -336,8 +578,7 @@ function loadClip(id: ClipId): Clip {
     id,
     motion,
     rolls: rollTable(motion),
-    // The dunk file closes its loop after 2.00 s, but the performance ends there.
-    duration: loop ? motion.loopFrames / fps : 2,
+    duration: performed ?? motion.loopFrames / fps,
     loop,
     hips: (t) => {
       const s = t * fps
@@ -376,8 +617,9 @@ interface Segment {
 }
 
 interface Chain {
-  /** The one moving prop and the one piece of apparatus on the canvas. */
+  /** The moving props (what is held, then the ball it meets) and the one piece of apparatus. */
   prop: PropKind
+  prop2?: PropKind
   env: EnvKind
   open: [Segment, Segment, Segment, Segment]
   /** Motion time for each phase that loops when chosen. */
@@ -448,7 +690,319 @@ const jumpAway = track([
   [2.8333, 0.4],
 ])
 
+/** A sport's own move, between a jump squat and the base it lands in. */
+interface SportMove {
+  clip: ClipId
+  /** The base motion the plan builds on, and its time as the move touches down in it. */
+  base: 'bodyweight_squat' | 'lunge'
+  into: number
+  prop?: PropKind
+  prop2?: PropKind
+  env: EnvKind
+  /** Clip seconds of the drive and of the contact, and what the contact is called. */
+  drive: number
+  hit: number
+  strike: string
+  /** The clean pose Reduce Motion holds. */
+  held: number
+  /** Clip seconds at touchdown. */
+  touchdown?: number
+  /** Where the move takes over: off the floor, or (the barbell) once the hop has landed. */
+  at?: number
+  blend?: number
+  time?: Track
+  hop?: Pick<Segment, 'time' | 'effort'>
+}
+
+function sportChain(move: SportMove): Chain {
+  const { clip, base, into, touchdown = TOUCHDOWN, at = 2.3, blend = 0.3 } = move
+  const start = LAND - touchdown
+  const time = move.time ?? ((t: number) => t - start)
+  const chainTime = (s: number) => {
+    let a = start
+    let b: number = LAND
+    while (b - a > 1e-3) {
+      const mid = (a + b) / 2
+      if (time(mid) < s) a = mid
+      else b = mid
+    }
+    return a
+  }
+  return {
+    prop: move.prop ?? null,
+    prop2: move.prop2,
+    env: move.env,
+    open: [
+      base === 'lunge'
+        ? first(
+            'lunge',
+            track([
+              [0, 0.75],
+              [0.45, 1.2],
+              [1.5, 2.44],
+            ])
+          )
+        : first('bodyweight_squat', squatIn),
+      {
+        ...JUMP_IN,
+        time: track([
+          [1.3, 0.22],
+          [1.45, 0.36],
+          [1.68, 0.733],
+          [2, 1.567],
+          [2.42, 2.167],
+          [2.75, 2.5],
+        ]),
+        shift: 0,
+        effort: jumpAway,
+        ...move.hop,
+      },
+      {
+        // Like the dunk, it blends in while both motions are off the floor.
+        clip,
+        at,
+        blend,
+        cameraAt: at - 0.2,
+        cameraBlend: 0.78,
+        time,
+        shift: 0,
+      },
+      {
+        clip: base,
+        at: LAND,
+        blend: 0.4,
+        cameraAt: LAND - 0.15,
+        cameraBlend: 0.95,
+        time: (t) => into + Math.max(0, t - LAND),
+        shift: 0,
+        landing: () => 0,
+      },
+    ],
+    build: base === 'lunge' ? (t) => 0.2 + t : (t) => 0.4 + t,
+    train: hopping,
+    sharpenFrom: Math.max(start, move.time ? at : start),
+    beats: [
+      [0, base === 'lunge' ? 'lunge' : 'squat'],
+      [PAYOFF_TIMES.train, 'jump'],
+      [PAYOFF_TIMES.sharpen, 'approach'],
+      [chainTime(move.drive), 'drive'],
+      [chainTime(move.hit), move.strike],
+      [LAND, 'land'],
+    ],
+    held: {
+      build: base === 'lunge' ? ['lunge', 1.2] : ['bodyweight_squat', SQUAT_BOTTOM],
+      train: ['jump_squat', 1.5],
+      sharpen: [clip, move.held],
+    },
+  }
+}
+
+const POWER: Chain = {
+  prop: null,
+  env: 'box',
+  open: [
+    first('bodyweight_squat', squatIn),
+    {
+      ...JUMP_IN,
+      time: track([
+        [1.3, 0.22],
+        [1.45, 0.36],
+        [1.66, 0.733],
+        [1.92, 1.567],
+        [2.2, 2.167],
+        [2.5, 2.7],
+        [2.7, 2.83],
+      ]),
+      shift: 0,
+    },
+    {
+      // The landing's crouch is the box jump's own loading crouch, on the same feet.
+      clip: 'box_jump',
+      at: 2.36,
+      blend: 0.22,
+      cameraAt: 2.2,
+      cameraBlend: 0.7,
+      time: track([
+        [2.36, 0],
+        [2.55, 0.08],
+        [2.78, 0.3],
+        [3.08, 0.6],
+        [3.62, 1.05],
+        [4.02, 1.5],
+        [LAND, 1.87],
+      ]),
+      shift: -0.43,
+    },
+    {
+      clip: 'bodyweight_squat',
+      at: 4.1,
+      blend: 0.25,
+      cameraAt: 4.1,
+      cameraBlend: 0.9,
+      time: (t) => 0.7 + (t - LAND),
+      shift: 0,
+      landing: absorb,
+    },
+  ],
+  build: (t) => 0.4 + t,
+  train: hopping,
+  sharpenFrom: 2.36,
+  beats: [
+    [0, 'squat'],
+    [1.45, 'jump'],
+    [2.45, 'load'],
+    [2.78, 'takeoff'],
+    [3.08, 'box'],
+    [LAND, 'land'],
+  ],
+  held: {
+    build: ['bodyweight_squat', SQUAT_BOTTOM],
+    train: ['jump_squat', 1.5],
+    sharpen: ['box_jump', 0.42],
+  },
+}
+
 const CHAINS: Record<PayoffChainId, Chain> = {
+  // The bespoke moves. `into` matches the exporter's table.
+  soccer: sportChain({
+    clip: 'soccer_strike',
+    base: 'lunge',
+    into: 2.02,
+    prop: 'soccer_ball',
+    env: 'soccer_goal',
+    drive: 0.75,
+    hit: 1.13,
+    strike: 'strike',
+    held: 1.3,
+  }),
+  volleyball: sportChain({
+    clip: 'volleyball_spike',
+    base: 'bodyweight_squat',
+    into: 2.2,
+    prop: 'volleyball',
+    env: 'volleyball_net',
+    drive: 1.05,
+    hit: 1.5,
+    strike: 'spike',
+    held: 1.47,
+  }),
+  pickleball: sportChain({
+    clip: 'pickleball_drop',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'pickleball_paddle',
+    prop2: 'pickleball',
+    env: 'pickleball_net',
+    drive: 1.05,
+    hit: 1.3,
+    strike: 'drop',
+    held: 1.55,
+  }),
+  tennis: sportChain({
+    clip: 'tennis_forehand',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'tennis_racquet',
+    prop2: 'tennis_ball',
+    env: 'tennis_net',
+    drive: 1.05,
+    hit: 1.32,
+    strike: 'winner',
+    held: 1.4,
+  }),
+  badminton: sportChain({
+    clip: 'badminton_smash',
+    base: 'bodyweight_squat',
+    into: 2.5,
+    prop: 'badminton_racquet',
+    prop2: 'shuttle',
+    env: 'badminton_net',
+    drive: 1,
+    hit: 1.3,
+    strike: 'smash',
+    held: 1.36,
+  }),
+  baseball: sportChain({
+    clip: 'baseball_swing',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'baseball_bat',
+    prop2: 'baseball',
+    env: 'home_plate',
+    drive: 1,
+    hit: 1.35,
+    strike: 'homer',
+    held: 1.42,
+  }),
+  softball: sportChain({
+    clip: 'softball_swing',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'softball_bat',
+    prop2: 'softball',
+    env: 'home_plate',
+    drive: 1,
+    hit: 1.32,
+    strike: 'homer',
+    held: 1.39,
+  }),
+  track: sportChain({
+    clip: 'track_finish',
+    base: 'lunge',
+    into: 2,
+    env: 'finish_gantry',
+    drive: 0.7,
+    hit: 1.32,
+    strike: 'finish',
+    held: 1.44,
+  }),
+  football: sportChain({
+    clip: 'gridiron_catch',
+    base: 'bodyweight_squat',
+    into: SQUAT_BOTTOM,
+    touchdown: 2,
+    prop: 'football',
+    env: 'end_zone',
+    drive: 0.8,
+    hit: 1.36,
+    strike: 'catch',
+    held: 1.34,
+  }),
+  weightlifting: sportChain({
+    clip: 'clean_and_jerk',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    prop: 'barbell',
+    env: 'loaded_bar',
+    drive: 0.36,
+    hit: 1.4,
+    strike: 'lockout',
+    held: 1.55,
+    // The bar waits on the floor, so the hop lands first and sinks to it.
+    at: 2.12,
+    blend: 0.3,
+    time: track([
+      [2.12, 0],
+      [2.42, 0.1],
+      [2.72, 0.36],
+      [3.3, 1.02],
+      [3.66, 1.42],
+      [LAND, TOUCHDOWN],
+    ]),
+    hop: {
+      time: track([
+        [1.3, 0.22],
+        [1.45, 0.36],
+        [1.66, 0.733],
+        [1.88, 1.567],
+        [2.1, 2.167],
+        [2.5, 2.4],
+      ]),
+    },
+  }),
+  // General fitness finishes on the box: the shipped box jump, now under its own name.
+  fitness: POWER,
+  power: POWER,
   basketball: {
     prop: 'basketball',
     env: 'hoop',
@@ -514,70 +1068,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
       build: ['bodyweight_squat', SQUAT_BOTTOM],
       train: ['jump_squat', 1.5],
       sharpen: [DUNK, 1.4],
-    },
-  },
-  power: {
-    prop: null,
-    env: 'box',
-    open: [
-      first('bodyweight_squat', squatIn),
-      {
-        ...JUMP_IN,
-        time: track([
-          [1.3, 0.22],
-          [1.45, 0.36],
-          [1.66, 0.733],
-          [1.92, 1.567],
-          [2.2, 2.167],
-          [2.5, 2.7],
-          [2.7, 2.83],
-        ]),
-        shift: 0,
-      },
-      {
-        // The landing's crouch is the box jump's own loading crouch, on the same feet.
-        clip: 'box_jump',
-        at: 2.36,
-        blend: 0.22,
-        cameraAt: 2.2,
-        cameraBlend: 0.7,
-        time: track([
-          [2.36, 0],
-          [2.55, 0.08],
-          [2.78, 0.3],
-          [3.08, 0.6],
-          [3.62, 1.05],
-          [4.02, 1.5],
-          [LAND, 1.87],
-        ]),
-        shift: -0.43,
-      },
-      {
-        clip: 'bodyweight_squat',
-        at: 4.1,
-        blend: 0.25,
-        cameraAt: 4.1,
-        cameraBlend: 0.9,
-        time: (t) => 0.7 + (t - LAND),
-        shift: 0,
-        landing: absorb,
-      },
-    ],
-    build: (t) => 0.4 + t,
-    train: hopping,
-    sharpenFrom: 2.36,
-    beats: [
-      [0, 'squat'],
-      [1.45, 'jump'],
-      [2.45, 'load'],
-      [2.78, 'takeoff'],
-      [3.08, 'box'],
-      [LAND, 'land'],
-    ],
-    held: {
-      build: ['bodyweight_squat', SQUAT_BOTTOM],
-      train: ['jump_squat', 1.5],
-      sharpen: ['box_jump', 0.42],
     },
   },
   endurance: {
@@ -795,13 +1285,31 @@ const BY_CATEGORY: Readonly<Record<number, PayoffChainId>> = {
   4: 'strength',
 }
 
-/** Basketball has its own chain. Every other sport gets its training category's. */
+/** The sports with a move of their own, by slug. Track's two events share the finish. */
+const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
+  badminton: 'badminton',
+  baseball: 'baseball',
+  'general-fitness': 'fitness',
+  football: 'football',
+  pickleball: 'pickleball',
+  soccer: 'soccer',
+  softball: 'softball',
+  tennis: 'tennis',
+  'track-distance': 'track',
+  'track-sprints-jumps': 'track',
+  volleyball: 'volleyball',
+  weightlifting: 'weightlifting',
+}
+
+/** Thirteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
 ): PayoffChainId {
   const category = categoryId == null ? undefined : BY_CATEGORY[categoryId]
   if (sport && /^basketball$/i.test(sport.trim())) return 'basketball'
+  const own = sport ? BY_SPORT[resolveSportSlug(sport)] : undefined
+  if (own) return own
   // An unknown sport reads as basketball in the sport tokens, so the category answers first.
   return category ?? (sport && resolveSportSlug(sport) !== 'basketball' ? 'power' : 'basketball')
 }
@@ -915,6 +1423,8 @@ function blendPose(A: FrameInputs, B: FrameInputs, u: number, out: FrameInputs):
     const R = rotationMix(a, b, u)
     out.propM = [...[0, 1, 2].map((r) => [...R[r], lerp(a[r][3], b[r][3], u)]), [0, 0, 0, 1]]
   } else out.propM = a ?? b
+  // Only a sport's own move has a second prop, so two are never mixed.
+  out.prop2M = B.prop2M ?? A.prop2M
   return out
 }
 
@@ -1070,8 +1580,11 @@ interface Moment {
   /** Its glow by motion time. */
   effort: Track
 }
-/** A shot whose `y` has become `off`: how far it centres from the athlete's hips. */
-type Framing = Omit<Shot, 'y'> & { off: number }
+/**
+ * A shot whose `y` has become `off`: how far it centres from the athlete's hips. `venue` is how
+ * much of the sport's court it shows: it comes and goes with the camera.
+ */
+type Framing = Omit<Shot, 'y'> & { off: number; venue: number }
 
 interface Sample {
   /** The outgoing motion, while two blend. */
@@ -1118,7 +1631,7 @@ function glowOf({ a, b, u }: Sample): { ink: Ink; glow: number } {
 function framingOf(m: Moment): Framing {
   const time = wrap(m.clip, m.time)
   const { y, ...shot } = m.clip.shot(time)
-  return { ...shot, off: y - m.clip.hips(time) }
+  return { ...shot, off: y - m.clip.hips(time), venue: Number(!m.clip.loop) }
 }
 
 function mixFraming(a: Framing, b: Framing, u: number): Framing {
@@ -1129,6 +1642,7 @@ function mixFraming(a: Framing, b: Framing, u: number): Framing {
     height: lerp(a.height, b.height, u),
     width: lerp(a.width, b.width, u),
     off: lerp(a.off, b.off, u),
+    venue: lerp(a.venue, b.venue, u),
   }
 }
 
@@ -1181,9 +1695,15 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
   )
 }
 
+const PROP2_MATRIX = PROP_MATRIX + 16
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
+}
+/** The shader trims fingers that cut into these handles. */
+const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
+  kettlebell: 1,
+  barbell: 2,
 }
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
@@ -1241,15 +1761,17 @@ export function createPayoffSequencePlayer({
   const consts: ClipConsts = {
     ...loadClip(chain.open[0].clip).motion.consts,
     clip: `payoff_${chainId}`,
-    prop: chain.prop,
-    prop2: null,
+    // The barbell is drawn as the apparatus, so that it can fade.
+    prop: chain.env === 'loaded_bar' ? null : chain.prop,
+    prop2: chain.prop2 ?? null,
     env: chain.env,
     envM,
     envDims: envClip?.motion.consts.envDims ?? null,
   }
   const holdsProp = ({ clip }: Moment) =>
     chain.prop !== null &&
-    (chain.prop === 'basketball' ? clip.id === DUNK : clip.motion.consts.prop === chain.prop)
+    // A performance's file only says it holds something. The chain says what.
+    (clip.loop ? clip.motion.consts.prop === chain.prop : clip.motion.consts.prop !== null)
 
   const poseA = createFrameInputs(loadClip('bodyweight_squat').motion)
   const poseB = createFrameInputs(loadClip('bodyweight_squat').motion)
@@ -1357,10 +1879,12 @@ export function createPayoffSequencePlayer({
   function pose(m: Moment, out: FrameInputs): FrameInputs {
     const held = holdsProp(m)
     if (m.clip.motion.consts.prop) out.propM ??= identity()
+    if (!m.clip.motion.consts.prop2) out.prop2M = null
     sampleMotion(m.clip.motion, wrap(m.clip, m.time), out)
     if (m.shift) {
       for (const name of JOINT_ORDER) out.joints[name][1] += m.shift
       if (out.propM) out.propM[1][3] += m.shift
+      if (out.prop2M) out.prop2M[1][3] += m.shift
     }
     // An unheld prop leaves the pose, so a blend never mixes toward it.
     if (!held) out.propM = null
@@ -1373,7 +1897,7 @@ export function createPayoffSequencePlayer({
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
 
-  function writeEnv(s: Sample) {
+  function writeEnv(s: Sample, bar: number[][] | null) {
     const flags = BONE_FLOATS + 64
     block[flags] = 0
     block[BONE_FLOATS + SCENE_HAIR + 1] = 0
@@ -1395,6 +1919,20 @@ export function createPayoffSequencePlayer({
         for (const row of M.slice(0, 3)) row[2] *= up
         M[1][3] += shift
         if (up > 0.99) block[flags] = 2
+      }
+    } else if (chain.env === 'loaded_bar') {
+      const amount = propAmount(s)
+      if (amount > 0.002) {
+        M = bar
+        block[BONE_FLOATS + SCENE_HAIR + 1] = 1 - amount
+      }
+    } else if (chain.env) {
+      // The court stands still. It comes in late in the camera's move to it and goes early in the
+      // move away, before the turn could bring a net across the athlete.
+      const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
+      if (gone < 0.998) {
+        M = envM
+        block[BONE_FLOATS + SCENE_HAIR + 1] = gone
       }
     }
     writeMatrix(block, BONE_FLOATS + 44, M)
@@ -1451,9 +1989,12 @@ export function createPayoffSequencePlayer({
     const amount = propAmount(s)
     const held = frame.propM && amount > 0.002 ? frame.propM : null
     const grip = (chain.prop && HELD_AT[chain.prop]) || ([0, 0, 0] as Vec3)
-    writeMatrix(block, PROP_MATRIX, held && scaled(held, amount, grip))
-    block[BONE_FLOATS + 65] = chain.prop === 'kettlebell' && amount > 0.999 ? 1 : 0
-    writeEnv(s)
+    const size = chain.env === 'loaded_bar' ? 1 : amount
+    writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
+    const ball = frame.prop2M && chain.prop2 && amount > 0.002 ? frame.prop2M : null
+    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, amount, [0, 0, 0]))
+    block[BONE_FLOATS + 65] = (amount > 0.999 && chain.prop && GRIP[chain.prop]) || 0
+    writeEnv(s, frame.propM)
     writeCamera(s, frame)
 
     ;({ ink, glow } = glowOf(s))

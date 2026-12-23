@@ -54,7 +54,13 @@ export const BARBELL_PARTS = {
 export const BARBELL_PLATE_FROM = 0.03
 
 /** Groups, in the script's blend order. */
-export const GROUP = { torso: 0, arm_l: 1, leg_l: 2, arm_r: 3, leg_r: 4 } as const
+export const GROUP = {
+  torso: 0,
+  arm_l: 1,
+  leg_l: 2,
+  arm_r: 3,
+  leg_r: 4,
+} as const
 /** Part kinds. `trainer` is the cross-trainer shoe, one part per foot (`trainer_dist` in the march shader). */
 export const KIND = { cone: 0, ell: 1, chain: 2, trainer: 3 } as const
 /** Tags; anything else (forearm, hand) is 0, skin. The upper arms carry a tag so a short sleeve can cover part of them. */
@@ -86,6 +92,19 @@ export const PROP_KIND_ID = {
   dowel: 6,
   cable_bar: 7,
   basketball: 8,
+  soccer_ball: 9,
+  volleyball: 10,
+  pickleball_paddle: 11,
+  pickleball: 12,
+  tennis_racquet: 13,
+  tennis_ball: 14,
+  badminton_racquet: 15,
+  shuttle: 16,
+  baseball_bat: 17,
+  baseball: 18,
+  softball_bat: 19,
+  softball: 20,
+  football: 21,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -104,6 +123,15 @@ export const ENV_KIND_ID = {
   wall: 9,
   lat_machine: 10,
   hoop: 11,
+  soccer_goal: 12,
+  volleyball_net: 13,
+  pickleball_net: 14,
+  tennis_net: 15,
+  badminton_net: 16,
+  home_plate: 17,
+  end_zone: 18,
+  finish_gantry: 19,
+  loaded_bar: 20,
 } as const
 
 /**
@@ -155,6 +183,52 @@ export const HOOP = {
   pole: { y: -1.6409, radius: 0.062, top: 2.86004 },
 } as const
 
+/** Radii of the payoff sports' balls (metres). `build-sport-payoffs.py` poses them to these. */
+export const BALL_RADIUS = {
+  soccer_ball: 0.11,
+  volleyball: 0.105,
+  pickleball: 0.044,
+  tennis_ball: 0.04,
+  baseball: 0.045,
+  softball: 0.056,
+} as const
+
+/**
+ * Where each payoff sport's landmark stands in the world of its motion (metres, athlete facing
+ * -Y). A net is `[y, from x, to x, top, bottom]`: shorter than a court's, to fit a phone.
+ */
+export const VENUE = {
+  volleyball_net: {
+    y: -1.268,
+    x: [-1.75, 1.75],
+    top: 2.24,
+    bottom: 1.24,
+    mesh: 0.125,
+  },
+  badminton_net: {
+    y: -1.725,
+    x: [-1.75, 1.75],
+    top: 1.55,
+    bottom: 0.79,
+    mesh: 0.095,
+  },
+  tennis_net: { y: -1.62, x: [-1.9, 1.9], top: 0.95, bottom: 0.02, mesh: 0.1 },
+  pickleball_net: {
+    y: -1.85,
+    x: [-1.8, 1.8],
+    top: 0.88,
+    bottom: 0.04,
+    mesh: 0.09,
+  },
+  /** The strike goes in under the near top corner. */
+  soccer_goal: { y: -2.6, x: [-0.4, 1.7], top: 2, depth: 0.6 },
+  /** Centre of the plate, under the point where the bat meets the ball. */
+  home_plate: { x: -0.48, y: 0.2 },
+  /** The goal line the catch carries the athlete over. */
+  end_zone: { y: 0.62 },
+  finish_gantry: { y: 1.65, x: 1.05, top: 2.5 },
+} as const
+
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
 export const TRAPBAR_HALF_GRIP_X = 0.31
 export const TRAPBAR_HALF_LEN_Y = 0.26
@@ -164,7 +238,11 @@ export const TRAPBAR_PLATE_FROM = 0.38
 export const TRAPBAR_PLATE_TO = 0.45
 
 /** GROUP_ATTACH: group -> (joint, k0 = 0.05, radius R). k0 is fixed at 0.05 in the shader. */
-export const GROUP_ATTACH: readonly { group: number; joint: string; R: number }[] = [
+export const GROUP_ATTACH: readonly {
+  group: number
+  joint: string
+  R: number
+}[] = [
   { group: GROUP.arm_l, joint: 'upperarm_l', R: 0.13 },
   { group: GROUP.leg_l, joint: 'thigh_l', R: 0.2 },
   { group: GROUP.arm_r, joint: 'upperarm_r', R: 0.13 },

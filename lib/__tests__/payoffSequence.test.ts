@@ -9,23 +9,76 @@ import {
   type PayoffPhaseInfo,
   type PayoffSequencePlayer,
 } from '../exerciseFigure/chalk/payoffSequence'
-import { BONE_PROP, BONE_ENV } from '../exerciseFigure/chalk/apparatus'
+import { BONE_ENV, BONE_PROP, BONE_PROP2, hasSportGear } from '../exerciseFigure/chalk/apparatus'
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { CHALK_MUSCLE_REGIONS } from '../exerciseFigure/chalk/muscles'
 import { CHALK_PALETTE_FLOATS, chalkPalette } from '../exerciseFigure/chalk/palette'
 import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
-import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
+import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { BASKETBALL_RADIUS, HOOP } from '../exerciseFigure/rig/constants'
+import { SKIN_TONES } from '../exerciseFigure/skinTone'
+import { ALL_SPORTS } from '../sportTokens'
 
 const FRAME = 1 / 60
+/** Offsets of the lit skin, its shadow and the shorts in the chalk palette (`chalkPalette`). */
+const SKIN = 40
+const SHORTS = 14 * 4
 const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  ['endurance', 'soccer', 1],
-  ['power', 'volleyball', 2],
-  ['rotation', 'tennis', 3],
-  ['strength', 'football', 4],
+  // Sports with no move of their own show their training category's chain.
+  ['endurance', 'lacrosse', 1],
+  ['power', 'gymnastics', 2],
+  ['rotation', 'golf', 3],
+  ['strength', 'wrestling', 4],
+  ['soccer', 'soccer', 1],
+  ['volleyball', 'volleyball', 2],
+  ['pickleball', 'pickleball', 3],
+  ['football', 'football', 4],
+  ['weightlifting', 'weightlifting', 4],
+  ['fitness', 'general-fitness', 2],
+  ['track', 'track-sprints-jumps', 2],
+  ['tennis', 'tennis', 3],
+  ['baseball', 'baseball', 3],
+  ['softball', 'softball', 3],
+  ['badminton', 'badminton', 3],
+]
+/** What each move built by `build-sport-payoffs.py` lands in, and when. */
+const MOVES: {
+  sport: string
+  clip: keyof typeof PAYOFF_MOTION_BASE64
+  base: 'bodyweight_squat' | 'lunge'
+  into: number
+  land: number
+}[] = [
+  { sport: 'soccer', clip: 'soccer_strike', base: 'lunge', into: 2.02, land: 2.25 },
+  {
+    sport: 'volleyball',
+    clip: 'volleyball_spike',
+    base: 'bodyweight_squat',
+    into: 2.2,
+    land: 2.25,
+  },
+  { sport: 'pickleball', clip: 'pickleball_drop', base: 'lunge', into: 1.95, land: 2.25 },
+  {
+    sport: 'football',
+    clip: 'gridiron_catch',
+    base: 'bodyweight_squat',
+    into: 52 / 30,
+    land: 2,
+  },
+  { sport: 'track-distance', clip: 'track_finish', base: 'lunge', into: 2, land: 2.25 },
+  { sport: 'tennis', clip: 'tennis_forehand', base: 'lunge', into: 1.95, land: 2.25 },
+  { sport: 'baseball', clip: 'baseball_swing', base: 'lunge', into: 1.95, land: 2.25 },
+  { sport: 'softball', clip: 'softball_swing', base: 'lunge', into: 1.95, land: 2.25 },
+  {
+    sport: 'badminton',
+    clip: 'badminton_smash',
+    base: 'bodyweight_squat',
+    into: 2.5,
+    land: 2.25,
+  },
 ]
 const ATHLETES = ['standard', 'female'] as const
 
@@ -82,6 +135,65 @@ describe('payoff motions', () => {
       'sprint',
       'bodyweight_squat',
     ])
+  })
+
+  it('gives Wave 1 its own move, both track events the same one, and Wave 2 its category', () => {
+    const slugs = ALL_SPORTS.map((sport) => [sport, payoffChainFor(sport, 1)] as const)
+    expect(slugs).toHaveLength(28)
+    expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
+      expect.arrayContaining([...MOVES.map(({ sport }) => sport), 'weightlifting'])
+    )
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(15)
+    expect(payoffChainFor('track-distance', 1)).toBe('track')
+    expect(payoffChainFor('track-sprints-jumps', 2)).toBe('track')
+  })
+
+  it.each(MOVES)('$clip lands on its base motion', ({ clip, base, into, land }) => {
+    const move = sampleMotion(decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip])), land)
+    const goal = sampleMotion(decodeMotion(base64ToBytes(MOTION_BASE64[base])), into)
+    const apart = JOINT_NAMES.map((j) =>
+      Math.hypot(...move.joints[j].map((v, i) => v - goal.joints[j][i]))
+    )
+    expect(Math.max(...apart)).toBeLessThan(0.004)
+  })
+
+  it('stands the lifter in the squat with the bar locked out', () => {
+    const move = sampleMotion(
+      decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.clean_and_jerk)),
+      2.25
+    )
+    const goal = sampleMotion(decodeMotion(base64ToBytes(MOTION_BASE64.bodyweight_squat)), 2.86)
+    for (const j of ['ball_l', 'ball_r', 'pelvis'])
+      expect(Math.hypot(...move.joints[j].map((v, i) => v - goal.joints[j][i]))).toBeLessThan(0.004)
+    const bar = move.propM![2][3] + 0.20195
+    expect(bar).toBeGreaterThan(move.joints.head[2] + 0.2)
+    expect(Math.abs(bar - move.joints.hand_l[2])).toBeLessThan(0.12)
+  })
+
+  it('reads a payoff only when its sport plays', () => {
+    const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
+    expect(getters.length).toBe(11)
+    expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
+  })
+
+  it('keeps every shoe on or above the floor, and planted shoes still', () => {
+    const bad: string[] = []
+    for (const clip of Object.keys(PAYOFF_MOTION_BASE64) as (keyof typeof PAYOFF_MOTION_BASE64)[]) {
+      const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
+      let last: ReturnType<typeof sampleMotion> | null = null
+      for (let t = 0; t < 2; t += FRAME) {
+        const pose = sampleMotion(motion, t)
+        for (const j of ['ball_l', 'ball_r']) {
+          const [x, y, z] = pose.joints[j]
+          if (z < 0) bad.push(`${clip} ${j} under the floor at ${t.toFixed(2)}`)
+          const was = last?.joints[j]
+          if (was && z < 0.0095 && was[2] < 0.0095 && Math.hypot(x - was[0], y - was[1]) > 0.014)
+            bad.push(`${clip} ${j} slides at ${t.toFixed(2)}`)
+        }
+        last = pose
+      }
+    }
+    expect(bad).toEqual([])
   })
 
   it('puts the ball through the rim at the slam and lands on the squat', () => {
@@ -205,7 +317,7 @@ describe('payoff timeline', () => {
 
   it('stands the box under the box jump only', () => {
     const player = createPayoffSequencePlayer({
-      sport: 'volleyball',
+      sport: 'general-fitness',
       categoryId: 2,
     })
     const boxAt: Record<string, number> = {}
@@ -280,7 +392,7 @@ describe('payoff phases', () => {
 
   it('answers a tap at once, and replays from the start', () => {
     const player = createPayoffSequencePlayer({
-      sport: 'soccer',
+      sport: 'lacrosse',
       categoryId: 1,
     })
     let t = play(player, 0, 5)
@@ -430,7 +542,7 @@ describe('payoff muscle glow', () => {
 
   it('peaks each sprint stride while a foot is on the floor', () => {
     const sprint = decodeMotion(base64ToBytes(MOTION_BASE64.sprint))
-    const player = createPayoffSequencePlayer({ sport: 'soccer', categoryId: 1 })
+    const player = createPayoffSequencePlayer({ sport: 'lacrosse', categoryId: 1 })
     const seen = glows(player, 4.1).filter(({ at }) => at > 2.4)
     const peaks = seen.filter(
       ({ glow }, i) =>
@@ -448,12 +560,24 @@ describe('payoff muscle glow', () => {
     const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     const luminance = (rgb: readonly number[]) =>
       0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2])
-    const shorts = chalkPalette('', 'basketball', 'chalkboard').slice(14 * 4, 14 * 4 + 3)
-    const marker = chalkPalette('', 'basketball', 'chalkboard').slice(4, 7)
-    const lumAt = (glow: number) =>
-      luminance([0, 1, 2].map((i) => shorts[i] * (1 - glow) + marker[i] * glow))
+    // The pigment fades over shorts and over every skin tone, on both boards.
+    const surfaces = (['chalkboard', 'whiteboard'] as const).flatMap((scheme) =>
+      SKIN_TONES.flatMap((tone) => {
+        const palette = chalkPalette('', 'basketball', scheme, tone)
+        const marker = palette.slice(4, 7)
+        return [SKIN, SKIN + 4, SHORTS].map((at) => ({ marker, under: palette.slice(at, at + 3) }))
+      })
+    )
+    expect(surfaces).toHaveLength(30)
+    const worstFlashes = (samples: { at: number; glow: number }[]) =>
+      Math.max(...surfaces.map((surface) => flashesOver(samples, surface)))
 
-    const worstFlashes = (samples: { at: number; glow: number }[]) => {
+    const flashesOver = (
+      samples: { at: number; glow: number }[],
+      { marker, under }: { marker: Float32Array; under: Float32Array }
+    ) => {
+      const lumAt = (glow: number) =>
+        luminance([0, 1, 2].map((i) => under[i] * (1 - glow) + marker[i] * glow))
       // Collect alternating extrema where luminance moved by at least 0.10 (WCAG flash threshold).
       const flips: number[] = []
       let dir: -1 | 0 | 1 = 0
@@ -594,6 +718,114 @@ describe('payoff muscle glow', () => {
     expect(CHALK_SHADER).toContain(
       'if(activeCount>=6. && (baseMat==3. || mat==8. || isFade) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,contour);}'
     )
+  })
+})
+
+describe('payoff gear', () => {
+  const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
+
+  it.each(own)('%s builds a mesh the GPU can take', (_chain, sport, categoryId) => {
+    const { consts } = createPayoffSequencePlayer({ sport, categoryId })
+    if (!consts.prop && !consts.env) throw new Error('no gear')
+    const [, { v, i }] = meshesForClip(consts)
+    const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+    const count = v.length / VERTEX_FLOATS
+    expect(count).toBeLessThan(65536)
+    expect(Math.max(...i)).toBeLessThan(count)
+    // A buffer write must be a multiple of four bytes, so 16-bit indices come in pairs.
+    expect(i.length % 2).toBe(0)
+    expect(v.every(Number.isFinite)).toBe(true)
+    const bones = new Set<number>()
+    for (let k = 0; k < count; k++) bones.add(bytes[k * VERTEX_BYTES + 32])
+    expect([...bones].sort()).toEqual(
+      [consts.prop && BONE_PROP, consts.prop2 && BONE_PROP2, consts.env && BONE_ENV].filter(Boolean)
+    )
+  })
+
+  it.each(own.filter(([chain]) => chain !== 'fitness' && chain !== 'track'))(
+    '%s holds its gear only through its own move',
+    (_chain, sport, categoryId) => {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const seen: Record<string, boolean[]> = {}
+      play(player, 0, 6, (b, at) => {
+        seen[at.toFixed(2)] = [0, 1, 2].map((k) => shown(slot(b, k)))
+      })
+      const all = [true, Boolean(player.consts.prop2), Boolean(player.consts.env)]
+      expect(seen['1.00']).toEqual([false, false, false])
+      expect(seen['2.00']).toEqual([false, false, false])
+      expect(seen['3.00']).toEqual(all)
+      expect(seen['4.00']).toEqual(all)
+      expect(seen['6.00']).toEqual([false, false, false])
+    }
+  )
+
+  it('meets the ball with the bat, the strings, the paddle, the hand and the boot', () => {
+    // Closest approach of the ball's centre to the point that strikes it, over the whole move.
+    const centre = (M: number[][], along = 0) => [0, 1, 2].map((r) => M[r][3] + M[r][2] * along)
+    const closest = (
+      clip: keyof typeof PAYOFF_MOTION_BASE64,
+      apart: (pose: ReturnType<typeof sampleMotion>) => number
+    ) => {
+      const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64[clip]))
+      let best = Infinity
+      for (let t = 0.8; t < 1.8; t += 1 / 240) best = Math.min(best, apart(sampleMotion(motion, t)))
+      return best
+    }
+    const between = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
+    const held = (sweet: number) => (pose: ReturnType<typeof sampleMotion>) =>
+      between(centre(pose.propM!, sweet), centre(pose.prop2M!))
+    expect(closest('baseball_swing', held(0.573))).toBeLessThan(0.1)
+    expect(closest('softball_swing', held(0.565))).toBeLessThan(0.11)
+    expect(closest('tennis_forehand', held(0.485))).toBeLessThan(0.08)
+    expect(closest('badminton_smash', held(0.455))).toBeLessThan(0.08)
+    expect(closest('pickleball_drop', held(0.24))).toBeLessThan(0.12)
+    expect(
+      closest('volleyball_spike', ({ joints, propM }) =>
+        between(joints.middle_01_r, centre(propM!))
+      )
+    ).toBeLessThan(0.2)
+    expect(
+      closest('soccer_strike', ({ joints, propM }) => between(joints.ball_r, centre(propM!)))
+    ).toBeLessThan(0.24)
+    const caught = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.gridiron_catch))
+    for (const t of [1.36, 1.6, 1.9, 2.2]) {
+      const { joints, propM } = sampleMotion(caught, t)
+      const hands = [0, 1, 2].map((r) => (joints.hand_l[r] + joints.hand_r[r]) / 2)
+      expect(between(hands, centre(propM!))).toBeLessThan(0.24)
+    }
+  })
+
+  it('takes the court away before a net can cross the athlete', () => {
+    for (const sport of ['volleyball', 'badminton', 'tennis', 'pickleball']) {
+      const player = createPayoffSequencePlayer({ sport })
+      let left = 0
+      play(player, 0, 6, (b, at) => {
+        if (shown(slot(b, 2))) left = at
+      })
+      expect(left).toBeLessThan(PAYOFF_TIMES.land + 0.25)
+    }
+  })
+
+  it('gives only the new gear the longer shader', () => {
+    expect(CHALK_GEAR_SHADER).toContain('if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}')
+    // One added statement is enough for a GPU to round a demo's pixel differently.
+    expect(CHALK_SHADER).not.toMatch(/gear|16\.5|26\.5|\.998/i)
+    const needs = CASES.map(([chain, sport, categoryId]) => [
+      chain,
+      hasSportGear(createPayoffSequencePlayer({ sport, categoryId }).consts),
+    ])
+    expect(needs.filter(([, gear]) => !gear).map(([chain]) => chain)).toEqual([
+      'basketball',
+      'endurance',
+      'power',
+      'rotation',
+      'strength',
+      'fitness',
+    ])
+    const demos = Object.values(MOTION_BASE64).filter((data) =>
+      hasSportGear(decodeMotion(base64ToBytes(data)).consts)
+    )
+    expect(demos).toEqual([])
   })
 })
 

@@ -195,7 +195,42 @@ export const MOTION_BASE64: Record<string, string> = {
 /**
  * Performances for the plan payoff (`lib/exerciseFigure/chalk/payoffSequence.ts`). They teach no
  * exercise, so they stay out of MOTION_BASE64, where every motion must belong to one.
+ *
+ * Each is a getter, so a sport's file is only read when its payoff plays. Every path is written
+ * out because Metro resolves `require` calls when it bundles.
  */
 export const PAYOFF_MOTION_BASE64 = {
-  basketball_dunk: require('./basketball_dunk.wfm.ts').default as string,
+  get basketball_dunk(): string {
+    return require('./basketball_dunk.wfm.ts').default
+  },
+  get badminton_smash(): string {
+    return require('./badminton_smash.wfm.ts').default
+  },
+  get baseball_swing(): string {
+    return require('./baseball_swing.wfm.ts').default
+  },
+  get clean_and_jerk(): string {
+    return require('./clean_and_jerk.wfm.ts').default
+  },
+  get gridiron_catch(): string {
+    return require('./gridiron_catch.wfm.ts').default
+  },
+  get pickleball_drop(): string {
+    return require('./pickleball_drop.wfm.ts').default
+  },
+  get soccer_strike(): string {
+    return require('./soccer_strike.wfm.ts').default
+  },
+  get softball_swing(): string {
+    return require('./softball_swing.wfm.ts').default
+  },
+  get tennis_forehand(): string {
+    return require('./tennis_forehand.wfm.ts').default
+  },
+  get track_finish(): string {
+    return require('./track_finish.wfm.ts').default
+  },
+  get volleyball_spike(): string {
+    return require('./volleyball_spike.wfm.ts').default
+  },
 }

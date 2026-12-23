@@ -39,6 +39,72 @@ function apparatusPaint(scheme: Scheme): string {
   return `array<vec3f,7>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }
 
+/**
+ * Paint for materials 17..27, sRGB: seven balls and their marks, then wood, navy, white and cord.
+ * The gear is painted as itself on both boards; only the cords take the board's pen.
+ */
+function gearColours(scheme: Scheme): string {
+  const night = scheme === 'chalkboard'
+  const white = night ? [0.94, 0.92, 0.87] : [0.965, 0.95, 0.92]
+  const ink = [0.13, 0.12, 0.12]
+  const navy = night ? [0.27, 0.36, 0.5] : [0.13, 0.21, 0.33]
+  const optic = [0.83, 0.88, 0.2]
+  const stitch = [0.78, 0.2, 0.13]
+  const rows = [
+    [white, ink],
+    [[0.96, 0.77, 0.2], navy],
+    [optic, [0.36, 0.4, 0.08]],
+    [optic, white],
+    [white, stitch],
+    [optic, stitch],
+    [[0.55, 0.27, 0.13], white],
+    [[0.8, 0.58, 0.33], white],
+    [navy, white],
+    [white, ink],
+    [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
+  ].flat()
+  return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
+
+// Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
+const CORD = ' if(m>26.5){return vec4f(col,1.);}\n'
+
+const GEAR_PAINT =
+  () => /* wgsl */ `// The payoff sports' gear, by material from 17. A ball's marks are drawn per pixel. They soften
+// over one pixel, sized from the camera: no derivatives, so this can sit behind a branch.
+fn gearPaint(k:i32,q:vec3f)->vec3f{
+ var night=${gearColours('chalkboard')};
+ var day=${gearColours('whiteboard')};
+ let dark=paint.bg.w<.5;
+ let base=select(day[2*k],night[2*k],dark);
+ if(k>6){return base;}
+ let r=max(length(q),1e-5);
+ let d=q/r;let a=abs(d);
+ let e=1.2/(scene.up.w*scene.viewport.x*r);
+ var mark=0.;
+ // Nearest of the twelve pentagons, and of the twenty hexagons between them.
+ let five=max(max(a.x*.5257+a.y*.8507,a.y*.5257+a.z*.8507),a.z*.5257+a.x*.8507);
+ if(k==0){mark=smoothstep(.935-.35*e,.935+.35*e,five);}
+ if(k==1){
+  let s=select(select(d.x/a.z,d.z/a.y,a.y>a.z),d.y/a.x,a.x>max(a.y,a.z));
+  mark=1.-smoothstep(.34-e,.34+e,abs(s));
+ }
+ if(k==2){
+  let six=max(max(max(a.y*.9342+a.z*.3568,a.z*.9342+a.x*.3568),a.x*.9342+a.y*.3568),(a.x+a.y+a.z)*.5774);
+  mark=smoothstep(.982-.19*e,.982+.19*e,max(five,six));
+ }
+ if(k>2 && k<6){
+  let seam=abs(length(vec2f(a.x-1.02,d.z))-.66);
+  mark=1.-smoothstep(.05-e,.05+e,seam);
+ }
+ if(k==6){
+  let z=abs(q.z);let w=.5*e*r;
+  mark=smoothstep(.084-w,.084+w,z)*(1.-smoothstep(.1-w,.1+w,z));
+ }
+ return mix(base,select(day[2*k+1],night[2*k+1],dark),mark);
+}
+`
+
 /** Warm skin, sleeveless kit and Chalk-Cel lighting. The second pass resolves four
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
@@ -46,7 +112,7 @@ function apparatusPaint(scheme: Scheme): string {
  * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1.
  * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
  * as in every exercise demo) to 1 (no pigment, edge or contour at all). */
-export const CHALK_SHADER = /* wgsl */ `
+const chalkShader = (gear: boolean) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
@@ -250,7 +316,7 @@ fn apparatusPaint(i:i32)->vec3f{
  var day=${apparatusPaint('whiteboard')};
  return select(day[i],night[i],paint.bg.w<.5);
 }
-@fragment fn chalkCel(v:Out)->@location(0) vec4f {
+${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
  let N=normalize(v.normal);
 
  let her=scene.hair.x>.5;
@@ -307,7 +373,7 @@ fn apparatusPaint(i:i32)->vec3f{
   let i=min(6,i32(m+.5)-10);
   col=apparatusPaint(i);
   if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
-  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
+${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){
@@ -393,11 +459,11 @@ fn apparatusPaint(i:i32)->vec3f{
  if(m>5.5){material=select(5.,select(6.,7.,m>7.5),m>6.5);}
  if(hairy){material=7.;}
  // Edge-on faces of the thin hoop parts would be all outline.
- if(m>12.5 && N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
+ if(m>12.5 && ${gear ? 'm<16.5 && ' : ''}N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
  if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}
  if(seat && ax<.007){material=9.;}
  if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
- return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
+${gear ? CORD : ''} return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
 }
 @group(0) @binding(3) var lit:texture_multisampled_2d<f32>;
 @group(0) @binding(4) var depth:texture_depth_multisampled_2d;
@@ -408,7 +474,7 @@ fn apparatusPaint(i:i32)->vec3f{
 fn tap(q:vec2i)->f32{return textureLoad(lit,clamp(q,vec2i(0),vec2i(scene.viewport.xy)-1),0).a;}
 // How strongly a sample is outlined: fully, or by how much of a fading piece is left.
 fn outlined(a:f32)->f32{
- if(a<=0.){return 0.;}
+ if(a<=0.${gear ? ' || a>.998' : ''}){return 0.;}
  return select(1.,1.-scene.hair.y,a>.876 && a<.94);
 }
 @fragment fn compose(@builtin(position) pos:vec4f)->@location(0) vec4f {
@@ -503,3 +569,12 @@ fn outlined(a:f32)->f32{
  return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);
 }
 `
+
+/** Every exercise, and the dunk. */
+export const CHALK_SHADER = chalkShader(false)
+/**
+ * The same with the payoff sports' gear. It is a second program because any added code, even
+ * behind a branch, lets the GPU's compiler round the shared parts differently: a pixel here and
+ * there in the demos would change.
+ */
+export const CHALK_GEAR_SHADER = chalkShader(true)
