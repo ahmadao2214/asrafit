@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Eighteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Nineteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -81,6 +81,7 @@ type SportChainId =
   | 'racquetball'
   | 'field-hockey'
   | 'ice-hockey'
+  | 'lacrosse'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -600,6 +601,30 @@ const DIRECTIONS = {
     effort: drive(0.76, 1.35),
     shot: riding(-97, 14, always(0), always(1.12), always(2.95), 2.6),
   },
+  lacrosse_shot: {
+    ink: LEGS,
+    // The step in, and the turn that throws the stick.
+    effort: drive(0.72, 1.35),
+    shot: riding(
+      -112,
+      5,
+      track([
+        [0, 0.05],
+        [1.05, 0],
+        [1.45, -0.76],
+        [1.8, -0.76],
+        [2.4, -0.45],
+      ]),
+      always(1.2),
+      track([
+        [0, 2.9],
+        [0.7, 3.1],
+        [1.45, 3.6],
+        [2.4, 3.4],
+      ]),
+      3.15
+    ),
+  },
   slap_shot: {
     ink: LEGS,
     // The wind-up onto the back leg, then through the puck.
@@ -689,6 +714,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   gridiron_catch: AWAY + 0.1,
   track_finish: AWAY + 0.1,
   slap_shot: AWAY + 0.1,
+  lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
   golf_drive: TOUCHDOWN + TAIL,
@@ -1329,6 +1355,19 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'slapshot',
     held: 1.37,
   }),
+  lacrosse: sportChain({
+    clip: 'lacrosse_shot',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 2.02,
+    prop: 'crosse',
+    prop2: 'lacrosse_ball',
+    env: 'lacrosse_goal',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'outside',
+    held: 1.37,
+  }),
   'field-hockey': sportChain({
     clip: 'field_hockey_hit',
     opener: 'endurance',
@@ -1678,9 +1717,10 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   racquetball: 'racquetball',
   'field-hockey': 'field-hockey',
   'ice-hockey': 'ice-hockey',
+  lacrosse: 'lacrosse',
 }
 
-/** Eighteen sports have a chain of their own. Every other gets its training category's. */
+/** Nineteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -2162,6 +2202,13 @@ const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
 }
+/** The middle of the ball while the lacrosse stick carries it, in the stick's frame. */
+const POCKET: Vec3 = [0, -0.015, 0.63]
+const placed = (m: number[][], p: Vec3) =>
+  m.slice(0, 3).map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3])
+const inPocket = ({ propM, prop2M }: { propM?: number[][] | null; prop2M?: number[][] | null }) =>
+  Boolean(propM && prop2M) &&
+  Math.hypot(...placed(propM!, POCKET).map((v, i) => v - prop2M![i][3])) < 0.02
 /** The shader trims fingers that cut into these handles. */
 const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
   kettlebell: 1,
@@ -2515,6 +2562,7 @@ export function createPayoffSequencePlayer({
     let row = rollAt(s.b.clip, wrap(s.b.clip, s.b.time))
     // Whose prop is in the hands: two different ones never mix.
     let kind = heldIn(s.b)
+    let carries = false
     if (s.a) {
       const before = pose(s.a, poseA)
       const was = heldIn(s.a)
@@ -2526,13 +2574,17 @@ export function createPayoffSequencePlayer({
         if (moment.clip.id in FLIES_UNTIL)
           frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
         frame.prop2M = source.prop2M
+        carries = inPocket(source)
       } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
         if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
         // The ball it met goes with it, along its own path.
         frame.prop2M = before.prop2M
-      } else if (was !== kind && after.propM)
+        carries = inPocket(before)
+      } else if (was !== kind && after.propM) {
         frame.propM = inFlight(s.b) ? after.propM : carried(after, frame)
+        carries = inPocket(after)
+      }
       if (kind !== chain.prop) frame.prop2M = null
       row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
     }
@@ -2542,9 +2594,15 @@ export function createPayoffSequencePlayer({
     const held = frame.propM && amount > 0.002 ? frame.propM : null
     const grip = (kind && HELD_AT[kind]) || ([0, 0, 0] as Vec3)
     const size = chain.env === 'loaded_bar' ? 1 : amount
-    writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
+    const stick = held && scaled(held, size, grip)
+    writeMatrix(block, PROP_MATRIX, stick)
     const shows = replays(s) ? handover(s.u) : amount
-    const ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    let ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    // A ball in the pocket goes where the stick goes, through a blend too, until it is shot.
+    if (ball && stick && carries && kind === 'crosse') {
+      const at = placed(stick, POCKET)
+      ball = ball.map((row, i) => (i < 3 ? [row[0], row[1], row[2], at[i]] : row))
+    }
     writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, shows, [0, 0, 0]))
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens

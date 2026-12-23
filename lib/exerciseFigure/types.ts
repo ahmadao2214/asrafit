@@ -56,6 +56,8 @@ export type SportGear =
   | 'field_hockey_ball'
   | 'ice_hockey_stick'
   | 'puck'
+  | 'crosse'
+  | 'lacrosse_ball'
 export type EnvKind =
   | 'bench'
   | 'box'
@@ -89,6 +91,7 @@ export type SportVenue =
   | 'front_wall'
   | 'field_hockey_goal'
   | 'ice_rink'
+  | 'lacrosse_goal'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 

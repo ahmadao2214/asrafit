@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 18 have their own move, 10 do not yet.** Basketball shipped in #448. Wave 1 added twelve. Wave 2 adds the rest. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 19 have their own move, 9 do not yet.** Basketball shipped in #448. Wave 1 added twelve. Wave 2 adds the rest. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -31,8 +31,10 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Racquetball | Kill shot | `racquetball_kill` | Short racquet, blue ball, front corner of the court | Kill it low. |
 | Field Hockey | Hit on goal | `field_hockey_hit` | Short hooked stick, ball, half-size goal with boards | Rattle the backboard. |
 | Ice Hockey | Slap shot | `slap_shot` | Skates, long stick, puck, blue line, boards | Rip the slap shot. |
+| Lacrosse | Overhand shot | `lacrosse_shot` | Lacrosse stick, ball, goal and crease | Fire it top corner. |
 
 - **Golf is a recorded swing** from the website reel. The others are posed here. No reel shows a cover drive or a racquetball kill, and the stick sports' reels are hand-keyed for another camera.
+- **The lacrosse ball rides in the pocket.** While it does, the player puts it where the stick is, so the two grow, shrink and blend as one. The shot is the frame it leaves.
 - **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
@@ -42,7 +44,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 
 | Sport | Plays today | Planned first move | New gear needed |
 | --- | --- | --- | --- |
-| Lacrosse | Endurance | Cradle and overhand shot | Stick, ball |
 | Rugby | Endurance | Diving try | Ball |
 | Ultimate Frisbee | Endurance | Layout catch | Disc |
 | Cross Country | Endurance | Trail stride | None |

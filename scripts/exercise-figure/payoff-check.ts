@@ -108,6 +108,13 @@ const SPORTS: Record<
     radius: BALL_RADIUS.cricket_ball,
     hands: 'lr',
   },
+  lacrosse: {
+    category: 1,
+    strike: 'outside',
+    by: 'gear',
+    radius: BALL_RADIUS.lacrosse_ball,
+    hands: 'lr',
+  },
   golf: { category: 3, strike: 'launch', by: 'gear', radius: BALL_RADIUS.golf_ball, hands: 'lr' },
 }
 

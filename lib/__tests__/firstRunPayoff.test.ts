@@ -92,6 +92,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     racquetball: 'Kill it low.',
     'field-hockey': 'Rattle the backboard.',
     'ice-hockey': 'Rip the slap shot.',
+    lacrosse: 'Fire it top corner.',
   }
   for (const endsInTime of [true, false])
     expect(

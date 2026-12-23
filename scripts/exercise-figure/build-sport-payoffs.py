@@ -496,6 +496,26 @@ def scored(along, out, radius, velocity, back):
     return place
 
 
+# Where the shot goes in, and how far it carries before the net holds it: VENUE.lacrosse_goal.
+TOP_CORNER = V(.14, -1.95, 1.2)
+
+
+def pocketed(along, out, flight):
+    """Lacrosse: in the pocket until the stick lets it go, into the top corner, and down the net."""
+    def place(reel, t, _):
+        a = t - reel.s['hit']
+        m = reel.body(min(t, reel.s['hit']))['propM']
+        at = column(m, 3) + column(m, 2) * along + column(m, 1) * out
+        if a > 0:
+            u = min(1, a / flight)
+            at = mix(at, TOP_CORNER, u) + Z * (.5 * G * flight * flight * u * (1 - u))
+            b = max(0, a - flight)
+            at = at - Y * .1 * (1 - math.exp(-20 * b))
+            at = V(at.x, at.y, max(.032, at.z - .5 * G * max(0, b - .05) ** 2))
+        return (X, Y, Z), at
+    return place
+
+
 # VENUE.front_wall.y in the app's constants.
 FRONT_WALL = -1.45
 
@@ -856,6 +876,25 @@ def low_shot(rig):
     ))
 
 
+def overhand_shot(rig):
+    """Lacrosse: a step in with the hands high and away from the body, the head of the stick back over
+    the shoulder, and a shot let go above the head that finishes low across the front hip."""
+    return strokes(rig, dict(
+        hit=1.35, face=(0, -1, -.25),
+        hands=dict(l=Grip(-.2, math.pi), r=Grip(.17, 0)), ends=(-.24, .8),
+        root=((0, .12, .18, .84), (.5, .13, .22, .83), (.8, .12, .17, .82), (1.1, .08, .0, .78), (1.35, .05, -.13, .76), (1.6, .04, -.19, .74), (2.0, .04, -.18, .74), (2.4, .05, -.16, .74)),
+        hips=((0, -1.4, .2, 0), (.5, -1.6, .2, 0), (.9, -1.55, .15, .02), (1.12, -1.15, .14, .04), (1.35, -.6, .2, .04), (1.65, -.3, .3, 0), (2.4, -.35, .22, 0)),
+        chest=((0, -1.4, .22, 0), (.5, -1.85, .16, 0), (.9, -2.1, .06, .04), (1.12, -1.65, .05, .08), (1.35, -.65, .30, .08), (1.55, 0, .55, 0), (1.8, 0, .46, 0), (2.4, 0, .36, 0)),
+        head=((0, -.7, .1, 0), (.9, -.75, .06, 0), (1.2, -.5, .1, 0), (1.4, -.25, .2, 0), (1.65, -.1, .25, 0), (2.4, -.2, .12, 0)),
+        foot_l=((0, -.02, -.04, -1.4, 0, 0), (.55, -.02, -.04, -1.4, 0, 0), (.64, -.02, -.06, -1.3, .2, .01), (.82, -.03, -.28, -.9, .05, .10), (.99, -.04, -.50, -.6, -.14, .012), (1.05, -.04, -.51, -.55, 0, 0), (2.4, -.04, -.51, -.55, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.1, .5, 0), (1.62, 0, .42, -.7, .85, 0), (2.4, 0, .42, -.6, .85, 0)),
+        grip=((0, -.32, .20, 1.16), (.45, -.32, .24, 1.18), (.75, -.31, .33, 1.28), (1.0, -.28, .30, 1.37), (1.15, -.26, .05, 1.48), (1.27, -.24, -.32, 1.50), (1.35, -.18, -.50, 1.40), (1.45, .02, -.74, 1.16), (1.56, .17, -.78, .99), (1.76, .22, -.73, .93), (2.4, .22, -.73, .93)),
+        along=((0, -.10, .45, .88), (.45, -.08, .55, .83), (.75, .05, .80, .58), (1.0, .16, .88, .40), (1.15, .14, .70, .70), (1.27, .06, .18, .98), (1.35, .0, -.28, .96), (1.45, .05, -.90, .42), (1.56, .08, -.97, -.18), (1.76, .14, -.88, -.45), (2.4, .14, -.88, -.42)),
+        pole_l=((0, -.1, -.3, -1), (.9, -.2, -.5, -.9), (1.35, .5, -.4, -.7), (1.65, .5, 0, -.9), (2.4, .5, 0, -.9)),
+        pole_r=((0, -.4, .6, -.7), (.9, -.3, .7, -.6), (1.2, -.7, .3, -.6), (1.35, -.8, .1, -.5), (1.62, -1, -.1, .1), (2.4, -1, -.1, .1)),
+    ))
+
+
 # The skates in the app: from the sole of the shoe to the edge of the blade.
 BLADE = .055
 
@@ -985,6 +1024,10 @@ REELS = {
     'slap_shot': dict(
         pose=slap_shot, base='bodyweight_squat', exit=AWAY, move=(0, 0, 0), hit=1.35,
         clock=((0, 0), (2.6, 156)), ball=slapped(1.13, -.15, .05, 5.6, V(.8, -32, 3))),
+    'lacrosse_shot': dict(
+        pose=overhand_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=pocketed(.63, -.015, .07)),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
@@ -1415,7 +1458,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(slap_shot=.0014, field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(lacrosse_shot=.0014, slap_shot=.0014, field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():

@@ -699,6 +699,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   field_hockey_ball: true,
   ice_hockey_stick: true,
   puck: true,
+  crosse: true,
+  lacrosse_ball: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -710,6 +712,10 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   finish_line: true,
   golf_tee: true,
   stumps: true,
+  front_wall: true,
+  field_hockey_goal: true,
+  ice_rink: true,
+  lacrosse_goal: true,
   loaded_bar: true,
 }
 
@@ -837,7 +843,7 @@ function racquet(m: Geometry, bone: number, r: Racquet): void {
 }
 
 /** Metres from the middle of the grip: the shaft's end, and the centre of the head. */
-const GOLF_CLUB = { shaft: 1.03, head: [0, 0, 1.05] } as const
+const GOLF_CLUB = { shaft: 1.03, head: [0, 0, 1.05] as Vec3 }
 
 const BAT: Record<
   'baseball_bat' | 'softball_bat',
@@ -994,6 +1000,44 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
     }
     case 'puck':
       rod(m, bone, [0, 0, 0], [0, 0, 1], -0.017, 0.017, BALL_RADIUS.puck, 0.004, MAT_STEEL, 28)
+      return
+    case 'crosse': {
+      // The shaft, the rim of the head, and a pocket that hangs behind it and holds the ball.
+      const half = (z: number) => 0.02 + 0.065 * Math.min(1, Math.max(0, (z - 0.45) / 0.22)) ** 0.8
+      const [throat, tip] = [0.46, 0.7]
+      const side = Array.from({ length: 9 }, (_, k) => throat + ((tip - throat) * k) / 8)
+      const scoop = Array.from({ length: 9 }, (_, k): Vec3 => {
+        const a = (Math.PI * (k + 1)) / 10
+        return [half(tip) * Math.cos(a), 0, tip + 0.06 * Math.sin(a)]
+      })
+      const rim: Vec3[] = [
+        ...side.map((z): Vec3 => [half(z), 0, z]),
+        ...scoop,
+        ...side.reverse().map((z): Vec3 => [-half(z), 0, z]),
+      ]
+      tube(m, rim, 0.0085, MAT_WHITE, true, 8, bone, [0, 1, 0])
+      const hang = (u: number, z: number): Vec3 => {
+        const deep = 0.052 * Math.exp(-(((z - 0.63) / 0.075) ** 2)) * (1 - u ** 4)
+        const top = z > tip ? Math.sqrt(1 - ((z - tip) / 0.06) ** 2) : 1
+        return [u * half(Math.min(z, tip)) * top, -deep, z]
+      }
+      const string = (at: (k: number) => Vec3) =>
+        tube(
+          m,
+          Array.from({ length: 11 }, (_, k) => at(k / 10)),
+          0.0032,
+          MAT_CORD,
+          false,
+          4,
+          bone
+        )
+      for (const u of [-0.66, -0.24, 0.24, 0.66]) string((k) => hang(u, 0.475 + 0.265 * k))
+      for (let z = 0.51; z < 0.745; z += 0.03) string((k) => hang(2 * k - 1, z))
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.24, 0.47, 0.0145, 0.004, MAT_NAVY, 14)
+      return
+    }
+    case 'lacrosse_ball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.lacrosse_ball, MAT_WHITE, 20, 12)
       return
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
@@ -1463,6 +1507,35 @@ function venue(m: Geometry, kind: SportVenue): void {
       slab(m, [boards, line, top / 2], [0.004, 0.14, top / 2], MAT_BLUE)
       for (const z of [0.012, top]) slab(m, [boards, middle, z], [0.012, half, 0.012], MAT_LINE)
       for (const s of [-1, 1]) skate(m, s)
+      return
+    }
+    case 'lacrosse_goal': {
+      // A square mouth, a net that runs back to one point on the floor, and the crease.
+      const { x, y, top, depth, crease } = VENUE.lacrosse_goal
+      const middle = (x[0] + x[1]) / 2
+      const back: Vec3 = [middle, y - depth, 0.02]
+      const mouth = (u: number): Vec3 => {
+        // Up one post, along the bar and down the other, u from 0 to 3.
+        const [s, v] = [Math.min(2, Math.floor(u)), u - Math.min(2, Math.floor(u))]
+        if (s === 1) return [x[0] + (x[1] - x[0]) * v, y, top]
+        return [x[s / 2], y, top * (s ? 1 - v : v)]
+      }
+      tube(m, [mouth(0), mouth(1), mouth(2), mouth(3)], 0.032, MAT_WHITE, false, 12)
+      for (let k = 1; k < 24; k++) tube(m, [mouth(k / 8), back], 0.0042, MAT_CORD, false, 4)
+      for (const u of [0.18, 0.36, 0.54, 0.72])
+        tube(
+          m,
+          [0, 1, 2, 3].map((k) => add(mul(mouth(k), 1 - u), mul(back, u))),
+          0.0042,
+          MAT_CORD,
+          false,
+          4
+        )
+      const ring = Array.from({ length: 49 }, (_, k): Vec3 => {
+        const a = (2 * Math.PI * k) / 48
+        return [middle + crease * Math.cos(a), y + crease * Math.sin(a), 0.004]
+      })
+      tube(m, ring.slice(0, 48), 0.014, MAT_LINE, true, 6)
       return
     }
     case 'front_wall': {

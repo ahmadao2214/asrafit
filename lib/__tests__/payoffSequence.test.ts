@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(10)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(9)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -228,7 +228,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(17)
+    expect(getters.length).toBe(18)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -475,6 +475,7 @@ describe('payoff gear', () => {
     expect(closest('cricket_drive', held(0.585))).toBeLessThan(0.08)
     expect(closest('racquetball_kill', held(0.33))).toBeLessThan(0.06)
     expect(closest('field_hockey_hit', held(0.67))).toBeLessThan(0.08)
+    expect(closest('lacrosse_shot', held(0.63))).toBeLessThan(0.02)
     // The puck meets the middle of a blade that sticks out 0.3 m from the shaft.
     expect(closest('slap_shot', held(1.13))).toBeLessThan(0.18)
     expect(
@@ -546,6 +547,35 @@ describe('payoff gear', () => {
     expect(Math.abs(furthest - (y - depth + r))).toBeLessThan(0.05)
     // On the floor until it is hit, not in it.
     expect(Math.abs(ball(1.2)[2] - r)).toBeLessThan(0.015)
+  })
+
+  it('keeps the lacrosse ball in the pocket until the shot, then puts it in the top corner', () => {
+    const player = createPayoffSequencePlayer({ sport: 'lacrosse' })
+    const away: number[] = []
+    // From before the stick is in the hands: the two have to grow and move as one.
+    play(player, playTo(player, 2.4), 1, (b) => {
+      const [stick, ball] = [slot(b, 0), slot(b, 1)]
+      if (!shown(stick) || !shown(ball)) return
+      const pocket = [0, 1, 2].map(
+        (k) => stick[k + 4] * -0.015 + stick[k + 8] * 0.63 + stick[k + 12]
+      )
+      away.push(Math.hypot(...pocket.map((v, k) => v - ball[k + 12])))
+    })
+    expect(away.length).toBeGreaterThan(40)
+    expect(Math.max(...away)).toBeLessThan(0.01)
+
+    const { x, y, top, crease } = VENUE.lacrosse_goal
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.lacrosse_shot))
+    const r = BALL_RADIUS.lacrosse_ball
+    const [across, along, high] = sampleMotion(motion, 1.46).prop2M!.map((row) => row[3])
+    expect(across).toBeGreaterThan(x[0] + r)
+    expect(across).toBeLessThan(x[1] - r)
+    expect(along).toBeLessThan(y)
+    expect(high).toBeLessThan(top - r)
+    expect(high).toBeGreaterThan(top * 0.7)
+    // The front foot stays out of the crease.
+    const toe = sampleMotion(motion, 1.35).joints.ball_l
+    expect(Math.hypot(toe[0] - (x[0] + x[1]) / 2, toe[1] - y)).toBeGreaterThan(crease + 0.1)
   })
 
   it('stands the hockey player on skates that touch the ice', () => {
@@ -707,6 +737,7 @@ describe('payoff gear', () => {
       'racquetball',
       'field-hockey',
       'ice-hockey',
+      'lacrosse',
     ]) {
       const player = createPayoffSequencePlayer({ sport })
       const t = play(player, 0, 3.45)

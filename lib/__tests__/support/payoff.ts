@@ -37,6 +37,7 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['racquetball', 'racquetball', 3],
   ['field-hockey', 'field-hockey', 1],
   ['ice-hockey', 'ice-hockey', 4],
+  ['lacrosse', 'lacrosse', 1],
 ]
 /** What each move built by `build-sport-payoffs.py` lands in, and when. */
 export const MOVES: {
@@ -69,6 +70,7 @@ export const MOVES: {
   { sport: 'cricket', clip: 'cricket_drive', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'racquetball', clip: 'racquetball_kill', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'field-hockey', clip: 'field_hockey_hit', base: 'lunge', into: 2.02, land: 2.25 },
+  { sport: 'lacrosse', clip: 'lacrosse_shot', base: 'lunge', into: 2.02, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
 export const LEAVERS = ['football', 'ice-hockey', 'track-distance', 'track-sprints-jumps']

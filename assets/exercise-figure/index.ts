@@ -219,6 +219,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get golf_drive(): string {
     return require('./golf_drive.wfm.ts').default
   },
+  get lacrosse_shot(): string {
+    return require('./lacrosse_shot.wfm.ts').default
+  },
   get slap_shot(): string {
     return require('./slap_shot.wfm.ts').default
   },
