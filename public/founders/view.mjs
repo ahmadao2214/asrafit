@@ -108,18 +108,28 @@ export function trainingNote(person) {
   return person.opened ? 'Opened a workout, none finished' : 'Set up, no workout opened'
 }
 
-// "Go for beta" is a decision. "Go/no-go", "Go or no-go" and "Go-live" only name the question.
-const GO = /^go\b(?!-|\s*\/|\s+(or|no)\b)/i
-const NO_GO = /^(no[-\s]?go|hold|pause)\b/i
+// A Go has to be spelled out: "Go", "Go for …", "Go · …", "Go: …" or "Go - …". Headings such as
+// "Go/no-go", "Go-live", "Go criteria" and "Go for beta?" only name the question. Holding is the
+// safe side, so any heading starting with one of the stop words counts.
+const GO = /^go(\s+for\s+\S|\s*[·:]|\s+-\s|$)/i
+const QUESTION = /\?|\bno[-\s]?go\b|^go\W+(live|criteria|checklist)\b/i
+const NO_GO = /^(no[-\s]?go|not[-\s]go|(on[-\s])?hold|paused?|stop)\b/i
+
+/** What a heading decides: 'go', 'hold' or null. Notion and phones type several kinds of dash. */
+function verdict(title) {
+  const plain = title.replace(/[\u2010-\u2015\u2212]/g, '-').trim()
+  if (NO_GO.test(plain)) return 'hold'
+  return GO.test(plain) && !QUESTION.test(plain) ? 'go' : null
+}
 
 /**
  * Ticks per section, and whether invites are clear.
  *
- * A top-level heading starting with "Go" is the founders' decision, unless one above it says no-go,
- * hold or pause. `remaining` then counts the open boxes under it.
+ * The first top-level heading that says go or hold is the founders' decision, whatever is ticked
+ * below it. `remaining` then counts the open boxes under it, and `goTotal` all the boxes under a Go.
  *
- * Without one, clear needs exactly one heading starting with "Before inviting", boxes under it, and
- * a tick in every box from the top of the page to the end of that part. Anything else holds.
+ * Without a decision, clear needs exactly one heading starting with "Before inviting", boxes under
+ * it, and a tick in every box from the top of the page to the end of that part. Anything else holds.
  *
  * Smaller headings inside a part count as part of it.
  */
@@ -136,17 +146,19 @@ export function launchState(sections) {
   const openIn = (part) => part.reduce((sum, section) => sum + section.total - section.done, 0)
 
   const top = Math.max(2, Math.min(...counted.map((section) => section.rank)))
-  const decision = counted.findIndex(
-    ({ title, rank }) => rank <= top && (GO.test(title) || NO_GO.test(title))
-  )
-  if (decision >= 0 && GO.test(counted[decision].title)) {
+  const decision = counted.findIndex(({ title, rank }) => rank <= top && verdict(title))
+  if (decision >= 0) {
+    const { title } = counted[decision]
+    const decided = verdict(title)
+    const part = counted.slice(decision, endOf(decision))
     return {
       sections: listed,
       found: true,
-      decided: 'go',
-      decisionTitle: counted[decision].title,
-      remaining: openIn(counted.slice(decision, endOf(decision))),
-      clear: true,
+      decided,
+      decisionTitle: title,
+      remaining: openIn(part),
+      goTotal: decided === 'go' ? part.reduce((sum, section) => sum + section.total, 0) : 0,
+      clear: decided === 'go',
     }
   }
 
@@ -161,6 +173,7 @@ export function launchState(sections) {
     decided: null,
     decisionTitle: '',
     remaining,
+    goTotal: 0,
     clear:
       found && remaining === 0 && counted.slice(start, end).some((section) => section.total > 0),
   }

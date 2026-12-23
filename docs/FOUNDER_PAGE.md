@@ -26,8 +26,11 @@ On Go/no-go, Notion and GitHub load separately: if one doesn't answer, the other
 
 ### The decision
 
-- **Go.** Start a top-level heading (heading 1 or 2) in the Notion checklist with "Go", such as `Go for beta · decided Dec 22`. The page then shows that heading as the decision, with the number of open boxes under it. A top-level heading above it that starts with "No-go", "Hold" or "Pause" cancels it, so put the newest decision first. Headings that only name the question, such as "Go/no-go" or "Go-live", don't count.
-- **No Go heading.** The page holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked.
+The first top-level heading (heading 1 or 2) in the Notion checklist that says go or hold is the decision, so put the newest one first. The page shows that heading in its own words.
+
+- **Go.** Write `Go` alone, `Go for …`, or `Go` followed by `·`, `:` or a dash with a space on each side, such as `Go for beta · decided Dec 22`. Under it the page says how many launch steps are left, counting the open boxes in that part. With no boxes there, it says the decision is recorded in Notion. Headings that only name the question don't count: "Go/no-go", "Go-live", "Go criteria", or anything with a question mark or "no-go" in it.
+- **Hold.** Start the heading with "Hold", "On hold", "Pause", "Paused", "No-go", "Not go" or "Stop", such as `Hold · decided Dec 23`. Invites are paused until the decision changes, even if every box below is ticked. Any heading starting with one of these words counts, so don't name a list "Stop conditions" above the decision.
+- **No decision.** The page holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked.
 - Smaller headings inside a part count as part of it.
 
 ### Issues and pull requests
@@ -35,7 +38,7 @@ On Go/no-go, Notion and GitHub load separately: if one doesn't answer, the other
 - Waiting on a founder: open issues labelled `greg`, `needs review` or `ready-for-review`.
 - In progress: open pull requests with a change in the last 14 days.
 - Finished in the last 7 days: merged pull requests.
-- Open issues: search by title or number, and filter by area and priority.
+- Open issues: search by title or number, and filter by area and priority. Refresh keeps the search and filters; signing in as someone else clears them.
 
 ## Where it comes from
 

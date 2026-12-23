@@ -197,20 +197,102 @@ describe('founder page go/no-go', () => {
     expect(launchState([section(go, true), under, section('Later', false)]).remaining).toBe(1)
   })
 
-  it('lets a no-go, hold or pause above Go win, but not one below it', () => {
-    const decided = (...titles) => launchState(titles.map((title) => section(title, true))).decided
-    expect(['No-go for now', 'No go', 'Hold', 'Pause'].map((t) => decided(t, go))).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ])
+  it('tells a Go with no boxes from one with every box ticked', () => {
+    const under = { ...section('Flyers', true, false), rank: 3 }
+    const goTotal = (...sections) => launchState(sections).goTotal
+    expect([
+      goTotal(section(go), section('Later', false)),
+      goTotal(section(go, true), section('Later', false)),
+      goTotal(section(go, true), under, section('Later', false)),
+    ]).toEqual([0, 1, 3])
+  })
+
+  const hold = 'Hold · decided Dec 23'
+
+  it('holds under a newer Hold, even with a Go and a fully ticked list below it', () => {
+    const state = launchState([section(hold), section(go, true), section(before, true, true)])
+    expect(state).toMatchObject({
+      found: true,
+      decided: 'hold',
+      decisionTitle: hold,
+      goTotal: 0,
+      clear: false,
+    })
+    expect(state.sections.map((s) => s.title)).toEqual([go, before])
+  })
+
+  it('holds under a Hold heading on its own', () => {
+    expect(launchState([section(hold)])).toMatchObject({
+      sections: [],
+      found: true,
+      decided: 'hold',
+      decisionTitle: hold,
+      clear: false,
+    })
+  })
+
+  const decided = (...titles) => launchState(titles.map((title) => section(title, true))).decided
+
+  it('takes every way of saying stop above Go as a hold, but not one below it', () => {
+    const titles = [
+      'Hold',
+      'On hold',
+      'Pause',
+      'Paused',
+      'No-go',
+      'No\u2011go',
+      'No\u2013go',
+      'No go',
+      'No-go for now',
+      'Stop',
+      'Not go',
+    ]
+    expect(titles.filter((title) => decided(title, go, before) !== 'hold')).toEqual([])
     expect(decided(go, 'Hold for a week')).toBe('go')
   })
 
+  it('takes only a spelled-out Go as a go', () => {
+    const titles = [
+      'Go',
+      'GO',
+      'Go for beta',
+      'Go for launch',
+      go,
+      'Go · decided Dec 22',
+      'Go: friends and family',
+      'Go - decided Dec 22',
+      'Go \u2013 decided Dec 22',
+      'Go \u2014 decided Dec 22',
+    ]
+    expect(titles.filter((title) => decided(title) !== 'go')).toEqual([])
+  })
+
   it('does not take a question, another word or a small heading for a decision', () => {
-    const titles = ['Go/no-go', 'Go / no-go', 'Go or no-go', 'Go no-go', 'Go-live list', 'Goals']
-    expect(titles.filter((title) => launchState([section(title, true)]).decided)).toEqual([])
+    const titles = [
+      'Go/no-go',
+      'Go / no-go',
+      'Go or no-go',
+      'Go no-go',
+      'Go, no-go',
+      'Go vs no-go',
+      'Go & no-go',
+      'Go \u2013 no-go',
+      'Go \u2013 no\u2011go',
+      'Go: no-go',
+      'Go for beta or no-go',
+      'Go?',
+      'Go for beta?',
+      'Go criteria',
+      'Go: criteria',
+      'Go to market',
+      'Go-to-market',
+      'Go live checklist',
+      'Go-live list',
+      'Go\u2011live',
+      'Go - live',
+      'Goals',
+    ]
+    expect(titles.filter((title) => decided(title))).toEqual([])
     const small = { ...section(go, true), rank: 3 }
     expect(launchState([section('Notes'), small]).decided).toBe(null)
     // With nothing bigger on the page, it is the top level

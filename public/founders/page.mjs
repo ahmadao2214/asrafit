@@ -245,7 +245,7 @@ const FEATURES = [
   ['Finished a workout', 'finished'],
   ['Left a workout', 'left'],
 ]
-const START = { tab: 0, range: 7, day: '', withOurs: false }
+const START = { tab: 0, range: 7, day: '', withOurs: false, query: '', area: '', priority: '' }
 const view = { ...START }
 
 const UNKNOWN = {
@@ -391,13 +391,21 @@ function renderLaunch() {
     host.innerHTML = `<section><h1>Hold</h1><p>The Notion checklist isn’t showing. ${UNKNOWN[launch.status]}.</p></section>`
     return
   }
-  const { sections, clear, found, decided, decisionTitle, remaining } = launchState(
+  const { sections, clear, found, decided, decisionTitle, remaining, goTotal } = launchState(
     launch.data.sections
   )
-  const notion = link(launch.data.url, 'Tick boxes in Notion')
-  const card =
-    decided === 'go'
-      ? `<section class="decided">${icon('met')}<div><h1>${esc(decisionTitle)}</h1><div>${remaining ? `${plural(remaining, 'step')} left before flyers go up` : 'Every launch step is ticked'}</div>${workLine()}${notion}</div></section>`
+  const hold = decided === 'hold'
+  // Ticking boxes doesn't lift a hold, so the link doesn't suggest it
+  const notion = link(launch.data.url, hold ? 'Open in Notion' : 'Tick boxes in Notion')
+  const progress = remaining
+    ? `${plural(remaining, 'launch step')} left`
+    : goTotal
+      ? 'Every launch step is ticked'
+      : 'Decision recorded in Notion'
+  const card = hold
+    ? `<section class="decided hold">${icon('alert')}<div><h1>${esc(decisionTitle)}</h1><div>Invites are paused until the decision changes in Notion</div>${notion}</div></section>`
+    : decided === 'go'
+      ? `<section class="decided">${icon('met')}<div><h1>${esc(decisionTitle)}</h1><div>${progress}</div>${workLine()}${notion}</div></section>`
       : `<section><div class="bar-row"><div><h1>${clear ? 'Every box is ticked' : 'Hold'}</h1><div class="dim">${clear ? 'You can both decide on invites' : found ? 'No invites until every box before inviting is ticked' : 'The checklist needs one heading that starts with “Before inviting”'}</div></div>${notion}</div></section>`
   host.innerHTML =
     card +
@@ -756,15 +764,19 @@ ${section(
   merged.items.map((pull) => line(pull, dayLabel(dayOf(pull.at))))
 )}
 <section><h2>Open issues</h2><div class="filter"><input type="search" id="search" placeholder="Search title or number" aria-label="Search issues"><label>Area<select id="area"><option value="">All</option></select></label><label>Priority<select id="priority"></select></label></div><div class="dim" id="count" aria-live="polite"></div><div id="results"></div></section>`
-  for (const area of [...new Set(issues.map((issue) => issue.area))].sort())
-    $('area').add(new Option(area, area))
+  // A chosen area stays on the list even when a refresh brings no issues in it
+  const areas = new Set([...issues.map((issue) => issue.area), view.area].filter(Boolean))
+  for (const area of [...areas].sort()) $('area').add(new Option(area, area))
   for (const [value, title] of PRIORITIES) $('priority').add(new Option(title, value))
+  // Refresh builds this part again, so the choices come back from `view`
+  $('search').value = view.query
+  $('area').value = view.area
+  $('priority').value = view.priority
   const filter = () => {
-    const found = filterIssues(issues, {
-      query: $('search').value,
-      area: $('area').value,
-      priority: $('priority').value,
-    })
+    view.query = $('search').value
+    view.area = $('area').value
+    view.priority = $('priority').value
+    const found = filterIssues(issues, view)
     const total = `${issues.length}${work.data.issues.more ? '+' : ''}`
     $('count').textContent =
       found.length === issues.length ? `${total} open` : `${found.length} of ${total}`

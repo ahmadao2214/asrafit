@@ -83,6 +83,11 @@ const DECIDED = [
   },
   { title: 'Reference', rank: 3, groups: [] },
 ]
+const HOLD = 'Hold · decided Dec 23'
+const ticked = (sections) =>
+  JSON.parse(JSON.stringify(sections), (key, value) => (key === 'done' ? true : value))
+/** A newer Hold above the Go and an old checklist with every box ticked. */
+const HELD = [{ title: HOLD, rank: 2, groups: [] }, ...DECIDED, ...ticked(UNDECIDED)]
 const withSections = (data, sections) => ({
   ...data,
   launch: { status: 'ok', data: { url: 'https://app.notion.com/', sections } },
@@ -277,7 +282,7 @@ async function check(base, out) {
     // Go/no-go opens first
     await page.getByRole('heading', { name: GO, level: 1 }).waitFor()
     assert.deepEqual(await page.getByRole('tab').allInnerTexts(), TABS)
-    await page.getByText('2 steps left before flyers go up').waitFor()
+    await page.getByText('2 launch steps left').waitFor()
     assert.equal(await page.getByText('1 of 3 ticked').count(), 1)
     assert.equal(
       await page.locator('#work-line').innerText(),
@@ -327,6 +332,44 @@ async function check(base, out) {
     await priority.selectOption('All')
     assert.equal(await total(), '3 open')
     await pause(page)
+
+    // Refresh brings new data and keeps the choices, even for an area with no issues left
+    const refreshed = async (next) => {
+      state.data = { ...next, at: state.data.at + 60_000 }
+      const stamp = await page.locator('#stamp').innerText()
+      await page.getByRole('button', { name: /^Refresh/ }).click()
+      await page.waitForFunction(
+        (old) => document.querySelector('#stamp').textContent !== old,
+        stamp
+      )
+    }
+    const choices = async () => [
+      await search.inputValue(),
+      await area.inputValue(),
+      await priority.inputValue(),
+    ]
+    await search.fill('swap')
+    await area.selectOption('Product')
+    await priority.selectOption('P1')
+    await pause(page)
+    await refreshed(data)
+    await page.locator('#results').scrollIntoViewIfNeeded()
+    assert.deepEqual(await choices(), ['swap', 'Product', 'P1'])
+    assert.deepEqual([await shown(), await total()], [['#12 · Product'], '1 of 3'])
+    await shot(page, '1-go-no-go-filters-kept')
+    await pause(page, 1600)
+    const fewer = structuredClone(data)
+    fewer.work.data.issues.items = fewer.work.data.issues.items.filter(
+      ({ number }) => number === 14
+    )
+    await refreshed(fewer)
+    assert.deepEqual(await choices(), ['swap', 'Product', 'P1'])
+    assert.deepEqual([await shown(), await total()], [[], '0 of 1'])
+    await refreshed(data)
+    await search.fill('')
+    await area.selectOption('All')
+    await priority.selectOption('All')
+    assert.equal(await total(), '3 open')
 
     await page.getByRole('tab', { name: 'Overview' }).click()
     await pause(page)
@@ -416,9 +459,31 @@ async function check(base, out) {
     assert.equal(await work.getByText('Example: sign-in fix').count(), 1)
     await shot(page, '4-hold')
     await pause(page, 1600)
-    const ticked = (sections) =>
-      JSON.parse(JSON.stringify(sections), (key, value) => (key === 'done' ? true : value))
     await refresh(ticked(UNDECIDED), 'Every box is ticked')
+
+    // A newer Hold wins over the Go and the ticked checklist below it
+    await refresh(HELD, HOLD)
+    const decision = page.locator('#launch-section section').first()
+    assert.match(
+      await decision.innerText(),
+      /^Hold · decided Dec 23\s+Invites are paused until the decision changes in Notion\s+Open in Notion$/
+    )
+    assert.equal(await page.getByText('6 of 6 ticked').count(), 1)
+    for (const wrong of [
+      'Every box is ticked',
+      'You can both decide on invites',
+      /needs one heading/,
+    ])
+      assert.equal(await page.getByText(wrong).count(), 0, `Hold also says ${wrong}`)
+    await shot(page, '4-hold-decided')
+    await pause(page, 2200)
+    // The same with nothing else on the page
+    await refresh(HELD.slice(0, 1), HOLD)
+    await page.getByText('Invites are paused until the decision changes in Notion').waitFor()
+
+    // A Go with no boxes under it has no steps to count
+    await refresh([{ title: 'Go', rank: 2, groups: [] }], 'Go')
+    await page.getByText('Decision recorded in Notion').waitFor()
     await refresh(ticked(DECIDED), GO)
     await page.getByText('Every launch step is ticked').waitFor()
     await pause(page, 1600)
@@ -440,7 +505,7 @@ async function check(base, out) {
     long.people[0].name = 'x'.repeat(50)
     long.waitlist[0].email = `${'x'.repeat(60)}@example.com`
     long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
-    long.launch.data.sections[0].title = `Go ${'x'.repeat(60)}`
+    long.launch.data.sections[0].title = `Go for ${'x'.repeat(60)}`
     for (const { items } of Object.values(long.work.data))
       for (const item of items) item.title = 'app/components/workout/'.repeat(8)
     const small = await open(
@@ -483,6 +548,9 @@ async function check(base, out) {
     await shared.page.getByRole('button', { name: 'Email me a code' }).click()
     await shared.page.getByLabel(/Code sent to/).fill('424242')
     await shared.page.getByRole('button', { name: 'Open the page' }).click()
+    await shared.page.getByLabel('Search issues').fill('warm')
+    await shared.page.getByLabel('Area').selectOption('Programming')
+    await shared.page.getByLabel('Priority').selectOption('P2')
     await shared.page.getByRole('tab', { name: 'Overview' }).click()
     await shared.page.getByLabel('Include founder and test accounts').check()
     await shared.page.locator('#p1').getByRole('button', { name: '28 days' }).click()
@@ -500,6 +568,13 @@ async function check(base, out) {
     swap.answer = undefined
     await shared.page.evaluate(() => window.__clerkChanged({ session: { id: 'another-founder' } }))
     await shared.page.getByRole('heading', { name: GO, level: 1 }).waitFor()
+    assert.deepEqual(
+      await shared.page.evaluate(() =>
+        ['search', 'area', 'priority'].map((id) => document.getElementById(id).value)
+      ),
+      ['', '', '']
+    )
+    assert.equal(await shared.page.locator('#count').innerText(), '3 open')
     await shared.page.getByRole('tab', { name: 'Overview' }).click()
     const start = await shared.page.evaluate(() => [
       document.querySelector('#ours input').checked,
