@@ -274,8 +274,6 @@ describe('web flows', () => {
       'visible: "Up next · .*"',
       'id: "program-season|Season"',
       'assertNotVisible: "WARMUP"',
-      'id: tour-offer',
-      'tapOn: "Take a quick tour"',
       'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
       'tapOn: "Skip"',
