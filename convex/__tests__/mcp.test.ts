@@ -322,6 +322,8 @@ describe('MCP assistant access', () => {
   const slot = (day: number) => ({ phase: 'GPP', week: 1, day })
 
   const move = { slot: slot(2), date: '2026-12-22', timezoneOffsetMinutes: 0 }
+  const days = { days: ['monday', 'friday'], timezoneOffsetMinutes: 0 }
+  const pick = { slot: slot(2), timezoneOffsetMinutes: 0 }
 
   /** Every tool with arguments that work once access is allowed. */
   const calls = ({ sessionId, squat }: Fixture): Array<[string, Record<string, unknown>]> => [
@@ -337,6 +339,12 @@ describe('MCP assistant access', () => {
     ['commit_swap', { slotA: slot(1), slotB: slot(2), version: 'x', accepted: true }],
     ['preview_move', move],
     ['commit_move', { ...move, version: 'x', accepted: true }],
+    ['preview_training_days', days],
+    ['commit_training_days', { ...days, version: 'x', accepted: true }],
+    ['preview_equipment', { setup: 'bodyweight' }],
+    ['commit_equipment', { setup: 'bodyweight', version: 'x', accepted: true }],
+    ['preview_today', pick],
+    ['commit_today', { ...pick, version: 'x', accepted: true }],
   ]
 
   /** The athlete's rows an assistant could change. */

@@ -40,7 +40,7 @@ import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
 import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
-import { normalizeEquipmentSetup } from '../lib/trainingEquipment'
+import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
 import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
 
@@ -121,11 +121,19 @@ export const setEquipmentSetup = mutation({
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
-    const equipmentSetup = normalizeEquipmentSetup(args.equipmentSetup)
-    await ctx.db.patch(program._id, { equipmentSetup, updatedAt: Date.now() })
-    return equipmentSetup
+    return await saveEquipmentSetup(ctx, program, args.equipmentSetup)
   },
 })
+
+export async function saveEquipmentSetup(
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  setup: EquipmentSetup
+) {
+  const equipmentSetup = normalizeEquipmentSetup(setup)
+  await ctx.db.patch(program._id, { equipmentSetup, updatedAt: Date.now() })
+  return equipmentSetup
+}
 
 /**
  * Get user program by user ID

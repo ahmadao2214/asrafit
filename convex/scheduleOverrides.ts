@@ -3,8 +3,8 @@ import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
-import { slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
-import { requireSlot, startDoseProfile } from './startPlan'
+import { SLOT_MOVED_MESSAGE, slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
+import { startDoseProfile } from './startPlan'
 import { workoutCounts } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
@@ -178,17 +178,19 @@ export const getTodayWorkout = query({
   },
 })
 
+type TodayOptions = AthleteDay & {
+  namesSlot?: boolean
+  /** Answer as if this were the workout picked for today, or with null, none. */
+  pick?: Id<'program_templates'> | null
+}
+
 /**
  * Today's workout for one athlete, by Clerk user id. The app's query and the
  * chat connector both read today through this, so they cannot disagree. The
  * answer's `slot` is the copy it means. With `namesSlot` its sets are the ones
  * a start naming that slot gives, else the ones a start naming none gives.
  */
-export async function todayWorkoutFor(
-  ctx: QueryCtx,
-  clerkId: string,
-  day: AthleteDay & { namesSlot?: boolean } = {}
-) {
+export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: TodayOptions = {}) {
   const user = await ctx.db
     .query('users')
     .withIndex('by_clerk', (q) => q.eq('clerkId', clerkId))
@@ -296,8 +298,10 @@ export async function todayWorkoutFor(
   const focusSetAt = overrideRecord?.todayFocusSetAt
   const focusIsToday =
     focusSetAt !== undefined && isoDate(athleteDate(focusSetAt, day)) === todayISO
-  if (overrideRecord?.todayFocusTemplateId && focusIsToday) {
-    const focusTemplate = await ctx.db.get(overrideRecord.todayFocusTemplateId)
+  const saved = focusIsToday ? overrideRecord?.todayFocusTemplateId : undefined
+  const focusId = day.pick === undefined ? saved : day.pick
+  if (focusId) {
+    const focusTemplate = await ctx.db.get(focusId)
     // A focus saved before its phase was checked (or a stale one) is skipped
     // while the phase is locked: Today falls back to the program
     if (
@@ -525,6 +529,52 @@ export async function writeOverride(
   }
 }
 
+/** What the app says when a workout can't be picked for today. */
+const FOCUS_REFUSALS = {
+  other_category: 'Template does not belong to your program category',
+  locked: PHASE_LOCKED_MESSAGE,
+  above_level: ABOVE_LEVEL_MESSAGE,
+  moved: SLOT_MOVED_MESSAGE,
+  completed: "Cannot set completed workout as today's focus",
+}
+
+/**
+ * Why a workout can't become today's focus, or undefined when it can: the
+ * rules the app and the assistant share. `other_copy`: Today would read the
+ * pick as another week's copy than `slot` (see focusSlot).
+ */
+export function focusRefusal(
+  program: Doc<'user_programs'>,
+  completion: ProgramCompletion,
+  template: Doc<'program_templates'>,
+  slot?: WorkoutSlotRef
+): keyof typeof FOCUS_REFUSALS | 'other_copy' | undefined {
+  if (template.gppCategoryId !== program.gppCategoryId) return 'other_category'
+  if (!isPhaseUnlocked(program, slot?.phase ?? template.phase)) return 'locked'
+  if (!isPhaseUnlocked(program, template.phase)) return 'locked'
+  if (isAboveLevel(program, template)) return 'above_level'
+  const held = slot && completion.slotHolding(slot, template._id)
+  if (slot && !held) return 'moved'
+  // Done in this block
+  if (held ? completion.isSlotDone(held) : completion.isWorkoutDone(template._id)) {
+    return 'completed'
+  }
+  const picked = focusSlot(completion, template._id)
+  if (held && (!picked || slotKey(picked) !== slotKey(held))) return 'other_copy'
+}
+
+/** Picks a workout for today, or with no workout, clears the pick. */
+export const saveTodayFocus = (
+  ctx: MutationCtx,
+  program: Doc<'user_programs'>,
+  override: Doc<'user_schedule_overrides'> | null,
+  templateId: Id<'program_templates'> | undefined
+) =>
+  writeOverride(ctx, program, override, {
+    todayFocusTemplateId: templateId,
+    todayFocusSetAt: templateId && Date.now(),
+  })
+
 /**
  * Set today's workout focus
  * Temporarily overrides what workout to show/do today
@@ -568,57 +618,12 @@ export const setTodayFocus = mutation({
       throw new Error('Template not found')
     }
 
-    if (template.gppCategoryId !== program.gppCategoryId) {
-      throw new Error('Template does not belong to your program category')
-    }
-
-    // A locked phase's workout can't become today's focus
-    if (!isPhaseUnlocked(program, template.phase)) {
-      throw new Error(PHASE_LOCKED_MESSAGE)
-    }
-
-    // Nor can one from a harder plan
-    if (isAboveLevel(program, template)) {
-      throw new ConvexError(ABOVE_LEVEL_MESSAGE)
-    }
-
-    // Prevent setting completed workout as today's focus (done in this block)
     const completion = await loadProgramCompletion(ctx, program)
-    const slot = args.slot && requireSlot(program, completion, args.slot, args.templateId)
-    if (slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(args.templateId)) {
-      throw new Error("Cannot set completed workout as today's focus")
-    }
-    const picked = focusSlot(completion, args.templateId)
-    if (slot && (!picked || slotKey(picked) !== slotKey(slot))) {
-      return { success: true, templateId: args.templateId }
-    }
+    const refusal = focusRefusal(program, completion, template, args.slot)
+    if (refusal === 'other_copy') return { success: true, templateId: args.templateId }
+    if (refusal) throw new ConvexError(FOCUS_REFUSALS[refusal])
 
-    const now = Date.now()
-
-    // Get or create override record
-    const existingOverride = await ctx.db
-      .query('user_schedule_overrides')
-      .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
-      .first()
-
-    if (existingOverride) {
-      await ctx.db.patch(existingOverride._id, {
-        todayFocusTemplateId: args.templateId,
-        todayFocusSetAt: now,
-        updatedAt: now,
-      })
-    } else {
-      await ctx.db.insert('user_schedule_overrides', {
-        userId: user._id,
-        userProgramId: program._id,
-        todayFocusTemplateId: args.templateId,
-        todayFocusSetAt: now,
-        slotOverrides: [],
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
-
+    await saveTodayFocus(ctx, program, completion.override, args.templateId)
     return { success: true, templateId: args.templateId }
   },
 })
@@ -658,11 +663,7 @@ export const clearTodayFocus = mutation({
       .first()
 
     if (existingOverride) {
-      await ctx.db.patch(existingOverride._id, {
-        todayFocusTemplateId: undefined,
-        todayFocusSetAt: undefined,
-        updatedAt: Date.now(),
-      })
+      await saveTodayFocus(ctx, program, existingOverride, undefined)
     }
 
     return { success: true }

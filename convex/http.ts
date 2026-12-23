@@ -80,6 +80,12 @@ const TOOL_FUNCTIONS: {
   commit_swap: internal.chatHands.commitSwap,
   preview_move: internal.chatChanges.previewMove,
   commit_move: internal.chatChanges.commitMove,
+  preview_training_days: internal.chatChanges.previewTrainingDays,
+  commit_training_days: internal.chatChanges.commitTrainingDays,
+  preview_equipment: internal.chatChanges.previewEquipment,
+  commit_equipment: internal.chatChanges.commitEquipment,
+  preview_today: internal.chatChanges.previewToday,
+  commit_today: internal.chatChanges.commitToday,
 }
 
 const isCommit = (name: ToolName) => name.startsWith('commit_')

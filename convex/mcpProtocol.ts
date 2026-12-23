@@ -5,6 +5,7 @@
  * message and gets one JSON response. No Convex imports here, so the protocol
  * can be tested without a database. `convex/http.ts` supplies `callTool`.
  */
+import { HOME_GEAR } from '../lib/trainingEquipment'
 
 export const SERVER_INFO = { name: 'wander-fit', version: '0.1.0' } as const
 
@@ -58,6 +59,41 @@ const timezone = {
     maximum: 720,
     description:
       "UTC minus the athlete's local time, in minutes (480 for UTC−8, -120 for UTC+2). Ask for their time zone or city if you don't know it; never guess.",
+  },
+} as const
+
+const trainingDays = {
+  days: {
+    type: 'array',
+    items: {
+      type: 'string',
+      enum: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+    },
+    minItems: 1,
+    maxItems: 7,
+    description: 'Every weekday the athlete wants to train, not only the ones that change',
+  },
+  answers: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: "The question's id" },
+        answer: { type: 'string', enum: ['keep', 'plan'] },
+      },
+      required: ['id', 'answer'],
+      additionalProperties: false,
+    },
+    description: "The athlete's answers to the preview's questions",
+  },
+} as const
+
+const equipment = {
+  setup: { type: 'string', enum: ['gym', 'home', 'bodyweight'] },
+  gear: {
+    type: 'array',
+    items: { type: 'string', enum: HOME_GEAR },
+    description: 'All the gear the athlete has, for home only',
   },
 } as const
 
@@ -249,6 +285,84 @@ export const TOOLS = [
         ...agreed,
       },
       required: ['slot', 'date', 'timezoneOffsetMinutes', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_training_days',
+    title: 'Preview new training days',
+    description:
+      "Shows what training on other weekdays would do, from the first week it can start in. firstWeek lists that week's workouts; movedOrSwapped lists workouts that stay where the athlete put them. waitsForCheckIn: true means the new days start with the next phase, after the check-in in the app. Changes nothing. reason: unanswered means a workout the athlete moved or swapped doesn't fit: ask each of the questions (keep leaves their change in place, plan follows the new days; each answer shows the week it gives), then preview again with every answer. Other reasons: bad_days, bad_answers, no_change, program_paused, no_program or no_timezone. Never answer a question for the athlete.",
+    inputSchema: {
+      type: 'object',
+      properties: { ...trainingDays, ...timezone },
+      required: ['days', 'timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_training_days',
+    title: 'Save new training days',
+    description:
+      'Saves the training days the athlete accepted. Pass the same arguments, answers included, and the version from preview_training_days.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...trainingDays, ...timezone, ...agreed },
+      required: ['days', 'timezoneOffsetMinutes', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_equipment',
+    title: 'Preview an equipment change',
+    description:
+      "Shows what training with other equipment would do: gym, home with the gear listed, or bodyweight. It applies to every workout not started yet, until the athlete changes it back, so say so. nextWorkout.changes lists the exercises that differ in the next one: before and after, and stillNeeds when there is no replacement for gear they don't have. Changes nothing. valid: false gives a reason: unknown_gear (only the listed gear exists), no_gear (home needs at least one; with none it is bodyweight), gear_only_at_home, no_change or no_program.",
+    inputSchema: {
+      type: 'object',
+      properties: equipment,
+      required: ['setup'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_equipment',
+    title: 'Save an equipment change',
+    description:
+      'Saves the equipment the athlete accepted. Pass the same arguments and the version from preview_equipment.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...equipment, ...agreed },
+      required: ['setup', 'version', 'accepted'],
+      additionalProperties: false,
+    },
+    annotations: write,
+  },
+  {
+    name: 'preview_today',
+    title: 'Preview a pick for today',
+    description:
+      'Shows what picking another unfinished workout for today would do. The pick lasts for today and moves nothing on the calendar; to change the plan itself use preview_move or preview_swap. Leave out slot to clear a pick and go back to the plan. before and after are what Today shows. Changes nothing. valid: false gives a reason: in_progress (finish or end the open workout first), completed, locked, empty_slot, above_level, other_copy (the same workout has an earlier unfinished week, which Today would show instead: offer that one), moved, unavailable, no_change, no_program or no_timezone.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, ...timezone },
+      required: ['timezoneOffsetMinutes'],
+      additionalProperties: false,
+    },
+    annotations: read,
+  },
+  {
+    name: 'commit_today',
+    title: 'Save a pick for today',
+    description:
+      'Saves the pick for today the athlete accepted, or clears it. Pass the same arguments and the version from preview_today.',
+    inputSchema: {
+      type: 'object',
+      properties: { slot, ...timezone, ...agreed },
+      required: ['timezoneOffsetMinutes', 'version', 'accepted'],
       additionalProperties: false,
     },
     annotations: write,

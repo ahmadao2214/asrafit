@@ -550,6 +550,14 @@ describe('chat hands', () => {
     expect(workouts.filter((workout) => workout.locked).length).toBeGreaterThan(0)
     expect(JSON.stringify(workouts)).toContain('Lower Body')
     expect(JSON.stringify(workouts)).not.toMatch(/Secret|SPP/)
+    // Week 1 is under way and the last one, so new days start in the locked phase
+    const days = await t.query(internal.chatChanges.previewTrainingDays, {
+      clerkId: 'clerk_athlete',
+      days: ['monday', 'friday'],
+      timezoneOffsetMinutes: 0,
+    })
+    expect(days).toMatchObject({ valid: true, waitsForCheckIn: true, workoutsPerWeek: 2 })
+    expect(JSON.stringify(days)).not.toMatch(/Secret|SPP/)
   })
 
   it('has nothing to read before intake', async () => {
