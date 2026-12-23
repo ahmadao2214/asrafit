@@ -25,6 +25,8 @@ let initialized = false
 let activeConfig: ResolvedSentryConfig | null = null
 const reportedBoundaryErrors = new WeakSet<Error>()
 const reportedRequests = new Set<string>()
+/** Screens that share a failed request throw it together, so a short memory is enough. */
+const MAX_REPORTED_REQUESTS = 50
 
 function readRuntimeEnv(): ResolvedSentryConfig {
   const isDev = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production'
@@ -159,7 +161,10 @@ export function captureBoundaryError(
     eventId = Sentry.captureException(error)
   })
   reportedBoundaryErrors.add(error)
-  if (request) reportedRequests.add(request)
+  if (request) {
+    if (reportedRequests.size >= MAX_REPORTED_REQUESTS) reportedRequests.clear()
+    reportedRequests.add(request)
+  }
   return eventId
 }
 

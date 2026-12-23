@@ -89,6 +89,17 @@ describe('useFirstRunEntryGuard', () => {
     expect(result.current).toBe('leave')
   })
 
+  it('leaves the program unread while it is mounted under the tabs', () => {
+    withProgram()
+    mockSegments = ['(athlete)']
+    mockUseQuery.mockImplementationOnce((_q, args) => {
+      if (args !== 'skip') throw new Error('Server Error')
+      return undefined
+    })
+    const { result } = renderHook(() => useFirstRunEntryGuard())
+    expect(result.current).toBe('stay')
+  })
+
   it('treats a different First Run screen as a new entry', () => {
     mockSegments = ['(first-run)']
     const { result, rerender } = renderHook(() => useFirstRunEntryGuard())
