@@ -1022,7 +1022,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 0.75,
     hit: 1.13,
     strike: 'strike',
-    held: 1.3,
+    held: 1.38,
   }),
   volleyball: sportChain({
     clip: 'volleyball_spike',
@@ -1047,7 +1047,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 1.05,
     hit: 1.3,
     strike: 'drop',
-    held: 1.55,
+    held: 1.33,
   }),
   tennis: sportChain({
     clip: 'tennis_forehand',
@@ -1060,7 +1060,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 1.05,
     hit: 1.32,
     strike: 'winner',
-    held: 1.4,
+    held: 1.335,
   }),
   badminton: sportChain({
     clip: 'badminton_smash',
@@ -1073,7 +1073,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 1,
     hit: 1.3,
     strike: 'smash',
-    held: 1.36,
+    held: 1.32,
   }),
   baseball: sportChain({
     clip: 'baseball_swing',
@@ -1086,7 +1086,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 1,
     hit: 1.35,
     strike: 'homer',
-    held: 1.42,
+    held: 1.37,
   }),
   softball: sportChain({
     clip: 'softball_swing',
@@ -1099,7 +1099,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 1,
     hit: 1.32,
     strike: 'homer',
-    held: 1.39,
+    held: 1.34,
   }),
   // Track's two events part ways: one starts the race, the other ends it.
   sprints: sportChain({
@@ -1185,10 +1185,11 @@ const CHAINS: Record<PayoffChainId, Chain> = {
         effort: jumpAway,
       },
       {
-        // Blends in while both motions are off the floor, so no foot slides.
+        // Takes over as the jump comes down, on a small hop, so no foot is dragged.
         clip: DUNK,
         at: 2.3,
         blend: 0.3,
+        hop: 0.06,
         cameraAt: 2.1,
         cameraBlend: 0.78,
         time: track([

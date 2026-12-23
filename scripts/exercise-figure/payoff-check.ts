@@ -7,7 +7,6 @@
  *
  * It runs on the CPU in a few seconds. It exits with 1 when a finish misses a mark.
  */
-import { gzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { BONE_PROP, BONE_PROP2 } from '../../lib/exerciseFigure/chalk/apparatus'
@@ -36,6 +35,10 @@ import {
 import { JOINT_NAMES } from '../../lib/exerciseFigure/motion'
 import { BALL_RADIUS } from '../../lib/exerciseFigure/rig/constants'
 import type { Vec3 } from '../../lib/exerciseFigure/types'
+
+declare const Bun: {
+  Transpiler: new (options: object) => { transformSync(code: string): string }
+}
 
 const FRAME = 1 / 60
 /** A foot is planted while its ball is this close to its standing height. */
@@ -228,6 +231,22 @@ function plants(blocks: { t: number; feet: Record<'l' | 'r', Vec3> }[], standing
   return out.sort((a, b) => a.from - b.from)
 }
 
+const apparatus = readFileSync(
+  new URL('../../lib/exerciseFigure/chalk/apparatus.ts', import.meta.url),
+  'utf8'
+).split('\n')
+/** Minified bytes of the code that draws only this piece. Shared helpers, like the net's, are not counted. */
+function gearCode(kind: string): number {
+  const from = apparatus.findIndex((line) => line.startsWith(`    case '${kind}'`))
+  if (from < 0) return 0
+  let body = from
+  while (/^ {4}case '.*':$/.test(apparatus[body]) && /^ {4}case '/.test(apparatus[body + 1])) body++
+  let to = body + 1
+  while (!/^ {4}(case '|default:)/.test(apparatus[to]) && !/^ {2}\}/.test(apparatus[to])) to++
+  const code = `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
+  return new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
+}
+
 const args = process.argv.slice(2)
 const verbose = args.includes('--plants')
 const asked = args.filter((a) => !a.startsWith('--'))
@@ -348,14 +367,17 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
       }
     }
   }
-  const own = payoffClips(createPayoffSequencePlayer({ sport, categoryId: spec.category }).chain)[2]
+  const player = createPayoffSequencePlayer({ sport, categoryId: spec.category })
+  const own = payoffClips(player.chain)[2]
   if (sport !== 'general-fitness') {
     const file = fileURLToPath(
       new URL(`../../assets/exercise-figure/${own}.wfm.ts`, import.meta.url)
     )
     const text = readFileSync(file, 'utf8')
-    said.push(`  motion ${text.length} bytes (${gzipSync(text).length} compressed)`)
-    if (text.length > MARK.bytes) wrong.push('size')
+    const { prop, prop2, env } = player.consts
+    const gear = [prop, prop2, env].reduce((sum, kind) => sum + (kind ? gearCode(kind) : 0), 0)
+    said.push(`  motion ${text.length} + gear ${gear} = ${text.length + gear} bytes`)
+    if (text.length + gear > MARK.bytes) wrong.push('size')
   }
   console.log(
     `${wrong.length ? 'MISS' : 'PASS'} ${sport}${wrong.length ? `: ${wrong.join(', ')}` : ''}`
