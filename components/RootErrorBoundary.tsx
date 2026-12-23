@@ -8,14 +8,14 @@ import {
   StyleSheet,
   Text,
   View,
-  useColorScheme,
 } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
 import { ErrorBoundary as ExpoRouterErrorBoundary, type ErrorBoundaryProps } from 'expo-router'
+import { useSportScheme } from '../hooks/useSportScheme'
 import { BUG_CONTROLS, BUG_SCREENS } from '../lib/bugScreens'
 import { bugContext, createAnonymousBugSender } from '../lib/feedbackContext'
 import { FEEDBACK_DETAILS_MAX, FEEDBACK_TITLE_MAX } from '../lib/feedbackValidation'
 import { captureBoundaryError } from '../lib/sentry'
-import { sportSchemeFor } from '../lib/sportScreen'
 import { DEFAULT_SPORT, MUTED_ALPHA, sportTheme } from '../lib/sportTokens'
 
 export interface RootErrorBoundaryProps extends ErrorBoundaryProps {
@@ -79,7 +79,7 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
   }
   // An instrument screen (DESIGN.md) in plain React Native colours: this
   // screen may show before Tamagui or the fonts are ready.
-  const scheme = sportSchemeFor(useColorScheme())
+  const scheme = useSportScheme()
   const theme = sportTheme(DEFAULT_SPORT, scheme)
   const chalkboard = scheme === 'chalkboard'
   const bg = theme.instrumentBackground.hex
@@ -94,6 +94,8 @@ export function RootErrorFallback({ onRetry }: RootErrorFallbackProps) {
       enabled={Platform.OS === 'ios'}
       style={{ flex: 1, backgroundColor: bg }}
     >
+      {/* The root layout's status bar is gone with it; match the board, not the device */}
+      <StatusBar style={chalkboard ? 'light' : 'dark'} />
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"

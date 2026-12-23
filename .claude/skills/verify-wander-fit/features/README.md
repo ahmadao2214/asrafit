@@ -29,7 +29,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 
 - [Android Back](./android-back.md) covers Android's Back button closing an open sheet first, then returning from Workout details, Settings and Training Science instead of closing the app (#446).
 - [Android large text](./android-large-text.md) covers whole letters in the shared text styles on Android above the normal text size (#458).
-- [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, allowing, declining and turning off assistant access, and the connector setup it reveals.
+- [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, choosing the app's appearance, allowing, declining and turning off assistant access, and the connector setup it reveals.
 - [App tour](./app-tour.md) covers replay from Profile, live controls, Back and return to Today. First Run covers the tour opening by itself and Skip.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
 - [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
