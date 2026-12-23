@@ -133,6 +133,24 @@ describe('exercise figure clips', () => {
     expect(outside).toEqual([])
   })
 
+  // The scripted jog and skip crouched and shuffled. A real stride leaves the floor and pushes off a long leg.
+  it.each(['jog', 'skip'])('leaves the floor and pushes off a long leg in %s', (clip) => {
+    const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+    const frame = createFrameInputs(motion)
+    let highest = 0
+    let straightest = 0
+    for (let i = 0; i < 100; i++) {
+      sampleMotion(motion, ((i / 100) * motion.loopFrames) / motion.consts.fps, frame)
+      const { thigh_l: hip, calf_l: knee, foot_l: ankle, ball_l, ball_r } = frame.joints
+      highest = Math.max(highest, Math.min(ball_l[2], ball_r[2]))
+      const bone = (a: readonly number[], b: readonly number[]) =>
+        Math.hypot(...a.map((v, k) => v - b[k]))
+      straightest = Math.max(straightest, bone(hip, ankle) / (bone(hip, knee) + bone(knee, ankle)))
+    }
+    expect(highest).toBeGreaterThan(0.06)
+    expect(straightest).toBeGreaterThan(0.98)
+  })
+
   // #520: the elbows flapped 64 to 69 degrees out to the sides.
   it.each(['jog', 'skip', 'a_skip', 'b_skip', 'power_skip', 'butt_kicks'])(
     'keeps the elbows by the ribs in %s',
