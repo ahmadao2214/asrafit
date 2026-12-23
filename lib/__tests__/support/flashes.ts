@@ -77,17 +77,31 @@ function turns<T>(
   return flips
 }
 
+/** Flashes in one shared second, for a figure whose left and right may light in turn. */
+const bothSides = (
+  samples: readonly GlowAt[],
+  otherSide: readonly GlowAt[] = [],
+  flips: (side: readonly GlowAt[]) => number[]
+) =>
+  inOneSecond(
+    [samples, otherSide].flatMap((side) => (side.length ? flips(side) : [])).sort((a, b) => a - b)
+  )
+
 const linearAt =
   ({ marker, under, share }: Surface) =>
   (glow: number) =>
     [0, 1, 2].map((i) => toLinear(under[i] * (1 - glow * share) + marker[i] * glow * share))
 
 /** General flashes: the luminance moves by at least 0.10. */
-export const generalFlashes = (samples: readonly GlowAt[], surface: Surface): number => {
+export const generalFlashes = (
+  samples: readonly GlowAt[],
+  surface: Surface,
+  otherSide?: readonly GlowAt[]
+): number => {
   const at = linearAt(surface)
-  return inOneSecond(
+  return bothSides(samples, otherSide, (side) =>
     turns(
-      samples,
+      side,
       (glow) => {
         const [r, g, b] = at(glow)
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -99,11 +113,15 @@ export const generalFlashes = (samples: readonly GlowAt[], surface: Surface): nu
 }
 
 /** Red flashes: (R - G - B) x 320 moves by more than 20, to or from a colour at least 80% red. */
-export const redFlashes = (samples: readonly GlowAt[], surface: Surface): number => {
+export const redFlashes = (
+  samples: readonly GlowAt[],
+  surface: Surface,
+  otherSide?: readonly GlowAt[]
+): number => {
   const at = linearAt(surface)
-  return inOneSecond(
+  return bothSides(samples, otherSide, (side) =>
     turns(
-      samples,
+      side,
       (glow) => {
         const [r, g, b] = at(glow)
         return { level: Math.max(0, r - g - b) * 320, red: r / (r + g + b) >= 0.8 }

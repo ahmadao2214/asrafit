@@ -16,6 +16,7 @@ import { BONE_FLOATS, SCENE_HAIR } from '../exerciseFigure/chalk/renderer'
 import { CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { FIGURE_CLIP_BY_SLUG, FIGURE_KEY_PHASE, teachingClipForSlug } from '../exerciseFigure/clips'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
+import { flashSurfaces, generalFlashes, redFlashes, type Surface } from './support/flashes'
 
 const both: Effort = {
   kind: 'rep',
@@ -132,6 +133,28 @@ function pulsesInASecond(effort: Effort, period: number): number {
   }
   // Two rises exactly a second apart are not in the same second.
   return Math.max(0, ...rises.map((t) => rises.filter((u) => u >= t && u < t + 1 - STEP).length))
+}
+
+/** Everything the marker fades over, once each: many colours are the same on both boards. */
+const SURFACES = [
+  ...new Map(
+    flashSurfaces().map((s) => [String([...s.marker, ...s.under, s.share]), s] as const)
+  ).values(),
+]
+
+/** The most flashes in any one second on any colour, both sides added together. */
+function flashesInASecond(effort: Effort, period: number): number {
+  const FPS = 120
+  const [left, right] = [0, 1].map((side) =>
+    Array.from({ length: Math.ceil((2 * period + 2) * FPS) }, (_, i) => ({
+      at: i / FPS,
+      glow: movingGlow(effort, i / FPS / period)[side],
+    }))
+  )
+  const other = effort.right && right
+  const count = (surface: Surface) =>
+    Math.max(generalFlashes(left, surface, other), redFlashes(left, surface, other))
+  return Math.max(...SURFACES.map(count))
 }
 
 /** Seconds of playback after a still at `phase` before the side it leaves dark starts to light. */
@@ -298,6 +321,14 @@ describe('the entries', () => {
     expect(pulsesInASecond(alternating, 0.8)).toBe(3)
     expect(pulsesInASecond(alternating, 0.5)).toBe(4)
     const busy = entries.filter(([clip, effort]) => pulsesInASecond(effort, PERIODS[clip]) > 3)
+    expect(busy.map(([clip]) => clip)).toEqual([])
+  })
+
+  // As WCAG 2.3.1 counts them, over every skin tone and the kit. Jog is right at the limit.
+  it('never flashes more than three times in a second', () => {
+    expect(flashesInASecond(alternating, 0.8)).toBe(3)
+    expect(flashesInASecond(alternating, 0.5)).toBeGreaterThan(3)
+    const busy = entries.filter(([clip, effort]) => flashesInASecond(effort, PERIODS[clip]) > 3)
     expect(busy.map(([clip]) => clip)).toEqual([])
   })
 
