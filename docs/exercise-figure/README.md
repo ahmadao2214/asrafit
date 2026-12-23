@@ -64,6 +64,24 @@ plank with figures; hip thrust and a stretch without):
 
 A simulator draws with the Mac's GPU. Frame rate on a real device is still to measure.
 
+## The female athlete
+
+An athlete who chose Female in Profile sees a woman in the figure. Everyone else, including
+"Prefer not to say" and no answer, sees the standard athlete. The gender row is the only control
+(`lib/exerciseFigure/athlete.ts`). The athlete value reveals gender, so it never goes to
+analytics, Sentry or the assistant connector.
+
+- `chalk/female.ts` slims the standard body and brings the shoulders in. It solves the elbows
+  again, so hands, feet, grips and equipment stay where the motion file puts them.
+- `chalk/ponytail.ts` simulates the ponytail live at a fixed 60 steps a second. The
+  prototype step, before equipment collisions, took 0.8 ms (median) on a Mac with the JIT off, a
+  stand-in for Hermes.
+- `bun scripts/exercise-figure/ponytail-gate.ts` plays every clip for six laps and checks the
+  tail for whip, floor, equipment and stability. A clip that can't pass goes in
+  `PONYTAIL_HELD_BACK_REASONS` and gets the standard athlete. The list is empty today.
+- Still to measure on an iPhone: the tail step should stay under 2 ms at p99. If it doesn't, use
+  fewer solver passes first, then move the step to a WebGPU compute pass.
+
 ## Earlier renderer
 
 The prior Wedge player, signed-distance renderer and rig remain for reference tests and tooling.
