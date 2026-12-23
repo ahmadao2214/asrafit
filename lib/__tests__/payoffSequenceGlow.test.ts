@@ -13,27 +13,36 @@ import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { flashSurfaces, generalFlashes, redFlashes } from './support/flashes'
-import { CASES, play, fakeGpu } from './support/payoff'
+import { CASES, FRAME, fakeGpu, play, playTo } from './support/payoff'
 
 describe('payoff muscle glow', () => {
   interface Lit {
     at: number
     glow: number
     muscles: string
+    supporting: string
   }
   /** The glow of every frame over `seconds`. */
   function glows(player: PayoffSequencePlayer, seconds: number, from = 0): Lit[] {
     const seen: Lit[] = []
     play(player, from, seconds, (_, at) => {
-      const { glow, primary } = player.getInk()
-      seen.push({ at, glow, muscles: primary.join() })
+      const { glow, primary, supporting } = player.getInk()
+      seen.push({ at, glow, muscles: primary.join(), supporting: supporting.join() })
     })
     return seen
   }
-  const between = (seen: Lit[], a: number, b: number) =>
+  const between = (seen: readonly Lit[], a: number, b: number) =>
     seen.filter(({ at }) => at >= a && at <= b).map(({ glow }) => glow)
-  const opening = (sport: string, categoryId: number | null, seconds = 8) =>
-    glows(createPayoffSequencePlayer({ sport, categoryId }), seconds)
+  const openings = new Map<string, Lit[]>()
+  /** The first 10 s, played once for each sport. */
+  function opening(sport: string, categoryId: number | null): readonly Lit[] {
+    let seen = openings.get(sport)
+    if (!seen) {
+      seen = glows(createPayoffSequencePlayer({ sport, categoryId }), 10)
+      openings.set(sport, seen)
+    }
+    return seen
+  }
 
   it('charges the squat, springs the jump, launches the dunk and slams it clean', () => {
     const seen = opening('basketball', null)
@@ -83,18 +92,19 @@ describe('payoff muscle glow', () => {
     let last: Lit | null = null
     let step = 0
     let snap = 0
-    const watch = () => {
-      const { glow, primary, supporting } = player.getInk()
-      const muscles = [...primary, '+', ...supporting].join()
-      if (last) step = Math.max(step, Math.abs(glow - last.glow))
+    const watch = (now: Lit) => {
+      if (last) step = Math.max(step, Math.abs(now.glow - last.glow))
       // Different muscles may only take over while next to nothing is lit.
-      if (last && last.muscles !== muscles) snap = Math.max(snap, last.glow, glow)
-      last = { at: 0, glow, muscles }
+      if (last && (last.muscles !== now.muscles || last.supporting !== now.supporting))
+        snap = Math.max(snap, last.glow, now.glow)
+      last = now
     }
-    let t = play(player, 0, 8, watch)
+    opening(sport, categoryId).forEach(watch)
+    let t = playTo(player, 10)
     for (const phase of ['train', 'build', 'sharpen', 'build', 'sharpen', 'train'] as const) {
       player.selectPhase(phase)
-      t = play(player, t, 1.3, watch)
+      glows(player, 1.3, t).forEach(watch)
+      t += Math.round(1.3 / FRAME) * FRAME
     }
     expect(step).toBeLessThan(0.3)
     expect(snap).toBeLessThan(0.25)
@@ -117,20 +127,21 @@ describe('payoff muscle glow', () => {
   })
 
   /** Every way to play a chain: the opening, each phase, and taps a second apart. */
-  function everyWay(sport: string, categoryId: number | null): Record<string, Lit[]> {
+  function everyWay(sport: string, categoryId: number | null): Record<string, readonly Lit[]> {
     const phases = PAYOFF_PHASES.map((phase) => {
       const player = createPayoffSequencePlayer({ sport, categoryId })
       player.selectPhase(phase)
       return [phase, glows(player, 6)]
     })
     const player = createPayoffSequencePlayer({ sport, categoryId })
-    const taps = glows(player, 5)
+    const taps = opening(sport, categoryId).slice(0, Math.round(5 / FRAME))
+    playTo(player, 5)
     for (const phase of ['train', 'build', 'sharpen', 'build', 'sharpen', 'train'] as const) {
       const from = taps[taps.length - 1].at
       player.selectPhase(phase)
       taps.push(...glows(player, 1, from).map((lit) => ({ ...lit, at: lit.at + from })))
     }
-    return { opening: opening(sport, categoryId, 10), ...Object.fromEntries(phases), taps }
+    return { opening: opening(sport, categoryId), ...Object.fromEntries(phases), taps }
   }
 
   it.each(CASES)(
