@@ -96,10 +96,14 @@ const mockCalendar = {
   },
 }
 let mockWorkoutLoading = false
+// What the server says: the workout is finished, or nothing is due (a rest day)
+let mockDone = false
+let mockRestDay = false
 let mockHome = false
 let mockPlannedOrder: number[] | undefined
-// The copy today's workout is; an older backend names none
-let mockSlot: { phase: string; week: number; day: number } | undefined
+// The copy today's workout is
+const MOCK_SLOT = { phase: 'GPP', week: 2, day: 1 }
+let mockSlot = MOCK_SLOT
 // The answer with that copy's own sets is still on its way
 let mockSlotDoseLoading = false
 const mockSessionArgs = jest.fn()
@@ -127,12 +131,15 @@ jest.mock('convex/react', () => ({
       getTodayWorkout:
         mockWorkoutLoading || (mockSlotDoseLoading && (args as { namesSlot?: boolean }).namesSlot)
           ? undefined
-          : mockHome
-            ? { ...todayWorkout, equipmentSetup: { mode: 'home', gear: [] } }
-            : mockSlot
-              ? { ...todayWorkout, slot: mockSlot }
-              : { ...todayWorkout, plannedOrder: mockPlannedOrder },
-      getWorkoutWithScaling: { ...todayWorkout, plannedOrder: mockPlannedOrder },
+          : mockRestDay
+            ? null
+            : {
+                ...todayWorkout,
+                done: mockDone,
+                ...(mockHome && { equipmentSetup: { mode: 'home', gear: [] } }),
+                slot: mockSlot,
+                plannedOrder: mockPlannedOrder,
+              },
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
       getCurrentSession: mockCurrentSession,
@@ -167,7 +174,6 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentProgramState: 'getCurrentProgramState',
       getReassessmentStatus: 'getReassessmentStatus',
     },
-    programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
     workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     scheduleOverrides: { getTodayWorkout: 'getTodayWorkout', setTodayFocus: 'setTodayFocus' },
     gppWorkoutSessions: {
@@ -234,7 +240,9 @@ describe('Today route', () => {
     jest.clearAllMocks()
     track = jest.spyOn(analytics, 'track')
     mockHome = false
-    mockSlot = undefined
+    mockDone = false
+    mockRestDay = false
+    mockSlot = MOCK_SLOT
     mockPlannedOrder = undefined
     mockSlotDoseLoading = false
     mockAccount = 'ready'
@@ -315,7 +323,7 @@ describe('Today route', () => {
     try {
       const { getByRole } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
       fireEvent.press(getByRole('button', { name: /^Upper Push\/Pull\. Open workout\.$/ }))
-      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
       fireEvent.press(getByRole('button', { name: /Up next: Monday 16/ }))
       expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_2?slot=GPP-2-2')
       expect(mockStart).not.toHaveBeenCalled()
@@ -328,7 +336,7 @@ describe('Today route', () => {
     mockHome = true
     const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
     fireEvent.press(getByTestId('today-primary'))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
     expect(mockStart).not.toHaveBeenCalled()
   })
 
@@ -353,6 +361,7 @@ describe('Today route', () => {
     expect(mockStart).toHaveBeenCalledWith({
       ...athleteDayOf(new Date()),
       templateId: 'template_1',
+      slot: MOCK_SLOT,
       exerciseOrder: undefined,
     })
     expect(mockPush).toHaveBeenCalledTimes(1)
@@ -428,36 +437,108 @@ describe('Today route', () => {
       expect(mockPush).not.toHaveBeenCalled()
     })
 
-    it('never offers a redo once the session turns out to be completed', async () => {
+    it('never shows Start on a finished workout: not before its session or the calendar is in', async () => {
+      mockDone = true
       mockSessionForTemplate = undefined
-      const { getByTestId, rerender } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(getByTestId('today-primary').props.accessibilityState).toMatchObject({
-        disabled: true,
+      mockCalendarValue = undefined
+      const { getByTestId, queryByText, queryByTestId, rerender } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
       })
-      mockSessionForTemplate = { status: 'completed' }
+      expect(queryByText('Start Workout')).toBeNull()
+      expect(getByTestId('today-loading')).toBeTruthy()
+
+      // Its numbers are in, the calendar isn't: done, with nothing to wait for
+      mockSessionForTemplate = { status: 'completed', totalDurationSeconds: 1800 }
       rerender(<AthleteDashboard />)
+      expect(queryByText('Start Workout')).toBeNull()
+      expect(queryByTestId('today-loading')).toBeNull()
+      expect(getByTestId('today-final-time')).toHaveTextContent('30:00')
       const primary = getByTestId('today-primary')
       expect(primary).toHaveTextContent('View Workout')
       await act(async () => {
         fireEvent.press(primary)
       })
       expect(mockStart).not.toHaveBeenCalled()
-      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
     })
   })
 
-  // Review round 2, B: the focused workout was completed, then started again
-  // from its detail and that redo discarded. Its latest session is the
-  // abandoned redo, but its slot is done: Today shows it done, not Start.
+  describe('on a rest day', () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+      mockRestDay = true
+      // Sunday's workout is week 3's copy of one that week 2 has too
+      const [workout] = mockCalendar.calendarData['2026-11-16'].workouts
+      mockCalendarValue = {
+        unlockedPhases: ['GPP'],
+        calendarData: {
+          '2026-11-15': { workouts: [{ ...workout, week: 3 }] },
+          '2026-11-16': { workouts: [{ ...workout, week: 2 }] },
+        },
+      }
+    })
+    afterEach(() => jest.useRealTimers())
+
+    it('names the next workout and opens that exact copy, with nothing to start here', () => {
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-workout-name')).toHaveTextContent('Rest day')
+      expect(getByTestId('today-next-date')).toHaveTextContent('15')
+      expect(queryByTestId('today-primary')).toBeNull()
+      fireEvent.press(getByTestId('today-up-next'))
+      expect(mockPush).toHaveBeenLastCalledWith('/(athlete)/workout/template_2?slot=GPP-3-2')
+      fireEvent.press(getByTestId('today-up-next-2'))
+      expect(mockPush).toHaveBeenLastCalledWith('/(athlete)/workout/template_2?slot=GPP-2-2')
+      expect(mockSessionArgs).toHaveBeenLastCalledWith('skip')
+    })
+
+    it('waits for the calendar, so the board never shows without the next workout', () => {
+      const calendar = mockCalendarValue
+      mockCalendarValue = undefined
+      const { getByTestId, queryByTestId, rerender } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-loading')).toBeTruthy()
+      expect(queryByTestId('today-rest')).toBeNull()
+      mockCalendarValue = calendar
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-rest')).toBeTruthy()
+    })
+
+    it('after an early check-in, names the next phase and offers no check-in', () => {
+      programState.phase = 'SPP'
+      programState.week = 1
+      mockReassessment = { reassessmentPending: false, pendingForPhase: null }
+      const [workout] = mockCalendar.calendarData['2026-11-16'].workouts
+      mockCalendarValue = {
+        unlockedPhases: ['GPP', 'SPP'],
+        calendarData: {
+          '2026-11-12': { workouts: [{ ...workout, isCompleted: true }] },
+          '2026-11-23': { workouts: [{ ...workout, name: 'Train One', phase: 'SPP', week: 1 }] },
+        },
+      }
+      try {
+        const { getByTestId, getByText, queryByTestId } = render(<AthleteDashboard />, {
+          wrapper: AllTheProviders,
+        })
+        expect(getByTestId('today-rest')).toBeTruthy()
+        expect(getByText('Train One')).toBeTruthy()
+        // Nine days away: the month, since "Mon" alone would read as this Monday
+        expect(getByText('Next · Nov')).toBeTruthy()
+        expect(queryByTestId('today-check-in')).toBeNull()
+      } finally {
+        programState.phase = 'GPP'
+        programState.week = 2
+      }
+    })
+  })
+
+  // The workout was finished, then started again from its detail and that redo
+  // discarded: its latest session is the abandoned redo, but it is still done.
   it('keeps a done workout done after a discarded redo, and starts no redo', async () => {
     mockSessionForTemplate = { _id: 'session_redo', status: 'abandoned' }
-    const slot = mockCalendar.calendarData['2026-11-14'].workouts[0]
-    mockCalendarValue = {
-      calendarData: {
-        ...mockCalendar.calendarData,
-        '2026-11-14': { workouts: [{ ...slot, isCompleted: true }] },
-      },
-    }
+    mockDone = true
     const { getByTestId, queryByText } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
     const primary = getByTestId('today-primary')
     expect(primary).toHaveTextContent('View Workout')
@@ -466,7 +547,7 @@ describe('Today route', () => {
       fireEvent.press(primary)
     })
     expect(mockStart).not.toHaveBeenCalled()
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
   })
 
   it('still offers Start when an abandoned attempt is all there is and the slot is open', async () => {
@@ -480,6 +561,7 @@ describe('Today route', () => {
     expect(mockStart).toHaveBeenCalledWith({
       ...athleteDayOf(new Date()),
       templateId: 'template_1',
+      slot: MOCK_SLOT,
       exerciseOrder: undefined,
     })
   })
@@ -508,7 +590,7 @@ describe('Today route', () => {
         fireEvent.press(primary)
       })
       expect(mockStart).not.toHaveBeenCalled()
-      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1')
+      expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
     })
 
     it('points to the check-in when a reassessment unlocks it', () => {
@@ -841,8 +923,7 @@ describe('Today route', () => {
 
     it("shows the paused session's own dose, not getTodayWorkout's template rows (regression)", () => {
       mockCurrentSession = paused('template_1', 'Upper Push/Pull')
-      // An older backend's getTodayWorkout sends raw template rows (3 × 10 here);
-      // the session, as Execute shows it, says 3 × 6
+      // getTodayWorkout's rows say 3 × 10 here; the session, as Execute shows it, says 3 × 6
       mockPausedDose = {
         ...todayWorkout,
         exercises: todayWorkout.exercises.map((row) =>

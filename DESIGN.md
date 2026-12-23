@@ -150,6 +150,8 @@ The board's face is `boardSurface` with one 1px hairline in the words at 0.72 an
 | Locked phase    | PREVIEW                                   | the workout                                                                         | Exercises · Minutes            | Locked · the reason                                                                     | View Workout, then Start check-in as text                                                                                     |
 | No program      | NO PLAN YET                               | Complete your setup                                                                 | none                           | none (one line under the title)                                                         | Get Started                                                                                                                   |
 
+Done and Rest day are the server's answer (`getTodayWorkout`: `done`, or no workout), never worked out from the session. Up next lists the unfinished workouts in date order, a missed one first, then one still due today (“· Today” after its size), then later ones. It leaves out only the exact workout on the board. A date a week or more away names its month too; on the Rest day board the month takes the weekday's place (“Next · DEC 7”).
+
 Running or paused is read from the session: `pausedAt` set means the athlete paused it. A session left running (the app was closed mid-workout) reads LIVE.
 
 The sport's word for starting lives in the ticker only (basketball Tip-off, soccer/football/rugby Kickoff, hockey and lacrosse Face-off, track, cross country and swimming On your marks, baseball and softball First pitch). The button always says Start Workout.

@@ -83,7 +83,10 @@ const mockTodayWorkout = {
   name: 'Upper Push/Pull',
   estimatedDurationMinutes: 40,
   exercises: [],
+  done: false,
 }
+// Null on a rest day
+let mockToday: typeof mockTodayWorkout | null = mockTodayWorkout
 
 let mockParams: Record<string, string | undefined> = {}
 // Every focus effect's cleanup, so a test can blur the route
@@ -121,8 +124,7 @@ jest.mock('convex/react', () => ({
           {
             getCurrentProgramState: mockProgramState,
             getFullProgramCalendar: mockCalendar,
-            getTodayWorkout: mockTodayWorkout,
-            getSessionForTemplate: null,
+            getTodayWorkout: mockToday,
           } as Record<string, unknown>
         )[name],
   useMutation: (name: string) => {
@@ -138,7 +140,6 @@ jest.mock('../../convex/_generated/api', () => ({
       moveWorkoutToDate: 'moveWorkoutToDate',
     },
     scheduleOverrides: { getTodayWorkout: 'getTodayWorkout' },
-    gppWorkoutSessions: { getSessionForTemplate: 'getSessionForTemplate' },
   },
 }))
 jest.mock('expo-router', () => ({
@@ -192,6 +193,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: NOW })
   jest.clearAllMocks()
   mockCalendar = BASE_CALENDAR
+  mockToday = mockTodayWorkout
   mockParams = {}
   mockBlurs.clear()
   resetProgramReturn()
@@ -282,6 +284,38 @@ describe('Program route', () => {
       kept: undefined,
       next: undefined,
     })
+  })
+
+  it("names the calendar's next workout, on its own day, on a rest day or once today's is done", () => {
+    mockParams = { welcome: '1', next: 'Tomorrow' }
+    const { getByTestId, rerender } = render(<ProgramRoute />, { wrapper })
+    expect(getByTestId('program-notice')).toHaveTextContent('Up next · Tomorrow · Upper Push/Pull')
+
+    // The first workout moved to Friday
+    const { '2026-11-25': moved, ...rest } = BASE_CALENDAR.calendarData
+    mockToday = null
+    mockCalendar = {
+      ...BASE_CALENDAR,
+      calendarData: { ...rest, '2026-11-27': moved } as typeof BASE_CALENDAR.calendarData,
+    }
+    rerender(<ProgramRoute />)
+    expect(getByTestId('program-notice')).toHaveTextContent(
+      'Up next · Fri, Nov 27 · Upper Push/Pull'
+    )
+
+    mockToday = { ...mockTodayWorkout, done: true }
+    mockCalendar = {
+      ...BASE_CALENDAR,
+      calendarData: {
+        ...BASE_CALENDAR.calendarData,
+        '2026-11-25': { workouts: [entry('t5', 'Upper Push/Pull', 2, 2, true)] },
+        '2026-11-26': BASE_CALENDAR.calendarData['2026-11-27'],
+      } as typeof BASE_CALENDAR.calendarData,
+    }
+    rerender(<ProgramRoute />)
+    expect(getByTestId('program-notice')).toHaveTextContent(
+      'Up next · Tomorrow · Power & Conditioning'
+    )
   })
 
   it('leaves the params alone and shows no line on an ordinary visit', () => {

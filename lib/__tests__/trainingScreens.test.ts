@@ -26,16 +26,13 @@ import {
   shortDateLabel,
   todayFrom,
   todayPausedFrom,
-  todayWorkoutDone,
   todayWorkoutFrom,
   todayFinalFrom,
   firstLiftOf,
   upcomingFrom,
-  upNextFrom,
   weekRangeLabel,
   weekScheduleFrom,
   weekStart,
-  workoutSlotsDone,
   checkInFrom,
   type CalendarDataInput,
   type CalendarWorkoutInput,
@@ -210,8 +207,9 @@ describe('Today', () => {
       name: 'Lower Body Foundation',
       estimatedDurationMinutes: 45,
       exercises: PRESCRIPTIONS,
+      done: false,
     }
-    const card = todayWorkoutFrom(template, STATE, null)
+    const card = todayWorkoutFrom(template, null)
     expect(card).toMatchObject({
       name: 'Lower Body Foundation',
       minutes: 45,
@@ -223,142 +221,106 @@ describe('Today', () => {
     // The week is on Today's date row, not the card: no week line, no week bars
     expect(card).not.toHaveProperty('weekLabel')
     expect(card).not.toHaveProperty('segments')
-    expect(todayWorkoutFrom(template, STATE, { status: 'completed' }).done).toBe(true)
-    expect(
-      todayWorkoutFrom({ ...template, estimatedDurationMinutes: 0 }, STATE, null).minutes
-    ).toBeNull()
+    expect(todayWorkoutFrom({ ...template, estimatedDurationMinutes: 0 }, null).minutes).toBeNull()
   })
 
-  // Complete the focused workout, start it again from the
-  // detail, discard that attempt. The latest session is the abandoned redo,
-  // but the workout's slot is done, so Today must not offer Start (a redo).
-  it('reads done from the program slots, so a discarded redo leaves the workout done', () => {
-    const template = {
-      _id: 't1',
-      name: 'Power & Conditioning',
-      exercises: PRESCRIPTIONS,
-    }
-    expect(todayWorkoutFrom(template, STATE, { status: 'abandoned' }, WEEK).done).toBe(true)
-    expect(
-      todayFrom({
-        now: NOW,
-        state: STATE,
-        workout: template,
-        todaySession: { status: 'abandoned' },
-        calendar: WEEK,
-      }).workout?.done
-    ).toBe(true)
-    // No session at all (the server hides a completion from an earlier run) still reads the slot
-    expect(todayWorkoutFrom(template, STATE, null, WEEK).done).toBe(true)
+  it('takes done from the server, whatever the session says', () => {
+    const template = { _id: 't1', name: 'Power & Conditioning', exercises: PRESCRIPTIONS }
+    const done = (serverSays: boolean, session: { status: string } | null | undefined) =>
+      todayWorkoutFrom({ ...template, done: serverSays }, session).done
+    // A redo the athlete discarded, no session at all, or one still loading
+    for (const session of [{ status: 'abandoned' }, null, undefined])
+      expect(done(true, session)).toBe(true)
+    expect(done(false, { status: 'completed' })).toBe(false)
   })
 
-  it('keeps a workout under way open, and an undone slot open unless its session is completed', () => {
-    const done = {
-      _id: 't1',
-      name: 'Power & Conditioning',
-      exercises: PRESCRIPTIONS,
-    }
-    expect(todayWorkoutDone(done, STATE, { status: 'in_progress' }, WEEK)).toBe(false)
-    const open = {
-      _id: 't3',
-      name: 'Lower Body Foundation',
-      exercises: PRESCRIPTIONS,
-    }
-    expect(todayWorkoutDone(open, STATE, { status: 'abandoned' }, WEEK)).toBe(false)
-    expect(todayWorkoutDone(open, STATE, null, WEEK)).toBe(false)
-    // Never a redo from Start: a completed session counts even if the calendar lags
-    expect(todayWorkoutDone(open, STATE, { status: 'completed' }, WEEK)).toBe(true)
-  })
+  describe('Up next', () => {
+    const rows = (...args: Parameters<typeof upcomingFrom>) =>
+      upcomingFrom(...args).map((u) => `${u.dayShort} ${u.date} ${u.name}`)
 
-  it('reads the session alone while the calendar is missing or does not hold the workout', () => {
-    const template = {
-      _id: 'elsewhere',
-      name: 'Upper Push/Pull',
-      exercises: PRESCRIPTIONS,
-    }
-    expect(todayWorkoutDone(template, STATE, { status: 'completed' }, WEEK)).toBe(true)
-    expect(todayWorkoutDone(template, STATE, { status: 'abandoned' }, WEEK)).toBe(false)
-    expect(todayWorkoutDone(template, STATE, { status: 'completed' }, null)).toBe(true)
-    expect(todayWorkoutDone(template, STATE, { status: 'abandoned' }, undefined)).toBe(false)
-  })
-
-  it('needs every slot of a repeated workout due by this week, as the server does', () => {
-    const calendar: CalendarDataInput = {
-      '2026-11-02': {
-        workouts: [workout({ templateId: 'rep', week: 1, day: 1, isCompleted: true })],
-      },
-      '2026-11-09': {
-        workouts: [workout({ templateId: 'rep', week: 2, day: 1 })],
-      },
-      '2026-11-16': {
-        workouts: [workout({ templateId: 'rep', week: 5, day: 1 })],
-      },
-    }
-    expect(workoutSlotsDone(calendar, 'rep', { phase: 'GPP', week: 1 })).toBe(true)
-    expect(workoutSlotsDone(calendar, 'rep', { phase: 'GPP', week: 2 })).toBe(false)
-    // Another phase than the athlete's: done once its first slot is
-    expect(workoutSlotsDone(calendar, 'rep', { phase: 'SPP', week: 1 })).toBe(true)
-    expect(workoutSlotsDone(calendar, 'missing', { phase: 'GPP', week: 1 })).toBeUndefined()
-  })
-
-  it("reads only the copy the server names, not the workout's other weeks", () => {
-    const calendar: CalendarDataInput = {
-      '2026-11-09': {
-        workouts: [workout({ templateId: 'rep', week: 2, day: 1, isCompleted: true })],
-      },
-      '2026-11-16': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
-    }
-    const copy = (week: number) => ({
-      _id: 'rep',
-      slot: { phase: 'GPP' as const, week, day: 1 },
+    it("skips today's workout, done ones, and locked phases", () => {
+      const calendar: CalendarDataInput = {
+        ...WEEK,
+        '2026-11-27': {
+          workouts: [workout({ templateId: 'locked', phase: 'SPP', isLocked: true })],
+        },
+      }
+      expect(upcomingFrom(calendar, NOW, 'GPP', { phase: 'GPP', week: 4, day: 3 })).toEqual([
+        {
+          dayShort: 'SAT',
+          dayName: 'Saturday',
+          date: 28,
+          month: null,
+          dateISO: '2026-11-28',
+          name: 'Power & Conditioning',
+          meta: '35 min · 5 exercises',
+          templateId: 't5',
+          slot: { phase: 'GPP', week: 4, day: 5 },
+          exerciseCount: 5,
+        },
+      ])
+      expect(upcomingFrom(null, NOW, 'GPP')).toEqual([])
     })
-    const week2 = { phase: 'GPP', week: 2 }
-    expect(todayWorkoutDone(copy(2), week2, null, calendar)).toBe(true)
-    expect(todayWorkoutDone(copy(3), week2, null, calendar)).toBe(false)
-    // An older backend names no copy: done for where the athlete is now
-    expect(todayWorkoutDone({ _id: 'rep' }, week2, null, calendar)).toBe(true)
-  })
 
-  it('reads slots in program order, wherever done ones show, and not history rows', () => {
-    // Week 2's workout was done after the day week 3 repeats it
-    const calendar: CalendarDataInput = {
-      '2026-11-21': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
-      '2026-11-22': {
-        workouts: [workout({ templateId: 'rep', week: 2, day: 1, isCompleted: true })],
-      },
-    }
-    expect(workoutSlotsDone(calendar, 'rep', { phase: 'GPP', week: 1 })).toBe(true)
-    const redone: CalendarDataInput = {
-      '2026-11-20': {
-        workouts: [
-          workout({ templateId: 'rep', week: 1, day: 1, isCompleted: true, loggedOnly: true }),
-        ],
-      },
-      '2026-11-21': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
-    }
-    expect(workoutSlotsDone(redone, 'rep', { phase: 'GPP', week: 1 })).toBe(false)
-  })
-
-  it("finds Up next after today, skipping today's workout, done ones, and locked phases", () => {
-    const calendar: CalendarDataInput = {
-      ...WEEK,
-      '2026-11-26': { workouts: [workout({ templateId: 't3' })] },
-      '2026-11-27': {
-        workouts: [workout({ templateId: 'locked', isLocked: true })],
-      },
-    }
-    expect(upNextFrom(calendar, NOW, 't3')).toEqual({
-      dayShort: 'SAT',
-      dayName: 'Saturday',
-      date: 28,
-      name: 'Power & Conditioning',
-      meta: '35 min · 5 exercises',
-      templateId: 't5',
-      slot: { phase: 'GPP', week: 4, day: 5 },
-      exerciseCount: 5,
+    it("starts with today's own workout when the one finished today was Monday's", () => {
+      const next = upcomingFrom(WEEK, NOW, 'GPP', { phase: 'GPP', week: 4, day: 1 })
+      expect(next.map((u) => [u.dayShort, u.date, u.meta])).toEqual([
+        ['WED', 25, '45 min · 5 exercises · Today'],
+        ['FRI', 27, '40 min · 5 exercises'],
+      ])
     })
-    expect(upNextFrom(WEEK, NOW, 't3')?.date).toBe(27)
-    expect(upNextFrom(null, NOW)).toBeNull()
+
+    it('puts a missed workout before later ones, and before one due today', () => {
+      const missed = {
+        ...WEEK,
+        '2026-11-24': { workouts: [workout({ name: 'Missed', day: 2 })] },
+      }
+      expect(rows(missed, NOW, 'GPP', null, 3)).toEqual([
+        'TUE 24 Missed',
+        'WED 25 Lower Body Foundation',
+        'FRI 27 Upper Push/Pull',
+      ])
+    })
+
+    it("keeps the other week's copy of today's workout: a different slot is a different workout", () => {
+      const repeated: CalendarDataInput = {
+        '2026-11-25': { workouts: [workout({ templateId: 'rep', week: 2, day: 1 })] },
+        '2026-12-02': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
+      }
+      const next = upcomingFrom(repeated, NOW, 'GPP', { phase: 'GPP', week: 2, day: 1 })
+      expect(next.map((u) => u.slot)).toEqual([{ phase: 'GPP', week: 3, day: 1 }])
+    })
+
+    it('lists both workouts of a day that has two', () => {
+      const two: CalendarDataInput = {
+        '2026-11-26': { workouts: [workout({ name: 'A' }), workout({ name: 'B', day: 4 })] },
+      }
+      expect(rows(two, NOW, 'GPP')).toEqual(['THU 26 A', 'THU 26 B'])
+    })
+
+    it('leaves out what a finished phase left undone, except where the athlete moved it ahead', () => {
+      const calendar: CalendarDataInput = {
+        '2026-11-20': { workouts: [workout({ name: 'Left undone', week: 4, day: 5 })] },
+        '2026-11-23': { workouts: [workout({ name: 'Moved, missed', movedFrom: '2026-11-18' })] },
+        '2026-11-27': { workouts: [workout({ name: 'Moved ahead', movedFrom: '2026-11-19' })] },
+        '2026-11-28': { workouts: [workout({ name: 'Not due yet', week: 4, day: 6 })] },
+        '2026-11-30': { workouts: [workout({ name: 'Train', phase: 'SPP', week: 1, day: 1 })] },
+      }
+      expect(rows(calendar, NOW, 'SPP')).toEqual(['FRI 27 Moved ahead', 'MON 30 Train'])
+    })
+
+    it('says the month of a workout a week or more away, either way', () => {
+      const calendar: CalendarDataInput = {
+        '2026-11-18': { workouts: [workout({ day: 1 })] },
+        '2026-12-01': { workouts: [workout({ day: 2 })] },
+        '2026-12-02': { workouts: [workout({ day: 3 })] },
+      }
+      expect(upcomingFrom(calendar, NOW, 'GPP', null, 3).map((u) => u.month)).toEqual([
+        'Nov',
+        null,
+        'Dec',
+      ])
+    })
   })
 
   it('has no scorebug, workout, or Up next before there is a program', () => {
@@ -388,15 +350,8 @@ describe('Today', () => {
       todaySession: null,
       calendar: WEEK,
     })
-    expect(today.upcoming?.map((u) => `${u.dayShort} ${u.date}`)).toEqual(
-      upcomingFrom(WEEK, NOW).map((u) => `${u.dayShort} ${u.date}`)
-    )
-    expect(today.upcoming?.length).toBeLessThanOrEqual(2)
+    expect(today.upcoming?.map((u) => `${u.dayShort} ${u.date}`)).toEqual(['WED 25', 'FRI 27'])
     expect(today.upcoming?.[0]).toEqual(today.upNext)
-    expect(upcomingFrom(WEEK, NOW, undefined, 5).length).toBeGreaterThanOrEqual(
-      today.upcoming!.length
-    )
-    expect(upcomingFrom(null, NOW)).toEqual([])
   })
 
   it('is a rest day when there is no workout, and carries the check-in in words', () => {
@@ -409,7 +364,7 @@ describe('Today', () => {
       checkInPhase: 'GPP',
     })
     expect(today.workout).toBeNull()
-    expect(today.upNext?.name).toBe('Upper Push/Pull')
+    expect(today.upNext?.name).toBe('Lower Body Foundation')
     expect(today.checkIn).toMatchObject({ phase: 'Build', next: 'Train' })
   })
 })
@@ -1719,14 +1674,12 @@ describe("the scoreboard's workout fields", () => {
   })
 
   it("puts the first lift and, once done, the totals on Today's workout", () => {
-    const ready = todayWorkoutFrom(template, STATE, null, null)
+    const ready = todayWorkoutFrom({ ...template, done: false }, null)
     expect(ready.firstLift).toBe('Single-Leg RDL')
     expect(ready.final).toBeNull()
     const done = todayWorkoutFrom(
-      template,
-      STATE,
-      { status: 'completed', totalDurationSeconds: 60, exercises: [] },
-      null
+      { ...template, done: true },
+      { status: 'completed', totalDurationSeconds: 60, exercises: [] }
     )
     expect(done.done).toBe(true)
     expect(done.final?.durationSeconds).toBe(60)
