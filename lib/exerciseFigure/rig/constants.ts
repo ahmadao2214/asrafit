@@ -89,6 +89,7 @@ export const PROP_KIND_ID = {
   rower_handle: 9,
   rower_seat: 10,
   ski_handle: 11,
+  air_bike_arm: 12,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -109,6 +110,7 @@ export const ENV_KIND_ID = {
   hoop: 11,
   rower: 12,
   ski_erg: 13,
+  air_bike: 14,
 } as const
 
 /**
@@ -199,6 +201,46 @@ export const SKI_ERG = {
 
 /** One ski handle: origin at the middle of the grip, cord leaving along local +Z, foot at the bottom. */
 export const SKI_HANDLE = { r: 0.015, top: 0.062, bottom: -0.07, footR: 0.029 } as const
+
+/**
+ * Dual-action fan bike, in its own frame: origin on the floor under the crank axle, athlete facing
+ * -Y towards the fan. The fan, arm pivots, arm swing and cranks start from Gym3D's model (MIT). The
+ * seat is placed for our figure, and the rest is simplified. envDims = [seat height, axle height,
+ * crank length, how far each pedal's middle is from the centre line]. Points are [y, z].
+ */
+export const AIR_BIKE = {
+  /** The seat's middle and its narrow nose, each as [y, half length, half width]. */
+  seat: { pad: [0.29, 0.1, 0.13], nose: [0.12, 0.09, 0.042], half: 0.032 },
+  fan: { y: -0.64, z: 0.52, r: 0.35, half: 0.08, spokes: 16 },
+  frontFoot: { y: -0.7, half: 0.29 },
+  rearFoot: { y: 0.5, half: 0.27 },
+  /** The spine runs from the front foot, under the fan and up to the axle. */
+  spine: [
+    [-0.7, 0.05],
+    [-0.27, 0.05],
+    [0.03, 0.27],
+  ],
+  beamHalf: [0.028, 0.032],
+  housing: { r: 0.125, half: 0.06 },
+  crank: { x: 0.082, half: [0.006, 0.014] },
+  pedal: { r: 0.018, half: 0.052 },
+  /** A post on each side of the fan, from the front foot to the arms' pivot and on to the monitor. */
+  post: { x: 0.118, half: [0.016, 0.026], bar: [-0.53, 0.93] },
+  monitor: { y: -0.5, z: 1.12, half: [0.085, 0.016, 0.07], tilt: 0.55 },
+  pivot: [-0.55, 0.493],
+} as const
+
+/**
+ * One of the bike's arms: origin at its pivot, on the centre line, with the handle fully back. The
+ * right arm is the mirror image. The grip points outward. Points are [y, z].
+ */
+export const AIR_BIKE_ARM = {
+  x: 0.24,
+  half: [0.018, 0.023],
+  bend: [0.3, 0.628],
+  grip: { at: [0.31, 0.49, 0.612], half: 0.062, r: 0.0165 },
+  hub: { half: 0.028, r: 0.036 },
+} as const
 
 /** Measured TricksUp dumbbell bind-pose parameters (metres, handle along X at z=0.0621). */
 export const DUMBBELL_CENTRE = [0, 0, 0.0621] as const

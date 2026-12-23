@@ -614,28 +614,45 @@ def mobility(rig, slug, theta):
     return p
 
 
-def gait_arm(p, side, sign, phase, amplitude, drive=.5):
-    shoulder = p.j['upperarm_' + side]
-    pump = math.cos(phase)
-    delta = V(sign * (.066 + .017 * math.sin(phase)),
-              -.11 + amplitude * pump, -.27 + drive * max(0, -pump) ** 2)
-    p.hand(side, shoulder + delta, V(sign * .35, .27, -1),
-           palm=V(sign * -.95, -.05, .22), grip=.62)
+def gait_arm(p, side, sign, phase, swing, reach, wide):
+    """Swing a bent arm front to back beside the ribs, in the chest's frame.
+
+    The joints are set by angle. Aiming the hand instead leaves the elbow free to swing out
+    to the side whenever the hand comes close to the shoulder.
+    """
+    pump = -math.cos(phase)  # 1 with the hand furthest forward, -1 with the elbow furthest back
+    flexion = reach + swing * pump
+    elbow_bend = mix(1.70, 1.75, wide)
+    out = mix(.22, .30, wide)
+    inward = mix(.18, .10, wide) + mix(.20, .26, wide) * pump
+
+    def direction(angle, sideways):
+        ahead = (FRONT * math.sin(angle) - Z * math.cos(angle)) * math.cos(sideways)
+        return rotate(p.chest, ahead + X * (sign * math.sin(sideways)))
+
+    forearm = direction(flexion + elbow_bend, -inward)
+    elbow = p.j['upperarm_' + side] + direction(flexion, out) * p.rig.length['lowerarm_' + side]
+    p.arm_points(side, elbow, elbow + forearm * p.rig.length['hand_' + side], forearm,
+                 rotate(p.chest, X * -sign), .62)
 
 
 GAITS = {
-    # hip height, lean, stride, swing clearance, arm swing, arm drive, aerial lift
-    'jog': (.865, .14, .305, .23, .29, .14, .024),
-    'skip': (.901, .07, .25, .38, .29, .18, .076),
-    'a_skip': (.906, .043, .19, .51, .25, .17, .062),
-    'b_skip': (.900, .06, .25, .48, .32, .18, .062),
-    'power_skip': (.915, .11, .31, .59, .33, .30, .135),
-    'butt_kicks': (.881, .095, .207, .55, .242, .12, .027),
+    # hip height, lean, stride, swing clearance, aerial lift, then the arms: swing (radians each
+    # way), middle of the swing, lead (how much earlier the arms go, to keep up with the high
+    # knees), and 1 to carry the hands wide of a raised thigh.
+    # Only the arms of the shipped files come from this version. Their legs were encoded earlier,
+    # and a rerun moves them by up to 7 mm (#520).
+    'jog': (.865, .14, .305, .23, .024, .52, -.24, 0, 0),
+    'skip': (.901, .07, .25, .38, .076, .62, -.12, .5, 0),
+    'a_skip': (.906, .043, .19, .51, .062, .66, -.08, .88, 1),
+    'b_skip': (.900, .06, .25, .48, .062, .66, -.08, .88, 1),
+    'power_skip': (.915, .11, .31, .59, .135, .86, .06, .88, 1),
+    'butt_kicks': (.881, .095, .207, .55, .027, .46, -.22, 0, 0),
 }
 
 
 def sagittal_gait(rig, slug, theta):
-    hip, lean, stride, clearance, arms, drive, flight = GAITS[slug]
+    hip, lean, stride, clearance, flight, swing_arm, reach, lead, wide = GAITS[slug]
     phase = theta - {'jog': .77, 'b_skip': 1.55, 'butt_kicks': 1.35}.get(slug, 1.34)
     aerial = abs(math.sin(phase)) ** 4
     root = V(.031 * math.cos(phase), .017 * math.sin(2 * phase), hip + aerial * flight)
@@ -657,7 +674,7 @@ def sagittal_gait(rig, slug, theta):
             foot_pitch -= 1.00 * swing
         p.sole(side, sign * (.119 + .013 * swing), y, z, foot_pitch, yaw=sign * .075,
                pole=V(sign * .19, -.24 if slug == 'butt_kicks' else -.95, -.819 if slug == 'butt_kicks' else 0))
-        gait_arm(p, side, sign, q + (.88 if slug == 'power_skip' else 0), arms, drive)
+        gait_arm(p, side, sign, q + lead, swing_arm, reach, wide)
     return p
 
 
