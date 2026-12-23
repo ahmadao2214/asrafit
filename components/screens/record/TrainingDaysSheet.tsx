@@ -47,6 +47,8 @@ function DayTiles({
             accessibilityState={{ selected }}
             accessibilityHint={selected && days.length === 1 ? 'Keep at least one day' : undefined}
             aria-pressed={selected}
+            // Half the gap on each side, so a narrow phone's tiles are still 44 wide to a finger
+            hitSlop={2}
             onPress={() => onToggle(day)}
             style={({ pressed }) => ({
               flex: 1,
@@ -109,7 +111,7 @@ export function TrainingDaysSheet({
   const insets = useSafeAreaInsets()
   const fontScale = useFontScale()
   // As tall as what is in it: the header, the tiles, a line or two and Save
-  const content = 260 + 70 * Math.max(1, fontScale) + insets.bottom
+  const content = 170 + 106 * Math.max(1, fontScale) + insets.bottom
   const snap = Math.min(90, Math.ceil((100 * content) / height))
 
   // iOS has no live regions, so it is told; Android and web hear the ones below
