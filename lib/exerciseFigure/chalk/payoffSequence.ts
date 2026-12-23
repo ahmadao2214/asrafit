@@ -1056,7 +1056,8 @@ function writeInk(palette: Float32Array, ink: Ink, glow: number) {
     palette[PRIMARY + i] = Number(lit && ink.primary.includes(name))
     palette[SUPPORTING + i] = Number(lit && ink.supporting.includes(name))
   })
-  palette[FADE] = 1 - glow
+  // Keep payoff slightly under 1 so material stays in 11..13 (zero .999 outline jump); demos pass 0.
+  palette[FADE] = Math.max(1 - glow, 0.002)
 }
 
 // ---------------------------------------------------------------- the player

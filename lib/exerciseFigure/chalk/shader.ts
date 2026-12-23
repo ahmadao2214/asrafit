@@ -386,7 +386,7 @@ fn apparatusPaint(i:i32)->vec3f{
  let seat=trunk && z<.082 && z>-.1 && p.y>.038;
  if(seat){col=mix(col,vec3f(.074,.064,.059), .20*(1.-smoothstep(.001,.006,ax)));}
  // Alpha is a compact classification for the multisample resolve.
- // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary.
+ // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary. 11..13 = fading primary over skin, jersey, shorts.
  // 14 = fading into the board, 15 = no inner outline.
  var material=select(1.,2.,jerseyMask);
  if(m>.5 && !(her && leg && m<1.5 && z<-.178)){material=select(3.,4.,m>1.5);}
@@ -416,7 +416,7 @@ fn outlined(a:f32)->f32{
  let halfSize=scene.viewport.xy*.5;
  let dark=paint.bg.w<.5;
  let glow=1.-clamp(paint.marker.w,0.,1.);
- // The contour is gone by the glow at which the muscle stops being its own material (chalkCel).
+ // Fade the muscle contour out smoothly as glow drops toward .35.
  let contour=glow*smoothstep(.35,.6,glow);
  let fadeEdge=1.-smoothstep(0.,.85,glow);
  var sum=vec3f(0.);var coverage=0.;var solid=0.;var muscle=0.;var seatSeam=false;

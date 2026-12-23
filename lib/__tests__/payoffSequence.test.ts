@@ -490,13 +490,27 @@ describe('payoff muscle glow', () => {
     }
 
     for (const [chain, sport, categoryId] of CASES) {
-      const player = createPayoffSequencePlayer({ sport, categoryId })
-      const samples = glows(player, 10)
-      expect({ chain, flashes: worstFlashes(samples) }).toEqual({
+      const opening = createPayoffSequencePlayer({ sport, categoryId })
+      expect({ chain, phase: 'opening', overLimit: worstFlashes(glows(opening, 10)) > 3 }).toEqual({
         chain,
-        flashes: expect.any(Number),
+        phase: 'opening',
+        overLimit: false,
       })
-      expect({ chain, overLimit: worstFlashes(samples) > 3 }).toEqual({ chain, overLimit: false })
+      for (const phase of PAYOFF_PHASES) {
+        const player = createPayoffSequencePlayer({ sport, categoryId })
+        player.selectPhase(phase)
+        const samples: { at: number; glow: number }[] = []
+        let at = 0
+        play(player, 0, 6, () => {
+          samples.push({ at, glow: player.getInk().glow })
+          at += FRAME
+        })
+        expect({ chain, phase, overLimit: worstFlashes(samples) > 3 }).toEqual({
+          chain,
+          phase,
+          overLimit: false,
+        })
+      }
     }
   })
 
@@ -549,7 +563,7 @@ describe('payoff muscle glow', () => {
       renderer.render(anything as GPUTextureView, block)
       const { glow, primary } = player.getInk()
       if (glow > 0.1 && glow < 0.9) dimmed++
-      expect(live[7]).toBeCloseTo(1 - glow, 6)
+      expect(live[7]).toBeCloseTo(Math.max(1 - glow, 0.002), 6)
       expect(Array.from(live.subarray(8, 24))).toEqual(
         CHALK_MUSCLE_REGIONS.map((name) => Number(glow > 0.005 && primary.includes(name)))
       )
