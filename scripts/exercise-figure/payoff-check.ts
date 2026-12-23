@@ -69,6 +69,8 @@ const SPORTS: Record<
     caught?: boolean
     /** Each hand holds its own piece. */
     pair?: boolean
+    /** When both arms are closed round the dummy, on the opening's clock. */
+    holds?: { from: number; to: number }
   }
 > = {
   basketball: { category: 2 },
@@ -88,7 +90,7 @@ const SPORTS: Record<
   'track-distance': { category: 1 },
   'cross-country': { category: 1 },
   'martial-arts': { category: 4, strike: 'kick', by: 'leg' },
-  wrestling: { category: 4 },
+  wrestling: { category: 4, holds: { from: 3.22, to: 3.42 } },
   gymnastics: { category: 2 },
   cheerleading: { category: 2, hands: 'lr', pair: true },
   diving: { category: 2 },
@@ -271,6 +273,40 @@ function boardGap(skin: Skin, tris: number[], block: Float32Array): number {
   return 100 * near
 }
 
+/** The dummy's thighs, as `apparatus.ts` draws them: height, how far out, half width and half depth. */
+const THIGHS = [
+  [0.35, 0.09, 0.056, 0.06],
+  [0.6, 0.075, 0.068, 0.072],
+]
+/**
+ * How the arms hold the dummy: centimetres from the further hand to its thighs, and how deep the
+ * deepest hand or forearm goes in.
+ */
+function hold(skin: Skin, block: Float32Array): { gap: number; deep: number } {
+  const dummy = gearAt(block, BONE_PROP)
+  if (!dummy) return { gap: NaN, deep: NaN }
+  const near = { l: Infinity, r: Infinity }
+  let deep = 0
+  for (let k = 0; k < skin.mesh.v.length / VERTEX_FLOATS; k++) {
+    const name = JOINT_NAMES[skin.bytes[k * VERTEX_BYTES + 32]] ?? ''
+    if (!/^(lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name)) continue
+    const d = sub(place(skin, k, block), dummy.at)
+    const [x, y, z] = dummy.axes.map((a) => dot(d, a))
+    const u = (z - THIGHS[0][0]) / (THIGHS[1][0] - THIGHS[0][0])
+    if (u < 0 || u > 1) continue
+    const [, out, w, h] = THIGHS[0].map((v, i) => v + (THIGHS[1][i] - v) * u)
+    for (const s of [1, -1]) {
+      const [a, b] = [x - s * out, y]
+      const r = Math.hypot(a / w, b / h)
+      const cm = 100 * Math.hypot(a, b) * (1 - 1 / r)
+      deep = Math.max(deep, -cm)
+      const side = name.endsWith('_l') ? 'l' : 'r'
+      if (!name.startsWith('lowerarm')) near[side] = Math.min(near[side], cm)
+    }
+  }
+  return { gap: Math.max(near.l, near.r), deep }
+}
+
 /** A disc cut through its middle: how far out, how high. Hollow underneath, as `apparatus.ts` draws it. */
 const DISC = [
   [0, 0.007],
@@ -389,15 +425,16 @@ function plants(blocks: Seen[], standing: number): Plant[] {
 const source = (path: string) =>
   readFileSync(new URL(`../../lib/exerciseFigure/${path}`, import.meta.url), 'utf8').split('\n')
 const apparatus = source('chalk/apparatus.ts')
+const player = source('chalk/payoffSequence.ts')
 const constants = source('rig/constants.ts')
 const minified = (code: string) =>
   new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
 
-/** Functions and lists that only one piece uses. */
+/** Functions and lists that only one piece uses, where it is drawn and where it is moved. */
 const OWN: Record<string, readonly string[]> = {
   ice_rink: ['skate'],
   grass_course: ['TUFTS'],
-  dojo_mat: ['boardStand'],
+  dojo_mat: ['boardStand', 'swung', 'boardHalf'],
   wrestling_mat: ['DUMMY', 'grapplingDummy'],
   dive_platform: ['splash'],
   swim_block: ['splash'],
@@ -417,11 +454,13 @@ export function gearCode(kind: string): number {
   let bytes = minified(
     `function f(m,bone,kind){switch(kind){${apparatus.slice(from, to).join('\n')}}}`
   )
-  for (const name of OWN[kind] ?? []) {
-    const start = apparatus.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
-    const end = apparatus.findIndex((line, k) => k > start && /^[}\]]/.test(line))
-    bytes += minified(`export ${apparatus.slice(start, end + 1).join('\n')}`)
-  }
+  for (const name of OWN[kind] ?? [])
+    for (const file of [apparatus, player]) {
+      const start = file.findIndex((line) => /^(function|const) (\w+)/.exec(line)?.[2] === name)
+      if (start < 0) continue
+      const end = file.findIndex((line, k) => k > start && /^[}\]]/.test(line))
+      bytes += minified(`export ${file.slice(start, end + 1).join('\n')}`)
+    }
   const at = constants.findIndex((line) => line.startsWith(`  ${kind}: {`))
   if (at >= 0) {
     let end = at
@@ -464,6 +503,7 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
       const arms = { l: { room: Infinity, at: 0 }, r: { room: Infinity, at: 0 } }
       const wing = { l: 0, r: 0 }
       let longest = { side: '-', frames: 0, at: 0 }
+      const held = { gap: -Infinity, deep: 0 }
       let struck = NaN
       let landed = Infinity
       for (let k = 0; k * FRAME < 6; k++) {
@@ -485,6 +525,11 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
             wing[s] = isWing(block, s) ? wing[s] + 1 : 0
             if (wing[s] > longest.frames) longest = { side: s, frames: wing[s], at: t }
           }
+        if (spec.holds && way === 'opening' && t >= spec.holds.from && t <= spec.holds.to) {
+          const { gap, deep } = hold(skin, block)
+          held.gap = Math.max(held.gap, gap)
+          held.deep = Math.max(held.deep, deep)
+        }
         const gone = block[BONE_FLOATS + SCENE_HAIR + 2] > 0.9
         const holding = spec.caught
           ? t > struck && !gone
@@ -510,7 +555,7 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
           }
       }
       // The finish and both its joins are judged. The opening moves and the stance the athlete
-      // comes to rest in are #448's own, and are only reported.
+      // comes to rest in are only reported: the jump squat slides 1.5 cm, and the high knees 1.4.
       const from = way === 'tap' ? FADE : JOIN
       const { l, r } = frames[frames.length - 1].feet
       const standing = Math.min(l[2], r[2])
@@ -557,6 +602,10 @@ export function measure(sport: string, verbose = false): { wrong: string[]; said
             `    raised elbow ${longest.side} folded for ${round(seconds)} s, up to ${round(longest.at)} s`
           )
         if (seconds > MARK.wing) wrong.push(`raised elbow ${longest.side} ${label}`)
+      }
+      if (spec.holds && way === 'opening') {
+        said.push(`    hold: ${round(held.gap)} cm off the dummy, ${round(held.deep)} cm into it`)
+        if (!(held.gap <= MARK.contact && held.deep <= MARK.contact)) wrong.push(`hold ${label}`)
       }
       for (const [s, g] of Object.entries(grips)) {
         const range = (v: number[]) => 100 * (Math.max(...v) - Math.min(...v))

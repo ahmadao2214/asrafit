@@ -2002,7 +2002,7 @@ def double_leg(rig, base):
             free = flow(t, (.5, chest + V(.20 * s, -.28, -.20)), (.76, chest + V(.24 * s, -.30, -.20)),
                         (.94, V(.30 * s, chest.y - .36, .50)), (1.05, V(-.10 + .27 * s, chest.y - .43, .50)),
                         (1.36, V(-.06 + .24 * s, chest.y - .47, chest.z - .12)), (1.6, chest + V(.10 * s, -.25, -.22)))
-            behind = grip + rotate(turn, V(.14 * s, -BEHIND, -.03 * s))
+            behind = grip + rotate(turn, V(.15 * s, -BEHIND, -.03 * s))
             # They swing out round the legs on the way in and out.
             wrist = mix(free, behind, hold) + V((.08 if t < 1.2 else .20) * s * math.sin(math.pi * hold), 0, 0)
             p.hand(side, wrist, slerp(V(.45 * s, .75, -.6), V(1.0 * s, .1, -.15), smooth((t - .80) / .2) * (1 - smooth((t - 1.40) / .2))),

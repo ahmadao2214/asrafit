@@ -19,10 +19,10 @@ An athlete who picks Soccer sees the same lunge and jump as now, then an upper-9
 | 1 | What ships first? | One finish for all 28 sports. More Basketball and Soccer moves, and two-athlete moves, come later. |
 | 2 | Which moves? | The list below. |
 | 3 | Where does motion come from? | A recording when a usable one exists. Hand animation is allowed when it is checked side by side with real footage. |
-| 4 | What changes in the sequence? | Only the last move. The two opening moves and the return stance stay. |
+| 4 | What changes in the sequence? | The last move. The two opening moves and the return stance stay, except that Field Hockey, Lacrosse, Rugby and Cross Country lead in with high knees instead of the jump squat (Azhar, 2026-12-23). |
 | 5 | How does it roll out? | In batches. A sport without an approved finish keeps today's ending. |
 | 6 | Who approves? | Azhar approves the look. Greg checks each batch for wrong or unsafe technique before it ships. |
-| 7 | How detailed is the equipment? | Only what makes the move readable, in the style of the dunk's hoop. No painted courts, grass or crowds. The chalk ground line stays. |
+| 7 | How detailed is the equipment? | Only what makes the move readable, in the style of the dunk's hoop. No painted courts or crowds, and no grass except the Cross Country course. The chalk ground line stays. |
 | 8 | When do muscles glow? | Once, through the push. Gone by contact. |
 | 9 | What does the caption say? | Each finish has its own line, approved with its batch. |
 | 10 | When is the pilot good enough? | When it passes every mark under "Pilot pass marks" and Azhar says yes. |
@@ -42,7 +42,7 @@ Also agreed:
 | Done in #448 | Basketball dunk |
 | 1. Pilot | Soccer upper 90, Tennis forehand winner |
 | 2. Landing page sports | Baseball home run, Football touchdown catch, Softball home run, Volleyball spike, Badminton jump smash, Pickleball third-shot drop, Track (Distance) final straight |
-| 3. The other 18 | Track (Sprints/Jumps) block start, Cross Country uphill drive, Field Hockey shot on goal, Lacrosse overhand shot, Rugby diving try, Ultimate Frisbee layout catch, Gymnastics back tuck, Cheerleading toe-touch jump, Diving platform dive, Racquetball kill shot, Golf drive, Cricket cover drive, Wrestling double-leg shot, Ice Hockey slap shot, Swimming block dive, Martial Arts roundhouse kick, Weightlifting split jerk, General Fitness box jump |
+| 3. The other 18 | Track (Sprints/Jumps) block start, Cross Country kick past the last flag, Field Hockey shot on goal, Lacrosse overhand shot, Rugby diving try, Ultimate Frisbee layout catch, Gymnastics back tuck, Cheerleading toe-touch jump, Diving platform dive, Racquetball kill shot, Golf drive, Cricket cover drive, Wrestling double-leg shot, Ice Hockey slap shot, Swimming block dive, Martial Arts roundhouse kick, Weightlifting split jerk, General Fitness box jump |
 
 Batch 3 splits into smaller groups after batch 2, by shared equipment.
 

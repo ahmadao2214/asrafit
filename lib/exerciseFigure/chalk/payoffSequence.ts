@@ -1586,7 +1586,8 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 0.7,
     hit: 1.14,
     strike: 'kick',
-    held: 1.14,
+    // Just after the hit, so a still shows the board broken.
+    held: 1.18,
   }),
   shot: sportChain({
     clip: 'double_leg',
@@ -2792,10 +2793,6 @@ function boardHalf(t: number, s: 1 | -1): Part {
 }
 
 /**
- * What moves in a place by itself, on the bones of the two props: it fades with the place, and is not
- * in anyone's hands. By the finish's own clock.
- */
-/**
  * The splash and its ripple, from when the hands reach the water. Every drop is drawn where its own
  * throw takes it: a point's height in the mesh is its speed, so one matrix throws them all, and what
  * was thrown lower falls back first. `size` is how far out and up it goes.
@@ -2825,12 +2822,23 @@ function splash(
 }
 /** Metres a second squared: twice a real drop's, so the splash is over before the picture is. */
 const SPLASH_FALL = 22
+/** The dummy's own sample, used again every frame. */
+let dummyFrame: FrameInputs | undefined
+/**
+ * What moves in a place by itself, on the bones of the two props: it fades with the place, and is not
+ * in anyone's hands. By the finish's own clock.
+ */
 const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
   dojo_mat: (t) => [boardHalf(t, 1), boardHalf(t, -1)],
   // The motion carries the dummy, so that the arms and what they hold can't part.
   wrestling_mat: (t) => {
     const { motion } = loadClip('double_leg')
-    return [{ m: sampleMotion(motion, t).propM!, at: [0, 0, 0] }]
+    return [
+      {
+        m: sampleMotion(motion, t, (dummyFrame ??= createFrameInputs(motion))).propM!,
+        at: [0, 0, 0],
+      },
+    ]
   },
   dive_platform: (t) => splash(t, VENUE.dive_platform),
   swim_block: (t) => splash(t, VENUE.swim_block),
