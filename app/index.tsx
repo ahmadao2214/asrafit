@@ -4,6 +4,8 @@ import { useFirstRunAccount } from '../hooks/useFirstRunEntryGuard'
 import { useFirstRunDraft } from '../hooks/useFirstRunDraft'
 import { rootRoute } from '../lib/firstRunRoutes'
 
+export { EntryErrorBoundary as ErrorBoundary } from '../components/ScreenErrorBoundary'
+
 /**
  * Where the app opens. Signed-in athletes with a program go to their tabs;
  * everyone else goes to the First Run at the step they last reached. See

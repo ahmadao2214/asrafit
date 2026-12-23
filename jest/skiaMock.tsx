@@ -89,6 +89,7 @@ export const Skia = {
   Color: (value: string) => value,
   Paint: makePaint,
   XYWHRect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
+  RRectXY: (rect: object, rx: number, ry: number) => ({ rect, rx, ry }),
   PictureRecorder: () => {
     let began = false
     return {
@@ -216,6 +217,10 @@ export enum MipmapMode {
   None = 0,
   Nearest = 1,
   Linear = 2,
+}
+export enum FillType {
+  Winding = 0,
+  EvenOdd = 1,
 }
 export enum ClipOp {
   Difference = 0,

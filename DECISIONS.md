@@ -4,10 +4,22 @@ Routine calls the team made without asking, one line each, newest first. Anythin
 
 Format: `YYYY-MM-DD · who · decision · why`.
 
+- 2026-12-23 · Azhar · A screen that didn't load shows the athlete's own kit, broken, in chalk or chisel tip, with a drawing for all 28 sports · picked from moving prototypes; the bug icon in a corner had no illustration at all (#396).
+- 2026-12-23 · Lead · "Try again" mends the kit for 1.6 seconds, then asks again; under Reduce Motion it asks at once · a retry that fails is back in 0.2 seconds, so without the mend a tap looks dead (#396).
+- 2026-12-23 · Lead · A failed screen draws a kettlebell while the athlete's sport is unknown · every athlete here lifts, and the AF is the loading mark (#396).
+- 2026-12-23 · Lead · The First Run and reassessment error screens share the tabs' failed screen, and "Report a bug" is plain text under the buttons · one design for one situation, and the icon said less than the words (#396).
 - 2026-12-23 · Azhar · The loading animation is Lanes: one pen draws the sport mark as three lines, in chalk on the chalkboard and a chisel-tip marker on the whiteboard. A waiting button keeps its label over a line that runs along its foot · picked from five rounds of moving prototypes; the bouncing mark looked cheap (#238).
 - 2026-12-23 · Lead · A loading screen that takes over from another within 400 ms carries the pen on at the same point · the sign-in check and the tab it opens are one wait to the athlete (#238).
 - 2026-12-23 · Lead · If sign-in outlasts the launch art, the pen starts at once from a clean board · the launch logo is smaller and higher, so carrying it on would jump (#238).
 - 2026-12-23 · Lead · Phones record the loading animation on the UI thread, in Skia · a wait is when JavaScript is busiest, and a pen that stutters looks broken (#238).
+- 2026-12-22 · Builder · A screen that fails to load is replaced on its own, through Expo Router's `screenErrorBoundary` on the athlete layout, and tries again when the athlete comes back to it · one setting covers every screen under the tabs, new ones too (#396).
+- 2026-12-22 · Builder · If the program can't be read as the app opens, the tabs open and Today says so · the athlete keeps the other tabs, where the whole-app error screen has none (#396).
+- 2026-12-22 · Builder · Android's Back on an error screen with no tab bar goes where its "Go to" button goes · the failed screen's own Back handling is gone with it, and Back closed the app (#396).
+- 2026-12-22 · Builder · A read the athlete can do without (the app tour, the age group for session replay) gives up quietly through `useOptionalQuery`, with no error boundary around it · a boundary built the tabs again and lost what was open, and holding the failed query kept "Try again" from working (#396).
+- 2026-12-22 · Builder · The workout logger's extra reads (calendar, maxes, last session, sport) can still replace it with the error screen for now · #492 rewrites the same hook, so the change comes after it (#396).
+- 2026-12-22 · Builder · When the app tour can't load, there is no tour and no message · the screens say what went wrong, and nobody misses a tour (#396).
+- 2026-12-22 · Builder · Sentry gets one event for each failed Convex request, by its request ID, however many screens throw it · one failure looked like several (#396).
+- 2026-12-22 · Builder · Jest compiles `standard-navigation` · Expo Router needs it, and a test of the real tabs can't load without it (#396).
 - 2026-12-22 · Lead · History and Profile show their tab bar while the athlete's sport is still unknown, where it used to wait · every sport paints it the same since Ember, and a bar that pops in moves the screen (#396).
 - 2026-12-22 · Azhar · The sport mark is a loading animation, not a skeleton. The app needs skeletons too, and covers its error states · a skeleton shows the screen that is coming; the mark only says to wait (#396).
 - 2026-12-22 · Lead · Only the four tabs get a skeleton; every other full-screen wait keeps the loading mark · the tabs' layout is known before their data. A workout, a review or a check-in can turn into several different screens (#396).

@@ -58,12 +58,17 @@ jest.mock('../../hooks/useAuth', () => ({
 }))
 
 let mockAgeGroup: string | undefined = '18-35'
+let mockProgramError: Error | null = null
 const mockQueryArgs: unknown[] = []
 jest.mock('convex/react', () => ({
-  useQuery: (_query: unknown, args: unknown) => {
-    mockQueryArgs.push(args)
-    return args === 'skip' ? undefined : { ageGroup: mockAgeGroup }
+  useQueries: ({ answer }: { answer?: { args: unknown } }) => {
+    mockQueryArgs.push(answer ? answer.args : 'skip')
+    return answer ? { answer: mockProgramError ?? { ageGroup: mockAgeGroup } } : {}
   },
+}))
+const mockReport = jest.fn()
+jest.mock('../../lib/sentry', () => ({
+  captureBoundaryError: (...args: unknown[]) => mockReport(...args),
 }))
 
 const mockSetConsent = jest.fn((_consent: string) => Promise.resolve())
@@ -108,6 +113,7 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
     })
     mockSegments = ['(athlete)', 'program']
     mockAgeGroup = '18-35'
+    mockProgramError = null
   })
 
   it('keeps the SDK off during cold launch, persisted opt-out and subsequent sign-out', () => {
@@ -348,6 +354,24 @@ describe('TelemetryLifecycle (S3, S17, S19)', () => {
       mockAgeGroup = undefined
       rerender(<TelemetryLifecycle />)
       expect(events).toEqual([])
+    })
+
+    it('stops recording when the program fails to load, and keeps the rest going', () => {
+      jest.replaceProperty(Platform, 'OS', 'ios')
+      mockAuthState = signedIn('syntheticA', false, false, true)
+      const { rerender } = render(<TelemetryLifecycle />)
+      mockProgramError = new Error('Server Error')
+      rerender(<TelemetryLifecycle />)
+      expect(events).toEqual(['sentry:start', 'sentry:stop'])
+      expect(mockReport).toHaveBeenCalledTimes(1)
+      expect(mockReport).toHaveBeenCalledWith(mockProgramError, { boundary: 'telemetry' })
+      // It let go of the query, so a screen's "Try again" can run it
+      expect(mockQueryArgs.at(-1)).toBe('skip')
+
+      capture.mockClear()
+      mockSegments = ['(athlete)', 'history']
+      rerender(<TelemetryLifecycle />)
+      expect(capture).toHaveLastReturnedWith({ event: '$screen', identity: 'syntheticA' })
     })
 
     it('stops on an excluded route, on opt-out, on sign-out and on unmount', () => {

@@ -283,3 +283,45 @@ function arcPoints(
     return [cos * x - sin * y + cx, sin * x + cos * y + cy]
   })
 }
+
+/** One piece of a curve: two handles and where it ends. */
+export type CurvePiece = readonly [
+  c1x: number,
+  c1y: number,
+  c2x: number,
+  c2y: number,
+  x: number,
+  y: number,
+]
+
+/**
+ * Part of an oval as curves of at most a quarter turn each, going the way a
+ * canvas's `arc` goes. For a pen that has curves but no arcs of its own.
+ */
+export function arcCurves(
+  [cx, cy]: Point,
+  [rx, ry]: readonly [number, number],
+  from: number,
+  to: number,
+  anticlockwise = false
+): { start: Point; pieces: CurvePiece[] } {
+  let turn = to - from
+  if (anticlockwise) turn = turn <= -TAU ? -TAU : -((((from - to) % TAU) + TAU) % TAU)
+  else turn = turn >= TAU ? TAU : ((turn % TAU) + TAU) % TAU
+  const count = Math.max(1, Math.ceil(Math.abs(turn) / (Math.PI / 2) - 1e-9))
+  const step = turn / count
+  const reach = (4 / 3) * Math.tan(step / 4)
+  const pieces = Array.from({ length: count }, (_, i): CurvePiece => {
+    const a = from + step * i
+    const b = a + step
+    return [
+      cx + rx * (Math.cos(a) - reach * Math.sin(a)),
+      cy + ry * (Math.sin(a) + reach * Math.cos(a)),
+      cx + rx * (Math.cos(b) + reach * Math.sin(b)),
+      cy + ry * (Math.sin(b) - reach * Math.cos(b)),
+      cx + rx * Math.cos(b),
+      cy + ry * Math.sin(b),
+    ]
+  })
+  return { start: [cx + rx * Math.cos(from), cy + ry * Math.sin(from)], pieces }
+}
