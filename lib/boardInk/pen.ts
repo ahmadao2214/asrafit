@@ -27,6 +27,7 @@ export const BOARD_INK: Readonly<Record<Scheme, BoardInk>> = {
 }
 
 export function rgba(color: InkColor, alpha = 1): string {
+  'worklet'
   return `rgba(${color},${alpha})`
 }
 
