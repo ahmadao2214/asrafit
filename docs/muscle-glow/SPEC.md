@@ -63,7 +63,7 @@ Approved on 2026-12-23, on a phone page with every clip moving.
 
 ## How it is built
 
-**Timing is data, one entry per clip.** A new `lib/exerciseFigure/chalk/effort.ts` holds, for each clip, its kind, and a list of `[loop phase, brightness]` points for each side. Most clips use the same list for both; alternating clips need two. No clip is shared by exercises with different muscle profiles, so one entry per clip is enough. A correction from Greg is one line here, and one in the timing script to say it was made by hand.
+**Timing is data, one entry per clip.** A new `lib/exerciseFigure/chalk/effortByClip.ts` holds, for each clip, its kind, and a list of `[loop phase, brightness]` points for each side. Most clips use the same list for both; alternating clips need two. No clip is shared by exercises with different muscle profiles, so one entry per clip is enough. A correction from Greg is one line here, and one in the timing script to say it was made by hand.
 
 **Timing comes from the movement, not from `FIGURE_KEY_PHASE`.** That value marks the clearest still pose. It holds the barbell bench press at lockout and the dumbbell bench at the bottom, and 79 of the 176 clips share the value 0.35. A script in `scripts/exercise-figure/` proposes the points from the joint positions: hip height, elbow and knee angle, hand height, foot contact. It lists the clips it can't read confidently, and those are timed by hand.
 
@@ -100,7 +100,7 @@ Step 6 keeps its own glow and must not change.
 
 1. Run the timing script and hand-time the uncertain clips.
 2. Compare brightness and fade length on six clips: back squat, trap bar deadlift, Nordic curl, pogo hops, hip flexor stretch, reverse lunge. The muscle outline almost disappears at 0.4, so check that dimmed still reads as working.
-3. Publish the phone page: every clip moving, grouped by kind, uncertain ones first. Each shows its working side and peak moment in words, because no automated check can catch swapped sides, a badly timed peak, or a shared pulse that looks one-legged. Inchworm is timed by hand, because its hamstrings and core work at different moments.
+3. Publish the phone page: every clip moving, grouped by kind, uncertain ones first. Each shows its working side and peak moment in words, because no automated check can say whether the timing looks right. A test does catch a table entry that stops matching the script, but 12 of the 14 clips timed by hand rest on Azhar's approval alone. Inchworm is timed by hand, because its hamstrings and core work at different moments.
 4. Azhar approves the values and timing. Greg gets the same page.
 5. Merge. All 163 go live together.
 

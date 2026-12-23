@@ -8,13 +8,20 @@ import {
 } from '../exerciseFigure/motion'
 import { byHandNames, readEfforts } from '../../scripts/exercise-figure/glow-timing'
 
+const efforts = readEfforts()
+
 /** The clips whose timing differs from what the motion shows: a wrong side, peak or brightness. */
 const differing = (table: Readonly<Record<string, unknown>>) =>
-  Object.entries(readEfforts())
+  Object.entries(efforts)
     .filter(([clip, effort]) => JSON.stringify(table[clip]) !== JSON.stringify(effort))
     .map(([clip]) => clip)
 
 describe('the glow timing', () => {
+  it('covers every clip, by script or by hand', () => {
+    const timed = [...Object.keys(efforts), ...byHandNames]
+    expect(timed.sort()).toEqual(Object.keys(EFFORT_BY_CLIP).sort())
+  })
+
   it('matches the motion in every clip that is not timed by hand', () => {
     expect(byHandNames).toHaveLength(14)
     // To correct a clip by hand, make its recipe in glow-timing.ts `byHand` too.
