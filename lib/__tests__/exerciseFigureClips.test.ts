@@ -134,21 +134,49 @@ describe('exercise figure clips', () => {
   })
 
   // The scripted jog and skip crouched and shuffled. A real stride leaves the floor and pushes off a long leg.
-  it.each(['jog', 'skip'])('leaves the floor and pushes off a long leg in %s', (clip) => {
+  it.each(['jog', 'skip'])('moves like a real stride in %s', (clip) => {
     const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+    const { loopFrames, consts } = motion
     const frame = createFrameInputs(motion)
+    const sub = (a: readonly number[], b: readonly number[]) => a.map((v, k) => v - b[k])
+    const size = (a: readonly number[]) => Math.hypot(...a)
     let highest = 0
-    let straightest = 0
-    for (let i = 0; i < 100; i++) {
-      sampleMotion(motion, ((i / 100) * motion.loopFrames) / motion.consts.fps, frame)
-      const { thigh_l: hip, calf_l: knee, foot_l: ankle, ball_l, ball_r } = frame.joints
-      highest = Math.max(highest, Math.min(ball_l[2], ball_r[2]))
-      const bone = (a: readonly number[], b: readonly number[]) =>
-        Math.hypot(...a.map((v, k) => v - b[k]))
-      straightest = Math.max(straightest, bone(hip, ankle) / (bone(hip, knee) + bone(knee, ankle)))
+    let handGap = Infinity
+    const pushOff = { l: 0, r: 0 }
+    const knees = { l: [] as number[][], r: [] as number[][] }
+    for (let i = 0; i < loopFrames; i++) {
+      sampleMotion(motion, i / consts.fps, frame)
+      const J = frame.joints
+      highest = Math.max(highest, Math.min(J.ball_l[2], J.ball_r[2]))
+      for (const side of ['l', 'r'] as const) {
+        const [hip, knee, ankle] = [J[`thigh_${side}`], J[`calf_${side}`], J[`foot_${side}`]]
+        knees[side].push(sub(knee, hip))
+        // Only the leg that is pushing: its foot behind the hip (+y) and still on the floor.
+        if (ankle[1] > hip[1] && J[`ball_${side}`][2] < 0.03) {
+          const straight = size(sub(ankle, hip)) / (size(sub(knee, hip)) + size(sub(ankle, knee)))
+          pushOff[side] = Math.max(pushOff[side], straight)
+        }
+        const hand = sub(J[`middle_01_${side}`], hip)
+        const thigh = sub(knee, hip)
+        const along = hand.reduce((sum, v, k) => sum + v * thigh[k], 0) / size(thigh) ** 2
+        const nearest = Math.max(0, Math.min(along, 1))
+        handGap = Math.min(handGap, size(hand.map((v, k) => v - thigh[k] * nearest)))
+      }
     }
+    const jolt = Math.max(
+      ...Object.values(knees).flatMap((path) =>
+        path.map((at, i) => {
+          const [before, after] = [path.at(i - 1)!, path[(i + 1) % loopFrames]]
+          return size(at.map((v, k) => before[k] - 2 * v + after[k])) * consts.fps ** 2
+        })
+      )
+    )
     expect(highest).toBeGreaterThan(0.06)
-    expect(straightest).toBeGreaterThan(0.98)
+    expect(Math.min(pushOff.l, pushOff.r)).toBeGreaterThan(0.92)
+    // The thigh is about 11 cm across from its middle to its side, plus half a hand.
+    expect(handGap).toBeGreaterThan(0.17)
+    // The knee does not snap: m/s² against the hip.
+    expect(jolt).toBeLessThan(100)
   })
 
   // #520: the elbows flapped 64 to 69 degrees out to the sides.

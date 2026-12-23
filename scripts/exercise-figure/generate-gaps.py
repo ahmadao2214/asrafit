@@ -10,8 +10,8 @@ from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path(__file__).with_name('manifest-gaps.json')
-# The approved Max sprint stride: one cycle in gallery axes (+X forward, +Y left), on Manny's rig.
-# One stride each, played as recorded. jog and skip come from real people; see THIRD_PARTY_NOTICES.md.
+# One stride each, on Manny's rig. sprint is the approved Max sprint stride, in gallery axes (+X forward, +Y left).
+# jog and skip are real people's strides, in the app's own axes; see THIRD_PARTY_NOTICES.md.
 RECORDED = {slug: Path(__file__).with_name(f'{slug}-cycle.json') for slug in ('sprint', 'jog', 'skip')}
 KEY = .35
 FPS = 30
