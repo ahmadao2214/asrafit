@@ -1,8 +1,6 @@
 import { Doc, Id } from '../convex/_generated/dataModel'
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// GPP CORE TYPES (MVP)
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── GPP CORE TYPES (MVP) ──
 
 /**
  * GPP Category identifiers (1-4)
@@ -16,45 +14,28 @@ import { Doc, Id } from '../convex/_generated/dataModel'
 export type GppCategoryId = 1 | 2 | 3 | 4
 
 /**
- * Training Phases - The periodization cycle
- *
- * GPP = General Physical Preparedness
- *   - Foundation phase focusing on overall fitness, movement quality, work capacity
- *   - Typically 4 weeks, prepares athlete for sport-specific training
- *   - Focus: Build base strength, mobility, conditioning
- *
- * SPP = Specific Physical Preparedness  
- *   - Sport-specific phase with movements that transfer to sport demands
- *   - Typically 4 weeks, bridges general fitness to competition readiness
- *   - Focus: Sport-specific strength, power development
- *
- * SSP = Sport-Specific Preparedness (Competition/Peaking Phase)
- *   - Final preparation phase closest to competition
- *   - Typically 4 weeks, maintains fitness while reducing volume for freshness
- *   - Focus: Maintain gains, peak for competition, reduce fatigue
+ * Training phases, in order. Each runs 2 to 8 weeks (convex/weekMapping.ts).
+ * GPP builds base strength, mobility and conditioning, SPP turns it into
+ * sport-specific strength and power, and SSP keeps it while cutting fatigue
+ * for competition.
  */
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 
 /** Full phase names for display; defined once in lib/phase.ts */
 export { PHASE_NAMES } from '../lib/phase'
 
-// Skill levels
 export type SkillLevel = 'Novice' | 'Moderate' | 'Advanced'
 
-// Age groups - determines intensity ceiling
+// Sets the intensity ceiling
 export type AgeGroup = '14-17' | '18-35' | '36+'
 
-// Session status
 export type SessionStatus = 'in_progress' | 'completed' | 'abandoned'
 
-// Intake types
 export type IntakeType = 'initial' | 'reassessment'
 
-// Intensity types
 export type Intensity = 'Low' | 'Moderate' | 'High'
 export type OneRepMaxSource = 'user_input' | 'calculated' | 'assessment'
 
-// Document types from schema
 export type Exercise = Doc<'exercises'>
 export type Sport = Doc<'sports'>
 export type GppCategory = Doc<'gpp_categories'>
@@ -65,16 +46,9 @@ export type GppWorkoutSession = Doc<'gpp_workout_sessions'>
 export type UserProgress = Doc<'user_progress'>
 export type UserMax = Doc<'user_maxes'>
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Onboarding Education Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Onboarding types ──
+// The onboarding screens are gone and nothing uses these.
 
-/**
- * Onboarding screen identifiers
- * Order matches the flow: Welcome → Phase Education → Timeline → Commitment
- *
- * These IDs must match the actual route file names in app/(onboarding)/
- */
 export type OnboardingScreenId =
   | 'welcome'
   | 'why-it-works'
@@ -86,14 +60,8 @@ export type OnboardingScreenId =
   | 'commitment'
   | 'progression'
 
-/**
- * Onboarding section identifiers
- */
 export type OnboardingSectionId = 'welcome' | 'phaseEducation' | 'timeline' | 'howItWorks'
 
-/**
- * Onboarding progress state returned by the hook
- */
 export interface OnboardingProgressState {
   hasStarted: boolean
   currentScreen: number
@@ -108,9 +76,6 @@ export interface OnboardingProgressState {
   revisitCount?: number
 }
 
-/**
- * Onboarding screen data for rendering
- */
 export interface OnboardingScreenData {
   screenId: OnboardingScreenId
   screenIndex: number
@@ -130,9 +95,7 @@ export interface OnboardingScreenData {
   trainingDays: number | null
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GPP Exercise Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── GPP Exercise Types ──
 
 export type ExerciseDifficulty = 'beginner' | 'intermediate' | 'advanced'
 
@@ -164,13 +127,10 @@ export interface ExercisePrescription {
   warmupPhase?: WarmupPhase
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GPP Intake Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── GPP Intake Types ──
 
 /**
  * Intake form data - what the user enters
- * Note: This will be expanded in dedicated intake session
  */
 export interface IntakeFormData {
   sportId: Id<'sports'>
@@ -178,7 +138,7 @@ export interface IntakeFormData {
   preferredTrainingDaysPerWeek: number // 1-7
   weeksUntilSeason?: number // Optional: for planning phase duration
   ageGroup: AgeGroup // Determines intensity ceiling
-  dateOfBirth?: number // Optional: for auto-calculation
+  dateOfBirth?: number
 }
 
 /**
@@ -190,13 +150,10 @@ export interface IntakeResult {
   sportName: string
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GPP User Program Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── GPP User Program Types ──
 
 /**
  * Current program state - where the athlete is in their journey
- * (Renamed from WorkoutLookupParams for clarity)
  */
 export interface CurrentProgramState {
   gppCategoryId: GppCategoryId
@@ -245,14 +202,12 @@ export interface ProgressSummary {
   longestStreak: number
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GPP Session Execution Types
-// ─────────────────────────────────────────────────────────────────────────────
+// ── GPP Session Execution Types ──
 
 export interface CompletedSet {
   repsCompleted?: number
   durationSeconds?: number // For timed exercises
-  weight?: number // Weight used
+  weight?: number
   rpe?: number // Rating of Perceived Exertion (1-10)
   completed: boolean
   skipped: boolean
@@ -276,11 +231,8 @@ export interface ExecutionState {
   completedExercises: CompletedExercise[]
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// SHARED/REUSABLE TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── SHARED/REUSABLE TYPES ──
 
-// User types
 export type User = Doc<'users'>
 
 export interface CreateUserInput {
@@ -317,14 +269,12 @@ export interface TimerActions {
 
 export type TimerStore = TimerState & TimerActions
 
-// Navigation types
 export interface TabBarIconProps {
   focused: boolean
   color: string
   size: number
 }
 
-// Component prop types
 export interface TimerDisplayProps {
   type: TimerType
   seconds: number
@@ -348,26 +298,21 @@ export interface ProgressBarProps {
   label?: string
 }
 
-// Form types
 export interface LoginForm {
   email: string
   password: string
 }
 
-// API response types
 export interface ApiResponse<T = unknown> {
   success: boolean
   data?: T
   error?: string
 }
 
-// Utility types
 export type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>
 export type RequiredFields<T, K extends keyof T> = T & Required<Pick<T, K>>
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// LEGACY TYPES (Kept for backward compatibility during migration)
-// ═══════════════════════════════════════════════════════════════════════════════
+// ── LEGACY TYPES ──
 
 /** @deprecated Use single athlete model */
 export type UserRole = 'trainer' | 'client'

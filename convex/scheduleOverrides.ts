@@ -17,29 +17,15 @@ import { ExerciseUnavailable } from './exerciseSelection'
 import { estimateSessionMinutes } from './intensityScaling'
 
 /**
- * Schedule Overrides - User Schedule Customization
- *
- * Enables athletes to:
- * 1. Set a different workout as "today's focus"
- * 2. Swap/reorder workouts within the same phase
- * 3. Reset to default schedule
- *
- * DESIGN PRINCIPLES:
- * - Swaps are same-phase only (no cross-phase swapping)
- * - Today's focus is a temporary override (can be cleared)
- * - Slot overrides are persistent until reset
+ * The athlete's own changes to the schedule: a workout picked for today, and
+ * swaps between two slots of the same phase. A pick lasts for the day it was
+ * made; swaps are saved.
  */
 
-// Shared validators
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
-// ─────────────────────────────────────────────────────────────────────────────
-// QUERIES
-// ─────────────────────────────────────────────────────────────────────────────
+// ── QUERIES ──
 
-/**
- * Get current user's schedule override record
- */
 export const getScheduleOverride = query({
   args: {},
   handler: async (ctx) => {
@@ -98,7 +84,6 @@ export const getWeekSchedule = query({
     const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const templateWeek = mapUserWeekToTemplateWeek(args.week, weeksPerPhase)
 
-    // Get default templates for this week
     const defaultTemplates = await ctx.db
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
@@ -110,34 +95,29 @@ export const getWeekSchedule = query({
       )
       .collect()
 
-    // Get user's override record
     const overrideRecord = await ctx.db
       .query('user_schedule_overrides')
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .first()
 
     if (!overrideRecord || overrideRecord.slotOverrides.length === 0) {
-      // No overrides, return default sorted by day
       return defaultTemplates.sort((a, b) => a.day - b.day)
     }
 
-    // Apply overrides
     const result = await Promise.all(
       defaultTemplates.map(async (template) => {
-        // Check if there's an override for this slot
         const override = overrideRecord.slotOverrides.find(
           (o) => o.phase === args.phase && o.week === args.week && o.day === template.day
         )
 
         if (override) {
-          // Fetch the overridden template
           const overriddenTemplate = await ctx.db.get(override.templateId)
           if (overriddenTemplate && !isAboveLevel(program, overriddenTemplate)) {
             // Return the overridden template but keep the slot's day position for correct sorting
             return {
               ...overriddenTemplate,
-              day: template.day, // Use slot position for sorting, not original template's day
-              _originalDay: template.day, // Track original slot
+              day: template.day, // The slot's day, not the swapped-in workout's own
+              _originalDay: template.day,
               _isOverridden: true,
             }
           }
@@ -159,10 +139,11 @@ export const getWeekSchedule = query({
  * Returns the workout the user should focus on today
  *
  * PRIORITY ORDER:
- * 1. In-progress session (if user has an active workout, that IS today's focus)
- * 2. Explicit focus override (via setTodayFocus)
- * 3. First incomplete workout in current week
- * 4. Scheduled workout for current day
+ * 1. The workout in progress
+ * 2. The workout picked for today (setTodayFocus)
+ * 2b. An unfinished workout of this phase moved onto today on the calendar
+ * 3. The first unfinished workout of the current week
+ * 4. With the week finished, the scheduled slot's workout
  */
 export const getTodayWorkout = query({
   args: {
@@ -248,7 +229,6 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
 
   const overrideRecord = completion.override
 
-  // Helper to get template with exercise details
   const getTemplateWithExercises = async (
     template: Doc<'program_templates'>,
     held: LayoutSlot | undefined,
@@ -385,9 +365,6 @@ function focusSlot(completion: ProgramCompletion, templateId: Id<'program_templa
  * This returns the workouts for a phase, but with the user's
  * custom slot assignments (from drag-and-drop reordering) applied.
  *
- * The key insight: slot overrides store which template is assigned to each slot.
- * When displaying, we need to show the overridden template in each slot's position.
- *
  * For dynamic weeks: This returns data organized by USER weeks (1 to weeksPerPhase),
  * not template weeks (1-4). Each user week maps to a template week for content.
  */
@@ -427,7 +404,6 @@ export const getPhaseOverviewWithOverrides = query({
       )
       .collect()
 
-    // Create a map by template week
     const templatesByWeek = new Map<number, typeof allTemplates>()
     allTemplates.forEach((t) => {
       const week = templatesByWeek.get(t.week) || []
@@ -435,7 +411,6 @@ export const getPhaseOverviewWithOverrides = query({
       templatesByWeek.set(t.week, week)
     })
 
-    // Get user's override record
     const overrideRecord = await ctx.db
       .query('user_schedule_overrides')
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
@@ -450,7 +425,6 @@ export const getPhaseOverviewWithOverrides = query({
       slotOverrideMap.set(`${o.week}-${o.day}`, o.templateId)
     })
 
-    // Create a map of all templates by ID for override lookup
     const templateById = new Map(allTemplates.map((t) => [t._id, t]))
 
     // Build result for each USER week (1 to weeksPerPhase)
@@ -460,10 +434,8 @@ export const getPhaseOverviewWithOverrides = query({
       // Map user week to template week (1-4)
       const templateWeek = mapUserWeekToTemplateWeek(userWeek, weeksPerPhase)
 
-      // Get templates for this template week
       const weekTemplates = templatesByWeek.get(templateWeek) || []
 
-      // Apply overrides for this user week
       const workouts = weekTemplates.map((t) => {
         const slotKey = `${userWeek}-${t.day}`
         const overriddenTemplateId = slotOverrideMap.get(slotKey)
@@ -501,9 +473,7 @@ export const getPhaseOverviewWithOverrides = query({
   },
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MUTATIONS
-// ─────────────────────────────────────────────────────────────────────────────
+// ── MUTATIONS ──
 
 /** Changes the athlete's override record, or makes the first one. */
 export async function writeOverride(
