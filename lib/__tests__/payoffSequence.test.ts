@@ -104,6 +104,11 @@ function play(
     each(player.packed(t + i * FRAME), i * FRAME)
   return t + Math.round(seconds / FRAME) * FRAME
 }
+/** Plays up to a tap in the longest steps the player takes, for tests that judge what follows it. */
+function playTo(player: PayoffSequencePlayer, tap: number) {
+  for (let t = 0; t < tap - 0.1; t += 0.1) player.packed(t)
+  return play(player, tap - 2 * FRAME, 2 * FRAME)
+}
 const firstBad = (block: Float32Array) => block.findIndex((v) => !Number.isFinite(v))
 /** Camera turn, degrees. */
 const yaw = (b: Float32Array) => (Math.atan2(b[BONE_FLOATS + 1], b[BONE_FLOATS]) * 180) / Math.PI
@@ -1023,14 +1028,18 @@ describe('payoff gear', () => {
         ['soccer', 'volleyball', 'football'].includes(s)
     )) {
       const two = !['soccer', 'volleyball', 'football'].includes(sport)
+      // A ball that jumps changes speed all at once. One that is only fast does not.
       const steps = (from: number, to: number, player: PayoffSequencePlayer) => {
         let last: number[] | null = null
+        let speed: number[] | null = null
         let most = 0
         play(player, from, to, (b) => {
           const m = slot(b, two ? 1 : 0)
           const at = Math.hypot(m[0], m[1], m[2]) > 0.02 ? [m[12], m[13], m[14]] : null
-          if (last && at) most = Math.max(most, Math.hypot(...at.map((v, i) => v - last![i])))
+          const now = last && at && at.map((v, i) => v - last![i])
+          if (speed && now) most = Math.max(most, Math.hypot(...now.map((v, i) => v - speed![i])))
           last = at
+          speed = now
         })
         return most
       }
@@ -1038,12 +1047,62 @@ describe('payoff gear', () => {
       for (const tap of [2.9, 3.2, 3.45, 3.6, 3.62, 3.9])
         for (const phase of PAYOFF_PHASES) {
           const player = createPayoffSequencePlayer({ sport })
-          const t = play(player, 0, tap)
+          const t = playTo(player, tap)
           player.selectPhase(phase)
-          // A ball in the hands may sweep a little faster than the move does. A jump is 30 cm or more.
+          // The hardest a ball changes speed is when it is hit. A jump is 30 cm or more.
           const jump = steps(t, 1.5, player)
-          expect([chain, tap, phase, jump < plain + 0.15]).toEqual([chain, tap, phase, true])
+          expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
         }
+    }
+  }, 30_000)
+
+  it('keeps the feet out of the box on the way up and the way down', () => {
+    for (const sport of ['general-fitness', 'gymnastics']) {
+      const player = createPayoffSequencePlayer({ sport, categoryId: 2 })
+      const [halfX, halfY, height] = player.consts.envDims!
+      let seen = 0
+      let deepest = 0
+      play(player, 0, 6, (b) => {
+        const m = slot(b, 2)
+        if (!shown(m) || m[10] < 0.02) return
+        seen++
+        for (const side of ['l', 'r']) {
+          const ball = REST[`ball_${side}`]
+          // The ankle, the ball of the foot and the tip of the shoe.
+          for (const [bone, at] of [
+            [`foot_${side}`, REST[`foot_${side}`]],
+            [`ball_${side}`, ball],
+            [`ball_${side}`, [ball[0], ball[1] - 0.07, ball[2]]],
+          ] as const) {
+            const [x, y, z] = apply(b, JOINT_NAMES.indexOf(bone as never), at as never)
+            const inside = Math.min(
+              halfX - Math.abs(x - m[12]),
+              halfY - Math.abs(y - m[13]),
+              height * m[10] - z
+            )
+            deepest = Math.max(deepest, inside)
+          }
+        }
+      })
+      expect(seen).toBeGreaterThan(90)
+      expect([sport, deepest < 0.02]).toEqual([sport, true])
+    }
+  })
+
+  it('lets go of the net as the ball fades when the move is tapped again', () => {
+    // The ball holds the goal's net back by up to 0.3 m, so a net let go in one frame snaps.
+    for (const tap of [3.45, 3.55, 3.6, 3.7, 3.85]) {
+      const player = createPayoffSequencePlayer({ sport: 'soccer' })
+      let last = NaN
+      let most = 0
+      const t = play(player, 0, tap, (b) => (last = slot(b, 1)[13]))
+      player.selectPhase('sharpen')
+      play(player, t, 0.5, (b) => {
+        const at = slot(b, 1)[13]
+        most = Math.max(most, Math.abs(at - last))
+        last = at
+      })
+      expect([tap, most < 0.16]).toEqual([tap, true])
     }
   })
 

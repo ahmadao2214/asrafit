@@ -467,6 +467,10 @@ describe('First Run about', () => {
     expect(isDisabled(screen.getByTestId('first-run-primary-cta'))).toBe(false)
     await press('first-run-primary-cta')
     expect(router.push).toHaveBeenCalledWith('/(first-run)/reveal')
+    // The page leaves with its answers on it, and only then forgets the birth date.
+    expect(screen.getByLabelText('Birth year, 1995')).toBeTruthy()
+    expect(await screen.findByLabelText('Birth year, not answered')).toBeTruthy()
+    expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
     expect(answers()).toEqual({
       ...gym,
       years: 'new',
