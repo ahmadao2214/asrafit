@@ -1,6 +1,5 @@
 // Shared timing for every sport icon. Change a beat here and every sport
-// follows. The beats are soccer's original ones, retimed to play at 1x
-// (the app used to slow soccer to 0.8x) on a 30 fps, 5 s loop.
+// follows. The loop is 5 s at 30 fps, played at 1x.
 //
 // Frame 0 is the rest pose, so a paused icon shows the still and a single
 // play ends where it started. The loop is seamless for the same reason.

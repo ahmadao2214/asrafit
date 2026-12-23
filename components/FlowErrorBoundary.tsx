@@ -16,15 +16,10 @@ import {
   useSystemRoles,
 } from './system'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
-
 interface FlowErrorBoundaryProps {
   children: ReactNode
   /** Where to redirect when the athlete taps "Go home" */
   fallbackRoute?: string
-  /** Custom error message */
   errorMessage?: string
   /** Flow identifier tagged on Sentry error reports (e.g. "first-run", "reassessment") */
   flowName?: string
@@ -34,10 +29,6 @@ interface FlowErrorBoundaryState {
   hasError: boolean
   error: Error | null
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ERROR FALLBACK UI
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface ErrorFallbackProps {
   error: Error | null
@@ -106,16 +97,9 @@ function ErrorFallbackBody({
   )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ERROR BOUNDARY CLASS
-// ─────────────────────────────────────────────────────────────────────────────
-
 /**
- * FlowErrorBoundary
- *
- * A custom error boundary for multi-step flows (the First Run, reassessment).
- * Provides a friendly UI when errors occur and allows users
- * to retry or navigate away.
+ * Error boundary for multi-step flows (the First Run, reassessment). The
+ * athlete can retry or go to `fallbackRoute`.
  *
  * @example
  * <FlowErrorBoundary fallbackRoute="/(first-run)">
@@ -133,7 +117,6 @@ export class FlowErrorBoundary extends Component<FlowErrorBoundaryProps, FlowErr
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Log error to console in development
     if (__DEV__) {
       console.error('FlowErrorBoundary caught an error:', error)
       console.error('Component stack:', errorInfo.componentStack)

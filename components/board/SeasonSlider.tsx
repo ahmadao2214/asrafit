@@ -520,8 +520,8 @@ export interface SeasonSliderProps {
  * The season as a tape under a fixed caret. Weeks sit 34pt apart whatever the
  * season's length; drag the tape sideways (or tap a week) and it scrolls
  * under the caret, a short trail wiping up behind, each week it lands on
- * tracing its Double Pass tally. A release snaps to the nearest week,
- * critically damped. The small dot stays under the athlete's own week.
+ * tracing its Double Pass tally. A release eases out to the nearest week, with
+ * no bounce. The small dot stays under the athlete's own week.
  *
  * Gesture: a sideways drag only. The strip claims the touch (capture phase)
  * once the finger has moved DRAG_SLOP sideways and more sideways than up or

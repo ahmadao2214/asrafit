@@ -321,8 +321,8 @@ function WarmupScreenInner({
 /**
  * Instrument-ground warm-up screen built on `components/system/`.
  * Each phase is a card the athlete taps to tick off (and taps again to undo);
- * a ticked phase collapses to its name. Skip and Start Workout both report how
- * many phases were ticked.
+ * a ticked phase collapses to its name. Skip and Continue Workout both report
+ * how many phases were ticked.
  */
 export function WarmupScreen({
   sport = DEFAULT_SPORT,
