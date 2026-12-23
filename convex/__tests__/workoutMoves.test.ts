@@ -41,16 +41,16 @@ const refusal = (move: Promise<unknown>) =>
 
 describe('a workout moves to any day from today on', () => {
   it.each([
-    ['its own week', 8],
-    ['another week', 24],
-    ['another month', 33],
-    ['the end of the program and past it', 200],
-    ['today', 7],
-  ])('to a free day in %s', async (_, to) => {
+    ['its own week', 8, 7],
+    ['another week', 24, 7],
+    ['another month', 33, 7],
+    ['the end of the program and past it', 200, 7],
+    ['today', 8, 8],
+  ])('to a free day in %s', async (_, to, on) => {
     const s = await setup(undefined)
-    expect(await s.move(1, 2, to === 7 ? 8 : to, 7)).toMatchObject({ success: true })
-    if (to === 7) await s.move(1, 2, 8, 8)
-    expect(await where(s, 'W1D2', 7)).toBe(to === 7 ? 8 : to)
+    expect(await where(s, 'W1D2', on)).toBe(9)
+    expect(await s.move(1, 2, to, on)).toMatchObject({ success: true })
+    expect(await where(s, 'W1D2', on)).toBe(to)
   })
 
   it.each([
