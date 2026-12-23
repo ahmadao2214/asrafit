@@ -15,6 +15,8 @@ Format: `YYYY-MM-DD · who · decision · why`.
 - 2026-12-22 · Builder · Next on Execute no longer waits for the set save. A failed save retries by itself, and the athlete is told from the second failure in a row · offline, Next stayed busy forever, and one failure that fixes itself is no news (#348).
 - 2026-12-22 · Builder · Today holds Resume while a discard or a finish is still on its way · sets logged after a Resume would be refused once it lands (#348).
 - 2026-12-22 · Builder · A finish that fails also offers "Finish later", which pauses the workout; the Max and Gender sheets can be closed during a save · the only way on was a retry that might keep failing (#348).
+- 2026-12-22 · Azhar · The app tour opens by itself for a new account, in place of the "Take a quick tour" link · the link was easy to miss and was gone after one look (#259).
+- 2026-12-22 · Lead · The tour opens 0.8 s after the saved plan shows, and only then counts as given. Replaying it from Profile first counts too · the athlete sees their plan before anything covers it, and leaving early doesn't lose the tour (#259).
 - 2026-12-22 · Owner · The Training days sheet shows only the days, when they start and Save; the workouts, totals, hints and questions are gone · too much copy, and the workouts don't belong on that screen (#266).
 - 2026-12-22 · Lead · A workout the athlete moved keeps its place when new days have none for it, without asking · it was their own choice, and Program can move it again (#266).
 - 2026-12-22 · Lead · The Training days row opens the sheet with one tap, like Experience, and its value carries the start date and a save that failed · the paragraph in between said the same thing again (#266).

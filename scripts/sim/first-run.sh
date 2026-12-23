@@ -98,8 +98,11 @@ ad press 'role=button label="Not Now"'; ad wait 800
 ad wait 'id=save-plan-code' 30000 || fail "code step"
 ad press 'id=save-plan-code'; ad wait 800
 ad type 424242 --delay-ms 300 || fail "code"
-# The save lands on the Program tab with Day 1 up next; nothing starts by itself.
-ad wait 'id=program-notice' 30000 || fail "Program tab never appeared"
-ad wait 1500
+# The save lands on the Program tab with Day 1 up next. The app tour opens over it by itself.
+ad wait 'id=tour-skip' 40000 || fail "the app tour never opened on the Program tab"
+ad wait 800
+shot 09-tour
+tap 'id=tour-skip' 1500
+ad wait 'id=program-notice' 10000 || fail "Program tab never appeared"
 shot 09-program
 ts "reached the Program tab"

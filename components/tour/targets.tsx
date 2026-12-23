@@ -40,7 +40,6 @@ export type Target = { node: HostInstance; hint?: string }
 interface Tour {
   active: boolean
   quietToday?: boolean
-  start?: () => void
   replay?: () => void
   canReplay: boolean
   tab?: AthleteTabId
