@@ -7,7 +7,7 @@ Built on [#502](https://github.com/ahmadao2214/asrafit/pull/502), which sits on 
 
 The exercise figure's muscles glow when they work, so an athlete can see which part of the rep is the effort. Today they are lit all the time.
 
-176 clips are shown in the app. 163 light muscles and get a glow curve. 13 light nothing and stay as they are.
+176 clips are shown in the app. 163 light muscles and get a glow curve. 13 light nothing and stay as they are. *The rower and the ski erg came later and have a curve too, so it is now 165 of 178.*
 
 ## What Azhar decided (2026-12-22)
 
@@ -121,6 +121,8 @@ Step 6 keeps its own glow and must not change.
 
 Figure colours are the same on both boards, so the curves need checking once. The flash check needs to be new. The one in #448 tests brightness only, for the shorts on Chalkboard. Ember on the navy kit also counts as a [saturated-red flash](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html). It uses the older, stricter WCAG formula for red, which makes Ember on skin count too. Jog is the closest to the limit: at 2.5 pulses a second, #448's way of counting gives it exactly 3. If it ever counts above 3, it moves to a shared pulse. The flash check runs on the curves for every clip, and on rendered frames for jog.
 
+**What the flash check found.** On the curves, every clip counts 3 or fewer, and jog exactly 3. On rendered frames of jog with the pose held, the muscle colour counts 3 as well. Two kinds of pixel count more: a pixel of one leg paired with a differently shaded pixel of the other can reach 3.5 (5 to 7% of pairs), and thin outlines, which turn lighter before they go dark, reach 6. WCAG only counts flashes that cover a large area, and everything that flashes here is about 2% of the figure's picture. Whether jog keeps alternating is Azhar's decision.
+
 **Proof recording** for PR 2, on the iPhone 18 Pro simulator as the issue asks: a strength lift, a jump, a hold, a fast drill, a one-sided move, and a Reduce Motion still. An independent reviewer checks each PR before Azhar sees it.
 
 The athlete's steps don't change, so no Maestro flow changes. The feature map gets a line about the glow.
@@ -146,14 +148,14 @@ One side setting can't show different muscles working on opposite sides, so thes
 - A pause button ([#501](https://github.com/ahmadao2214/asrafit/issues/501)).
 - Changes to which muscles each exercise lights.
 - Different timing for different muscles in one exercise.
-- The rower, ski erg and air bike (#497). Whichever ships second adds their glow entries.
+- The air bike (#497). Whichever ships second adds its glow entry. The rower and the ski erg are in: full on the pull, off on the way back, because the handle carries no load then.
 - The new Step 6 finishes (#498), which keep their own glow.
 
 ## Every clip, by kind
 
 `*` lights one side at a time (42 clips). This is the proposed sort. The phone page settles it.
 
-- **Reps (75):** goblet, lunge*, rdl, back squat, pull up, push press, front squat, hip thrust, trap bar deadlift, single leg glute bridge*, bench press, kroc row*, single leg rdl*, woodchop, inverted row, toes to bar, push up, side plank hip dip, overhead press, bulgarian split squat*, cossack squat*, conventional deadlift, hanging leg raise, db shoulder press, kickstand rdl*, step up*, glute bridge, assisted pistol squat*, bodyweight squat, deficit reverse lunge*, low box step up*, assisted squat, lateral lunge*, lateral step up*, single leg hip thrust*, single leg squat box*, walking lunge*, bicycle crunch, inchworm, lying leg raise, walking lunge rotation*, walking rdl reach*, assisted pull up, bar row, close grip bench press, db lateral raise, decline push up, diamond pushup, ez curl skullcrusher, feet elevated inverted row, half kneeling press*, incline push up, kneeling med ball rotation, landmine press*, pike pushup, sa db floor press*, scapular pull up, trx row, wall handstand push up, wall push up, band row, cable row, chest supported row, close grip lat pulldown, db bench press, db row*, face pull, hamstring curl, incline bench press, incline db press, lat pulldown, sa db bench press*, sa rotational bench press*, single arm cable row*, straight arm pulldown.
+- **Reps (75):** goblet, lunge*, rdl, back squat, pull up, push press, front squat, hip thrust, trap bar deadlift, single leg glute bridge*, bench press, kroc row*, single leg rdl*, woodchop, inverted row, toes to bar, push up, side plank hip dip, overhead press, bulgarian split squat*, cossack squat*, conventional deadlift, hanging leg raise, db shoulder press, kickstand rdl*, step up*, glute bridge, assisted pistol squat*, bodyweight squat, deficit reverse lunge*, low box step up*, assisted squat, lateral lunge*, lateral step up*, single leg hip thrust*, single leg squat box*, walking lunge*, bicycle crunch, inchworm, lying leg raise, walking lunge rotation*, walking rdl reach*, assisted pull up, bar row, close grip bench press, db lateral raise, decline push up, diamond pushup, ez curl skullcrusher, feet elevated inverted row, half kneeling press*, incline push up, kneeling med ball rotation, landmine press*, pike pushup, sa db floor press*, scapular pull up, trx row, wall handstand push up, wall push up, band row, cable row, chest supported row, close grip lat pulldown, db bench press, db row*, face pull, hamstring curl, incline bench press, incline db press, lat pulldown, sa db bench press*, sa rotational bench press*, single arm cable row*, straight arm pulldown. Added later: rower, ski erg.
 - **Jumps and throws (20):** jump squat, box jump warmup, kettlebell swing, skater jump*, split squat jump*, vertical jump warmup, alternating lunge jump*, broad jump, consecutive broad jumps, depth jump, pogo hops, burpee, squat thrust, explosive pushup, med ball chest pass, med ball overhead pass, med ball overhead throw warmup, med ball rotational throw, med ball slam, rotational med ball slam.
 - **Lowering-led (5):** drop landing, snap down, negative pull up, nordic curl, deceleration skater jump*.
 - **Steady at full (32):** plank, glute bridge march, plank shoulder taps, bear crawl hold, side plank, hollow body hold, knee plank, knee side plank, reverse plank, single arm plank, stability ball plank, double overhead carry, farmers carry, front rack carry, goblet carry, overhead plate carry, single arm overhead carry*, suitcase carry*, trap bar carry, zercher carry, bear crawl, quadruped belly lift, reverse bear crawl, tall kneeling pallof hold, dead bug, dead bug with reach, bird dog, bird dog band, bird dog crunch, pallof press, pallof press march, mountain climbers.
