@@ -81,7 +81,7 @@ function expectWordsAlone() {
   expect(StyleSheet.flatten(at('bar').props.style).top).toBe(44 + 8)
 
   expect(words('category')).toBe('ENDURANCE · NOVICE')
-  expect(words('headline')).toBe('36 sessions · 12-week block')
+  expect(words('headline')).toBe('12-week plan')
   for (const [i, line] of [
     [1, 'Add speed.'],
     [2, 'Bring it to game speed.'],

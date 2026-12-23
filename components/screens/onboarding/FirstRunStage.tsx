@@ -152,7 +152,8 @@ const NO_BIRTH: BirthPicks = { month: '', year: '' }
 /** What the page in front has put on the stage. */
 interface StageStore {
   /** The birth month and year picked but not yet checked. In memory only. */
-  birth: BirthPicks
+  getBirth: () => BirthPicks
+  setBirth: (next: BirthPicks) => void
   get: () => FirstRunStageState | null
   set: (next: FirstRunStageState | null) => void
   subscribe: (listener: () => void) => () => void
@@ -160,9 +161,13 @@ interface StageStore {
 
 function createStageStore(): StageStore {
   let state: FirstRunStageState | null = null
+  let birth = NO_BIRTH
   const listeners = new Set<() => void>()
   return {
-    birth: NO_BIRTH,
+    getBirth: () => birth,
+    setBirth: (next) => {
+      birth = next
+    },
     get: () => state,
     set: (next) => {
       if (next === state) return
@@ -222,10 +227,10 @@ export function StagePublisher({ store, state }: { store: StageStore; state: Fir
  */
 export function useBirthPicks(): [picks: BirthPicks, set: (next: Partial<BirthPicks>) => void] {
   const store = useFirstRunStage()
-  const [picks, setPicks] = useState(store?.birth ?? NO_BIRTH)
+  const [picks, setPicks] = useState(store?.getBirth() ?? NO_BIRTH)
   const set = (next: Partial<BirthPicks>) => {
     setPicks((was) => ({ ...was, ...next }))
-    if (store) store.birth = { ...store.birth, ...next }
+    store?.setBirth({ ...store.getBirth(), ...next })
   }
   return [picks, set]
 }
@@ -240,7 +245,7 @@ function StageClearer({ store }: { store: StageStore }) {
   useFocusEffect(
     useCallback(() => {
       store.set(null)
-      store.birth = NO_BIRTH
+      store.setBirth(NO_BIRTH)
     }, [store])
   )
   return null

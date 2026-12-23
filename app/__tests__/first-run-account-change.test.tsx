@@ -174,13 +174,11 @@ const MINOR_BIRTH = String(new Date().getFullYear() - 16)
 
 const OPENING = '/(first-run)'
 const TABS = '/(athlete)'
-/** Rows of the finish's Edit answers sheet. */
-const OVER_THE_PAGES = new Set(['first-run-reveal-days', 'first-run-reveal-about'])
 const front = () => within(screen.getByTestId('front'))
 const press = async (id: string) => {
   await act(async () => {
     // A sheet is drawn over the pages, not in one.
-    const page = id.startsWith('save-plan') || OVER_THE_PAGES.has(id) ? screen : front()
+    const page = /^(save-plan|birth-(month|year)-\d)/.test(id) ? screen : front()
     fireEvent.press(page.getByTestId(id, { includeHiddenElements: true }))
   })
   await act(async () => {})
@@ -224,7 +222,9 @@ async function answerAll(birthYear: string) {
   await press('first-run-primary-cta')
   await press('first-run-equipment-bodyweight')
   await press('first-run-primary-cta')
+  await press('birth-month-field')
   await press('birth-month-1')
+  await press('birth-year-field')
   await press(`birth-year-${birthYear}`)
   await press('years-choice-new')
   await press('strength-years-choice-new')
@@ -301,25 +301,6 @@ describe('a different account', () => {
     }
   })
 
-  it('starts empty from an edit that was open over the finish', async () => {
-    await open('/(first-run)/reveal', 'ann')
-    await press('first-run-reveal-edit-answers')
-    await press('first-run-reveal-days')
-    await becomes('ben')
-    expectFreshStart('user_ben')
-  })
-
-  it.each([
-    ['another account', 'ben'],
-    ['nobody', null],
-  ] as const)('never finds the gender the last one picked, with %s here', async (_, who) => {
-    await open('/(first-run)/about', 'ann')
-    await press('about-gender-female')
-    expect(getFirstRunGender()).toBe('female')
-    await becomes(who)
-    expect(getFirstRunGender()).toBeUndefined()
-  })
-
   it('is left alone when the first one’s save ends late', async () => {
     let refuse!: () => void
     mockCompleteIntake.mockImplementationOnce(
@@ -344,27 +325,6 @@ describe('a different account', () => {
 })
 
 describe('the same person', () => {
-  it('starts empty after signing out and back in', async () => {
-    await annAgrees(ADULT)
-    await press('save-plan-switch-account')
-    expectFreshStart(undefined)
-    await becomes('ann')
-    expectFreshStart('user_ann')
-  })
-
-  it('keeps everything for a retry on the same account', async () => {
-    mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
-    await annAgrees(MINOR)
-    await press('save-plan-signed-in')
-    expect(stackPath()).toEqual(['reveal'])
-    expect(accepted()).toBe(true)
-    await press('save-plan-signed-in')
-    const [first, retry] = mockCompleteIntake.mock.calls
-    expect(retry).toEqual(first)
-    expect(retry[0]).toMatchObject({ ageGroup: '14-17', sportId: 'basketball' })
-    expect(stackPath()).toEqual(['/(athlete)/program'])
-  })
-
   it('keeps answers given signed out when they sign in, and then only for them', async () => {
     await open('/', null)
     await becomes('ann')

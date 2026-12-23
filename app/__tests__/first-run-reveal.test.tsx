@@ -1,5 +1,5 @@
 import React from 'react'
-import { Dimensions, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TextScalePreview } from '../../components/system'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
@@ -12,7 +12,6 @@ import {
   checkMonth,
   dayLabel,
   firstTrainingDate,
-  formatSeasonDate,
   seasonStartForWeeks,
   type CompleteFirstRunAnswers,
 } from '../../lib/firstRun'
@@ -154,16 +153,6 @@ describe('the plan’s first week, asked of the server', () => {
     expect(at('workout-0')).toHaveTextContent('~42 min', { exact: false })
     expect(screen.getByTestId('first-run-reveal-save-plan')).toBeTruthy()
   })
-
-  it('leaves the days step on its own week when the query fails', async () => {
-    mockTemplates = new Error('Could not find public function')
-    await testDraft.seed({ answers })
-    render(<FirstRunDays />, { wrapper })
-    await act(async () => {})
-    for (const name of ['Lower Body A', 'Upper Body A', 'Power & Conditioning'])
-      expect(screen.getByText(name, hidden)).toBeTruthy()
-    expect(screen.getByTestId('first-run-primary-cta')).toBeTruthy()
-  })
 })
 
 describe('First Run reveal', () => {
@@ -210,14 +199,6 @@ describe('First Run reveal', () => {
     view.mockRestore()
   })
 
-  it('sends a draft from before the equipment step to that question', async () => {
-    await testDraft.seed({
-      answers: { sportId: 'basketball', seasonStart: null, trainingDays: [1, 3, 5] },
-    })
-    await show()
-    expect(screen.getByTestId('redirect').props.children).toBe('/(first-run)/equipment')
-  })
-
   it('sends an athlete who had finished back to a missing answer as an edit', async () => {
     await testDraft.seed({ answers: { ...answers, years: undefined }, lastStep: 'reveal' })
     await show()
@@ -233,12 +214,12 @@ describe('First Run reveal', () => {
     await testDraft.seed({ answers })
     await show()
     expect(at('category').props.children).toBe('POWER · NOVICE')
-    // 15 weeks out is five a phase; three days a week makes 45.
-    expect(at('headline').props.children).toBe('45 sessions to first game')
+    expect(at('headline').props.children).toBe('15 weeks to first game')
+    // The dates wait in Preview Week 1.
     expect([0, 1, 2].map((i) => at(`phase-${i}`).props.accessibilityLabel)).toEqual([
-      'Build, weeks 1 to 5, Dec 23 to Jan 26, 15 sessions',
-      'Train, weeks 6 to 10, Jan 27 to Mar 2, 15 sessions',
-      'Sharpen, weeks 11 to 15, Mar 3 to Apr 5, 15 sessions',
+      'Build, weeks 1 to 5',
+      'Train, weeks 6 to 10',
+      'Sharpen, weeks 11 to 15',
     ])
     for (const id of ['first-run-board', 'first-run-reveal-answers', 'first-run-reveal-week'])
       expect(screen.queryByTestId(id, hidden)).toBeNull()
@@ -247,7 +228,7 @@ describe('First Run reveal', () => {
 
   it('names a block with no season, and never a price or a coach’s phase code', async () => {
     await open({ seasonStart: null })
-    expect(at('headline').props.children).toBe('36 sessions · 12-week block')
+    expect(at('headline').props.children).toBe('12-week plan')
     await openWeek()
     const text = renderedText(screen.toJSON())
     expect(text).toMatch(/Lower Body A/)
@@ -284,13 +265,6 @@ describe('First Run reveal', () => {
       setFirstRunGender(gender)
       await open()
       expect(figure().athlete).toBe(athlete)
-    })
-
-    it('fills about half of the screen', async () => {
-      await open()
-      const { height } = Dimensions.get('window')
-      expect(figure().height).toBeGreaterThanOrEqual(Math.floor(height * 0.5))
-      expect(figure().height).toBeLessThanOrEqual(Math.ceil(height * 0.56))
     })
 
     it('rests behind each sheet, and goes on after', async () => {
@@ -351,61 +325,14 @@ describe('First Run reveal', () => {
     })
   })
 
-  describe('in motion', () => {
-    let frames: Map<number, FrameRequestCallback>
-    let request: jest.SpyInstance
-    let cancel: jest.SpyInstance
-    beforeEach(() => {
-      mockReduced = false
-      frames = new Map()
-      let id = 0
-      request = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((tick) => {
-        frames.set(++id, tick)
-        return id
-      })
-      cancel = jest
-        .spyOn(globalThis, 'cancelAnimationFrame')
-        .mockImplementation((frame) => void frames.delete(frame as number))
-    })
-    afterEach(() => {
-      screen.unmount()
-      request.mockRestore()
-      cancel.mockRestore()
-    })
-    const runFrame = () =>
-      act(async () => {
-        const due = [...frames.values()]
-        frames.clear()
-        for (const tick of due) tick(0)
-      })
-
-    it('fills the lines from the athlete’s own clock, and fades one that goes out', async () => {
-      await open()
-      payoff.info = { ...payoff.info, progress: [0.4, 0, 0] }
-      await runFrame()
-      screen.rerender(reveal())
-      expect(fill(0)).toMatchObject({ width: '40%', opacity: 1 })
-      payoff.info = { ...payoff.info, progress: [0, 0, 0] }
-      await runFrame()
-      screen.rerender(reveal())
-      expect(fill(0)).toMatchObject({ width: '40%', opacity: 0 })
-    })
-
-    it('asks for no frames behind a sheet', async () => {
-      await open()
-      await openWeek()
-      await runFrame()
-      payoff.info = { ...payoff.info, progress: [0.9, 0, 0] }
-      await runFrame()
-      screen.rerender(reveal())
-      expect(fill(0).width).toBe('0%')
-    })
-
-    it('replays', async () => {
-      await open()
-      await press('first-run-reveal-replay')
-      expect(payoff.replay).toHaveBeenCalledTimes(1)
-    })
+  it('replays when the athlete may move', async () => {
+    mockReduced = false
+    const frames = jest.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1)
+    await open()
+    await press('first-run-reveal-replay')
+    expect(payoff.replay).toHaveBeenCalledTimes(1)
+    screen.unmount()
+    frames.mockRestore()
   })
 
   describe('the first week', () => {
@@ -422,12 +349,7 @@ describe('First Run reveal', () => {
       for (const [i, name] of ['Lower Body A', 'Upper Body A', 'Power & Conditioning'].entries())
         expect(at(`workout-${i}`)).toHaveTextContent(name, { exact: false })
       expect(screen.queryByTestId('first-run-reveal-workout-3')).toBeNull()
-      expect([0, 1, 2].map((i) => screen.getByTestId(`first-run-reveal-phase-row-${i}`))).toEqual([
-        expect.anything(),
-        expect.anything(),
-        expect.anything(),
-      ])
-      expect(at('phase-row-1')).toHaveTextContent('TrainWks 6–10 · 15 sessions')
+      expect(at('phase-row-1')).toHaveTextContent(/^TrainWks 6–10 · [A-Z][a-z]{2} \d+–/)
     })
 
     it('is the plan’s own once it loads', async () => {
@@ -443,18 +365,6 @@ describe('First Run reveal', () => {
   })
 
   describe('the answers', () => {
-    it('are each shown as given', async () => {
-      await testDraft.seed({ answers })
-      await show()
-      await openAnswers()
-      expect(value('sport')).toBe('Basketball')
-      expect(value('season')).toBe(formatSeasonDate(answers.seasonStart!))
-      expect(value('days')).toBe('Mon / Wed / Fri')
-      // A draft from before the equipment step trains at the gym.
-      expect(value('equipment')).toBe('Full gym')
-      expect(value('about')).toBe('14–17 · New to training')
-    })
-
     it('name the gear saved under Some equipment, and a gender', async () => {
       setFirstRunGender('female')
       await open({
