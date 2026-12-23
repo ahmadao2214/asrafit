@@ -277,8 +277,12 @@ url: ${VERIFY_URL}
     visible:
       id: "program-session-.*|.*Open workout."
     timeout: 15000
-- waitForAnimationToEnd:
+# It would open 0.8 s after the week shows, so give it time to go wrong.
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-week
     timeout: 3000
+    optional: true
 - assertNotVisible:
     id: tour-hint-week
 - tapOn: "Today"

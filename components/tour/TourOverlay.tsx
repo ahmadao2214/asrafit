@@ -204,7 +204,11 @@ export function TourOverlay({
                     accessible
                     accessibilityRole="text"
                     accessibilityLabel={`${title}. ${hint}`}
-                    {...(Platform.OS === 'web' ? { tabIndex: 0 } : null)}
+                    // Focused so a screen reader starts here. It does nothing when
+                    // pressed, so it wears no ring; Skip, Back and Next keep theirs.
+                    {...(Platform.OS === 'web'
+                      ? { tabIndex: 0, style: { outlineStyle: 'none' } as object }
+                      : null)}
                   >
                     <Body fontWeight="600" color={ink} testID={`tour-hint-${step.id}`}>
                       {hint}
