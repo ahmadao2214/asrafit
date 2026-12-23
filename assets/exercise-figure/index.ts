@@ -236,6 +236,12 @@ export const PAYOFF_MOTION_BASE64 = {
   get track_finish(): string {
     return require('./track_finish.wfm.ts').default
   },
+  get roundhouse(): string {
+    return require('./roundhouse.wfm.ts').default
+  },
+  get trail_climb(): string {
+    return require('./trail_climb.wfm.ts').default
+  },
   get volleyball_spike(): string {
     return require('./volleyball_spike.wfm.ts').default
   },

@@ -134,6 +134,8 @@ export const ENV_KIND_ID = {
   finish_line: 108,
   loaded_bar: 109,
   starting_blocks: 110,
+  trail: 121,
+  dojo_mat: 122,
 } as const
 
 /**
@@ -302,6 +304,8 @@ export const VENUE = {
     line: 2.19,
   },
   finish_line: { y: 1.65 },
+  /** A climb: where it starts along the run, its grade, and over how far it bends upward. */
+  trail: { start: 2.2, grade: 0.25, bend: 0.16 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */

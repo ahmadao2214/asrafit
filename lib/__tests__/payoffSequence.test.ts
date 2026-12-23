@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(15)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(13)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -160,7 +160,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(12)
+    expect(getters.length).toBe(14)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -371,7 +371,9 @@ describe('payoff gear', () => {
       })
       // The ball pushes soccer's net back on the second prop's bone.
       const second = Boolean(player.consts.prop2) || sport === 'soccer'
-      const all = [true, second, Boolean(player.consts.env)]
+      // The barbell is drawn as the apparatus, on the prop's matrix.
+      const held = Boolean(player.consts.prop) || sport === 'weightlifting'
+      const all = [held, second, Boolean(player.consts.env)]
       // Rotation's two opening moves hold their own kettlebell.
       const opens = [Boolean(player.consts.opens), false, false]
       expect(seen['1.00']).toEqual(opens)

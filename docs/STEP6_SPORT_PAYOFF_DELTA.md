@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 13 have their own move, 15 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 15 have their own move, 13 do not yet.** Basketball shipped in #448. Wave 1 adds the other twelve. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -22,6 +22,15 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Softball | Home run swing | `softball_swing` | Bat, ball, plate | Send it over the fence. |
 | Badminton | Jump smash | `badminton_smash` | Racquet, shuttle, net | Smash it down. |
 
+## Wave 2: ships its own move
+
+All posed in the build script, from the reels' ideas and footage of the skill.
+
+| Sport | Move | Motion file | Gear and place | Line in Sharpen |
+| --- | --- | --- | --- | --- |
+| Cross Country | Uphill drive | `trail_climb` | A climbing dirt trail | Drive up the hill. |
+| Martial Arts | Roundhouse kick | `roundhouse` | Training mat | Turn your hip over. |
+
 ## Wave 2: still on the category chain
 
 The planned first move is the first one #498 lists for each sport. The line in Sharpen names the sport's first event, or says "Bring it to game speed." when the plan can't end in time.
@@ -32,7 +41,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | Lacrosse | Endurance | Cradle and overhand shot | Stick, ball |
 | Rugby | Endurance | Diving try | Ball |
 | Ultimate Frisbee | Endurance | Layout catch | Disc |
-| Cross Country | Endurance | Trail stride | None |
 | Gymnastics | Power | Tuck flip | None |
 | Cheerleading | Power | Standing tuck | None |
 | Diving | Power | Hurdle takeoff | Board |
@@ -42,7 +50,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | Wrestling | Strength | Sprawl | None |
 | Ice Hockey | Strength | Slapshot | Stick, puck |
 | Swimming | Strength | Freestyle stroke | To decide: there is no water |
-| Martial Arts | Strength | Roundhouse kick | Heavy bag |
 
 ## Known limits in Wave 1
 

@@ -67,7 +67,32 @@ function gearColours(scheme: Scheme): string {
 }
 
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
-const CORD = ' if(m>26.5){return vec4f(col,1.);}\n'
+const CORD = ' if((m>26.5 && m<39.5) || m>42.5){return vec4f(col,1.);}\n'
+
+/** Paint for materials 40..46, sRGB: earth, grass, stone, water, its depths, a mat and its border. */
+function placeColours(scheme: Scheme): string {
+  const rows =
+    scheme === 'chalkboard'
+      ? [
+          [0.52, 0.38, 0.26],
+          [0.45, 0.56, 0.33],
+          [0.56, 0.54, 0.5],
+          [0.25, 0.47, 0.6],
+          [0.1, 0.24, 0.35],
+          [0.18, 0.23, 0.32],
+          [0.72, 0.32, 0.19],
+        ]
+      : [
+          [0.71, 0.55, 0.39],
+          [0.38, 0.5, 0.26],
+          [0.62, 0.6, 0.56],
+          [0.5, 0.72, 0.82],
+          [0.33, 0.56, 0.69],
+          [0.72, 0.77, 0.84],
+          [0.93, 0.47, 0.3],
+        ]
+  return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
 
 const GEAR_PAINT =
   () => /* wgsl */ `// The payoff sports' gear, by material from 17. A ball's marks are drawn per pixel. They soften
@@ -102,6 +127,12 @@ fn gearPaint(k:i32,q:vec3f)->vec3f{
   mark=smoothstep(.084-w,.084+w,z)*(1.-smoothstep(.1-w,.1+w,z));
  }
  return mix(base,select(day[2*k+1],night[2*k+1],dark),mark);
+}
+// The ground a sport is played on, by material from 40.
+fn placePaint(k:i32)->vec3f{
+ var night=${placeColours('chalkboard')};
+ var day=${placeColours('whiteboard')};
+ return select(day[k],night[k],paint.bg.w<.5);
 }
 `
 
@@ -377,7 +408,7 @@ ${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
   let i=min(6,i32(m+.5)-10);
   col=apparatusPaint(i);
   if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
-${gear ? '  if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
+${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){

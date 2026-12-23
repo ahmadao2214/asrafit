@@ -31,6 +31,8 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
   ['badminton', 'badminton', 3],
+  ['roundhouse', 'martial-arts', 4],
+  ['climb', 'cross-country', 1],
 ]
 /** What each move built by `build-sport-payoffs.py` lands in, and when. */
 export const MOVES: {
@@ -59,9 +61,10 @@ export const MOVES: {
     into: 1.95,
     land: 2.25,
   },
+  { sport: 'martial-arts', clip: 'roundhouse', base: 'bodyweight_squat', into: 2.86, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
-export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps']
+export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps', 'cross-country']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */

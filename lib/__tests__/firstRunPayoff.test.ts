@@ -87,6 +87,8 @@ it('names the move of every sport that has its own, with a season or not', () =>
     baseball: 'Send it over the fence.',
     softball: 'Send it over the fence.',
     badminton: 'Smash it down.',
+    'martial-arts': 'Turn your hip over.',
+    'cross-country': 'Drive up the hill.',
   }
   for (const endsInTime of [true, false])
     expect(

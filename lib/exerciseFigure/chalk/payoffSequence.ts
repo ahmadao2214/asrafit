@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Thirteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Fifteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -76,6 +76,8 @@ type SportChainId =
   | 'sprints'
   | 'volleyball'
   | 'weightlifting'
+  | 'climb'
+  | 'roundhouse'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -589,6 +591,42 @@ const DIRECTIONS = {
       2.6
     ),
   },
+  roundhouse: {
+    ink: LEGS,
+    // The push off the back foot and the turn of the hip.
+    effort: drive(0.55, 1.14),
+    shot: riding(-100, 6, always(-0.36), always(0.96), always(2.5), 2.2),
+  },
+  trail_climb: {
+    ink: LEGS,
+    // The first steps up the hill.
+    effort: drive(0.45, 1.3),
+    // Square to the hill, so its slope reads. It climbs along, then lets the runner go on up.
+    shot: riding(
+      -97,
+      4,
+      track([
+        [0, 3.85],
+        [0.5, 1.78],
+        [0.95, -0.12],
+        [1.3, -1.15],
+        [1.6, -1.45],
+        [2.1, -1.45],
+      ]),
+      track([
+        [0, 0.95],
+        [0.5, 1.02],
+        [1, 1.5],
+        [1.35, 1.82],
+        [1.65, 1.92],
+      ]),
+      track([
+        [0, 2.4],
+        [1.4, 2.75],
+      ]),
+      2.3
+    ),
+  },
   clean_and_jerk: {
     ink: LEGS,
     // The pull off the floor, then the dip and drive. The lockout is clean.
@@ -621,6 +659,8 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   gridiron_catch: AWAY + 0.1,
   track_finish: AWAY + 0.1,
   block_start: AWAY + 0.1,
+  trail_climb: AWAY + 0.1,
+  roundhouse: TOUCHDOWN + TAIL,
   clean_and_jerk: TOUCHDOWN + TAIL,
 }
 
@@ -1193,6 +1233,29 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'finish',
     held: 1.34,
   }),
+  roundhouse: sportChain({
+    clip: 'roundhouse',
+    opener: 'strength',
+    base: 'bodyweight_squat',
+    into: 2.86,
+    env: 'dojo_mat',
+    drive: 0.7,
+    hit: 1.14,
+    strike: 'kick',
+    held: 1.14,
+  }),
+  climb: sportChain({
+    clip: 'trail_climb',
+    opener: 'endurance',
+    base: 'lunge',
+    into: 2.4,
+    leaves: true,
+    env: 'trail',
+    drive: 0.6,
+    hit: 1.3,
+    strike: 'climb',
+    held: 1.12,
+  }),
   football: sportChain({
     clip: 'gridiron_catch',
     opener: 'strength',
@@ -1534,9 +1597,11 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
+  'cross-country': 'climb',
+  'martial-arts': 'roundhouse',
 }
 
-/** Thirteen sports have a chain of their own. Every other gets its training category's. */
+/** Fifteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null
@@ -2013,6 +2078,8 @@ const GRIP: Partial<Record<Exclude<PropKind, null>, number>> = {
   kettlebell: 1,
   barbell: 2,
 }
+/** Places with a ground that isn't the floor's flat line. */
+const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>(['trail', 'dojo_mat'])
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
 
@@ -2325,7 +2392,9 @@ export function createPayoffSequencePlayer({
       ...[frame.joints.ball_l, frame.joints.ball_r].map((p) => p[0] * up[0] + p[1] * up[1])
     )
     block[BONE_FLOATS + 66] = near - 0.09 * slope + width * 0.004
-    block[BONE_FLOATS + 67] = width * 0.34
+    // Where the sport brings its own ground, the chalk line under the shoes gives way to it.
+    const own = OWN_GROUND.has(chain.env) ? 1 - block[BONE_FLOATS + SCENE_HAIR + 1] : 0
+    block[BONE_FLOATS + 67] = width * 0.34 * (1 - (block[BONE_FLOATS + 44] ? own : 0))
   }
 
   /** The hips' real travel this frame, without the slide from one motion's place to another's. */

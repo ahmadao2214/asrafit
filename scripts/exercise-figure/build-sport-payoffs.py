@@ -501,12 +501,13 @@ class Runner:
         self.base = Base('sprint')
         self.rig = self.base.rig
 
-    def at(self, phase, y, speed=SPEED, drive=0):
+    def at(self, phase, y, speed=SPEED, drive=0, floor=None):
         s = self.base.at(phase % .5)
         j, hip = s['joints'], s['joints']['pelvis']
         tip = m.rx(drive)
         lower = .5 * (1 - math.cos(drive))
-        root = V(hip.x, y, hip.z - lower)
+        rise = floor or (lambda _: 0)
+        root = V(hip.x, y, hip.z - lower + rise(y))
         body = {k: root + rotate(tip, q - hip) for k, q in j.items()}
         # The eyes come up sooner than the chest does.
         up = m.rx(drive * .45)
@@ -517,9 +518,15 @@ class Runner:
             ball = j['ball_' + side]
             behind = .42 * math.sin(drive)
             target = V(ball.x, y + (ball.y - hip.y) * speed / SPEED + behind, ball.z)
-            shoe = rotate(m.rx(drive * .5), j['foot_' + side] - ball)
+            tilt = m.rx(drive * .5)
+            if floor:
+                # On a hill the sole lies along the slope, from just before it lands.
+                steep = math.atan((rise(target.y - .05) - rise(target.y + .05)) / .1)
+                tilt = m.rx(drive * .5 - steep)
+                target += Z * rise(target.y)
+            shoe = rotate(tilt, j['foot_' + side] - ball)
             plant(self.rig, body, side, target, shoe, forward(j, side))
-            out['footUp' + side.upper()] = rotate(m.rx(drive * .5), s['footUp' + side.upper()])
+            out['footUp' + side.upper()] = rotate(tilt, s['footUp' + side.upper()])
         return out
 
 
@@ -785,11 +792,174 @@ def block_start(rig, base):
     return frame, exit
 
 
+class Figure(m.Pose):
+    """A pose built up a limb at a time, for the moves where the body itself is the subject."""
+
+    def stand(self, side, ball, pitch=0, yaw=0, bend=None):
+        """A foot on (or over) the floor: `ball` is where the ball of the foot is, and `pitch` lifts the heel."""
+        shoe, up = self.shoe(side, pitch, yaw)
+        at = V(ball[0], ball[1], ball[2] + .004 + m.BALL_TO_SOLE * up.z)
+        knee, ankle = m.ik(self.j['thigh_' + side], at - shoe, bend or V(math.sin(yaw), -math.cos(yaw), 0),
+                           self.rig.length['calf_' + side], self.rig.length['foot_' + side])
+        self.leg_points(side, knee, ankle, pitch, yaw)
+
+    def limb(self, side, thigh, shin, toes, instep):
+        """A free leg by its directions. `instep` is where the top of the foot faces."""
+        knee = self.j['thigh_' + side] + thigh.unit() * self.rig.length['calf_' + side]
+        ankle = knee + shin.unit() * self.rig.length['foot_' + side]
+        toes = toes.unit()
+        up = (instep - toes * instep.dot(toes)).unit()
+        flat = self.rig.shoe[side]
+        self.j.update({'calf_' + side: knee, 'foot_' + side: ankle,
+                       'ball_' + side: ankle + toes * -flat.y + up * flat.z})
+        self.up[side] = up
+
+    def clear(self, side, least=.012):
+        """Lifts a free foot that would dip into the floor, by its heel or by its toes."""
+        ankle, ball, up = (self.j['foot_' + side], self.j['ball_' + side], self.up[side])
+        toes = ball - ankle
+        tip = ball + (toes - up * toes.dot(up)).unit() * .07
+        low = least - min(ball.z, tip.z, ankle.z - .075 * up.z)
+        if low <= 0:
+            return
+        lift = Z * low
+        knee, ankle = m.ik(self.j['thigh_' + side], ankle + lift, self.j['calf_' + side] - self.j['thigh_' + side],
+                           self.rig.length['calf_' + side], self.rig.length['foot_' + side])
+        self.j.update({'calf_' + side: knee, 'foot_' + side: ankle, 'ball_' + side: ankle + toes})
+
+    def gaze(self, yaw, pitch, bank=0):
+        self.head = m.body_rotation(pitch, bank, yaw)
+        for name in ('neck_02', 'head'):
+            self.j[name] = self.j[self.rig.parents[name]] + rotate(self.head, V(0, -.11, 1).unit()) * self.rig.length[name]
+
+
+def settle(rig, s, goal, w, steps):
+    """Pose `s` on its way into the base motion's `goal`. `steps`: how far each foot has gone, and its lift."""
+    a, b = s['joints'], goal['joints']
+    body = blend_dirs(rig, {**a, 'pelvis': mix(a['pelvis'], b['pelvis'], w)}, b, w)
+    out = {**s, 'joints': body, 'headR': ortho([mix(p, q, w) for p, q in zip(s['headR'], goal['headR'])])}
+    for side, _ in SIDES:
+        k, lift = steps[side]
+        key = 'footUp' + side.upper()
+        shoe = slerp(a['ball_' + side] - a['foot_' + side], b['ball_' + side] - b['foot_' + side], k) * rig.length['ball_' + side]
+        ball = mix(a['ball_' + side], b['ball_' + side], k) + Z * lift
+        plant(rig, body, side, ball, shoe * -1, mix(*((q['calf_' + side] - q['thigh_' + side]).unit() for q in (a, b)), w))
+        out[key] = slerp(s[key], goal[key], k)
+    return out
+
+
+def hop(t, a, b, lift):
+    """A foot's own step between two times: how far it has gone, and how high it is."""
+    u = clamp((t - a) / (b - a), 0, 1)
+    return smooth((u - .12) / .76), lift * math.sin(math.pi * u) ** 2
+
+
+def key(t, *keys):
+    return flow(t, *((a, V(b, 0, 0)) for a, b in keys)).x
+
+
+def roundhouse(rig, base):
+    """Martial arts: from a guard, the rear leg comes up and round. The standing foot pivots, the hip
+    turns over, the shin lands level, and the foot comes back down."""
+    land, HIT = 2.25, 1.14
+    LEFT, RIGHT = V(.10, -.26, 0), V(-.17, .26, 0)
+
+    def fighter(t):
+        # How far the hips have turned over the standing leg.
+        turn = key(t, (.55, -.55), (.74, -.40), (.92, .55), (HIT, 1.48), (1.24, 1.60), (1.44, .80), (1.66, .05), (2.0, 0))
+        chest = key(t, (.55, -.50), (.74, -.50), (.92, .10), (HIT, .92), (1.24, 1.02), (1.44, .50), (1.66, .0), (2.0, 0))
+        back = key(t, (.55, .10), (.78, .14), (.95, -.16), (HIT, -.56), (1.24, -.54), (1.46, -.12), (1.70, .10))
+        root = flow(t, (.45, V(-.03, .02, .86)), (.74, V(.04, -.10, .85)), (.95, V(.07, -.17, .93)), (HIT, V(.07, -.20, .965)),
+                    (1.26, V(.07, -.20, .96)), (1.48, V(.05, -.17, .90)), (1.70, V(.02, -.10, .84)))
+        p = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
+        p.gaze(chest * .35, .10 + .35 * min(0, back))
+        pivot = key(t, (.60, .35), (.80, .60), (1.0, 1.75), (HIT, 2.25), (1.28, 2.25), (1.50, 1.2), (1.68, .35))
+        heel = .30 * smooth((t - .74) / .14) * (1 - smooth((t - 1.40) / .2))
+        p.stand('l', LEFT, heel, pivot)
+        up = smooth((t - .70) / .12)
+        down = smooth((t - 1.50) / .20)
+        if t < .70:
+            p.stand('r', RIGHT, .35 + .45 * smooth((t - .56) / .14), -.75, V(-.45, -1, 0))
+        else:
+            q = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
+            q.stand('r', RIGHT, .80, -.75, V(-.45, -1, 0))
+            a, c = q.j, None
+            step = lambda n, k: (a[n] - a[k]).unit()
+            off = (step('calf_r', 'thigh_r'), step('foot_r', 'calf_r'))
+            goal = base.at(INTO['roundhouse'] + t - land)['joints']
+            q.stand('r', V(goal['ball_r'].x, goal['ball_r'].y, 0), .15, -.35)
+            on = (step('calf_r', 'thigh_r'), step('foot_r', 'calf_r'))
+            # The knee leads with the heel tucked behind it, then the shin whips round level.
+            thigh = flow(t, (.70, off[0]), (.90, V(-.62, -.72, .12)), (1.03, V(-.20, -.97, .20)), (HIT, V(.02, -.97, .22)),
+                         (1.24, V(.10, -.97, .20)), (1.38, V(-.12, -.96, .10)), (1.54, V(-.25, -.80, -.45)), (1.70, on[0]))
+            shin = flow(t, (.70, off[1]), (.90, V(-.62, .76, -.20)), (1.03, V(-.93, .10, .02)), (HIT, V(.04, -1, .06)),
+                        (1.22, V(.26, -.96, .02)), (1.38, V(-.72, .55, -.30)), (1.54, V(-.15, .30, -.94)), (1.70, on[1]))
+            toes = flow(t, (.70, V(-.60, -.45, -.75)), (.90, V(-.75, .30, -.55)), (1.03, V(-.90, -.20, -.10)), (HIT, V(.10, -1, .04)),
+                        (1.22, V(.32, -.93, 0)), (1.38, V(-.75, .10, -.60)), (1.54, V(-.30, -.60, -.70)), (1.70, V(-.34, -.94, -.10)))
+            instep = flow(t, (.70, V(-.3, -.7, .7)), (.90, V(-.5, -.75, .3)), (1.03, V(.15, -.95, .25)), (HIT, V(.97, .05, .25)),
+                          (1.22, V(.92, .3, .25)), (1.38, V(.2, -.9, .3)), (1.54, V(-.1, -.7, .7)), (1.70, Z))
+            p.limb('r', thigh, shin, toes, instep)
+            p.clear('r')
+        for side, s in SIDES:
+            face = p.j['head']
+            guard = face + rotate(m.rz(chest * .8), V(.085 * s, -.20 if s > 0 else -.15, -.10))
+            if s < 0:
+                # The kicking side's arm swings down past the hip as the leg goes up.
+                sh = p.j['upperarm_r']
+                w = smooth((t - .80) / .26) * (1 - smooth((t - 1.24) / .26))
+                guard = mix(guard, sh + V(-.16, .22, -.42), w)
+                along = slerp(V(.15, -.35, 1), V(-.1, .35, -.9), w)
+                p.hand(side, guard, V(-.7, .3, -.7), along, V(.9, -.2, .2), 1.0)
+            else:
+                p.hand(side, guard, rotate(m.rz(chest), V(.5, -.25, -1)), V(-.1, -.25, 1), rotate(m.rz(chest), V(-1, .1, 0)), 1.0)
+        return p.frame()
+
+    def frame(t):
+        s = fighter(t)
+        if t < 1.7:
+            return s
+        goal = base.at(INTO['roundhouse'] + t - land)
+        return settle(rig, s, goal, smooth((t - 1.70) / .5), dict(l=hop(t, 1.76, 2.06, .07), r=(1, 0)))
+
+    return frame, land
+
+
+def trail_climb(rig, base):
+    """Cross country: off the flat and up a trail, short quick steps, driving the knees, and on out
+    of the picture still climbing."""
+    run, exit = Runner(), AWAY
+    level(run.rig, base)
+    RATE, PACE, START = .78, 4.15, 4.1
+    floor = hill(**TRAIL)
+
+    def frame(t):
+        # Leaning into the slope from the ankles, not folding at the waist.
+        lean = .16 * smooth((t - .35) / .5)
+        return run.at(.20 + t * RATE, START - PACE * t, PACE / RATE, lean, floor)
+
+    frame.floor = floor
+    return frame, exit
+
+
+# `VENUE.trail`: where the climb starts, how steep it is, and over how far it bends upward.
+TRAIL = dict(start=2.2, grade=.25, bend=.16)
+
+
+def hill(start, grade, bend):
+    return lambda y: grade * bend * math.log1p(math.exp(min(60, (start - y) / bend)))
+
+
 POSED = {
+    'trail_climb': (trail_climb, 'bodyweight_squat'),
+    'roundhouse': (roundhouse, 'bodyweight_squat'),
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
 }
+
+
+# The base motion's time at the landing, for the posed moves that settle in it. The others leave.
+INTO = dict(clean_and_jerk=2.86, roundhouse=2.86)
 
 
 # ---------------------------------------------------------------- assembling and checking
@@ -803,16 +973,17 @@ DOWN = .0265   # a shoe's ball this low is on the floor
 SPREAD = 9     # frames over which a correction fades in or out
 
 
-def pin(rig, frames, land):
+def pin(rig, frames, land, floor=None):
     """Holds each foot still for as long as it is on the floor. From the landing on it stands where
-    the base motion has it."""
+    the base motion has it. `floor` is the ground's height along the run, where it isn't flat."""
+    floor = floor or (lambda y: 0)
     land = round(land * FPS) if land else len(frames)
     for side, _ in SIDES:
         name = 'ball_' + side
         at = [f['joints'][name] for f in frames]
         runs, start = [], None
         for i in range(len(at) + 1):
-            low = i < len(at) and at[i].z < DOWN
+            low = i < len(at) and at[i].z - floor(at[i].y) < DOWN
             if low and start is None:
                 start = i
             elif not low and start is not None:
@@ -820,7 +991,7 @@ def pin(rig, frames, land):
                 start = None
         shift = [None] * len(at)
         for a, b in runs:
-            still = at[land] if b >= land else sorted(range(a, b + 1), key=lambda i: at[i].z)[0]
+            still = at[land] if b >= land else sorted(range(a, b + 1), key=lambda i: at[i].z - floor(at[i].y))[0]
             still = still if isinstance(still, V) else at[still]
             for i in range(a, b + 1):
                 shift[i] = V(still.x - at[i].x, still.y - at[i].y, 0) if i < land else V(0, 0, 0)
@@ -841,6 +1012,7 @@ def pin(rig, frames, land):
             if d.length() < 1e-5:
                 continue
             j = f['joints']
+            d += Z * (floor(j[name].y + d.y) - floor(j[name].y))
             hip, knee, foot = j['thigh_' + side], j['calf_' + side], j['foot_' + side]
             shoe = j[name] - foot
             knee, foot = m.ik(hip, foot + d, knee - hip, rig.length['calf_' + side], rig.length['foot_' + side])
@@ -850,7 +1022,7 @@ def pin(rig, frames, land):
 
 def assemble(rig, frame, land, leaves):
     play = round((land + (AFTER if leaves else TAIL)) * FPS)
-    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], None if leaves else land)
+    frames = pin(rig, [ready(frame(i / FPS)) for i in range(play + 1)], None if leaves else land, getattr(frame, 'floor', None))
     last, first = frames[-1], frames[0]
     for i in range(1, CLOSE):
         w = smooth(i / CLOSE)
@@ -911,7 +1083,8 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008,
+           trail_climb=.0013)
 
 
 def main():
@@ -932,8 +1105,8 @@ def main():
             print(name, 'moved', [round(c, 3) for c in reel.move])
         else:
             frame, land = POSED[name][0](base.rig, base)
-            into = 2.86 if name == 'clean_and_jerk' else None
-        rig = base.rig if spec or into else Runner().rig
+            into = INTO.get(name)
+        rig = base.rig
         frames = assemble(rig, frame, land, into is None)
         camera = dict(right=(0, -1, 0), dir=(-1, 0, 0), up=(0, 0, 1), uc=0, zc=1.2, ortho=4, aspect=1)
         # The file only says "a ball-like prop": the player knows each sport's equipment.

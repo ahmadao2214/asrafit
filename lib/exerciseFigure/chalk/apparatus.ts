@@ -13,7 +13,9 @@
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
  * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
  * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
- * 27 cord (nets and strings, too thin for an inner outline).
+ * 27 cord (nets and strings, too thin for an inner outline). From 40 up they are the ground some
+ * sports are played on (`placePaint`): 40 earth, 41 grass, 42 stone; and flat, with no outline: 43 water,
+ * 44 the water's depths, 45 a mat, 46 its border.
  */
 import { loadPropSdf } from '../props'
 import {
@@ -76,6 +78,11 @@ const MAT_WOOD = 24
 const MAT_NAVY = 25
 const MAT_WHITE = 26
 const MAT_CORD = 27
+const MAT_EARTH = 40
+const MAT_GRASS = 41
+const MAT_STONE = 42
+const MAT_TATAMI = 45
+const MAT_BORDER = 46
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -655,6 +662,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   starting_blocks: true,
   finish_line: true,
   loaded_bar: true,
+  trail: true,
+  dojo_mat: true,
 }
 
 /** Whether a clip draws any of the payoff sports' own gear or places: CHALK_GEAR_SHADER's. */
@@ -1038,6 +1047,27 @@ function wedge(
   ])
 }
 
+/** Along the trail: where, which edge (-1 is the near one), and how big. */
+const TRAIL_STONES = [
+  [3.1, 1, 0.07],
+  [1.35, -1, 0.075],
+  [1.12, -1, 0.045],
+  [-0.2, 1, 0.09],
+  [-1.5, -1, 0.06],
+  [-2.6, 1, 0.08],
+  [-3.4, -1, 0.07],
+] as const
+const TRAIL_TUFTS = [
+  [3.6, -1],
+  [2.3, 1],
+  [0.6, 1],
+  [0.15, -1],
+  [-0.95, 1],
+  [-2.1, -1],
+  [-3.1, 1],
+  [-4.1, -1],
+] as const
+
 function venue(m: Geometry, kind: SportVenue): void {
   switch (kind) {
     case 'soccer_goal': {
@@ -1189,6 +1219,57 @@ function venue(m: Geometry, kind: SportVenue): void {
           k % 2 ? MAT_WHITE : MAT_NAVY
         )
       }
+      return
+    }
+    case 'dojo_mat':
+      // Its top is the floor.
+      slab(m, [0, 0, -0.016], [1.6, 1.6, 0.0155], MAT_TATAMI)
+      for (const s of [-1, 1]) {
+        slab(m, [0, s * 1.7, -0.016], [1.8, 0.1, 0.0155], MAT_BORDER)
+        slab(m, [s * 1.7, 0, -0.016], [0.1, 1.6, 0.0155], MAT_BORDER)
+      }
+      return
+    case 'trail': {
+      const { start, grade, bend } = VENUE.trail
+      const rise = (y: number) => grade * bend * Math.log1p(Math.exp((start - y) / bend))
+      // A strip of dirt with ragged edges, cut away at the near side so the climb shows.
+      const rows = Array.from({ length: 41 }, (_, k) => 5 - 0.25 * k)
+      const wide = (y: number, s: number) => s * 0.5 + 0.07 * Math.sin(5.3 * y + 2 * s)
+      const quad = (pts: Vec3[], mat: number) => {
+        const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
+        const ids = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], mat))
+        m.I.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3])
+      }
+      const edge = (y: number, s: number, down = 0): Vec3 => [wide(y, s), y, rise(y) - 0.004 - down]
+      const deep = (y: number) => 0.1 + 0.035 * Math.sin(7.1 * y)
+      rows.slice(1).forEach((y, k) => {
+        const was = rows[k]
+        quad([edge(was, -1), edge(y, -1), edge(y, 1), edge(was, 1)], MAT_EARTH)
+        quad(
+          [edge(was, -1, deep(was)), edge(y, -1, deep(y)), edge(y, -1), edge(was, -1)],
+          MAT_EARTH
+        )
+      })
+      // Stones and tufts along both edges, all below the shins.
+      for (const [y, s, r] of TRAIL_STONES)
+        sphere(m, BONE_ENV, [wide(y, s) + s * 0.05, y, rise(y) + r * 0.3], r, MAT_STONE, 7, 5)
+      for (const [y, s] of TRAIL_TUFTS)
+        for (const [lean, tall] of [
+          [-0.05, 0.13],
+          [0.01, 0.19],
+          [0.07, 0.12],
+        ])
+          tube(
+            m,
+            [
+              [wide(y, s) + s * 0.05, y + lean * 0.4, rise(y) - 0.02],
+              [wide(y, s) + s * 0.06, y + lean, rise(y) + tall],
+            ],
+            0.011,
+            MAT_GRASS,
+            false,
+            5
+          )
       return
     }
     case 'starting_blocks': {
