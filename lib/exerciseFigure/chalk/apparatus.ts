@@ -50,6 +50,7 @@ import {
   VENUE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
+import { JOINT_NAMES } from '../motion'
 import { add, cross, len, mul, sub, unit } from './pose'
 import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './sculpt'
 
@@ -575,7 +576,13 @@ function tube(
 }
 
 /** An axis-aligned slab whose faces have their own vertices, so its edges stay crisp. */
-function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
+function slab(
+  m: Geometry,
+  centre: Vec3,
+  half: Vec3,
+  mat: number,
+  bones: [number, number, number] = [BONE_ENV, BONE_ENV, 0]
+): void {
   for (let a = 0; a < 3; a++)
     for (const s of [-1, 1]) {
       const n: Vec3 = [0, 0, 0]
@@ -590,9 +597,7 @@ function slab(m: Geometry, centre: Vec3, half: Vec3, mat: number): void {
         [1, -1],
         [1, 1],
         [-1, 1],
-      ].map(([i, j]) =>
-        m.vertex(add(o, add(mul(u, i), mul(v, j))), n, [BONE_ENV, BONE_ENV, 0], mat)
-      )
+      ].map(([i, j]) => m.vertex(add(o, add(mul(u, i), mul(v, j))), n, bones, mat))
       m.I.push(p, q, r, p, r, t)
     }
 }
@@ -692,6 +697,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   racquetball: true,
   field_hockey_stick: true,
   field_hockey_ball: true,
+  ice_hockey_stick: true,
+  puck: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -954,6 +961,40 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
     case 'field_hockey_ball':
       sphere(m, bone, [0, 0, 0], BALL_RADIUS.field_hockey_ball, MAT_WHITE, 24, 14)
       return
+    case 'ice_hockey_stick': {
+      // A long shaft, and a blade that lies flat on the ice when the shaft leans at the shot's angle.
+      const [lean, up] = [0.66, 0.75]
+      const at = (toe: number, high: number): [number, number] => [
+        -up * toe - lean * high,
+        1.07 + lean * toe - up * high,
+      ]
+      plate(
+        m,
+        bone,
+        [at(-0.02, 0), at(0.29, 0), at(0.3, 0.05), at(-0.02, 0.075)],
+        0.009,
+        MAT_WHITE,
+        MAT_WHITE
+      )
+      tube(
+        m,
+        [
+          [0, 0, -0.26],
+          [0, 0, 1.05],
+        ],
+        0.0165,
+        MAT_WOOD,
+        false,
+        12,
+        bone,
+        [0, 1, 0]
+      )
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.27, -0.13, 0.019, 0.004, MAT_WHITE, 14)
+      return
+    }
+    case 'puck':
+      rod(m, bone, [0, 0, 0], [0, 0, 1], -0.017, 0.017, BALL_RADIUS.puck, 0.004, MAT_STEEL, 28)
+      return
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
       sphere(m, bone, [0, 0, 0], 0.024, MAT_RIM, 16, 9)
@@ -1156,6 +1197,29 @@ const floorLine = (m: Geometry, [x, y]: readonly number[], [w, h]: readonly numb
 /** The two lines of a lane, along the run. */
 const lane = (m: Geometry, y: number, half = 3.4) => {
   for (const s of [-1, 1]) floorLine(m, [s * 0.61, y], [0.045, half])
+}
+
+/**
+ * A skate under one shoe, in the resting figure's own metres. Its first bone is the venue's, so it
+ * fades with the ice, and all its weight is on the second, so it goes where the foot goes.
+ */
+function skate(m: Geometry, side: number): void {
+  const [x, sole, ice] = [side * 0.1, -0.96, -0.96 - VENUE.ice_rink.blade]
+  const foot: [number, number, number] = [
+    BONE_ENV,
+    JOINT_NAMES.indexOf(side > 0 ? 'ball_l' : 'ball_r'),
+    1,
+  ]
+  slab(m, [x, -0.08, ice + 0.012], [0.004, 0.155, 0.012], MAT_STEEL, foot)
+  slab(m, [x, -0.08, ice + 0.03], [0.009, 0.14, 0.007], MAT_WHITE, foot)
+  for (const y of [-0.165, 0.025])
+    slab(
+      m,
+      [x, y, (sole + ice) / 2 + 0.018],
+      [0.016, 0.032, (sole - ice) / 2 - 0.016],
+      MAT_WHITE,
+      foot
+    )
 }
 
 /** A ramp that rises from `from` to `to` along Y. */
@@ -1389,6 +1453,16 @@ function venue(m: Geometry, kind: SportVenue): void {
       for (const s of x)
         slab(m, [s, y - depth / 2, board / 2], [0.012, depth / 2, board / 2], MAT_NAVY)
       floorLine(m, [middle, y], [(x[1] - x[0]) / 2 + 0.4, 0.03])
+      return
+    }
+    case 'ice_rink': {
+      // The blue line, up the boards as it is painted, and the skates.
+      const { line, boards, from, top } = VENUE.ice_rink
+      const [middle, half] = [(from[0] + from[1]) / 2, (from[1] - from[0]) / 2]
+      slab(m, [(boards - 1.3) / 2, line, 0.002], [(boards + 1.3) / 2, 0.14, 0.002], MAT_BLUE)
+      slab(m, [boards, line, top / 2], [0.004, 0.14, top / 2], MAT_BLUE)
+      for (const z of [0.012, top]) slab(m, [boards, middle, z], [0.012, half, 0.012], MAT_LINE)
+      for (const s of [-1, 1]) skate(m, s)
       return
     }
     case 'front_wall': {

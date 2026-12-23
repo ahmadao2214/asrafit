@@ -80,6 +80,13 @@ const SPORTS: Record<
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
   badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.024, hands: 'r' },
+  'ice-hockey': {
+    category: 4,
+    strike: 'slapshot',
+    by: 'gear',
+    radius: BALL_RADIUS.puck,
+    hands: 'lr',
+  },
   'field-hockey': {
     category: 1,
     strike: 'shot',

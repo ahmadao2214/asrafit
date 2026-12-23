@@ -49,6 +49,7 @@ const SHARPEN_LINES: Partial<Record<Sport, string>> = {
   basketball: 'Take it to the rim.',
   cricket: 'Drive it through the covers.',
   'field-hockey': 'Rattle the backboard.',
+  'ice-hockey': 'Rip the slap shot.',
   football: 'Haul in the touchdown.',
   'general-fitness': 'Explode onto the box.',
   golf: 'Split the fairway.',

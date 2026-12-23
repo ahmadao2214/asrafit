@@ -85,7 +85,7 @@ describe('payoff motions', () => {
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
-    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(11)
+    expect(slugs.filter(([, chain]) => chain === 'endurance')).toHaveLength(10)
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
@@ -228,7 +228,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(16)
+    expect(getters.length).toBe(17)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -475,6 +475,8 @@ describe('payoff gear', () => {
     expect(closest('cricket_drive', held(0.585))).toBeLessThan(0.08)
     expect(closest('racquetball_kill', held(0.33))).toBeLessThan(0.06)
     expect(closest('field_hockey_hit', held(0.67))).toBeLessThan(0.08)
+    // The puck meets the middle of a blade that sticks out 0.3 m from the shaft.
+    expect(closest('slap_shot', held(1.13))).toBeLessThan(0.18)
     expect(
       closest('volleyball_spike', ({ joints, propM }) =>
         between(joints.middle_01_r, centre(propM!))
@@ -544,6 +546,27 @@ describe('payoff gear', () => {
     expect(Math.abs(furthest - (y - depth + r))).toBeLessThan(0.05)
     // On the floor until it is hit, not in it.
     expect(Math.abs(ball(1.2)[2] - r)).toBeLessThan(0.015)
+  })
+
+  it('stands the hockey player on skates that touch the ice', () => {
+    for (const athlete of ['standard', 'female'] as const) {
+      const player = createPayoffSequencePlayer({ sport: 'ice-hockey', athlete })
+      const block = player.packed(playTo(player, 3))
+      const blades = meshesForClip(player.consts, athlete).flatMap(({ v }) => {
+        const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+        const heights: number[] = []
+        for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
+          const [first, foot, weight] = bytes.subarray(k * VERTEX_BYTES + 32)
+          if (first !== BONE_ENV || foot >= BONE_PROP) continue
+          expect(weight).toBe(255)
+          const p = [0, 1, 2].map((axis) => v[k * VERTEX_FLOATS + axis]) as [number, number, number]
+          heights.push(apply(block, foot, p)[2])
+        }
+        return heights
+      })
+      expect(blades.length).toBeGreaterThan(0)
+      expect(Math.abs(Math.min(...blades))).toBeLessThan(0.012)
+    }
   })
 
   it('swings the cricket bat clear of the wicket', () => {
@@ -683,6 +706,7 @@ describe('payoff gear', () => {
       'cricket',
       'racquetball',
       'field-hockey',
+      'ice-hockey',
     ]) {
       const player = createPayoffSequencePlayer({ sport })
       const t = play(player, 0, 3.45)
@@ -733,7 +757,9 @@ describe('payoff gear', () => {
           // The hardest a ball changes speed is when it is hit, so a tap may not beat that.
           // Outside its own move the ball is gone within 0.6 s.
           const jump = steps(t, phase === 'sharpen' ? 1.5 : 0.7, player)
-          expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
+          // The puck leaves at 32 m/s in the frame the camera sets off on 7.9 m back up the ice.
+          const give = sport === 'ice-hockey' ? 0.12 : 0.05
+          expect([chain, tap, phase, jump < plain + give]).toEqual([chain, tap, phase, true])
         }
     }
   }, 30_000)

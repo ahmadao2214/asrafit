@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Seventeen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Eighteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -80,6 +80,7 @@ type SportChainId =
   | 'cricket'
   | 'racquetball'
   | 'field-hockey'
+  | 'ice-hockey'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -599,6 +600,26 @@ const DIRECTIONS = {
     effort: drive(0.76, 1.35),
     shot: riding(-97, 14, always(0), always(1.12), always(2.95), 2.6),
   },
+  slap_shot: {
+    ink: LEGS,
+    // The wind-up onto the back leg, then through the puck.
+    effort: drive(0.6, 1.35),
+    // Beside the glide, and still once the puck is on its way.
+    shot: riding(
+      -76,
+      8,
+      track([
+        [0, 6.2],
+        [0.95, 0.85],
+        [1.35, -1.65],
+        [1.6, -1.85],
+        [2.1, -1.85],
+      ]),
+      always(1.1),
+      always(3.1),
+      2.7
+    ),
+  },
   field_hockey_hit: {
     ink: LEGS,
     // The step in over the ball.
@@ -667,6 +688,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   softball_swing: TOUCHDOWN + TAIL,
   gridiron_catch: AWAY + 0.1,
   track_finish: AWAY + 0.1,
+  slap_shot: AWAY + 0.1,
   block_start: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
   golf_drive: TOUCHDOWN + TAIL,
@@ -1293,6 +1315,20 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'launch',
     held: 1.37,
   }),
+  'ice-hockey': sportChain({
+    clip: 'slap_shot',
+    opener: 'strength',
+    base: 'bodyweight_squat',
+    into: 2.9,
+    leaves: true,
+    prop: 'ice_hockey_stick',
+    prop2: 'puck',
+    env: 'ice_rink',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'slapshot',
+    held: 1.37,
+  }),
   'field-hockey': sportChain({
     clip: 'field_hockey_hit',
     opener: 'endurance',
@@ -1641,9 +1677,10 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   cricket: 'cricket',
   racquetball: 'racquetball',
   'field-hockey': 'field-hockey',
+  'ice-hockey': 'ice-hockey',
 }
 
-/** Seventeen sports have a chain of their own. Every other gets its training category's. */
+/** Eighteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null

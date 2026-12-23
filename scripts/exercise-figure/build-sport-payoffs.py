@@ -621,7 +621,17 @@ def strain(side, sh, elbow, wrist, along, palm):
     return .1 * bend ** 2 + 4 * max(0, bend - .45) ** 2 + 6 * up.length() * max(0, twist - 1.4) ** 2
 
 
-def take_hold(rig, frames, grips, poles, square):
+def through_arm(g, d, sh, elbow, wrist, ends):
+    """How far a stick that runs from `ends[0]` to `ends[1]` cuts into the arm, squared."""
+    total = 0
+    for a, b, us, r in ((sh, elbow, (.5, .8), .07), (elbow, wrist, (0, .25, .5, .75), .062)):
+        for u in us:
+            p = mix(a, b, u)
+            total += max(0, r - (p - g - d * clamp((p - g).dot(d), *ends)).length()) ** 2
+    return total
+
+
+def take_hold(rig, frames, grips, poles, square, ends=None):
     """Closes both hands on the stick in every frame. `f['stick']` is (grip, along). The stick's roll
     is free except where `square` names it, `(frame, face normal)`: elsewhere it takes the roll that
     is easiest on both wrists and changes smoothly."""
@@ -649,7 +659,10 @@ def take_hold(rig, frames, grips, poles, square):
         for side, grip in grips.items():
             wrist = grip.wrist(side, g, d, n)
             along, palm, _ = grip.axes(side, d, n)
-            total += strain(side, *reach(rig, f['joints'], side, wrist, poles(i, side, f)), along, palm)
+            arm = reach(rig, f['joints'], side, wrist, poles(i, side, f))
+            total += strain(side, *arm, along, palm)
+            if ends:
+                total += 900 * through_arm(g, d, *arm, ends)
         return total
 
     marks = sorted({*range(0, len(frames), OFTEN), hit, len(frames) - 1})
@@ -735,7 +748,9 @@ def strokes(rig, s, seconds=2.4):
         f['stick'] = V(*at['grip'](t)), V(*at['along'](t)).unit()
         f['pole'] = {q: V(*at['pole_' + q](t)) for q in 'lr'}
         frames.append(f)
-    take_hold(rig, frames, s['hands'], lambda i, side, f: f['pole'][side], (round(s['hit'] * FPS), V(*s['face']).unit()))
+    if 'chest_off' in s:
+        off_chest(frames, *s['chest_off'])
+    take_hold(rig, frames, s['hands'], lambda i, side, f: f['pole'][side], (round(s['hit'] * FPS), V(*s['face']).unit()), s.get('ends'))
     # A hand that holds nothing goes where its own keys send it, half open.
     for side, keys in s.get('free', {}).items():
         to = keyed(keys)
@@ -752,6 +767,34 @@ def strokes(rig, s, seconds=2.4):
 
 
 COVER = V(-.55, -.83, 0)
+
+
+def off_chest(frames, above, below, keep):
+    """Moves a long stick straight out from the chest until the part `above` and `below` the middle of
+    the grip is `keep` clear of the spine. It moves in and out smoothly."""
+    def short(f, s):
+        (g, d), j = f['stick'], f['joints']
+        spine = [j[k] for k in ('pelvis', 'spine_02', 'spine_04', 'spine_05', 'neck_01')]
+        near = 9
+        for q in range(9):
+            p = g + f['out'] * s + d * lerp(-above, below, q / 8)
+            for a, b in zip(spine, spine[1:]):
+                u = clamp((p - a).dot(b - a) / (b - a).dot(b - a), 0, 1)
+                near = min(near, (p - mix(a, b, u)).length())
+        return keep - near
+
+    need = []
+    for f in frames:
+        j = f['joints']
+        across = j['upperarm_l'] - j['upperarm_r']
+        f['out'] = V(across.y, -across.x, 0).unit()
+        need.append(next((s / 100 for s in range(60) if short(f, s / 100) <= 0), .6))
+    wide = 7
+    top = [max(need[max(0, i - wide):i + wide + 1]) for i in range(len(need))]
+    for i, f in enumerate(frames):
+        near = [(math.exp(-(k / wide) ** 2 * 2), top[clamp(i + k, 0, len(top) - 1)]) for k in range(-wide, wide + 1)]
+        g, d = f['stick']
+        f['stick'] = g + f['out'] * (sum(w * v for w, v in near) / sum(w for w, _ in near)), d
 
 
 def cover_drive(rig):
@@ -811,6 +854,49 @@ def low_shot(rig):
         pole_l=((0, -.2, -.8, .1), (.9, -.5, -.7, .1), (1.35, -.1, -.9, .3), (1.65, .7, -.3, .1), (2.4, .8, .1, -.4)),
         pole_r=((0, .2, .7, -.6), (.9, .2, .55, -.85), (1.35, .1, .7, -.7), (1.65, -.7, .5, -.4), (2.4, -.8, .2, -.6)),
     ))
+
+
+# The skates in the app: from the sole of the shoe to the edge of the blade.
+BLADE = .055
+
+
+def slap_shot(rig, hit=1.35, pace=5.6, past=1.6):
+    """Ice Hockey: gliding in on both skates, a full wind-up, the weight onto the front leg through
+    the puck, and away on that skate with the back one off the ice."""
+    frames = strokes(rig, dict(
+        hit=hit, face=(-.05, -1, 0),
+        hands=dict(l=Grip(-.22, math.pi), r=Grip(.18, 0)), chest_off=(.27, .2, .2), ends=(-.27, 1),
+        root=((0, .06, .08, .70), (.55, .05, .13, .72), (.95, .05, .15, .72), (1.2, .03, 0, .62), (1.35, .02, -.12, .565), (1.6, 0, -.27, .60), (2.0, 0, -.30, .66), (2.4, 0, -.30, .67)),
+        hips=((0, -.9, .5, 0), (.6, -1.15, .42, 0), (.95, -1.2, .42, 0), (1.2, -.9, .5, .05), (1.35, -.55, .5, .05), (1.6, -.15, .45, 0), (2.4, -.1, .4, 0)),
+        chest=((0, -1.05, .55, 0), (.6, -1.75, .58, -.05), (.95, -2.0, .55, -.05), (1.15, -1.65, .55, 0), (1.35, -.85, .56, 0), (1.5, -.25, .48, 0), (1.8, .1, .42, 0), (2.4, .05, .42, 0)),
+        head=((0, -.7, .4, 0), (.95, -.85, .5, 0), (1.35, -.9, .55, 0), (1.62, -.25, .3, 0), (2.4, 0, .22, 0)),
+        foot_l=((0, -.03, -.27, -.3, 0, 0), (.8, -.03, -.27, -.3, 0, 0), (1.25, -.03, -.46, -.25, 0, 0), (2.4, -.03, -.46, -.15, 0, 0)),
+        foot_r=((0, .03, .36, -.6, 0, 0), (1.1, .03, .36, -.6, 0, 0), (1.35, .02, .44, -.6, .1, 0), (1.62, .02, .62, -.5, .55, .10), (2.0, .02, .66, -.45, .8, .20), (2.4, .02, .66, -.45, .8, .20)),
+        grip=((0, -.42, -.10, .785), (.5, -.42, -.02, .79), (.74, -.36, .30, .95), (.92, -.30, .44, 1.10), (1.04, -.30, .44, 1.11), (1.15, -.36, .26, .97), (1.25, -.42, -.04, .81), (1.35, -.42, -.34, .75), (1.44, -.26, -.62, .80), (1.55, -.02, -.80, .88), (1.75, .10, -.78, .97), (2.4, .12, -.78, .98)),
+        along=((0, -.66, 0, -.75), (.48, -.64, .15, -.75), (.72, -.35, .93, -.1), (.92, 0, .72, .68), (1.04, .05, .72, .68), (1.15, -.15, .98, .1), (1.25, -.58, .55, -.60), (1.35, -.66, -.06, -.75), (1.44, -.55, -.65, -.46), (1.56, -.28, -.88, .32), (1.75, .12, -.78, .62), (2.4, .15, -.74, .66)),
+        pole_l=((0, -.2, -.9, .2), (.9, -.6, -.6, -.4), (1.35, -.2, -.9, .4), (1.65, .8, -.2, -.2), (2.4, .8, 0, -.4)),
+        pole_r=((0, .3, .8, -.5), (.9, .2, .6, -.8), (1.35, .2, .8, -.6), (1.65, -.8, .4, -.4), (2.4, -.8, .3, -.6)),
+    ), 2.6)
+    for i, f in enumerate(frames):
+        # The shot is `past` the middle: the glide in is long, and the camera sees only 5 m deep.
+        on = V(0, -pace * (i / FPS - hit) - past, BLADE)
+        f['joints'] = {k: q + on for k, q in f['joints'].items()}
+        f['prop'][0] = f['prop'][0] + on
+    return frames
+
+
+def slapped(along, side, radius, pace, away):
+    """A puck that slides along ahead of the skates until the blade meets it, `side` of the shaft."""
+    def place(reel, t, _):
+        if not hasattr(reel, 'mark'):
+            hit = reel.body(reel.s['hit'])['propM']
+            at = column(hit, 3) + column(hit, 2) * along + column(hit, 0) * side
+            reel.mark = V(at.x, at.y - radius - .009, .018)
+            print('the puck is hit at', [round(c, 3) for c in reel.mark], 'blade', round(at.z, 3))
+        a = t - reel.s['hit']
+        c = reel.mark + (away * a if a > 0 else V(0, -pace * a, 0))
+        return (X, Y, Z), V(c.x, max(-7.1, c.y), c.z)
+    return place
 
 
 def golfer(rig):
@@ -896,6 +982,9 @@ REELS = {
         pose=low_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
         stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=scored(.67, .025, .04, V(4.8, -15, 1.5), HOCKEY_GOAL)),
+    'slap_shot': dict(
+        pose=slap_shot, base='bodyweight_squat', exit=AWAY, move=(0, 0, 0), hit=1.35,
+        clock=((0, 0), (2.6, 156)), ball=slapped(1.13, -.15, .05, 5.6, V(.8, -32, 3))),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
@@ -1326,7 +1415,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(slap_shot=.0014, field_hockey_hit=.0014, racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():

@@ -305,6 +305,7 @@ export const BALL_RADIUS = {
   cricket_ball: 0.042,
   racquetball: 0.034,
   field_hockey_ball: 0.04,
+  puck: 0.05,
 } as const
 
 /**
@@ -353,6 +354,8 @@ export const VENUE = {
   stumps: { x: 0.22, y: 1.31, crease: 0.1 },
   /** Half a real goal's size, with the boards at theirs. `scored()` stops the ball on the back. */
   field_hockey_goal: { x: [-1.15, 0.85], y: -1.5, top: 1.35, depth: 0.5, board: 0.42 },
+  /** The blue line and the boards along the far side. `blade` is how high the skates lift a sole. */
+  ice_rink: { line: -0.7, boards: 1.5, from: [-6.6, 7.4], top: 1.05, blade: 0.055 },
   /** The front corner of the court: the wall the ball hits, and the side wall far from the camera. */
   front_wall: { x: 0.9, y: -1.45, top: 1.5, from: [-1.3, 1.6] },
   /** Under the ball, by the front heel. */
