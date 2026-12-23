@@ -166,13 +166,13 @@ export const TAGS_GLOSSARY = {
 
   // Equipment Context
   equipmentContext: [
-    'bodyweight',
+    'bodyweight', // No equipment needed
   ],
 
   // Sport-Specific
   sportSpecific: [
-    'sport_specific',
-    'basketball',
+    'sport_specific', // Sport-specific skill drills
+    'basketball', // Basketball-specific exercises
   ],
 }
 
