@@ -1436,6 +1436,24 @@ describe('scheduleTargets', () => {
   })
 })
 
+it('a workout beside a finished one goes to a free day, and never swaps', () => {
+  const calendar: CalendarDataInput = {
+    ...WEEK,
+    '2026-11-25': {
+      workouts: [
+        workout({ templateId: 't2', name: 'Late', day: 2, isCompleted: true }),
+        ...WEEK['2026-11-25'].workouts,
+      ],
+    },
+  }
+  const rows = rowsOf(calendar)
+  const source = pick(calendar)
+  expect(Object.keys(scheduleTargets(rows, source))).toEqual(['2026-11-26'])
+  expect(moveRefusal(rows, source, '2026-11-27')).toBe(
+    `Wed, Nov 25 has a finished workout, so ${source.name} can only go to a free day.`
+  )
+})
+
 describe('moveRefusal', () => {
   it('says nothing for a day that takes it, or for its own', () => {
     for (const date of ['2026-11-25', '2026-11-26', '2026-11-28', '2027-01-15']) {

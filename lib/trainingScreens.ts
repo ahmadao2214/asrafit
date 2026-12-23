@@ -291,6 +291,8 @@ export interface ScheduleSession extends ScheduleRow {
   status: 'done' | 'today' | 'scheduled'
   /** Why it can't move, when it can't. */
   fixed?: ScheduleFixed
+  /** Another workout was finished on its day: no other can trade into it. */
+  besideDone?: boolean
   templateId: string
   /** The plan slot, which the move mutation names. */
   slot?: WorkoutSlot
@@ -1162,12 +1164,15 @@ export function scheduleDays(input: {
       }
       const workouts = input.calendar[iso]?.workouts ?? []
       if (workouts.length === 0) return [{ ...row, kind: 'rest' }]
+      // Last season's finished workouts wait in a locked phase, on days to
+      // come. The server lets a move have such a day: locked, not done there.
+      const isDone = (workout: CalendarWorkoutInput) =>
+        workout.isCompleted && !(workout.isLocked && iso > todayISO)
+      const hasDone = workouts.some(isDone)
       return workouts.map((workout, index) => {
         // A locked workout is never today's: Today can't offer it.
         const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
-        // Last season's finished workouts wait in a locked phase, on days to
-        // come. The server lets a move have such a day: locked, not done there.
-        const done = workout.isCompleted && !(workout.isLocked && iso > todayISO)
+        const done = isDone(workout)
         // The order matters: a done workout reads as done before anything else.
         const fixed: ScheduleFixed | undefined = done
           ? 'done'
@@ -1187,6 +1192,7 @@ export function scheduleDays(input: {
           }),
           status: done ? 'done' : isToday ? 'today' : 'scheduled',
           ...(fixed ? { fixed } : null),
+          ...(hasDone && !done ? { besideDone: true } : null),
           templateId: workout.templateId,
           ...opensOf(workout),
         }
@@ -1333,6 +1339,9 @@ function dayAnswer(rows: readonly ScheduleDay[], source: ScheduleSession): Sched
   if (another) return `${dateLabel} already has two workouts.`
   if (open.slot?.phase !== source.slot?.phase) return 'Workouts swap only within a phase.'
   if (source.past) return 'A missed workout can only go to a free day.'
+  if (source.besideDone) {
+    return `${source.dateLabel} has a finished workout, so ${source.name} can only go to a free day.`
+  }
   if (!canMove(open)) return fixedReason(open)!
   const label = `Swap with ${open.name}`
   return {
