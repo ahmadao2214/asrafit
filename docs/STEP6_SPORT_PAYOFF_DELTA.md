@@ -47,7 +47,7 @@ The planned first move is the first one #498 lists for each sport. The line in S
 ## Known limits in Wave 1
 
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive), Weightlifting (its reel has no clean) and Track (Sprints/Jumps), which has no reel of a block start.
-- **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line.
+- **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
 - **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.
 - **Incoming balls are ours, not the reels'.** The Tennis and Pickleball reels send the ball through the net. `returned()` in the build script drops it over the tape with one bounce.

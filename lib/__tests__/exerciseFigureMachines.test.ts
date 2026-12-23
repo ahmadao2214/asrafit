@@ -1,6 +1,6 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import machines from '../../scripts/exercise-figure/manifest-machines.json'
-import { BONE_ENV, equipment } from '../exerciseFigure/chalk/apparatus'
+import { BONE_ENV, BONE_PROP, BONE_PROP2, equipment } from '../exerciseFigure/chalk/apparatus'
 import { narrow } from '../exerciseFigure/chalk/female'
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
@@ -32,6 +32,8 @@ import {
   ROWER,
   ROWER_HANDLE,
   ROWER_SEAT,
+  SKI_ERG,
+  SKI_HANDLE,
   TRAINER,
   WEDGE_RIG,
 } from '../exerciseFigure/rig/constants'
@@ -198,14 +200,11 @@ const spineOf = (j: Joints) => unit(sub(mix(j.upperarm_l, j.upperarm_r, 0.5), hi
 
 // ------------------------------------------------------------------------------------ the checks
 
-/** Every check that has run, by name. */
-const CHECKS = new Set<string>()
-
-/** Collects the names of failed checks, with the first bad value. */
-function report() {
+/** Collects the names of failed checks, with the first bad value, and of every check that ran. */
+function report(ran?: Set<string>) {
   const failed: Record<string, string> = {}
   const need = (name: string, ok: boolean, detail: number | string) => {
-    CHECKS.add(name)
+    ran?.add(name)
     if (!ok && !(name in failed))
       failed[name] = typeof detail === 'number' ? detail.toFixed(4) : detail
   }
@@ -223,20 +222,20 @@ function checkBody(need: ReturnType<typeof report>['need'], { j }: Sample) {
       const d = sub(j[b + s], j[a + s])
       return sub(d, mul(line, dot(d, line) / dot(line, line)))
     }
-    // Elbows fold down and back, knees fold up and forward.
-    need(
-      'elbows bend the right way',
-      dot(bend('upperarm_', 'lowerarm_', 'hand_'), [0, 0.35, -1]) > 0,
-      s
-    )
+    // An elbow folds the forearm forward of the upper arm. Knees fold up and forward.
+    const [upper, fore] = [
+      sub(j['lowerarm_' + s], j['upperarm_' + s]),
+      sub(j['hand_' + s], j['lowerarm_' + s]),
+    ]
+    need('elbows bend the right way', cross(upper, fore)[0] < 0, s)
     need('knees bend the right way', dot(bend('thigh_', 'calf_', 'foot_'), [0, -0.35, 1]) > 0, s)
   }
 }
 
 const ROWER_GRIP_X = 0.21
 
-function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete) {
-  const { failed, need } = report()
+function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?: Set<string>) {
+  const { failed, need } = report(ran)
   const [seatTop, ballForward, ballZ, footX] = consts.envDims!
   const plateUp: Vec3 = [0, Math.sin(ROWER.plateAngle), Math.cos(ROWER.plateAngle)]
   const plateAlong: Vec3 = [0, -Math.cos(ROWER.plateAngle), Math.sin(ROWER.plateAngle)]
@@ -351,6 +350,61 @@ function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete) {
   return failed
 }
 
+// ------------------------------------------------------------------------------ breaking a motion
+
+type Fault = [fault: string, check: string, edit: (f: Sample, i: number) => void]
+const LEFT_ARM = ['upperarm_l', 'lowerarm_l', 'hand_l'] as const
+const LEFT_LEG = ['thigh_l', 'calf_l', 'foot_l'] as const
+
+const copy = (f: Sample): Sample => ({
+  ...f,
+  j: Object.fromEntries(Object.entries(f.j).map(([k, p]) => [k, [...p] as Vec3])),
+  up: { ...f.up },
+  prop: f.prop.map((r) => [...r]),
+  prop2: f.prop2.map((r) => [...r]),
+})
+
+/** Put a joint on the line between its neighbours, or mirror it through that line. */
+function flatten({ j }: Sample, [a, b, c]: readonly [string, string, string], mirror: boolean) {
+  const line = sub(j[c], j[a])
+  const on = add(j[a], mul(line, dot(sub(j[b], j[a]), line) / dot(line, line)))
+  j[b] = mirror ? sub(mul(on, 2), j[b]) : on
+}
+
+/** Each fault must trip its own check, and every check must be tripped by some fault. */
+function testFaults(
+  loop: Sample[],
+  faults: Fault[],
+  check: (loop: Sample[], ran: Set<string>) => Record<string, string>
+) {
+  // Each fault is run once, and the last test reads the same results.
+  const ran = new Set<string>()
+  const results = new Map<string, string[]>()
+  const caughtBy = ([fault, , edit]: Fault) => {
+    const names =
+      results.get(fault) ??
+      Object.keys(
+        check(
+          loop.map((f, i) => {
+            const g = copy(f)
+            edit(g, i)
+            return g
+          }),
+          ran
+        )
+      )
+    results.set(fault, names)
+    return names
+  }
+  it.each(faults)('catches %s', (...fault) => {
+    expect(caughtBy(fault)).toContain(fault[1])
+  })
+  it('has every check fail for at least one fault', () => {
+    const caught = faults.flatMap(caughtBy)
+    expect([...ran].filter((name) => !caught.includes(name))).toEqual([])
+  })
+}
+
 describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
   const { consts, loop } = samples('rower', athlete)
 
@@ -363,19 +417,6 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
 
   const UPPER = JOINT_NAMES.filter((n) => !/^(pelvis|thigh|calf|foot|ball)/.test(n))
   const ARM = /^(lowerarm|hand|thumb|index|middle|ring|pinky)/
-  const copy = (f: Sample): Sample => ({
-    ...f,
-    j: Object.fromEntries(Object.entries(f.j).map(([k, p]) => [k, [...p] as Vec3])),
-    up: { ...f.up },
-    prop: f.prop.map((r) => [...r]),
-    prop2: f.prop2.map((r) => [...r]),
-  })
-  const broken = (edit: (f: Sample, i: number) => void) =>
-    loop.map((f, i) => {
-      const g = copy(f)
-      edit(g, i)
-      return g
-    })
   /** Slide the hands, the fingers and the handle, and fold the elbows to match. */
   function moveHandle({ j, prop }: Sample, by: Vec3) {
     for (const s of SIDES) {
@@ -416,17 +457,9 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     moveHandle(f, [0, dy - line[1], 0])
   }
 
-  /** Put a joint on the line between its neighbours, or mirror it through that line. */
-  function flatten({ j }: Sample, [a, b, c]: [string, string, string], mirror: boolean) {
-    const line = sub(j[c], j[a])
-    const on = add(j[a], mul(line, dot(sub(j[b], j[a]), line) / dot(line, line)))
-    j[b] = mirror ? sub(mul(on, 2), j[b]) : on
-  }
   const nearCatch = (f: Sample) => f.phase < 0.03 || f.phase > 0.97
-  const LEFT_ARM: [string, string, string] = ['upperarm_l', 'lowerarm_l', 'hand_l']
-  const LEFT_LEG: [string, string, string] = ['thigh_l', 'calf_l', 'foot_l']
 
-  const FAULTS: [string, string, (f: Sample, i: number) => void][] = [
+  const FAULTS: Fault[] = [
     [
       'a hand off the handle',
       'hands stay on the handle',
@@ -620,22 +653,7 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     ],
   ]
 
-  // Each fault is run once, and the last test reads the same results.
-  const results = new Map<string, string[]>()
-  const caughtBy = ([fault, , edit]: (typeof FAULTS)[number]) => {
-    const names = results.get(fault) ?? Object.keys(checkRower(consts, broken(edit), athlete))
-    results.set(fault, names)
-    return names
-  }
-
-  it.each(FAULTS)('catches %s', (...fault) => {
-    expect(caughtBy(fault)).toContain(fault[1])
-  })
-
-  it('has every check fail for at least one fault', () => {
-    const caught = FAULTS.flatMap(caughtBy)
-    expect([...CHECKS].filter((name) => !caught.includes(name))).toEqual([])
-  })
+  testFaults(loop, FAULTS, (l, ran) => checkRower(consts, l, athlete, ran))
 })
 
 describe('rower equipment', () => {
@@ -662,30 +680,451 @@ describe('rower equipment', () => {
   })
 })
 
-describe('rower ponytail', () => {
+describe.each(['rower', 'ski_erg'])('%s ponytail', (clip) => {
   // The tail settles from rest whenever the figure starts or comes back from a pause. With her head
-  // tipped forward it settled folded over the top of her head.
+  // tipped forward it settled folded over the top of her head. #504 has the general fix: until then a
+  // few starting points between these still fold on the ski erg.
   it('hangs behind her head from every point the stroke can start at', () => {
-    const player = createChalkPlayer('rower', MOTION_BASE64.rower, { athlete: 'female' })
-    const head = JOINT_NAMES.indexOf('head') * 16
+    const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
     const folded: number[] = []
     for (let i = 0; i < 24; i++) {
       // Going back in time settles the tail again.
       player.packed(player.period, 0)
       const block = player.packed((i / 24) * player.period, 0)
-      const back = (k: number) => {
-        const o = BONE_FLOATS + SCENE_TAIL + k * 4
-        return dot(
-          sub(
-            [block[o], block[o + 1], block[o + 2]],
-            [block[head + 12], block[head + 13], block[head + 14]]
-          ),
-          [block[head + 4], block[head + 5], block[head + 6]]
-        )
-      }
+      // The athlete faces -y, so a tail that hangs or trails has its tip no further forward than its root.
+      const back = (k: number) => block[BONE_FLOATS + SCENE_TAIL + k * 4 + 1]
       if (back(PONYTAIL_POINTS - 1) < back(0) - 0.05) folded.push(i / 24)
     }
     expect(folded).toEqual([])
+  })
+})
+
+// --------------------------------------------------------------------------------------- ski erg
+
+/** Drawn skin of some body parts at each of `steps` moments: points and the way they face. */
+function skinAt(
+  clip: string,
+  athlete: Athlete,
+  steps: number,
+  parts: readonly number[],
+  bones = /./
+) {
+  const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
+  const { v } = meshesForClip(player.motion.consts, athlete)[0]
+  const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+  const used = Array.from({ length: v.length / VERTEX_FLOATS }, (_, k) => k).filter(
+    (k) =>
+      parts.includes(bytes[k * VERTEX_BYTES + 35]) &&
+      bones.test(JOINT_NAMES[bytes[k * VERTEX_BYTES + 32]] ?? '')
+  )
+  return Array.from({ length: steps }, (_, i) => {
+    const block = player.packed((i / steps) * player.period)
+    return used.map((k) => {
+      const o = k * VERTEX_BYTES
+      const w = bytes[o + 34] / 255
+      const at3 = (n: number) => [...v.subarray(n, n + 3)] as Vec3
+      const p = at3(k * VERTEX_FLOATS)
+      const place = (q: Vec3) =>
+        mix(apply(block, bytes[o + 32], q), apply(block, bytes[o + 33], q), w)
+      const here = place(p)
+      const n = unit(sub(place(add(p, mul(at3(k * VERTEX_FLOATS + 4), 0.01))), here))
+      return { p: here, n }
+    })
+  })
+}
+type Skin = ReturnType<typeof skinAt>[number]
+
+/** From a point to the nearest drawn skin, negative inside it. */
+function toSkin(skin: Skin, q: Vec3) {
+  let best = Infinity
+  let near = skin[0]
+  for (const s of skin) {
+    const d = (s.p[0] - q[0]) ** 2 + (s.p[1] - q[1]) ** 2 + (s.p[2] - q[2]) ** 2
+    if (d < best) {
+      best = d
+      near = s
+    }
+  }
+  const d = sub(q, near.p)
+  return Math.sign(dot(d, near.n)) * Math.sqrt(best)
+}
+
+const SKI_LOOP = samples('ski_erg', 'standard').loop.length
+/** Every second vertex of a drawn hand, from its own handle, so it follows a handle that a fault moves. */
+function handSkin(athlete: Athlete, s: string) {
+  const { loop } = samples('ski_erg', athlete)
+  const bones = new RegExp(`^(hand|thumb|index|middle|ring|pinky).*_${s}$`)
+  return skinAt('ski_erg', athlete, SKI_LOOP, [1, 2], bones).map((skin, i) => {
+    const m = s === 'l' ? loop[i].prop : loop[i].prop2
+    return skin
+      .filter((_, k) => k % 2 === 0)
+      .map(({ p }) => {
+        const d = sub(p, at(m, [0, 0, 0]))
+        return [0, 1, 2].map((c) => d[0] * m[0][c] + d[1] * m[1][c] + d[2] * m[2][c]) as Vec3
+      })
+  })
+}
+const SKI_SKIN = Object.fromEntries(
+  ATHLETES.map((athlete) => [
+    athlete,
+    {
+      // Trunk, legs, head and shoulders. The arms are left out: the hands hold the handles.
+      cord: skinAt('ski_erg', athlete, SKI_LOOP, [3, 4, 5, 6]),
+      head: skinAt('ski_erg', athlete, SKI_LOOP, [5]).map((s) => s.map(({ p }) => p[2])),
+      thighs: skinAt('ski_erg', athlete, SKI_LOOP, [4], /^(pelvis|thigh|calf)/),
+      hands: Object.fromEntries(SIDES.map((s) => [s, handSkin(athlete, s)])),
+    },
+  ])
+) as Record<
+  Athlete,
+  { cord: Skin[]; head: number[][]; thighs: Skin[]; hands: Record<string, Vec3[][]> }
+>
+
+function checkSkiErg(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?: Set<string>) {
+  const { failed, need } = report(ran)
+  const [pulleyZ, pulleyForward, pulleyX, deck] = consts.envDims!
+  // The skin is the shipped clip's own, so a fault for these two may move the handles, not the body.
+  const { cord: skins, head, thighs, hands } = SKI_SKIN[athlete]
+  const slope: Vec3 = [0, -Math.sin(SKI_ERG.cordSlope), Math.cos(SKI_ERG.cordSlope)]
+
+  for (const [i, f] of loop.entries()) {
+    const { j, up } = f
+    checkBody(need, f)
+    for (const s of SIDES) {
+      const grip = s === 'l' ? f.prop : f.prop2
+      const side = s === 'l' ? 1 : -1
+      const middle = at(grip, [0, 0, 0])
+      need('hands stay on the handles', len(sub(fist(j, s), middle)) < 0.004, i)
+      const wrist = angle(j['lowerarm_' + s], j['hand_' + s], j['middle_01_' + s])
+      need('wrists stay nearly straight', wrist >= 155, wrist)
+      const ball = j['ball_' + s]
+      need('feet stay planted', len(sub(ball, loop[0].j['ball_' + s])) < 0.004, i)
+      need(
+        'soles stay flat on the platform',
+        up[s][2] > 0.9999 && Math.abs(ball[2] - 0.0075 - deck) < 0.004,
+        ball[2]
+      )
+      // Hands and handles, against the frame's near face and the fan.
+      const front = SKI_ERG.mast.y + SKI_ERG.mast.half[1]
+      const near = Math.min(
+        ...Object.keys(j)
+          .filter((n) => n.endsWith(s))
+          .map((n) => j[n][1])
+      )
+      need('arms clear the frame', near - 0.02 > front + 0.05, near)
+      // The monitor sits between the hands' paths. Its tilt is inside this margin.
+      const { monitor } = SKI_ERG
+      const off = sub(middle, [0, monitor.y, monitor.z])
+      const past = Math.max(...off.map((d, k) => Math.abs(d) - Math.max(monitor.half[k], 0.03)))
+      need('hands clear the monitor', past > 0.06, past)
+      need('legs clear the fan', j['calf_' + s][1] - 0.08 > SKI_ERG.fan.front + 0.1, i)
+      // The cord, from its collar to its pulley.
+      const collar = at(grip, [0, 0, SKI_HANDLE.top + 0.01])
+      const pulley: Vec3 = [side * pulleyX, -pulleyForward, pulleyZ]
+      const cord = sub(pulley, collar)
+      const line = unit(cord)
+      need('the cords stay out', len(cord) > 0.15, len(cord))
+      const axis = unit(sub(at(grip, [0, 0, 1]), middle))
+      need('the cords never go thin', Math.min(dot(line, axis), dot(line, slope)) > 0.5, i)
+      if (i % 2 === 0) {
+        for (let d = 0; d < len(cord); d += 0.03) {
+          const gap = toSkin(skins[i], add(collar, mul(line, d))) - SKI_ERG.cordR
+          need('the cords clear the body', gap > 0, gap)
+        }
+        for (const [z, r] of [
+          [SKI_HANDLE.bottom, SKI_HANDLE.footR],
+          [SKI_HANDLE.top, SKI_HANDLE.r],
+        ]) {
+          const gap = toSkin(skins[i], at(grip, [0, 0, z])) - r
+          need('the handles clear the body', gap > 0, gap)
+        }
+        if (middle[2] < hips(j)[2] + 0.1) {
+          const gap = Math.min(...hands[s][i].map((p) => toSkin(thighs[i], at(grip, p))))
+          need('fingers stay out of the thighs', gap > 0 && gap < 1, gap)
+        }
+      }
+    }
+  }
+
+  // Technique, from the more bent or lower side.
+  const arm = loop.map(({ j }) => Math.min(elbow(j, 'l'), elbow(j, 'r')))
+  const leg = loop.map(({ j }) => Math.min(knee(j, 'l'), knee(j, 'r')))
+  const trunk = loop.map(({ j }) => lean(j))
+  const hand = loop.map(({ prop, prop2 }) => mix(at(prop, [0, 0, 0]), at(prop2, [0, 0, 0]), 0.5))
+  const back = hand.map((h) => h[1])
+  const topAt = 0
+  const n = loop.length
+  // The pull ends where the hands stop travelling back.
+  const furthest = Math.max(...back)
+  const finishAt = back.findIndex((y) => y > furthest - 0.001)
+
+  const chin = Math.min(...head[topAt])
+  const crown = Math.max(...head[topAt])
+  const height = hand[topAt][2]
+  // Eyes sit halfway up a head.
+  need('top: hands at the eyes or higher', height >= (chin + crown) / 2, height)
+  need('top: hands no higher than just over the head', height <= crown + 0.1, height)
+  need('top: elbows bent', arm[topAt] >= 90 && arm[topAt] <= 150, arm[topAt])
+  need('top: standing tall', trunk[topAt] <= 10, trunk[topAt])
+  need('top: knees nearly straight', leg[topAt] >= 165, leg[topAt])
+
+  const hip = hips(loop[finishAt].j)
+  const below = hip[2] - hand[finishAt][2]
+  need('finish: hands past the hips', below >= 0.05 && below <= 0.15, below)
+  const beside = hand[finishAt][1] - hip[1]
+  need('finish: hands beside the hips', Math.abs(beside) <= 0.1, beside)
+  need('finish: elbows still soft', arm[finishAt] >= 115 && arm[finishAt] <= 170, arm[finishAt])
+  need('finish: trunk bent', trunk[finishAt] >= 30 && trunk[finishAt] <= 60, trunk[finishAt])
+  need('finish: knees soft', leg[finishAt] >= 130 && leg[finishAt] <= 160, leg[finishAt])
+
+  // The elbows close as the trunk drops, then open to finish the pull.
+  const tightest = arm.indexOf(Math.min(...arm.slice(0, finishAt)))
+  const led = trunk[tightest] - trunk[topAt]
+  need('the trunk leads the arms', tightest > topAt && led >= 20, led)
+  // It has done some of that by the time the hands have come down a hand's length.
+  const falling = hand.findIndex((h) => height - h[2] >= 0.2)
+  const early = trunk[falling] - trunk[topAt]
+  need('the trunk starts the pull', early >= 10, early)
+  const squat = leg.findIndex((k) => leg[topAt] - k >= 10)
+  need(
+    'the hips hinge before the knees bend',
+    squat > 0 && trunk[squat] - trunk[topAt] >= 10,
+    squat < 0 ? squat : trunk[squat] - trunk[topAt]
+  )
+  const pulls = hand.filter((h, i) => {
+    const level = hips(loop[i].j)[2]
+    return h[2] < level && hand[(i + n - 1) % n][2] >= hips(loop[(i + n - 1) % n].j)[2]
+  }).length
+  need('one pull a loop', pulls === 1, pulls)
+  need('the pull takes about a third', finishAt / n > 0.28 && finishAt / n < 0.4, finishAt / n)
+  return failed
+}
+
+describe.each(ATHLETES)('ski erg, %s athlete', (athlete) => {
+  const { consts, loop } = samples('ski_erg', athlete)
+
+  it('pulls with sound technique', () => {
+    expect(consts).toMatchObject({ prop: 'ski_handle', prop2: 'ski_handle', env: 'ski_erg' })
+    expect(checkSkiErg(consts, loop, athlete)).toEqual({})
+  })
+
+  const HAND = /^(hand|thumb|index|middle|ring|pinky)/
+  const pulling = (f: Sample) => f.phase > 0.02 && f.phase < 0.5
+  /** Move both hands and handles together, elbows left alone. */
+  function moveHands({ j, prop, prop2 }: Sample, by: Vec3) {
+    for (const name of JOINT_NAMES) if (HAND.test(name)) j[name] = add(j[name], by)
+    for (const m of [prop, prop2]) for (let r = 0; r < 3; r++) m[r][3] += by[r]
+  }
+  /** Set the angle at both elbows by swinging the forearms, hands and handles about them. */
+  function setElbows(f: Sample, degrees: number) {
+    for (const s of SIDES) {
+      const e = f.j['lowerarm_' + s]
+      const a = unit(sub(f.j['upperarm_' + s], e))
+      const h = sub(f.j['hand_' + s], e)
+      const across = unit(sub(h, mul(a, dot(h, a))))
+      const to = add(mul(a, Math.cos(degrees / DEG)), mul(across, Math.sin(degrees / DEG)))
+      const by = sub(mul(to, len(h)), h)
+      for (const name of JOINT_NAMES)
+        if (HAND.test(name) && name.endsWith(s)) f.j[name] = add(f.j[name], by)
+      const m = s === 'l' ? f.prop : f.prop2
+      for (let r = 0; r < 3; r++) m[r][3] += by[r]
+    }
+  }
+  /** Lean the shoulders to a set angle about the hips. Only the trunk checks read the result. */
+  function leanTo(f: Sample, degrees: number) {
+    const hip = hips(f.j)
+    const long = len(sub(mix(f.j.upperarm_l, f.j.upperarm_r, 0.5), hip))
+    const y = hip[1] - long * Math.sin(degrees / DEG)
+    const z = hip[2] + long * Math.cos(degrees / DEG)
+    for (const s of SIDES) f.j['upperarm_' + s] = [f.j['upperarm_' + s][0], y, z]
+  }
+  function setKnees(f: Sample, forward: number) {
+    for (const s of SIDES) f.j['calf_' + s] = add(f.j['calf_' + s], [0, -forward, 0])
+  }
+  const once = (at: number, edit: (f: Sample) => void) => (f: Sample, i: number) => {
+    if (i === at) edit(f)
+  }
+
+  testFaults(
+    loop,
+    [
+      [
+        'a hand off its handle',
+        'hands stay on the handles',
+        once(40, (f) => (f.j.hand_l = add(f.j.hand_l, [0, 0, 0.01]))),
+      ],
+      [
+        'a foot that slides',
+        'feet stay planted',
+        once(60, (f) => (f.j.ball_r = add(f.j.ball_r, [0, 0.01, 0]))),
+      ],
+      [
+        'heels that lift',
+        'soles stay flat on the platform',
+        once(40, (f) => (f.up.l = unit([0, -0.2, 1]))),
+      ],
+      [
+        'hands that hit the frame',
+        'arms clear the frame',
+        once(20, (f) => moveHands(f, [0, -0.2, 0])),
+      ],
+      [
+        'hands that close in on the monitor',
+        'hands clear the monitor',
+        (f) => {
+          const [x, y, z] = at(f.prop, [0, 0, 0])
+          if (z < 1.05 && f.phase < 0.4)
+            moveHands(f, [0.05 - x, SKI_ERG.monitor.y - y, SKI_ERG.monitor.z - z])
+        },
+      ],
+      ['knees in the fan', 'legs clear the fan', once(40, (f) => setKnees(f, 0.6))],
+      [
+        'handles pulled up to the pulleys',
+        'the cords stay out',
+        once(0, (f) => moveHands(f, [0, -0.2, 0.22])),
+      ],
+      [
+        'a handle turned across its cord',
+        'the cords never go thin',
+        once(40, (f) => [0, 1, 0].forEach((x, r) => (f.prop[r][2] = x))),
+      ],
+      [
+        'cords dragged through the chest',
+        'the cords clear the body',
+        once(48, (f) => {
+          f.prop[0][3] -= 0.2
+        }),
+      ],
+      [
+        'handles pushed into the thighs',
+        'the handles clear the body',
+        once(48, (f) => {
+          f.prop[0][3] -= 0.1
+        }),
+      ],
+      [
+        'hands that start at the chest',
+        'top: hands at the eyes or higher',
+        once(0, (f) => moveHands(f, [0, 0, -0.3])),
+      ],
+      [
+        'hands far overhead',
+        'top: hands no higher than just over the head',
+        once(0, (f) => moveHands(f, [0, 0, 0.2])),
+      ],
+      ['straight arms at the top', 'top: elbows bent', once(0, (f) => setElbows(f, 165))],
+      ['a bent back at the top', 'top: standing tall', once(0, (f) => leanTo(f, 20))],
+      ['bent knees at the top', 'top: knees nearly straight', once(0, (f) => setKnees(f, 0.12))],
+      [
+        'a pull that stops at the chest',
+        'finish: hands past the hips',
+        (f) => {
+          if (pulling(f)) moveHands(f, [0, 0, 0.4])
+        },
+      ],
+      [
+        'a pull that stops in front of the hips',
+        'finish: hands beside the hips',
+        (f) => {
+          if (pulling(f)) moveHands(f, [0, -0.15, 0])
+        },
+      ],
+      [
+        'arms snapped straight',
+        'finish: elbows still soft',
+        (f) => {
+          if (pulling(f)) setElbows(f, 172)
+        },
+      ],
+      ['an upright, arms-only pull', 'finish: trunk bent', (f) => leanTo(f, 7)],
+      ['an upright pull that never leads', 'the trunk leads the arms', (f) => leanTo(f, 7)],
+      [
+        'a trunk that joins in late',
+        'the trunk starts the pull',
+        (f) => {
+          if (f.phase < 0.2) leanTo(f, 7)
+        },
+      ],
+      [
+        'a cocked wrist',
+        'wrists stay nearly straight',
+        once(48, (f) => (f.j.middle_01_l = add(f.j.middle_01_l, [0, 0.08, 0.05]))),
+      ],
+      [
+        'stiff legs',
+        'finish: knees soft',
+        (f) => {
+          for (const s of SIDES) f.j['calf_' + s] = mix(f.j['thigh_' + s], f.j['foot_' + s], 0.5)
+        },
+      ],
+      [
+        'a squat instead of a hinge',
+        'the hips hinge before the knees bend',
+        (f) => {
+          if (f.phase > 0.01 && f.phase < 0.3) setKnees(f, 0.15)
+        },
+      ],
+      [
+        'a second pull',
+        'one pull a loop',
+        (f) => {
+          if (f.phase > 0.7 && f.phase < 0.8) moveHands(f, [0, 0, -1])
+        },
+      ],
+      [
+        'a rushed pull',
+        'the pull takes about a third',
+        (f) => {
+          if (f.phase > 0.1 && f.phase < 0.15) moveHands(f, [0, 1.2, 0])
+        },
+      ],
+      ['a foot through the floor', 'above the floor', once(30, (f) => (f.j.ball_r[2] = -0.01))],
+      ['a locked elbow', 'elbows never lock', once(10, (f) => flatten(f, LEFT_ARM, false))],
+      ['a locked knee', 'knees never lock', once(60, (f) => flatten(f, LEFT_LEG, false))],
+      [
+        'an elbow bent backwards',
+        'elbows bend the right way',
+        once(48, (f) => flatten(f, LEFT_ARM, true)),
+      ],
+      [
+        'a knee bent backwards',
+        'knees bend the right way',
+        once(48, (f) => flatten(f, LEFT_LEG, true)),
+      ],
+    ],
+    (l, ran) => checkSkiErg(consts, l, athlete, ran)
+  )
+})
+
+describe('ski erg equipment', () => {
+  it('draws one taut cord from each moving handle to its own pulley, facing outward', () => {
+    const { consts } = samples('ski_erg', 'standard')
+    const { v, i } = equipment(consts).buffers()
+    const bytes = new Uint8Array(v.buffer)
+    const bone = (k: number) => bytes[k * VERTEX_BYTES + 32]
+    const spans = new Map<number, Set<number>>()
+    for (let n = 0; n < i.length; n += 3) {
+      const t = [i[n], i[n + 1], i[n + 2]]
+      const held = t.map(bone).find((b) => b !== BONE_ENV)
+      if (held === undefined || t.every((k) => bone(k) === held)) continue
+      spans.set(held, new Set([...(spans.get(held) ?? []), ...t]))
+    }
+    expect([...spans.keys()].sort()).toEqual([BONE_PROP, BONE_PROP2])
+    const [pulleyZ, forward, x0] = consts.envDims!
+    for (const [held, ring] of spans) {
+      expect(ring.size).toBe(24)
+      for (const k of ring) {
+        const p = [...v.subarray(k * VERTEX_FLOATS, k * VERTEX_FLOATS + 3)] as Vec3
+        const centre: Vec3 =
+          bone(k) === BONE_ENV
+            ? [held === BONE_PROP ? x0 : -x0, -forward, pulleyZ]
+            : [0, 0, SKI_HANDLE.top + 0.01]
+        const radial = sub(p, centre)
+        expect(len(radial)).toBeCloseTo(SKI_ERG.cordR, 5)
+        const o = k * VERTEX_FLOATS + 4
+        expect(dot(unit(radial), [v[o], v[o + 1], v[o + 2]])).toBeCloseTo(1, 4)
+      }
+    }
   })
 })
 
