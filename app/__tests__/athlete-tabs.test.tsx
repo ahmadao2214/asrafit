@@ -150,13 +150,15 @@ describe('athlete tab layout', () => {
       expect(color()).toBe(accent)
     })
 
-    it('draws nothing while the sport is unknown, never the default sport', () => {
+    it('is there, and works, while the sport is still unknown', () => {
       mockTheme.sportPending = true
-      const { queryByTestId } = render(
-        <AthleteTabBar state={stateAt('history')} navigateToTab={jest.fn()} />,
+      const navigateToTab = jest.fn()
+      const { getByTestId } = render(
+        <AthleteTabBar state={stateAt('history')} navigateToTab={navigateToTab} />,
         { wrapper }
       )
-      expect(queryByTestId('athlete-tab-bar')).toBeNull()
+      fireEvent.press(getByTestId('tab-program'))
+      expect(navigateToTab).toHaveBeenCalledWith('program-key')
     })
   })
 })

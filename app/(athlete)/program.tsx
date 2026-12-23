@@ -1,7 +1,7 @@
 import { useBugSubview } from '../../components/feedback/BugAction'
 import { useCallback, useEffect } from 'react'
 import { YStack } from 'tamagui'
-import { LoadingScreen } from '../../components/loading'
+import { ProgramSkeleton } from '../../components/screens/training/ProgramSkeleton'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Body, Supporting, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import {
@@ -14,12 +14,9 @@ import { useProgramScreen } from '../../hooks/useProgramScreen'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { DEFAULT_SPORT } from '../../lib/sportTokens'
 
-/** Loading, signed-out, and no-program states, on the board ground. */
-function ProgramStatus({ status }: { status: 'loading' | 'signed-out' | 'no-program' }) {
+/** Signed-out and no-program states, on the board ground. */
+function ProgramStatus({ status }: { status: 'signed-out' | 'no-program' }) {
   const roles = useSystemRoles()
-  if (status === 'loading') {
-    return <LoadingScreen scheme={roles.scheme} ground="board" testID="program-status" />
-  }
   return (
     <YStack
       flex={1}
@@ -82,6 +79,7 @@ export default function ProgramRoute() {
     closeSchedule?.()
   }, [closeSchedule])
 
+  if (model.status === 'loading') return <ProgramSkeleton scheme={scheme} />
   if (model.status !== 'ready') {
     return (
       <SystemThemeProvider sport={DEFAULT_SPORT} scheme={scheme}>

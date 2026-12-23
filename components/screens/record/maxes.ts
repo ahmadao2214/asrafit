@@ -13,6 +13,9 @@ export const SAMPLE_MAXES: readonly CoreMax[] = [
   { slug: 'trap_bar_deadlift', name: 'Trap bar deadlift', value: 235 },
 ]
 
+/** The page's side padding on each side ($4). */
+const PAGE_GUTTER = 16
+
 /** Smallest plate jump the max sheet steps by, in pounds. */
 export const MAX_STEP_LB = 5
 
@@ -62,6 +65,11 @@ export function parsePounds(raw: string): number | null {
 /** A 1RM the app will save: positive, and not above the existing cap. */
 export function isSavableMax(value: number | null): value is number {
   return value !== null && value > 0 && value <= MAX_POUNDS
+}
+
+/** The space inside Profile's maxes card before it has been measured: the window less gutters and borders. */
+export function maxesCardWidth(windowWidth: number): number {
+  return windowWidth - PAGE_GUTTER * 2 - 2
 }
 
 /**
