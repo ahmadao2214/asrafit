@@ -1,8 +1,9 @@
 import { PAYOFF_PHASES, createPayoffSequencePlayer } from '../exerciseFigure/chalk/payoffSequence'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
-import { BONE_FLOATS, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_HAIR, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { VENUE } from '../exerciseFigure/rig/constants'
 import { JOINT_NAMES } from '../exerciseFigure/motion'
-import { CASES, FRAME, faded, play, playTo, waterAt } from './support/payoff'
+import { CASES, FIELD, FRAME, RUNS, faded, play, playTo, slot, waterAt } from './support/payoff'
 
 /** The sports whose body does the move: it folds, flips or lies down, so a tap can find it anywhere. */
 const BODY = CASES.slice(-9)
@@ -98,6 +99,72 @@ describe('a tap in the middle of a move', () => {
       for (let k = -3; k <= 3; k++) if (k) tryAt(near + k * FRAME)
       if (process.env.TAPS) console.log(worst.by.toFixed(2), worst.what)
       expect(worst.by > 1 ? worst.what : 'calm').toBe('calm')
+    }
+  })
+
+  it.each([
+    [
+      'martial-arts',
+      0,
+      [VENUE.dojo_mat.board[0], VENUE.dojo_mat.board[1], VENUE.dojo_mat.board[2] + 0.07],
+    ],
+    [
+      'martial-arts',
+      1,
+      [VENUE.dojo_mat.board[0], VENUE.dojo_mat.board[1], VENUE.dojo_mat.board[2] - 0.07],
+    ],
+    ['wrestling', 0, [0, 0, 0]],
+  ])('%s: moving part %i is out of sight before it is put back', (sport, part, middle) => {
+    const wrong: string[] = []
+    // Broken or knocked over by now, and still in the picture.
+    for (const tap of [3.35, 3.5, 3.8])
+      for (const to of ['sharpen', 'train', 'replay'] as const) {
+        const player = createPayoffSequencePlayer({ sport, categoryId: 4 })
+        const t = playTo(player, tap)
+        const see = (b: Float32Array) => {
+          const m = slot(b, part)
+          const place = 1 - b[BONE_FLOATS + SCENE_HAIR + 1]
+          return {
+            drawn: place * Math.hypot(m[0], m[1], m[2]),
+            at: [0, 1, 2].map(
+              (r) => m[12 + r] + m[r] * middle[0] + m[4 + r] * middle[1] + m[8 + r] * middle[2]
+            ),
+          }
+        }
+        let last = see(player.packed(t))
+        expect(last.drawn).toBeGreaterThan(0.99)
+        if (to === 'replay') player.replay()
+        else player.selectPhase(to)
+        play(player, t, 0.5, (b, s) => {
+          const now = see(b)
+          const moved = Math.hypot(...now.at.map((v, i) => v - last.at[i]))
+          const say = (what: string) => wrong.push(`${to} ${tap} ${what} at ${s.toFixed(2)}`)
+          if (Math.min(now.drawn, last.drawn) > 0.05 && moved > 0.15)
+            say(`jumps ${moved.toFixed(2)}`)
+          if (Math.abs(now.drawn - last.drawn) > 0.35)
+            say(`pops ${last.drawn.toFixed(2)}-${now.drawn.toFixed(2)}`)
+          last = now
+        })
+      }
+    expect(wrong).toEqual([])
+  })
+
+  it('swings each hand against its own knee in the high knees', () => {
+    for (const [chain, sport, categoryId] of CASES.filter(([c]) =>
+      [...FIELD, ...RUNS].includes(c)
+    )) {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      let [same, all] = [0, 0]
+      play(player, playTo(player, 1.4), 0.75, (b) => {
+        // How far the left one is in front of the right (the athlete faces -Y).
+        const [hands, knees] = (['hand', 'calf'] as const).map(
+          (n) => at(b, `${n}_r`)[1] - at(b, `${n}_l`)[1]
+        )
+        if (Math.abs(hands) < 0.1 || Math.abs(knees) < 0.1) return
+        all++
+        if (hands * knees > 0) same++
+      })
+      expect([chain, all > 15, same]).toEqual([chain, true, 0])
     }
   })
 

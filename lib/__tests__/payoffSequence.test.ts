@@ -22,6 +22,8 @@ import { ALL_SPORTS } from '../sportTokens'
 import {
   FRAME,
   CASES,
+  FIELD,
+  RUNS,
   LEAVERS,
   LIERS,
   MOVES,
@@ -72,14 +74,72 @@ describe('payoff motions', () => {
   })
 
   it('changes only the last move: a sport opens and rests as its training category does', () => {
-    for (const [chain, sport, category] of CASES.slice(5)) {
+    for (const [chain, , category] of CASES.slice(5)) {
       if (chain === 'fitness') continue
       const [one, two, own, base] = payoffClips(chain)
       const [first, second] = payoffClips(payoffChainFor('curling', category))
-      expect([chain, one, two]).toEqual([chain, first, second])
+      // Sports played on the feet train with high knees instead of a jump.
+      expect([chain, one, two]).toEqual([
+        chain,
+        first,
+        [...FIELD, ...RUNS].includes(chain) ? 'high_knees' : second,
+      ])
       expect(PAYOFF_MOTION_BASE64).toHaveProperty(own)
       expect(base).toBe(first)
     }
+  })
+
+  it.each(FIELD)('%s steps from high knees into its stance, with the front foot down', (sport) => {
+    const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
+    const ball = (b: Float32Array, s: 'l' | 'r') =>
+      apply(b, JOINT_NAMES.indexOf(`ball_${s}`), REST[`ball_${s}`])
+    const seen: { l: number[]; r: number[] }[] = []
+    play(player, 0, 2.72, (b, t) => {
+      if (t > 2.3) seen.push({ l: ball(b, 'l'), r: ball(b, 'r') })
+    })
+    const spread = (at: number[][]) =>
+      Math.max(...at.flatMap((p) => at.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+    expect(Math.max(...seen.map(({ l }) => l[2]))).toBeLessThan(0.03)
+    expect(spread(seen.map(({ l }) => l))).toBeLessThan(0.01)
+    // The other foot covers its ground in the air.
+    expect(spread(seen.map(({ r }) => r))).toBeGreaterThan(0.4)
+    expect(spread(seen.filter(({ r }) => r[2] < 0.025).map(({ r }) => r))).toBeLessThan(0.01)
+  })
+
+  it.each(['cross-country', 'rugby'])('%s runs out of high knees off its left foot', (sport) => {
+    const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
+    const seen: { l: number[]; r: number[]; hips: number }[] = []
+    const at = (b: Float32Array, name: 'ball_l' | 'ball_r' | 'pelvis') =>
+      apply(b, JOINT_NAMES.indexOf(name), REST[name])
+    play(player, 0, 2.86, (b, t) => {
+      if (t > 2.56) seen.push({ l: at(b, 'ball_l'), r: at(b, 'ball_r'), hips: at(b, 'pelvis')[1] })
+    })
+    // The left foot stays where it is until it pushes off.
+    const down = seen.slice(0, 9).map(({ l }) => l)
+    for (const p of down)
+      expect(Math.hypot(p[0] - down[0][0], p[1] - down[0][1])).toBeLessThan(0.01)
+    // The hips go forward from the first frame to the last, and the right foot comes down ahead.
+    seen.slice(1).forEach(({ hips }, i) => expect(hips).toBeLessThan(seen[i].hips + 0.001))
+    expect(seen.at(-1)!.r[1]).toBeLessThan(down[0][1] - 0.5)
+  })
+
+  it('loops high knees without a hitch when Train is tapped', () => {
+    const player = createPayoffSequencePlayer({ sport: 'lacrosse', categoryId: 1 })
+    let t = playTo(player, 5)
+    player.selectPhase('train')
+    t = play(player, t, 1)
+    const at = (b: Float32Array) =>
+      (['hand_l', 'hand_r', 'ball_l', 'ball_r', 'head'] as const).map((name) =>
+        apply(b, JOINT_NAMES.indexOf(name), REST[name])
+      )
+    const apart = (a: number[][], b: number[][]) =>
+      Math.max(...a.map((p, i) => Math.hypot(...p.map((v, k) => v - b[i][k]))))
+    const seen: number[][][] = []
+    play(player, t, 2.2, (b) => seen.push(at(b)))
+    const steps = seen.slice(1).map((now, i) => apart(now, seen[i]))
+    // Metres a frame. The motion repeats every 66 frames, to where it was.
+    expect(Math.max(...steps)).toBeLessThan(0.08)
+    expect(apart(seen[0], seen[66])).toBeLessThan(0.001)
   })
 
   it('gives every sport but Racquetball its own move, and each track event its own', () => {
@@ -513,6 +573,12 @@ const EQUIPMENT = [
   ['lacrosse', 1],
 ] as const
 
+/** Where the first or second moving part of the gear carries a point of its mesh. */
+const moved = (b: Float32Array, k: 0 | 1, p: number[]) => {
+  const m = slot(b, k)
+  return [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r])
+}
+
 describe('payoff gear', () => {
   const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
 
@@ -580,7 +646,11 @@ describe('payoff gear', () => {
       const second = Boolean(player.consts.prop2) || sport === 'soccer'
       // The barbell is drawn as the apparatus, on the prop's matrix.
       const held = Boolean(player.consts.prop) || sport === 'weightlifting'
-      const all = [held, second, Boolean(player.consts.env)]
+      // These places have two moving parts of their own: a board's halves, or a splash and its ring.
+      const moves = ['martial-arts', 'diving', 'swimming'].includes(sport)
+      // Wrestling's dummy is one.
+      const first = held || moves || sport === 'wrestling'
+      const all = [first, second || moves, Boolean(player.consts.env)]
       // Rotation's two opening moves hold their own kettlebell.
       const opens = [Boolean(player.consts.opens), false, false]
       expect(seen['1.00']).toEqual(opens)
@@ -1306,6 +1376,88 @@ describe('payoff gear', () => {
       return most > 0 && !hasSportGear(player.consts)
     })
     expect(left.map(([chain]) => chain)).toEqual([])
+  })
+
+  it('takes the wrestling dummy off its feet and lays it on its back', () => {
+    const player = createPayoffSequencePlayer({ sport: 'wrestling', categoryId: 4 })
+    const seen: { t: number; feet: number[]; head: number[] }[] = []
+    const from = playTo(player, 2.8)
+    play(player, from, 1.4, (b, t) =>
+      seen.push({ t: from + t, feet: moved(b, 0, [0, 0, 0]), head: moved(b, 0, [0, 0, 1.375]) })
+    )
+    const at = (t: number) => seen.find((s) => s.t >= t)!
+    // It stands still until the shoulder is there, then is lifted and tipped back at once.
+    expect(Math.abs(at(2.8).feet[2])).toBeLessThan(0.002)
+    for (const end of ['feet', 'head'] as const)
+      for (const k of [0, 1, 2]) expect(at(3.1)[end][k]).toBeCloseTo(at(2.8)[end][k], 2)
+    expect(at(3.44).feet[2]).toBeGreaterThan(0.1)
+    expect(at(3.44).head[1]).toBeLessThan(at(2.8).head[1] - 0.6)
+    // It ends flat on the mat, further back than it stood.
+    const last = seen.at(-1)!
+    expect(Math.abs(last.head[2] - last.feet[2])).toBeLessThan(0.01)
+    expect(last.feet[2]).toBeGreaterThan(0.05)
+    expect(last.feet[2]).toBeLessThan(0.15)
+    expect(last.feet[1]).toBeLessThan(at(2.8).feet[1] - 0.4)
+  })
+
+  it('breaks the board when the foot lands', () => {
+    const { board, hit } = VENUE.dojo_mat
+    const player = createPayoffSequencePlayer({ sport: 'martial-arts', categoryId: 4 })
+    // Where each half's middle is, by how long ago the foot landed.
+    const halves = (b: Float32Array) =>
+      (
+        [
+          [0, 1],
+          [1, -1],
+        ] as const
+      ).map(([k, s]) =>
+        moved(b, k, [board[0], board[1], board[2] + s * (VENUE.dojo_mat.half[2] / 2)])
+      )
+    const from = playTo(player, 3)
+    const whole = halves(player.packed(from))
+    const seen = new Map<number, number[][]>()
+    play(player, from, 1.1, (b, t) => seen.set(Math.round(60 * (from + t - 2.1 - hit)), halves(b)))
+    for (const [frame, at] of seen) if (frame < 0) expect(at).toEqual(whole)
+    const [upper, lower] = seen.get(6)!
+    expect(upper[2] - lower[2]).toBeGreaterThan(VENUE.dojo_mat.half[2] + 0.1)
+    // They fly on the way the kick was going, and end up lying on the mat.
+    const last = seen.get(Math.max(...seen.keys()))!
+    for (const [i, at] of last.entries()) {
+      expect(at[0]).toBeGreaterThan(whole[i][0] + 0.2)
+      expect(at[2]).toBeGreaterThan(0)
+    }
+    expect(last[1][2]).toBeLessThan(0.03)
+  })
+
+  it.each([
+    ['diving', 'dive_platform'],
+    ['swimming', 'swim_block'],
+  ] as const)('%s throws up a splash when the hands go in, and it falls back', (sport, env) => {
+    const { entry, water, y } = VENUE[env]
+    const player = createPayoffSequencePlayer({ sport, categoryId: 2 })
+    const seen: { a: number; hands: number[]; tip: number[]; ring: number[] }[] = []
+    play(player, 0, 4.15, (b, t) => {
+      if (t < 3.2) return
+      seen.push({
+        a: t - 2.1 - entry,
+        hands: apply(b, JOINT_NAMES.indexOf('middle_03_l'), REST.middle_03_l),
+        tip: moved(b, 0, [0.6, 0, 4.7]),
+        ring: moved(b, 1, [0.5, 0, 0]),
+      })
+    })
+    const before = seen.filter(({ a }) => a < 0)
+    // Nothing shows until then: everything is shrunk to one point.
+    for (const { tip } of before) expect(tip).toEqual([0, y, 0].map((v) => expect.closeTo(v, 5)))
+    const first = seen.find(({ a }) => a >= 0)!
+    expect(Math.abs(first.hands[2] - water)).toBeLessThan(0.16)
+    expect(Math.abs(first.hands[1] - y)).toBeLessThan(0.08)
+    const after = seen.filter(({ a }) => a > 0)
+    const top = after.reduce((p, q) => (q.tip[2] > p.tip[2] ? q : p))
+    expect(top.tip[2] - water).toBeGreaterThan(0.3)
+    expect(top.a).toBeLessThan(0.3)
+    expect(after.at(-1)!.tip[2]).toBeLessThan(water + 0.1)
+    // The ring runs out all the while.
+    after.slice(1).forEach(({ ring }, i) => expect(ring[0]).toBeGreaterThan(after[i].ring[0]))
   })
 
   it('gives only the new gear the longer shader', () => {

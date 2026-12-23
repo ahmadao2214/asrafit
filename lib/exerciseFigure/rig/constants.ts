@@ -141,7 +141,7 @@ export const ENV_KIND_ID = {
   finish_line: 108,
   loaded_bar: 109,
   starting_blocks: 110,
-  trail: 121,
+  grass_course: 121,
   dojo_mat: 122,
   wrestling_mat: 123,
   panel_mat: 124,
@@ -326,9 +326,11 @@ export const BALL_RADIUS = {
  * -Y). The nets are shorter than a court's, to fit a phone.
  */
 export const VENUE = {
-  /** The deck's top is the floor and it ends at y 0. This is how far down the water is. */
-  dive_platform: { water: -1.7 },
-  swim_block: { water: -0.75 },
+  /** The board to break: its middle and half sizes. The foot gets there at `hit`. */
+  dojo_mat: { board: [0.211, -1.18, 1.36], half: [0.011, 0.16, 0.14], hit: 1.14 },
+  /** The deck's top is the floor and it ends at y 0. Water: how high it stands, when and where the hands go in, and how big a splash that makes. */
+  dive_platform: { water: -1.7, entry: 1.56, y: -1.38, size: 1 },
+  swim_block: { water: -0.75, entry: 1.62, y: -3.31, size: 0.7 },
   /** Where the line runs across, on the dive's way. */
   try_line: { y: -2.3 },
   disc_field: { y: -1.2 },
@@ -369,8 +371,8 @@ export const VENUE = {
     line: 2.19,
   },
   finish_line: { y: 1.65 },
-  /** A climb: where it starts along the run, its grade, and over how far it bends upward. */
-  trail: { start: 2.2, grade: 0.25, bend: 0.16 },
+  /** Where the course's flags stand along the run: the last one is the one to kick past. */
+  grass_course: { flags: [2.3, -0.35] },
   /** The wicket is far enough behind the crease that the bat never crosses it on screen. */
   stumps: { x: 0.22, y: 1.6, crease: 0.1 },
   /** Half a real goal's size, with the boards at theirs. `scored()` stops the ball on the back. */
@@ -388,7 +390,7 @@ export const VENUE = {
   /** The mouth, the point on the floor its net runs back to, and the crease round it. */
   lacrosse_goal: { x: [-0.95, 0.35], y: -1.95, top: 1.45, depth: 1.1, crease: 0.95 },
   /** Under the ball, by the front heel. */
-  golf_tee: { x: -0.659, y: -0.037, top: 0.065 },
+  golf_tee: { x: -0.791, y: -0.054, top: 0.065 },
 } as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */

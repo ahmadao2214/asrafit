@@ -692,7 +692,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   badminton_racquet: true,
   shuttle: true,
   pom_pom: true,
-  splash: true,
   rugby_ball: true,
   disc: true,
   baseball_bat: true,
@@ -725,7 +724,7 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   ice_rink: true,
   lacrosse_goal: true,
   loaded_bar: true,
-  trail: true,
+  grass_course: true,
   dojo_mat: true,
   wrestling_mat: true,
   panel_mat: true,
@@ -906,6 +905,66 @@ function pool(m: Geometry, water: number, [y0, y1]: [number, number]): void {
   slab(m, [0, (y0 + y1) / 2, water - 0.06 - deep], [1.3, along, deep], MAT_DEPTHS)
 }
 
+/**
+ * What a dive throws up, about the origin: a crown with a ragged lip that opens as it rises, the drops
+ * that break off its points, and two low rings that run out over the water. The heights are speeds, in
+ * metres a second (`splash()` in payoffSequence.ts), so the crown is back down while its drops are up.
+ */
+function splash(m: Geometry): void {
+  const on = (bone: number): [number, number, number] => [BONE_ENV, bone, 1]
+  const POINTS = [5.2, 3.7, 4.6, 3.3, 5.0, 3.9, 4.4, 3.2, 4.8, 3.5, 4.2]
+  const n = POINTS.length
+  // How fast the crown's edge is thrown at `a` (of a turn): points, with low scoops between them.
+  const edge = (a: number) => {
+    const k = Math.floor(a * n)
+    const f = a * n - k
+    return (
+      2.4 + (POINTS[k % n] * (1 - f) + POINTS[(k + 1) % n] * f - 2.4) * Math.cos(Math.PI * f) ** 4
+    )
+  }
+  // Up the outside, which is chalk white, and down the inside, which is water. Both face nearly up,
+  // so the paint is flat: shaded, the crown is ice.
+  const from = m.V.length
+  m.loft('rod', 8 * n, [0, 1, 2, 3, 3, 2, 1, 0], (up, x, y, i) => {
+    const u = up / 3
+    const a = (Math.atan2(y, x) / (2 * Math.PI) + 1) % 1
+    const r = 0.24 + 0.4 * u * u - (i < 4 ? 0 : 0.012)
+    return {
+      p: mul([r * x, r * y, edge(a) * u - 0.5], 1000),
+      b: on(BONE_PROP),
+      mat: i < 4 ? MAT_SPRAY : MAT_WATER,
+    }
+  })
+  m.V.slice(from).forEach((v, k) => {
+    const out = k < 4 * 8 * n ? 0.3 : -0.3
+    v.n = unit([out * v.p[0], out * v.p[1], 1])
+  })
+  POINTS.forEach((fast, k) => {
+    const a = (k / n) * 2 * Math.PI
+    for (const [out, more, turn, r] of [
+      [0.66, 1.04, 0, 0.042],
+      [0.86, 1.16, 0.2, 0.026],
+      [0.5, 1.3, -0.24, 0.033],
+    ]) {
+      const c: Vec3 = [out * Math.cos(a + turn), out * Math.sin(a + turn), fast * more]
+      m.loft('sphere', 8, [2.8, 2.1, 1.4, 0.7, 0.3], (p, x, y) => ({
+        p: mul(add(c, [r * Math.sin(p) * x, r * Math.sin(p) * y, 4 * r * Math.cos(p)]), 1000),
+        b: on(BONE_PROP),
+        mat: MAT_SPRAY,
+      }))
+    }
+  })
+  for (const r of [0.5, 0.86])
+    m.loft('rod', 36, [0, 1, 2], (k, x, y) => ({
+      p: mul(
+        [(r + 0.035 * (1 - k)) * x, (r + 0.035 * (1 - k)) * y, k === 1 ? 0.014 : -0.014],
+        1000
+      ),
+      b: on(BONE_PROP2),
+      mat: MAT_SPRAY,
+    }))
+}
+
 function gear(m: Geometry, kind: SportGear, bone: number): void {
   switch (kind) {
     case 'pickleball_paddle': {
@@ -963,25 +1022,6 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         grip: 0.0145,
       })
       return
-    case 'splash': {
-      // A crown of jets, each a run of soft drops that shrinks as it curls outward, and loose drops
-      // above it. The motion lifts it out of the water.
-      const drop = (c: Vec3, r: number) => sphere(m, bone, c, r, MAT_SPRAY, 10, 7)
-      for (let k = 0; k < 14; k++) {
-        const a = (k * Math.PI) / 7
-        const high = [0.36, 0.2, 0.46, 0.27, 0.32][k % 5]
-        const at = (out: number, z: number): Vec3 => [out * Math.cos(a), out * Math.sin(a), z]
-        for (let q = 0; q < 6; q++) {
-          const u = q / 5
-          drop(
-            at(0.08 + 0.05 * u + 0.34 * high * u * u, high * u * (1.5 - 0.5 * u)),
-            0.058 - 0.038 * u
-          )
-        }
-        if (k % 2) drop(at(0.2 + 0.42 * high, high + 0.13), 0.021)
-      }
-      return
-    }
     case 'pom_pom': {
       // Strands out of a small core, evenly spread, two colors.
       sphere(m, bone, [0, 0, 0], 0.05, MAT_BORDER, 12, 8)
@@ -1376,25 +1416,109 @@ function skate(m: Geometry, side: number): void {
     )
 }
 
-/** Along the trail: where, which edge (-1 is the near one), and how big. */
-const TRAIL_STONES = [
-  [3.1, 1, 0.07],
-  [1.35, -1, 0.075],
-  [1.12, -1, 0.045],
-  [-0.2, 1, 0.09],
-  [-1.5, -1, 0.06],
-  [-2.6, 1, 0.08],
-  [-3.4, -1, 0.07],
-] as const
-const TRAIL_TUFTS = [
-  [3.6, -1],
-  [2.3, 1],
-  [0.6, 1],
-  [0.15, -1],
-  [-0.95, 1],
-  [-2.1, -1],
-  [-3.1, 1],
-  [-4.1, -1],
+/**
+ * A pine board in two halves, each on its own moving bone, gripped at its far end by a slim stand.
+ * Nothing stands above, below or in front of it, so the leg goes through and comes back clear.
+ */
+function boardStand(m: Geometry): void {
+  const [x, y, z] = VENUE.dojo_mat.board
+  const [thick, wide, high] = VENUE.dojo_mat.half
+  const post = y - wide - 0.03
+  for (const [s, bone] of [
+    [1, BONE_PROP],
+    [-1, BONE_PROP2],
+  ]) {
+    slab(m, [x, y, z + (s * high) / 2], [thick, wide, high / 2], MAT_WOOD, [BONE_ENV, bone, 1])
+    slab(m, [x, post + 0.02, z + s * 0.08], [0.028, 0.03, 0.022], MAT_BORDER)
+  }
+  rod(m, BONE_ENV, [x, post, 0], [0, 0, 1], 0, z + 0.12, 0.016, 0.004, MAT_NAVY, 12)
+  slab(m, [x, post, 0.012], [0.15, 0.1, 0.012], MAT_NAVY)
+}
+
+/**
+ * A grappling dummy, stood at the origin: stuffed canvas, with bands round it. Each piece is rows of
+ * height, centre across, half-width and half-depth. A piece with a second side is drawn on both.
+ */
+const DUMMY: { rows: [number, number, number, number][]; both?: boolean; band?: boolean }[] = [
+  {
+    both: true,
+    rows: [
+      [0, 0.105, 0.04, 0.04],
+      [0.02, 0.105, 0.068, 0.07],
+      [0.35, 0.09, 0.056, 0.06],
+      [0.6, 0.075, 0.068, 0.072],
+      [0.68, 0.075, 0.055, 0.055],
+    ],
+  },
+  {
+    both: true,
+    band: true,
+    rows: [
+      [0.2, 0.102, 0.04, 0.04],
+      [0.2, 0.102, 0.071, 0.075],
+      [0.27, 0.101, 0.071, 0.075],
+      [0.27, 0.101, 0.04, 0.04],
+    ],
+  },
+  {
+    both: true,
+    rows: [
+      [0.86, 0.375, 0.02, 0.02],
+      [0.885, 0.365, 0.062, 0.055],
+      [0.98, 0.25, 0.072, 0.058],
+      [1.07, 0.12, 0.06, 0.055],
+    ],
+  },
+  {
+    rows: [
+      [0.56, 0, 0.1, 0.05],
+      [0.62, 0, 0.145, 0.08],
+      [0.8, 0, 0.138, 0.088],
+      [1, 0, 0.18, 0.108],
+      [1.08, 0, 0.13, 0.09],
+      [1.11, 0, 0.062, 0.062],
+      [1.14, 0, 0.066, 0.068],
+      [1.2, 0, 0.1, 0.102],
+      [1.29, 0, 0.1, 0.102],
+      [1.36, 0, 0.06, 0.06],
+      [1.375, 0, 0.01, 0.01],
+    ],
+  },
+  {
+    band: true,
+    rows: [
+      [0.74, 0, 0.1, 0.06],
+      [0.74, 0, 0.144, 0.09],
+      [0.84, 0, 0.15, 0.095],
+      [0.84, 0, 0.1, 0.06],
+    ],
+  },
+]
+function grapplingDummy(m: Geometry): void {
+  for (const { rows, both, band } of DUMMY)
+    for (const s of both ? [1, -1] : [1])
+      m.loft('rod', 22, rows, ([z, x, w, d], c, y) => ({
+        p: mul([s * x + w * c, d * y, z], 1000),
+        // It moves on the first prop's bone: `dummy()` in build-sport-payoffs.py.
+        b: [BONE_ENV, BONE_PROP, 1],
+        mat: band ? MAT_NAVY : MAT_STONE,
+      }))
+}
+
+/** Tufts on the course: where along it, and how far to the side (positive is the far side). */
+const TUFTS = [
+  [4.1, -0.72],
+  [3.2, 0.5],
+  [2.75, -0.6],
+  [1.7, 0.72],
+  [1.25, -0.74],
+  [0.5, 0.45],
+  [0.05, -0.62],
+  [-0.95, 0.66],
+  [-1.3, -0.7],
+  [-2.05, 0.5],
+  [-2.4, -0.6],
+  [-3.3, 0.6],
 ] as const
 
 function venue(m: Geometry, kind: SportVenue): void {
@@ -1557,6 +1681,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         slab(m, [0, s * 1.7, -0.016], [1.8, 0.1, 0.0155], MAT_BORDER)
         slab(m, [s * 1.7, 0, -0.016], [0.1, 1.6, 0.0155], MAT_BORDER)
       }
+      boardStand(m)
       return
     case 'wrestling_mat': {
       // One big mat with its ring. The shot runs along Y and ends inside.
@@ -1575,6 +1700,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         const [a, b, c, d] = [ring(i, 1.5), ring(i, 1.6), ring(i + 1, 1.6), ring(i + 1, 1.5)]
         m.I.push(a, b, c, a, c, d)
       }
+      grapplingDummy(m)
       return
     }
     case 'panel_mat':
@@ -1634,6 +1760,7 @@ function venue(m: Geometry, kind: SportVenue): void {
       slab(m, [0, -0.012, -0.075], [0.505, 0.012, 0.0735], MAT_RIM)
       slab(m, [0, 2, water / 2 - 0.3], [0.24, 0.2, -water / 2 + 0.15], MAT_STONE)
       pool(m, water, [-4.2, 3.4])
+      splash(m)
       return
     }
     case 'swim_block': {
@@ -1651,49 +1778,76 @@ function venue(m: Geometry, kind: SportVenue): void {
           k % 4 < 2 ? MAT_BORDER : MAT_CORD
         )
       pool(m, water, [-5.6, 0.14])
+      splash(m)
       return
     }
-    case 'trail': {
-      const { start, grade, bend } = VENUE.trail
-      const rise = (y: number) => grade * bend * Math.log1p(Math.exp((start - y) / bend))
-      // A strip of dirt with ragged edges, cut away at the near side so the climb shows.
-      const rows = Array.from({ length: 41 }, (_, k) => 5 - 0.25 * k)
-      const wide = (y: number, s: number) => s * 0.5 + 0.07 * Math.sin(5.3 * y + 2 * s)
+    case 'grass_course': {
       const quad = (pts: Vec3[], mat: number) => {
         const n = unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
         const ids = pts.map((p) => m.vertex(p, n, [BONE_ENV, BONE_ENV, 0], mat))
         m.I.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3])
       }
-      const edge = (y: number, s: number, down = 0): Vec3 => [wide(y, s), y, rise(y) - 0.004 - down]
-      const deep = (y: number) => 0.1 + 0.035 * Math.sin(7.1 * y)
+      const rows = Array.from({ length: 53 }, (_, k) => 5.2 - 0.2 * k)
+      // Level grass, with a ragged edge at the near side and the turf's cut below it.
+      const edge = (y: number, s: number, down = 0): Vec3 => [
+        s * 1.05 + 0.05 * Math.sin(5.3 * y + 2 * s),
+        y,
+        -0.004 - down,
+      ]
+      const deep = (y: number) => 0.06 + 0.025 * Math.sin(7.1 * y)
       rows.slice(1).forEach((y, k) => {
         const was = rows[k]
-        quad([edge(was, -1), edge(y, -1), edge(y, 1), edge(was, 1)], MAT_EARTH)
+        quad([edge(was, -1), edge(y, -1), edge(y, 1), edge(was, 1)], MAT_GRASS)
         quad(
           [edge(was, -1, deep(was)), edge(y, -1, deep(y)), edge(y, -1), edge(was, -1)],
           MAT_EARTH
         )
       })
-      // Stones and tufts along both edges, all below the shins.
-      for (const [y, s, r] of TRAIL_STONES)
-        sphere(m, BONE_ENV, [wide(y, s) + s * 0.05, y, rise(y) + r * 0.3], r, MAT_STONE, 7, 5)
-      for (const [y, s] of TRAIL_TUFTS)
+      // Far off, a line of trees: round crowns of a few sizes, in shade, standing on the grass's far edge.
+      for (let y = 5.4, k = 0; y > -5.4; k++) {
+        const r = [0.2, 0.28, 0.17, 0.24, 0.31, 0.19, 0.26][k % 7]
+        const ids = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 11).map((a) =>
+          m.vertex(
+            [2.4, y + r * 1.15 * Math.cos(a), 0.12 + 1.35 * r * Math.sin(a) ** 0.8],
+            [0, 0, -1],
+            [BONE_ENV, BONE_ENV, 0],
+            MAT_GRASS
+          )
+        )
+        for (let i = 1; i < 11; i++) m.I.push(ids[0], ids[i + 1], ids[i])
+        y -= r * 1.5
+      }
+      slab(m, [2.41, 0, -0.1], [0.005, 5.4, 0.25], MAT_GRASS)
+      for (const [y, x] of TUFTS)
         for (const [lean, tall] of [
-          [-0.05, 0.13],
-          [0.01, 0.19],
-          [0.07, 0.12],
+          [-0.05, 0.1],
+          [0.01, 0.15],
+          [0.07, 0.09],
         ])
           tube(
             m,
             [
-              [wide(y, s) + s * 0.05, y + lean * 0.4, rise(y) - 0.02],
-              [wide(y, s) + s * 0.06, y + lean, rise(y) + tall],
+              [x, y + lean * 0.4, -0.02],
+              [x + 0.01, y + lean, tall],
             ],
             0.011,
             MAT_GRASS,
             false,
             5
           )
+      // A pennant on a stake at the far side, so nobody runs through one.
+      for (const y of VENUE.grass_course.flags) {
+        rod(m, BONE_ENV, [0.8, y, 0], [0, 0, 1], -0.03, 1.32, 0.014, 0.003, MAT_WHITE, 10)
+        for (const s of [1, -1]) {
+          const at = 0.8 + s * 0.004
+          const ids = [
+            [y, 1.3],
+            [y + 0.42, 1.15],
+            [y, 1],
+          ].map(([a, z]) => m.vertex([at, a, z], [s, 0, 0], [BONE_ENV, BONE_ENV, 0], MAT_RIM))
+          m.I.push(...(s > 0 ? [ids[0], ids[2], ids[1]] : ids))
+        }
+      }
       return
     }
     case 'stumps': {
