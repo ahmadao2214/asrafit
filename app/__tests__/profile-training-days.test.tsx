@@ -203,6 +203,8 @@ describe('Change training days from Profile', () => {
 
   it('starts from the days that are waiting, and says when', () => {
     mockNow = waitingFrom([1, 5], '2030-01-21')
+    // A new save would start a week later: a workout of that week is done early
+    mockPlan = { openWeeks: new Set([3]) }
     const { chosen, line, save } = openSheet()
     expect(chosen()).toEqual(['Mon', 'Fri'])
     expect(line()).toHaveTextContent('Starts Jan 21')
@@ -362,6 +364,20 @@ describe('Change training days from Profile', () => {
     mockLoading = []
     await act(async () => view.rerender(page()))
     expect(mockSave).not.toHaveBeenCalled()
+    expect(value()).toHaveTextContent('3 a week')
+  })
+
+  it('forgets a failed save when its program goes', async () => {
+    mockSave.mockRejectedValueOnce(new Error('offline'))
+    const { view, tap, pressSave, note, value } = openSheet()
+    tap('Wed')
+    await pressSave()
+    expect(note()).toHaveTextContent(/^Not saved/)
+    const before = mockNow
+    mockNow = null
+    await act(async () => view.rerender(page()))
+    mockNow = before
+    await act(async () => view.rerender(page()))
     expect(value()).toHaveTextContent('3 a week')
   })
 

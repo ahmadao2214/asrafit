@@ -64,6 +64,7 @@ export function useTrainingDays(userId: string | undefined) {
   useEffect(() => {
     if (now !== null) return
     setOpen(false)
+    setFailed(false)
     // Nor may a save that hasn't gone yet go to that program
     if (!inFlight.current || inFlight.current.sent) return
     inFlight.current = null
@@ -89,6 +90,9 @@ export function useTrainingDays(userId: string | undefined) {
   // The start stays on screen while the next choice loads
   const [start, setStart] = useState<string | null>()
   if (preview && preview.firstWeek.startDate !== start) setStart(preview.firstWeek.startDate)
+
+  // Days already saved start when they were saved to, not when a new save would
+  const lineStart = changed ? start : now?.waiting.at(-1)?.startDate
 
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -173,7 +177,7 @@ export function useTrainingDays(userId: string | undefined) {
     sheet: draft && {
       days: draft.days,
       /** Null while there is nothing new to start. */
-      line: (changed || now?.waiting.length) && start !== undefined ? startsLine(start) : null,
+      line: lineStart !== undefined ? startsLine(lineStart) : null,
       canSave: changed && !unavailable,
       saving,
       note: draft.note ?? (unavailable ? CANNOT_CHANGE : saving && slow ? STILL_SAVING : null),
