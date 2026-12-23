@@ -1016,14 +1016,18 @@ describe('payoff gear', () => {
         ['soccer', 'volleyball', 'football'].includes(s)
     )) {
       const two = !['soccer', 'volleyball', 'football'].includes(sport)
+      // A ball that jumps changes speed all at once. One that is only fast does not.
       const steps = (from: number, to: number, player: PayoffSequencePlayer) => {
         let last: number[] | null = null
+        let speed: number[] | null = null
         let most = 0
         play(player, from, to, (b) => {
           const m = slot(b, two ? 1 : 0)
           const at = Math.hypot(m[0], m[1], m[2]) > 0.02 ? [m[12], m[13], m[14]] : null
-          if (last && at) most = Math.max(most, Math.hypot(...at.map((v, i) => v - last![i])))
+          const now = last && at && at.map((v, i) => v - last![i])
+          if (speed && now) most = Math.max(most, Math.hypot(...now.map((v, i) => v - speed![i])))
           last = at
+          speed = now
         })
         return most
       }
@@ -1033,9 +1037,9 @@ describe('payoff gear', () => {
           const player = createPayoffSequencePlayer({ sport })
           const t = playTo(player, tap)
           player.selectPhase(phase)
-          // A ball in the hands may sweep a little faster than the move does. A jump is 30 cm or more.
+          // The hardest a ball changes speed is when it is hit. A jump is 30 cm or more.
           const jump = steps(t, 1.5, player)
-          expect([chain, tap, phase, jump < plain + 0.15]).toEqual([chain, tap, phase, true])
+          expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
         }
     }
   }, 30_000)
