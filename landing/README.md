@@ -54,7 +54,7 @@ Publish new policy pages and check their URLs before releasing an app that recor
 | `app.asrafit.app` | `wanderfit-web-beta.vercel.app` |
 
 - **Undo a redirect:** clear the redirect target and status on the old address in its Vercel project. Leave both addresses attached, then check that each answers directly. The two redirects are independent.
-- **Undo a release:** promote the previous deployment on the same project. Sessions and drafts belong to one address, so people may have to sign in again if the address changes.
+- **Undo a release:** for the web app, pause releases first ("Rolling back" in [`docs/BUILDS.md`](../docs/BUILDS.md#what-a-merge-ships)), or the hourly run ships main again. Then promote the previous deployment on the same project. The landing page needs no pause. Sessions and drafts belong to one address, so people may have to sign in again if the address changes.
 - **Renewal:** Vercel registered `asrafit.app` on December 17, 2026 with auto-renew off. Renew it before December 17, 2027. Vercel also asked for the registrant email to be confirmed by December 31, 2026.
 - **Old names that stay:** the Vercel projects, bundle and package IDs, the `wanderfit` URL scheme with its `wanderfit://oauth` callback, the EAS project, and draft keys. Installed apps, sign-in and saved drafts depend on them.
 - **An older flyer** pointed at `wanderfit.app`, which these redirects can't forward.
