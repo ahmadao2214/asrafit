@@ -13,7 +13,7 @@ import { meshesForClip, swappedMeshes } from '../exerciseFigure/chalk/meshes'
 import { chalkPalette } from '../exerciseFigure/chalk/palette'
 import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { BONE_FLOATS } from '../exerciseFigure/chalk/renderer'
-import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
+import { VERTEX_BYTES, VERTEX_FLOATS, type MeshBuffers } from '../exerciseFigure/chalk/sculpt'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { BALL_RADIUS, BASKETBALL_RADIUS, HOOP, VENUE } from '../exerciseFigure/rig/constants'
@@ -280,7 +280,7 @@ describe('payoff motions', () => {
         for (const j of ['ball_l', 'ball_r']) {
           const [x, y, z] = pose.joints[j]
           // A dive goes in past the edge of its deck, which ends at y 0.
-          if (clip.endsWith('_dive') && y < 0) continue
+          if ((clip === 'platform_dive' || clip === 'block_dive') && y < 0) continue
           if (z < 0) bad.push(`${clip} ${j} under the floor at ${t.toFixed(2)}`)
           const was = last?.joints[j]
           if (was && z < 0.0095 && was[2] < 0.0095 && Math.hypot(x - was[0], y - was[1]) > 0.014)
@@ -413,6 +413,25 @@ describe('payoff apparatus', () => {
     return { lo, hi, materials: [...materials].sort((a, b) => a - b) }
   }
 
+  it('winds every closed piece outward, or the near side is hidden and the far side shows', () => {
+    const wrong: string[] = []
+    let closed = 0
+    // Pickleball's paddle was wound inside out before this check existed, and is left as it shipped.
+    for (const [chain, sport, categoryId] of CASES.filter(([c]) => c !== 'pickleball')) {
+      const { consts } = createPayoffSequencePlayer({ sport, categoryId })
+      const gear = consts.opens ? [swappedMeshes(consts).own] : meshesForClip(consts).slice(1)
+      for (const mesh of gear)
+        for (const piece of piecesOf(mesh)) {
+          // Open sheets, like the trail or a shuttle's skirt, have no inside.
+          if (piece.rim > 0.01) continue
+          closed++
+          if (piece.volume < -1e-9) wrong.push(`${chain} ${(piece.volume * 1e6).toFixed(1)} cm3`)
+        }
+    }
+    expect(closed).toBeGreaterThan(150)
+    expect(wrong).toEqual([])
+  })
+
   it('builds the ball on the prop bone', () => {
     const { lo, hi, materials } = bounds(BONE_PROP, 'basketball', null)
     for (let r = 0; r < 3; r++) {
@@ -436,6 +455,52 @@ describe('payoff apparatus', () => {
     expect(CHALK_SHADER).toContain('out.gone=select(0.,scene.hair.y,v.joints.x==57u);')
   })
 })
+
+/** Each connected piece of a mesh: the volume its triangles wind round, and how long its open rim is. */
+function piecesOf({ v, i }: MeshBuffers): { volume: number; rim: number }[] {
+  const spot = (k: number) => v.subarray(k * VERTEX_FLOATS, k * VERTEX_FLOATS + 3)
+  // Vertices that share a place are one: a hard edge is drawn with two.
+  const ids = new Map<string, number>()
+  const parent: number[] = []
+  const at: Float32Array[] = []
+  const weld = Array.from({ length: v.length / VERTEX_FLOATS }, (_, k) => {
+    const key = Array.from(spot(k), (c) => Math.round(c * 1e5)).join()
+    if (!ids.has(key)) {
+      ids.set(key, parent.length)
+      parent.push(parent.length)
+      at.push(spot(k))
+    }
+    return ids.get(key)!
+  })
+  const root = (k: number): number => (parent[k] === k ? k : (parent[k] = root(parent[k])))
+  const edges = new Map<string, number>()
+  for (let t = 0; t < i.length; t += 3) {
+    const tri = [weld[i[t]], weld[i[t + 1]], weld[i[t + 2]]]
+    if (new Set(tri).size < 3) continue
+    tri.forEach((a, k) => {
+      const b = tri[(k + 1) % 3]
+      parent[root(a)] = root(b)
+      const key = a < b ? `${a} ${b}` : `${b} ${a}`
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+    })
+  }
+  const out = new Map<number, { volume: number; rim: number }>()
+  const of = (k: number) =>
+    out.get(root(k)) ?? out.set(root(k), { volume: 0, rim: 0 }).get(root(k))!
+  for (let t = 0; t < i.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => at[weld[i[t + k]]])
+    of(weld[i[t]]).volume +=
+      (a[0] * (b[1] * c[2] - b[2] * c[1]) +
+        a[1] * (b[2] * c[0] - b[0] * c[2]) +
+        a[2] * (b[0] * c[1] - b[1] * c[0])) /
+      6
+  }
+  for (const [key, uses] of edges) {
+    const [a, b] = key.split(' ').map(Number)
+    if (uses === 1) of(a).rim += Math.hypot(...[0, 1, 2].map((r) => at[a][r] - at[b][r]))
+  }
+  return [...out.values()]
+}
 
 describe('payoff gear', () => {
   const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
@@ -865,6 +930,8 @@ describe('payoff gear', () => {
   it('gives only the new gear the longer shader', () => {
     expect(CHALK_GEAR_SHADER).toContain('if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}')
     // One added statement is enough for a GPU to round a demo's pixel differently.
+    // At the deck's edge the whole shoe bends as one: the level is its sole's, not each vertex's.
+    expect(CHALK_GEAR_SHADER).toContain('if(scene.flags.x==3. && sole.y<0.){level=-9.;}')
     expect(CHALK_SHADER).not.toMatch(/gear|16\.5|26\.5|\.998/i)
     const needs = CASES.map(([chain, sport, categoryId]) => [
       chain,

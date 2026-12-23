@@ -13,21 +13,29 @@ import { REST, apply } from '../exerciseFigure/chalk/pose'
 import { CHALK_GEAR_SHADER, CHALK_SHADER } from '../exerciseFigure/chalk/shader'
 import { JOINT_NAMES, base64ToBytes, decodeMotion, sampleMotion } from '../exerciseFigure/motion'
 import { flashSurfaces, generalFlashes, redFlashes } from './support/flashes'
-import { CASES, FRAME, fakeGpu, play, playTo } from './support/payoff'
+import { CASES, FRAME, faded, fakeGpu, play, playTo } from './support/payoff'
 
 describe('payoff muscle glow', () => {
   interface Lit {
     at: number
     glow: number
+    /** How much of it shows: nothing once the athlete has faded into the board. */
+    seen: number
     muscles: string
     supporting: string
   }
   /** The glow of every frame over `seconds`. */
   function glows(player: PayoffSequencePlayer, seconds: number, from = 0): Lit[] {
     const seen: Lit[] = []
-    play(player, from, seconds, (_, at) => {
+    play(player, from, seconds, (block, at) => {
       const { glow, primary, supporting } = player.getInk()
-      seen.push({ at, glow, muscles: primary.join(), supporting: supporting.join() })
+      seen.push({
+        at,
+        glow,
+        seen: glow * (1 - faded(block)),
+        muscles: primary.join(),
+        supporting: supporting.join(),
+      })
     })
     return seen
   }
@@ -93,10 +101,10 @@ describe('payoff muscle glow', () => {
     let step = 0
     let snap = 0
     const watch = (now: Lit) => {
-      if (last) step = Math.max(step, Math.abs(now.glow - last.glow))
+      if (last) step = Math.max(step, Math.abs(now.seen - last.seen))
       // Different muscles may only take over while next to nothing is lit.
       if (last && (last.muscles !== now.muscles || last.supporting !== now.supporting))
-        snap = Math.max(snap, last.glow, now.glow)
+        snap = Math.max(snap, last.seen, now.seen)
       last = now
     }
     opening(sport, categoryId).forEach(watch)

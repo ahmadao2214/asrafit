@@ -2183,15 +2183,33 @@ interface Sample {
 interface Interrupted extends Moment {
   rate: number
   framing: Framing
-  /** The athlete had already run out of the picture, so nothing can blend from them. */
+  /**
+   * Nothing can blend from this athlete: they have left the picture, are under the water or down
+   * on the grass, or are upside down in the air. They fade where they are.
+   */
   out: boolean
 }
 
 const ENTRY = 0.3
 const ENTRY_CAMERA = 0.72
-/** After a tap on an empty picture: what is left of it fades, then the next motion fades in. */
+/** After such a tap: what is still in the picture fades out, then the next motion fades in. */
 const CLEAR = 0.1
 const APPEAR = 0.17
+
+/**
+ * When a move has the body too far over to blend into someone standing, in its own seconds. The head
+ * would swing over a metre in one frame.
+ */
+const UPENDED: Partial<Record<ClipId, readonly [number, number]>> = {
+  back_tuck: [0.9, 1.65],
+  platform_dive: [0.95, Infinity],
+  block_dive: [1.25, Infinity],
+  roundhouse: [0.95, 1.1],
+}
+const upended = ({ clip, time }: Moment) => {
+  const [from, to] = UPENDED[clip.id] ?? [Infinity, Infinity]
+  return time >= from && time < to
+}
 
 const hipsAt = (m: Moment) => m.clip.hips(wrap(m.clip, m.time)) + m.shift
 
@@ -2236,7 +2254,9 @@ function mixFraming(a: Framing, b: Framing, u: number): Framing {
 
 function sampleChain(chain: readonly Segment[], t: number, from: Interrupted | null): Sample {
   if (from?.out && t < CLEAR) {
-    const b = { ...from, gone: Math.max(from.gone, smooth(0, CLEAR, t)) }
+    // A body in the air keeps turning as it goes. One that has left stands still.
+    const time = from.time + (upended(from) ? from.rate * t : 0)
+    const b = { ...from, time, gone: Math.max(from.gone, smooth(0, CLEAR, t)) }
     return { a: null, b, u: 1, here: hipsAt(b), framing: from.framing }
   }
   let i = 0
@@ -2519,12 +2539,12 @@ export function createPayoffSequencePlayer({
 
   const now = (at = clock) => sampleChain(chains[mode], at, from)
 
-  /** Whether the hips are past the edge of the picture, under the water, or down on the grass. */
+  /** Past the edge of the picture, under the water, down on the grass, or upside down in the air. */
   function hasLeft({ b, framing: { yaw, off, width, height } }: Sample) {
     const across = Math.abs(off * Math.sin((yaw * Math.PI) / 180))
     if (b.clip.loop) return false
     const under = b.clip.high(wrap(b.clip, b.time)) < (waterOf(chain.env) ?? LYING)
-    return under || across > Math.max(width, height * aspect) / 2
+    return under || upended(b) || across > Math.max(width, height * aspect) / 2
   }
 
   /** Leave whatever is playing, mid-motion, and blend into the next chain. */

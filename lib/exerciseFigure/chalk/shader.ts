@@ -300,14 +300,14 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-${gear ? '   if(scene.flags.x==3. && p.y<0.){level=-9.;}\n' : ''}   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+${gear ? '   if(scene.flags.x==3. && sole.y<0.){level=-9.;}\n' : ''}   let bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
    if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
     let u=dot(n,up);let f=dot(n,fwd);
     n+=fwd*(cos(bend)*f-sin(bend)*u-f)+up*(sin(bend)*f+cos(bend)*u-u);
    }
-   p.z=max(p.z,level+.00035);
+${gear ? '   if(scene.flags.x==3.){level=select(0.,-9.,p.y<0.);}\n' : ''}   p.z=max(p.z,level+.00035);
   }
  }
  out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+${gear ? '.1' : '.125'}*dot(p,scene.dir.xyz),1.);

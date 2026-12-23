@@ -22,7 +22,7 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Softball | Home run swing | `softball_swing` | Bat, ball, plate | Send it over the fence. |
 | Badminton | Jump smash | `badminton_smash` | Racquet, shuttle, net | Smash it down. |
 
-## Wave 2: ships its own move
+## Wave 2, sports where the body does the move: ships its own move
 
 All posed in the build script, from the reels' ideas and footage of the skill.
 
@@ -38,7 +38,7 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 | Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag | Dive and ground it. |
 | Ultimate Frisbee | Layout catch: the disc floats on ahead, the runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring, the end zone's line, the sideline and a cone | Lay out and grab it. |
 
-## Wave 2: still on the category chain
+## Wave 2, sports with a stick, bat, club or racquet: still on the category chain
 
 The planned first move is the first one #498 lists for each sport. The line in Sharpen names the sport's first event, or says "Bring it to game speed." when the plan can't end in time.
 
@@ -57,6 +57,7 @@ The planned first move is the first one #498 lists for each sport. The line in S
 - **Football and both Track finishes run out of the picture.** The athlete never stops to pose. The board is empty for up to 0.4 s, depending on the sport and the screen's shape, then the base motion fades in at the landing.
 - **Diving and Swimming go under the water.** It is a solid block, so whoever goes in is gone. The swimmer and the diver wear the figure's own kit and shoes.
 - **Rugby and Ultimate Frisbee fade out lying down,** while they still slide. They are in the picture to the end.
+- **A tap in the middle of a flip or a dive fades the athlete out in the air** and starts the next motion afresh (`UPENDED` in `payoffSequence.ts`). Blending someone upside down into someone standing throws the head a metre in one frame. `payoffSequenceTaps.test.ts` sweeps taps over every body move.
 - **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
 - **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.
@@ -70,4 +71,4 @@ The planned first move is the first one #498 lists for each sport. The line in S
 3. Keep what stands around the athlete low, or to one side: a gantry reads as a hurdle and two pylons read as goalposts. Add its gear to `chalk/apparatus.ts`, its paint to `gearPaint` in `chalk/shader.ts`, and its chain to `chalk/payoffSequence.ts`.
 4. Add its line to `SHARPEN_LINES` in `lib/firstRunPayoff.ts`, and its row to `CASES` in `lib/__tests__/support/payoff.ts`. `payoffSequenceGlow.test.ts` holds every chain to three flashes a second, on both boards and all five skin tones.
 5. Name its opener in `CHAINS`: the two opening moves and the stance at the end belong to the training category. A move that ends in a run sets `leaves`: its camera stops, the athlete runs on, and the sport goes in `LEAVERS` in `lib/__tests__/support/payoff.ts`.
-6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, contact, grip and size on what the player draws. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequenceMarks.test.ts` runs the same measurements in CI.
+6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, on the slope too, contact, grip and size on what the player draws. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequenceMarks.test.ts` runs the same measurements in CI.

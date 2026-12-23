@@ -958,7 +958,7 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
           at(mul(out, 0.05)),
           at(add(mul(out, 0.14 + 0.45 * high), [0, 0, high])),
         ]
-        m.I.push(p, q, tip, q, r, tip, r, p, tip)
+        m.I.push(q, p, tip, r, q, tip, p, r, tip, p, q, r)
         if (k % 2)
           sphere(
             m,
@@ -1066,30 +1066,31 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       // A flat top, a rolled rim, and one painted ring.
       const R = 0.137
       const rows = (a: [number, number][], mat: number) => lathe(m, bone, a, mat, 40)
+      // From the underside out and up to the top, or it is built inside out.
       rows(
         [
-          [0.012, 0.0005],
-          [0.012, R * 0.52],
+          [0.007, 0.0005],
+          [0.004, R * 0.93],
+          [-0.014, R * 0.95],
+          [-0.014, R * 0.985],
+          [-0.007, R],
+          [0.002, R * 0.98],
+          [0.009, R * 0.88],
+          [0.0115, R * 0.72],
         ],
         MAT_WHITE
       )
       rows(
         [
-          [0.012, R * 0.52],
           [0.0115, R * 0.72],
+          [0.012, R * 0.52],
         ],
         MAT_RIM
       )
       rows(
         [
-          [0.0115, R * 0.72],
-          [0.009, R * 0.88],
-          [0.002, R * 0.98],
-          [-0.007, R],
-          [-0.014, R * 0.985],
-          [-0.014, R * 0.95],
-          [0.004, R * 0.93],
-          [0.007, 0.0005],
+          [0.012, R * 0.52],
+          [0.012, 0.0005],
         ],
         MAT_WHITE
       )
