@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-na
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { ProfileScreen, SAMPLE_PROFILE, trainingInfoExplanation } from '../ProfileScreen'
+import { ProfileScreen, SAMPLE_PROFILE } from '../ProfileScreen'
 import {
   CATEGORY_WHY,
   EXPERIENCE_WHY,
@@ -43,12 +43,6 @@ const ROWS = [
     spoken: 'Category, Power',
     says: ["Power is your sport's training category.", CATEGORY_WHY],
     section: 'category',
-  },
-  {
-    id: 'profile-training-days',
-    spoken: 'Training days, 3 a week',
-    says: ['Your plan schedules 3 workouts a week, the number of days you said you can train.'],
-    section: undefined,
   },
   {
     id: 'profile-experience',
@@ -137,10 +131,23 @@ describe('Profile Training info rows (#384)', () => {
     expect(onOpen.mock.calls[0]).toEqual([])
   })
 
-  it('says workout, not workouts, for one day a week', () => {
-    expect(trainingInfoExplanation('days', { ...SAMPLE_PROFILE, daysPerWeek: 1 }).lines[0]).toBe(
-      'Your plan schedules 1 workout a week, the number of days you said you can train.'
+  it('opens the sheet from Training days, and only states the number without one (#266)', () => {
+    const onChangeDays = jest.fn()
+    const screen = (change?: () => void) => (
+      <ProfileScreen
+        sport="Basketball"
+        scheme="whiteboard"
+        profile={SAMPLE_PROFILE}
+        onChangeDays={change}
+      />
     )
+    const { getByTestId, rerender } = render(screen(onChangeDays), { wrapper: AllTheProviders })
+    const row = () => getByTestId('profile-training-days')
+    expect(row().props.accessibilityLabel).toBe('Training days, 3 a week')
+    fireEvent.press(row())
+    expect(onChangeDays).toHaveBeenCalledTimes(1)
+    rerender(screen())
+    expect(row().props.accessibilityRole).not.toBe('button')
   })
 })
 
