@@ -7,11 +7,13 @@
  *   bun scripts/exercise-figure/glow-timing.ts --diff           # where the table differs
  *
  * Each clip has a recipe: the signal that follows its effort, and what a pause at either end of
- * it means. The script finds the drives, pauses, flights and releases in that signal. A clip it
- * can't read is `byHand`: its points come from the table, with the reason here.
+ * it means. The script finds the drives, pauses, flights and releases in that signal. Where it
+ * can't, the recipe is `byHand` and lists them, with the reason. Either way `curve` turns them
+ * into a glow that builds up and eases off, so every clip fades alike. Fast drills are `building`:
+ * one slow build over several strides.
  *
- * The table is what the app uses. To correct a clip by hand, change its entry there and make its
- * recipe here `byHand`, with the reason: a test compares every other clip with its motion.
+ * The table is what the app uses, and a test compares it with this script. To correct a clip,
+ * make its recipe `byHand` and copy its line from `--table`.
  */
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import type { Effort, EffortKind, GlowCurve } from '../../lib/exerciseFigure/chalk/effort'
@@ -27,11 +29,18 @@ import type { FrameInputs, Vec3 } from '../../lib/exerciseFigure/types'
 /** Brightness while lowering, and of a stretch. */
 const DIM = 0.4
 const SOFT = 0.5
-/** Seconds of an ordinary fade, and the shortest one from off to full. */
-const FADE = 0.2
-const SHORTEST = 0.15
-/** Share of the loop a fade can lose when its two ends are rounded. */
-const ROUNDING = 0.001
+/** Seconds the glow takes to ease off, where there is room. A long way back takes half its time. */
+const EASE = 0.6
+/** The least room to ease off before the other side starts, taken from the end of the drive. */
+const HANDOVER = 0.45
+/** The least seconds from dark to full. A quicker push or landing starts to glow just before it. */
+const RISE = 0.4
+/** A pose this short, in seconds, is not worth showing. */
+const BRIEF = 0.15
+/** A fast drill: the seconds one build should last, how dim it starts, and when it is full. */
+const BUILD = 3.2
+const LOW = 0.3
+const BUILT = 0.75
 /** A signal this close to either end of its range is pausing there. */
 const PAUSE = 0.08
 /** Seconds the load must be off for the glow to go out: it takes two fades to show. */
@@ -110,7 +119,7 @@ type SideRule = 'bent' | 'planted' | 'hand' | 'load'
 
 interface RepRecipe {
   type: 'rep'
-  kind: 'rep' | 'jump' | 'lowering' | 'gait'
+  kind: 'rep' | 'jump' | 'lowering'
   drive: Signal
   /** Glow of a pause where the drive ends, and where it starts. */
   end: number
@@ -123,7 +132,7 @@ interface RepRecipe {
 }
 interface JumpRecipe {
   type: 'jump'
-  kind: 'jump' | 'gait'
+  kind: 'jump'
   /** Landing and the next push are one pulse. */
   linked?: boolean
   hands?: boolean
@@ -134,10 +143,9 @@ interface JumpRecipe {
 interface ThrowRecipe {
   type: 'throw'
 }
-/** Glows in full while `works` says so. Exactly one leg at a time when `sided`. */
+/** A stretch that switches legs. */
 interface WindowRecipe {
   type: 'windows'
-  kind: 'gait' | 'stretch'
   /** Loop phases in which the left side works. The right one works half a loop later. */
   works: (clip: Clip) => Range
 }
@@ -146,9 +154,17 @@ interface SteadyRecipe {
   kind: 'hold' | 'stretch'
   side?: SideRule | Side
 }
+/** Too fast to fade on every step, so both legs build together over a few strides. */
+interface BuildRecipe {
+  type: 'building'
+  kind: 'gait' | 'jump'
+}
 interface HandRecipe {
   type: 'byHand'
+  kind: 'rep' | 'jump' | 'lowering'
   why: string
+  /** From each phase on, this level. `full`: the phase by which it is reached. */
+  runs: (readonly [phase: number, level: number, more?: { side?: Side; full?: number }])[]
 }
 type Recipe =
   | RepRecipe
@@ -156,7 +172,8 @@ type Recipe =
   | ThrowRecipe
   | WindowRecipe
   | SteadyRecipe
-  | (HandRecipe & { kind: EffortKind })
+  | BuildRecipe
+  | HandRecipe
 
 const rep = (
   drive: Signal,
@@ -169,7 +186,12 @@ const jump = (more: Partial<JumpRecipe> = {}): JumpRecipe => ({
   kind: 'jump',
   ...more,
 })
-const byHand = (kind: EffortKind, why: string): Recipe => ({ type: 'byHand', kind, why })
+const byHand = (kind: HandRecipe['kind'], why: string, runs: HandRecipe['runs']): HandRecipe => ({
+  type: 'byHand',
+  kind,
+  why,
+  runs,
+})
 
 // Pauses: full under load, dimmed with the weight at arm's length, off with the load gone.
 /** Bottom of a squat is loaded; standing tall is not. */
@@ -191,8 +213,7 @@ const oneArmPull = rep(rightHandClose, DIM, 1, { side: 'hand' })
 const steady: SteadyRecipe = { type: 'steady', kind: 'hold' }
 const stretch: SteadyRecipe = { type: 'steady', kind: 'stretch' }
 const toss: ThrowRecipe = { type: 'throw' }
-/** One pulse a drive for both legs. Between pulses a leg is still working, so it only dims. */
-const shared = (drive: Signal) => rep(drive, DIM, DIM, { kind: 'gait' })
+const building: BuildRecipe = { type: 'building', kind: 'gait' }
 
 const RECIPES: Readonly<Record<string, Recipe>> = {
   // Reps: squats, lunges and steps
@@ -247,7 +268,10 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   half_kneeling_press: oneArmPress,
   landmine_press: oneArmPress,
   ez_curl_skullcrusher: rep(elbowsOpen, 1, DIM),
-  push_press: byHand('rep', 'the legs drive before the arm presses'),
+  push_press: byHand('rep', 'the legs drive before the arm presses', [
+    [0.09, 1],
+    [0.3, DIM],
+  ]),
   /** The arms hang unloaded at the sides. */
   db_lateral_raise: rep(handHeight, 0, 1),
   // Pulls
@@ -280,8 +304,18 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   bicycle_crunch: rep(pedalled, DIM, 1),
   /** The cable is pulled down across the body. */
   woodchop: rep((f) => -f.propM![2][3], DIM, 1),
-  kneeling_med_ball_rotation: byHand('rep', 'each turn is a drive, whichever way it goes'),
-  inchworm: byHand('rep', 'its hamstrings and core work at different moments'),
+  kneeling_med_ball_rotation: byHand('rep', 'each turn is a drive, whichever way it goes', [
+    [0.17, 1],
+    [0.47, DIM],
+    [0.67, 1],
+    [0.97, DIM],
+  ]),
+  inchworm: byHand('rep', 'its hamstrings and core work at different moments', [
+    [0.065, DIM],
+    [0.28, 1],
+    [0.66, DIM],
+    [0.935, 0],
+  ]),
 
   // Jumps
   jump_squat: jump(),
@@ -291,12 +325,27 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   split_squat_jump: jump({ side: 'bent' }),
   consecutive_broad_jumps: jump({ linked: true }),
   depth_jump: jump({ linked: true, box: 0.413 }),
-  pogo_hops: jump({ linked: true }),
+  pogo_hops: { ...building, kind: 'jump' },
   alternating_lunge_jump: jump({ linked: true, side: 'bent' }),
   explosive_pushup: jump({ hands: true }),
-  skater_jump: byHand('jump', 'one foot lands as the other leaves, so there is no flight to find'),
-  burpee: byHand('jump', 'a squat, a plank and a jump in one loop'),
-  squat_thrust: byHand('jump', 'the feet jump while the hands stay down'),
+  skater_jump: byHand('jump', 'one foot lands as the other leaves, so there is no flight to find', [
+    [0.2275, 0],
+    [0.2675, 1, { side: 'l' }],
+    [0.72, 0],
+    [0.76, 1, { side: 'r' }],
+  ]),
+  burpee: byHand('jump', 'a squat, a plank and a jump in one loop', [
+    [0.03, DIM],
+    [0.525, 1],
+    [0.6975, 0],
+    [0.8225, DIM],
+    [0.91, 0],
+  ]),
+  squat_thrust: byHand('jump', 'the feet jump while the hands stay down', [
+    [0.04, DIM],
+    [0.265, 1],
+    [0.83, 0],
+  ]),
   /** The hip snap throws the bell, which floats at the top. */
   kettlebell_swing: rep(bothSides(hip), DIM, 0, { kind: 'jump' }),
   // Throws
@@ -308,11 +357,28 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   rotational_med_ball_slam: toss,
 
   // Lowering-led
-  nordic_curl: byHand('lowering', 'the hands catch the body, then push it back up'),
+  nordic_curl: byHand('lowering', 'the hands catch the body, then push it back up', [
+    [0.16, DIM],
+    [0.59, 0],
+    [0.785, 1],
+  ]),
   negative_pull_up: rep(handsAway, 1, DIM, { kind: 'lowering' }),
-  drop_landing: byHand('lowering', 'a landing held for two seconds'),
-  snap_down: byHand('lowering', 'a landing held for two seconds'),
-  deceleration_skater_jump: byHand('lowering', 'each landing is held on one leg'),
+  drop_landing: byHand('lowering', 'a landing held for two seconds', [
+    [0.1175, 1, { full: 0.25 }],
+    [0.62, 0],
+    [0.82, DIM],
+    [0.95, 0],
+  ]),
+  snap_down: byHand('lowering', 'a landing held for two seconds', [
+    [0.1175, 1, { full: 0.3 }],
+    [0.73, 0],
+  ]),
+  deceleration_skater_jump: byHand('lowering', 'each landing is held on one leg', [
+    [0.0375, 0],
+    [0.085, 1, { side: 'l', full: 0.25 }],
+    [0.5375, 0],
+    [0.585, 1, { side: 'r', full: 0.75 }],
+  ]),
 
   // Holds, carries, crawls and bracing drills
   ...Object.fromEntries(
@@ -331,23 +397,14 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   suitcase_carry: { ...steady, side: 'load' },
 
   // Gait and fast drills
-  high_knees: shared(kneeDrive),
-  a_skip: shared(hipHeight),
-  b_skip: shared(hipHeight),
-  skip: shared(hipHeight),
-  power_skip: shared(hipHeight),
-  carioca: shared(hipHeight),
-  /** Pushes off as the hips rise out of each step. */
-  lateral_shuffle: shared(hipHeight),
-  sprint: byHand('gait', 'one leg’s stance carries the pulse for both'),
-  butt_kicks: byHand('gait', 'one heel’s curl carries the pulse for both'),
-  shuttle_sprint: byHand('gait', 'single steps, then two feet together at each turn'),
-  jumping_jacks: byHand('gait', 'the feet barely leave the floor'),
-  jog: { type: 'windows', kind: 'gait', works: (clip) => midStance(clip, 0.2) },
-  lateral_skip: { type: 'windows', kind: 'gait', works: hopPush },
-  sled_push: { type: 'windows', kind: 'gait', works: onFloor },
-  tank_push: { type: 'windows', kind: 'gait', works: onFloor },
-  heel_toe_walk: { type: 'windows', kind: 'gait', works: onToes },
+  ...Object.fromEntries(
+    (
+      'high_knees a_skip b_skip skip power_skip carioca lateral_shuffle sprint butt_kicks ' +
+      'shuttle_sprint jumping_jacks jog lateral_skip sled_push tank_push heel_toe_walk'
+    )
+      .split(' ')
+      .map((clip) => [clip, building])
+  ),
 
   // Stretches and mobility
   wgs: stretch,
@@ -363,10 +420,10 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   adapt_hip_flexor_stretch: { ...stretch, side: 'r' },
   /** The arm pulled across. */
   arm_cross_body_stretch: { ...stretch, side: 'l' },
-  walking_knee_hug: { type: 'windows', kind: 'stretch', works: (c) => folded(c, hip) },
-  walking_cradle_stretch: { type: 'windows', kind: 'stretch', works: (c) => folded(c, hip) },
-  walking_quad_stretch: { type: 'windows', kind: 'stretch', works: (c) => folded(c, knee) },
-  scorpion_stretch: { type: 'windows', kind: 'stretch', works: (c) => folded(c, knee) },
+  walking_knee_hug: { type: 'windows', works: (c) => folded(c, hip) },
+  walking_cradle_stretch: { type: 'windows', works: (c) => folded(c, hip) },
+  walking_quad_stretch: { type: 'windows', works: (c) => folded(c, knee) },
+  scorpion_stretch: { type: 'windows', works: (c) => folded(c, knee) },
 }
 
 interface Clip {
@@ -397,17 +454,27 @@ const scaled = (values: number[]) => {
 interface Run {
   from: number
   level: number
+  /** When the level is reached. Absent: as the run ends. */
+  full?: number
   /** A rep's own side. Absent: both sides, or the clip's one working side. */
   side?: Side
 }
 
-/** Joins equal neighbours. */
+/** Joins equal neighbours. A pause under load and its drive are full by the end of the drive. */
 function joined(runs: Run[]): Run[] {
-  const out = runs.filter((run, i) => {
+  const starts = runs.findIndex((run, i) => {
     const before = runs[(i + runs.length - 1) % runs.length]
     return before.level !== run.level || before.side !== run.side
   })
-  return out.length ? out : runs.slice(0, 1)
+  if (starts < 0) return runs.slice(0, 1)
+  const out: Run[] = []
+  for (const run of [...runs.slice(starts), ...runs.slice(0, starts)]) {
+    const last = out[out.length - 1]
+    if (last && last.level === run.level && last.side === run.side)
+      last.full = run.full ?? last.full
+    else out.push({ ...run })
+  }
+  return out
 }
 const lasts = (runs: Run[], i: number) =>
   runs.length === 1 ? N : ahead(runs[i].from, runs[(i + 1) % runs.length].from)
@@ -419,7 +486,7 @@ function settle(runs: Run[], period: number, keep: Reading['keep'] = () => false
   for (let i = 0; i < out.length;) {
     const next = out[(i + 1) % out.length]
     const b = (i + out.length - 1) % out.length
-    const brief = (lasts(out, i) / N) * period < SHORTEST
+    const brief = (lasts(out, i) / N) * period < BRIEF
     // Straight after a flight it is a landing, and shows.
     const rested = !next.level && !out[b].level && !keep(out[b], lasts(out, b))
     if (brief && out[i].level === DIM && rested) {
@@ -457,30 +524,57 @@ function settle(runs: Run[], period: number, keep: Reading['keep'] = () => false
   }
 }
 
-/** The runs as a curve. Effort comes on by the time the drive starts, and fades after it ends. */
+/**
+ * The runs as a curve. A brighter level builds up over its whole run, or until `full`. A dimmer
+ * one eases in from where its run starts, and then holds.
+ */
 function curve(runs: Run[], period: number, side?: Side): GlowCurve {
-  const mine = joined(
-    runs.map((run) => (side && run.side && run.side !== side ? { from: run.from, level: 0 } : run))
-  ).map(({ from, level }) => ({ from: (from / N) * period, level }))
+  const other = runs.filter((run) => side && run.side && run.side !== side && run.level)
+  const seconds = (a: number, b: number) => (((b - a + N) % N) / N) * period
+  const all = joined(runs.map((run) => (other.includes(run) ? { from: run.from, level: 0 } : run)))
+  // A dimmed moment on the way from dark to full is part of one build.
+  const mine = all.map((run) => ({ ...run }))
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const [before, after] = [mine.at(i - 1)!, mine[(i + 1) % mine.length]]
+    if (before.level || mine[i].level !== DIM || after.level !== 1) continue
+    if (seconds(mine[i].from, after.from) >= RISE) continue
+    after.from = mine[i].from
+    mine.splice(i, 1)
+  }
   if (mine.length === 1) return [[0, mine[0].level]]
-  const points: [number, number][] = []
-  mine.forEach((run, i) => {
-    const before = mine[(i + mine.length - 1) % mine.length]
-    const next = mine[(i + 1) % mine.length]
-    const room = (a: number, b: number) => (b - a + period) % period
-    const change = Math.abs(run.level - before.level)
-    const least = SHORTEST * change + ROUNDING * period
-    const fade = Math.max(
-      least,
-      Math.min(FADE, 0.7 * room(run.from, next.from), 0.7 * room(before.from, run.from))
-    )
-    const lead = run.level > before.level ? 0.75 : 0.25
-    points.push([run.from - lead * fade, before.level], [run.from + (1 - lead) * fade, run.level])
+  const at = (i: number) => mine[(i + mine.length) % mine.length]
+  /** Seconds a run has to ease off: until the next one, or until the other side starts. */
+  const room = mine.map((run, i) =>
+    Math.min(seconds(run.from, at(i + 1).from), ...other.map(({ from }) => seconds(run.from, from)))
+  )
+  /** With too little, it takes some from the end of the drive before it. */
+  const start = mine.map((run, i) => {
+    const before = seconds(at(i - 1).from, run.from)
+    const rise = seconds(run.from, run.full ?? at(i + 1).from)
+    let early = 0
+    if (other.length) early = run.level ? 0 : Math.min(HANDOVER - room[i], before / 2)
+    else if (run.level > at(i - 1).level)
+      early = Math.min(RISE * (run.level - at(i - 1).level) - rise, (before - rise) / 2)
+    return (run.from / N) * period - Math.max(0, early)
+  })
+  const points = mine.flatMap((run, i): [number, number][] => {
+    const before = at(i - 1)
+    const next = (i + 1) % mine.length
+    const lasts = (start[next] - start[i] + period) % period
+    let taken = Math.min(lasts, room[i] + (run.from / N) * period - start[i])
+    if (run.level > before.level) {
+      const early = (run.from / N) * period - start[i]
+      taken = run.full === undefined ? lasts : Math.min(lasts, early + seconds(run.from, run.full))
+    } else taken = Math.min(taken, Math.max(EASE, lasts / 2))
+    return [
+      [start[i], before.level],
+      [start[i] + taken, run.level],
+    ]
   })
   return tidy(points.map(([t, glow]) => [t / period, glow]))
 }
 
-/** Shifts the fades where one side hands over to the other, so the first is out by then. */
+/** Ends a fade sooner where one side hands over to the other, so it is out by then. */
 function apart(left: GlowCurve, right: GlowCurve): [GlowCurve, GlowCurve] {
   const curves = [left, right].map((c) => c.map(([p, g]): [number, number] => [p, g]))
   for (const [a, b] of [curves, [...curves].reverse()])
@@ -489,17 +583,11 @@ function apart(left: GlowCurve, right: GlowCurve): [GlowCurve, GlowCurve] {
       if (out[1] || !before[1]) return
       // The other side's start nearest to this end.
       const near = ([p]: [number, number]) => ((p - out[0] + 1.5) % 1) - 0.5
-      const starts = b.flatMap((point, k) => {
-        const after = b[(k + 1) % b.length]
-        return !point[1] && after[1] ? [[point, after] as const] : []
-      })
-      const [start, lit] = starts.reduce((x, y) =>
-        Math.abs(near(y[0])) < Math.abs(near(x[0])) ? y : x
-      )
+      const starts = b.filter((point, k) => !point[1] && b[(k + 1) % b.length][1])
+      const start = starts.reduce((x, y) => (Math.abs(near(y)) < Math.abs(near(x)) ? y : x))
       const short = GAP - near(start)
       if (short <= 0) return
-      for (const point of [before, out]) point[0] -= short / 2
-      for (const point of [start, lit]) point[0] += short / 2
+      for (const point of [before, out]) point[0] -= short
     })
   return [tidy(curves[0]), tidy(curves[1])]
 }
@@ -534,6 +622,9 @@ function sideAt(clip: Clip, i: number, rule: SideRule): Side {
   })
 }
 
+/** With nothing lit there is no working side. */
+const sideless = (run: Run): Run => (run.level ? run : { from: run.from, level: 0 })
+
 interface Reading {
   runs: Run[]
   notes: string[]
@@ -564,12 +655,12 @@ function readRep(clip: Clip, recipe: RepRecipe): Reading {
     // The deepest pose of this rep, where the working side shows best.
     const side = recipe.side && sideAt(clip, up ? from : to, recipe.side)
     return [
-      { from, level: up ? 1 : (recipe.back ?? DIM), side },
+      { from, level: up ? 1 : (recipe.back ?? DIM), full: up ? to : undefined, side },
       { from: to, level: up ? recipe.end : recipe.start, side },
     ]
   })
   if (runs.length > 8) notes.push(`${runs.length / 4} reps`)
-  return { runs: runs.map((r) => (r.level ? r : { from: r.from, level: 0 })), notes }
+  return { runs: runs.map(sideless), notes }
 }
 
 /** Metres. Higher than this and the foot or hand is off the floor. */
@@ -680,7 +771,8 @@ function readThrow(clip: Clip): Reading {
   for (let k = end; k !== caught; k = wrap(k + 1)) state[k] = 0
   const runs: Run[] = []
   state.forEach((level, i) => {
-    if (level !== state[wrap(i - 1)]) runs.push({ from: i, level })
+    if (level !== state[wrap(i - 1)])
+      runs.push({ from: i, level, full: level === 1 ? release : undefined })
   })
   return {
     runs,
@@ -701,53 +793,23 @@ function longest(clip: Clip, test: (f: FrameInputs, i: number) => boolean): Rang
   }
   return [best[0] / N, best[1] / N]
 }
-/** The left foot's way under the hips, `seconds` long, in the middle of its time on the floor. */
-function midStance(clip: Clip, seconds: number): Range {
-  const across = clip.poses.map(({ joints: j }) => Math.abs(j.foot_l[1] - j.pelvis[1]))
-  const [from, to] = longest(clip, (f) => f.joints.ball_l[2] < LIFTED)
-  let under = Math.round(from * N)
-  for (let i = Math.round(from * N); i < to * N; i++)
-    if (across[wrap(i)] < across[wrap(under)]) under = i
-  const half = seconds / 2 / clip.period
-  return [under / N - half, under / N + half]
-}
-/** The left foot down, the hips rising off it. */
-function hopPush(clip: Clip): Range {
-  const height = clip.poses.map(hipHeight)
-  return longest(
-    clip,
-    (f, i) => footHeight(f, 'r') > footHeight(f, 'l') + 0.02 && height[wrap(i + 1)] > height[i]
-  )
-}
-/** The left foot flat on the floor. */
-function onFloor(clip: Clip): Range {
-  return longest(clip, (f) => f.joints.ball_l[2] < 0.015)
-}
-/** The left ball on the floor, its heel off it. */
-function onToes(clip: Clip): Range {
-  const flat = Math.min(...clip.poses.map(({ joints: j }) => j.foot_l[2]))
-  return longest(clip, ({ joints: j }) => j.ball_l[2] < 0.02 && j.foot_l[2] > flat + 0.01)
-}
 /** The left leg folded at least halfway. */
 function folded(clip: Clip, part: (f: FrameInputs, s: Side) => number): Range {
   const u = scaled(clip.poses.map((f) => part(f, 'l')))
   return longest(clip, (_, i) => u[i] < 0.5)
 }
 
+/** Each leg's glow builds to the middle of its stretch, then eases off as it lets go. */
 function readWindows(clip: Clip, recipe: WindowRecipe): GlowCurve[] {
-  const level = recipe.kind === 'stretch' ? SOFT : 1
-  let [from, to] = recipe.works(clip)
-  const fade =
-    Math.max(SHORTEST * level, recipe.kind === 'stretch' ? FADE : 0) / clip.period + ROUNDING
+  const [from, to] = recipe.works(clip)
+  const middle = (from + to) / 2
   // The other side starts half a loop on. Leave it a gap.
-  const most = 0.5 - 0.02 - 2 * fade
-  if (to - from > most) [from, to] = [(from + to - most) / 2, (from + to + most) / 2]
+  const half = Math.min((to - from) / 2 + EASE / 2 / clip.period, 0.25 - GAP)
   return [0, 0.5].map((later) =>
     tidy([
-      [from + later - fade, 0],
-      [from + later, level],
-      [to + later, level],
-      [to + later + fade, 0],
+      [middle + later - half, 0],
+      [middle + later, SOFT],
+      [middle + later + half, 0],
     ])
   )
 }
@@ -755,6 +817,18 @@ function readWindows(clip: Clip, recipe: WindowRecipe): GlowCurve[] {
 function inTurn(runs: Run[], period: number) {
   const [left, right] = apart(curve(runs, period, 'l'), curve(runs, period, 'r'))
   return { left, right }
+}
+
+function oneSide(kind: EffortKind, side: Side, lit: GlowCurve): Effort {
+  const [left, right]: GlowCurve[] = side === 'l' ? [lit, [[0, 0]]] : [[[0, 0]], lit]
+  return { kind, left, right }
+}
+
+function shaped(kind: EffortKind, runs: Run[], period: number): Effort {
+  const sides = [...new Set(runs.flatMap(({ side }) => side ?? []))]
+  if (sides.length === 1) return oneSide(kind, sides[0], curve(runs, period))
+  if (sides.length) return { kind, ...inTurn(runs, period) }
+  return { kind, left: curve(runs, period) }
 }
 
 interface Proposal {
@@ -765,14 +839,20 @@ interface Proposal {
 
 function propose(clip: Clip): Proposal {
   const recipe = RECIPES[clip.name]
-  const oneSide = (kind: EffortKind, side: Side, lit: GlowCurve): Effort => {
-    const [left, right]: GlowCurve[] = side === 'l' ? [lit, [[0, 0]]] : [[[0, 0]], lit]
-    return { kind, left, right }
-  }
   if (recipe.type === 'byHand') {
-    const effort = EFFORT_BY_CLIP[clip.name]
-    if (!effort) throw new Error(`${clip.name} is timed by hand and has no entry yet`)
+    const runs = recipe.runs.map(([phase, level, { side, full } = {}]): Run => {
+      return { from: phase * N, level, side, full: full && full * N }
+    })
+    const effort = shaped(recipe.kind, runs, clip.period)
     return { effort, confident: false, notes: [`by hand: ${recipe.why}`] }
+  }
+  if (recipe.type === 'building') {
+    const loops = Math.max(1, Math.round(BUILD / clip.period))
+    const left: GlowCurve = [
+      [0, LOW],
+      [BUILT, 1],
+    ]
+    return { effort: { kind: recipe.kind, left, loops }, confident: true, notes: [] }
   }
   if (recipe.type === 'steady') {
     const lit: GlowCurve = [[0, recipe.kind === 'stretch' ? SOFT : 1]]
@@ -784,7 +864,7 @@ function propose(clip: Clip): Proposal {
   }
   if (recipe.type === 'windows') {
     const [left, right] = readWindows(clip, recipe)
-    return { effort: { kind: recipe.kind, left, right }, confident: true, notes: [] }
+    return { effort: { kind: 'stretch', left, right }, confident: true, notes: [] }
   }
   const { runs, notes, keep } =
     recipe.type === 'rep'
@@ -794,13 +874,7 @@ function propose(clip: Clip): Proposal {
         : readThrow(clip)
   const settled = settle(runs, clip.period, keep)
   const kind = recipe.type === 'throw' ? 'jump' : recipe.kind
-  const sides = [...new Set(settled.flatMap(({ side }) => side ?? []))]
-  const effort: Effort =
-    sides.length === 1
-      ? oneSide(kind, sides[0], curve(settled, clip.period))
-      : sides.length
-        ? { kind, ...inTurn(settled, clip.period) }
-        : { kind, left: curve(settled, clip.period) }
+  const effort = shaped(kind, settled, clip.period)
   const drives = settled.filter(({ level }) => level === 1).length
   if (!drives) notes.push('found no drive')
   return { effort, confident: drives > 0, notes }
@@ -847,15 +921,11 @@ function argument(name: string): string | undefined {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] : undefined
 }
-/** Clips whose entry is kept by hand, because the motion can't be read. */
+/** Clips whose drives and pauses are listed by hand, because the motion can't be read. */
 export const byHandNames = Object.keys(RECIPES).filter((name) => RECIPES[name].type === 'byHand')
-/** What the motion says, for every other clip. */
+/** The entry this script gives every clip. */
 export const readEfforts = (): Record<string, Effort> =>
-  Object.fromEntries(
-    Object.keys(RECIPES)
-      .filter((name) => !byHandNames.includes(name))
-      .map((name) => [name, propose(load(name)).effort])
-  )
+  Object.fromEntries(Object.keys(RECIPES).map((name) => [name, propose(load(name)).effort]))
 
 function main() {
   const only = argument('--clips')?.split(',')
@@ -866,14 +936,14 @@ function main() {
     if (only && !only.includes(name)) continue
     const clip = load(name)
     const { effort, confident, notes } = propose(clip)
-    const { kind, left, right } = effort
+    const { kind, left, right, loops } = effort
     if (table) {
       const sides = right ? `left: ${print(left)}, right: ${print(right)}` : `left: ${print(left)}`
-      console.log(`  ${name}: { kind: '${kind}', ${sides} },`)
+      const lasts = loops ? `, loops: ${loops}` : ''
+      console.log(`  ${name}: { kind: '${kind}', ${sides}${lasts} },`)
       continue
     }
     if (diff) {
-      if (byHandNames.includes(name)) continue
       read++
       const now = EFFORT_BY_CLIP[name]
       if (JSON.stringify(now) === JSON.stringify(effort)) continue
@@ -907,10 +977,7 @@ function main() {
         for (const [p, g] of points) console.log(`    ${p.toFixed(3)} glow ${g}: ${pose(clip, p)}`)
     }
   }
-  if (diff)
-    console.log(
-      `${different} of ${read} clips differ from the table (${byHandNames.length} more are timed by hand)`
-    )
+  if (diff) console.log(`${different} of ${read} clips differ from the table`)
 }
 
 if (import.meta.main) main()

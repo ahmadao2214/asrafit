@@ -10,30 +10,28 @@ import { byHandNames, readEfforts } from '../../scripts/exercise-figure/glow-tim
 
 const efforts = readEfforts()
 
-/** The clips whose timing differs from what the motion shows: a wrong side, peak or brightness. */
+/** The clips whose timing differs from what the script finds: a wrong side, peak or brightness. */
 const differing = (table: Readonly<Record<string, unknown>>) =>
   Object.entries(efforts)
     .filter(([clip, effort]) => JSON.stringify(table[clip]) !== JSON.stringify(effort))
     .map(([clip]) => clip)
 
 describe('the glow timing', () => {
-  it('covers every clip, by script or by hand', () => {
-    const timed = [...Object.keys(efforts), ...byHandNames]
-    expect(timed.sort()).toEqual(Object.keys(EFFORT_BY_CLIP).sort())
+  it('covers every clip', () => {
+    expect(Object.keys(efforts).sort()).toEqual(Object.keys(EFFORT_BY_CLIP).sort())
   })
 
-  it('matches the motion in every clip that is not timed by hand', () => {
-    expect(byHandNames).toHaveLength(14)
-    // To correct a clip by hand, make its recipe in glow-timing.ts `byHand` too.
+  it('matches the script in every clip', () => {
+    expect(byHandNames).toHaveLength(10)
     expect(differing(EFFORT_BY_CLIP)).toEqual([])
   })
 
-  it('would notice swapped sides, a peak on the lowering and a wrong dim level', () => {
+  it('would notice swapped sides, a short build, a peak on the lowering and a wrong dim level', () => {
     const { lunge, jog, bench_press, pull_up } = EFFORT_BY_CLIP
     const faults = {
       ...EFFORT_BY_CLIP,
       lunge: { ...lunge, left: lunge.right, right: lunge.left },
-      jog: { ...jog, left: jog.right, right: jog.left },
+      jog: { ...jog, loops: 1 },
       bench_press: { ...bench_press, left: bench_press.left.map(([p, g]) => [(p + 0.5) % 1, g]) },
       pull_up: { ...pull_up, left: pull_up.left.map(([p, g]) => [p, g === 0.4 ? 0.1 : g]) },
     }

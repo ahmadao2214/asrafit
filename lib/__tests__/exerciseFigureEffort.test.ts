@@ -79,8 +79,8 @@ const SPEC: Readonly<Record<EffortKind, string>> = {
     dead_bug_with_reach bird_dog bird_dog_band bird_dog_crunch pallof_press
     pallof_press_march mountain_climbers`,
   gait: `
-    lateral_shuffle high_knees jumping_jacks a_skip b_skip butt_kicks carioca heel_toe_walk*
-    jog* lateral_skip* power_skip shuttle_sprint skip sled_push* sprint tank_push*`,
+    lateral_shuffle high_knees jumping_jacks a_skip b_skip butt_kicks carioca heel_toe_walk
+    jog lateral_skip power_skip shuttle_sprint skip sled_push sprint tank_push`,
   stretch: `
     wgs hip_90_90 hip_circles standing_rotation_reach walking_knee_hug* walking_spiderman
     adapt_arm_circles adapt_hip_flexor_stretch* adapt_thoracic_rotation
@@ -95,6 +95,8 @@ const PERIODS: Readonly<Record<string, number>> = Object.fromEntries(
     createChalkPlayer(clip, MOTION_BASE64[clip]).period,
   ])
 )
+/** Seconds the glow of a clip takes to repeat. */
+const cycle = (effort: Effort, period: number) => period * (effort.loops ?? 1)
 const PHASES = Array.from({ length: 400 }, (_, i) => i / 400)
 
 /** Whether the sides are ever lit at once. Between two neighbouring points of either curve, a
@@ -123,7 +125,7 @@ function pulsesInASecond(effort: Effort, period: number): number {
   const STEP = 1 / 120
   const rises: number[] = []
   let low = false
-  for (let t = 0; t < 2 * period + 2; t += STEP) {
+  for (let t = 0; t < 2 * cycle(effort, period) + 2; t += STEP) {
     const glow = Math.max(...movingGlow(effort, t / period))
     if (glow < 0.45) low = true
     else if (low && glow > 0.9) {
@@ -146,7 +148,7 @@ const SURFACES = [
 function flashesInASecond(effort: Effort, period: number): number {
   const FPS = 120
   const [left, right] = [0, 1].map((side) =>
-    Array.from({ length: Math.ceil((2 * period + 2) * FPS) }, (_, i) => ({
+    Array.from({ length: Math.ceil((2 * cycle(effort, period) + 2) * FPS) }, (_, i) => ({
       at: i / FPS,
       glow: movingGlow(effort, i / FPS / period)[side],
     }))
@@ -175,6 +177,13 @@ describe('glow curves', () => {
     expect(movingGlow(both, 0)[0]).toBeCloseTo(0.2, 9)
     expect(movingGlow(both, 1)[0]).toBeCloseTo(movingGlow(both, 0)[0], 9)
     expect(movingGlow(both, 3.6)[0]).toBeCloseTo(movingGlow(both, 0.6)[0], 9)
+  })
+
+  it('builds over several loops of a fast drill', () => {
+    const drill: Effort = { ...both, loops: 4 }
+    expect(movingGlow(drill, 4 * 0.6)[0]).toBeCloseTo(0.7, 9)
+    expect(movingGlow(drill, 4 * 0.6 + 1)[0]).not.toBeCloseTo(0.7, 1)
+    expect(movingGlow(drill, 4 * 1.6)[0]).toBeCloseTo(0.7, 9)
   })
 
   it('never reaches full while it moves, and holds full when steady', () => {
@@ -251,7 +260,8 @@ describe('the figure', () => {
   it('follows its entry', () => {
     const player = createChalkPlayer(clip, MOTION_BASE64[clip])
     const [left] = movingGlow(EFFORT_BY_CLIP[clip], 0.2)
-    expect(left).toBeCloseTo(0.4, 5)
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThan(0.4)
     expect(fades(player.packed(0.2 * player.period))[0]).toBeCloseTo(1 - left, 5)
   })
 
@@ -307,11 +317,11 @@ describe('the entries', () => {
     expect(table).toEqual(Object.fromEntries(spec))
   })
 
-  it('takes at least 0.15 s from dark to full', () => {
+  it('takes at least 0.25 s from dark to full', () => {
     const quick = entries.flatMap(([clip, { left, right }]) =>
       [left, right ?? left]
-        .map((curve) => quickestFade(curve, PERIODS[clip]))
-        .filter((seconds) => seconds < 0.15)
+        .map((curve) => quickestFade(curve, cycle(EFFORT_BY_CLIP[clip], PERIODS[clip])))
+        .filter((seconds) => seconds < 0.25)
         .map((seconds) => `${clip} ${seconds.toFixed(3)}`)
     )
     expect(quick).toEqual([])
@@ -324,8 +334,7 @@ describe('the entries', () => {
     expect(busy.map(([clip]) => clip)).toEqual([])
   })
 
-  // As WCAG 2.3.1 counts them, over every skin tone and the kit. Jog, pogo hops and A-skip are
-  // right at the limit.
+  // As WCAG 2.3.1 counts them, over every skin tone and the kit.
   it('never flashes more than three times in a second', () => {
     expect(flashesInASecond(alternating, 0.8)).toBe(3)
     expect(flashesInASecond(alternating, 0.5)).toBeGreaterThan(3)
