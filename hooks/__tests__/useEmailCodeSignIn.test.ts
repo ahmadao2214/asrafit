@@ -63,6 +63,17 @@ describe('sendSignInCode', () => {
     expect(signIn.prepareFirstFactor).not.toHaveBeenCalled()
   })
 
+  // On a phone Clerk resolves a request that never left it, with an empty attempt
+  it("asks to try again, not for support, when the request didn't reach Clerk", async () => {
+    const signIn = fakeSignIn({
+      create: jest.fn().mockResolvedValue({ status: null, supportedFirstFactors: null }),
+    })
+    await expect(sendSignInCode(signIn, 'runner@example.com')).resolves.toEqual({
+      ok: false,
+      error: SEND_CODE_FALLBACK,
+    })
+  })
+
   it('treats missing factors as no email-code factor', async () => {
     const signIn = fakeSignIn({
       create: jest.fn().mockResolvedValue({ supportedFirstFactors: null }),

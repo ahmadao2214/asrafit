@@ -2,6 +2,7 @@ import React from 'react'
 import { Text } from 'react-native'
 import { act, render, renderHook } from '@testing-library/react-native'
 import { rememberAthleteSport, rememberedAthleteSport } from '../../lib/loadingMark'
+import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../../lib/saveMessages'
 
 // The loading mark remembers the athlete's sport (#238). It must be forgotten
 // when the session ends, even though the athlete's screens (whose hooks also
@@ -19,7 +20,14 @@ jest.mock('expo-router', () => ({
 jest.mock('../launch/LoadingGround', () => ({ LoadingGround: () => null }))
 
 const mockSignOut = jest.fn(async () => {})
-jest.mock('@clerk/clerk-expo', () => ({ useClerk: () => ({ signOut: mockSignOut }) }))
+const mockGetToken = jest.fn(async (): Promise<string | null> => 'token')
+jest.mock('@clerk/clerk-expo', () => ({
+  useClerk: () => ({ signOut: mockSignOut, session: { getToken: mockGetToken } }),
+}))
+const mockTell = jest.fn()
+jest.mock('../../lib/tellAthlete', () => ({
+  tellAthlete: (...args: string[]) => mockTell(...args),
+}))
 
 import { AthleteOnlyRoute } from '../AuthGuard'
 import { useSignOut } from '../SignOutButton'
@@ -71,5 +79,46 @@ describe('remembered loading sport on sign-out', () => {
     expect(mockSignOut).toHaveBeenCalledTimes(1)
     expect(mockReplace).toHaveBeenCalledWith('/(first-run)')
     expect(atReplace).toBeNull()
+  })
+})
+
+describe('signing out without a connection', () => {
+  const signOut = async () => {
+    mockSignOut.mockClear()
+    mockReplace.mockClear()
+    mockTell.mockClear()
+    const { result } = renderHook(() => useSignOut())
+    await act(async () => {
+      await result.current()
+    })
+  }
+
+  // Clerk would clear the phone and not the session: the next launch signs back in
+  it('on a phone, stays signed in and says so', async () => {
+    mockGetToken.mockResolvedValueOnce(null)
+    await signOut()
+    expect(mockSignOut).not.toHaveBeenCalled()
+    expect(mockReplace).not.toHaveBeenCalled()
+    expect(mockTell).toHaveBeenCalledWith(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
+  })
+
+  it('on the web, where Clerk refuses it, says so too', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockGetToken.mockRejectedValueOnce(new Error('network'))
+      mockSignOut.mockRejectedValueOnce(new Error('network'))
+      await signOut()
+      expect(mockReplace).not.toHaveBeenCalled()
+      expect(mockTell).toHaveBeenCalledWith(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('still signs out of a session Clerk has already ended', async () => {
+    mockGetToken.mockRejectedValueOnce({ status: 401 })
+    await signOut()
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    expect(mockTell).not.toHaveBeenCalled()
   })
 })

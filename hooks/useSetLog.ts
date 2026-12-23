@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { AppState } from 'react-native'
 import { ConvexError } from 'convex/values'
 import { mainTemplateIndices } from '../lib/executionOrder'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
@@ -217,13 +218,22 @@ export function useSetLog<TId extends string>({
     autosave()
   }, [completions, order, ready, autosave, endedRef])
 
+  // A save still waiting when the screen goes away (the browser's Back) or the
+  // app is put away goes out now: nothing is left later to send it
   useEffect(() => {
     unmountedRef.current = false
+    const sendWaiting = () => {
+      if (timeoutRef.current) void saveNowRef.current()
+    }
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') sendWaiting()
+    })
     return () => {
       unmountedRef.current = true
-      cancelPendingSave()
+      subscription.remove()
+      sendWaiting()
     }
-  }, [cancelPendingSave])
+  }, [])
 
   /**
    * The warm-up is done (finished or skipped): from now on saves write its

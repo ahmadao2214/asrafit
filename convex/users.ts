@@ -57,11 +57,16 @@ export const createUser = mutation({
       .withIndex('by_clerk', (q) => q.eq('clerkId', args.clerkId))
       .first()
 
+    const now = Date.now()
+    // Signing in to an existing account while saving a First Run plan also calls
+    // this. Production hides an error's words from the app, so it couldn't tell
+    // "already there" from a failed save: the account it asked for is there.
     if (existingUser) {
-      throw new Error('User already exists')
+      if (args.termsAcceptance)
+        await ctx.db.patch(existingUser._id, termsAcceptanceFields(args.termsAcceptance, now))
+      return existingUser._id
     }
 
-    const now = Date.now()
     const userId = await ctx.db.insert('users', {
       // Prefer Clerk's verified email over the client-supplied one
       email: identity.email ?? args.email,

@@ -86,6 +86,8 @@ export async function sendSignInCode(
 ): Promise<SendCodeResult> {
   try {
     const attempt = await signIn.create({ identifier: email })
+    // On a phone Clerk resolves a request that never left it, with nothing started
+    if (attempt.status === null) return { ok: false, error: SEND_CODE_FALLBACK }
     const factor = attempt.supportedFirstFactors?.find((f) => f.strategy === 'email_code')
     if (!factor || !('emailAddressId' in factor)) return { ok: false, error: NO_EMAIL_CODE }
     await signIn.prepareFirstFactor({

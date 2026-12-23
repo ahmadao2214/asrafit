@@ -184,6 +184,8 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   const slow = useSlow(saving)
   /** The one save in flight, and whether the athlete went on without waiting for it. */
   const request = useRef<{ left: boolean } | null>(null)
+  /** Saved in this check-in. Back from step 3 shows them as current, with nothing changed. */
+  const saved = useRef(false)
   // Back leaves it too, however they went (the button, a swipe, Android's Back)
   const isFocused = useIsFocused()
   useEffect(() => {
@@ -197,7 +199,10 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
   if (loading || !pending || !answers || !current) return { kind: 'loading', sport, scheme }
 
   const goOn = (maxesUpdated: boolean) =>
-    router.push({ pathname: DECISION_ROUTE, params: maxesParams(answers, maxesUpdated) })
+    router.push({
+      pathname: DECISION_ROUTE,
+      params: maxesParams(answers, maxesUpdated || saved.current),
+    })
 
   return {
     kind: 'ready',
@@ -230,8 +235,11 @@ export function useMaxesStep(): StepState<ReassessmentMaxesScreenProps> {
         setSaving(true)
         setError(null)
         try {
-          if (maxes.length > 0) await setMultipleMaxes({ maxes })
-          if (!mine.left) goOn(maxes.length > 0)
+          if (maxes.length > 0) {
+            await setMultipleMaxes({ maxes })
+            saved.current = true
+          }
+          if (!mine.left) goOn(false)
         } catch (e) {
           console.error('Failed to save maxes:', e)
           if (mine.left) tellAthlete(notSavedTitle('Your maxes'), TRY_FROM_PROFILE)

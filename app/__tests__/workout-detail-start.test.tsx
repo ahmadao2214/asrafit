@@ -701,6 +701,25 @@ describe('Workout detail', () => {
     expect(await start()).toBeUndefined()
   })
 
+  it('shows the order a paused workout is in, not one dragged here before it started', () => {
+    const { getByTestId, getAllByTestId, rerender } = renderRoute()
+    const lifts = () =>
+      getAllByTestId(/^workout-detail-lift-(goblet_squat|romanian_deadlift)$/).map(
+        (row) => row.props.testID
+      )
+    const planned = lifts()
+    fireEvent.press(getByTestId('workout-detail-reorder'))
+    fireEvent(getAllByTestId(/workout-detail-lift-.*-grip$/)[0], 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
+    fireEvent.press(getByTestId('workout-detail-reorder'))
+    expect(lifts()).toEqual([...planned].reverse())
+    // Started elsewhere, or put back in order during the workout
+    mockQueries.getSessionForTemplate = { status: 'in_progress', exerciseOrder: [1, 2] }
+    rerender(<WorkoutDetailRoute />)
+    expect(lifts()).toEqual(planned)
+  })
+
   it('reports a new session with a custom order without exposing the order or template', async () => {
     mockQueries.getSessionForTemplate = { status: 'abandoned', exerciseOrder: [2, 1] }
     const { getByTestId } = renderRoute()
@@ -887,6 +906,28 @@ describe('Workout detail', () => {
         },
       ],
     ])
+  })
+
+  it('opens a done workout as its review again after leaving the redo preview', async () => {
+    mockQueries.getSessionForTemplate = { status: 'completed' }
+    mockQueries.getLastCompletedSessionForTemplate = {
+      _id: 'session_1',
+      completedAt: new Date(2026, 10, 25, 18).getTime(),
+      totalDurationSeconds: 41 * 60,
+      exercises: [],
+    }
+    mockQueries.getWorkoutWithScaling = { ...template, equipmentSetup: { mode: 'home', gear: [] } }
+    const view = renderRoute()
+    await act(async () => {
+      fireEvent.press(view.getByTestId('workout-review-again'))
+    })
+    expect(view.queryByTestId('workout-review-again')).toBeNull()
+    expect(view.getByTestId('workout-detail-primary')).toBeTruthy()
+    for (const focused of [false, true]) {
+      mockFocused = focused
+      view.rerender(<WorkoutDetailRoute />)
+    }
+    expect(view.getByTestId('workout-review-again')).toBeTruthy()
   })
 
   it('can be read but not done again when it is above the level the athlete is on now', () => {
