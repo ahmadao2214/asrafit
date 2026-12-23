@@ -1,6 +1,6 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Fifteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * on one canvas. Sixteen sports finish with a move of their own (basketball squats, jumps, dunks
  * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
@@ -78,6 +78,7 @@ type SportChainId =
   | 'weightlifting'
   | 'golf'
   | 'cricket'
+  | 'racquetball'
 
 export interface PayoffPhaseInfo {
   /** What is playing: the opening, or one phase the athlete chose. */
@@ -595,7 +596,13 @@ const DIRECTIONS = {
     ink: LEGS,
     // The turn off the back foot. The hips lead the club down.
     effort: drive(0.76, 1.35),
-    shot: riding(-97, 5, always(0), always(1.16), always(2.95), 2.6),
+    shot: riding(-97, 14, always(0), always(1.12), always(2.95), 2.6),
+  },
+  racquetball_kill: {
+    ink: LEGS,
+    // The lunge down to the ball.
+    effort: drive(0.7, 1.35),
+    shot: riding(-84, 7, always(-0.25), always(1.1), always(3), 2.7),
   },
   cricket_drive: {
     ink: LEGS,
@@ -638,6 +645,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   clean_and_jerk: TOUCHDOWN + TAIL,
   golf_drive: TOUCHDOWN + TAIL,
   cricket_drive: TOUCHDOWN + TAIL,
+  racquetball_kill: TOUCHDOWN + TAIL,
 }
 
 interface Clip extends Direction {
@@ -1258,6 +1266,19 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'launch',
     held: 1.37,
   }),
+  racquetball: sportChain({
+    clip: 'racquetball_kill',
+    opener: 'rotation',
+    base: 'lunge',
+    into: 1.95,
+    prop: 'racquetball_racquet',
+    prop2: 'racquetball',
+    env: 'front_wall',
+    drive: 0.95,
+    hit: 1.35,
+    strike: 'kill',
+    held: 1.37,
+  }),
   cricket: sportChain({
     clip: 'cricket_drive',
     opener: 'rotation',
@@ -1578,9 +1599,10 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   weightlifting: 'weightlifting',
   golf: 'golf',
   cricket: 'cricket',
+  racquetball: 'racquetball',
 }
 
-/** Fifteen sports have a chain of their own. Every other gets its training category's. */
+/** Sixteen sports have a chain of their own. Every other gets its training category's. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null

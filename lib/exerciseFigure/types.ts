@@ -50,6 +50,8 @@ export type SportGear =
   | 'golf_ball'
   | 'cricket_bat'
   | 'cricket_ball'
+  | 'racquetball_racquet'
+  | 'racquetball'
 export type EnvKind =
   | 'bench'
   | 'box'
@@ -80,6 +82,7 @@ export type SportVenue =
   | 'finish_line'
   | 'golf_tee'
   | 'stumps'
+  | 'front_wall'
   /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
   | 'loaded_bar'
 

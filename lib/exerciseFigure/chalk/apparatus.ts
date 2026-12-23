@@ -14,7 +14,8 @@
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
  * 14 board line, 15 net, 16 shooter's square. From 17 up they are the other payoff sports'
  * (`gearPaint`): 17 to 23 balls whose marks are drawn per pixel, 24 wood, 25 navy, 26 white,
- * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red.
+ * 27 cord (nets and strings, too thin for an inner outline), 28 a cricket ball's red, 29 a racquetball's
+ * blue.
  */
 import { loadPropSdf } from '../props'
 import {
@@ -81,6 +82,7 @@ const MAT_NAVY = 25
 const MAT_WHITE = 26
 const MAT_CORD = 27
 const MAT_CHERRY = 28
+const MAT_BLUE = 29
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -686,6 +688,8 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   golf_ball: true,
   cricket_bat: true,
   cricket_ball: true,
+  racquetball_racquet: true,
+  racquetball: true,
   soccer_goal: true,
   volleyball_net: true,
   pickleball_net: true,
@@ -923,6 +927,18 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         grip: 0.0145,
       })
       return
+    case 'racquetball_racquet':
+      racquet(m, bone, {
+        head: 0.33,
+        rx: 0.118,
+        rz: 0.14,
+        frame: 0.0085,
+        string: 0.0013,
+        gap: 0.026,
+        neck: 0.125,
+        grip: 0.0165,
+      })
+      return
     case 'shuttle': {
       // Drawn 1.4 times its size, or it is a speck on a phone. The skirt is open: its inside shows.
       sphere(m, bone, [0, 0, 0], 0.024, MAT_RIM, 16, 9)
@@ -1065,6 +1081,9 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       )
       return
     }
+    case 'racquetball':
+      sphere(m, bone, [0, 0, 0], BALL_RADIUS.racquetball, MAT_BLUE, 24, 14)
+      return
     case 'cricket_ball':
       sphere(m, bone, [0, 0, 0], BALL_RADIUS.cricket_ball, MAT_CHERRY, 24, 14)
       rod(m, bone, [0, 0, 0], [0, 0, 1], -0.0045, 0.0045, 0.0428, 0.002, MAT_WHITE, 24)
@@ -1334,6 +1353,14 @@ function venue(m: Geometry, kind: SportVenue): void {
           8
         )
       floorLine(m, [x, crease], [1.3, 0.03])
+      return
+    }
+    case 'front_wall': {
+      // Only the front corner of the court, as lines: a whole wall would hide the board.
+      const { x, y, top, from } = VENUE.front_wall
+      floorLine(m, [(x + from[0]) / 2, y], [(x - from[0]) / 2, 0.022])
+      floorLine(m, [x, (y + from[1]) / 2], [0.022, (from[1] - y) / 2])
+      slab(m, [x, y, top / 2], [0.011, 0.011, top / 2], MAT_LINE)
       return
     }
     case 'golf_tee': {

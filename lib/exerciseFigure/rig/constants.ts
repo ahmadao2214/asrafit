@@ -303,6 +303,7 @@ export const BALL_RADIUS = {
   /** Drawn one and a half times its size, or it is a speck on a phone. */
   golf_ball: 0.032,
   cricket_ball: 0.042,
+  racquetball: 0.034,
 } as const
 
 /**
@@ -349,6 +350,8 @@ export const VENUE = {
   finish_line: { y: 1.65 },
   /** The wicket 1.2 m behind the crease, out of the backlift's reach. */
   stumps: { x: 0.22, y: 1.31, crease: 0.1 },
+  /** The front corner of the court: the wall the ball hits, and the side wall far from the camera. */
+  front_wall: { x: 0.9, y: -1.45, top: 1.5, from: [-1.3, 1.6] },
   /** Under the ball, by the front heel. */
   golf_tee: { x: -0.659, y: -0.037, top: 0.065 },
 } as const

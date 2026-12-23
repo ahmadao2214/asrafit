@@ -476,6 +476,32 @@ def waiting(along, out, radius, velocity, floor=0):
     return place
 
 
+# VENUE.front_wall.y in the app's constants.
+FRONT_WALL = -1.45
+
+
+def killed(along, out, radius, drop, away):
+    """Racquetball: the last shot goes past to the front wall, drops off it for `drop` seconds, and
+    is hit out of the air into the bottom of the wall. It rolls back out."""
+    still = waiting(along, out, radius, ZERO)
+    wall = FRONT_WALL + radius
+
+    def place(reel, t, _):
+        axes, _ = still(reel, 0, _)
+        mark, a = reel.mark, t - reel.s['hit']
+        high = mark.z + .5 * G * drop * drop
+        if a < -drop:
+            c = V(mark.x, wall + 8 * (-drop - a), high + 1.2 * (a + drop))
+        elif a < 0:
+            c = V(mark.x, mark.y + (mark.y - wall) / drop * a, high - .5 * G * (a + drop) ** 2)
+        else:
+            c = V(mark.x + away.x * a, mark.y + away.y * a, max(radius, mark.z + away.z * a))
+            if c.y < wall:
+                c = V(c.x, wall + (wall - c.y) * .2, radius)
+        return axes, V(c.x, min(c.y, 4), c.z)
+    return place
+
+
 def bowled(along, out, radius, speed, up, away):
     """Cricket: in from the bowler, off the pitch `up` seconds before the bat, and away along the
     ground."""
@@ -689,7 +715,20 @@ def strokes(rig, s, seconds=2.4):
         f['stick'] = V(*at['grip'](t)), V(*at['along'](t)).unit()
         f['pole'] = {q: V(*at['pole_' + q](t)) for q in 'lr'}
         frames.append(f)
-    return take_hold(rig, frames, s['hands'], lambda i, side, f: f['pole'][side], (round(s['hit'] * FPS), V(*s['face']).unit()))
+    take_hold(rig, frames, s['hands'], lambda i, side, f: f['pole'][side], (round(s['hit'] * FPS), V(*s['face']).unit()))
+    # A hand that holds nothing goes where its own keys send it, half open.
+    for side, keys in s.get('free', {}).items():
+        to = keyed(keys)
+        for i, f in enumerate(frames):
+            j = f['joints']
+            sh, elbow, wrist = reach(rig, j, side, V(*to(i / FPS)), f['pole'][side])
+            j['upperarm_' + side] = sh
+            p = m.Pose.__new__(m.Pose)
+            p.rig, p.j = rig, j
+            fore = (wrist - elbow).unit()
+            palm = (V(0, 0, -1) + fore * fore.z).unit()
+            p.arm_points(side, elbow, wrist, fore, palm, .45)
+    return frames
 
 
 COVER = V(-.55, -.83, 0)
@@ -712,6 +751,26 @@ def cover_drive(rig):
         along=((0, .02, .42, -.90), (.45, .02, .42, -.90), (.62, .05, .85, -.40), (.76, .08, .92, .34), (.95, .12, .55, .82), (1.08, .10, .85, .50), (1.18, .06, .98, -.18), (1.27, .04, .66, -.75), (1.35, .02, .14, -.99), (1.42, -.26, -.45, -.86), (1.50, -.46, -.82, -.34), (1.60, -.45, -.76, .46), (1.76, -.20, -.30, .93), (2.4, -.1, -.2, .97)),
         pole_l=((0, -.4, -.6, .1), (.9, -.7, -.5, .1), (1.35, -.35, -.8, .75), (1.6, .1, -.9, .8), (2.4, .4, -.6, .2)),
         pole_r=((0, .1, .7, -.6), (1.35, .3, .6, -.8), (1.6, -.7, .2, -.8), (2.4, -.7, .3, -.8)),
+    ))
+
+
+def kill_shot(rig):
+    """Racquetball: a deep lunge at a ball that has dropped to the shins, and a flat swing that
+    sends it into the bottom of the front wall."""
+    return strokes(rig, dict(
+        hit=1.35, face=(0, -1, 0),
+        hands=dict(r=Grip(0, 0)),
+        root=((0, .08, .22, .86), (.5, .10, .24, .82), (.8, .08, .12, .76), (1.1, .04, -.04, .62), (1.35, .02, -.12, .54), (1.6, .02, -.15, .56), (2.0, .03, -.15, .66), (2.4, .04, -.15, .70)),
+        hips=((0, -1.45, .3, 0), (.5, -1.65, .35, 0), (.9, -1.6, .45, .05), (1.15, -1.3, .5, .1), (1.35, -.95, .5, .08), (1.65, -.6, .4, 0), (2.4, -.55, .25, 0)),
+        chest=((0, -1.45, .4, 0), (.5, -1.95, .42, 0), (.9, -2.05, .55, .05), (1.15, -1.65, .80, .06), (1.35, -1.05, 1.05, .02), (1.52, -.6, .95, 0), (1.78, -.35, .62, 0), (2.4, -.4, .28, 0)),
+        head=((0, -.5, .2, 0), (.9, -.7, .4, 0), (1.2, -.95, .75, 0), (1.38, -.95, .85, 0), (1.65, -.4, .5, 0), (2.4, -.3, .12, 0)),
+        foot_l=((0, -.02, .02, -1.4, 0, 0), (.55, -.02, .02, -1.4, 0, 0), (.64, -.02, .0, -1.35, .2, .01), (.82, -.03, -.26, -1.05, .05, .10), (.99, -.04, -.53, -.82, -.12, .012), (1.04, -.04, -.54, -.80, 0, 0), (2.4, -.04, -.54, -.80, 0, 0)),
+        foot_r=((0, 0, .42, -1.6, 0, 0), (.95, 0, .42, -1.6, 0, 0), (1.35, 0, .42, -1.3, .5, 0), (1.65, 0, .42, -.9, .85, 0), (2.4, 0, .42, -.8, .85, 0)),
+        grip=((0, -.34, .02, 1.02), (.5, -.24, .46, 1.28), (.85, -.14, .44, 1.32), (1.10, -.28, .36, 1.0), (1.23, -.50, .12, .68), (1.35, -.52, -.28, .45), (1.44, -.44, -.66, .50), (1.56, -.14, -.92, .74), (1.74, .14, -.90, .92), (2.0, .12, -.80, .95), (2.4, .10, -.76, .94)),
+        along=((0, -.2, -.5, .8), (.5, -.1, .15, 1), (.85, .05, .1, 1), (1.10, .05, .55, .8), (1.23, -.45, .85, -.25), (1.35, -.85, -.10, -.50), (1.44, -.30, -.93, -.2), (1.56, .55, -.80, .2), (1.74, .72, -.25, .65), (2.4, .45, -.75, .45)),
+        pole_l=((0, .3, .3, -.9), (1.35, .6, -.5, .3), (1.7, .9, .3, .2), (2.4, .9, .4, -.3)),
+        pole_r=((0, 0, .6, -.7), (.55, .2, .95, -.15), (.85, .1, .9, -.3), (1.1, 0, .6, -.8), (1.35, .2, .5, -.8), (1.6, -.8, .1, -.4), (2.4, -.8, .2, -.6)),
+        free=dict(l=((0, -.40, -.12, 1.02), (.55, -.42, -.30, 1.02), (.95, -.34, -.62, .92), (1.2, -.02, -.80, .80), (1.38, .26, -.62, .76), (1.65, .44, -.22, .80), (2.4, .40, -.25, .92))),
     ))
 
 
@@ -790,6 +849,10 @@ REELS = {
         pose=cover_drive, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
         stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=bowled(.585, .017, .042, 6.2, .3, COVER * 9.5)),
+    'racquetball_kill': dict(
+        pose=kill_shot, base='lunge', into=1.95, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
+        stay=('l', 1.9), settle=(1.74, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
+        ball=killed(.33, .002, .034, .5, V(.3, -21, -2.4))),
     # The recorded run, straight through the line and out of the picture.
     'track_finish': dict(
         source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
@@ -1220,7 +1283,7 @@ writeFileSync('assets/exercise-figure/' + name + '.wfm', bytes)
 
 
 # How far a joint may stray from the pose, in metres. The long moves need the looser fit for 15 KB.
-TOL = dict(golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
+TOL = dict(racquetball_kill=.0014, golf_drive=.0028, cricket_drive=.0014, soccer_strike=.001, volleyball_spike=.0014, badminton_smash=.0025, gridiron_catch=.0023, clean_and_jerk=.0008)
 
 
 def main():

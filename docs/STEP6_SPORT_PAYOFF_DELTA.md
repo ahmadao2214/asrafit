@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, a sport with its own move performs it. Every other sport plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**28 sports: 15 have their own move, 13 do not yet.** Basketball shipped in #448. Wave 1 added twelve. Wave 2 adds the rest. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**28 sports: 16 have their own move, 12 do not yet.** Basketball shipped in #448. Wave 1 added twelve. Wave 2 adds the rest. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -28,8 +28,9 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | --- | --- | --- | --- | --- |
 | Golf | Driver off the tee | `golf_drive` | Driver, ball, tee | Split the fairway. |
 | Cricket | Cover drive | `cricket_drive` | Bat, ball, wicket, crease | Drive it through the covers. |
+| Racquetball | Kill shot | `racquetball_kill` | Short racquet, blue ball, front corner of the court | Kill it low. |
 
-- **Golf is a recorded swing** from the website reel. Cricket is posed here (`cover_drive`): no reel shows the shot.
+- **Golf is a recorded swing** from the website reel. Cricket (`cover_drive`) and Racquetball (`kill_shot`) are posed here: no reel shows either shot.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
 ## Wave 2: still on the category chain
@@ -46,7 +47,6 @@ The planned first move is the first one #498 lists for each sport. The line in S
 | Gymnastics | Power | Tuck flip | None |
 | Cheerleading | Power | Standing tuck | None |
 | Diving | Power | Hurdle takeoff | Board |
-| Racquetball | Rotation | Pinch kill shot | Racquet, ball |
 | Wrestling | Strength | Sprawl | None |
 | Ice Hockey | Strength | Slapshot | Stick, puck |
 | Swimming | Strength | Freestyle stroke | To decide: there is no water |

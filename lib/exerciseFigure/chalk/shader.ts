@@ -41,7 +41,7 @@ function apparatusPaint(scheme: Scheme): string {
 
 /**
  * Paint for materials 17..28, sRGB: seven balls and their marks, then wood, navy, white, cord and
- * a cricket ball's red.
+ * a cricket ball's red and a racquetball's blue.
  * The gear is painted as itself on both boards; only the cords take the board's pen.
  */
 function gearColours(scheme: Scheme): string {
@@ -64,6 +64,7 @@ function gearColours(scheme: Scheme): string {
     [white, ink],
     [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
     [[0.72, 0.13, 0.12], white],
+    [night ? [0.2, 0.56, 0.9] : [0.08, 0.38, 0.76], white],
   ].flat()
   return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }

@@ -89,6 +89,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     badminton: 'Smash it down.',
     golf: 'Split the fairway.',
     cricket: 'Drive it through the covers.',
+    racquetball: 'Kill it low.',
   }
   for (const endsInTime of [true, false])
     expect(
