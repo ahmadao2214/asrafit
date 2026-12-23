@@ -42,16 +42,16 @@ url: ${VERIFY_URL}
     duration: 800
 - tapOn: "No set season"
 # Keyboard (#181): the tap left focus on the row. Space picks a date, and Space
-# again goes back to no set season.
+# again goes back to no set season. The scorebug's summary says which.
 - inputText: " "
 - extendedWaitUntil:
     visible:
-      id: "season-date-display"
+      id: "Step 2 of 6.*First game, in .*"
     timeout: 15000
 - inputText: " "
 - extendedWaitUntil:
-    notVisible:
-      id: "season-date-display"
+    visible:
+      id: "Step 2 of 6.*First game, No set season.*"
     timeout: 15000
 - assertNotVisible:
     id: "report-bug|Report a bug"
@@ -128,41 +128,70 @@ url: ${VERIFY_URL}
     id: "years-choice-new|Years of pickleball training, under 1 year"
 - tapOn:
     id: "strength-years-choice-1-2|Years of strength training, 1–2 years"
-# The wheels sit below the fold. Swipe in the page's margin: a swipe that starts
-# on a wheel turns it.
-- swipe:
-    start: 6%, 80%
-    end: 6%, 50%
-    duration: 800
-# Both wheels start unset: the month above January, the year beside 2005.
+# A tapped answer in the scorebug opens its question, and nothing given is lost.
 - tapOn:
-    id: "birth-month-1|January"
-- tapOn:
-    id: "birth-year-2005|2005"
-# Typing on the focused wheel picks that year at its fourth digit.
-- inputText: "1995"
+    id: "Equipment, Bodyweight. Edit"
 - extendedWaitUntil:
-    visible: "1995"
+    visible: "What can you train with?"
     timeout: 15000
-- takeScreenshot: 04c-birth-check
-- swipe:
-    start: 6%, 80%
-    end: 6%, 20%
-    duration: 800
-# The gender is optional and comes last (#293). It is checked on Profile at the end.
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Tell us about your training"
+    timeout: 15000
+# Month and Year each open a sheet, and a pick closes it. Both start unset.
 - repeat:
     while:
       notVisible:
-        id: "about-gender-female|Female"
+        id: "birth-month-field|Birth month, not answered"
     times: 4
     commands:
       - swipe:
           start: 6%, 80%
           end: 6%, 45%
           duration: 500
-- assertVisible: "Gender \\(optional\\)"
 - tapOn:
-    id: "about-gender-female|Female"
+    id: "birth-month-field|Birth month, not answered"
+- tapOn:
+    id: "birth-month-1|January"
+- extendedWaitUntil:
+    visible:
+      id: "Birth month, January"
+    timeout: 15000
+- tapOn:
+    id: "birth-year-field|Birth year, not answered"
+- extendedWaitUntil:
+    visible: "Birth year"
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "birth-year-2001|2001"
+    times: 12
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 40%
+          duration: 500
+- tapOn:
+    id: "birth-year-2001|2001"
+- extendedWaitUntil:
+    visible:
+      id: "Birth year, 2001"
+    timeout: 15000
+- takeScreenshot: 04c-birth-check
+# The gender can be skipped and comes last (#293). It is checked on Profile at the end.
+- repeat:
+    while:
+      notVisible:
+        id: "about-gender-female|Gender, Female"
+    times: 4
+    commands:
+      - swipe:
+          start: 6%, 80%
+          end: 6%, 45%
+          duration: 500
+- tapOn:
+    id: "about-gender-female|Gender, Female"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
@@ -173,14 +202,14 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "ROTATION · NOVICE"
     timeout: 60000
-- assertVisible: "36 sessions · 12-week block"
+- assertVisible: "12-week plan"
 - assertNotVisible: "See your play"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
-# A phase is one tap away, and says its weeks and dates.
+# A phase is one tap away, and says its weeks. Its dates wait in the sheet below.
 - tapOn:
-    id: "first-run-reveal-phase-1|Train, weeks 5 to 8, .* to .*, 12 sessions"
+    id: "first-run-reveal-phase-1|Train, weeks 5 to 8"
 - extendedWaitUntil:
     visible: "Add speed."
     timeout: 15000
@@ -190,6 +219,7 @@ url: ${VERIFY_URL}
     visible: "Upper Body A"
     timeout: 15000
 - assertVisible: "Your phases"
+- assertVisible: "Wks 5–8 · .*"
 - takeScreenshot: 06a-reveal-week
 - tapOn: "Done"
 - extendedWaitUntil:
@@ -229,7 +259,7 @@ url: ${VERIFY_URL}
     timeout: 30000
 - tapOn: "Done"
 - extendedWaitUntil:
-    visible: "36 sessions · 12-week block"
+    visible: "12-week plan"
     timeout: 30000
 - tapOn: "Save my plan"
 - extendedWaitUntil:

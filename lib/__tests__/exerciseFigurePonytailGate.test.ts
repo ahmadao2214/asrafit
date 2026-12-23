@@ -41,7 +41,8 @@ describe('ponytail gate', () => {
     // At 3.7995 s the old solver cleared every point, but ring 14 penetrated the shaft by 9.66 mm.
     expect(result.barClearanceMm).toBeGreaterThan(0)
     expect(result.failures).toEqual([])
-  })
+    // Two full simulations: up to 5.7 s on a busy CI runner.
+  }, 20_000)
 
   it('uses the fitted row platform for both the moving and still tails', () => {
     const create = jest.spyOn(ponytail, 'createPonytail')

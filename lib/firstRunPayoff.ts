@@ -13,11 +13,11 @@ import {
   yearsForChoice,
   type YearsChoice,
 } from './firstRun'
+import { countdownTo } from './firstRunScorebug'
 import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName, type CategoryId } from './firstRunStory'
 import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
 import { boardSpecFor } from './sportBoards'
 import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
-import type { EquipmentPreset } from './trainingEquipment'
 
 export type { CategoryId } from './firstRunStory'
 
@@ -85,19 +85,9 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
 // ─── Runway ─────────────────────────────────────────────────────────────────
 
 export interface RunwaySummary extends ProgramShape {
-  daysPerWeek: number
-  noSeason: boolean
   /** The last workout lands before the first event. False with no set season. */
   endsInTime: boolean
-  /** "First game" or "First meet". */
-  event: string
-  /** "Mar 15", or null with no set season. */
-  eventDate: string | null
-  /** After the count on the finish: "sessions to first game", or "sessions". */
-  countLead: string
-  /** "Mar 15 · 12 wks", or "12-week block". */
-  countTail: string
-  /** The finish's: "36 sessions to first game", or "36 sessions · 12-week block". */
+  /** "12 weeks to first game", counted as the scorebug counts it, or "12-week plan". */
   headline: string
 }
 
@@ -122,36 +112,28 @@ export function buildRunwaySummary({
     weeksUntilSeason: weeksLeft,
     trainingDaysPerWeek: daysPerWeek,
   })
-  const event = boardSpecFor(sport).firstEvent
   // By date, not by week: the weeks left are rounded up, so a plan that fills
   // them can still end after the first game.
   const lastSession = lastSessionDate(trainingDays, shape.sessionCount, now)
   const endsInTime =
     seasonStart !== null && lastSession !== null && lastSession < parseLocalDate(seasonStart)
-  const block = `${shape.programWeeks}-week block`
-  const eventDate = seasonStart === null ? null : monthDay(seasonStart)
-  const sessions = shape.sessionCount === 1 ? 'session' : 'sessions'
-  const count = `${shape.sessionCount} ${sessions}`
   return {
     ...shape,
-    daysPerWeek,
-    noSeason: seasonStart === null,
     endsInTime,
-    event,
-    eventDate,
-    countLead: endsInTime ? `${sessions} to ${event.toLowerCase()}` : sessions,
-    countTail: endsInTime ? `${eventDate} · ${shape.programWeeks} wks` : block,
-    headline: endsInTime ? `${count} to ${event.toLowerCase()}` : `${count} · ${block}`,
+    headline: endsInTime
+      ? `${countdownWords(seasonStart, now)} to ${boardSpecFor(sport).firstEvent.toLowerCase()}`
+      : `${shape.programWeeks}-week plan`,
   }
+}
+
+function countdownWords(date: string, now: Date): string {
+  const { count, unit } = countdownTo(date, now)
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
 }
 
 function parseLocalDate(isoDate: string): Date {
   const [y, m, d] = isoDate.split('-').map(Number)
   return new Date(y, m - 1, d)
-}
-
-function monthDay(isoDate: string): string {
-  return shortDate(parseLocalDate(isoDate))
 }
 
 function shortDate(date: Date): string {
@@ -181,79 +163,9 @@ function lastSessionDate(
   return new Date(last.getFullYear(), last.getMonth(), last.getDate() + weeksOn * 7)
 }
 
-// ─── Moves ──────────────────────────────────────────────────────────────────
-
-/** An exercise for each phase and each workout of the week. All have a live figure. */
-export const PAYOFF_EXERCISES = {
-  goblet_squat: 'Goblet Squat',
-  front_squat: 'Front Squat',
-  bench_press: 'Bench Press',
-  push_up: 'Push-Up',
-  box_jump: 'Box Jump',
-  split_squat_jump: 'Split Squat Jump',
-  jump_squat: 'Jump Squat',
-  reverse_lunge: 'Reverse Lunge',
-  sprint: 'Sprint',
-  med_ball_rotational_throw: 'Rotational Throw',
-} as const
-export type PayoffSlug = keyof typeof PAYOFF_EXERCISES
-
-/** What a move needs. One not listed needs only the athlete. */
-const NEEDS: Partial<
-  Record<PayoffSlug, { home: readonly string[] | null; barbell?: true; advanced?: true }>
-> = {
-  front_squat: { home: null, barbell: true, advanced: true },
-  bench_press: { home: null, barbell: true },
-  goblet_squat: { home: ['dumbbell', 'kettlebell'] },
-  box_jump: { home: ['box'] },
-  med_ball_rotational_throw: { home: ['medicine_ball'] },
-}
-
-interface MoveRules {
-  equipmentPreset: EquipmentPreset
-  /** Gear ticked under Some equipment. */
-  gear?: readonly string[]
-  /** A Novice's opening plan has no barbell lifts, and only an Advanced plan has `advanced` ones. */
-  skillLevel?: SkillLevel
-}
-
-function canDo(slug: PayoffSlug, { equipmentPreset, gear = [], skillLevel }: MoveRules): boolean {
-  const needs = NEEDS[slug]
-  if (!needs) return true
-  if (needs.advanced && skillLevel !== 'Advanced') return false
-  if (needs.barbell && skillLevel === 'Novice') return false
-  if (equipmentPreset === 'gym') return true
-  return equipmentPreset === 'home' && !!needs.home?.some((item) => gear.includes(item))
-}
-
-/** The first move the athlete can do. Every list ends in one that needs nothing. */
-function pick(moves: readonly PayoffSlug[], rules: MoveRules) {
-  const slug = moves.find((move) => canDo(move, rules)) ?? 'reverse_lunge'
-  return { slug, exerciseName: PAYOFF_EXERCISES[slug] }
-}
-
-type ByCategory = Readonly<Record<CategoryId, readonly PayoffSlug[]>>
-const every = (moves: readonly PayoffSlug[]): ByCategory => ({
-  1: moves,
-  2: moves,
-  3: moves,
-  4: moves,
-})
-
 // ─── Phases ─────────────────────────────────────────────────────────────────
 
 const PHASE_NAMES = ['Build', 'Train', 'Sharpen'] as const satisfies readonly PhaseKey[]
-
-const PHASE_MOVES: readonly ByCategory[] = [
-  { ...every(['goblet_squat', 'reverse_lunge']), 1: ['reverse_lunge'] },
-  {
-    1: ['sprint'],
-    2: ['box_jump', 'jump_squat'],
-    3: ['med_ball_rotational_throw', 'jump_squat'],
-    4: ['front_squat', 'jump_squat'],
-  },
-  { ...every(['split_squat_jump']), 4: ['box_jump', 'split_squat_jump'] },
-]
 
 export interface PhaseSpec {
   name: (typeof PHASE_NAMES)[number]
@@ -264,10 +176,6 @@ export interface PhaseSpec {
    * first training day; Sharpen ends on the final workout so it can't pass the first game.
    */
   dateRange: string
-  /** One per session. The three add up to the whole plan. */
-  ticks: number
-  slug: PayoffSlug
-  exerciseName: string
 }
 
 /** "Dec 23–Jan 19", "Dec 23–29" inside one month, or "Mar 22" for a single day. */
@@ -284,28 +192,23 @@ function shortDateRange(from: Date, to: Date): string {
 }
 
 export function buildPhaseSpecs({
-  categoryId,
   weeksPerPhase,
   sessionCount,
   trainingDays,
   now = new Date(),
-  ...rules
 }: {
-  categoryId: CategoryId
   weeksPerPhase: number
   sessionCount: number
   /** Week 1 opens on the first of these from `now`. Defaults to the default week. */
   trainingDays?: readonly number[]
   now?: Date
-} & MoveRules): PhaseSpec[] {
+}): PhaseSpec[] {
   const days = normalizeTrainingDays(trainingDays)
   const start = firstTrainingDate(days, now)
   // By calendar day, so a clock change can't move a date.
   const dayOfPlan = (offset: number) =>
     new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
   const lastWorkout = lastSessionDate(days, sessionCount, now)
-  const each = Math.floor(sessionCount / 3)
-  const over = sessionCount - each * 3
   return PHASE_NAMES.map((name, i) => {
     const from = i * weeksPerPhase + 1
     const to = (i + 1) * weeksPerPhase
@@ -320,8 +223,6 @@ export function buildPhaseSpecs({
       name,
       weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
       dateRange: shortDateRange(phaseStart, phaseEnd),
-      ticks: each + (i < over ? 1 : 0),
-      ...pick(PHASE_MOVES[i][categoryId], rules),
     }
   })
 }
@@ -337,40 +238,15 @@ export interface WeekTemplate {
 }
 
 /** The week's workouts while the real ones are loading, or can't be. */
-const SLOTS: readonly { name: string; minutes: number; moves: ByCategory }[] = [
-  {
-    name: 'Lower Body A',
-    minutes: 42,
-    moves: { ...every(['front_squat', 'goblet_squat', 'jump_squat']), 1: ['reverse_lunge'] },
-  },
-  { name: 'Upper Body A', minutes: 40, moves: every(['bench_press', 'push_up']) },
-  {
-    name: 'Power & Conditioning',
-    minutes: 38,
-    moves: {
-      1: ['sprint'],
-      2: ['box_jump', 'split_squat_jump'],
-      3: ['med_ball_rotational_throw', 'split_squat_jump'],
-      4: ['box_jump', 'jump_squat'],
-    },
-  },
-  {
-    name: 'Lower Body B',
-    minutes: 42,
-    moves: {
-      ...every(['reverse_lunge']),
-      1: ['goblet_squat', 'jump_squat'],
-      4: ['goblet_squat', 'reverse_lunge'],
-    },
-  },
-  { name: 'Upper Body B', minutes: 40, moves: every(['bench_press', 'push_up']) },
-  {
-    name: 'Full Body Athletic',
-    minutes: 45,
-    moves: { ...every(['split_squat_jump']), 4: ['jump_squat'] },
-  },
-  { name: 'Active Recovery', minutes: 38, moves: every(['reverse_lunge']) },
-]
+const SLOTS = [
+  { name: 'Lower Body A', minutes: 42 },
+  { name: 'Upper Body A', minutes: 40 },
+  { name: 'Power & Conditioning', minutes: 38 },
+  { name: 'Lower Body B', minutes: 42 },
+  { name: 'Upper Body B', minutes: 40 },
+  { name: 'Full Body Athletic', minutes: 45 },
+  { name: 'Active Recovery', minutes: 38 },
+] as const
 
 export interface Week1Session {
   /** 0 = Sunday. */
@@ -386,12 +262,9 @@ export interface Week1Session {
   whenWord: string
   /** Today or tomorrow. */
   isSoon: boolean
-  slug: PayoffSlug
-  exerciseName: string
 }
 
-interface WeekInput extends MoveRules {
-  categoryId: CategoryId
+interface WeekInput {
   trainingDays: readonly number[]
   templates?: readonly WeekTemplate[] | null
   now: Date
@@ -413,13 +286,7 @@ function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekT
  * first training day from today, as the saved plan's does, so a week begun on
  * a Thursday opens with Lower Body A on that day and not on the Monday after.
  */
-export function buildWeek1Sessions({
-  categoryId,
-  trainingDays,
-  templates,
-  now,
-  ...rules
-}: WeekInput): Week1Session[] {
+export function buildWeek1Sessions({ trainingDays, templates, now }: WeekInput): Week1Session[] {
   const rows = (templates ?? []).filter(isTemplate)
   return firstWeekDates(trainingDays, now).map((date, slotIndex) => {
     const slot = SLOTS[slotIndex]
@@ -438,7 +305,6 @@ export function buildWeek1Sessions({
       }),
       whenWord,
       isSoon: whenWord === 'Today' || whenWord === 'Tomorrow',
-      ...pick(slot.moves[categoryId], rules),
     }
   })
 }

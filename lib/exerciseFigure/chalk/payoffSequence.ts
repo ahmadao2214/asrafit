@@ -1,7 +1,7 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Twelve sports finish with a move of their own (basketball squats, jumps, dunks and
- * lands back in the squat). Every other sport runs its training category's chain, from motions the
+ * on one canvas. Thirteen sports finish with a move of their own (basketball squats, jumps, dunks
+ * and lands back in the squat). Every other sport runs its training category's chain, from motions the
  * app already ships.
  *
  * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
@@ -126,13 +126,13 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u
 
 // ---------------------------------------------------------------- motions and how each is shown
 
-/** The muscles inked while a motion plays. The payoff hatches no supporting muscle. */
+/** The muscles inked while a motion plays. A supporting one is a solid, weaker tint of the same Ember. */
 interface Ink {
   primary: readonly string[]
   supporting: readonly string[]
 }
-const LEGS: Ink = { primary: ['quads', 'glutes', 'calves'], supporting: [] }
-const BASE: Ink = { primary: ['quads', 'glutes'], supporting: [] }
+const LEGS: Ink = { primary: ['quads', 'glutes', 'calves'], supporting: ['core'] }
+const BASE: Ink = { primary: ['quads', 'glutes'], supporting: ['core'] }
 const TRUNK: Ink = { primary: ['core'], supporting: [] }
 
 /** A camera: turn and tilt in degrees, the point it centres on, and the metres that must fit. */
@@ -419,7 +419,30 @@ const DIRECTIONS = {
     ink: BASE,
     // Down into the lunge, then a soft hand.
     effort: drive(0.72, 1.34),
-    shot: riding(-108, 5, always(-0.4), always(1.05), always(2.75), 2.3),
+    // Back far enough to see the ball drop over the net.
+    shot: riding(
+      -108,
+      5,
+      track([
+        [0, -0.4],
+        [0.45, -0.58],
+        [1.5, -0.58],
+        [2.2, -0.4],
+      ]),
+      track([
+        [0, 1.05],
+        [0.45, 1.2],
+        [1.5, 1.2],
+        [2.2, 1.05],
+      ]),
+      track([
+        [0, 2.75],
+        [0.45, 3.3],
+        [1.5, 3.3],
+        [2.2, 2.75],
+      ]),
+      2.3
+    ),
   },
   tennis_forehand: {
     ink: LEGS,
@@ -428,12 +451,25 @@ const DIRECTIONS = {
     shot: riding(
       -108,
       4,
+      // Back far enough to see the ball drop over the net.
       track([
-        [1.0, 0.12],
+        [0, 0.12],
+        [0.5, -0.2],
+        [1.0, -0.2],
         [1.6, -0.36],
       ]),
-      always(1.1),
-      always(2.85),
+      track([
+        [0, 1.1],
+        [0.5, 1.3],
+        [1.5, 1.3],
+        [2.2, 1.1],
+      ]),
+      track([
+        [0, 2.85],
+        [0.5, 3.6],
+        [1.5, 3.6],
+        [2.2, 2.85],
+      ]),
       2.3
     ),
   },
@@ -445,19 +481,19 @@ const DIRECTIONS = {
       3,
       track([
         [0, 0.9],
-        [0.9, 1.2],
-        [1.3, 0.75],
-        [1.75, 0.6],
+        [0.9, 0.95],
+        [1.3, 0.5],
+        [1.75, 0.25],
         [2.25, -0.25],
         [2.7, -0.25],
       ]),
       track([
         [0, 1.05],
-        [1.1, 1.62],
+        [0.6, 1.72],
       ]),
       track([
         [0, 2.5],
-        [1.1, 3.5],
+        [0.6, 3.75],
       ]),
       2.3
     ),
@@ -526,17 +562,18 @@ const DIRECTIONS = {
       track([
         [0, 2.1],
         [0.3, 1.2],
-        [0.6, 0.5],
-        [1, 0.2],
+        [0.6, 0.35],
+        [0.9, 0],
         [2.4, 0],
       ]),
       track([
         [0, 1.35],
-        [0.7, 1.72],
+        [0.7, 1.82],
       ]),
+      // Wide enough for the pylon behind and the pass coming in.
       track([
         [0, 2.9],
-        [0.7, 3.7],
+        [0.7, 4],
       ]),
       2.6
     ),
@@ -707,8 +744,10 @@ const hop = track([
   [HOP + 0.45, 3.25],
 ])
 const hopping: Track = (t) => hop(t % HOP)
-/** Joins the squat on its way up, at the same knee bend and hip height. */
-/** The feet hop in to the jump's width: without `hop` they are dragged there across the floor. */
+/**
+ * Joins the squat on its way up, at the same knee bend and hip height. The feet hop in to the
+ * jump's width: without `hop` they are dragged there across the floor.
+ */
 const JUMP_IN = {
   clip: 'jump_squat',
   at: 1.36,
@@ -945,6 +984,9 @@ function standAtStart(open: Chain['open']): Chain['open'] {
   return [{ ...one, shift: one.shift + by }, { ...two, shift: two.shift + by }, own, base]
 }
 
+/** The box, along the way the athlete faces: how far to move its centre, and half its depth, metres. */
+const BOX = { y: -0.2, half: 0.215 }
+
 const POWER: Chain = {
   prop: null,
   env: 'box',
@@ -1122,7 +1164,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     drive: 0.7,
     hit: 1.32,
     strike: 'finish',
-    held: 1.44,
+    held: 1.6,
   }),
   football: sportChain({
     clip: 'gridiron_catch',
@@ -1747,6 +1789,10 @@ const PRIMARY = 8
 const SUPPORTING = 24
 /** Where the palette says how far the working muscle has faded out (`paint.marker.w`). */
 const FADE = 7
+/** Where it says how strongly a supporting muscle is tinted (`paint.hatch.w`). At 0 it is hatched. */
+const TINT = 67
+/** A supporting muscle's share of the marker at full glow. */
+export const SUPPORTING_TINT = 0.5
 /** Below this the muscles are at rest. */
 const RESTING = 0.005
 
@@ -1762,6 +1808,7 @@ function writeInk(palette: Float32Array, ink: Ink, glow: number) {
   })
   // Keep payoff slightly under 1 so material stays in 11..13 (zero .999 outline jump); demos pass 0.
   palette[FADE] = Math.max(1 - glow, 0.002)
+  palette[TINT] = SUPPORTING_TINT * glow
 }
 
 // ---------------------------------------------------------------- the player
@@ -1773,6 +1820,8 @@ interface Moment {
   shift: number
   /** Its glow by motion time. */
   effort: Track
+  /** Set by a tap: whether its ball was in the air. It then stays so for the whole blend. */
+  flying?: boolean
 }
 /**
  * A shot whose `y` has become `off`: how far it centres from the athlete's hips. `venue` is how
@@ -1914,6 +1963,18 @@ function scaled(m: number[][], k: number, [x, y, z]: Vec3): number[][] {
 }
 
 const PROP2_MATRIX = PROP_MATRIX + 16
+/** Balls that are not in the hands, up to this motion time: a blend leaves them on their own path. */
+const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
+  soccer_strike: Infinity,
+  volleyball_spike: Infinity,
+  gridiron_catch: 1.36,
+}
+const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
+/** A tap on the move that is playing: its ball leaves before the new one comes in. */
+const replays = ({ a, b }: Sample) =>
+  a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
+/** The first of two things goes in the first half of a blend, and the second comes in the last. */
+const handover = (u: number) => (u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u))
 /** Where the hands hold each prop, in its own frame: it grows from and shrinks into them. */
 const HELD_AT: Partial<Record<Exclude<PropKind, null>, Vec3>> = {
   kettlebell: [0, 0, 0.2],
@@ -1976,7 +2037,14 @@ export function createPayoffSequencePlayer({
 
   // The apparatus belongs to one motion: the hoop to the dunk, the box to the box jump.
   const envClip = chain.env === 'box' ? loadClip('box_jump') : null
-  const envM = envClip?.motion.consts.envM ?? identity()
+  const envM = (envClip?.motion.consts.envM ?? identity()).map((row) => row.slice())
+  let envDims = envClip?.motion.consts.envDims ?? null
+  if (envDims) {
+    // The demo's box is 82 cm deep and reaches back past the athlete's feet. This one starts in front.
+    const [width, , ...rest] = envDims
+    envDims = [width, BOX.half, ...rest]
+    envM[1][3] += BOX.y
+  }
   const consts: ClipConsts = {
     ...loadClip(chain.open[0].clip).motion.consts,
     clip: `payoff_${chainId}`,
@@ -1986,7 +2054,7 @@ export function createPayoffSequencePlayer({
     opens: chain.opens,
     env: chain.env,
     envM,
-    envDims: envClip?.motion.consts.envDims ?? null,
+    envDims,
   }
   /** What a motion holds here, or null. */
   const heldIn = ({ clip }: Moment): PropKind => {
@@ -2089,7 +2157,12 @@ export function createPayoffSequencePlayer({
     const s = now()
     const soon = now(clock + 1 / 60)
     const rate = soon.b.clip === s.b.clip ? (soon.b.time - s.b.time) * 60 : 1
-    from = { ...s.b, rate: Math.max(0, Math.min(3, rate)), framing: s.framing }
+    from = {
+      ...s.b,
+      flying: inFlight(s.b),
+      rate: Math.max(0, Math.min(3, rate)),
+      framing: s.framing,
+    }
     mode = next
     clock = 0
     pending = null
@@ -2118,21 +2191,22 @@ export function createPayoffSequencePlayer({
   }
 
   /** How much of the prop is in the hands. It never floats: it grows and shrinks there. */
-  function propAmount({ a, b, u }: Sample): number {
+  function propAmount(s: Sample): number {
+    const { a, b, u } = s
     // One piece leaves the hands before the next is in them.
-    if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b))
-      return u < 0.5 ? 1 - smooth(0, 0.4, u) : smooth(0.6, 1, u)
+    if (a && holdsProp(a) && holdsProp(b) && heldIn(a) !== heldIn(b)) return handover(u)
+    if (a && a.clip.id in FLIES_UNTIL && replays(s)) return handover(u)
     if (holdsProp(b)) return a && !holdsProp(a) ? smooth(0.8, 1, u) : 1
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
 
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
-  function netPush(ball: number[][] | null): number[][] {
+  function netPush(ball: number[][] | null, amount: number): number[][] {
     const M = identity()
     if (ball) {
       const { corner } = VENUE.soccer_goal
       const near = (ball[0][3] - corner[0]) ** 2 + (ball[2][3] - corner[1]) ** 2
-      M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09)
+      M[1][3] = Math.min(0, ball[1][3] - NET_AT) * Math.exp(-near / 0.09) * amount
     }
     return M
   }
@@ -2174,7 +2248,8 @@ export function createPayoffSequencePlayer({
       const gone = 1 - smooth(0.72, 0.97, s.framing.venue)
       if (gone < 0.998) {
         M = envM
-        if (chain.env === 'soccer_goal') writeMatrix(block, PROP2_MATRIX, netPush(held))
+        if (chain.env === 'soccer_goal')
+          writeMatrix(block, PROP2_MATRIX, netPush(held, propAmount(s)))
         block[BONE_FLOATS + SCENE_HAIR + 1] = gone
       }
     }
@@ -2191,8 +2266,21 @@ export function createPayoffSequencePlayer({
     const vertical = Math.cos(b)
     const width = Math.max(least, height * aspect)
     const up: Vec3 = [-y * slope, x * slope, vertical]
+    // A tilted camera sees a far start higher or lower: a sport's camera climbs with its run-up.
+    const climb = chain.apart ? x * slope * s.here : 0
     block.set(
-      [x, y, 0, (s.here + off) * y, y * vertical, -x * vertical, slope, z, ...up, 2 / width],
+      [
+        x,
+        y,
+        0,
+        (s.here + off) * y,
+        y * vertical,
+        -x * vertical,
+        slope,
+        z + climb,
+        ...up,
+        2 / width,
+      ],
       BONE_FLOATS
     )
     // The ground line runs under the nearer shoe.
@@ -2230,11 +2318,20 @@ export function createPayoffSequencePlayer({
       const was = heldIn(s.a)
       const after = frame
       frame = blendPose(before, after, s.u, blended, s.step)
-      if (!kind || (was && was !== kind && s.u < 0.5)) {
+      const again = replays(s)
+      if (again) {
+        const [source, moment] = s.u < 0.5 ? [before, s.a] : [after, s.b]
+        if (moment.clip.id in FLIES_UNTIL)
+          frame.propM = inFlight(moment) ? source.propM : carried(source, frame)
+        frame.prop2M = source.prop2M
+      } else if (!kind || (was && was !== kind && s.u < 0.5)) {
         kind = was
-        if (before.propM) frame.propM = carried(before, frame)
-        frame.prop2M = null
-      } else if (was !== kind && after.propM) frame.propM = carried(after, frame)
+        if (before.propM) frame.propM = inFlight(s.a) ? before.propM : carried(before, frame)
+        // The ball it met goes with it, along its own path.
+        frame.prop2M = before.prop2M
+      } else if (was !== kind && after.propM)
+        frame.propM = inFlight(s.b) ? after.propM : carried(after, frame)
+      if (kind !== chain.prop) frame.prop2M = null
       row = mixRolls(rollAt(s.a.clip, wrap(s.a.clip, s.a.time)), row, s.u)
     }
     if (female) narrow(frame.joints)
@@ -2244,8 +2341,9 @@ export function createPayoffSequencePlayer({
     const grip = (kind && HELD_AT[kind]) || ([0, 0, 0] as Vec3)
     const size = chain.env === 'loaded_bar' ? 1 : amount
     writeMatrix(block, PROP_MATRIX, held && scaled(held, size, grip))
-    const ball = frame.prop2M && chain.prop2 && amount > 0.002 ? frame.prop2M : null
-    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, amount, [0, 0, 0]))
+    const shows = replays(s) ? handover(s.u) : amount
+    const ball = frame.prop2M && chain.prop2 && shows > 0.002 ? frame.prop2M : null
+    writeMatrix(block, PROP2_MATRIX, ball && scaled(ball, shows, [0, 0, 0]))
     block[BONE_FLOATS + 65] = (amount > 0.999 && kind && GRIP[kind]) || 0
     opening = kind !== null && kind === chain.opens
     writeEnv(s, frame.propM)

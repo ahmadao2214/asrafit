@@ -30,7 +30,7 @@ describe('exercise figure clips', () => {
       (slug) => !slugs.has(slug) || figureClipForSlug(slug) !== null
     )
     expect(stale).toEqual([])
-    expect(FIGURE_MOTION_PENDING).toEqual(['air_bike', 'rower', 'ski_erg'])
+    expect(FIGURE_MOTION_PENDING).toEqual(['air_bike'])
   })
 
   it('teaches the named movement unless a shared clip or historical filename is explicit', () => {

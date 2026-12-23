@@ -47,8 +47,10 @@ The planned first move is the first one #498 lists for each sport. The line in S
 ## Known limits in Wave 1
 
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive), Weightlifting (its reel has no clean) and Track (Sprints/Jumps), which has no reel of a block start.
-- **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line.
+- **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
+- **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.
+- **Incoming balls are ours, not the reels'.** The Tennis and Pickleball reels send the ball through the net. `returned()` in the build script drops it over the tape with one bounce.
 - **Fast phase taps:** taps less than a second apart can pass three saturated-red flashes a second, in Basketball and the category chains too. The opening, each phase alone and taps a second apart stay within three.
 
 ## Adding a sport
@@ -58,4 +60,4 @@ The planned first move is the first one #498 lists for each sport. The line in S
 3. Keep what stands around the athlete low, or to one side: a gantry reads as a hurdle and two pylons read as goalposts. Add its gear to `chalk/apparatus.ts`, its paint to `gearPaint` in `chalk/shader.ts`, and its chain to `chalk/payoffSequence.ts`.
 4. Add its line to `SHARPEN_LINES` in `lib/firstRunPayoff.ts`, and its row to `CASES` in `lib/__tests__/payoffSequence.test.ts`. That test holds every chain to three flashes a second, on both boards and all five skin tones.
 5. Name its opener in `CHAINS`: the two opening moves and the stance at the end belong to the training category.
-6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, contact, grip and size on what the player draws. Every sport has to pass.
+6. Run `bun scripts/exercise-figure/payoff-check.ts <sport>`. It measures foot slide, contact, grip and size on what the player draws. Every sport has to pass. Basketball is printed as a `NOTE`: it shipped before the marks and slides 2.1 cm. `payoffSequence.test.ts` runs the same measurements in CI.

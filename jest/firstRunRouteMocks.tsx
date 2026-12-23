@@ -28,6 +28,7 @@ export function expoRouterMock() {
   const ReactActual = jest.requireActual('react') as typeof React
   return {
     useFocusEffect: (cb: () => void) => ReactActual.useEffect(cb, [cb]),
+    useNavigation: () => ({ getState: () => undefined }),
     useRouter: () => router,
     useLocalSearchParams: () => routeParams.current,
     Redirect: ({ href }: { href: string | { pathname: string; params?: object } }) => (

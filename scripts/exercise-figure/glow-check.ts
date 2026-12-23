@@ -4,7 +4,7 @@
  *
  *   bun scripts/exercise-figure/glow-check.ts --clips lunge,jog
  *   bun scripts/exercise-figure/glow-check.ts --clips lunge --same-as /path/to/another/checkout
- *   bun scripts/exercise-figure/glow-check.ts --shard 1/8     # CI, or --all for everything
+ *   bun scripts/exercise-figure/glow-check.ts --shard 1/20     # CI, or --all for everything
  *
  * - snaps (the default): with the pose held, each 0.02 step of glow from 0.998 to 0 moves no
  *   pixel by more than 24 of 255. An outline that switches instead of fading fails it. Both sides
@@ -57,7 +57,7 @@ function argument(name: string): string | undefined {
 const only = argument('--clips')?.split(',')
 const [shard, shards] = (argument('--shard') ?? '1/1').split('/').map(Number)
 if (!only && !argument('--shard') && !process.argv.includes('--all'))
-  throw new Error('Name --clips here. The full run is for CI: --shard 1/8, or --all.')
+  throw new Error('Name --clips here. The full run is for CI: --shard 1/20, or --all.')
 const mine = <T>(jobs: readonly T[]) => jobs.filter((_, i) => i % shards === shard - 1)
 
 /** Each clip the app shows, with one exercise that uses it. */
@@ -68,6 +68,8 @@ for (const slug of Object.keys(FIGURE_CLIP_BY_SLUG)) {
 }
 const unknown = only?.filter((clip) => !slugs.has(clip)) ?? []
 if (unknown.length) throw new Error(`Not shown in the app: ${unknown.join(', ')}`)
+const gone = [...SYMMETRICAL, MIDDLE].filter((clip) => !slugs.has(clip))
+if (gone.length) throw new Error(`The sides check needs other clips for: ${gone.join(', ')}`)
 const demos = [...slugs]
   .filter(([clip]) => !only || only.includes(clip))
   .flatMap(([clip, slug]) => ATHLETES.map((athlete) => ({ clip, slug, athlete })))

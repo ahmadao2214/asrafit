@@ -190,6 +190,9 @@ export const MOTION_BASE64: Record<string, string> = {
   tank_push: require('./tank_push.wfm.ts').default,
   walking_cradle_stretch: require('./walking_cradle_stretch.wfm.ts').default,
   walking_quad_stretch: require('./walking_quad_stretch.wfm.ts').default,
+  // Conditioning machines (scripted: scripts/exercise-figure/build-machines.py)
+  rower: require('./rower.wfm.ts').default,
+  ski_erg: require('./ski_erg.wfm.ts').default,
 }
 
 /**

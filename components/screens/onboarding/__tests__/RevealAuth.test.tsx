@@ -8,17 +8,17 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { Svg } from 'react-native-svg'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { hexWithAlpha, SystemSheet, TextScalePreview } from '../../../system'
+import { hexWithAlpha, SystemSheet } from '../../../system'
 import { payoff } from '../../../../jest/payoffFigureMock'
 import { BugReporter } from '../../../feedback/BugAction'
 import { PRESSED_OPACITY } from '../FirstRunChoice'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
-import { FirstRunRevealScreen, equipmentSummary } from '../FirstRunRevealScreen'
+import { FirstRunRevealScreen } from '../FirstRunRevealScreen'
 import { SavePlanSheet } from '../SavePlanSheet'
 import { SignInScreen } from '../SignInScreen'
 import { SplashScreen } from '../SplashScreen'
@@ -153,30 +153,6 @@ describe('FirstRunRevealScreen', () => {
       { wrapper: AllTheProviders }
     )
 
-  it.each(SCHEMES)('is one seamless instrument stage with a neutral Save on %s', (scheme) => {
-    const theme = sportTheme('soccer', scheme)
-    const onBack = jest.fn()
-    const onSavePlan = jest.fn()
-    const rendered = show({ scheme, onBack, onSavePlan })
-    expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(
-      theme.instrumentBackground.hex
-    )
-    expect(flatStyle(rendered.getByTestId('reveal-bar')).top).toBe(44 + 8)
-    expect(flatStyle(rendered.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
-    expect(rendered.getAllByTestId('first-run-payoff-figure')).toHaveLength(1)
-    expect(rendered.queryByTestId('first-run-board')).toBeNull()
-
-    const save = rendered.getByTestId('reveal-save-plan')
-    expect(flatStyle(save).backgroundColor).toBe(theme.button.hex)
-    expect(flatStyle(save).backgroundColor).not.toBe(theme.marker.hex)
-    fireEvent.press(save)
-    expect(onSavePlan).toHaveBeenCalledTimes(1)
-    fireEvent.press(rendered.getByTestId('first-run-back'))
-    expect(onBack).toHaveBeenCalledTimes(1)
-    for (const id of ['reveal-replay', 'reveal-preview-week', 'reveal-edit-answers'])
-      expect(flatStyle(rendered.getByTestId(id)).minHeight).toBeGreaterThanOrEqual(44)
-  })
-
   it('edits the five answers from one sheet, which closes on the way out', () => {
     const handlers = {
       onEditSport: jest.fn(),
@@ -210,90 +186,6 @@ describe('FirstRunRevealScreen', () => {
       expect(onEdit).toHaveBeenCalledTimes(1)
       expect(rendered.queryByTestId('reveal-answers')).toBeNull()
     }
-  })
-
-  it('names the first event as the sport does, and says when there is no season', () => {
-    const rendered = show({ sport: 'swimming', scheme: 'whiteboard' })
-    fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
-    expect(rendered.getByTestId('reveal-season').props.accessibilityLabel).toBe(
-      'First meet: No set season. Edit'
-    )
-  })
-
-  it('grows with large text, with nothing cut short', () => {
-    const gear = ['dumbbell', 'kettlebell', 'band', 'medicine_ball', 'box']
-    const at = (scale: number) => (
-      <TextScalePreview scale={scale}>
-        <FirstRunRevealScreen
-          {...REVEAL}
-          trainingDays={[1, 2, 3, 4, 5, 6]}
-          equipment={{ preset: 'home', gear }}
-          sport="soccer"
-          scheme="chalkboard"
-          testID="reveal"
-        />
-      </TextScalePreview>
-    )
-    const rendered = render(at(1), { wrapper: AllTheProviders })
-    fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
-    const size = (id: string) =>
-      Number(flatStyle(rendered.getByTestId(id, { includeHiddenElements: true })).fontSize)
-    const ids = ['reveal-category', 'reveal-cue']
-    const standard = ids.map(size)
-    rendered.rerender(at(1.35))
-    ids.forEach((id, i) => expect(size(id)).toBeCloseTo(standard[i] * 1.35))
-
-    // Jest has no layout, so this holds what lets the words wrap: rows that
-    // grow, and text free to take more lines.
-    for (const id of ['reveal-headline', 'reveal-category', 'reveal-cue'])
-      expect(
-        rendered.getByTestId(id, { includeHiddenElements: true }).props.numberOfLines
-      ).toBeUndefined()
-    const values = {
-      sport: 'Soccer',
-      season: 'No set season',
-      days: 'Mon / Tue / Wed / Thu / Fri / Sat',
-      equipment: equipmentSummary({ preset: 'home', gear }),
-    }
-    for (const [id, words] of Object.entries(values)) {
-      const row = flatStyle(rendered.getByTestId(`reveal-${id}`))
-      expect(row.minHeight).toBeGreaterThanOrEqual(44)
-      expect(row.height).toBeUndefined()
-      const value = rendered.getByTestId(`reveal-${id}-value`)
-      expect(value).toHaveTextContent(words)
-      expect(value.props.numberOfLines).toBeUndefined()
-    }
-  })
-
-  it('dates each phase under its name, and says the dates aloud', () => {
-    const plan = { now: new Date(2026, 11, 22, 9), trainingDays: [1, 3, 5] }
-    const rendered = show({ ...plan, seasonStart: '2027-03-16' })
-    const shown = () =>
-      [0, 1, 2].map((i) => {
-        const phase = rendered.getByTestId(`reveal-phase-${i}`)
-        const dates = rendered.getByTestId(`reveal-phase-${i}-dates`)
-        // Two lines, so large text wraps after the dash and cuts nothing.
-        expect(dates.props.numberOfLines).toBe(2)
-        expect(within(phase).getByText(['Build', 'Train', 'Sharpen'][i])).toBeTruthy()
-        return [dates.props.children, phase.props.accessibilityLabel]
-      })
-    expect(shown()).toEqual([
-      ['Dec 23–Jan 19', 'Build, weeks 1 to 4, Dec 23 to Jan 19, 12 sessions'],
-      ['Jan 20–Feb 16', 'Train, weeks 5 to 8, Jan 20 to Feb 16, 12 sessions'],
-      ['Feb 17–Mar 15', 'Sharpen, weeks 9 to 12, Feb 17 to Mar 15, 12 sessions'],
-    ])
-    rendered.unmount()
-
-    // Today is a training day, so the plan opens today.
-    const today = show({ ...plan, trainingDays: [2] })
-    expect(today.getByTestId('reveal-phase-0-dates')).toHaveTextContent('Dec 22–Jan 18')
-  })
-
-  it('names the saved gear', () => {
-    expect(equipmentSummary({ preset: 'home', gear: ['dumbbell', 'band'] })).toBe(
-      'Dumbbells, Bands'
-    )
-    expect(equipmentSummary({ preset: 'bodyweight', gear: ['band'] })).toBe('Bodyweight')
   })
 })
 

@@ -236,6 +236,10 @@ describe('the figure', () => {
     expect(bits('l')).toEqual(JOINT_NAMES.filter((name) => name.endsWith('_l')))
     expect(bits('r')).toEqual(JOINT_NAMES.filter((name) => name.endsWith('_r')))
     expect(bits('l')).toHaveLength(23)
+    // Going by position instead leaves specks on the inner thigh, too few for the glow check to see.
+    expect(CHALK_SHADER).toContain(
+      'out.side=select(select(near,jointSide(v.joints.y),near==0),0,v.joints.w==3u);'
+    )
   })
 })
 

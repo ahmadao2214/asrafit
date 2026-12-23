@@ -78,7 +78,7 @@ const SPORTS: Record<
   },
   baseball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.baseball, hands: 'lr' },
   softball: { category: 3, strike: 'homer', by: 'gear', radius: BALL_RADIUS.softball, hands: 'lr' },
-  badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.017, hands: 'r' },
+  badminton: { category: 3, strike: 'smash', by: 'gear', radius: 0.024, hands: 'r' },
 }
 
 const bone = (name: string) => JOINT_NAMES.indexOf(name as (typeof JOINT_NAMES)[number])
@@ -247,14 +247,11 @@ function gearCode(kind: string): number {
   return new Bun.Transpiler({ loader: 'ts', minifyWhitespace: true }).transformSync(code).length
 }
 
-const args = process.argv.slice(2)
-const verbose = args.includes('--plants')
-const asked = args.filter((a) => !a.startsWith('--'))
 const round = (v: number) => Math.round(v * 100) / 100
-let failed = 0
 
-for (const [sport, spec] of Object.entries(SPORTS)) {
-  if (asked.length && !asked.includes(sport)) continue
+/** Measures one sport: which marks it misses, and what was measured. The unit tests run it too. */
+export function measure(sport: string, verbose = false): { wrong: string[]; said: string[] } {
+  const spec = SPORTS[sport]
   const wrong: string[] = []
   const said: string[] = []
   for (const athlete of ['standard', 'female'] as const) {
@@ -331,11 +328,12 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
       ]
       const label = `${athlete === 'female' ? 'her' : 'him'} ${way}`
       said.push(
-        `  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${round(rest[0].cm)}, at rest ${round(rest[1].cm)}`
+        `  ${label}: slide ${round(worst.cm)} cm (${worst.foot}, ${round(worst.from)}-${round(worst.to)} s), opening moves ${way === 'opening' ? round(rest[0].cm) : 'not measured'}, at rest ${round(rest[1].cm)}`
       )
       if (verbose)
         for (const p of all)
-          if (p.cm > 0.3) console.log('   ', label, p.foot, round(p.from), round(p.to), round(p.cm))
+          if (p.cm > 0.3)
+            said.push(`    ${label} ${p.foot} ${round(p.from)}-${round(p.to)} s: ${round(p.cm)}`)
       if (worst.cm > MARK.slide) wrong.push(`slide ${label}`)
       for (const [s, g] of Object.entries(grips)) {
         const range = (v: number[]) => 100 * (Math.max(...v) - Math.min(...v))
@@ -379,10 +377,24 @@ for (const [sport, spec] of Object.entries(SPORTS)) {
     said.push(`  motion ${text.length} + gear ${gear} = ${text.length + gear} bytes`)
     if (text.length + gear > MARK.bytes) wrong.push('size')
   }
-  console.log(
-    `${wrong.length ? 'MISS' : 'PASS'} ${sport}${wrong.length ? `: ${wrong.join(', ')}` : ''}`
-  )
-  console.log(said.join('\n'))
-  if (wrong.length && sport !== 'basketball') failed++
+  return { wrong, said }
 }
-process.exit(failed ? 1 : 0)
+
+/** Every sport with a finish of its own. */
+export const CHECKED = Object.keys(SPORTS)
+
+if ((import.meta as { main?: boolean }).main) {
+  const args = process.argv.slice(2)
+  const verbose = args.includes('--plants')
+  const asked = args.filter((a) => !a.startsWith('--'))
+  let failed = 0
+  for (const sport of asked.length ? asked : CHECKED) {
+    const { wrong, said } = measure(sport, verbose)
+    // Basketball's dunk came with #448 and is measured for comparison. It slides 2 cm.
+    const verdict = !wrong.length ? 'PASS' : sport === 'basketball' ? 'NOTE' : 'MISS'
+    console.log(`${verdict} ${sport}${wrong.length ? `: ${wrong.join(', ')}` : ''}`)
+    console.log(said.join('\n'))
+    if (verdict === 'MISS') failed++
+  }
+  process.exit(failed ? 1 : 0)
+}

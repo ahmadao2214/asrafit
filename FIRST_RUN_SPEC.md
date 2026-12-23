@@ -1,32 +1,37 @@
-# First Run: one play, start to finish
+# First Run: one intake, start to finish
 
-What Azhar agreed on December 21, 2026. It replaces the first-week reveal planned earlier the same day. See `SPEC.md` for the wider redesign.
+What Azhar agreed on December 21 and 22, 2026. It replaces the first-week reveal planned earlier. See `SPEC.md` for the wider redesign.
 
-## The court
+## The band
 
-One drawing stays up through the whole intake, and each answer adds to it. The code is `lib/sportBoards/trip.ts` (where the play has got to), `components/board/TripBoard.tsx` (the drawing) and `components/screens/onboarding/FirstRunStage.tsx` (what holds it over the pages).
+The question gets the screen. One overlay stays up through steps 1–5 (`components/screens/onboarding/FirstRunStage.tsx`): the scorebug, and under it a slim band with Back at the left and one mark in the middle (`StageMark.tsx`). There is no court.
 
-| Step  | Question                                                             | The court                                                                |
-| ----- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 1     | Sport                                                                | Draws that sport's court, field or surface                               |
-| 2     | First game                                                           | The route starts once a date is chosen. The suggested date draws nothing |
-| 3     | Days                                                                 | The chosen days are stamped on the route                                 |
-| 4     | Equipment                                                            | Stays as it is                                                           |
-| 5     | Years in the sport, years of strength training, birth month and year | The athlete moves along the route as the sport answer changes            |
-| FINAL | Your plan                                                            | No court. One athlete performs the three phases                          |
+| Step  | Question                                                                              | The mark                                                     |
+| ----- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1     | Sport                                                                                 | The AF logo, drawn once                                      |
+| 2     | First game                                                                            | The sport's own mark takes the logo's place, in Ember        |
+| 3–5   | Days, equipment, then years of training, birth month and year, and an optional gender | The same mark. It hops once for each answer given or changed |
+| FINAL | Your plan                                                                             | No band. One athlete performs the three phases               |
 
-- The scorebug stays on top throughout. It grows with the athlete's text size, and puts the answers on two rows where one line can't hold them; the court gives up that height first.
-- The court is smaller on short phones and on step 5. It folds away while the sport search is being edited.
-- There is no screen or button to view the play, and nothing explains the rings or the chart.
-- With Reduce Motion every state shows at once.
+- The mark never loops. With Reduce Motion it is still.
+- The band folds to Back's row while the sport search is edited.
+- On a 390 × 844 phone at standard text, steps 2–5 fit without scrolling and step 1 shows all eight popular sports and the search.
+
+## The scorebug
+
+- An answered cell is a button that opens its question. The current step and unanswered cells are not. A screen reader hears "Sport, Basketball. Edit".
+- Opening an earlier question loses nothing: later answers stay in the bar and stay tappable, and Continue goes on from there. When the question was opened from the finish, Done goes back to the finish.
+- The step tile reads the whole bar out in one line.
+- It grows with the athlete's text size, and puts the answers on two rows where one line can't hold them.
 
 ## The questions
 
 - **Equipment** is Bodyweight, Full gym, Some equipment, in that order. The first two take one tap. Some equipment opens the gear list; saving it shows a count and Edit. The page never grows, so Continue stays put. Only Bodyweight moves, with the app's own exercise figure doing a push-up. A device that can't draw the figure shows a still of it.
-- **Birth month and year** are two wheels. The year wheel opens beside 2005, with this year and every earlier one a turn away. Nothing is picked until the athlete picks it, and a typed year counts only when all four digits are in. They stay on the device.
+- **Birth month and year** are two fields. Each opens a sheet: twelve months, or the years from this one back 120. A pick closes the sheet. Neither starts on an answer, and nothing says why they are asked. They stay in memory, never in the draft, logs, network or session replays; only the age group is kept.
+- **Gender** is one row under the title "Gender", and Continue never waits for it. Screen readers hear "You can skip this".
 - **Experience** is two questions with three answers each: under 1, 1–2, 3+. A marker circles the answer. A new sport clears the sport answer and keeps the strength one.
-- **Days** is only the days and where the week's workouts land. The plan's size waits for the finish.
-- **Your plan** puts each phase's dates under its name, with Build and Train in whole weeks from the first training day and Sharpen ending on the final workout. It shows sport, days and equipment. Each row opens its question, and Done comes straight back.
+- **Days** is only the days and where the week's workouts land. The plan's length waits for the finish.
+- **Your plan** says "12 weeks to first game", in the sport's own word for it, only when the last workout lands before that day; otherwise, and with no set season, "12-week plan". The three phases carry no dates there. Preview Week 1 lists them under "Your phases" with weeks and dates ("Wks 1–4 · Dec 23–Jan 19"): Build and Train in whole weeks from the first training day, Sharpen ending on the final workout. No session totals. Edit answers shows sport, first game, days, equipment and about you. Each row opens its question, and Done comes straight back.
 
 ## What the answers do
 

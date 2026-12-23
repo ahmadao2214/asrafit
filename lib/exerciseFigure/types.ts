@@ -25,6 +25,9 @@ export type PropKind =
   | 'dowel'
   | 'cable_bar'
   | 'basketball'
+  | 'rower_handle'
+  | 'rower_seat'
+  | 'ski_handle'
   | SportGear
   | null
 /** Drawn only by the plan payoff's sports (`chalk/apparatus.ts`). No exercise uses them. */
@@ -54,6 +57,8 @@ export type EnvKind =
   | 'wall'
   | 'lat_machine'
   | 'hoop'
+  | 'rower'
+  | 'ski_erg'
   | SportVenue
   | null
 /** The one landmark of the court or field behind each payoff sport. */
