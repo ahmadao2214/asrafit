@@ -517,7 +517,7 @@ describe('payoff gear', () => {
           const player = createPayoffSequencePlayer({ sport })
           const t = playTo(player, tap)
           player.selectPhase(phase)
-          // The hardest a ball changes speed is when it is hit. A jump is 30 cm or more.
+          // The hardest a ball changes speed is when it is hit, so a tap may not beat that.
           const jump = steps(t, 1.5, player)
           expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
         }
