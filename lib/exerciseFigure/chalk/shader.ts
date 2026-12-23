@@ -245,7 +245,7 @@ fn deform(v:In)->Out{
   let tv=tailVertex(u32(v.point.x),u32(v.point.y),a);p=tv.p;n=tv.n;
   local=transpose(mat3x3f(a[0].xyz,a[1].xyz,a[2].xyz))*(p-a[3].xyz);
  }
- ${gear ? '// Skates ride the feet, and are there only while the ice is.\n if(v.joints.x==57u && v.joints.y<55u && a[0].x<.5){p=vec3f(0.);}\n' : ''}if(v.joints.x<55u){
+ ${gear ? '// Skates ride the feet while there is ice, and close up under the shoe as it comes down to the floor.\n if(v.joints.x==57u && v.joints.y<55u){p=vec3f(p.xy,max(p.z,0.))*step(.5,a[0].x);}\n' : ''}if(v.joints.x<55u){
   if(v.joints.w==1u || v.joints.w==2u){
    let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
    p=grasp(p,(xf*center).xyz);

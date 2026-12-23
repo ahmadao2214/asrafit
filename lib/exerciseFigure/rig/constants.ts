@@ -351,12 +351,20 @@ export const VENUE = {
     line: 2.19,
   },
   finish_line: { y: 1.65 },
-  /** The wicket 1.2 m behind the crease, out of the backlift's reach. */
-  stumps: { x: 0.22, y: 1.31, crease: 0.1 },
+  /** The wicket is far enough behind the crease that the bat never crosses it on screen. */
+  stumps: { x: 0.22, y: 1.6, crease: 0.1 },
   /** Half a real goal's size, with the boards at theirs. `scored()` stops the ball on the back. */
   field_hockey_goal: { x: [-1.15, 0.85], y: -1.5, top: 1.35, depth: 0.5, board: 0.42 },
-  /** The blue line and the boards along the far side. `blade` is how high the skates lift a sole. */
-  ice_rink: { line: -0.7, boards: 1.5, from: [-6.6, 7.4], top: 1.05, blade: 0.055 },
+  /**
+   * The net, 0.7 of a real one and turned toward the shot, and the boards along the far side.
+   * `slapped()` stops the puck on the back of the net. `blade` is how high the skates lift a sole.
+   */
+  ice_rink: {
+    goal: { x: -0.3, y: -1.7, half: 0.65, top: 0.86, depth: 0.55 },
+    turn: 0.43,
+    boards: { x: 1.5, from: [-3.4, 4.2], top: 1.05 },
+    blade: 0.055,
+  },
   /** The mouth, the point on the floor its net runs back to, and the crease round it. */
   lacrosse_goal: { x: [-0.95, 0.35], y: -1.95, top: 1.45, depth: 1.1, crease: 0.95 },
   /** The front corner of the court: the wall the ball hits, and the side wall far from the camera. */

@@ -1110,13 +1110,14 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       return
     }
     case 'golf_club': {
+      // The grip ends at the heel of the top hand, so it clears the other forearm as they turn over.
       const { shaft, head } = GOLF_CLUB
       lathe(
         m,
         bone,
         [
-          [-0.105, 0.004],
-          [-0.104, 0.0145],
+          [-0.089, 0.004],
+          [-0.088, 0.0145],
           [0.13, 0.0115],
           [0.134, 0.0068],
           [shaft, 0.0052],
@@ -1129,8 +1130,8 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
         m,
         bone,
         [
-          [-0.107, 0.006],
-          [-0.1065, 0.0158],
+          [-0.091, 0.006],
+          [-0.0905, 0.0158],
           [0.12, 0.0128],
           [0.122, 0.006],
         ],
@@ -1500,12 +1501,48 @@ function venue(m: Geometry, kind: SportVenue): void {
       return
     }
     case 'ice_rink': {
-      // The blue line, up the boards as it is painted, and the skates.
-      const { line, boards, from, top } = VENUE.ice_rink
-      const [middle, half] = [(from[0] + from[1]) / 2, (from[1] - from[0]) / 2]
-      slab(m, [(boards - 1.3) / 2, line, 0.002], [(boards + 1.3) / 2, 0.14, 0.002], MAT_BLUE)
-      slab(m, [boards, line, top / 2], [0.004, 0.14, top / 2], MAT_BLUE)
-      for (const z of [0.012, top]) slab(m, [boards, middle, z], [0.012, half, 0.012], MAT_LINE)
+      // Low, wide and red, with a net that slopes back; the goal line, the boards, and the skates.
+      const { goal, turn, boards } = VENUE.ice_rink
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+      const on = (x: number, y: number, z: number): Vec3 => [
+        goal.x + x * cos - y * sin,
+        goal.y + x * sin + y * cos,
+        z,
+      ]
+      const { half, top, depth } = goal
+      tube(
+        m,
+        [on(-half, 0, 0), on(-half, 0, top), on(half, 0, top), on(half, 0, 0)],
+        0.032,
+        MAT_CHERRY,
+        false,
+        12
+      )
+      const floor = [
+        on(-half, 0, 0.02),
+        on(-half * 0.8, -depth, 0.02),
+        on(half * 0.8, -depth, 0.02),
+        on(half, 0, 0.02),
+      ]
+      tube(m, floor, 0.02, MAT_CHERRY, false, 8)
+      const cord = (...pts: Vec3[]) => tube(m, pts, 0.0042, MAT_CORD, false, 4)
+      const rear = (x: number, down: number) =>
+        on(x * (1 - 0.2 * down), -depth * (0.35 + 0.65 * down), top * (1 - down))
+      for (let k = -6; k <= 6; k++) {
+        const x = (half * k) / 6
+        cord(on(x, 0, top), rear(x, 0), rear(x, 1))
+      }
+      for (const down of [0, 0.2, 0.4, 0.6, 0.8]) {
+        const side = (s: number) => on(s * half, 0, top * (1 - down))
+        cord(side(-1), rear(-half, down), rear(half, down), side(1))
+      }
+      tube(m, [on(-half - 0.35, 0, 0.004), on(half + 0.35, 0, 0.004)], 0.014, MAT_CHERRY, false, 6)
+      const [middle, long] = [
+        (boards.from[0] + boards.from[1]) / 2,
+        (boards.from[1] - boards.from[0]) / 2,
+      ]
+      for (const z of [0.012, boards.top])
+        slab(m, [boards.x, middle, z], [0.012, long, 0.012], MAT_LINE)
       for (const s of [-1, 1]) skate(m, s)
       return
     }

@@ -70,10 +70,11 @@ export const MOVES: {
   { sport: 'cricket', clip: 'cricket_drive', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'racquetball', clip: 'racquetball_kill', base: 'lunge', into: 1.95, land: 2.25 },
   { sport: 'field-hockey', clip: 'field_hockey_hit', base: 'lunge', into: 2.02, land: 2.25 },
+  { sport: 'ice-hockey', clip: 'slap_shot', base: 'bodyweight_squat', into: 2.5, land: 2.25 },
   { sport: 'lacrosse', clip: 'lacrosse_shot', base: 'lunge', into: 2.02, land: 2.25 },
 ]
 /** The runs that leave the picture instead of landing. */
-export const LEAVERS = ['football', 'ice-hockey', 'track-distance', 'track-sprints-jumps']
+export const LEAVERS = ['football', 'track-distance', 'track-sprints-jumps']
 export const ATHLETES = ['standard', 'female'] as const
 
 /** Plays from `t` for `seconds` at 60 Hz. Returns the clock it stopped at. */

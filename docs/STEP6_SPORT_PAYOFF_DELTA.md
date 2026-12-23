@@ -30,12 +30,13 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Cricket | Cover drive | `cricket_drive` | Bat, ball, wicket, crease | Drive it through the covers. |
 | Racquetball | Kill shot | `racquetball_kill` | Short racquet, blue ball, front corner of the court | Kill it low. |
 | Field Hockey | Hit on goal | `field_hockey_hit` | Short hooked stick, ball, half-size goal with boards | Rattle the backboard. |
-| Ice Hockey | Slap shot | `slap_shot` | Skates, long stick, puck, blue line, boards | Rip the slap shot. |
+| Ice Hockey | Slap shot | `slap_shot` | Skates, long stick, puck, red net on its goal line, boards | Rip the slap shot. |
 | Lacrosse | Overhand shot | `lacrosse_shot` | Lacrosse stick, ball, goal and crease | Fire it top corner. |
 
 - **Golf is a recorded swing** from the website reel. The others are posed here. No reel shows a cover drive or a racquetball kill, and the stick sports' reels are hand-keyed for another camera.
 - **The lacrosse ball rides in the pocket.** While it does, the player puts it where the stick is, so the two grow, shrink and blend as one. The shot is the frame it leaves.
-- **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades.
+- **Skates are part of the ice.** Their vertices belong to the venue, so they fade in and out with it, and are weighted to the feet, so they go where the shoes go. The clip glides 5.5 cm up, on the blades, and stops just after the shot. As the athlete comes back to the base they sink those 5.5 cm, and the blades close up under the shoes while the rink fades.
+- **The racquetball racquet and the ice hockey stick are put away early.** The base raises the hands to the chin, which would hold them across the face, so they shrink into the hand just before the arms come up (`PUT_AWAY` in the player, `arms` in the builder). The ball or puck stays where it was shot.
 - **`strokes()` poses a two-handed stroke** from a few keys: hips, feet, where the grip is and where the stick points. `take_hold()` then fits both hands to one rigid grip, so neither can slide.
 
 ## Wave 2: still on the category chain

@@ -611,8 +611,8 @@ const DIRECTIONS = {
       track([
         [0, 0.05],
         [1.05, 0],
-        [1.45, -0.76],
-        [1.8, -0.76],
+        [1.45, -0.66],
+        [1.8, -0.66],
         [2.4, -0.45],
       ]),
       always(1.2),
@@ -622,27 +622,31 @@ const DIRECTIONS = {
         [1.45, 3.6],
         [2.4, 3.4],
       ]),
-      3.15
+      3.5
     ),
   },
   slap_shot: {
     ink: LEGS,
     // The wind-up onto the back leg, then through the puck.
     effort: drive(0.6, 1.35),
-    // Beside the glide, and still once the puck is on its way.
+    // Beside the glide, then along with the puck into the net.
     shot: riding(
-      -76,
+      -112,
       8,
       track([
-        [0, 6.2],
-        [0.95, 0.85],
-        [1.35, -1.65],
-        [1.6, -1.85],
-        [2.1, -1.85],
+        [0, 2.1],
+        [1.05, 0.7],
+        [1.55, -0.5],
+        [1.8, -0.5],
+        [2.4, -0.4],
       ]),
       always(1.1),
-      always(3.1),
-      2.7
+      track([
+        [0, 3],
+        [0.95, 3.4],
+        [2.4, 3.3],
+      ]),
+      3.75
     ),
   },
   field_hockey_hit: {
@@ -656,8 +660,8 @@ const DIRECTIONS = {
       track([
         [0, 0.05],
         [1.05, 0],
-        [1.45, -0.58],
-        [1.8, -0.58],
+        [1.45, -0.5],
+        [1.8, -0.5],
         [2.4, -0.4],
       ]),
       always(1.1),
@@ -667,20 +671,20 @@ const DIRECTIONS = {
         [1.45, 3.35],
         [2.4, 3.3],
       ]),
-      2.8
+      3.2
     ),
   },
   racquetball_kill: {
     ink: LEGS,
     // The lunge down to the ball.
     effort: drive(0.7, 1.35),
-    shot: riding(-84, 7, always(-0.25), always(1.1), always(3), 2.7),
+    shot: riding(-84, 7, always(-0.25), always(1.1), always(3), 3),
   },
   cricket_drive: {
     ink: LEGS,
     // The stride onto the front foot.
     effort: drive(0.72, 1.35),
-    shot: riding(-60, 6, always(0.05), always(1), always(2.6), 2.2),
+    shot: riding(-60, 6, always(0.22), always(1), always(2.7), 2.6),
   },
   clean_and_jerk: {
     ink: LEGS,
@@ -713,7 +717,7 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   softball_swing: TOUCHDOWN + TAIL,
   gridiron_catch: AWAY + 0.1,
   track_finish: AWAY + 0.1,
-  slap_shot: AWAY + 0.1,
+  slap_shot: TOUCHDOWN + TAIL,
   lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
   clean_and_jerk: TOUCHDOWN + TAIL,
@@ -1345,8 +1349,7 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     clip: 'slap_shot',
     opener: 'strength',
     base: 'bodyweight_squat',
-    into: 2.9,
-    leaves: true,
+    into: 2.5,
     prop: 'ice_hockey_stick',
     prop2: 'puck',
     env: 'ice_rink',
@@ -2193,6 +2196,15 @@ const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   gridiron_catch: 1,
 }
 const inFlight = ({ clip, time, flying }: Moment) => flying ?? time < (FLIES_UNTIL[clip.id] ?? 0)
+/** What is put away before the arms come up to the base, which would hold it across the face. */
+const PUT_AWAY: Partial<Record<ClipId, readonly [number, number]>> = {
+  slap_shot: [1.9, 2.1],
+  racquetball_kill: [1.98, 2.16],
+}
+const stillOut = ({ clip, time }: Moment) => {
+  const away = PUT_AWAY[clip.id as ClipId]
+  return away ? 1 - smooth(...away, time) : 1
+}
 /** A tap on the move that is playing: its ball leaves before the new one comes in. */
 const replays = ({ a, b }: Sample) =>
   a !== null && a.clip === b.clip && Boolean(a.clip.motion.consts.prop2 || a.clip.id in FLIES_UNTIL)
@@ -2437,6 +2449,13 @@ export function createPayoffSequencePlayer({
     return a && holdsProp(a) ? 1 - smooth(0, 0.65, u) : 0
   }
 
+  /** The same for what has been put away early. Its ball stays where it was shot. */
+  function stickAmount(s: Sample, amount: number): number {
+    const { a, b, u } = s
+    const [was, now] = [a && holdsProp(a) ? stillOut(a) : 1, holdsProp(b) ? stillOut(b) : 1]
+    return amount * lerp(was, now, a && !holdsProp(b) ? 0 : a && holdsProp(a) ? u : 1)
+  }
+
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
   function netPush(ball: number[][] | null, amount: number): number[][] {
     const M = identity()
@@ -2591,9 +2610,10 @@ export function createPayoffSequencePlayer({
     if (female) narrow(frame.joints)
     adapt(frame, [row], 0, block)
     const amount = propAmount(s)
-    const held = frame.propM && amount > 0.002 ? frame.propM : null
+    const out = stickAmount(s, amount)
+    const held = frame.propM && out > 0.002 ? frame.propM : null
     const grip = (kind && HELD_AT[kind]) || ([0, 0, 0] as Vec3)
-    const size = chain.env === 'loaded_bar' ? 1 : amount
+    const size = chain.env === 'loaded_bar' ? 1 : out
     const stick = held && scaled(held, size, grip)
     writeMatrix(block, PROP_MATRIX, stick)
     const shows = replays(s) ? handover(s.u) : amount

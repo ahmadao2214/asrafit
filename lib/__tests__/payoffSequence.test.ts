@@ -578,6 +578,44 @@ describe('payoff gear', () => {
     expect(Math.hypot(toe[0] - (x[0] + x[1]) / 2, toe[1] - y)).toBeGreaterThan(crease + 0.1)
   })
 
+  it('shoots the puck between the posts, under the bar, and leaves it in the net', () => {
+    const { goal, turn } = VENUE.ice_rink
+    const motion = decodeMotion(base64ToBytes(PAYOFF_MOTION_BASE64.slap_shot))
+    // Metres along the mouth, and behind the goal line, of a goal turned toward the shot.
+    const puck = (t: number) => {
+      const [px, py, high] = sampleMotion(motion, t).prop2M!.map((row) => row[3])
+      const [dx, dy] = [px - goal.x, py - goal.y]
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+      return { along: dx * cos + dy * sin, behind: dx * sin - dy * cos, high }
+    }
+    let deepest = 0
+    for (let t = 1.35; t < 2.4; t += 1 / 240) {
+      const { along, behind, high } = puck(t)
+      deepest = Math.max(deepest, behind)
+      if (behind < 0) continue
+      expect(Math.abs(along)).toBeLessThan(goal.half - 0.1)
+      expect(high).toBeLessThan(goal.top - 0.1)
+    }
+    expect(deepest).toBeGreaterThan(0.1)
+    expect(deepest).toBeLessThan(goal.depth)
+    expect(puck(2.3).behind).toBeGreaterThan(0)
+    expect(puck(2.3).high).toBeLessThan(0.1)
+  })
+
+  it('puts the racquet and the hockey stick away before the arms could hold them at the face', () => {
+    for (const [sport, categoryId] of [
+      ['racquetball', 3],
+      ['ice-hockey', 4],
+    ] as const) {
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const held: boolean[] = []
+      const from = playTo(player, PAYOFF_TIMES.land - 0.4)
+      play(player, from, 0.38, (b) => held.push(shown(slot(b, 0))))
+      // In the hands on the way up, and gone a moment before they arrive.
+      expect([sport, held[0], held.at(-1)]).toEqual([sport, true, false])
+    }
+  })
+
   it('stands the hockey player on skates that touch the ice', () => {
     for (const athlete of ['standard', 'female'] as const) {
       const player = createPayoffSequencePlayer({ sport: 'ice-hockey', athlete })
@@ -609,6 +647,15 @@ describe('payoff gear', () => {
     }
     // The wicket is 23 cm wide: half of it, half the bat, and daylight.
     expect(near).toBeGreaterThan(0.2)
+
+    // Nor does it cross the wicket on screen, from the camera's 60 degrees.
+    const across = (px: number, py: number) => 0.5 * px - 0.866 * py
+    let gap = Infinity
+    for (let t = 0.5; t < 1.3; t += 1 / 120) {
+      const toe = sampleMotion(motion, t).propM!.map((row) => row[3] + 0.72 * row[2])
+      if (toe[2] < 0.8) gap = Math.min(gap, across(toe[0], toe[1]) - across(x, y))
+    }
+    expect(gap).toBeGreaterThan(0.12)
   })
 
   it('throws the pass from behind the runner, toward the end zone they run into', () => {
@@ -788,9 +835,7 @@ describe('payoff gear', () => {
           // The hardest a ball changes speed is when it is hit, so a tap may not beat that.
           // Outside its own move the ball is gone within 0.6 s.
           const jump = steps(t, phase === 'sharpen' ? 1.5 : 0.7, player)
-          // The puck leaves at 32 m/s in the frame the camera sets off on 7.9 m back up the ice.
-          const give = sport === 'ice-hockey' ? 0.12 : 0.05
-          expect([chain, tap, phase, jump < plain + give]).toEqual([chain, tap, phase, true])
+          expect([chain, tap, phase, jump < plain + 0.05]).toEqual([chain, tap, phase, true])
         }
     }
   }, 30_000)
