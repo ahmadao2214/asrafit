@@ -620,14 +620,20 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     ],
   ]
 
-  it.each(FAULTS)('catches %s', (_fault, check, edit) => {
-    expect(Object.keys(checkRower(consts, broken(edit), athlete))).toContain(check)
+  // Each fault is run once, and the last test reads the same results.
+  const results = new Map<string, string[]>()
+  const caughtBy = ([fault, , edit]: (typeof FAULTS)[number]) => {
+    const names = results.get(fault) ?? Object.keys(checkRower(consts, broken(edit), athlete))
+    results.set(fault, names)
+    return names
+  }
+
+  it.each(FAULTS)('catches %s', (...fault) => {
+    expect(caughtBy(fault)).toContain(fault[1])
   })
 
   it('has every check fail for at least one fault', () => {
-    const caught = FAULTS.flatMap(([, , edit]) =>
-      Object.keys(checkRower(consts, broken(edit), athlete))
-    )
+    const caught = FAULTS.flatMap(caughtBy)
     expect([...CHECKS].filter((name) => !caught.includes(name))).toEqual([])
   })
 })
