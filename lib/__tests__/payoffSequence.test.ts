@@ -918,6 +918,38 @@ describe('payoff gear', () => {
     }
   })
 
+  it('never throws a hand across the body when a tap comes mid-swing', () => {
+    // Taps that meet an arm pointing almost the other way in the new pose, and their neighbours,
+    // with the most a hand may move against the hips in one frame, metres.
+    for (const [sport, tap, limit] of [
+      ['basketball', 2.87, 0.42],
+      ['volleyball', 3.4, 0.5],
+      ['soccer', 2.73, 0.25],
+      ['weightlifting', 3.37, 0.35],
+    ] as const)
+      for (const near of [-2, -1, 0, 1, 2]) {
+        const player = createPayoffSequencePlayer({ sport })
+        const t = playTo(player, tap + near * FRAME)
+        const hands = (b: Float32Array) => {
+          const hips = apply(b, JOINT_NAMES.indexOf('pelvis'), REST.pelvis)
+          return (['hand_l', 'hand_r'] as const).map((name) =>
+            apply(b, JOINT_NAMES.indexOf(name), REST[name]).map((v, r) => v - hips[r])
+          )
+        }
+        let last = hands(player.packed(t))
+        player.selectPhase('train')
+        let most = 0
+        play(player, t, 0.35, (b) => {
+          const now = hands(b)
+          now.forEach((p, k) => {
+            most = Math.max(most, Math.hypot(...p.map((v, r) => v - last[k][r])))
+          })
+          last = now
+        })
+        expect([sport, near, most < limit]).toEqual([sport, near, true])
+      }
+  })
+
   it('never flips the stick when the move is tapped again', () => {
     // The most the stick turns in one frame while it is big enough to see, in degrees.
     const turn = (player: PayoffSequencePlayer, from: number, seconds: number) => {
