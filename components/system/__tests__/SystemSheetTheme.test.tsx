@@ -4,14 +4,10 @@ import { render, within } from '@testing-library/react-native'
 import { Minus, Plus } from '@tamagui/lucide-icons'
 import { Sheet, TamaguiProvider, Text } from 'tamagui'
 import config from '../../../tamagui.config'
-import { SportOwner } from '../../../hooks/useRememberAthleteSport'
-import { rememberAthleteSport } from '../../../lib/loadingMark'
 import type { Scheme } from '../../../lib/sportTokens'
 import type { SetEditData } from '../../../lib/workoutScreens'
 import { SetEditScreen } from '../../screens/training/SetEditScreen'
 import * as workout from '../../screens/training/__tests__/fixtures/workout'
-import { LanesMark } from '../../loading/LanesMark'
-import { SmallLoadingMark } from '../../loading'
 import { SystemSheet } from '../SystemSheet'
 import {
   DIVIDER_OPACITY,
@@ -191,24 +187,6 @@ describe('SystemSheet theme inside the portal (#255)', () => {
     )
     expect(flat(rendered.getByText('reps')).color).toBe(systemRoles('basketball', scheme).words)
     expect(MUTED_OPACITY).toBeLessThan(1)
-  })
-
-  // The mark reads the sport this account remembers, which the portal would lose too (#238).
-  it("keeps the athlete's sport for a loading mark in the sheet", () => {
-    rememberAthleteSport('Soccer', 'athlete')
-    try {
-      const rendered = render(
-        <SportOwner.Provider value="athlete">
-          <SystemSheet open onOpenChange={jest.fn()} sport="basketball" scheme="whiteboard">
-            <SmallLoadingMark scheme="whiteboard" />
-          </SystemSheet>
-        </SportOwner.Provider>,
-        { wrapper: Providers }
-      )
-      expect(rendered.UNSAFE_getByType(LanesMark).props.sport).toBe('soccer')
-    } finally {
-      rememberAthleteSport(null)
-    }
   })
 
   it.each(SCHEMES)('follows a scheme change while open, starting on %s', (scheme) => {

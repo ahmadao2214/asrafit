@@ -96,6 +96,8 @@ function LoadingInner({
       onLayout={({ nativeEvent: { layout } }) => {
         const width = Math.round(layout.width)
         const height = Math.round(layout.height)
+        // Nothing can be drawn on a screen with no size, such as one that is just going
+        if (width <= 0 || height <= 0) return
         if (width !== board.width || height !== board.height) setBoard({ width, height })
       }}
     >

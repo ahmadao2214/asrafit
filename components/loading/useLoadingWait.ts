@@ -1,15 +1,21 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Platform } from 'react-native'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
-import { continuesLoadingMark, loadingMarkElapsed } from '../../lib/loadingMark'
+import {
+  continuesLoadingMark,
+  loadingMarkElapsed,
+  loadingWordsHeard,
+  wereLoadingWordsHeard,
+} from '../../lib/loadingMark'
 import { LaunchContext } from '../launch/LaunchContext'
 
 /**
  * One wait, for the loading mark and the skeletons alike: nothing shows until
  * it has run `delayMs`, so a fast load never flashes (unless it carries on from a
  * loading mark that was already up), and a screen reader hears
- * `message` once when it does.
+ * `message` once when it does. A screen that carries the wait on with the same
+ * message doesn't repeat it.
  */
 export function useLoadingWait(message: string, delayMs: number) {
   const reduced = useReducedMotion()
@@ -32,8 +38,13 @@ export function useLoadingWait(message: string, delayMs: number) {
   // Under the launch art it is ready to take over but says nothing: a normal launch never shows it.
   const covered = useContext(LaunchContext) !== null
   const heard = shown && focused && !covered
+  const [saidBefore] = useState(() => carried && wereLoadingWordsHeard(message))
+  const repeats = useRef(saidBefore)
   useEffect(() => {
-    if (heard && Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(message)
+    if (!heard || Platform.OS === 'web') return
+    if (!repeats.current) AccessibilityInfo.announceForAccessibility(message)
+    repeats.current = false
+    return loadingWordsHeard(message)
   }, [heard, message])
 
   return {
