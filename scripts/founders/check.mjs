@@ -18,6 +18,7 @@ import { VERCEL_CONFIG } from '../release/deploy-web.mjs'
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public')
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css' }
 const DAY = 86_400_000
+const TABS = ['Go/no-go', 'Overview', 'Usage']
 
 /** Answers a request the way the Vercel routes do. */
 function serve() {
@@ -42,6 +43,55 @@ function serve() {
 const FEATURES = 'screens today program history profile settings science opened started paused left'
 const counts = (values) =>
   Object.fromEntries(FEATURES.split(' ').map((key) => [key, values[key] ?? 0]))
+
+const box = (text, done = false, parent = false) => ({ text, done, parent })
+
+/** The checklist as it was before the founders decided: no Go heading, boxes still open. */
+const UNDECIDED = [
+  {
+    title: 'Before inviting friends and family',
+    rank: 2,
+    groups: [
+      {
+        title: 'Azhar',
+        checks: [
+          box('Fix installation', false, true),
+          box('Open the TestFlight link on an iPad', true),
+          box('Scan the QR and install on Android'),
+        ],
+      },
+      {
+        title: 'Greg',
+        checks: [box('Approve training', false, true), box('Timed drills', true), box('Warm-ups')],
+      },
+    ],
+  },
+  {
+    title: 'Run the 48-hour test',
+    rank: 2,
+    groups: [{ title: '', checks: [box('iPhone'), box('Android')] }],
+  },
+]
+const GO = 'Go for beta · decided Dec 22'
+const DECIDED = [
+  {
+    title: GO,
+    rank: 2,
+    groups: [
+      { title: '', checks: [box('Pick a flyer', true), box('Post it'), box('Send the email')] },
+    ],
+  },
+  { title: 'Reference', rank: 3, groups: [] },
+]
+const HOLD = 'Hold · decided Dec 23'
+const ticked = (sections) =>
+  JSON.parse(JSON.stringify(sections), (key, value) => (key === 'done' ? true : value))
+/** A newer Hold above the Go and an old checklist with every box ticked. */
+const HELD = [{ title: HOLD, rank: 2, groups: [] }, ...DECIDED, ...ticked(UNDECIDED)]
+const withSections = (data, sections) => ({
+  ...data,
+  launch: { status: 'ok', data: { url: 'https://app.notion.com/', sections } },
+})
 
 /** Invented athletes. One name is an attack, to prove names are shown as text. */
 export function sampleData(now = Date.now()) {
@@ -94,8 +144,7 @@ export function sampleData(now = Date.now()) {
       opened: 1,
     }),
   }))
-  const box = (text, done = false, parent = false) => ({ text, done, parent })
-  return {
+  const sample = {
     at: now,
     people,
     training,
@@ -136,49 +185,20 @@ export function sampleData(now = Date.now()) {
               title: 'Example: swap keeps the skipped lift',
               labels: ['P1', 'area:product'],
             },
-            { number: 14, title: 'Example: review warm-ups', labels: ['greg', 'area:programming'] },
+            {
+              number: 14,
+              title: 'Example: review warm-ups',
+              labels: ['P2', 'greg', 'area:programming'],
+            },
+            { number: 16, title: 'Example: tidy the settings', labels: ['area:product'] },
           ],
         },
         open: { more: false, items: [{ number: 15, title: 'Example: keyboard fix', draft: true }] },
         merged: { more: true, items: [{ number: 13, title: 'Example: sign-in fix', at: now }] },
       },
     },
-    launch: {
-      status: 'ok',
-      data: {
-        url: 'https://app.notion.com/',
-        sections: [
-          {
-            title: 'Before inviting friends and family',
-            rank: 2,
-            groups: [
-              {
-                title: 'Azhar',
-                checks: [
-                  box('Fix installation', false, true),
-                  box('Open the TestFlight link on an iPad', true),
-                  box('Scan the QR and install on Android'),
-                ],
-              },
-              {
-                title: 'Greg',
-                checks: [
-                  box('Approve training', false, true),
-                  box('Timed drills', true),
-                  box('Warm-ups'),
-                ],
-              },
-            ],
-          },
-          {
-            title: 'Run the 48-hour test',
-            rank: 2,
-            groups: [{ title: '', checks: [box('iPhone'), box('Android')] }],
-          },
-        ],
-      },
-    },
   }
+  return withSections(sample, DECIDED)
 }
 
 /** Stands in for Clerk's script: signed in, with a code still to confirm. */
@@ -245,8 +265,9 @@ async function check(base, out) {
   const pause = (page, ms = 1100) => (out ? page.waitForTimeout(ms) : undefined)
   try {
     const data = sampleData()
+    const state = { data }
     const video = out && { recordVideo: { dir: out, size } }
-    const { context, page, problems } = await open({ data }, video)
+    const { context, page, problems } = await open(state, video)
 
     // The extra step, with a wrong code first
     await page.getByRole('button', { name: 'Email me a code' }).click()
@@ -259,10 +280,96 @@ async function check(base, out) {
     await page.getByRole('button', { name: 'Open the page' }).click()
 
     // Go/no-go opens first
-    await page.getByRole('heading', { name: 'Hold' }).waitFor()
-    assert.equal(await page.getByText('2 of 6 ticked').count(), 1)
+    await page.getByRole('heading', { name: GO, level: 1 }).waitFor()
+    assert.deepEqual(await page.getByRole('tab').allInnerTexts(), TABS)
+    await page.getByText('2 launch steps left').waitFor()
+    assert.equal(await page.getByText('1 of 3 ticked').count(), 1)
+    assert.equal(
+      await page.locator('#work-line').innerText(),
+      '3 open issues (1 P0/P1) · 1 active PR · 1+ merged in 7d'
+    )
+    await pause(page, 1600)
+
+    // The live work sits under it, on the same tab
+    const work = page.locator('#work-section')
+    assert.match(
+      await work.locator('section', { hasText: 'Waiting on a founder' }).innerText(),
+      /Example: review warm-ups\s+P2\s+Greg/
+    )
+    assert.match(
+      await work.locator('section', { hasText: 'In progress' }).innerText(),
+      /Example: keyboard fix\s+Draft/
+    )
+    await work.getByText('Example: sign-in fix').waitFor()
+    assert.equal(await page.getByText('GitHub has more than this page reads').count(), 1)
     await shot(page, '1-go-no-go')
+    await page.locator('#results').scrollIntoViewIfNeeded()
+    const search = page.getByLabel('Search issues')
+    const area = page.getByLabel('Area')
+    const priority = page.getByLabel('Priority')
+    const shown = () => page.locator('#results small').allInnerTexts()
+    const total = () => page.locator('#count').innerText()
+    assert.equal(await total(), '3 open')
     await pause(page)
+    await search.fill('warm')
+    assert.deepEqual([await shown(), await total()], [['#14 · Programming'], '1 of 3'])
+    await pause(page)
+    await search.fill('#16')
+    assert.deepEqual(await shown(), ['#16 · Product'])
+    await search.fill('')
+    await area.selectOption('Product')
+    assert.deepEqual(await shown(), ['#12 · Product', '#16 · Product'])
+    await pause(page)
+    await priority.selectOption('P1')
+    assert.deepEqual(await shown(), ['#12 · Product'])
+    await shot(page, '1-go-no-go-filtered')
+    await pause(page)
+    await priority.selectOption('No priority')
+    assert.deepEqual(await shown(), ['#16 · Product'])
+    await area.selectOption('All')
+    await priority.selectOption('P0')
+    assert.deepEqual([await shown(), await total()], [[], '0 of 3'])
+    await priority.selectOption('All')
+    assert.equal(await total(), '3 open')
+    await pause(page)
+
+    // Refresh brings new data and keeps the choices, even for an area with no issues left
+    const refreshed = async (next) => {
+      state.data = { ...next, at: state.data.at + 60_000 }
+      const stamp = await page.locator('#stamp').innerText()
+      await page.getByRole('button', { name: /^Refresh/ }).click()
+      await page.waitForFunction(
+        (old) => document.querySelector('#stamp').textContent !== old,
+        stamp
+      )
+    }
+    const choices = async () => [
+      await search.inputValue(),
+      await area.inputValue(),
+      await priority.inputValue(),
+    ]
+    await search.fill('swap')
+    await area.selectOption('Product')
+    await priority.selectOption('P1')
+    await pause(page)
+    await refreshed(data)
+    await page.locator('#results').scrollIntoViewIfNeeded()
+    assert.deepEqual(await choices(), ['swap', 'Product', 'P1'])
+    assert.deepEqual([await shown(), await total()], [['#12 · Product'], '1 of 3'])
+    await shot(page, '1-go-no-go-filters-kept')
+    await pause(page, 1600)
+    const fewer = structuredClone(data)
+    fewer.work.data.issues.items = fewer.work.data.issues.items.filter(
+      ({ number }) => number === 14
+    )
+    await refreshed(fewer)
+    assert.deepEqual(await choices(), ['swap', 'Product', 'P1'])
+    assert.deepEqual([await shown(), await total()], [[], '0 of 1'])
+    await refreshed(data)
+    await search.fill('')
+    await area.selectOption('All')
+    await priority.selectOption('All')
+    assert.equal(await total(), '3 open')
 
     await page.getByRole('tab', { name: 'Overview' }).click()
     await pause(page)
@@ -337,20 +444,57 @@ async function check(base, out) {
     await page.getByRole('button', { name: /^Athletes/ }).click()
     assert.match(await people.last().innerText(), /our\.own\.test@example\.test\s*Ours/)
     await withOurs.uncheck()
-    await page.getByRole('tab', { name: 'Work' }).click()
-    await page.getByText('Example: sign-in fix').waitFor()
-    assert.equal(await page.getByText('GitHub has more than this page reads').count(), 1)
-    await page.getByLabel('Search issues').fill('warm')
-    assert.equal(await page.locator('#count').innerText(), '1 of 2')
-    await shot(page, '4-work')
-    await pause(page)
+
+    // Without the Go heading the old gate decides, and a refresh is enough to see it
+    await page.getByRole('tab', { name: 'Go/no-go' }).click()
+    const refresh = async (sections, heading) => {
+      state.data = withSections(data, sections)
+      await page.getByRole('button', { name: /^Refresh/ }).click()
+      await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+      await page.evaluate(() => scrollTo(0, 0))
+    }
+    await refresh(UNDECIDED, 'Hold')
+    await page.getByText('No invites until every box before inviting is ticked').waitFor()
+    assert.equal(await page.getByText('2 of 6 ticked').count(), 1)
+    assert.equal(await work.getByText('Example: sign-in fix').count(), 1)
+    await shot(page, '4-hold')
+    await pause(page, 1600)
+    await refresh(ticked(UNDECIDED), 'Every box is ticked')
+
+    // A newer Hold wins over the Go and the ticked checklist below it
+    await refresh(HELD, HOLD)
+    const decision = page.locator('#launch-section section').first()
+    assert.match(
+      await decision.innerText(),
+      /^Hold · decided Dec 23\s+Invites are paused until the decision changes in Notion\s+Open in Notion$/
+    )
+    assert.equal(await page.getByText('6 of 6 ticked').count(), 1)
+    for (const wrong of [
+      'Every box is ticked',
+      'You can both decide on invites',
+      /needs one heading/,
+    ])
+      assert.equal(await page.getByText(wrong).count(), 0, `Hold also says ${wrong}`)
+    await shot(page, '4-hold-decided')
+    await pause(page, 2200)
+    // The same with nothing else on the page
+    await refresh(HELD.slice(0, 1), HOLD)
+    await page.getByText('Invites are paused until the decision changes in Notion').waitFor()
+
+    // A Go with no boxes under it has no steps to count
+    await refresh([{ title: 'Go', rank: 2, groups: [] }], 'Go')
+    await page.getByText('Decision recorded in Notion').waitFor()
+    await refresh(ticked(DECIDED), GO)
+    await page.getByText('Every launch step is ticked').waitFor()
+    await pause(page, 1600)
 
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 })
-      for (const name of ['Go/no-go', 'Overview', 'Usage', 'Work']) {
+      for (const name of TABS) {
         await page.getByRole('tab', { name }).click()
         const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         assert.ok(extra <= 0, `${name} is ${extra}px too wide at ${width}`)
+        if (name === TABS[0]) await shot(page, `7-width-${width}`)
       }
     }
     assert.deepEqual(problems, [])
@@ -361,17 +505,18 @@ async function check(base, out) {
     long.people[0].name = 'x'.repeat(50)
     long.waitlist[0].email = `${'x'.repeat(60)}@example.com`
     long.launch.data.sections[0].groups[0].checks[1].text = 'convex/__tests__/'.repeat(8)
+    long.launch.data.sections[0].title = `Go for ${'x'.repeat(60)}`
     for (const { items } of Object.values(long.work.data))
       for (const item of items) item.title = 'app/components/workout/'.repeat(8)
     const small = await open(
       { data: long, answer: { json: long } },
       { viewport: { width: 320, height: 700 } }
     )
-    for (const name of ['Go/no-go', 'Overview', 'Usage', 'Work']) {
+    for (const name of TABS) {
       await small.page.getByRole('tab', { name }).click()
       if (name === 'Overview') await small.page.locator('#metrics button').nth(1).click()
       if (name === 'Usage') await small.page.getByRole('button', { name: /^Athletes/ }).click()
-      if (name === 'Work') await small.page.getByLabel('Search issues').waitFor()
+      if (name === TABS[0]) await small.page.getByLabel('Search issues').waitFor()
       const wide = await small.page.evaluate(() =>
         [document.documentElement, ...document.querySelectorAll('.people ol, .scroll, #results')]
           .filter((node) => node.scrollWidth > node.clientWidth)
@@ -403,6 +548,9 @@ async function check(base, out) {
     await shared.page.getByRole('button', { name: 'Email me a code' }).click()
     await shared.page.getByLabel(/Code sent to/).fill('424242')
     await shared.page.getByRole('button', { name: 'Open the page' }).click()
+    await shared.page.getByLabel('Search issues').fill('warm')
+    await shared.page.getByLabel('Area').selectOption('Programming')
+    await shared.page.getByLabel('Priority').selectOption('P2')
     await shared.page.getByRole('tab', { name: 'Overview' }).click()
     await shared.page.getByLabel('Include founder and test accounts').check()
     await shared.page.locator('#p1').getByRole('button', { name: '28 days' }).click()
@@ -419,7 +567,14 @@ async function check(base, out) {
     // The next founder starts from the first tab, not from the last person's choices
     swap.answer = undefined
     await shared.page.evaluate(() => window.__clerkChanged({ session: { id: 'another-founder' } }))
-    await shared.page.getByRole('heading', { name: 'Hold' }).waitFor()
+    await shared.page.getByRole('heading', { name: GO, level: 1 }).waitFor()
+    assert.deepEqual(
+      await shared.page.evaluate(() =>
+        ['search', 'area', 'priority'].map((id) => document.getElementById(id).value)
+      ),
+      ['', '', '']
+    )
+    assert.equal(await shared.page.locator('#count').innerText(), '3 open')
     await shared.page.getByRole('tab', { name: 'Overview' }).click()
     const start = await shared.page.evaluate(() => [
       document.querySelector('#ours input').checked,
@@ -457,22 +612,32 @@ async function check(base, out) {
     await left15.context.close()
 
     // A service that fails reads as unknown, never as zero
-    const unknown = {
-      ...data,
-      usage: { status: 'failed' },
-      launch: { status: 'failed' },
-      // As from a backend older than the page
-      work: undefined,
-    }
+    const unknown = { ...data, usage: { status: 'failed' }, launch: { status: 'failed' } }
     const dark = await open({ data: unknown, answer: { json: unknown } }, { colorScheme: 'dark' })
+    // Notion down: it holds, and GitHub's work still shows
     await dark.page.getByText('The Notion checklist isn’t showing').waitFor()
+    await dark.page.getByRole('heading', { name: 'Hold', level: 1 }).waitFor()
+    await dark.page.getByText('Example: keyboard fix').waitFor()
+    assert.equal(await dark.page.locator('#count').innerText(), '3 open')
+    await shot(dark.page, '5-notion-down-dark')
     await dark.page.getByRole('tab', { name: 'Overview' }).click()
     assert.match(await dark.page.locator('#metrics button').first().innerText(), /^Unknown/)
     await shot(dark.page, '5-unknown-dark')
-    await dark.page.getByRole('tab', { name: 'Work' }).click()
-    await dark.page.getByText('The work in progress isn’t showing').waitFor()
     assert.deepEqual(dark.problems, [])
     await dark.context.close()
+
+    // GitHub down, or a backend older than the page: the decision and checklist still show
+    for (const work of [{ status: 'failed' }, undefined]) {
+      const other = { ...data, work }
+      const down = await open({ data: other, answer: { json: other } }, { colorScheme: 'dark' })
+      await down.page.getByText('The work in progress isn’t showing').waitFor()
+      await down.page.getByRole('heading', { name: GO, level: 1 }).waitFor()
+      assert.equal(await down.page.getByText('1 of 3 ticked').count(), 1)
+      assert.equal(await down.page.locator('#work-line').count(), 0)
+      await shot(down.page, '5-github-down-dark')
+      assert.deepEqual(down.problems, [])
+      await down.context.close()
+    }
   } finally {
     await browser.close()
   }

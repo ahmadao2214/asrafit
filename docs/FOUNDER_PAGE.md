@@ -14,7 +14,33 @@ A session opened as someone else from Clerk's dashboard is refused. The page clo
 
 The page's own files hold no data, so anyone can load the empty page. It stores nothing in the browser.
 
-## What it shows
+## The three tabs
+
+| Tab | What's on it |
+| --- | --- |
+| Go/no-go | The decision and checklist from Notion, then the live issues and pull requests from GitHub |
+| Overview | Incidents, bug reports, help requests, who used the app and trained |
+| Usage | What people used, workouts finished, the waitlist |
+
+On Go/no-go, Notion and GitHub load separately: if one doesn't answer, the other still shows.
+
+### The decision
+
+The first top-level heading (heading 1 or 2) in the Notion checklist that says go or hold is the decision, so put the newest one first. The page shows that heading in its own words.
+
+- **Go.** Write `Go` alone, `Go for …`, or `Go` followed by `·`, `:` or a dash with a space on each side, such as `Go for beta · decided Dec 22`. Under it the page says how many launch steps are left, counting the open boxes in that part. With no boxes there, it says the decision is recorded in Notion. Headings that only name the question don't count: "Go/no-go", "Go-live", "Go criteria", or anything with a question mark or "no-go" in it.
+- **Hold.** Start the heading with "Hold", "On hold", "Pause", "Paused", "No-go", "Not go" or "Stop", such as `Hold · decided Dec 23`. Invites are paused until the decision changes, even if every box below is ticked. Any heading starting with one of these words counts, so don't name a list "Stop conditions" above the decision.
+- **No decision.** The page holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked.
+- Smaller headings inside a part count as part of it.
+
+### Issues and pull requests
+
+- Waiting on a founder: open issues labelled `greg`, `needs review` or `ready-for-review`.
+- In progress: open pull requests with a change in the last 14 days.
+- Finished in the last 7 days: merged pull requests.
+- Open issues: search by title or number, and filter by area and priority. Refresh keeps the search and filters; signing in as someone else clears them.
+
+## Where it comes from
 
 | Part | Source |
 | --- | --- |
@@ -24,7 +50,6 @@ The page's own files hold no data, so anyone can load the empty page. It stores 
 | App errors | Sentry, unresolved in the last 24 hours |
 | Issues and pull requests | GitHub, titles and labels only |
 
-- Go/no-go holds unless the checklist has exactly one heading starting with "Before inviting", with boxes under it, and every box from the top of the page to the end of that part is ticked. Smaller headings inside it count as part of it.
 - It loads when opened and on Refresh. It doesn't poll.
 - The waitlist shows the emails people signed up with, because they left no name. Account emails, report text and health answers are never sent to the page. Bug reports show who, when, how bad and which platform, with a link to Convex for the text.
 - Names are never sent to PostHog.

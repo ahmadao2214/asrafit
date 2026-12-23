@@ -15,6 +15,13 @@ import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
 import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
 import { SkinToneSheet } from '../../components/settings/SkinToneSheet'
+import { AppearanceSheet } from '../../components/settings/AppearanceSheet'
+import {
+  useAppearancePreference,
+  useAppearanceSaveFailed,
+} from '../../hooks/useAppearancePreference'
+import { APPEARANCE_COPY } from '../../lib/appearancePreference'
+import { appearanceStore } from '../../lib/appearanceStorage'
 import { useActiveSkinTone, useSkinToneSaveFailed } from '../../hooks/useFigureSkinTone'
 import { athleteForGender } from '../../lib/exerciseFigure/athlete'
 import { skinToneLabel, type SkinTone } from '../../lib/exerciseFigure/skinTone'
@@ -158,11 +165,16 @@ export default function AthleteSettingsScreen() {
     if (skinToneStore.athlete() !== athleteId) return
     void skinToneStore.choose(next)
   }
+  // Kept on this device for whoever uses it, signed in or not
+  const appearance = useAppearancePreference()
+  const appearanceSaveFailed = useAppearanceSaveFailed()
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const onOpenRow = (row: SettingsRowId) => {
     if (row === 'equipment') setEditingEquipmentFor(user?._id ?? null)
     else if (row === 'skin-tone') setSkinToneFor(user?._id ?? null)
+    else if (row === 'appearance') setAppearanceOpen(true)
     else if (row === 'support') openLink(LEGAL_URLS.support)
     else if (row === 'privacy') openLink(LEGAL_URLS.privacy)
     else if (row === 'terms') openLink(LEGAL_URLS.terms)
@@ -178,6 +190,8 @@ export default function AthleteSettingsScreen() {
         skinToneLabel={user ? skinToneLabel(skinTone) : undefined}
         // the open sheet says it itself; the row says it once the sheet is closed
         skinToneSaveFailed={skinToneSaveFailed && skinToneFor !== user?._id}
+        appearanceLabel={APPEARANCE_COPY[appearance].label}
+        appearanceSaveFailed={appearanceSaveFailed && !appearanceOpen}
         connectorAddress={address}
         showAssistant={Boolean(user) && (assistant.eligible === true || assistantRestricted)}
         assistantExpanded={assistantExpanded}
@@ -232,6 +246,15 @@ export default function AthleteSettingsScreen() {
                 athlete={athleteForGender(user.gender)}
               />
             ) : null}
+            <AppearanceSheet
+              open={appearanceOpen}
+              value={appearance}
+              onChange={appearanceStore.choose}
+              saveFailed={appearanceSaveFailed}
+              onClose={() => setAppearanceOpen(false)}
+              sport={sport}
+              scheme={scheme}
+            />
             <HealthDisclaimerSheet
               open={disclaimerOpen}
               onOpenChange={setDisclaimerOpen}
