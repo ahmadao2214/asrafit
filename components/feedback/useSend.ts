@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useMutation } from 'convex/react'
+import { api } from '../../convex/_generated/api'
 import { analytics, type FeedbackSubmittedProps } from '../../lib/analytics'
 import { feedbackErrorMessage } from '../../lib/feedbackErrors'
 import { useFeedbackToast, type FeedbackToastTheme } from './useFeedbackToast'
@@ -16,9 +18,16 @@ interface Sending {
  * while the sheet that sent it is still there. Convex can hold a mutation
  * through a lost connection, so it may settle after the athlete closed the
  * sheet and opened another.
+ *
+ * Call it outside the sheet. On a phone the sheet's content is drawn at the app
+ * root, outside the Convex provider, so a form that asked for a mutation there
+ * would crash the app.
  */
 export function useSend(onSent: () => void, theme: FeedbackToastTheme) {
   const toast = useFeedbackToast(theme)
+  const submitBug = useMutation(api.feedback.submitBugReport)
+  const submitIdea = useMutation(api.feedback.submitFeatureRequest)
+  const submitRating = useMutation(api.feedback.submitRating)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const here = useRef(false)
@@ -52,7 +61,15 @@ export function useSend(onSent: () => void, theme: FeedbackToastTheme) {
     }
   }
 
-  return { send, sending, error, clearError: () => setError(null) }
+  return {
+    send,
+    sending,
+    error,
+    clearError: () => setError(null),
+    submitBug,
+    submitIdea,
+    submitRating,
+  }
 }
 
 export type FeedbackSender = ReturnType<typeof useSend>

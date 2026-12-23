@@ -1,8 +1,6 @@
 import { Pressable } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { Star } from '@tamagui/lucide-icons'
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import { APP_NAME } from '../../lib/appName'
 import type { FeedbackContext } from '../../lib/feedbackContext'
 import { FEEDBACK_RATING_NOTE_MAX, type RatingTrigger } from '../../lib/feedbackValidation'
@@ -43,7 +41,6 @@ export function RatingForm({
   trigger: RatingTrigger
   sender: FeedbackSender
 }) {
-  const submitRating = useMutation(api.feedback.submitRating)
   const { stars } = draft
   const note = draft.note.trim()
 
@@ -78,7 +75,7 @@ export function RatingForm({
         disabled={stars === 0 || sender.sending}
         onPress={() =>
           void sender.send({
-            submit: () => submitRating({ stars, note: note || undefined, trigger, context }),
+            submit: () => sender.submitRating({ stars, note: note || undefined, trigger, context }),
             track: { kind: 'rating', stars, source: trigger },
             thanks: [
               'Thanks for the rating!',
