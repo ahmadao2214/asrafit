@@ -6,7 +6,7 @@ export { channels, maxChroma }
 
 /**
  * Every seeded sport, by slug (getSportSlug of the Convex name). The keys match
- * SPORT_ANIMATIONS in lib/sportAnimations.ts. Decision 1B: each one gets its own board.
+ * SPORT_ANIMATIONS in lib/sportAnimations.ts. Each one gets its own board.
  */
 export const ALL_SPORTS = [
   'basketball',
@@ -40,9 +40,8 @@ export const ALL_SPORTS = [
 ] as const
 
 /**
- * The three reference sports the play-final sketch drew. First Run, the
- * contact sheets and the stories still render these three. `track` is the
- * legacy name for `track-sprints-jumps`.
+ * The first three sport names. `Sport` reads this list for `track`, the legacy
+ * name for `track-sprints-jumps`; every sport is in `ALL_SPORTS`.
  */
 export const SPORTS = ['basketball', 'soccer', 'track'] as const
 export const SCHEMES = ['chalkboard', 'whiteboard'] as const
@@ -138,7 +137,7 @@ function paletteFor(scheme: Scheme) {
       boardSurface: token(BOARD[scheme]),
       ink,
       chalk,
-      // Decision 5: the button face is chalk on a chalkboard and ink on a whiteboard.
+      // The button face is chalk on a chalkboard and ink on a whiteboard.
       button: scheme === 'chalkboard' ? chalk : ink,
       instrumentBackground: neutralColor(recipe.instrumentL, recipe.neutralC),
     },

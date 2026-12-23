@@ -1,8 +1,7 @@
 /**
- * Spacing and corner radius for the athlete app (design audit, "Proposed
- * system contract"), in points. tamagui.config.ts builds its space and
- * radius tokens from these, so every `p="$4"` or `rounded="$4"` lands on
- * the grid.
+ * Spacing and corner radius for the athlete app, in points. tamagui.config.ts
+ * builds its space and radius tokens from these, so every `p="$4"` or
+ * `rounded="$4"` lands on the grid.
  *
  * Spacing roles: 16pt side gutters and container padding ($4), 8–12pt gaps
  * inside one task ($2–$3), 24–32pt between sections ($5–$6).

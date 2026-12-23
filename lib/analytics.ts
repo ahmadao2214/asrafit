@@ -70,14 +70,13 @@ export interface AnalyticsServiceOptions {
 }
 
 /**
- * Youth-safe, zero-PII PostHog analytics facade (ADR 0005).
+ * Youth-safe, zero-PII PostHog analytics facade.
  *
  * - Missing EXPO_PUBLIC_POSTHOG_API_KEY keeps the SDK completely off (no-op).
  * - Every event passes through `sanitizeEventProperties` (strict allowlist + PII denylist).
  * - `identify(athleteId)` sends ONLY the opaque Convex `users._id` with zero traits.
  * - `reset({ keepOptOut })` immediately re-applies opt-out because PostHog's
  *   `reset()` clears local opt-out state.
- * - Exposes `getSessionId()` and `trackFeedbackSubmitted()` for Thread B3.
  */
 export class AnalyticsService {
   private transport: TelemetryTransport = NOOP_TELEMETRY_TRANSPORT
@@ -289,9 +288,7 @@ export class AnalyticsService {
     this.reset()
   }
 
-  /**
-   * Returns the current PostHog session ID when active and not opted out.
-   */
+  /** Undefined when inactive or opted out. */
   getSessionId(): string | undefined {
     if (!this.captureReady || !this.transport.isActive || this.optedOut) return undefined
     const sessionId = this.transport.getSessionId()

@@ -1,7 +1,7 @@
 import { ALL_SPORTS, resolveSportSlug, type Sport, type SportSlug } from './sportTokens'
 
-// Decision 11. Surface, marker, finish, and the athlete dot are on every sport.
-// Ball sports finish by scoring. Track finishes on the line from play-final.html.
+// Surface, marker, finish, and the athlete dot are on every sport.
+// Ball sports finish by scoring. Track finishes on the line.
 // A sport with no ball may finish on a line or a flag. The route stays in originalPlay.
 export const SHARED_SLOTS = ['surface', 'marker', 'finish', 'athlete'] as const
 export const NON_SCORING_FINISH = ['line', 'flag'] as const
@@ -12,7 +12,7 @@ type Finish = 'scoring' | NonScoringFinish
 type Ball = 'ball' | 'none'
 type Fill = 'surface' | 'marker' | 'dot' | Ball | Finish
 
-/** Decision 1B: the surface archetype each sport's board is drawn on. */
+/** The surface archetype each sport's board is drawn on. */
 export const SURFACE_ARCHETYPES = [
   'court',
   'pitch',

@@ -1,11 +1,9 @@
 import type { Phase } from '../types'
 
 /**
- * The one source of phase names.
- *
- * Decided 2026-11-14 (design audit): every screen uses these exact
- * expansions. Phases have no colour (issue #210): on screen they read Build,
- * Train, Sharpen, and the stored codes stay GPP, SPP, SSP.
+ * The phase codes and what they stand for. On screen the phases read Build,
+ * Train, Sharpen (`PHASE_WORDS` in lib/sportScreen.ts) and have no colour; the
+ * stored codes stay GPP, SPP, SSP.
  */
 
 export const PHASES: readonly Phase[] = ['GPP', 'SPP', 'SSP'] as const

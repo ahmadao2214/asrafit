@@ -1,31 +1,17 @@
-/**
- * Auth State Logic
- *
- * Pure functions for computing auth state.
- * These are extracted from useAuth hook for testability.
- */
+/** The auth state behind `useAuth`, as pure functions so it can be tested. */
 
-/**
- * User data from Convex
- */
 interface ConvexUser {
   _id: string
   role?: string
   intakeCompletedAt?: number
 }
 
-/**
- * Auth input state from Clerk and Convex
- */
 export interface AuthInputState<U extends ConvexUser = ConvexUser> {
   isClerkLoading: boolean
   clerkUser: { id: string } | null | undefined
   convexUser: U | null | undefined
 }
 
-/**
- * Computed auth state
- */
 export interface ComputedAuthState<U extends ConvexUser = ConvexUser> {
   isLoading: boolean
   isAuthenticated: boolean
@@ -36,10 +22,6 @@ export interface ComputedAuthState<U extends ConvexUser = ConvexUser> {
 }
 
 /**
- * Compute auth state from Clerk and Convex input
- *
- * This is the core state machine logic from useAuth hook.
- *
  * States:
  * 1. Clerk loading → isLoading: true
  * 2. No Clerk user → not authenticated
@@ -57,7 +39,6 @@ export function computeAuthState<U extends ConvexUser>(
 ): ComputedAuthState<U> {
   const { isClerkLoading, clerkUser, convexUser } = input
 
-  // If Clerk is still loading, we're loading
   if (isClerkLoading) {
     return {
       isLoading: true,
@@ -69,7 +50,6 @@ export function computeAuthState<U extends ConvexUser>(
     }
   }
 
-  // If no Clerk user, definitely not authenticated
   if (!clerkUser) {
     return {
       isLoading: false,
@@ -81,7 +61,6 @@ export function computeAuthState<U extends ConvexUser>(
     }
   }
 
-  // If we have a Clerk user but Convex user is still loading
   if (convexUser === undefined) {
     return {
       isLoading: true,
@@ -93,7 +72,6 @@ export function computeAuthState<U extends ConvexUser>(
     }
   }
 
-  // If we have a Clerk user but no Convex user, needs setup
   if (convexUser === null) {
     return {
       isLoading: false,
@@ -105,13 +83,11 @@ export function computeAuthState<U extends ConvexUser>(
     }
   }
 
-  // Determine role (default to 'client'/athlete)
+  // 'client' is an athlete
   const role = convexUser.role || 'client'
 
-  // Check if intake is needed (only for athletes/clients)
   const needsIntake = role === 'client' && !convexUser.intakeCompletedAt
 
-  // If we have both Clerk user and Convex user, we're authenticated
   return {
     isLoading: false,
     isAuthenticated: true,
@@ -122,23 +98,14 @@ export function computeAuthState<U extends ConvexUser>(
   }
 }
 
-/**
- * Check if user is a trainer
- */
 export function isTrainer(role: string | null): boolean {
   return role === 'trainer'
 }
 
-/**
- * Check if user is an athlete (client)
- */
 export function isAthlete(role: string | null): boolean {
   return role === 'client'
 }
 
-/**
- * Check if user has completed intake
- */
 export function hasCompletedIntake(user: { intakeCompletedAt?: number } | null): boolean {
   return !!user?.intakeCompletedAt
 }

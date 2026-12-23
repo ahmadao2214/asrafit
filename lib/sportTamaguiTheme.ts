@@ -9,7 +9,7 @@ import {
   type SportSlug,
 } from './sportTokens'
 
-/** The Tamagui theme names for a sport's two schemes (issue #208). */
+/** The Tamagui theme names for a sport's two schemes. */
 export const SPORT_THEME_NAMES = {
   chalkboard: 'chalkboard',
   whiteboard: 'whiteboard',
@@ -59,9 +59,8 @@ export function sportTamaguiTheme<Base extends Record<string, string>>(
 type Overrides = ReturnType<typeof sportThemeOverrides>
 export type SportTamaguiTheme<Base> = Omit<Base, keyof Overrides> & Overrides
 
-// Option A2 (Experiment A): one full theme per scheme, then a nested sub-theme
-// per sport that carries only the two keys that change with the sport. The 54
-// sub-themes compile to about 31 KB of CSS where 54 full themes were about 473 KB.
+// One full theme per scheme, then a nested sub-theme per sport that carries only
+// two keys. Full themes per sport would compile to about 15 times the CSS.
 
 /** `ice-hockey` → `icehockey`, at the type level. */
 type Unhyphenated<S extends string> = S extends `${infer Head}-${infer Tail}`
@@ -90,7 +89,7 @@ export function sportSubThemeName(
 
 export type SportSubTheme = { marker: string; boardSurface: string }
 
-/** Only the two keys a sport changes: the pen and the board. */
+/** The two keys a sub-theme carries: the pen and the board. Every sport has the same values. */
 export function sportSubThemeOverrides(sport: Sport, scheme: Scheme): SportSubTheme {
   const t = sportTheme(sport, scheme)
   return { marker: t.marker.hex, boardSurface: t.boardSurface.hex }
