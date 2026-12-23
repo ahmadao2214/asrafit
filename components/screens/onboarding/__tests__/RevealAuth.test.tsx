@@ -280,7 +280,7 @@ describe('FirstRunRevealScreen', () => {
     expect(shown()).toEqual([
       ['Dec 23–Jan 19', 'Build, weeks 1 to 4, Dec 23 to Jan 19, 12 sessions'],
       ['Jan 20–Feb 16', 'Train, weeks 5 to 8, Jan 20 to Feb 16, 12 sessions'],
-      ['Feb 17–Mar 16', 'Sharpen, weeks 9 to 12, Feb 17 to Mar 16, 12 sessions'],
+      ['Feb 17–Mar 15', 'Sharpen, weeks 9 to 12, Feb 17 to Mar 15, 12 sessions'],
     ])
     rendered.unmount()
 

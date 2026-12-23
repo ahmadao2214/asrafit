@@ -268,10 +268,10 @@ describe('buildPhaseSpecs', () => {
 
     // No plan has fewer than two weeks a phase, so a game a week away still gets six.
     it.each([
-      ['a week away', 1, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 2']],
-      ['six weeks away', 6, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 2']],
-      ['twelve weeks away', 12, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 16']],
-      ['not set', null, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 16']],
+      ['a week away', 1, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 1']],
+      ['six weeks away', 6, ['Dec 23–Jan 5', 'Jan 6–19', 'Jan 20–Feb 1']],
+      ['twelve weeks away', 12, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 15']],
+      ['not set', null, ['Dec 23–Jan 19', 'Jan 20–Feb 16', 'Feb 17–Mar 15']],
     ] as const)('are the plan’s own with a first game %s', (_when, weeks, expected) => {
       const seasonStart = weeks === null ? null : seasonStartForWeeks(weeks, NOW)
       const { weeksPerPhase } = buildRunwaySummary({
@@ -306,18 +306,86 @@ describe('buildPhaseSpecs', () => {
               const dates = saved.slots
                 .filter(({ phase }) => phase === KEYS[i])
                 .map((slot) => saved.dateOf(slot))
+              const end = i === 2 ? dates[dates.length - 1] : to
               const at = `${weeksPerPhase} ${days} ${day} ${KEYS[i]}`
               if (text(dates[0]) !== dateRange.split('–')[0]) wrong.push(`${at}: opens`)
               if (dates.some((date) => date < from || date > to)) wrong.push(`${at}: outside`)
-              if (!dateRange.endsWith(String(to.getDate()))) wrong.push(`${at}: ends`)
+              if (!dateRange.endsWith(String(end.getDate()))) wrong.push(`${at}: ends`)
               if (dates.length !== ticks) wrong.push(`${at}: sessions`)
             })
           }
       expect(wrong).toEqual([])
     })
 
+    it('never ends Sharpen on or after the first game when the headline promises in time', () => {
+      const parseShownDate = (label: string, now: Date) => {
+        const [mon, dayStr] = label.split(' ')
+        const month = [
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec',
+        ].indexOf(mon)
+        const year = month < now.getMonth() ? now.getFullYear() + 1 : now.getFullYear()
+        return new Date(year, month, Number(dayStr))
+      }
+      const sharpenEnd = (dateRange: string, now: Date) => {
+        const [fromPart, toPart] = dateRange.split('–')
+        if (!toPart) return parseShownDate(fromPart, now)
+        if (/^[A-Z]/.test(toPart)) return parseShownDate(toPart, now)
+        const start = parseShownDate(fromPart, now)
+        return new Date(start.getFullYear(), start.getMonth(), Number(toPart))
+      }
+      const bad: string[] = []
+      const daySets = [[2], [1], [0, 6], MWF, [1, 2, 4, 5, 6], EVERY_DAY]
+      const repros: Array<{ now: Date; days: readonly number[]; seasonStart: string }> = [
+        { now: new Date(2026, 11, 22, 9), days: MWF, seasonStart: '2027-03-16' },
+        { now: new Date(2026, 11, 26, 9), days: MWF, seasonStart: '2027-03-20' },
+        { now: new Date(2026, 11, 22, 9), days: [2], seasonStart: '2027-01-27' },
+      ]
+      for (const days of daySets)
+        for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+          const now = new Date(2026, 11, 22 + dayOffset, 9)
+          for (let gameOffset = 30; gameOffset < 130; gameOffset += 3) {
+            const g = new Date(2026, 11, 22 + gameOffset)
+            const seasonStart = `${g.getFullYear()}-${String(g.getMonth() + 1).padStart(2, '0')}-${String(g.getDate()).padStart(2, '0')}`
+            repros.push({ now, days, seasonStart })
+          }
+        }
+      for (const { now, days, seasonStart } of repros) {
+        const runway = buildRunwaySummary({
+          sport: 'soccer',
+          seasonStart,
+          trainingDays: days,
+          now,
+        })
+        if (!runway.endsInTime) continue
+        const sharpen = buildPhaseSpecs({
+          categoryId: 1,
+          weeksPerPhase: runway.weeksPerPhase,
+          sessionCount: runway.sessionCount,
+          equipmentPreset: 'gym',
+          trainingDays: days,
+          now,
+        })[2]
+        const [y, m, d] = seasonStart.split('-').map(Number)
+        const game = new Date(y, m - 1, d)
+        const end = sharpenEnd(sharpen.dateRange, now)
+        if (end >= game) bad.push(`${now.toDateString()} ${days} ${seasonStart}: ${sharpen.dateRange}`)
+      }
+      expect(bad).toEqual([])
+    })
+
     it('name the month once inside one month', () => {
-      expect(ranges(1, MWF, new Date(2027, 5, 1))).toEqual(['Jun 2–8', 'Jun 9–15', 'Jun 16–22'])
+      expect(ranges(1, MWF, new Date(2027, 5, 1))).toEqual(['Jun 2–8', 'Jun 9–15', 'Jun 16–21'])
     })
 
     it('keep their day over a clock change', () => {
@@ -325,7 +393,7 @@ describe('buildPhaseSpecs', () => {
       expect(ranges(1, [1], new Date(2027, 2, 8, 23, 30))).toEqual([
         'Mar 8–14',
         'Mar 15–21',
-        'Mar 22–28',
+        'Mar 22',
       ])
     })
 
