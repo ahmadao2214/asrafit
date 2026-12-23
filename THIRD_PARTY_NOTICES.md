@@ -4,7 +4,8 @@
 
 https://github.com/devteamdrew/gym3d, commit `6d4d3183bb5e8739a1fef5063fe048bd7049dfdf`
 
-The rower's sizes in `lib/exerciseFigure/rig/constants.ts` start from its rower model.
+The rower's sizes in `lib/exerciseFigure/rig/constants.ts` and the timing of its stroke in
+`scripts/exercise-figure/build-machines.py` start from its rower model.
 
 MIT License
 

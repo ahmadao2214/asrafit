@@ -40,7 +40,7 @@ import type { ClipConsts, Vec3 } from '../exerciseFigure/types'
 
 // The scripted machine demos (#497), measured from the shipped bytes against the technique checklist
 // in docs/exercise-figure/machine-demos-spec.md. Each check has a name; the second half breaks the
-// motion on purpose and expects that name back.
+// motion on purpose, once for each fault in the spec and a few more, and expects the name back.
 //
 // Metres, z up. The athlete faces -y, and +x is their left.
 
@@ -154,25 +154,47 @@ function toSegment(p: Vec3, a: Vec3, b: Vec3) {
   return len(sub(p, add(a, mul(d, t))))
 }
 
-/** Metres from a bar to the drawn chest and belly at one point of the loop. */
-function barToTrunk(clip: string, athlete: Athlete, phase: number, m: Matrix, half: number) {
+/** The drawn chest and belly within 10 cm of the middle, at every sample of the loop. */
+function trunkSkin(clip: string, athlete: Athlete, steps: number): Vec3[][] {
   const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
-  const block = player.packed(phase * player.period)
   const { v } = meshesForClip(player.motion.consts, athlete)[0]
   const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
-  const [a, b] = [at(m, [-half, 0, 0]), at(m, [half, 0, 0])]
+  return Array.from({ length: steps }, (_, i) => {
+    const block = player.packed((i / steps) * player.period)
+    const skin: Vec3[] = []
+    for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
+      const o = k * VERTEX_BYTES
+      if (bytes[o + 35] !== 3) continue
+      const [x, y, z] = v.subarray(k * VERTEX_FLOATS, k * VERTEX_FLOATS + 3)
+      const rest: Vec3 = [x, y, z]
+      const w = bytes[o + 34] / 255
+      const q = mix(apply(block, bytes[o + 32], rest), apply(block, bytes[o + 33], rest), w)
+      if (Math.abs(q[0]) < 0.1) skin.push(q)
+    }
+    return skin
+  })
+}
+const TRUNK = Object.fromEntries(
+  ATHLETES.map((athlete) => [
+    athlete,
+    trunkSkin('rower', athlete, samples('rower', athlete).loop.length),
+  ])
+) as Record<Athlete, Vec3[][]>
+
+/**
+ * How far a level bar's centre is in front of the drawn trunk at its own height, square to the
+ * spine. Negative once it has gone in, however deep.
+ */
+function inFront(skin: Vec3[], bar: Vec3, spine: Vec3) {
+  const forward: Vec3 = [0, -spine[2], spine[1]]
   let gap = Infinity
-  for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
-    const o = k * VERTEX_BYTES
-    if (bytes[o + 35] !== 3) continue
-    const p = v.subarray(k * VERTEX_FLOATS, k * VERTEX_FLOATS + 3)
-    const rest: Vec3 = [p[0], p[1], p[2]]
-    const w = bytes[o + 34] / 255
-    const skin = mix(apply(block, bytes[o + 32], rest), apply(block, bytes[o + 33], rest), w)
-    gap = Math.min(gap, toSegment(skin, a, b))
+  for (const p of skin) {
+    const d = sub(bar, p)
+    if (Math.abs(dot(d, spine)) < 0.03) gap = Math.min(gap, dot(d, forward))
   }
   return gap
 }
+const spineOf = (j: Joints) => unit(sub(mix(j.upperarm_l, j.upperarm_r, 0.5), hips(j)))
 
 // ------------------------------------------------------------------------------------ the checks
 
@@ -216,9 +238,13 @@ function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete) {
   const plateAlong: Vec3 = [0, -Math.cos(ROWER.plateAngle), Math.sin(ROWER.plateAngle)]
   const chainExit: Vec3 = [0, ...ROWER.chainExit]
 
-  for (const f of loop) {
+  const barGap = ({ j, prop }: Sample, i: number) =>
+    inFront(TRUNK[athlete][i], at(prop, [0, 0, 0]), spineOf(j)) - ROWER_HANDLE.r
+
+  for (const [i, f] of loop.entries()) {
     const { j, up, prop, prop2, phase } = f
     checkBody(need, f)
+    need('the handle stays out of the body', barGap(f, i) > 0, barGap(f, i))
     for (const s of SIDES) {
       const side = s === 'l' ? 1 : -1
       const grip = len(sub(fist(j, s), at(prop, [side * ROWER_GRIP_X, 0, 0])))
@@ -296,14 +322,12 @@ function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete) {
   need('finish: leaning back', trunk[finishAt] <= -10 && trunk[finishAt] >= -20, trunk[finishAt])
   need('finish: elbows bent', arm[finishAt] <= 100, arm[finishAt])
   {
-    const { j, prop, phase } = loop[finishAt]
-    const hip = hips(j)
-    const spine = unit(sub(mix(j.upperarm_l, j.upperarm_r, 0.5), hip))
-    const height = dot(sub(at(prop, [0, 0, 0]), hip), spine)
+    const { j, prop } = loop[finishAt]
+    const height = dot(sub(at(prop, [0, 0, 0]), hips(j)), spineOf(j))
     // Up the trunk from the hip joints: the navel is at about 0.16 m, the lowest ribs at 0.29 m.
     need('finish: handle just below the ribs', height > 0.16 && height < 0.29, height)
-    const gap = barToTrunk('rower', athlete, phase, prop, 0.1) - ROWER_HANDLE.r
-    need('finish: handle at the body', gap > 0 && gap < 0.05, gap)
+    const gap = barGap(loop[finishAt], finishAt)
+    need('finish: handle at the body', gap < 0.05, gap)
   }
   const bends = arm.filter((a, i) => a < 150 && arm[(i + n - 1) % n] >= 150).length
   need('arms pull once a stroke', bends === 1, bends)
@@ -330,13 +354,14 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     expect(checkRower(consts, loop, athlete)).toEqual({})
   })
 
-  // ------------------------------------------------------------------------ and each check can fail
+  // ----------------------------------------------------- and the checks that matter most can fail
 
   const UPPER = JOINT_NAMES.filter((n) => !/^(pelvis|thigh|calf|foot|ball)/.test(n))
   const ARM = /^(lowerarm|hand|thumb|index|middle|ring|pinky)/
   const copy = (f: Sample): Sample => ({
     ...f,
     j: Object.fromEntries(Object.entries(f.j).map(([k, p]) => [k, [...p] as Vec3])),
+    up: { ...f.up },
     prop: f.prop.map((r) => [...r]),
     prop2: f.prop2.map((r) => [...r]),
   })
@@ -431,6 +456,34 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
         if (f.phase < 0.7 || f.phase > 0.8) return
         const d = sub(f.j.calf_l, at(f.prop, [0, 0, 0]))
         moveHandle(f, [0, d[1], d[2]])
+      },
+    ],
+    [
+      'a bar pulled through the belly',
+      'the handle stays out of the body',
+      (f) => {
+        if (f.phase > 0.33 && f.phase < 0.38) moveHandle(f, [0, 0.08, 0])
+      },
+    ],
+    [
+      'elbows tucked between the knees',
+      'arms clear the legs',
+      (f, i) => {
+        if (i < 4) for (const s of SIDES) f.j['lowerarm_' + s] = [...f.j['calf_' + s]] as Vec3
+      },
+    ],
+    [
+      'a flat foot at the catch',
+      'ankles stay in range',
+      (f, i) => {
+        if (i < 4) for (const s of SIDES) f.up[s] = [0, Math.SQRT1_2, Math.SQRT1_2]
+      },
+    ],
+    [
+      'a heel pushed through the plate',
+      'shoes stay out of the plates',
+      (f, i) => {
+        if (i === 40) f.up.l = unit([0, 1, 0.8])
       },
     ],
     [

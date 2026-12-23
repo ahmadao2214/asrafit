@@ -304,7 +304,18 @@ function cableBar(m: Geometry, bone: number): void {
 /** Two rubber grips on a bar, and a yoke that gathers them to the chain. */
 function rowerHandle(m: Geometry, bone: number): void {
   const { halfLen, r, gripFrom, hook, chainR } = ROWER_HANDLE
-  rod(m, bone, [0, 0, 0], [1, 0, 0], -halfLen + 0.01, halfLen - 0.01, r - 0.002, 0.003, MAT_STEEL, 16)
+  rod(
+    m,
+    bone,
+    [0, 0, 0],
+    [1, 0, 0],
+    -halfLen + 0.01,
+    halfLen - 0.01,
+    r - 0.002,
+    0.003,
+    MAT_STEEL,
+    16
+  )
   for (const s of [-1, 1]) {
     rod(m, bone, [0, 0, 0], [s, 0, 0], gripFrom, halfLen, r + 0.002, 0.005, MAT_PAD, 16)
     capsule(m, bone, [s * 0.075, 0, 0], [0, -hook, 0], 0.008, MAT_FRAME, 12)
