@@ -324,7 +324,7 @@ export const VENUE = {
   dive_platform: { water: -1.7 },
   swim_block: { water: -0.75 },
   /** Where the line runs across, on the dive's way. */
-  try_line: { y: -1.9 },
+  try_line: { y: -2.3 },
   disc_field: { y: -1.2 },
   volleyball_net: {
     y: -1.268,

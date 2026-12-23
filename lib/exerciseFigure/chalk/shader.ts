@@ -69,7 +69,7 @@ function gearColours(scheme: Scheme): string {
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
 const CORD = ' if((m>26.5 && m<39.5) || m>42.5){return vec4f(col,1.);}\n'
 
-/** Paint for materials 40..46, sRGB: earth, grass, stone, water, its depths, a mat and its border. */
+/** Paint for materials 40..47, sRGB: earth, grass, stone, water, its depths, a mat, its border and spray. */
 function placeColours(scheme: Scheme): string {
   const rows =
     scheme === 'chalkboard'
@@ -81,6 +81,7 @@ function placeColours(scheme: Scheme): string {
           [0.1, 0.24, 0.35],
           [0.18, 0.23, 0.32],
           [0.72, 0.32, 0.19],
+          [0.87, 0.95, 0.98],
         ]
       : [
           [0.71, 0.55, 0.39],
@@ -90,6 +91,7 @@ function placeColours(scheme: Scheme): string {
           [0.33, 0.56, 0.69],
           [0.72, 0.77, 0.84],
           [0.93, 0.47, 0.3],
+          [0.7, 0.87, 0.94],
         ]
   return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
 }

@@ -864,21 +864,28 @@ def key(t, *keys):
 
 
 def roundhouse(rig, base):
-    """Martial arts: from a guard, the rear leg comes up and round. The standing foot pivots, the hip
-    turns over, the shin lands level, and the foot comes back down."""
+    """Martial arts: from a guard, the rear knee comes up and round from the side with the heel folded behind
+    it. The standing foot pivots until its heel points at the target, the hip turns over, and the shin
+    travels round level at chest height, instep first."""
     land, HIT = 2.25, 1.14
+
+    def round_to(degrees, z):
+        """Level directions round the body: 0 is at the target, -90 out to the kicking side."""
+        a = math.radians(degrees)
+        return V(math.sin(a), -math.cos(a), z)
+
     LEFT, RIGHT = V(.10, -.26, 0), V(-.17, .26, 0)
 
     def fighter(t):
         # How far the hips have turned over the standing leg.
-        turn = key(t, (.55, -.55), (.74, -.40), (.92, .55), (HIT, 1.48), (1.24, 1.60), (1.44, .80), (1.66, .05), (2.0, 0))
+        turn = key(t, (.55, -.55), (.74, -.40), (.92, .55), (HIT, 1.58), (1.24, 1.86), (1.44, .95), (1.66, .05), (2.0, 0))
         chest = key(t, (.55, -.50), (.74, -.50), (.92, .10), (HIT, .92), (1.24, 1.02), (1.44, .50), (1.66, .0), (2.0, 0))
-        back = key(t, (.55, .10), (.78, .14), (.95, -.16), (HIT, -.56), (1.24, -.54), (1.46, -.12), (1.70, .10))
+        back = key(t, (.55, .10), (.78, .14), (.95, -.20), (HIT, -.60), (1.24, -.60), (1.46, -.14), (1.70, .10))
         root = flow(t, (.45, V(-.03, .02, .86)), (.74, V(.04, -.10, .85)), (.95, V(.07, -.17, .93)), (HIT, V(.07, -.20, .965)),
                     (1.26, V(.07, -.20, .96)), (1.48, V(.05, -.17, .90)), (1.70, V(.02, -.10, .84)))
         p = Figure(rig, root, back, hip_twist=turn, chest_twist=chest, arch=-.03)
         p.gaze(chest * .35, .10 + .35 * min(0, back))
-        pivot = key(t, (.60, .35), (.80, .60), (1.0, 1.75), (HIT, 2.25), (1.28, 2.25), (1.50, 1.2), (1.68, .35))
+        pivot = key(t, (.60, .35), (.80, .60), (1.0, 1.85), (HIT, 2.75), (1.28, 2.85), (1.50, 1.3), (1.68, .35))
         heel = .30 * smooth((t - .74) / .14) * (1 - smooth((t - 1.40) / .2))
         p.stand('l', LEFT, heel, pivot)
         up = smooth((t - .70) / .12)
@@ -894,15 +901,21 @@ def roundhouse(rig, base):
             goal = base.at(INTO['roundhouse'] + t - land)['joints']
             q.stand('r', V(goal['ball_r'].x, goal['ball_r'].y, 0), .15, -.35)
             on = (step('calf_r', 'thigh_r'), step('foot_r', 'calf_r'))
-            # The knee leads with the heel tucked behind it, then the shin whips round level.
-            thigh = flow(t, (.70, off[0]), (.90, V(-.62, -.72, .12)), (1.03, V(-.20, -.97, .20)), (HIT, V(.02, -.97, .22)),
-                         (1.24, V(.10, -.97, .20)), (1.38, V(-.12, -.96, .10)), (1.54, V(-.25, -.80, -.45)), (1.70, on[0]))
-            shin = flow(t, (.70, off[1]), (.90, V(-.62, .76, -.20)), (1.03, V(-.93, .10, .02)), (HIT, V(.04, -1, .06)),
-                        (1.22, V(.26, -.96, .02)), (1.38, V(-.72, .55, -.30)), (1.54, V(-.15, .30, -.94)), (1.70, on[1]))
-            toes = flow(t, (.70, V(-.60, -.45, -.75)), (.90, V(-.75, .30, -.55)), (1.03, V(-.90, -.20, -.10)), (HIT, V(.10, -1, .04)),
-                        (1.22, V(.32, -.93, 0)), (1.38, V(-.75, .10, -.60)), (1.54, V(-.30, -.60, -.70)), (1.70, V(-.34, -.94, -.10)))
-            instep = flow(t, (.70, V(-.3, -.7, .7)), (.90, V(-.5, -.75, .3)), (1.03, V(.15, -.95, .25)), (HIT, V(.97, .05, .25)),
-                          (1.22, V(.92, .3, .25)), (1.38, V(.2, -.9, .3)), (1.54, V(-.1, -.7, .7)), (1.70, Z))
+            # The knee leads round with the heel tucked behind it, the shin follows level, and the leg
+            # goes on through the target before it folds again.
+            thigh = flow(t, (.70, off[0]), (.88, round_to(-64, .12)), (1.00, round_to(-38, .36)), (1.08, round_to(-12, .48)),
+                         (HIT, round_to(8, .50)), (1.23, round_to(32, .50)), (1.36, round_to(14, .24)),
+                         (1.54, V(-.25, -.80, -.45)), (1.70, on[0]))
+            shin = flow(t, (.70, off[1]), (.88, round_to(-172, -.12)), (1.00, round_to(-112, .08)), (1.08, round_to(-52, .26)),
+                        (HIT, round_to(0, .38)), (1.23, round_to(30, .38)), (1.36, round_to(-70, -.10)),
+                        (1.54, V(-.15, .30, -.94)), (1.70, on[1]))
+            # The foot is pointed and its top faces the way it travels.
+            way = math.atan2(shin.x, -shin.y)
+            swing = bump(t, .80, 1.0, 1.50) if t < 1.0 else 1 - smooth((t - 1.36) / .16)
+            toes = mix(flow(t, (.70, V(-.60, -.45, -.75)), (.90, V(-.75, .30, -.55)), (1.38, V(-.75, .10, -.60)),
+                            (1.54, V(-.30, -.60, -.70)), (1.70, V(-.34, -.94, -.10))), shin.unit(), swing)
+            instep = mix(flow(t, (.70, V(-.3, -.7, .7)), (.90, V(-.5, -.75, .3)), (1.38, V(.2, -.9, .3)), (1.54, V(-.1, -.7, .7)),
+                              (1.70, Z)), V(math.cos(way), math.sin(way), .1), swing)
             p.limb('r', thigh, shin, toes, instep)
             p.clear('r')
         for side, s in SIDES:
@@ -1232,7 +1245,7 @@ def reached(rig, f, side, wrist, pole, along, palm, grip, w=1):
 def try_dive(rig, base):
     """Rugby: the ball in two hands all the way, a dive for the corner, and the ball pressed down over the
     try line."""
-    off, on, pace, R = .92, 1.40, 5.3, .096
+    off, on, pace, R = .92, 1.40, 5.3, .09
     at = dive_flat(rig, base, 5.95, pace, off, on, .165)
 
     def frame(t):
@@ -1246,7 +1259,7 @@ def try_dive(rig, base):
         d = flow(t, (.3, V(0, -.62, .78)), (off - .08, V(0, -.70, .70)), (off + .22, V(0, -1, .10)), (on, V(0, -1, 0)), (3, V(0, -1, 0))).unit()
         for side, s in SIDES:
             out = X * s
-            reached(rig, f, side, c + out * (R + .052) - d * .037, V(1.1 * s, .3, .1 - .8 * (1 - down)), d + out * -.52, out * -1, 0)
+            reached(rig, f, side, c + out * (R + .054) - d * .050, V(1.1 * s, .3, .1 - .8 * (1 - down)), d + out * -.42, out * -1, 0)
         side = X
         f['propM'] = m.transform(m.matrix((side, d.cross(side), d)), c)
         return f
@@ -1255,8 +1268,8 @@ def try_dive(rig, base):
 
 
 def layout_grab(rig, base):
-    """Ultimate: the disc floats on ahead, sinking, and the runner dives flat out and takes it by the rim
-    just off the grass."""
+    """Ultimate: the disc comes from behind, spinning, passes the runner's shoulder and sinks ahead. They
+    dive flat out and take it by the rim just off the grass."""
     off, on, pace = .92, 1.40, 5.4
     grab = on - .07
     at = dive_flat(rig, base, 5.95, pace, off, on, .165)
@@ -1287,13 +1300,16 @@ def layout_grab(rig, base):
 
     mark = held(arms(grab))
     below = mark.z - arms(grab)['joints']['hand_r'].z
-    flown = lambda a: mark + V(.10 * a, 3.9 * a, .55 * a + .55 * a * a)
+    # Faster than the runner until the end, when it floats and they catch it up. It keeps to the camera's
+    # side of them, clear of the body.
+    flown = lambda t: mark + flow(t, (.50, V(-.42, 7.7, 1.58)), (.60, V(-.41, 5.98, 1.57)), (.70, V(-.39, 4.62, 1.53)), (.80, V(-.34, 3.55, 1.45)),
+                                  (.90, V(-.24, 2.68, 1.27)), (1.0, V(-.12, 1.94, .97)), (1.1, V(-.03, 1.32, .62)), (1.2, V(0, .74, .30)), (grab, V(0, 0, 0)))
 
     def frame(t):
         a = grab - t
-        f = arms(t, flown(a).z - below if a > 0 else None)
-        flat = m.mm(m.rx(-.05), m.ry(-.30 - .10 * smooth(a / .6)))
-        c = held(f) if a <= 0 else flown(a)
+        f = arms(t, flown(t).z - below if a > 0 else None)
+        flat = m.mm(m.mm(m.rx(-.05), m.ry(-.30 - .15 * smooth(a / .5))), m.rz(6 * clamp(a, 0, .8)))
+        c = held(f) if a <= 0 else flown(t)
         f['propM'] = m.transform(flat, c)
         return f
 
@@ -1345,24 +1361,25 @@ def toe_touch(rig, base):
 
 
 def double_leg(rig, base):
-    """Wrestling: a double-leg shot at nobody. The level drops, the lead leg steps deep and its knee goes
-    to the mat, the trail leg comes up outside, and the legs drive the body up."""
+    """Wrestling: a double-leg shot at nobody. From a staggered stance the chest drops low and forward with
+    the head up, the lead leg steps deep, the open hands go round where the legs would be and pull them
+    in, and the trail leg comes up outside and drives the body on and up."""
     land, KNEE = 2.25, 1.08
-    start = dict(l=V(.17, 1.52, 0), r=V(-.17, 1.16, 0))
-    deep = V(-.17, .60, 0)
+    start = dict(l=V(.20, 1.86, 0), r=V(-.17, 1.38, 0))
+    deep = V(-.16, .80, 0)
     into = INTO['double_leg']
 
     def shooter(t):
-        bent = key(t, (.5, .62), (.74, .56), (.92, .62), (KNEE, .34), (1.30, .16), (1.6, .30))
-        root = flow(t, (.45, V(0, 1.36, .74)), (.60, V(0, 1.32, .72)), (.76, V(0, 1.18, .56)), (.92, V(0, .78, .50)),
-                    (KNEE, V(-.02, .36, .46)), (1.22, V(-.03, .20, .46)), (1.36, V(-.02, .13, .47)), (1.6, V(0, .13, .50)))
+        bent = key(t, (.5, .74), (.70, .84), (.88, 1.06), (KNEE, 1.02), (1.24, .92), (1.40, .74), (1.6, .40))
+        root = flow(t, (.45, V(0, 1.66, .74)), (.60, V(0, 1.62, .71)), (.76, V(0, 1.44, .55)), (.92, V(0, 1.06, .47)),
+                    (KNEE, V(-.02, .62, .45)), (1.20, V(-.03, .42, .47)), (1.34, V(-.02, .22, .55)), (1.6, V(0, .10, .60)))
         goal = base.at(into + t - land)['joints']
         up = V(goal['ball_l'].x, goal['ball_l'].y, 0)
         side_on = key(t, (.5, -.12), (.95, -.10), (1.3, .10), (1.6, 0))
 
         def pose(z):
             p = Figure(rig, V(root.x, root.y, z), bent, hip_twist=side_on, chest_twist=side_on * .4, arch=-.10)
-            p.gaze(side_on * .3, -.02)
+            p.gaze(side_on * .3, .10)
             # The lead foot: planted, a long low step, planted again, and up on its toes as the knee goes down.
             k = smooth((t - .72) / .24)
             heel = .30 * bump(t, .66, .76, .96) + 1.18 * smooth((t - .95) / .13)
@@ -1370,7 +1387,7 @@ def double_leg(rig, base):
             return p
         # The knee rests on the mat and goes no lower.
         z = root.z
-        if t > .95:
+        if .95 < t < 1.28:
             for _ in range(24):
                 if pose(z).j['calf_r'].z >= .062:
                     break
@@ -1382,34 +1399,36 @@ def double_leg(rig, base):
             z = hi if z > root.z else z
         p = pose(z)
         # The trail leg pushes, then comes up and round to the outside.
-        off, on = .92, 1.34
+        off, on = .90, 1.24
         k = (t - off) / (on - off)
         push = .25 + .75 * smooth((t - .70) / .22)
         if k <= 0:
             p.stand('l', start['l'], push, .25, V(.2, -1, 0))
         else:
             q = clamp(k, 0, 1)
-            at = flow(q, (0, start['l']), (.35, V(.24, 1.02, .16)), (.7, V(.36, .22, .15)), (1, up))
+            at = flow(q, (0, start['l']), (.35, V(.28, 1.30, .14)), (.7, V(.38, .42, .13)), (1, up))
             p.stand('l', V(at.x, at.y, max(at.z, 0)), 1.0 * (1 - smooth(q / .8)), .25 - .05 * q, V(.25, -1, .1))
         chest = p.j['spine_05']
         for side, s in SIDES:
-            # Hands low in the stance, out and apart at knee height, round behind the legs, then pulled in tight.
-            wrist = flow(t, (.5, chest + V(.15 * s, -.40, -.26)), (.78, chest + V(.20 * s, -.40, -.24)),
-                         (.98, V(.29 * s, chest.y - .44, .60)), (1.09, V(.27 * s, chest.y - .50, .54)),
-                         (1.20, V(.09 * s, chest.y - .50, .53)), (1.40, V(.09 * s, chest.y - .25, .60)),
+            # Elbows in and hands open and apart in the stance, out wide at knee height, round behind the
+            # legs, then hauled in to the chest.
+            wrist = flow(t, (.5, chest + V(.20 * s, -.28, -.20)), (.76, chest + V(.24 * s, -.30, -.20)),
+                         (.94, V(.36 * s, chest.y - .36, .46)), (1.07, V(.37 * s, chest.y - .44, .42)),
+                         (1.20, V(.13 * s, chest.y - .46, .42)), (1.34, V(.07 * s, chest.y - .28, chest.z - .20)),
                          (1.6, chest + V(.10 * s, -.25, -.22)))
-            wrap = smooth((t - 1.04) / .15)
-            p.hand(side, wrist, V(.8 * s, .25, -.5), slerp(V(-.05 * s, -1, .1), V(-.95 * s, -.3, 0), wrap),
-                   slerp(V(-s, 0, -.2), V(-.2 * s, 1, 0), wrap), .7)
+            wrap = smooth((t - 1.05) / .13)
+            p.hand(side, wrist, slerp(V(.45 * s, .75, -.6), V(1.0 * s, .15, -.1), smooth((t - .80) / .2)),
+                   slerp(V(.10 * s, -1, .15), V(-.95 * s, -.2, 0), wrap),
+                   slerp(V(-s, 0, -.25), V(-.2 * s, 1, 0), wrap), .12 + .5 * wrap)
         return p.frame()
 
     def frame(t):
         s = shooter(t)
-        if t < 1.40:
+        if t < 1.26:
             return s
         goal = base.at(into + t - land)
-        # The lead foot steps up level with the other, and both legs drive.
-        return settle(rig, s, goal, smooth((t - 1.40) / .36), dict(l=(1, 0), r=hop(t, 1.40, 1.78, .10)))
+        # No rest on the knee: the trail leg drives at once, and the lead foot steps through beside it.
+        return settle(rig, s, goal, smooth((t - 1.34) / .42), dict(l=(1, 0), r=hop(t, 1.26, 1.66, .10)))
 
     return frame, land
 

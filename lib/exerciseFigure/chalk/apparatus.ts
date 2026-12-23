@@ -89,6 +89,7 @@ const MAT_WATER = 43
 const MAT_DEPTHS = 44
 const MAT_TATAMI = 45
 const MAT_BORDER = 46
+const MAT_SPRAY = 47
 
 /** The kettlebell's surface-nets mesh in its bind space, built once from the shipped grid. */
 interface Cached {
@@ -943,32 +944,21 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       })
       return
     case 'splash': {
-      // A crown of spray and the drops above it. The motion lifts it out of the water.
-      const n = 12
-      for (let k = 0; k < n; k++) {
-        const a = (k * 2 * Math.PI) / n
-        const out: Vec3 = [Math.cos(a), Math.sin(a), 0]
-        const side: Vec3 = [-Math.sin(a), Math.cos(a), 0]
-        const high = [0.34, 0.2, 0.44, 0.26][k % 4]
-        const base = mul(out, 0.12)
-        const at = (v: Vec3) => m.vertex(v, out, [bone, bone, 0], MAT_CORD)
-        const [p, q, r, tip] = [
-          at(add(base, mul(side, 0.05))),
-          at(add(base, mul(side, -0.05))),
-          at(mul(out, 0.05)),
-          at(add(mul(out, 0.14 + 0.45 * high), [0, 0, high])),
-        ]
-        m.I.push(q, p, tip, r, q, tip, p, r, tip, p, q, r)
-        if (k % 2)
-          sphere(
-            m,
-            bone,
-            add(mul(out, 0.24 + 0.1 * high), [0, 0, high + 0.16]),
-            0.02,
-            MAT_CORD,
-            8,
-            5
+      // A crown of jets, each a run of soft drops that shrinks as it curls outward, and loose drops
+      // above it. The motion lifts it out of the water.
+      const drop = (c: Vec3, r: number) => sphere(m, bone, c, r, MAT_SPRAY, 10, 7)
+      for (let k = 0; k < 14; k++) {
+        const a = (k * Math.PI) / 7
+        const high = [0.36, 0.2, 0.46, 0.27, 0.32][k % 5]
+        const at = (out: number, z: number): Vec3 => [out * Math.cos(a), out * Math.sin(a), z]
+        for (let q = 0; q < 6; q++) {
+          const u = q / 5
+          drop(
+            at(0.08 + 0.05 * u + 0.34 * high * u * u, high * u * (1.5 - 0.5 * u)),
+            0.058 - 0.038 * u
           )
+        }
+        if (k % 2) drop(at(0.2 + 0.42 * high, high + 0.13), 0.021)
       }
       return
     }
@@ -1044,9 +1034,10 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       return
     }
     case 'rugby_ball': {
-      // Fatter and blunter than a football, white with a navy band round each end, and no laces.
-      const L = 0.142
-      const at = (u: number): [number, number] => [L * u, 0.096 * Math.pow(1 - u * u, 0.62)]
+      // Fatter and blunter than a football, white with a navy band round each end, and no laces. Drawn
+      // a little long: at its true shape, half behind a hand, it reads as round.
+      const L = 0.158
+      const at = (u: number): [number, number] => [L * u, 0.09 * Math.pow(1 - u * u, 0.68)]
       const part = (from: number, to: number, n: number, mat: number) =>
         lathe(
           m,
@@ -1063,7 +1054,7 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       return
     }
     case 'disc': {
-      // A flat top, a rolled rim, and one painted ring.
+      // A flat top, a rolled rim, one painted ring, and a mark to one side that shows the spin.
       const R = 0.137
       const rows = (a: [number, number][], mat: number) => lathe(m, bone, a, mat, 40)
       // From the underside out and up to the top, or it is built inside out.
@@ -1089,11 +1080,17 @@ function gear(m: Geometry, kind: SportGear, bone: number): void {
       )
       rows(
         [
-          [0.012, R * 0.52],
-          [0.012, 0.0005],
+          // Above the ring, whose closed end lies under it.
+          [0.0135, R * 0.52],
+          [0.0145, 0.0005],
         ],
         MAT_WHITE
       )
+      const mark: Vec3[] = [
+        [0.012, 0, 0.01],
+        [0.052, 0, 0.01],
+      ]
+      tube(m, mark, 0.012, MAT_NAVY, false, 8, bone)
       return
     }
     case 'football': {
@@ -1420,14 +1417,15 @@ function venue(m: Geometry, kind: SportVenue): void {
     case 'try_line': {
       const { y } = VENUE.try_line
       // The corner: the try line, the touchline that meets it on the far side, and its flag.
-      const far = 1.25
-      floorLine(m, [far - 1.3, y], [1.3, 0.055])
+      // They are far enough back that whoever slides past lies below the foot of the post on screen.
+      const far = 3.1
+      floorLine(m, [far / 2 - 0.65, y], [far / 2 + 0.65, 0.055])
       floorLine(m, [far, y + 1], [0.055, 4])
       tube(
         m,
         [
           [far + 0.1, y - 0.1, 0],
-          [far + 0.1, y - 0.1, 1.55],
+          [far + 0.1, y - 0.1, 1.3],
         ],
         0.016,
         MAT_WHITE,
@@ -1435,7 +1433,7 @@ function venue(m: Geometry, kind: SportVenue): void {
         8,
         BONE_ENV
       )
-      slab(m, [far + 0.1, y + 0.07, 1.42], [0.006, 0.17, 0.11], MAT_RIM)
+      slab(m, [far + 0.1, y + 0.07, 1.17], [0.006, 0.17, 0.11], MAT_RIM)
       return
     }
     case 'disc_field': {

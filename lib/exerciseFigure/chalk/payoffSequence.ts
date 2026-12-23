@@ -647,10 +647,10 @@ const DIRECTIONS = {
   try_dive: {
     ink: LEGS,
     effort: drive(0.5, 1),
-    // Alongside, then a little ahead, and low for the slide.
+    // Alongside, then a little ahead. High enough that the corner stands above the slide.
     shot: riding(
       -84,
-      6,
+      8,
       track([
         [0.4, 3.3],
         [0.9, 0.6],
@@ -708,15 +708,15 @@ const DIRECTIONS = {
     ink: LEGS,
     // The push off the back foot into the shot.
     effort: drive(0.62, 1.1),
-    // A little from the front, so the arms are seen to close.
+    // A little from the front, so the arms are seen apart, and then to close.
     shot: riding(
-      -72,
+      -62,
       6,
       track([
-        [0.3, 1.25],
-        [0.72, 1],
-        [0.98, 0.72],
-        [1.3, 0.12],
+        [0.3, 1.5],
+        [0.72, 1.25],
+        [0.98, 0.85],
+        [1.3, 0.25],
         [1.8, -0.06],
       ]),
       always(0.92),
@@ -728,7 +728,8 @@ const DIRECTIONS = {
     ink: LEGS,
     // The push off the back foot and the turn of the hip.
     effort: drive(0.55, 1.14),
-    shot: riding(-100, 6, always(-0.36), always(0.96), always(2.5), 2.2),
+    // From the front quarter, so the shin is seen to travel across the picture.
+    shot: riding(-45, 5, always(-0.24), always(1), always(2.75), 2.45),
   },
   trail_climb: {
     ink: LEGS,

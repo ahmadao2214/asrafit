@@ -29,14 +29,14 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 | Sport | Move | Motion file | Gear and place | Line in Sharpen |
 | --- | --- | --- | --- | --- |
 | Cross Country | Uphill drive | `trail_climb` | A climbing dirt trail | Drive up the hill. |
-| Martial Arts | Roundhouse kick | `roundhouse` | Training mat | Turn your hip over. |
-| Wrestling | Double-leg shot | `double_leg` | Mat with its ring | Shoot, then drive up. |
+| Martial Arts | Roundhouse kick: the standing foot pivots, the hip turns over, and the shin sweeps level across the picture | `roundhouse` | Training mat | Turn your hip over. |
+| Wrestling | Double-leg shot: a staggered stance with the arms open, chest low, both arms close round the legs, and up off the back foot | `double_leg` | Mat with its ring | Shoot, then drive up. |
 | Gymnastics | Back tuck, landed | `back_tuck` | Tumbling mat | Swing, jump and tuck. |
 | Cheerleading | Toe-touch jump, landed | `toe_touch` | Pom-poms | Jump and hit your toe touch. |
 | Diving | Forward dive in pike: off both feet, hands to the toes at the top, and in hands first. Leaves under the water. | `platform_dive` | A low platform with an ember lip, water, and a splash | Jump high, then fold. |
 | Swimming | Track start: hands on the block's edge, both legs drive, flat over the water, and in through one hole. Leaves under the water. | `block_dive` | A starting block, the pool's edge, water, a lane rope, and a splash | Push long off the block. |
-| Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag | Dive and ground it. |
-| Ultimate Frisbee | Layout catch: the disc floats on ahead, the runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring, the end zone's line, the sideline and a cone | Lay out and grab it. |
+| Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag, far enough back that the slide stays clear of the post | Dive and ground it. |
+| Ultimate Frisbee | Layout catch: the disc flies in from behind, over the near shoulder, and sinks ahead. The runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring and a mark that shows its spin, the end zone's line, the sideline and a cone | Lay out and grab it. |
 
 ## Wave 2, sports with a stick, bat, club or racquet: still on the category chain
 
