@@ -32,10 +32,10 @@ const GAP = 8
  */
 export const SCOREBUG_SHARE: Readonly<Record<Exclude<FirstRunQuestion, 'position'>, number>> = {
   sport: 84,
-  season: 57,
+  season: 56,
   days: 45,
   equipment: 45,
-  about: 45,
+  about: 46,
 }
 
 /** What the stage is sized from: the window, and the text size the phone draws at. */
