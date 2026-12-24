@@ -235,8 +235,8 @@ Each board reads aloud as one plain sentence. The drawing is hidden from the scr
 
 ## App icon and launch
 
-Use the filled AF on the board `#1b1511` for the icon. The icon and the launch art are part of the installed app, so their F stays copper (`LAUNCH_COPPER` in `lib/sportTokens.ts`) until a native build redraws them in the accent. The launch uses the same contours and copper F on the darker instrument ground. Keep the native background plain until the first stroke. The drawing can begin while the screen fonts load. Keep the interiors open. Reduce Motion uses the finished still outline.
+Use the filled AF on the board `#1b1511` for the icon. Its F is the app’s accent, Ember. The icon and the launch art are part of the installed app, so changing them needs a native build. The launch uses the same contours and F on the darker instrument ground. Keep the native background plain until the first stroke. The drawing can begin while the screen fonts load. Keep the interiors open. Reduce Motion uses the finished still outline.
 
-On a cold signed-out launch, finish the drawing across the redirect and settle it onto the welcome screen’s mark over 180 ms. Keep the ASRAFIT wordmark and the landing page headline still. Set “Earn your spot.” in the same copper as the F and “Keep getting better.” in muted text. Both use the regular 14/20 supporting style.
+On a cold signed-out launch, finish the drawing across the redirect and settle it onto the welcome screen’s mark over 180 ms. Keep the ASRAFIT wordmark and the landing page headline still. Set “Earn your spot.” in the same colour as the F and “Keep getting better.” in muted text. Both use the regular 14/20 supporting style.
 
 If Today arrives before the 660 ms drawing ends, show it immediately. Otherwise the upper arm lifts and the lower arm lands on the visible Start Workout button over 180 ms. Keep the button live and visible from the first transition frame. Use Daybreak alone without a visible target. Skip the exit for sign-out, resumed intake steps and paused workouts. Deep links and warm returns bypass the sequence. Sport and appearance choices in the app stay independent.

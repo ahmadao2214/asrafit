@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect } from 'react'
 import { scheduleOnRN } from 'react-native-worklets'
 import { MOTION } from '../../lib/motion'
-import { LAUNCH_COPPER, sportTheme } from '../../lib/sportTokens'
+import { sportTheme } from '../../lib/sportTokens'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
 import { SplashMark, useSplashDraw } from './SplashMark'
 import Svg, { Path } from 'react-native-svg'
@@ -25,9 +25,10 @@ import Animated, {
  * null = Daybreak only. Both exits run 180 ms; the parent unmounts afterwards.
  */
 
-const BASE = sportTheme('basketball', 'chalkboard').instrumentBackground.hex
-// The strands leave the drawn F, so they match its copper, not the app's accent.
-const COPPER = LAUNCH_COPPER.chalkboard
+const THEME = sportTheme('basketball', 'chalkboard')
+const BASE = THEME.instrumentBackground.hex
+// The strands leave the drawn F, so they share its colour.
+const MARKER = THEME.marker.hex
 
 export const LAUNCH_EXIT_MS = MOTION.instrumentMs
 
@@ -81,7 +82,7 @@ export function markCenter(height: number) {
   return Math.min(height / 2, 300)
 }
 
-/** The two copper edges start on the same 150-point grid as the drawing. */
+/** The two marker edges start on the same 150-point grid as the drawing. */
 export function exitFrame(t: number, w: number, cy: number, target: ExitTarget | null) {
   'worklet'
   const cx = w / 2
@@ -110,7 +111,7 @@ export function exitFrame(t: number, w: number, cy: number, target: ExitTarget |
   }
 }
 
-/** One copper horizon: the outline's long top edge plus the tapering short edges and base. */
+/** One marker horizon: the outline's long top edge plus the tapering short edges and base. */
 function horizon(
   isTop: boolean,
   y: number,
@@ -168,7 +169,7 @@ function HorizonStrand({
     <AnimatedPath
       d="M0 0"
       fill="none"
-      stroke={COPPER}
+      stroke={MARKER}
       strokeWidth={0.6}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -272,7 +273,7 @@ export function LaunchArt({
     [exit, w, h, todayOffset, target]
   )
 
-  // The A and its inner triangle lift 9 pt and fade; each copper outline rides its horizon.
+  // The A and its inner triangle lift 9 pt and fade; each marker outline rides its horizon.
   const aStyle = useAnimatedStyle(() => {
     const lift = frame.value.lift
     return { opacity: 1 - lift, transform: [{ translateY: -9 * lift }] }

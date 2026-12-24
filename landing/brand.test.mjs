@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { MARK_SVG_PATHS } from '../scripts/brand-assets/build.mjs'
+import { PNG } from 'pngjs'
+import { COLORS, MARK_SVG_PATHS } from '../scripts/brand-assets/build.mjs'
 import { TERMS_VERSION } from '../lib/legal'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url))
@@ -15,6 +16,17 @@ test('the install dialog, favicon and touch icon use the native artwork', () => 
   expect(read('index.html').toString()).toMatch(
     /<dialog id="access"[^]*?<img src="\/assets\/icon.png"/
   )
+})
+
+// No script draws the picture shown beside a shared link, so check its F here.
+test('the link preview draws the F in the icon’s color', () => {
+  const { width, data } = PNG.sync.read(read('assets/asrafit.png'))
+  const colors = new Set()
+  for (let y = 85; y < 125; y++)
+    for (let x = 58; x < 96; x++)
+      colors.add('#' + data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3).toString('hex'))
+  expect(colors).toContain(COLORS.marker)
+  expect(colors).not.toContain('#d8875b')
 })
 
 test.each([
