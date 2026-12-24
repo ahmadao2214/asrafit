@@ -60,10 +60,10 @@ function usePlace({ mark, flight, moves }: TripState, size: number) {
   return useAnimatedStyle(() => {
     const { x, y, turn, scaleX, scaleY, flying } = mark.value
     const { id } = flight.value
-    // While the rope is out it is the mark.
+    // It has no place until the first answer is laid out, and while the rope is out, that is the mark.
     const roped = flying && !!id && !!moves[id]?.rope
     return {
-      opacity: roped ? 0 : 1,
+      opacity: !id || roped ? 0 : 1,
       transform: [
         { translateX: x - size / 2 },
         { translateY: y - size / 2 },
