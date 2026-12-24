@@ -255,7 +255,7 @@ const QUESTIONS = {
       {
         id: 'jumps',
         name: 'Jumps',
-        covers: 'Long, triple, high jump, pole vault',
+        covers: 'Long, triple,\nhigh jump, pole vault',
         short: 'JUMPS',
         category: CATEGORY.power,
       },

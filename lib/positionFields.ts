@@ -207,6 +207,12 @@ const FOOTBALL_LOW: Readonly<Record<string, readonly [top: number, bottom: numbe
 export interface PositionZone extends ZoneSpec {
   id: string
   bounds: Box
+  /**
+   * The control for it: the most of its box that is centred on its name. A
+   * screen reader presses a control's middle, and the middle of a zone's whole
+   * box can lie in the zone it surrounds.
+   */
+  control: Box
 }
 
 export interface PositionField {
@@ -273,7 +279,11 @@ export function positionField(sport: string, short: boolean): PositionField | nu
     }
     let bounds = overlap(boundsOf(shape(zone.d).flat()), shown)
     if (zone.within) bounds = overlap(bounds, boundsOf(shape(zone.within).flat()))
-    return { ...zone, id, bounds }
+    const [cx, cy] = zone.at
+    const halfW = Math.min(cx - bounds.x0, bounds.x1 - cx)
+    const halfH = Math.min(cy - bounds.y0, bounds.y1 - cy)
+    const control = { x0: cx - halfW, y0: cy - halfH, x1: cx + halfW, y1: cy + halfH }
+    return { ...zone, id, bounds, control }
   })
   // Football's yard lines run through every name, so they step back and the zones get edges.
   const edges = football

@@ -67,6 +67,8 @@ export interface PositionPickerProps {
   width: number
   /** The room before the page scrolls, "Not sure yet" included. */
   height: number
+  /** The surface behind it, which the names clear the field's lines with. The board's by default. */
+  ground?: string
   testID?: string
 }
 
@@ -81,8 +83,10 @@ export function PositionPicker({
   onChange,
   width,
   height,
+  ground,
   testID = 'position-picker',
 }: PositionPickerProps) {
+  const board = ground ?? String(useSystemRoles().boardSurface)
   const fontScale = useFontScale()
   const room = height - UNSURE_HEIGHT
   const drawn = fontScale <= FIELD_MAX_FONT_SCALE
@@ -92,7 +96,7 @@ export function PositionPicker({
   )
   const question = positionQuestion(sport)
   if (!question) return null
-  const shared = { sport, question, value, onChange, width, room, testID }
+  const shared = { sport, question, value, onChange, width, room, board, testID }
 
   return (
     <View role="radiogroup" accessibilityLabel={question.title} testID={testID}>
@@ -118,6 +122,7 @@ interface ChoicesProps {
   onChange: (value: string) => void
   width: number
   room: number
+  board: string
   testID: string
 }
 
@@ -196,12 +201,12 @@ function FieldChoices({
   onChange,
   width,
   room,
+  board,
   field,
   testID,
 }: ChoicesProps & { field: PositionField }) {
   const roles = useSystemRoles()
   const ink = String(markerInk(sport, roles.scheme))
-  const board = String(roles.boardSurface)
   const [x, y, w, h] = field.crop
   const tall = Math.max(room, FIELD_MIN_HEIGHT)
   const k = Math.min(width / w, tall / h)
@@ -213,19 +218,24 @@ function FieldChoices({
   const [pressing, setPressing] = useState<string | null>(null)
   const picked = field.zones.find((zone) => zone.id === value)
 
-  const hit = (zone: PositionZone, event?: GestureResponderEvent) => {
+  /** The zone under the finger. A key press or a screen reader has none, and means the control's own. */
+  const hit = (origin: Pt, event?: GestureResponderEvent, own?: PositionZone) => {
     const point = pressPoint(event)
-    if (!point) return { id: zone.id, at: { x: zone.at[0], y: zone.at[1] } }
-    const at = { x: zone.bounds.x0 + point.x / k, y: zone.bounds.y0 + point.y / k }
-    // The corners of a rounded zone's box belong to its neighbour.
-    return { id: zoneAt(field, at) ?? zone.id, at }
+    if (!point) return own ? { id: own.id, at: { x: own.at[0], y: own.at[1] } } : null
+    const at = { x: origin.x + point.x / k, y: origin.y + point.y / k }
+    const id = zoneAt(field, at) ?? own?.id
+    return id ? { id, at } : null
   }
-  const pick = (zone: PositionZone, event?: GestureResponderEvent) => {
-    const next = hit(zone, event)
-    if (next.id === value) return
-    setTap(next)
-    onChange(next.id)
-  }
+  const touch = (origin: Pt, own?: PositionZone) => ({
+    onPress: (event?: GestureResponderEvent) => {
+      const next = hit(origin, event, own)
+      if (!next || next.id === value) return
+      setTap(next)
+      onChange(next.id)
+    },
+    onPressIn: (event: GestureResponderEvent) => setPressing(hit(origin, event, own)?.id ?? null),
+    onPressOut: () => setPressing(null),
+  })
 
   return (
     <View style={{ height: tall, justifyContent: 'center', alignItems: 'center' }}>
@@ -240,26 +250,34 @@ function FieldChoices({
           pressing={field.zones.find((zone) => zone.id === pressing && zone !== picked)}
           from={tap && tap.id === value ? tap.at : null}
         />
-        {field.zones.map((zone) => (
-          <ZonePress
-            key={zone.id}
-            testID={`${testID}-${zone.id}`}
-            label={said(positionChoice(sport, zone.id)!)}
-            selected={zone.id === value}
-            onPress={(event) => pick(zone, event)}
-            onPressIn={(event) => setPressing(hit(zone, event).id)}
-            onPressOut={() => setPressing(null)}
-            style={{
-              position: 'absolute',
-              left: (zone.bounds.x0 - x) * k,
-              top: (zone.bounds.y0 - y) * k,
-              width: (zone.bounds.x1 - zone.bounds.x0) * k,
-              height: (zone.bounds.y1 - zone.bounds.y0) * k,
-              // A zone inside another takes the tap first.
-              zIndex: zone.hole ? 1 : 2,
-            }}
-          />
-        ))}
+        {/* Any spot on the field works, not only the controls over the names. */}
+        <Pressable
+          accessible={false}
+          focusable={false}
+          aria-hidden
+          tabIndex={-1}
+          {...touch({ x, y })}
+          style={StyleSheet.absoluteFill}
+        />
+        {field.zones.map((zone) => {
+          const { x0, y0, x1, y1 } = zone.control
+          return (
+            <ZonePress
+              key={zone.id}
+              testID={`${testID}-${zone.id}`}
+              label={said(positionChoice(sport, zone.id)!)}
+              selected={zone.id === value}
+              {...touch({ x: x0, y: y0 }, zone)}
+              style={{
+                position: 'absolute',
+                left: (x0 - x) * k,
+                top: (y0 - y) * k,
+                width: (x1 - x0) * k,
+                height: (y1 - y0) * k,
+              }}
+            />
+          )
+        })}
         <FieldNames
           sport={sport}
           question={question}
@@ -479,7 +497,7 @@ interface FieldColors {
   ink: string
 }
 
-const MARK_GAP = 8
+const MARK_GAP = 3
 const COVERS_SIZE = 13
 const COVERS_LINE = 17
 
@@ -765,7 +783,20 @@ function HoppingMark({
       <Animated.View style={[StyleSheet.absoluteFill, flying]}>
         <SportMark sport={sport} size={size} color={colors.words} ground={colors.board} />
       </Animated.View>
-      <Animated.View style={landed}>
+      {/* The marker behind it clears the field's lines from under the mark. */}
+      <Animated.View
+        style={[
+          {
+            margin: -3,
+            padding: 3,
+            width: size + 6,
+            height: size + 6,
+            borderRadius: size / 2 + 3,
+            backgroundColor: colors.marker,
+          },
+          landed,
+        ]}
+      >
         <SportMark sport={sport} size={size} color={colors.ink} ground={colors.marker} />
       </Animated.View>
     </Animated.View>
@@ -786,6 +817,7 @@ function WordChoices({
   onChange,
   width,
   room,
+  board,
   textScale,
   testID,
 }: ChoicesProps & { textScale: number }) {
@@ -808,6 +840,7 @@ function WordChoices({
           choice={choice}
           lines={rows[i]}
           size={size}
+          board={board}
           textScale={textScale}
           selected={choice.id === value}
           dimmed={typeof value === 'string' && choice.id !== value}
@@ -825,6 +858,7 @@ function WordChoice({
   choice,
   lines,
   size,
+  board,
   textScale,
   selected,
   dimmed,
@@ -835,6 +869,7 @@ function WordChoice({
   choice: PositionChoice
   lines: string[]
   size: number
+  board: string
   textScale: number
   selected: boolean
   dimmed: boolean
@@ -893,12 +928,7 @@ function WordChoice({
           </Text>
           {i === lines.length - 1 ? (
             <Animated.View style={[{ marginLeft: Math.round(size * 0.14) }, arriving]}>
-              <SportMark
-                sport={sport}
-                size={mark}
-                color={String(roles.marker)}
-                ground={String(roles.boardSurface)}
-              />
+              <SportMark sport={sport} size={mark} color={String(roles.marker)} ground={board} />
             </Animated.View>
           ) : null}
         </View>

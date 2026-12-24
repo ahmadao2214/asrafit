@@ -142,6 +142,7 @@ export async function sportAndSeason(
   return {
     intake,
     sportName: sport?.name ?? null,
+    sportCategoryId: sport?.gppCategoryId ?? null,
     seasonStartsAt: supplied && seasonStartsAt(supplied.completedAt, supplied.weeksUntilSeason),
   }
 }
@@ -167,7 +168,11 @@ export const getCurrentProgramState = query({
       .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
       .first()
 
-    const { intake, sportName, seasonStartsAt } = await sportAndSeason(ctx, user, program)
+    const { intake, sportName, sportCategoryId, seasonStartsAt } = await sportAndSeason(
+      ctx,
+      user,
+      program
+    )
 
     // Get GPP category info
     let categoryName: string | null = null
@@ -185,6 +190,8 @@ export const getCurrentProgramState = query({
       hasLinkedIntake: !!intake,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       gppCategoryId: program.gppCategoryId,
+      // What the sport alone gives, for an athlete without a position
+      sportCategoryId,
       position: program.position ?? null,
       // Whether Profile has a position to show and change
       asksPosition: questionForSport(sportName) !== null && (await positionWorkoutsLoaded(ctx)),

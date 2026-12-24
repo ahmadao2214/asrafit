@@ -24,6 +24,9 @@ describe('positionField', () => {
         expect(cx > x && cx < x + w && cy > y && cy < y + h).toBe(true)
         // A finger's height at the smallest size a phone draws it
         expect(zone.bounds.y1 - zone.bounds.y0).toBeGreaterThanOrEqual(48)
+        // A screen reader presses the middle of the control: that is the name's own spot.
+        const { x0, y0, x1, y1 } = zone.control
+        expect([(x0 + x1) / 2, (y0 + y1) / 2]).toEqual([expect.closeTo(cx), expect.closeTo(cy)])
       }
     }
   )
