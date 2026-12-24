@@ -8,7 +8,7 @@ import type { PhaseName } from './todayScorebug'
  * CheckInScreen, ReassessmentMaxesScreen and ReassessmentScreen.
  *
  * The three steps carry the check-in answers to each other as route params,
- * as the old routes did, so nothing is saved until the athlete confirms.
+ * so nothing is saved until the athlete confirms.
  */
 
 // ---- Check-in answers ------------------------------------------------------

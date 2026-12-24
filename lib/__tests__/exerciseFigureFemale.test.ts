@@ -167,7 +167,7 @@ describe('female athlete: shader and scene', () => {
 
   it('gates every female change on the hair flag', () => {
     // Each of her kit and hair changes reads `her` (scene.hair.x); the standard athlete's
-    // pixels are checked identical headless (DECISIONS.md, 2026-12-18).
+    // pixels were checked identical headless when she was added (#367).
     for (const line of [
       'abs(z+select(.216,.175,her))',
       'select(1.,smoothstep(-.180,-.176,z),leg && her)',

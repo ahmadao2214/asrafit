@@ -166,7 +166,7 @@ export const setName = mutation({
 })
 
 // Set or clear (null) the signed-in athlete's own optional gender. Profile shows
-// it to them; nothing else reads it.
+// it to them, and it picks which exercise figure they see. Training never reads it.
 export const setGender = mutation({
   args: {
     gender: v.union(genderValidator, v.null()),

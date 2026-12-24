@@ -44,8 +44,8 @@ function TodaySignedOut() {
 
 /**
  * The private rating sheet (2nd completed workout) and the native store review
- * (5th workout or 1st check-in, native builds with EXPO_PUBLIC_ENABLE_STORE_REVIEW),
- * as Today had them before the redesign. They wait while Today is out of focus,
+ * (5th workout or 1st check-in, native builds with EXPO_PUBLIC_ENABLE_STORE_REVIEW).
+ * They wait while Today is out of focus,
  * a check-in is due, or a session is under way, and while any of those queries
  * is still loading, so a paused session that arrives late is never covered.
  * The queries are the ones useTodayScreen makes, so Convex shares them.

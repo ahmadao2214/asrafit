@@ -42,7 +42,7 @@ import { useSportScheme } from './useSportScheme'
 
 /**
  * Adapters for the end-of-block check-in. Each turns the
- * Convex queries and mutations the old routes made into the props of one
+ * Convex queries and mutations into the props of one
  * redesign screen:
  *
  * 1. `/(reassessment)/celebration` → CheckInScreen (`useCheckInStep`)

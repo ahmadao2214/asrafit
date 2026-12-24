@@ -1,4 +1,4 @@
-// Checks for AGENTS.md rules that used to be prose only (issue #280): keyboard
+// Checks for AGENTS.md rules (issue #280): keyboard
 // avoidance, safe areas, orphan tests, journeys without a feature-map entry and
 // no spinners. Every function here is pure: it takes file lists and a
 // `read` callback, so guidance-checks.test.mjs can run it on fixtures and on

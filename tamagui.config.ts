@@ -464,7 +464,7 @@ const darkIntensityHigh = {
 
 // ── FONT DEFINITIONS ──
 
-// Heading font - Bebas Neue for bold, athletic headers
+// The old headline face, Bebas Neue. New screens use displayFont (DESIGN.md)
 const headingFont = createFont({
   family: 'BebasNeue',
   size: {

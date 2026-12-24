@@ -81,7 +81,7 @@ interface Cell {
 }
 
 /**
- * Broadcast Scorebug header for the First Run (play-final.html).
+ * Broadcast Scorebug header for the First Run.
  * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
  * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question, and the step tile goes back.
  */

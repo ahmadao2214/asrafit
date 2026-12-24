@@ -525,7 +525,7 @@ function SignInScreenInner({
 }
 
 /**
- * Sign In screen (Instrument class — DESIGN.md: "No play.").
+ * Sign In screen (an instrument screen, DESIGN.md).
  * Ground is `instrumentBackground`. Contains no `<SportBoard>`.
  * Two clean steps: `'email'` -> `'code'`.
  */

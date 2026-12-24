@@ -28,12 +28,10 @@ export function AuthGuard({
 }: AuthGuardProps) {
   const { isAuthenticated, isLoading, user, needsSetup } = useAuth()
 
-  // Show the loading mark while determining auth state
   if (isLoading) {
     return <LoadingGround />
   }
 
-  // If auth is required but user is not authenticated
   if (requireAuth && !isAuthenticated) {
     return <Redirect href={fallbackRoute} />
   }
@@ -48,14 +46,12 @@ export function AuthGuard({
     return <Redirect href="/" />
   }
 
-  // All checks passed, render the children
   return <>{children}</>
 }
 
 /**
  * AthleteOnlyRoute - For signed-in athletes with a program. Used by the
  * athlete tabs. Anyone else goes to the root, which opens the First Run.
- * The old onboarding screens are no longer required.
  */
 export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth()
@@ -80,7 +76,7 @@ export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * PublicOnlyRoute - For signed-out screens (sign in, sign up). A signed-in
+ * PublicOnlyRoute - For signed-out screens (sign in). A signed-in
  * athlete with a program goes to the tabs; one without a program goes back
  * to the First Run through the root, and so does an account that exists in
  * Clerk but not yet in Convex: the save sheet creates the Convex user.
