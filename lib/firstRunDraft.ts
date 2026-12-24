@@ -7,16 +7,26 @@
  */
 import { AGE_CHECK_VERSION } from './ageCheck'
 import { hasCurrentAgeCheck, type FirstRunAnswers } from './firstRun'
-import { normalizeEquipmentSetup } from './trainingEquipment'
+import { HOME_GEAR, normalizeEquipmentSetup } from './trainingEquipment'
 import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestriction'
 
-export const FIRST_RUN_STEPS = ['promise', 'sport', 'season', 'days', 'about', 'reveal'] as const
+export const FIRST_RUN_STEPS = [
+  'promise',
+  'sport',
+  'season',
+  'days',
+  'equipment',
+  'about',
+  'reveal',
+] as const
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number]
 
 export interface FirstRunDraft {
   answers: FirstRunAnswers
   /** Web only. The last pause already lifted when this age was checked. */
   ageCheckedAfter?: string
+  /** Whose answers these are, by opaque Clerk id. None: nobody has signed in with them yet. */
+  account?: string
   lastStep: FirstRunStep
   /** Milliseconds since epoch. Set on the first load and never changed. */
   firstLaunchAt: number
@@ -36,6 +46,7 @@ export const DRAFT_KEY = 'wanderfit.firstRunDraft.v1'
 
 const AGE_GROUPS = ['14-17', '18-35', '36+']
 const YEARS = ['new', '1-2', '3+']
+const EQUIPMENT_PRESETS = ['gym', 'home', 'bodyweight']
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** Keeps only well-formed answers, so stale or tampered data can't leak in. */
@@ -46,6 +57,13 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   if (typeof r.sportId === 'string' && r.sportId) answers.sportId = r.sportId
   if (r.equipmentSetup !== undefined) {
     answers.equipmentSetup = normalizeEquipmentSetup(r.equipmentSetup)
+  }
+  if (typeof r.equipmentPreset === 'string' && EQUIPMENT_PRESETS.includes(r.equipmentPreset)) {
+    answers.equipmentPreset = r.equipmentPreset as FirstRunAnswers['equipmentPreset']
+  }
+  if (Array.isArray(r.homeGear)) {
+    const gear = r.homeGear
+    answers.homeGear = HOME_GEAR.filter((item) => gear.includes(item))
   }
   if (
     r.seasonStart === null ||
@@ -76,6 +94,13 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   if (typeof r.years === 'string' && YEARS.includes(r.years)) {
     answers.years = r.years as FirstRunAnswers['years']
   }
+  if (
+    typeof r.strengthTrainingExperience === 'string' &&
+    YEARS.includes(r.strengthTrainingExperience)
+  ) {
+    answers.strengthTrainingExperience =
+      r.strengthTrainingExperience as FirstRunAnswers['strengthTrainingExperience']
+  }
   return answers
 }
 
@@ -83,6 +108,17 @@ export function invalidateDraftAge(draft: FirstRunDraft) {
   delete draft.ageCheckedAfter
   clearAgeCheck(draft.answers)
   if (draft.lastStep === 'reveal') draft.lastStep = 'about'
+}
+
+/** The signed-in Clerk id, null when nobody is, undefined while Clerk is still loading. */
+export type DraftAccount = string | null | undefined
+
+/**
+ * Answers belong to one account. Answers nobody has signed in with are usable
+ * by whoever is here, and the first account to sign in takes them.
+ */
+export function isTheirs(draft: FirstRunDraft, account: DraftAccount): boolean {
+  return account === undefined || !draft.account || draft.account === account
 }
 
 function clearAgeCheck(answers: FirstRunAnswers) {
@@ -109,6 +145,7 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
     if (draft.answers.ageGroup && typeof raw.ageCheckedAfter === 'string') {
       draft.ageCheckedAfter = raw.ageCheckedAfter
     }
+    if (typeof raw.account === 'string' && raw.account) draft.account = raw.account
     return draft
   } catch {
     return null
@@ -116,19 +153,27 @@ export function parseDraft(json: string | null): FirstRunDraft | null {
 }
 
 export interface DraftStore {
-  /** Loads the draft, creating it (with `firstLaunchAt` = now) if there is none. */
-  load(): Promise<FirstRunDraft>
-  /** Merges answers and moves `lastStep`. `firstLaunchAt` can't be changed. */
-  save(patch: {
-    answers?: Partial<FirstRunAnswers>
-    lastStep?: FirstRunStep
-  }): Promise<FirstRunDraft>
+  /**
+   * Loads the draft, creating it (with `firstLaunchAt` = now) if there is none.
+   * The account takes it if nobody has. It can come back as someone else's:
+   * check `isTheirs`.
+   */
+  load(account?: DraftAccount): Promise<FirstRunDraft>
+  /**
+   * Merges answers and moves `lastStep`. `firstLaunchAt` can't be changed.
+   * Someone else's draft is left alone, except on the opening screen
+   * (`promise`), which starts an empty one in its place.
+   */
+  save(
+    patch: { answers?: Partial<FirstRunAnswers>; lastStep?: FirstRunStep },
+    account?: DraftAccount
+  ): Promise<FirstRunDraft>
   /** Check the captured draft even if a storage event has not arrived yet. */
   ageCheckMatches(draft: FirstRunDraft): boolean
   /** Resolve only once the device can no longer restore a pre-pause age check. */
   invalidateAgeCheck(): Promise<void>
-  /** Removes the draft, after the program is saved. */
-  clear(): Promise<void>
+  /** Removes the account's draft, after the program is saved. */
+  clear(account?: DraftAccount): Promise<void>
   /** The draft as last loaded or saved, or null before the first load. */
   current(): FirstRunDraft | null
   /** Called after every load, save and clear. Returns an unsubscribe. */
@@ -172,8 +217,11 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
   // and the next read tries storage again before anything is written.
   let unread = false
 
-  async function read(): Promise<FirstRunDraft> {
-    if (cached && !unread) {
+  const fresh = (): FirstRunDraft => ({ answers: {}, lastStep: 'promise', firstLaunchAt: now() })
+
+  async function read(account: DraftAccount = cached?.account): Promise<FirstRunDraft> {
+    // A tab can wake to a new account, whose own draft another tab has stored.
+    if (cached && !unread && (account === undefined || (cached.account ?? null) === account)) {
       cached = withoutStaleAge(cached)
       return cached
     }
@@ -197,25 +245,27 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
       // Storage that failed to read may still hold the athlete's answers, so
       // don't write over it.
       unread = true
-      cached ??= { answers: {}, lastStep: 'promise', firstLaunchAt: now() }
+      cached ??= fresh()
       return cached
     }
-    if (unread && cached) {
-      // Storage is back: keep what it holds, plus anything answered meanwhile.
-      unread = false
-      const standIn = withoutStaleAge(cached)
-      cached = stored ? { ...stored, answers: { ...stored.answers, ...standIn.answers } } : standIn
-      if (standIn.ageCheckedAfter) cached.ageCheckedAfter = standIn.ageCheckedAfter
-      if (!stored) await write(cached)
-      return cached
+    const mine = cached && isTheirs(cached, account) ? withoutStaleAge(cached) : null
+    let next = stored ?? mine ?? cached ?? fresh()
+    if (mine && stored) {
+      if (!isTheirs(stored, account)) {
+        // The same start time means these answers are already the other account's.
+        if (mine.account || mine.firstLaunchAt !== stored.firstLaunchAt) next = mine
+      } else if (unread) {
+        // Storage is back: keep what it holds, plus anything answered meanwhile.
+        next = { ...stored, answers: { ...stored.answers, ...mine.answers } }
+        if (mine.ageCheckedAfter) next.ageCheckedAfter = mine.ageCheckedAfter
+      } else if (!stored.account) next = mine
     }
-    if (stored) {
-      cached = stored
-      return stored
-    }
-    const fresh: FirstRunDraft = { answers: {}, lastStep: 'promise', firstLaunchAt: now() }
-    await write(fresh)
-    return fresh
+    unread = false
+    if (account && !next.account) next = { ...next, account }
+    // Someone else's draft stays as it is until the opening screen replaces it.
+    if (next !== stored && (mine || next !== cached)) await write(next)
+    cached = next
+    return next
   }
 
   return {
@@ -227,22 +277,28 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         listeners.delete(listener)
       }
     },
-    load: () =>
+    load: (account) =>
       enqueue(async () => {
-        const draft = await read()
+        const draft = await read(account)
         notify()
         return draft
       }),
-    save: (patch) => {
+    save: (patch, account) => {
       // Bind a new check at the tap, before an older queued write can delay it.
       const checkedAfter = patch.answers?.ageCheck ? storage.ageCheckEpoch?.() : undefined
       return enqueue(async () => {
-        const current = await read()
+        let current = await read(account)
+        if (!isTheirs(current, account)) {
+          if (patch.lastStep !== 'promise') return current
+          current = fresh()
+        }
         const next: FirstRunDraft = {
           answers: { ...current.answers, ...patch.answers },
           lastStep: patch.lastStep ?? current.lastStep,
           firstLaunchAt: current.firstLaunchAt,
         }
+        const owner = account ?? current.account
+        if (owner) next.account = owner
         if (next.answers.ageGroup && storage.ageCheckEpoch) {
           const epoch = patch.answers?.ageCheck ? checkedAfter : current.ageCheckedAfter
           if (epoch === null || epoch !== storage.ageCheckEpoch()) invalidateDraftAge(next)
@@ -282,15 +338,16 @@ export function createDraftStore(storage: DraftStorage, now: () => number = Date
         // the device couldn't persist this invalidation.
         await storage.setItem(DRAFT_KEY, JSON.stringify(next))
       }),
-    clear: () =>
+    clear: (account) =>
       enqueue(async () => {
+        if (!isTheirs(await read(account), account)) return
         cached = null
         try {
           await storage.removeItem(DRAFT_KEY)
         } catch (error) {
           console.warn('First Run draft not cleared:', error)
           // Don't let a later load bring the cleared answers back.
-          await write({ answers: {}, lastStep: 'promise', firstLaunchAt: now() })
+          await write(fresh())
         }
         notify()
       }),

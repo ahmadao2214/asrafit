@@ -1,6 +1,6 @@
 url: ${VERIFY_URL}
 ---
-# The First Run (redesign), signed out: the splash, four question screens, the
+# The First Run (redesign), signed out: the splash, five question screens, the
 # reveal, Save my plan with a new account, then the Program tab with Day 1 up
 # next. Nothing starts by itself. See
 # .cursor/skills/verify-wander-fit/features/first-run.md.
@@ -21,15 +21,10 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "1/5"
+- assertVisible: "1/6"
 - assertVisible:
     id: "Basketball"
-# Pickleball is the last of the eight popular tiles. Its row sits below the
-# fixed footer on the 625px web viewport, so swipe the page first.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 50%
-    duration: 800
+# Pickleball closes the first row of popular tiles, in view on the 625px web viewport.
 - tapOn:
     id: "Pickleball"
 - assertNotVisible:
@@ -47,124 +42,225 @@ url: ${VERIFY_URL}
     duration: 800
 - tapOn: "No set season"
 # Keyboard (#181): the tap left focus on the row. Space picks a date, and Space
-# again goes back to no set season.
+# again goes back to no set season. The scorebug's summary says which.
 - inputText: " "
 - extendedWaitUntil:
     visible:
-      id: "season-date-display"
+      id: "Back. Step 2 of 6.*First game, in .*"
     timeout: 15000
 - inputText: " "
 - extendedWaitUntil:
-    notVisible:
-      id: "season-date-display"
+    visible:
+      id: "Back. Step 2 of 6.*First game, No set season.*"
     timeout: 15000
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
-# Mon, Wed and Fri come preselected; their summary sits below the 625px web viewport.
+# Mon, Wed and Fri come preselected.
 - extendedWaitUntil:
     visible: "Which days can you train?"
     timeout: 30000
-# Stop at the summary so Tuesday stays visible above the new gear rows.
-- repeat:
-    while:
-      notVisible: "Mon / Wed / Fri"
-    times: 4
-    commands:
-      - swipe:
-          start: 50%, 76%
-          end: 50%, 67%
-          duration: 350
-- extendedWaitUntil:
-    visible: "3 sessions a week"
-    timeout: 30000
-- assertVisible: "Mon / Wed / Fri"
 # Keyboard (#181): a tap adds Tuesday, and one Space takes it away again.
+# Nothing scrolls between them, so Tuesday keeps the focus. A fourth day adds a
+# workout, and the week says which.
 - tapOn:
     id: "day-toggle-2|Tuesday"
 - extendedWaitUntil:
-    visible: "4 sessions a week"
+    visible: ".*, added to your week"
     timeout: 15000
 - inputText: " "
 - extendedWaitUntil:
-    visible: "3 sessions a week"
+    notVisible: ".*, added to your week"
     timeout: 15000
-- assertVisible: "Mon / Wed / Fri"
+- assertNotVisible: ".* before your first game"
+- assertNotVisible: ".* sessions a week"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 04-days
+- tapOn: "Continue"
+# Equipment has its own step. Full gym comes preselected.
+- extendedWaitUntil:
+    visible: "What can you train with?"
+    timeout: 30000
+- assertVisible: "4/6"
+- assertVisible: "Full gym"
+- assertNotVisible:
+    id: "report-bug|Report a bug"
+# Some equipment opens the gear list. Saving it shows a count on the page.
+- tapOn:
+    id: "first-run-equipment-home|Some equipment.*"
+- extendedWaitUntil:
+    visible: "What do you have?"
+    timeout: 15000
+- tapOn:
+    id: "first-run-equipment-gear-dumbbell|Dumbbells"
+- takeScreenshot: 04a-gear
+- tapOn: "Save gear \\(1\\)"
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 15000
+- takeScreenshot: 04b-equipment
+# Bodyweight saves Home with no gear, which is what `persona inspect` checks.
+# The Dumbbells tick is remembered on the device and never sent.
 - repeat:
     while:
       notVisible:
-        id: "first-run-equipment-home|Home"
+        id: "first-run-equipment-bodyweight|Bodyweight.*"
     times: 3
     commands:
       - swipe:
-          start: 50%, 75%
-          end: 50%, 40%
+          start: 50%, 40%
+          end: 50%, 75%
           duration: 500
 - tapOn:
-    id: "first-run-equipment-home|Home"
-- repeat:
-    while:
-      notVisible:
-        id: "first-run-equipment-gear-dumbbell|Dumbbells"
-    times: 2
-    commands:
-      - swipe:
-          start: 50%, 75%
-          end: 50%, 40%
-          duration: 500
-- assertVisible:
-    id: "first-run-equipment-gear-dumbbell|Dumbbells"
-- takeScreenshot: 04a-equipment
+    id: "first-run-equipment-bodyweight|Bodyweight.*"
+- extendedWaitUntil:
+    notVisible: "1 selected"
+    timeout: 15000
 - tapOn: "Continue"
-# Birth month and year, then years training, share one screen; the years sit
-# below the fold. The birth month becomes an age group on the device only.
+# The two experience questions, then birth month and year, then an optional
+# gender, share one screen. The birth month becomes an age group on the device only.
 - extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
-# Scroll the month grid above the fixed footer on the short web viewport.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 55%
-    duration: 800
 - tapOn:
-    id: "birth-month-input|Birth month"
-- inputText: "1"
+    id: "years-choice-new|Years of pickleball training, under 1 year"
 - tapOn:
-    id: "birth-year-input|Birth year"
-- inputText: "1995"
-- takeScreenshot: 04b-birth-check
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
+    id: "strength-years-choice-1-2|Years of strength training, 1–2 years"
+# A tapped answer in the scorebug opens its question, and nothing given is lost.
 - tapOn:
-    id: "years-choice-new"
+    id: "Equipment, Bodyweight. Edit"
+- extendedWaitUntil:
+    visible: "What can you train with?"
+    timeout: 15000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Tell us about your training"
+    timeout: 15000
+# Month and Year each open a sheet, and a pick closes it. Both start unset.
+- repeat:
+    while:
+      notVisible:
+        id: "birth-month-field|Birth month, not answered"
+    times: 4
+    commands:
+      - swipe:
+          start: 6%, 80%
+          end: 6%, 45%
+          duration: 500
+- tapOn:
+    id: "birth-month-field|Birth month, not answered"
+- tapOn:
+    id: "birth-month-1|January"
+- extendedWaitUntil:
+    visible:
+      id: "Birth month, January"
+    timeout: 15000
+- tapOn:
+    id: "birth-year-field|Birth year, not answered"
+- extendedWaitUntil:
+    visible: "Birth year"
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "birth-year-2001|2001"
+    times: 12
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 40%
+          duration: 500
+- tapOn:
+    id: "birth-year-2001|2001"
+- extendedWaitUntil:
+    visible:
+      id: "Birth year, 2001"
+    timeout: 15000
+- takeScreenshot: 04c-birth-check
+# The gender can be skipped and comes last (#293). It is checked on Profile at the end.
+- repeat:
+    while:
+      notVisible:
+        id: "about-gender-female|Gender, Female"
+    times: 4
+    commands:
+      - swipe:
+          start: 6%, 80%
+          end: 6%, 45%
+          duration: 500
+- tapOn:
+    id: "about-gender-female|Gender, Female"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 05-about
-- tapOn: "See your play"
-# The reveal: the play, the phases in words, and the plan's facts.
+- tapOn: "Continue"
+# The finish: one athlete performs the plan over its category, level and size.
+# Without WebGPU, as in the CI browser, the athlete and Replay are left out and
+# the words take the page.
 - extendedWaitUntil:
-    visible: "Pickleball plan"
+    visible: "ROTATION · NOVICE"
     timeout: 60000
-- assertVisible: "FINAL"
-- assertVisible: "Open season"
-- assertVisible: "Build"
-- assertVisible: "Train"
-- assertVisible: "Sharpen"
+- assertVisible: "12-week plan"
+- assertNotVisible: "See your play"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 06-reveal
-# Save my plan sits below the 625px viewport inside the reveal's ScrollView.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- assertVisible: "3 days / week"
+# A phase is one tap away, and says its weeks. Its dates wait in the sheet below.
+- tapOn:
+    id: "first-run-reveal-phase-1|Train, weeks 5 to 8"
+- extendedWaitUntil:
+    visible: "Add speed."
+    timeout: 15000
+# The first week waits in a sheet, over the three phases.
+- tapOn: "Preview Week 1"
+- extendedWaitUntil:
+    visible: "Upper Body A"
+    timeout: 15000
+- assertVisible: "Your phases"
+- assertVisible: "Wks 5–8 · .*"
+- takeScreenshot: 06a-reveal-week
+- tapOn: "Done"
+- extendedWaitUntil:
+    notVisible: "Your phases"
+    timeout: 15000
+# So do the answers.
+- tapOn: "Edit answers"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-reveal-about|About you: .*Female. Edit"
+    timeout: 15000
+- assertVisible:
+    id: "first-run-reveal-season|First game: No set season. Edit"
+- assertVisible: "Mon / Wed / Fri"
+- assertVisible: "Bodyweight"
+- takeScreenshot: 06b-reveal-answers
+# Edit opens that question, and Done comes straight back.
+- tapOn:
+    id: "first-run-reveal-days|Training days: .*"
+- extendedWaitUntil:
+    visible: "Which days can you train?"
+    timeout: 30000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Edit answers"
+    timeout: 30000
+- tapOn: "Edit answers"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"
+    timeout: 15000
+# The first game is edited the same way.
+- tapOn:
+    id: "first-run-reveal-season|First game: .*"
+- extendedWaitUntil:
+    visible: "When is your first game?"
+    timeout: 30000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "12-week plan"
+    timeout: 30000
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
@@ -179,17 +275,9 @@ url: ${VERIFY_URL}
 - takeScreenshot: 07-save-plan
 - tapOn:
     id: "save-plan-accept|I agree to the Terms.*"
-# The optional gender row opens in place and closes again (#293). The answer is
-# checked on Profile at the end.
-- tapOn:
-    id: "save-plan-gender|Gender \\(optional\\)"
-- extendedWaitUntil:
-    visible: "You can add your gender to your private profile.*"
-    timeout: 15000
-- tapOn: "Female"
-- takeScreenshot: 07b-gender
-- tapOn:
-    id: "save-plan-gender|Gender \\(optional\\), Female"
+# The About step has asked for the gender, so the sheet doesn't.
+- assertNotVisible:
+    id: "save-plan-gender"
 - swipe:
     start: 50%, 76%
     end: 50%, 46%
@@ -237,6 +325,20 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Check your email"
     timeout: 90000
+# Six cells show the code over the one field that takes it.
+- assertVisible:
+    id: "save-plan-code-digit-0"
+- assertVisible:
+    id: "save-plan-code-digit-1"
+- assertVisible:
+    id: "save-plan-code-digit-2"
+- assertVisible:
+    id: "save-plan-code-digit-3"
+- assertVisible:
+    id: "save-plan-code-digit-4"
+- assertVisible:
+    id: "save-plan-code-digit-5"
+- takeScreenshot: 08a-code-cells
 # Clerk's fixed code for +clerk_test addresses; the sheet submits at six digits.
 - tapOn:
     id: "save-plan-code|Verification code"
@@ -294,7 +396,7 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 10-first-workout
-# The gender added on Save your plan is on the new account's Profile.
+# The gender picked on the About step is on the new account's Profile.
 - tapOn: "Profile"
 - extendedWaitUntil:
     visible:

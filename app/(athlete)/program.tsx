@@ -114,11 +114,12 @@ export default function ProgramRoute() {
         sport={sport}
         scheme={scheme}
         {...model.week}
+        move={model.move}
         onBack={actions.onBack}
         onChangeView={actions.onChangeView}
         onPreviousWeek={actions.onPreviousWeek}
         onNextWeek={actions.onNextWeek}
-        onMoveWorkout={actions.onMoveWorkout}
+        onPickUp={actions.onPickUp}
         onMoveTo={actions.onMoveTo}
         onNotice={actions.onNotice}
         onCancelMove={actions.onCancelMove}
@@ -133,15 +134,17 @@ export default function ProgramRoute() {
         sport={sport}
         scheme={scheme}
         {...model.month}
+        move={model.move}
         onBack={actions.onBack}
         onChangeView={actions.onChangeView}
-        onPreviousMonth={actions.onPreviousMonth}
-        onNextMonth={actions.onNextMonth}
-        onSelectDate={actions.onSelectMonthDate}
-        onOpenWorkout={actions.onOpenMonthWorkout}
-        onReschedule={actions.onReschedule}
-        onDropOnDate={actions.onDropOnMonthDate}
-        onCancelMove={actions.onCancelMonthMove}
+        onChangeMonth={actions.onChangeMonth}
+        onSelectDay={actions.onSelectDay}
+        onReturnToToday={actions.onReturnToToday}
+        onPickUp={actions.onPickUp}
+        onMoveTo={actions.onMoveTo}
+        onNotice={actions.onNotice}
+        onCancelMove={actions.onCancelMove}
+        onOpenWorkout={actions.onOpenWorkout}
         onSelectTab={actions.onSelectTab}
       />
     )

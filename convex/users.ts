@@ -3,7 +3,12 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { ConvexError, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
-import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
+import {
+  getActiveIdentity,
+  getContinuityUser,
+  requireCurrentUser,
+  requireExpectedAccount,
+} from './authHelpers'
 import { genderValidator } from './schema'
 import { PROFILE_NAME_MAX, normalizeProfileName } from '../lib/profileName'
 
@@ -46,10 +51,8 @@ export const createUser = mutation({
     if (!identity) {
       throw new Error('Not authenticated')
     }
-    // clerkId is kept in args for older app builds, but must be the caller's own
-    if (args.clerkId !== identity.subject) {
-      throw new Error('Cannot create a user for another account')
-    }
+    // The account the app means to create. It must be the caller's own.
+    requireExpectedAccount(identity, args.clerkId)
 
     // Check if user already exists
     const existingUser = await ctx.db
@@ -84,9 +87,13 @@ export const createUser = mutation({
 // Record the First Run acceptance for an athlete whose account already exists
 // (signed in before saving the plan, so createUser doesn't run).
 export const recordTermsAcceptance = mutation({
-  args: { termsAcceptance: termsAcceptanceValidator },
+  args: {
+    termsAcceptance: termsAcceptanceValidator,
+    // The account the app is saving to. Builds from before the check don't send it.
+    expectedClerkId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
+    const user = await requireCurrentUser(ctx, args.expectedClerkId)
     await ctx.db.patch(user._id, termsAcceptanceFields(args.termsAcceptance, Date.now()))
   },
 })
@@ -161,9 +168,13 @@ export const setName = mutation({
 // Set or clear (null) the signed-in athlete's own optional gender. Profile shows
 // it to them; nothing else reads it.
 export const setGender = mutation({
-  args: { gender: v.union(genderValidator, v.null()) },
+  args: {
+    gender: v.union(genderValidator, v.null()),
+    // The account the answer is about. Builds from before the check don't send it.
+    expectedClerkId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
-    const user = await requireCurrentUser(ctx)
+    const user = await requireCurrentUser(ctx, args.expectedClerkId)
     await ctx.db.patch(user._id, { gender: args.gender ?? undefined })
     return null
   },

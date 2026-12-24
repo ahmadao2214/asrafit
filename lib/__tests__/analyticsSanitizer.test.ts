@@ -193,6 +193,23 @@ describe('analyticsSanitizer', () => {
     })
     expect((screenSanitized.screen_name as string).length).toBe(64)
   })
+  it('keeps the equipment choice and drops anything that is not one of the three', () => {
+    expect(
+      sanitizeEventProperties('first_run_step_advanced', {
+        step: 'equipment',
+        step_index: 4,
+        equipment_preset: 'home',
+      })
+    ).toEqual({ step: 'equipment', step_index: 4, equipment_preset: 'home' })
+    expect(
+      sanitizeEventProperties('first_run_step_advanced', {
+        step: 'equipment',
+        step_index: 4,
+        equipment_preset: 'dumbbell, band',
+        gear: ['dumbbell'],
+      })
+    ).toEqual({ step: 'equipment', step_index: 4 })
+  })
   it('rejects free text in product counts, flags, and rating sources', () => {
     expect(
       sanitizeEventProperties('first_run_step_advanced', {

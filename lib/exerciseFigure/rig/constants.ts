@@ -85,11 +85,30 @@ export const PROP_KIND_ID = {
   trapbar: 5,
   dowel: 6,
   cable_bar: 7,
-  // 8 is the basketball in #448.
+  basketball: 8,
   rower_handle: 9,
   rower_seat: 10,
   ski_handle: 11,
   air_bike_arm: 12,
+  // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
+  soccer_ball: 101,
+  volleyball: 102,
+  pickleball_paddle: 103,
+  pickleball: 104,
+  tennis_racquet: 105,
+  tennis_ball: 106,
+  badminton_racquet: 107,
+  shuttle: 108,
+  baseball_bat: 109,
+  baseball: 110,
+  softball_bat: 111,
+  softball: 112,
+  football: 113,
+  // The six stick-and-ball sports of this wave take 114 to 120.
+  pom_pom: 121,
+  splash: 122,
+  rugby_ball: 123,
+  disc: 124,
 } as const
 
 /** Unweighted PVC dowel / taut band shaft (metres, centered at origin along local X). */
@@ -107,10 +126,29 @@ export const ENV_KIND_ID = {
   stability_ball: 8,
   wall: 9,
   lat_machine: 10,
-  // 11 is the hoop in #448.
+  hoop: 11,
   rower: 12,
   ski_erg: 13,
   air_bike: 14,
+  // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
+  soccer_goal: 101,
+  volleyball_net: 102,
+  pickleball_net: 103,
+  tennis_net: 104,
+  badminton_net: 105,
+  home_plate: 106,
+  end_zone: 107,
+  finish_line: 108,
+  loaded_bar: 109,
+  starting_blocks: 110,
+  grass_course: 121,
+  dojo_mat: 122,
+  wrestling_mat: 123,
+  panel_mat: 124,
+  dive_platform: 125,
+  swim_block: 126,
+  try_line: 127,
+  disc_field: 128,
 } as const
 
 /**
@@ -252,6 +290,108 @@ export const DUMBBELL_PARTS = {
 /** Measured TricksUp medicine ball bind-pose parameters (metres, sphere resting at z=0). */
 export const MEDBALL_CENTRE = [0, 0, 0.125] as const
 export const MEDBALL_RADIUS = 0.125
+
+/** Size 7 basketball, centred on its own origin (metres). */
+export const BASKETBALL_RADIUS = 0.12
+
+/**
+ * Regulation-shaped hoop in the world of `basketball_dunk.wfm` (metres). The dunk's ball passes
+ * through the rim centre at 1.50 s. The board's face looks along +Y, toward the run-up.
+ */
+export const HOOP = {
+  rim: [-0.02372, -0.3159, 2.66004],
+  rimRadius: 0.225,
+  board: { centre: [-0.02372, -0.7109, 3.03504], half: [0.76, 0.02, 0.48] },
+  pole: { y: -1.6409, radius: 0.062, top: 2.86004 },
+} as const
+
+/** Radii of the payoff sports' balls (metres). `build-sport-payoffs.py` poses them to these. */
+export const BALL_RADIUS = {
+  soccer_ball: 0.11,
+  volleyball: 0.105,
+  pickleball: 0.044,
+  tennis_ball: 0.04,
+  baseball: 0.045,
+  softball: 0.056,
+  /** Drawn one and a half times its size, or it is a speck on a phone. */
+  golf_ball: 0.032,
+  cricket_ball: 0.042,
+  field_hockey_ball: 0.04,
+  puck: 0.05,
+  lacrosse_ball: 0.032,
+} as const
+
+/**
+ * Where each payoff sport's landmark stands in the world of its motion (metres, athlete facing
+ * -Y). The nets are shorter than a court's, to fit a phone.
+ */
+export const VENUE = {
+  /** The board to break: its middle and half sizes. The foot gets there at `hit`. */
+  dojo_mat: { board: [0.211, -1.18, 1.36], half: [0.011, 0.16, 0.14], hit: 1.14 },
+  /** The deck's top is the floor and it ends at y 0. Water: how high it stands, when and where the hands go in, and how big a splash that makes. */
+  dive_platform: { water: -1.7, entry: 1.56, y: -1.38, size: 1 },
+  swim_block: { water: -0.75, entry: 1.62, y: -3.31, size: 0.7 },
+  /** Where the line runs across, on the dive's way. */
+  try_line: { y: -2.3 },
+  disc_field: { y: -1.2 },
+  volleyball_net: {
+    y: -1.268,
+    x: [-1.75, 2.375],
+    top: 2.24,
+    bottom: 1.24,
+    mesh: 0.125,
+  },
+  badminton_net: {
+    y: -1.3,
+    x: [-1.75, 1.75],
+    top: 1.55,
+    bottom: 0.79,
+    mesh: 0.095,
+  },
+  tennis_net: { y: -1.62, x: [-1.9, 1.9], top: 0.95, bottom: 0.02, mesh: 0.1 },
+  pickleball_net: {
+    y: -1.85,
+    x: [-1.8, 1.8],
+    top: 0.88,
+    bottom: 0.04,
+    mesh: 0.09,
+  },
+  /** The strike goes in under the near top corner, and pushes the net back at `corner` (x, z). */
+  soccer_goal: { y: -2.6, x: [-0.4, 1.7], top: 2.15, depth: 0.6, corner: [0.42, 1.8] },
+  /** Centre of the plate, under the point where the bat meets the ball. */
+  home_plate: { x: -0.48, y: 0.2 },
+  /** The goal line the ball is carried over. */
+  end_zone: { y: -1.7 },
+  /** The two shoes in the blocks: across, along. */
+  starting_blocks: {
+    pedals: [
+      [0.1, 2.68],
+      [-0.1, 3.06],
+    ],
+    line: 2.19,
+  },
+  finish_line: { y: 1.65 },
+  /** Where the course's flags stand along the run: the last one is the one to kick past. */
+  grass_course: { flags: [2.3, -0.35] },
+  /** The wicket is far enough behind the crease that the bat never crosses it on screen. */
+  stumps: { x: 0.22, y: 1.6, crease: 0.1 },
+  /** Half a real goal's size, with the boards at theirs. `scored()` stops the ball on the back. */
+  field_hockey_goal: { x: [-1.15, 0.85], y: -1.5, top: 1.35, depth: 0.5, board: 0.42 },
+  /**
+   * The net, 0.7 of a real one and turned toward the shot, and the boards along the far side.
+   * `slapped()` stops the puck on the back of the net. `blade` is how high the skates lift a sole.
+   */
+  ice_rink: {
+    goal: { x: -0.3, y: -1.7, half: 0.65, top: 0.86, depth: 0.55 },
+    turn: 0.43,
+    boards: { x: 1.5, from: [-3.4, 4.2], top: 1.05 },
+    blade: 0.055,
+  },
+  /** The mouth, the point on the floor its net runs back to, and the crease round it. */
+  lacrosse_goal: { x: [-0.95, 0.35], y: -1.95, top: 1.45, depth: 1.1, crease: 0.95 },
+  /** Under the ball, by the front heel. */
+  golf_tee: { x: -0.791, y: -0.054, top: 0.065 },
+} as const
 
 /** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
 export const TRAPBAR_HALF_GRIP_X = 0.31

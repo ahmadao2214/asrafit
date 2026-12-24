@@ -115,8 +115,8 @@ export default function TodayRoute() {
 }
 
 function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Scheme }) {
-  // The session query follows the workout query. A provisional Start button
-  // may still become View Workout, so it cannot receive the handoff yet.
+  // The calendar can still say the workout's phase is locked, which turns Start
+  // Workout into View Workout, so the button can't receive the handoff yet.
   const pendingStart =
     model.status === 'today' &&
     !!model.data.scorebug &&

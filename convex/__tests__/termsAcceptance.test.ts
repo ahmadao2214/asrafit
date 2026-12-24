@@ -91,6 +91,17 @@ describe('recordTermsAcceptance', () => {
     expect(user?.guardianConsentAcknowledgedAt).toBeDefined()
   })
 
+  it('writes no guardian date for an adult whose account already exists', async () => {
+    const t = newTest()
+    await athlete(t).mutation(api.users.createUser, base)
+    await athlete(t).mutation(api.users.recordTermsAcceptance, {
+      termsAcceptance: { termsVersion: '2026-11-22', ageGroup: '18-35' },
+    })
+    const user = await userRow(t)
+    expect(user?.termsAcceptedAt).toBeDefined()
+    expect(user?.guardianConsentAcknowledgedAt).toBeUndefined()
+  })
+
   it('needs a signed-in athlete', async () => {
     const t = newTest()
     await expect(

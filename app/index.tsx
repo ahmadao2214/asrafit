@@ -13,11 +13,11 @@ export { EntryErrorBoundary as ErrorBoundary } from '../components/ScreenErrorBo
  */
 export default function IndexPage() {
   const account = useFirstRunAccount()
-  const { draft } = useFirstRunDraft()
+  const { draft, anothers } = useFirstRunDraft()
 
   const route = rootRoute({
     ...account,
-    lastStep: draft?.lastStep ?? null,
+    lastStep: anothers ? 'promise' : (draft?.lastStep ?? null),
   })
 
   if (!route) return <LoadingGround testID="root-loading" />

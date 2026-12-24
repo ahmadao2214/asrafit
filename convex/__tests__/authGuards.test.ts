@@ -16,6 +16,7 @@ import * as telemetry from '../telemetry'
 import * as feedback from '../feedback'
 import * as feedbackNotifications from '../feedbackNotifications'
 import * as feedbackDelivery from '../feedbackDelivery'
+import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import { convexModules } from '../../jest/convexModules'
 
 const modules = convexModules()
@@ -172,7 +173,7 @@ describe('users.createUser', () => {
   it('rejects creating a user for another Clerk account', async () => {
     const { asStranger } = await setup()
     await expect(asStranger.mutation(api.users.createUser, newUser)).rejects.toThrow(
-      'Cannot create a user for another account'
+      ACCOUNT_MISMATCH
     )
   })
 

@@ -462,6 +462,24 @@ describe('Workout detail', () => {
       expect(mockSetParams).not.toHaveBeenCalled()
     })
 
+    it('starts the copy a rest day opened, and picks nothing for today', async () => {
+      // Today has no workout; this copy is next week's
+      mockQueries.getTodayWorkout = null
+      mockParams = { id: 'template_1', slot: 'GPP-3-1' }
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: week3 })
+      const view = renderRoute()
+      expect(view.getByTestId('workout-detail-primary')).toHaveTextContent('Start Workout')
+      await press(view, 'workout-detail-primary')
+      expect(mockStart).toHaveBeenCalledTimes(1)
+      expect(mockStart).toHaveBeenCalledWith({
+        ...athleteDayOf(new Date()),
+        templateId: 'template_1',
+        slot: week3,
+        exerciseOrder: undefined,
+      })
+      expect(mockSetFocus).not.toHaveBeenCalled()
+    })
+
     it('sends no slot to an older backend, and still starts the workout', async () => {
       mockQueries.getTodayWorkout = { _id: 'template_2' }
       mockQueries.getWorkoutWithScaling = template

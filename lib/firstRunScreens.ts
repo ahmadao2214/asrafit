@@ -6,6 +6,7 @@
  */
 import {
   DEFAULT_SEASON_WEEKS,
+  hasUnfinishedGear,
   DEFAULT_TRAINING_DAYS,
   normalizeTrainingDays,
   seasonStartForWeeks,
@@ -14,6 +15,14 @@ import {
 import { STEP_ROUTES } from './firstRunRoutes'
 import { getSportSlug } from './intakeUI'
 import { DEFAULT_SPORT, isSportSlug, type Scheme, type SportSlug } from './sportTokens'
+import {
+  BODYWEIGHT_SETUP,
+  GYM_SETUP,
+  HOME_GEAR,
+  presetOf,
+  type EquipmentPreset,
+  type EquipmentSetup,
+} from './trainingEquipment'
 
 /** The First Run is always game night: the dark scheme, whatever the phone's theme. */
 export const FIRST_RUN_SCHEME: Scheme = 'chalkboard'
@@ -85,6 +94,11 @@ export function shownTrainingDays(stored: readonly number[] | undefined): number
   return normalizeTrainingDays(stored ?? DEFAULT_TRAINING_DAYS)
 }
 
+/** No equipment answer (a draft from before that step), or Some equipment with no gear. */
+export function needsEquipment(answers: FirstRunAnswers): boolean {
+  return answers.equipmentSetup === undefined || hasUnfinishedGear(answers)
+}
+
 /** Where to send an athlete who reaches the reveal with a gap in the answers. */
 export function firstUnanswered(
   answers: FirstRunAnswers
@@ -92,6 +106,7 @@ export function firstUnanswered(
   if (!answers.sportId) return STEP_ROUTES.sport
   if (answers.seasonStart === undefined) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days
+  if (needsEquipment(answers)) return STEP_ROUTES.equipment
   return STEP_ROUTES.about
 }
 
@@ -99,4 +114,75 @@ export function firstUnanswered(
 export function programWelcomeParams(kept: boolean, nextLabel?: string): Record<string, string> {
   if (kept) return { welcome: '1', kept: '1' }
   return nextLabel ? { welcome: '1', next: nextLabel } : { welcome: '1' }
+}
+
+// ─── Steps ──────────────────────────────────────────────────────────────────
+
+/** The numbered questions. The reveal is the last step and reads FINAL. */
+export const FIRST_RUN_QUESTION_STEP = {
+  sport: 1,
+  season: 2,
+  days: 3,
+  equipment: 4,
+  about: 5,
+} as const
+export type FirstRunQuestion = keyof typeof FIRST_RUN_QUESTION_STEP
+export type FirstRunQuestionStep = (typeof FIRST_RUN_QUESTION_STEP)[FirstRunQuestion]
+export const FIRST_RUN_TOTAL_STEPS = 6
+
+// ─── Equipment ──────────────────────────────────────────────────────────────
+
+export const EQUIPMENT_CHOICES: readonly {
+  value: EquipmentPreset
+  label: string
+  hint: string
+}[] = [
+  { value: 'bodyweight', label: 'Bodyweight', hint: 'No equipment needed' },
+  { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
+  { value: 'home', label: 'Some equipment', hint: 'Choose your gear' },
+]
+
+export interface EquipmentAnswer {
+  preset: EquipmentPreset
+  /** Gear ticked under Some equipment, in the catalog's order. Kept under the other choices. */
+  gear: string[]
+}
+
+/**
+ * What the equipment step shows. A draft from before the step existed has
+ * only `equipmentSetup` (or nothing, which trained at the gym), so the choice
+ * and its gear are read from that.
+ */
+export function equipmentAnswer(
+  answers: Pick<FirstRunAnswers, 'equipmentSetup' | 'equipmentPreset' | 'homeGear'>
+): EquipmentAnswer {
+  const setup = answers.equipmentSetup ?? GYM_SETUP
+  const remembered = answers.homeGear ?? (setup.mode === 'home' ? setup.gear : [])
+  return {
+    preset: answers.equipmentPreset ?? presetOf(setup),
+    gear: HOME_GEAR.filter((item) => remembered.includes(item)),
+  }
+}
+
+/** The setup `completeIntake` gets for a choice. Gear only counts under Some equipment. */
+export function equipmentSetupFor(answer: EquipmentAnswer): EquipmentSetup {
+  if (answer.preset === 'gym') return GYM_SETUP
+  if (answer.preset === 'bodyweight') return BODYWEIGHT_SETUP
+  return { mode: 'home', gear: [...answer.gear] }
+}
+
+/** The draft patch for a choice: what is saved, and what the step reads back. */
+export function equipmentPatch(
+  answer: EquipmentAnswer
+): Required<Pick<FirstRunAnswers, 'equipmentSetup' | 'equipmentPreset' | 'homeGear'>> {
+  return {
+    equipmentSetup: equipmentSetupFor(answer),
+    equipmentPreset: answer.preset,
+    homeGear: [...answer.gear],
+  }
+}
+
+/** Some equipment needs at least one thing ticked before Continue. */
+export function equipmentReady(answer: EquipmentAnswer): boolean {
+  return answer.preset !== 'home' || answer.gear.length > 0
 }

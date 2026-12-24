@@ -14,7 +14,11 @@ const mockUseQuery = jest.fn(mockAnswer)
 jest.mock('convex/react', () => ({ useQuery: (q: unknown, a: unknown) => mockUseQuery(q, a) }))
 
 let mockSegments: string[] = ['(first-run)']
-jest.mock('expo-router', () => ({ useSegments: () => mockSegments }))
+jest.mock('expo-router', () => ({ useSegments: () => mockSegments, useRouter: () => ({}) }))
+// Another account's draft: `first-run-account-change.test.tsx`.
+jest.mock('../../hooks/useFirstRunDraft', () => ({
+  useFirstRunDraft: () => ({ anothers: false }),
+}))
 
 // eslint-disable-next-line import/first
 import { useFirstRunEntryGuard } from '../../hooks/useFirstRunEntryGuard'

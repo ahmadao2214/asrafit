@@ -69,7 +69,7 @@ export type TodayScreenModel =
       starting: boolean
       /** Starting is slow: the workout still opens when it lands. */
       startSlow: boolean
-      /** Today's session status or unlocked phases are still loading: Start waits. */
+      /** The saved exercise order or the unlocked phases are still loading: Start waits. */
       startPending: boolean
       /** The check-in was sent and hasn't landed. */
       checkInSaving: boolean
@@ -127,7 +127,7 @@ export function useTodayScreen(): TodayScreenModel {
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
   useRememberAthleteSport(Boolean(user), programState)
   const todayWorkout = useTodaysWorkout(athleteDay)
-  // The copy Today means. Only a backend that takes a slot sends one
+  // The copy Today means; none when no slot of the plan holds the workout
   const todaySlot = todayWorkout?.slot ?? undefined
   const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
@@ -139,13 +139,7 @@ export function useTodayScreen(): TodayScreenModel {
     api.gppWorkoutSessions.getById,
     activeSession ? { sessionId: activeSession._id } : 'skip'
   )
-  // getTodayWorkout's rows already carry the dose Start would give. An older
-  // backend sends raw template rows, so there the preview supplies it
-  const hasDose = !!todayWorkout?.exercises.some((row) => 'scaledSets' in row)
-  const scaledTodayWorkout = useQuery(
-    api.programTemplates.getWorkoutWithScaling,
-    todayWorkout && !activeSession && !hasDose ? { templateId: todayWorkout._id } : 'skip'
-  )
+  // The order a discarded try left, and once the workout is done, what it took
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
     todayWorkout ? { templateId: todayWorkout._id, ...(todaySlot && { slot: todaySlot }) } : 'skip'
@@ -175,7 +169,6 @@ export function useTodayScreen(): TodayScreenModel {
     return { status: 'loading' }
   }
 
-  const resolvedTodayWorkout = scaledTodayWorkout ?? todayWorkout
   const sport = resolveSportSlug(programState?.sportName)
   const onSelectTab = (tab: AthleteTabId) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
 
@@ -237,22 +230,29 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
+  // A done board has the session's numbers, and a rest day names the next
+  // workout from the calendar: neither shows without them
+  const boardLoading = todayWorkout
+    ? todayWorkout.done && todaySession === undefined
+    : calendar === undefined
+  if (programState && boardLoading) return { status: 'loading' }
+
   const checkInDue = !!reassessment?.reassessmentPending && !checkInSaving
   // Keep an active session resumable above. Otherwise Get Started lets the
   // athlete re-link a missing intake, even after a direct sign-in to Today.
   const base = todayFrom({
     now,
     state: programState?.hasLinkedIntake === false ? null : programState,
-    workout: resolvedTodayWorkout,
+    workout: todayWorkout,
     todaySession,
     calendar: calendar?.calendarData,
     checkInPhase: checkInDue ? reassessment?.pendingForPhase : null,
   })
-  const templateExercises = (resolvedTodayWorkout?.exercises ??
+  const templateExercises = (todayWorkout?.exercises ??
     []) as unknown as readonly TemplateExercise[]
   // The warm-up row on the card and its sheet, from the same template the workout detail reads
   const warmup = (() => {
-    if (!resolvedTodayWorkout || base.workout?.done) return null
+    if (!todayWorkout || todayWorkout.done) return null
     const { steps, minutes } = warmupStepsOf(templateExercises)
     return steps.length > 0
       ? warmupSummary({ durationMin: minutes, exerciseCount: steps.length })
@@ -260,17 +260,17 @@ export function useTodayScreen(): TodayScreenModel {
   })()
   const warmupSheetData = warmup ? warmupSheetDataOf(templateExercises) : null
   const data: TodayData = base.workout ? { ...base, workout: { ...base.workout, warmup } } : base
-  // A saved focus can point into a phase that isn't unlocked: the card then
-  // reads only, as the workout detail does. Until the calendar says which
-  // phases are open, and the session query says whether today's workout is
-  // done, Start waits, so it can't start a locked workout or a redo.
+  // A workout in a phase that isn't unlocked reads only, as the workout detail
+  // does. Start waits for the calendar, which says which phases are open, and
+  // for the session, which may hold the athlete's exercise order.
   const unlockedPhases = calendar?.unlockedPhases as readonly string[] | undefined
   const isLocked =
     !!todayWorkout && !!unlockedPhases && !unlockedPhases.includes(todayWorkout.phase)
   const locked = isLocked
     ? lockedPhaseNotice(todayWorkout.phase, !!reassessment?.reassessmentPending, checkInSaving)
     : null
-  const startPending = !!todayWorkout && (todaySession === undefined || calendar === undefined)
+  const startPending =
+    !!todayWorkout && !todayWorkout.done && (todaySession === undefined || calendar === undefined)
   const openWorkout = () => {
     if (todayWorkout) router.push(workoutRoute(todayWorkout._id, { slot: todaySlot }) as never)
   }
@@ -291,7 +291,7 @@ export function useTodayScreen(): TodayScreenModel {
     },
     actions: {
       onStartWorkout: () => {
-        if (!todayWorkout || startPending || locked || data.workout?.done) return
+        if (!todayWorkout || todayWorkout.done || startPending || locked) return
         if (todayWorkout.equipmentSetup?.mode === 'home') {
           openWorkout()
           return

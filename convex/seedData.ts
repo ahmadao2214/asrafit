@@ -66,7 +66,6 @@ export const SPORTS = [
   { name: 'Tennis', gppCategoryId: 3 },
   { name: 'Golf', gppCategoryId: 3 },
   { name: 'Badminton', gppCategoryId: 3 },
-  { name: 'Racquetball', gppCategoryId: 3 },
   { name: 'Pickleball', gppCategoryId: 3 },
   { name: 'Cricket', gppCategoryId: 3 },
 
