@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parse } from 'yaml'
+import TimedSequencer from '../../jest/timedSequencer.mjs'
 import {
   formatDiffArgs,
   isFormattableFile,
@@ -616,7 +617,14 @@ describe('Node test split between bun test and Jest', () => {
     expect(jestConfig.testSequencer).toBe('<rootDir>/jest/timedSequencer.mjs')
     const files = discoverJestTests()
     expect(Object.keys(SLOW_JEST_FILES).filter((file) => !files.includes(file))).toEqual([])
-    const shards = splitFiles(files, 4, SLOW_JEST_FILES, 1)
+    // Each shard is a process of its own, and may find the files in another order
+    const shards = [1, 2, 3, 4].map((shardIndex) => {
+      const found = files.map((file) => ({ path: path.join(root, file) }))
+      if (shardIndex % 2) found.reverse()
+      return new TimedSequencer()
+        .shard(found, { shardIndex, shardCount: 4 })
+        .map((test) => path.relative(root, test.path).split(path.sep).join('/'))
+    })
     expect(shards.flat().sort()).toEqual(files)
     const seconds = shards.map((shard) =>
       shard.reduce((sum, file) => sum + (SLOW_JEST_FILES[file] ?? 1), 0)
