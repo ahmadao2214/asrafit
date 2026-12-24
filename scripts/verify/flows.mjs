@@ -88,9 +88,10 @@ export const FLOW_DURATION_SECONDS = {
   'workout-equipment': 48,
   'today-program': 40,
   reassessment: 36,
-  'app-settings': 35,
-  'settings-legal': 35,
+  'app-settings': 75,
+  'settings-legal': 60,
   'settings-telemetry': 33,
+  'whats-new': 30,
   profile: 30,
   'training-days': 40,
   'profile-experience': 30,
@@ -155,13 +156,13 @@ const EXECUTE_FLOWS = ['workout-equipment', 'workout-exit-resume', 'workout-log-
 const PROFILE_FLOWS = [
   'app-settings',
   'app-tour',
-  'feedback',
   'profile',
   'profile-experience',
   'settings-legal',
   'settings-telemetry',
   'sign-in',
   'training-days',
+  'whats-new',
 ]
 
 const ROUTE_FLOW_RULES = [
@@ -206,11 +207,23 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match: /^(app\/\(athlete\)\/settings\.tsx$|components\/settings\/)/,
-    flows: ['app-settings', 'settings-telemetry', 'settings-legal', 'sign-in'],
+    // Replay app tour starts here, and Sign out ends the sign-in journey.
+    flows: [
+      'app-settings',
+      'app-tour',
+      'settings-telemetry',
+      'settings-legal',
+      'sign-in',
+      'whats-new',
+    ],
   },
   {
-    // Profile hosts the maxes, Training Science, the Feedback & support rows,
-    // App settings and Sign out.
+    match:
+      /^(app\/\(athlete\)\/whats-new\.tsx|components\/screens\/record\/WhatsNewScreen\.tsx|hooks\/useHasNewChanges\.ts|lib\/whatsNew(Storage(\.web)?)?\.ts)$/,
+    flows: ['whats-new'],
+  },
+  {
+    // Profile hosts the maxes, the training answers and the App settings row.
     match: /^(app\/\(athlete\)\/profile\.tsx$|components\/screens\/record\/ProfileScreen\.tsx$)/,
     flows: PROFILE_FLOWS,
   },

@@ -1,0 +1,20 @@
+url: ${VERIFY_URL}
+---
+# From Profile, opens App settings: the last row, below the 625px web viewport.
+# Maestro web only scrolls the window, so swipe the screen's own list.
+- repeat:
+    while:
+      notVisible:
+        id: "profile-app-settings|App settings"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 40%
+          duration: 500
+- tapOn:
+    id: "profile-app-settings|App settings"
+- extendedWaitUntil:
+    visible:
+      id: settings-title
+    timeout: 30000

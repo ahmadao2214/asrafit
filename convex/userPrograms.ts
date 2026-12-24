@@ -1155,7 +1155,7 @@ function completedInBlock(
     if (
       s.status === 'completed' &&
       s.templateSnapshot?.phase === phase &&
-      (s.completedAt ?? s.startedAt) >= blockStartedAt
+      s.startedAt >= blockStartedAt
     ) {
       done.set(s.templateId, (done.get(s.templateId) ?? 0) + 1)
       // A redo adds nothing here, though it is saved with its slot
@@ -1595,6 +1595,7 @@ export const completeReassessment = mutation({
       })
     }
 
+    if (skillLevelChanged) await relevelPicks(ctx, program, newSkillLevel)
     await ctx.db.patch(program._id, programUpdate)
 
     return {

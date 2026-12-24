@@ -63,10 +63,8 @@ export function TrainingEquipmentSheet({
       }}
       title="Training equipment"
       snapPoints={[68]}
-      testID="settings-equipment-sheet"
-      headerAction={
-        <TextAction label="Cancel" onPress={close} testID="settings-equipment-cancel" />
-      }
+      testID="profile-equipment-sheet"
+      headerAction={<TextAction label="Cancel" onPress={close} testID="profile-equipment-cancel" />}
     >
       <ReplayExcludedSurface>
         <YStack gap="$4">
@@ -77,10 +75,10 @@ export function TrainingEquipmentSheet({
               setDraft(next)
             }}
             disabled={saving}
-            testID="settings-equipment"
+            testID="profile-equipment"
           />
           {failed && draft ? (
-            <FeedbackError testID="settings-equipment-error">
+            <FeedbackError testID="profile-equipment-error">
               We couldn’t save your equipment. Try again.
             </FeedbackError>
           ) : null}
@@ -90,7 +88,7 @@ export function TrainingEquipmentSheet({
             disabled={!changed}
             loading={saving}
             loadingLabel="Saving…"
-            testID="settings-equipment-save"
+            testID="profile-equipment-save"
           />
         </YStack>
       </ReplayExcludedSurface>

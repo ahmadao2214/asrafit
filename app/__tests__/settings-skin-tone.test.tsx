@@ -6,7 +6,7 @@ import config from '../../tamagui.config'
 import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
 import { SKIN_TONE_KEY_PREFIX } from '../../lib/exerciseFigure/skinTone'
 import { skinToneStore } from '../../lib/exerciseFigure/skinToneStorage'
-import { SKIN_TONE_NOT_SAVED } from '../../components/screens/record/SettingsScreen'
+import { NOT_SAVED } from '../../components/screens/record/SettingsScreen'
 import { SKIN_TONE_NOT_KEPT, SKIN_TONE_SAVE_ERROR } from '../../components/settings/SkinToneSheet'
 
 jest.mock('expo-router', () => ({
@@ -92,10 +92,8 @@ describe('App settings: skin tone saves that fail (#250)', () => {
     fireEvent.press(view.getByTestId('settings-skin-tone-done'))
     await flush()
     const row = view.getByTestId('settings-skin-tone')
-    expect(row.props.accessibilityLabel).toBe(
-      `Skin tone, Dark, ${SKIN_TONE_NOT_SAVED.toLowerCase()}`
-    )
-    expect(view.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(SKIN_TONE_NOT_SAVED)
+    expect(row.props.accessibilityLabel).toBe(`Figure skin tone, Dark, ${NOT_SAVED.toLowerCase()}`)
+    expect(view.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(NOT_SAVED)
     expect(announce.mock.calls).toEqual([[SKIN_TONE_NOT_KEPT]])
     expect(mockKeychain.data.has(SKIN_TONE_KEY_PREFIX + 'user_1')).toBe(false)
 
@@ -103,9 +101,7 @@ describe('App settings: skin tone saves that fail (#250)', () => {
     view.unmount()
     const again = render(<AthleteSettingsScreen />, { wrapper })
     await flush()
-    expect(again.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(
-      SKIN_TONE_NOT_SAVED
-    )
+    expect(again.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(NOT_SAVED)
     expect(announce).toHaveBeenCalledTimes(1)
 
     // opened: the sheet says it, and the row behind it doesn't
@@ -123,7 +119,9 @@ describe('App settings: skin tone saves that fail (#250)', () => {
     fireEvent.press(again.getByTestId('settings-skin-tone-done'))
     await flush()
     expect(again.queryByTestId('settings-skin-tone-supporting')).toBeNull()
-    expect(again.getByTestId('settings-skin-tone').props.accessibilityLabel).toBe('Skin tone, Dark')
+    expect(again.getByTestId('settings-skin-tone').props.accessibilityLabel).toBe(
+      'Figure skin tone, Dark'
+    )
     expect(mockKeychain.data.get(SKIN_TONE_KEY_PREFIX + 'user_1')).toBe('e')
   })
 
@@ -140,7 +138,7 @@ describe('App settings: skin tone saves that fail (#250)', () => {
     // closing shows the row's note, without saying it a second time
     fireEvent.press(view.getByTestId('settings-skin-tone-done'))
     await flush()
-    expect(view.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(SKIN_TONE_NOT_SAVED)
+    expect(view.getByTestId('settings-skin-tone-supporting')).toHaveTextContent(NOT_SAVED)
     expect(announce.mock.calls).toEqual([[SKIN_TONE_SAVE_ERROR]])
   })
 
@@ -164,7 +162,7 @@ describe('App settings: skin tone saves that fail (#250)', () => {
     await flush()
     expect(next.queryByTestId('settings-skin-tone-supporting')).toBeNull()
     expect(next.getByTestId('settings-skin-tone').props.accessibilityLabel).toBe(
-      'Skin tone, Medium light'
+      'Figure skin tone, Medium light'
     )
     fireEvent.press(next.getByTestId('settings-skin-tone'))
     await flush()

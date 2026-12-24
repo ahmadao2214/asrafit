@@ -29,7 +29,9 @@ describe('athlete tabs', () => {
 
   it('keeps the tab a route opens from lit', () => {
     expect(
-      ['index', 'program', 'history', 'profile', 'workout', 'training-science'].map(tabForRoute)
-    ).toEqual(['today', 'program', 'history', 'profile', 'today', 'profile'])
+      ['index', 'program', 'history', 'profile', 'workout', 'training-science', 'whats-new'].map(
+        tabForRoute
+      )
+    ).toEqual(['today', 'program', 'history', 'profile', 'today', 'profile', 'profile'])
   })
 })

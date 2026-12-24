@@ -95,8 +95,8 @@ export default wrapObserveRoot(RootLayout)
 function RootLayoutNav() {
   // Evaluate the screen dependencies after the launch surface has mounted.
   const { Provider } = require('../components/Provider') as typeof import('../components/Provider')
-  const { BugReportProvider } =
-    require('../components/feedback/BugReportProvider') as typeof import('../components/feedback/BugReportProvider')
+  const { FeedbackProvider } =
+    require('../components/feedback/FeedbackProvider') as typeof import('../components/feedback/FeedbackProvider')
   const { TelemetryLifecycle } =
     require('../components/TelemetryLifecycle') as typeof import('../components/TelemetryLifecycle')
   const { OfflineFrame } =
@@ -123,7 +123,7 @@ function RootLayoutNav() {
   }, [colorScheme])
   return (
     <Provider>
-      <BugReportProvider>
+      <FeedbackProvider>
         <ThemeProvider value={navigationTheme}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <TelemetryLifecycle />
@@ -170,7 +170,7 @@ function RootLayoutNav() {
             </Stack>
           </OfflineFrame>
         </ThemeProvider>
-      </BugReportProvider>
+      </FeedbackProvider>
     </Provider>
   )
 }

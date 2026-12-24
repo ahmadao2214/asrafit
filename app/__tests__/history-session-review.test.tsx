@@ -113,18 +113,18 @@ jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboa
 
 // eslint-disable-next-line import/first
 import SessionReviewRoute from '../(athlete)/workout/review/[id]'
-import { BugReporter } from '../../components/feedback/BugAction'
+import { FeedbackOpener } from '../../components/feedback/opener'
 import { sessionDateLabel } from '../../lib/historyScreen'
 import { consumeProgramReturn, openWorkoutFromProgram } from '../../lib/programReturn'
 
 const mockOpenReport = jest.fn()
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>
-    <BugReporter.Provider
-      value={{ current: 'workout_review', reporting: false, open: mockOpenReport }}
+    <FeedbackOpener.Provider
+      value={{ current: 'workout_review', isOpen: false, open: mockOpenReport }}
     >
       {children}
-    </BugReporter.Provider>
+    </FeedbackOpener.Provider>
   </TamaguiProvider>
 )
 
@@ -140,9 +140,9 @@ describe('A History session review', () => {
     jest.restoreAllMocks()
   })
 
-  it('offers one report for this review without the session id, logs or date', () => {
+  it('sends feedback naming this review without the session id, logs or date', () => {
     const { getByRole } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    fireEvent.press(getByRole('button', { name: /report/i }))
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
     expect(mockOpenReport).toHaveBeenCalledWith({
       screen: 'workout_review',
       control: 'workout',
@@ -257,7 +257,7 @@ describe('A History session review', () => {
     const back = mockAndroidBack()
     try {
       const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-      fireEvent.press(getByLabelText(/back/i))
+      fireEvent.press(getByLabelText(/^back/i))
       expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
 
       mockNavigate.mockReset()
@@ -272,7 +272,7 @@ describe('A History session review', () => {
     mockParams = { id: 'session_old', from: 'program' }
     openWorkoutFromProgram()
     const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    fireEvent.press(getByLabelText(/back/i))
+    fireEvent.press(getByLabelText(/^back/i))
     expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/program')
     expect(consumeProgramReturn()).toBe(true)
   })
@@ -293,7 +293,7 @@ describe('A History session review', () => {
   it('goes back to History when no tab is named', () => {
     mockParams = { id: 'session_old' }
     const { getByLabelText } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
-    fireEvent.press(getByLabelText(/back/i))
+    fireEvent.press(getByLabelText(/^back/i))
     expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/history')
   })
 

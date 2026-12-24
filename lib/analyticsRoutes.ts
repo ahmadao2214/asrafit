@@ -68,6 +68,7 @@ export const WEB_ROUTE_PATTERNS: readonly string[] = [
   '/sign-in',
   '/sport',
   '/training-science',
+  '/whats-new',
   '/workout/[id]',
   '/workout/execute/[id]',
   '/workout/review/[id]',

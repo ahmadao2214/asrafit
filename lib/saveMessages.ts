@@ -53,3 +53,7 @@ export const STILL_SAVING_CHECK_IN_OFFLINE =
 /** On Today, after the athlete left the check-in with its save still going. */
 export const STILL_SAVING_CHECK_IN_TODAY = 'Still saving your check-in…'
 export const TRY_CHECK_IN_AGAIN = 'Open the check-in from Today and try again.'
+
+/** Signing out needs the sign-in server: without it the phone would sign back in. */
+export const SIGN_OUT_FAILED_TITLE = 'You’re still signed in'
+export const SIGN_OUT_FAILED = 'Check your connection, then sign out again.'

@@ -41,7 +41,7 @@ url: ${VERIFY_URL}
 - assertVisible: "How did Build feel[?]"
 - assertVisible: "Build · Step 1 of 3"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # ChoiceRow carries no accessibility label, so web reports its testID
 - tapOn:
     id: check-in-effort-just-right
@@ -61,7 +61,7 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Build · Step 2 of 3"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - tapOn: "Skip, keep current maxes"
 
 # Step 3 of 3: zero sessions, stated plainly, no celebration
@@ -71,7 +71,7 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: "Your Build phase is over"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertVisible: "0 of .*"
 - assertVisible: "You trained 0 of .* planned sessions in this phase."
 - assertVisible: "Just right · Moderate energy"

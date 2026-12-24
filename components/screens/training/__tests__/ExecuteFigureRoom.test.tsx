@@ -5,7 +5,7 @@ import type { ReactTestInstance } from 'react-test-renderer'
 import { TamaguiProvider } from 'tamagui'
 import { nativeViewsAbove } from '../../../../jest/nativeFlattening'
 import config from '../../../../tamagui.config'
-import { BugReportProvider } from '../../../feedback/BugReportProvider'
+import { FeedbackProvider } from '../../../feedback/FeedbackProvider'
 import { ExecuteScreen } from '../ExecuteScreen'
 import * as workout from './fixtures/workout'
 
@@ -81,14 +81,14 @@ describe("the room under the lift's name on Execute", () => {
 describe('the figure when something opens over Execute', () => {
   const over = (props: Partial<React.ComponentProps<typeof ExecuteScreen>>) => (
     // every sheet also hides the whole app from the provider at its root
-    <BugReportProvider>
+    <FeedbackProvider>
       <ExecuteScreen
         data={workout.EXECUTE}
         figure={<Text testID="figure">figure</Text>}
         setEdit={{ open: false, data: workout.SET_EDIT }}
         {...props}
       />
-    </BugReportProvider>
+    </FeedbackProvider>
   )
   const covers: [string, Partial<React.ComponentProps<typeof ExecuteScreen>>][] = [
     ['the set sheet', { setEdit: { open: true, data: workout.SET_EDIT } }],

@@ -16,26 +16,19 @@ url: ${VERIFY_URL}
     timeout: 90000
 - assertNotVisible:
     id: paywall-screen
-# Skin tone (#250): choose Dark, not the default, before the workout. App
-# settings sits near Sign out, below the 625px viewport, so open
-# /profile#sign-out as app-settings.yaml does. The row's value is checked by
-# its label alone, since its testID is the same for every tone.
-- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
-- openLink: ${output.signOutUrl}
+# Figure skin tone (#250): choose Dark, not the default, before the workout. The
+# row's value is checked by its label alone, since its testID is the same for
+# every tone.
+- tapOn: "Profile"
 - extendedWaitUntil:
     visible:
-      id: "profile-app-settings|App settings"
+      id: profile-title
     timeout: 30000
-- tapOn:
-    id: "profile-app-settings|App settings"
-- extendedWaitUntil:
-    visible:
-      id: settings-title
-    timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
 - repeat:
     while:
       notVisible:
-        id: "Skin tone, Medium light"
+        id: "Figure skin tone, Medium light"
     times: 3
     commands:
       - swipe:
@@ -43,7 +36,7 @@ url: ${VERIFY_URL}
           end: 50%, 50%
           duration: 500
 - tapOn:
-    id: "settings-skin-tone|Skin tone, Medium light"
+    id: "settings-skin-tone|Figure skin tone, Medium light"
 - extendedWaitUntil:
     visible:
       id: "settings-skin-tone-e|Dark skin tone"
@@ -58,27 +51,23 @@ url: ${VERIFY_URL}
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "Skin tone, Dark"
+      id: "Figure skin tone, Dark"
     timeout: 15000
 - takeScreenshot: 00-skin-tone-dark
 # Reload: opening the URL loads the app again, as a relaunch would, so Settings
 # must read Dark back from this browser. A tone that was only held in memory
 # shows Medium light here.
-- openLink: ${output.signOutUrl}
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith("/")) base = base.slice(0, -1); if (base.endsWith("/sign-in")) base = base.slice(0, -8); output.profileUrl = base + "/profile"}
+- openLink: ${output.profileUrl}
 - extendedWaitUntil:
     visible:
-      id: "profile-app-settings|App settings"
+      id: profile-title
     timeout: 90000
-- tapOn:
-    id: "profile-app-settings|App settings"
-- extendedWaitUntil:
-    visible:
-      id: settings-title
-    timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
 - repeat:
     while:
       notVisible:
-        id: "Skin tone, Dark"
+        id: "Figure skin tone, Dark"
     times: 3
     commands:
       - swipe:
@@ -86,9 +75,9 @@ url: ${VERIFY_URL}
           end: 50%, 50%
           duration: 500
 - assertVisible:
-    id: "Skin tone, Dark"
+    id: "Figure skin tone, Dark"
 - assertNotVisible:
-    id: "Skin tone, Medium light"
+    id: "Figure skin tone, Medium light"
 - takeScreenshot: 00b-skin-tone-after-reload
 # Back to Today through the home URL.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.todayUrl = base + '/'}
@@ -112,19 +101,28 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 01-workout-detail
-# The detail's one bug action opens the bug report for this workout; Close
+# The detail's one flag opens Send feedback, which names this workout; Close
 # dismisses it and leaves the detail as it was. Web reports a labelled
 # control's accessibility label as its id, so each tap takes either.
 - tapOn:
-    id: "workout-detail-report|Report a problem with this workout"
+    id: "send-feedback|Send feedback"
 - extendedWaitUntil:
     visible:
       id: "bug-title-input|Short summary"
     timeout: 15000
-- assertVisible: "Report a bug"
+- repeat:
+    while:
+      notVisible: "Sent with your account, app version and .+\\. Leave out health and personal details\\."
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 45%"
+          duration: 400
+- assertVisible: "Sent with your account, app version and .+\\. Leave out health and personal details\\."
 - takeScreenshot: 01b-detail-report-open
 - tapOn:
-    id: "bug-report-sheet-close|Close"
+    id: "feedback-close|Close"
 - extendedWaitUntil:
     notVisible:
       id: "bug-title-input|Short summary"
@@ -179,8 +177,8 @@ url: ${VERIFY_URL}
       visible:
         id: "warmup-skip|Skip warm-up"
     commands:
-      - assertNotVisible:
-          id: "report-bug|Report a bug"
+      - assertVisible:
+          id: "send-feedback|Send feedback"
       - tapOn:
           id: "warmup-skip|Skip warm-up"
 
@@ -204,20 +202,29 @@ url: ${VERIFY_URL}
     id: execute-load
 - takeScreenshot: 02-set-logged
 
-# Execute's bug action names the lift in hand; Close dismisses the report
+# On Execute it names the lift and the set in hand; Close dismisses it
 # without touching the log: set 1 stays Done, set 2 stays in hand
 - tapOn:
-    id: "execute-report|Report a problem with (?!this workout).*"
+    id: "send-feedback|Send feedback"
 - extendedWaitUntil:
     visible:
       id: "bug-title-input|Short summary"
     timeout: 15000
-- assertVisible: "Report a bug"
+- repeat:
+    while:
+      notVisible: "Sent with your account, app version, .+ and set 2\\. Leave out health and personal details\\."
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 45%"
+          duration: 400
+- assertVisible: "Sent with your account, app version, .+ and set 2\\. Leave out health and personal details\\."
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 02a-execute-report-open
 - tapOn:
-    id: "bug-report-sheet-close|Close"
+    id: "feedback-close|Close"
 - extendedWaitUntil:
     notVisible:
       id: "bug-title-input|Short summary"
@@ -243,7 +250,7 @@ url: ${VERIFY_URL}
       - assertNotVisible:
           id: execute-exercise-info-prescription
       - assertNotVisible:
-          id: "report-bug|Report a bug"
+          id: "report-bug|Report a bug|send-feedback|Send feedback"
       - takeScreenshot: 02b-coaching-cues
       - tapOn:
           id: "execute-exercise-info-back|Back"
@@ -364,7 +371,7 @@ url: ${VERIFY_URL}
     visible: "Session complete"
     timeout: 30000
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # Confirmation of our own save keeps the log and the normal Done action.
 - assertNotVisible: "Workout already complete"
 - assertVisible:

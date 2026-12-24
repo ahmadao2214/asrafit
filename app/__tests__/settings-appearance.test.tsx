@@ -52,8 +52,8 @@ jest.mock('@clerk/clerk-expo', () => ({
 jest.mock('@clerk/clerk-expo/token-cache', () => ({ tokenCache: undefined }))
 jest.mock('../../components/SentryAthleteSync', () => ({ SentryAthleteSync: () => null }))
 jest.mock('../../components/TelemetryLifecycle', () => ({ TelemetryLifecycle: () => null }))
-jest.mock('../../components/feedback/BugReportProvider', () => ({
-  BugReportProvider: ({ children }: { children: React.ReactNode }) => children,
+jest.mock('../../components/feedback/FeedbackProvider', () => ({
+  FeedbackProvider: ({ children }: { children: React.ReactNode }) => children,
 }))
 jest.mock('../../components/launch/LaunchBoundary', () => ({
   LaunchBoundary: ({ children }: { children: React.ReactNode }) => children,

@@ -3,7 +3,7 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertVisible: "Continue with Google"
 - assertNotVisible: "Continue with Apple"
 - runFlow: ../subflows/_sign-in.yaml
@@ -34,16 +34,16 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "(?i)training info"
     timeout: 30000
-# The profile list scrolls inside the page. Maestro web only scrolls the window,
-# and it omits text that sits outside the viewport.
-- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
+# Sign out is the last thing in App settings, which scrolls inside the page.
+# Maestro web only scrolls the window, and it omits text outside the viewport.
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith("/")) base = base.slice(0, -1); if (base.endsWith("/sign-in")) base = base.slice(0, -8); output.signOutUrl = base + "/settings#sign-out"}
 - openLink: ${output.signOutUrl}
 - extendedWaitUntil:
     visible: "Sign out"
     timeout: 30000
-- takeScreenshot: 04-profile
+- takeScreenshot: 04-settings
 # Sign out is a text action with an accessibility label, which web reports
-# in place of its testID (profile-sign-out), so tap it by its words.
+# in place of its testID (settings-sign-out), so tap it by its words.
 - tapOn: "Sign out"
 # Signed out means the First Run, with "I have an account" one tap away.
 - extendedWaitUntil:

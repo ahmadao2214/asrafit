@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { rememberAthleteSport } from '../../../lib/loadingMark'
-import { BugReporter } from '../../feedback/BugAction'
+import { FeedbackOpener } from '../../feedback/opener'
 import { SystemThemeProvider } from '../../system'
 import type { BrokenKitProps } from '../brokenKitProps'
 
@@ -31,7 +31,7 @@ const open = jest.fn()
 
 const failed = (reporter = false) => (
   <TamaguiProvider config={config}>
-    <BugReporter.Provider value={reporter ? { current: 'history', reporting: false, open } : null}>
+    <FeedbackOpener.Provider value={reporter ? { current: 'history', isOpen: false, open } : null}>
       <SystemThemeProvider sport="basketball" scheme="chalkboard">
         <FailedScreen
           testID="failed"
@@ -40,7 +40,7 @@ const failed = (reporter = false) => (
           onRetry={onRetry}
         />
       </SystemThemeProvider>
-    </BugReporter.Provider>
+    </FeedbackOpener.Provider>
   </TamaguiProvider>
 )
 

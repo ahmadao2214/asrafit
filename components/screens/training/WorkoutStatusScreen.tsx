@@ -1,4 +1,4 @@
-import { BugAction } from '../../feedback/BugAction'
+import { ReportBugAction } from '../../feedback'
 import React from 'react'
 import { YStack } from 'tamagui'
 import { LoadingScreen } from '../../loading'
@@ -42,7 +42,7 @@ function WorkoutStatusInner({
       {actionLabel ? (
         <TextAction label={actionLabel} onPress={onAction} testID={`${testID}-action`} />
       ) : null}
-      {reportable ? <BugAction /> : null}
+      {reportable ? <ReportBugAction /> : null}
     </YStack>
   )
 }

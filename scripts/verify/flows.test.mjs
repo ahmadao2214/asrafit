@@ -88,7 +88,7 @@ describe('web flows', () => {
     expect(notes).toContain('left Chromium at `data:,`')
   })
 
-  it('records sign-in through Profile sign-out', () => {
+  it('records sign-in through sign-out in App settings', () => {
     const flow = expandFlow(path.join(root, '.maestro/web/sign-in.yaml'))
     const screen = [
       fs.readFileSync(path.join(root, 'app/(athlete)/index.tsx'), 'utf8'),
@@ -108,9 +108,9 @@ describe('web flows', () => {
     const card = flow.indexOf('id: today-workout-card')
     const workout = flow.indexOf('assertVisible: "Start Workout"')
     const shot = flow.indexOf('takeScreenshot: 03-today')
-    const signOut = flow.indexOf('profile#sign-out')
+    const signOut = flow.indexOf('settings#sign-out')
     const signOutLabel = flow.indexOf('visible: "Sign out"')
-    const profileShot = flow.indexOf('takeScreenshot: 04-profile')
+    const settingsShot = flow.indexOf('takeScreenshot: 04-settings')
     const signedOut = flow.lastIndexOf(
       `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`
     )
@@ -122,8 +122,8 @@ describe('web flows', () => {
     expect(shot).toBeGreaterThan(workout)
     expect(signOut).toBeGreaterThan(shot)
     expect(signOutLabel).toBeGreaterThan(signOut)
-    expect(profileShot).toBeGreaterThan(signOutLabel)
-    expect(signedOut).toBeGreaterThan(profileShot)
+    expect(settingsShot).toBeGreaterThan(signOutLabel)
+    expect(signedOut).toBeGreaterThan(settingsShot)
     expect(stop).toBeGreaterThan(flow.indexOf('takeScreenshot: 05-signed-out'))
   })
 
@@ -759,13 +759,15 @@ describe('app settings skin tone journey (#250)', () => {
     ...new Set(
       steps
         .map((s) => s.id)
-        .filter((id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Skin tone, '))
+        .filter(
+          (id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Figure skin tone, ')
+        )
     ),
   ]
 
   it('chooses a tone, sees it on the row, and restores the default', () => {
-    const row = (tone) => `settings-skin-tone|Skin tone, ${tone}`
-    const value = (tone) => `Skin tone, ${tone}`
+    const row = (tone) => `settings-skin-tone|Figure skin tone, ${tone}`
+    const value = (tone) => `Figure skin tone, ${tone}`
     const reset = 'settings-skin-tone-reset|Use default skin tone, Medium light'
     const order = [
       (s) => s.name === 'assertVisible' && s.id === value('Medium light'),
@@ -786,7 +788,7 @@ describe('app settings skin tone journey (#250)', () => {
   })
 
   it("checks the row's tone by its label alone, never through the row's fixed testID", () => {
-    // "settings-skin-tone|Skin tone, Dark" also matches the row's testID, which is the same
+    // "settings-skin-tone|Figure skin tone, Dark" also matches the row's testID, which is the same
     // for every tone, so a check written that way passes with the wrong tone on screen.
     for (const name of ['app-settings', 'workout-log-finish']) {
       const loose = journeySteps(name)
@@ -821,16 +823,16 @@ describe('app settings skin tone journey (#250)', () => {
   it('chooses a tone off the default in Settings before the workout reaches Execute', () => {
     const workout = journeySteps('workout-log-finish')
     const order = [
-      (s) => s.name === 'tapOn' && s.id === 'profile-app-settings|App settings',
+      (s) => s.name === 'runFlow' && s.value === '../subflows/_open-app-settings.yaml',
       (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-e|Dark skin tone',
       (s) => s.name === 'tapOn' && s.id === 'settings-skin-tone-done|Done',
-      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'Skin tone, Dark',
+      (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'Figure skin tone, Dark',
       (s) => s.name === 'takeScreenshot' && s.value === '00-skin-tone-dark',
       // the reload, then Settings again: the tone must come back from the device
       (s) => s.name === 'openLink',
-      (s) => s.name === 'tapOn' && s.id === 'profile-app-settings|App settings',
-      (s) => s.name === 'assertVisible' && s.id === 'Skin tone, Dark',
-      (s) => s.name === 'assertNotVisible' && s.id === 'Skin tone, Medium light',
+      (s) => s.name === 'runFlow' && s.value === '../subflows/_open-app-settings.yaml',
+      (s) => s.name === 'assertVisible' && s.id === 'Figure skin tone, Dark',
+      (s) => s.name === 'assertNotVisible' && s.id === 'Figure skin tone, Medium light',
       (s) => s.name === 'takeScreenshot' && s.value === '00b-skin-tone-after-reload',
       (s) => s.name === 'extendedWaitUntil' && !s.gone && s.id === 'today-workout-card',
       (s) => s.name === 'tapOn' && s.id?.startsWith('today-open-workout|'),
@@ -868,15 +870,15 @@ describe('app settings skin tone journey (#250)', () => {
     const known = new Set([
       'settings-skin-tone-done|Done',
       `settings-skin-tone-reset|Use default skin tone, ${labels.b}`,
-      ...Object.values(labels).map((label) => `settings-skin-tone|Skin tone, ${label}`),
-      ...Object.values(labels).map((label) => `Skin tone, ${label}`),
+      ...Object.values(labels).map((label) => `settings-skin-tone|Figure skin tone, ${label}`),
+      ...Object.values(labels).map((label) => `Figure skin tone, ${label}`),
       ...Object.entries(labels).map(
         ([tone, label]) => `settings-skin-tone-${tone}|${label} skin tone`
       ),
     ])
     const workoutIds = journeySteps('workout-log-finish')
       .map((s) => s.id)
-      .filter((id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Skin tone, '))
+      .filter((id) => id?.startsWith('settings-skin-tone') || id?.startsWith('Figure skin tone, '))
     expect(skinIds.length).toBeGreaterThan(0)
     expect(workoutIds.length).toBeGreaterThan(0)
     expect([...skinIds, ...workoutIds].filter((id) => !known.has(id))).toEqual([])
@@ -984,7 +986,14 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['app-settings', 'settings-legal', 'settings-telemetry', 'sign-in'],
+        flows: [
+          'app-settings',
+          'app-tour',
+          'settings-legal',
+          'settings-telemetry',
+          'sign-in',
+          'whats-new',
+        ],
       })
     }
     // A journey's own files run that journey and nothing else.
@@ -996,7 +1005,7 @@ describe('sharding and affected-flow selection', () => {
         })
       }
     }
-    // Profile hosts the maxes, Training Science, Feedback & support, App settings and Sign out.
+    // Profile hosts the maxes, the training answers and the App settings row.
     for (const file of [
       'app/(athlete)/profile.tsx',
       'components/screens/record/ProfileScreen.tsx',
@@ -1006,13 +1015,13 @@ describe('sharding and affected-flow selection', () => {
         flows: [
           'app-settings',
           'app-tour',
-          'feedback',
           'profile',
           'profile-experience',
           'settings-legal',
           'settings-telemetry',
           'sign-in',
           'training-days',
+          'whats-new',
         ],
       })
     }
@@ -1028,6 +1037,17 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/ExperienceSheet.tsx'], { available }).flows
     ).toEqual(['profile-experience'])
+    expect(
+      selectAffectedFlows(
+        [
+          'app/(athlete)/whats-new.tsx',
+          'components/screens/record/WhatsNewScreen.tsx',
+          'lib/whatsNew.ts',
+          'lib/whatsNewStorage.web.ts',
+        ],
+        { available }
+      ).flows
+    ).toEqual(['whats-new'])
     // Shared workout pieces and the workout stack's layout run the full PR suite.
     expect(
       selectAffectedFlows(['components/screens/training/WorkoutReviewScreen.tsx'], { available })
@@ -1038,7 +1058,7 @@ describe('sharding and affected-flow selection', () => {
     )
     // The feedback sheets are also opened from workout screens and the crash screen.
     expect(
-      selectAffectedFlows(['components/feedback/BugReportSheet.tsx'], { available }).flows
+      selectAffectedFlows(['components/feedback/SendFeedbackSheet.tsx'], { available }).flows
     ).toEqual(prAll)
     // Shared/backend helpers must ALWAYS force the full PR suite
     expect(selectAffectedFlows(['lib/firstRunRoutes.ts'], { available }).flows).toEqual(prAll)

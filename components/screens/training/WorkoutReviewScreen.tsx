@@ -4,6 +4,7 @@ import { XStack, YStack } from 'tamagui'
 import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { ReviewLift, WorkoutReviewData } from '../../../lib/workoutScreens'
+import type { FeedbackOrigin } from '../../feedback'
 import {
   Body,
   Display,
@@ -25,8 +26,8 @@ export interface WorkoutReviewScreenProps {
   /** That start is on its way, and once it is slow a line says so. */
   starting?: boolean
   startSlow?: boolean
-  /** The bug button at the end of the top bar: report a problem with this workout. */
-  onReport?: () => void
+  /** The flag at the end of the top bar, and the workout its feedback names. */
+  feedback?: FeedbackOrigin
   testID?: string
 }
 
@@ -94,20 +95,14 @@ function WorkoutReviewInner({
   onDoAgain,
   starting = false,
   startSlow = false,
-  onReport,
+  feedback,
   testID,
 }: Required<Pick<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>) {
   return (
     <TrainingScreen sport={sport} scheme={scheme} ground="instrument" testID={testID}>
       <YStack gap="$2">
-        <DetailTopBar
-          context={data.context}
-          onBack={onBack}
-          onReport={onReport}
-          reportLabel="Report a problem with this workout"
-          testID={testID}
-        />
+        <DetailTopBar context={data.context} onBack={onBack} feedback={feedback} testID={testID} />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         <Body numeric>{data.meta}</Body>
       </YStack>

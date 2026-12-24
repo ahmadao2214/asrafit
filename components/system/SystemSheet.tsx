@@ -1,4 +1,4 @@
-import { RegisterSheet } from '../feedback/BugAction'
+import { RegisterSheet } from '../feedback/opener'
 import React, {
   createContext,
   useContext,

@@ -2,8 +2,8 @@ url: ${VERIFY_URL}
 ---
 # Profile on the redesign screen (components/screens/record/ProfileScreen):
 # the name leads and opens the Name sheet, the three core maxes sit in one
-# card, a max opens the Max sheet, and Training Science opens Understanding
-# your numbers in place.
+# card, a max opens the Max sheet, and a Training info row links to Training
+# Science. App settings, and Training Science from there: settings-legal.yaml.
 # Persona state onboarded. Preview a set and close without saving it.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
@@ -47,41 +47,9 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 15000
-# Last assessment explains itself too, and links to Your profile factors.
-# Opening it closes Category; the short swipe on Profile only brings the link
-# above the tab bar. (Experience opens an editor: profile-experience.yaml.)
+# (Experience opens an editor: profile-experience.yaml.)
 - tapOn:
-    id: 'profile-assessment|Last assessment, .*'
-- extendedWaitUntil:
-    visible: 'You last answered the assessment on .*'
-    timeout: 15000
-- swipe:
-    start: 50%, 70%
-    end: 50%, 45%
-    duration: 800
-- tapOn: 'More in Training Science'
-- extendedWaitUntil:
-    visible:
-      id: training-science-factors-body
-    timeout: 30000
-- assertVisible: 'Beyond your sport, two factors.*'
-- takeScreenshot: 01d-factors-in-training-science
-- tapOn: 'Back'
-# Profile keeps the scroll from the swipe above. Check the open row first,
-# then bring the title and the maxes card back into view.
-- extendedWaitUntil:
-    visible: 'You last answered the assessment on .*'
-    timeout: 15000
-- swipe:
-    start: 50%, 30%
-    end: 50%, 75%
-    duration: 800
-- extendedWaitUntil:
-    visible:
-      id: profile-title
-    timeout: 15000
-- tapOn:
-    id: 'profile-assessment|Last assessment, .*'
+    id: 'profile-category|Category, .*'
 - assertNotVisible: 'More in Training Science'
 - tapOn:
     id: profile-add-maxes
@@ -173,36 +141,4 @@ url: ${VERIFY_URL}
       text: 'Renamed Athlete'
     timeout: 30000
 - takeScreenshot: 02e-name-saved
-# Training Science sits below the 625px viewport, inside the screen's
-# ScrollView. Maestro web only scrolls the window, so swipe the inner view.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- tapOn: 'Training Science'
-- extendedWaitUntil:
-    visible:
-      id: training-science-title
-    timeout: 30000
-- assertVisible: 'The three phases'
-# The section rows sit under the three phase cards; swipe them into view.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- swipe:
-    start: 50%, 80%
-    end: 50%, 20%
-    duration: 800
-- tapOn: 'Understanding your numbers'
-- extendedWaitUntil:
-    visible:
-      id: understanding-numbers-title
-    timeout: 15000
-- assertVisible: '(?i)1RM · One-rep max'
-- takeScreenshot: 03-understanding-numbers
-- tapOn: 'Back'
-- extendedWaitUntil:
-    visible: 'The three phases'
-    timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
