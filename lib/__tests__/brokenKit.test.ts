@@ -327,7 +327,6 @@ describe('drawBrokenKit', () => {
     expect(SPORTS.some((sport) => leftToMove(sport, KIT_FIX_MS - 200) > 0.75)).toBe(true)
   })
 
-  // the cross-country sign's swing is still fading out, by a tenth of a point
   it('stands still after KIT_REST_MS, unless the kit reads the clock', () => {
     const asksForClock = (sport: SportSlug, fixing: boolean) => {
       let asked = false

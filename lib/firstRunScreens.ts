@@ -14,7 +14,7 @@ import {
 } from './firstRun'
 import { STEP_ROUTES } from './firstRunRoutes'
 import { getSportSlug } from './intakeUI'
-import { DEFAULT_SPORT, isSportSlug, type Scheme, type SportSlug } from './sportTokens'
+import { DEFAULT_SPORT, knownSportSlug, type Scheme, type SportSlug } from './sportTokens'
 import {
   BODYWEIGHT_SETUP,
   GYM_SETUP,
@@ -33,13 +33,6 @@ export interface SeededSport {
   name: string
 }
 
-/** The board slug for a Convex sport name, or null for a name the boards don't know. */
-export function slugForSportName(name: string): SportSlug | null {
-  const slug = getSportSlug(name)
-  if (isSportSlug(slug)) return slug
-  return slug === 'track' ? 'track-sprints-jumps' : null
-}
-
 /** The slug of the sport the draft holds, or null when none is chosen (or it isn't seeded). */
 export function draftSportSlug(
   sports: readonly SeededSport[] | undefined,
@@ -47,21 +40,27 @@ export function draftSportSlug(
 ): SportSlug | null {
   if (!sports || !sportId) return null
   const sport = sports.find((s) => s._id === sportId)
-  return sport ? slugForSportName(sport.name) : null
+  return knownSportSlug(sport?.name)
 }
 
 /** The sports both this app can draw and this deployment can save, so no tile ignores its tap. */
 export function availableSportSlugs(sports: readonly SeededSport[] | undefined): SportSlug[] {
-  const slugs = (sports ?? []).map((s) => slugForSportName(s.name))
+  const slugs = (sports ?? []).map((s) => knownSportSlug(s.name))
   return [...new Set(slugs.filter((slug) => slug !== null))]
 }
 
-/** The Convex id for a tapped slug, or null when that sport isn't seeded in this deployment. */
+/**
+ * The Convex id for a tapped slug, or null when that sport isn't seeded in this deployment.
+ * The sport's own row comes before one with a name it had before.
+ */
 export function sportIdForSlug(
   sports: readonly SeededSport[] | undefined,
   slug: SportSlug
 ): string | null {
-  return sports?.find((s) => slugForSportName(s.name) === slug)?._id ?? null
+  const row =
+    sports?.find((s) => getSportSlug(s.name) === slug) ??
+    sports?.find((s) => knownSportSlug(s.name) === slug)
+  return row?._id ?? null
 }
 
 /**

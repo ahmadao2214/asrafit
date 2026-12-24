@@ -129,7 +129,7 @@ const SPORTS = [
   ['Football', 4, 'man', 'Touchdown catch'],
   ['Badminton', 3, 'woman', 'Jump smash'],
   ['Pickleball', 3, 'man', 'Third-shot drop'],
-  ['Track (Distance)', 1, 'woman', 'Final straight'],
+  ['Running', 1, 'woman', 'Final straight'],
   ['Baseball', 3, 'man', 'Home run'],
   ['Softball', 3, 'woman', 'Home run'],
 ]
@@ -267,9 +267,9 @@ test.each(['whiteboard', 'chalkboard'])(
   }
 )
 
-test('Soccer and Track share the approved sprint with different athletes', async () => {
+test('Soccer and Running share the approved sprint with different athletes', async () => {
   const clips = await page.evaluate(() =>
-    [frames.sprint, womensFrames.sprint, skills['Track (Distance)']].map(({ light, dark, n }) => ({
+    [frames.sprint, womensFrames.sprint, skills.Running].map(({ light, dark, n }) => ({
       light,
       dark,
       n,
@@ -296,7 +296,7 @@ test('Soccer and Track share the approved sprint with different athletes', async
   await showDrills()
   for (const [sport, sprint] of [
     ['Soccer', clips[0]],
-    ['Track (Distance)', clips[1]],
+    ['Running', clips[1]],
   ]) {
     await page.selectOption('#exampleSport', sport)
     expect(await page.evaluate(() => drills[2].getAttribute('src'))).toBe(sprint.light)

@@ -102,7 +102,7 @@ export type SportBoardSpec = SportBoard & {
   sport: SportSlug
   name: string
   /** What the finish is called, e.g. "First game" or "First meet". */
-  firstEvent: 'First game' | 'First meet'
+  firstEvent: 'First game' | 'First meet' | 'First race'
   /** Seed for the chalk wobble, so every platform draws the same hand. */
   seed: number
   tints: readonly TintZone[]

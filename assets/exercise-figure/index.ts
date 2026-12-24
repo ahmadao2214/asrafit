@@ -252,9 +252,6 @@ export const PAYOFF_MOTION_BASE64 = {
   get block_start(): string {
     return require('./block_start.wfm.ts').default
   },
-  get track_finish(): string {
-    return require('./track_finish.wfm.ts').default
-  },
   get back_tuck(): string {
     return require('./back_tuck.wfm.ts').default
   },
@@ -269,9 +266,6 @@ export const PAYOFF_MOTION_BASE64 = {
   },
   get double_leg(): string {
     return require('./double_leg.wfm.ts').default
-  },
-  get platform_dive(): string {
-    return require('./platform_dive.wfm.ts').default
   },
   get roundhouse(): string {
     return require('./roundhouse.wfm.ts').default

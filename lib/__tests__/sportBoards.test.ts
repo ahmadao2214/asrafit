@@ -55,17 +55,18 @@ describe('sport board registry', () => {
     expect(BOARD_SPECS.baseball.firstEvent).toBe('First game')
     expect(BOARD_SPECS['track-sprints-jumps'].firstEvent).toBe('First meet')
     expect(BOARD_SPECS.swimming.firstEvent).toBe('First meet')
+    expect(BOARD_SPECS.running.firstEvent).toBe('First race')
     for (const sport of ALL_SPORTS) {
-      expect(['First game', 'First meet']).toContain(BOARD_SPECS[sport].firstEvent)
+      expect(['First game', 'First meet', 'First race']).toContain(BOARD_SPECS[sport].firstEvent)
     }
   })
 
-  it('resolves names, slugs and the legacy track alias', () => {
+  it('resolves names, slugs and the names a sport had before', () => {
     expect(boardSpecFor('Track (Sprints/Jumps)').sport).toBe('track-sprints-jumps')
     expect(boardSpecFor('track').sport).toBe('track-sprints-jumps')
     expect(boardSpecFor('Baseball').sport).toBe('baseball')
     expect(boardSpecFor('Ice Hockey').sport).toBe('ice-hockey')
-    expect(boardSpecFor('Cross Country').sport).toBe('cross-country')
+    expect(boardSpecFor('Cross Country').sport).toBe('running')
     expect(boardSpecFor(null).sport).toBe('basketball')
     expect(boardSpecFor('curling').sport).toBe('basketball')
   })
@@ -411,8 +412,8 @@ describe('read aloud', () => {
     expect(boardAccessibilityLabel('swimming', 'program')).toBe(
       'Swimming training play showing Build, Train, and Sharpen leading to your first meet.'
     )
-    expect(boardAccessibilityLabel('cross-country', 'program')).toBe(
-      'Cross Country training play showing Build, Train, and Sharpen leading to your first meet.'
+    expect(boardAccessibilityLabel('running', 'program')).toBe(
+      'Running training play showing Build, Train, and Sharpen leading to your first race.'
     )
     expect(boardAccessibilityLabel('basketball', 'nextLeg', 2)).toBe(
       'Basketball training play moved to Sharpen, leg 3 of 3.'

@@ -74,7 +74,6 @@ type SportChainId =
   | 'soccer'
   | 'softball'
   | 'tennis'
-  | 'distance'
   | 'sprints'
   | 'volleyball'
   | 'weightlifting'
@@ -83,7 +82,6 @@ type SportChainId =
   | 'shot'
   | 'tuck'
   | 'toetouch'
-  | 'platform'
   | 'block'
   | 'corner'
   | 'layout'
@@ -564,27 +562,6 @@ const DIRECTIONS = {
       2.3
     ),
   },
-  track_finish: {
-    ink: LEGS,
-    // The last strides, out at the line.
-    effort: drive(0.5, 1.36),
-    // It stops just past the line, and the runner does not.
-    shot: riding(
-      -128,
-      9,
-      track([
-        [0, 7.4],
-        [0.6, 5.4],
-        [1.1, 2.5],
-        [1.5, 0.95],
-        [1.8, 0.65],
-        [2.1, 0.65],
-      ]),
-      always(1.12),
-      always(2.9),
-      2.2
-    ),
-  },
   gridiron_catch: {
     ink: LEGS,
     effort: drive(0.3, 1),
@@ -613,31 +590,6 @@ const DIRECTIONS = {
         [1.8, 2.9],
       ]),
       2.6
-    ),
-  },
-  platform_dive: {
-    ink: LEGS,
-    effort: drive(0.36, 0.8),
-    // Down with the diver, until the water has them.
-    shot: riding(
-      -98,
-      5,
-      track([
-        [0.4, -0.25],
-        [0.9, -0.5],
-        [1.6, -0.95],
-      ]),
-      track([
-        [0.5, 0.95],
-        [0.95, 0.9],
-        [1.6, -0.55],
-        [1.9, -0.65],
-      ]),
-      track([
-        [0.4, 2.7],
-        [0.95, 3.1],
-      ]),
-      2.4
     ),
   },
   block_dive: {
@@ -885,7 +837,6 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   baseball_swing: TOUCHDOWN + TAIL,
   softball_swing: TOUCHDOWN + TAIL,
   gridiron_catch: AWAY + 0.1,
-  track_finish: AWAY + 0.1,
   slap_shot: TOUCHDOWN + TAIL,
   lacrosse_shot: TOUCHDOWN + TAIL,
   block_start: AWAY + 0.1,
@@ -894,7 +845,6 @@ const PERFORMED: Partial<Record<ClipId, number>> = {
   double_leg: TOUCHDOWN + TAIL,
   back_tuck: TOUCHDOWN + TAIL,
   toe_touch: TOUCHDOWN + TAIL,
-  platform_dive: AWAY + 0.1,
   block_dive: AWAY + 0.1,
   try_dive: AWAY + 0.1,
   layout_grab: AWAY + 0.1,
@@ -1565,18 +1515,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'start',
     held: 1,
   }),
-  distance: sportChain({
-    clip: 'track_finish',
-    opener: 'endurance',
-    base: 'lunge',
-    into: 2.4,
-    leaves: true,
-    env: 'finish_line',
-    drive: 0.7,
-    hit: 1.32,
-    strike: 'finish',
-    held: 1.34,
-  }),
   roundhouse: sportChain({
     clip: 'roundhouse',
     opener: 'strength',
@@ -1623,18 +1561,6 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     hit: 1.27,
     strike: 'jump',
     held: 1.27,
-  }),
-  platform: sportChain({
-    clip: 'platform_dive',
-    opener: 'power',
-    base: 'bodyweight_squat',
-    into: 2.86,
-    leaves: true,
-    env: 'dive_platform',
-    drive: 0.36,
-    hit: 1.08,
-    strike: 'dive',
-    held: 1.08,
   }),
   block: sportChain({
     clip: 'block_dive',
@@ -2090,16 +2016,14 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   soccer: 'soccer',
   softball: 'softball',
   tennis: 'tennis',
-  'track-distance': 'distance',
   'track-sprints-jumps': 'sprints',
   volleyball: 'volleyball',
   weightlifting: 'weightlifting',
-  'cross-country': 'course',
+  running: 'course',
   'martial-arts': 'roundhouse',
   wrestling: 'shot',
   gymnastics: 'tuck',
   cheerleading: 'toetouch',
-  diving: 'platform',
   swimming: 'block',
   rugby: 'corner',
   'ultimate-frisbee': 'layout',
@@ -2556,7 +2480,6 @@ const APPEAR = 0.17
  */
 const UPENDED: Partial<Record<ClipId, readonly [number, number]>> = {
   back_tuck: [0.9, 1.65],
-  platform_dive: [0.95, Infinity],
   block_dive: [1.25, Infinity],
   roundhouse: [0.9, 1.2],
 }
@@ -2693,8 +2616,7 @@ const LYING = 0.3
 /** The scene's equipment flag for a place whose floor ends over water (`scene.flags.x`). */
 const OVER_WATER = 3
 /** How high the water of a place stands, where it has any. */
-const waterOf = (env: EnvKind): number | null =>
-  env === 'dive_platform' || env === 'swim_block' ? VENUE[env].water : null
+const waterOf = (env: EnvKind): number | null => (env === 'swim_block' ? VENUE[env].water : null)
 /** Balls that are not in the hands, up to this motion time: a blend leaves them on their own path. */
 const FLIES_UNTIL: Partial<Record<ClipId, number>> = {
   soccer_strike: Infinity,
@@ -2745,7 +2667,6 @@ const OWN_GROUND: ReadonlySet<EnvKind> = new Set<EnvKind>([
   'dojo_mat',
   'wrestling_mat',
   'panel_mat',
-  'dive_platform',
   'swim_block',
 ])
 
@@ -2797,10 +2718,7 @@ function boardHalf(t: number, s: 1 | -1): Part {
  * throw takes it: a point's height in the mesh is its speed, so one matrix throws them all, and what
  * was thrown lower falls back first. `size` is how far out and up it goes.
  */
-function splash(
-  t: number,
-  { entry, y, size, water }: (typeof VENUE)['swim_block' | 'dive_platform']
-) {
+function splash(t: number, { entry, y, size, water }: (typeof VENUE)['swim_block']) {
   const a = t - entry
   const wet = a > 0
   const out = size * (1 - Math.exp(-9 * a))
@@ -2840,7 +2758,6 @@ const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
       },
     ]
   },
-  dive_platform: (t) => splash(t, VENUE.dive_platform),
   swim_block: (t) => splash(t, VENUE.swim_block),
 }
 /** The hoop fades out before the camera could turn behind its board. */
