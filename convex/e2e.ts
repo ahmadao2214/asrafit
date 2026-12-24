@@ -285,7 +285,7 @@ export const provision = internalMutation({
           },
         })
       }
-      // Weeks on plan (lib/weeksOnPlan): every day of the two Sunday-to-Saturday
+      // A streak (lib/streak): every day of the two Sunday-to-Saturday
       // weeks before this one, at noon UTC, for the 7-day persona. The weight
       // goes up 5 lb a workout, from 50 to 120, so History has lifts to draw
       const days = [...twoWeeksOnPlanBefore(now), now]

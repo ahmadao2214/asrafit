@@ -22,7 +22,6 @@ import {
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import {
-  calendarWeeks,
   changedSlots,
   daysAfterCheckIn,
   defaultTrainingDays,
@@ -37,7 +36,7 @@ import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
-import { weeksOnPlan, localDayArgs } from '../lib/weeksOnPlan'
+import { localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
@@ -211,34 +210,6 @@ export const getCurrentProgramState = query({
  */
 export const getWorkoutLookupParams = getCurrentProgramState
 
-type LocalDay = { today: string; timezoneOffsetMinutes: number }
-
-/** The athlete's day as the streak reads it. Without a real date, the server's. */
-export function localDayOf({ today, timezoneOffsetMinutes }: AthleteDay): LocalDay {
-  if (!today || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return localDayArgs()
-  const offset = Number.isFinite(timezoneOffsetMinutes) ? (timezoneOffsetMinutes ?? 0) : 0
-  // Real offsets run from UTC-12 to UTC+14
-  return { today, timezoneOffsetMinutes: Math.min(720, Math.max(-840, offset)) }
-}
-
-/** Consecutive weeks on plan, from the program's finished workouts (lib/weeksOnPlan). */
-export function weeksOnPlanOf(
-  program: Doc<'user_programs'>,
-  intake: Doc<'intake_responses'> | null,
-  sessions: readonly Doc<'gpp_workout_sessions'>[],
-  localDay: LocalDay
-): number {
-  const { timezoneOffsetMinutes } = localDay
-  return weeksOnPlan({
-    completedAt: sessions.map((s) => s.completedAt ?? s.startedAt),
-    workoutsPerWeek:
-      intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3),
-    plannedInWeek: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.due,
-    ...localDay,
-    pausedAt: program.pausedAt,
-  })
-}
-
 /**
  * Get user's progress summary with all metrics
  *
@@ -319,9 +290,9 @@ export const getProgressSummary = query({
       // Coverage metrics
       uniqueExercisesPerformed: uniqueExerciseIds.size,
 
-      // Consistency: consecutive weeks on plan, derived from the sessions
-      // (lib/weeksOnPlan). user_progress is never written, so it isn't read.
-      weeksOnPlan: weeksOnPlanOf(program, intake, completedSessions, localDay),
+      // Consistency: the streak, derived from the sessions (lib/streak).
+      // user_progress is never written, so it isn't read.
+      weeksOnPlan: programStreak(program, intake, completedSessions, localDay).weeks,
 
       // Pause status
       isPaused: !!program.pausedAt,
