@@ -66,18 +66,38 @@ describe('Step 1, the sport', () => {
     expect(base.onSelectSport).toHaveBeenCalledWith('soccer')
   })
 
-  it('searches the list, and points at a popular sport instead of finding nothing', () => {
+  it('searches every sport, the popular ones too', () => {
     render(<FirstRunSportScreen {...base} />, { wrapper })
     search('swim')
     expect(screen.getByTestId('sport-row-swimming')).toBeTruthy()
     expect(screen.queryByTestId('sport-row-golf')).toBeNull()
     search('Pickle')
-    expect(screen.getByText('In Popular, above: Pickleball.')).toBeTruthy()
+    press('sport-match-pickleball')
+    expect(base.onSelectSport).toHaveBeenLastCalledWith('pickleball')
     search(' Jogging ')
-    expect(screen.getByText('In Popular, above: Track.')).toBeTruthy()
+    expect(screen.getByTestId('sport-match-track-sprints-jumps')).toBeTruthy()
     expect(screen.getByTestId('sport-row-cross-country')).toBeTruthy()
-    search('no-such-sport')
-    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+    expect(screen.queryByTestId('sport-search-empty')).toBeNull()
+  })
+
+  it('offers General Fitness and the whole list when nothing matches', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search(' Curling ')
+    expect(screen.getByText('No match for “Curling”.')).toBeTruthy()
+    press('sport-match-general-fitness')
+    expect(base.onSelectSport).toHaveBeenLastCalledWith('general-fitness')
+    press('sport-search-clear')
+    expect(screen.getByLabelText('Search sports').props.value).toBe('')
+    expect(screen.queryByTestId('sport-search-empty')).toBeNull()
+    expect(screen.getByTestId('sport-row-golf')).toBeTruthy()
+  })
+
+  it('never offers General Fitness when the backend cannot save it', () => {
+    const availableSports = ALL_SPORTS.filter((slug) => slug !== 'general-fitness')
+    render(<FirstRunSportScreen {...base} availableSports={availableSports} />, { wrapper })
+    search('curling')
+    expect(screen.getByText('No match for “curling”.')).toBeTruthy()
+    expect(screen.queryByText(/General Fitness/)).toBeNull()
   })
 
   it('keeps the search field at the top while the keyboard is up, so its matches show', () => {
@@ -120,7 +140,7 @@ describe('Step 1, the sport', () => {
       'pickleball',
     ])
     search('pickle')
-    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+    expect(screen.getByText('No match for “pickle”.')).toBeTruthy()
   })
 
   it('fits the popular names in their tiles at every text size', () => {

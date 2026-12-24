@@ -9,7 +9,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, YStack, type ColorTokens } from 'tamagui'
+import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
   ALL_SPORTS,
@@ -21,7 +21,15 @@ import {
 import { STAGE_GUTTER, STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { PickableSportMark } from '../../sport-icon/PickableSportMark'
-import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import {
+  MUTED_OPACITY,
+  Overline,
+  StatusNote,
+  Supporting,
+  TextAction,
+  hexWithAlpha,
+  systemRoles,
+} from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
@@ -40,6 +48,9 @@ export const PINNED_SPORTS = [
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)
+
+/** What an athlete whose sport isn't on the list can train for. */
+const ANY_SPORT = 'general-fitness' satisfies SportSlug
 
 /** Below this width, in points at the default text size, four labels don't fit in a row. */
 const FOUR_ACROSS_MIN_WIDTH = 350
@@ -155,6 +166,7 @@ interface SportTileProps {
   /** The surface behind the tile. The picked mark cuts its seams out in it. */
   groundColor: ColorTokens
   onSelect: () => void
+  testID?: string
 }
 
 function SportTile({
@@ -171,6 +183,7 @@ function SportTile({
   mutedColor,
   groundColor,
   onSelect,
+  testID = `sport-row-${slug}`,
 }: SportTileProps) {
   const rowRef = useRef<unknown>(null)
   const borderColor: ColorTokens = selected ? markerColor : mutedColor
@@ -227,7 +240,7 @@ function SportTile({
   return (
     <ChoicePressable
       ref={rowRef as never}
-      testID={`sport-row-${slug}`}
+      testID={testID}
       role="radio"
       accessibilityRole="radio"
       accessibilityLabel={displayName}
@@ -262,7 +275,7 @@ function SportTile({
           testID={`sport-icon-${slug}`}
         />
         <Text
-          testID={`sport-row-${slug}-label`}
+          testID={`${testID}-label`}
           fontFamily="$body"
           fontSize={12}
           lineHeight={LABEL_LINE}
@@ -284,8 +297,9 @@ function SportTile({
 /** The popular tiles grow with the phone; the rest of the list keeps one size. */
 const POPULAR_TILE = { min: 104, max: 132 } as const
 const SMALL_TILE = 96
+const SEARCH_FIELD = 48
 /** Everything on the step besides the two rows of popular tiles: two labels, the search field and the gaps. */
-const AROUND_TILES = 16 + 12 + 8 + 12 + 16 + 12 + 48
+const AROUND_TILES = 16 + 12 + 8 + 12 + 16 + 12 + SEARCH_FIELD
 
 function SportGrid({ children }: { children: React.ReactNode }) {
   return (
@@ -395,28 +409,44 @@ export function FirstRunSportScreen({
     )
   )
 
-  const restSports = useMemo(() => {
-    const trimmed = query.trim().toLowerCase()
+  const searched = query.trim()
+  // A search lists the popular sports it finds too: their tiles are off the
+  // screen while the keyboard is up.
+  const listedSports = useMemo(() => {
+    const words = searched.toLowerCase()
     const rest = availableSports
       .filter((slug) => !PINNED.has(slug))
       .sort((a, b) => SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]))
-    if (!trimmed) return rest
-    return rest.filter((slug) => matchesSearch(slug, trimmed))
-  }, [availableSports, query])
-
-  // A search for a pinned sport points up to its tile instead of listing it twice.
-  const inPopular = useMemo(() => {
-    const trimmed = query.trim().toLowerCase()
-    const pinned = trimmed ? pinnedSports.filter((slug) => matchesSearch(slug, trimmed)) : []
-    if (pinned.length === 0) return null
-    return `In Popular, above: ${pinned.map((slug) => SPORT_DISPLAY_NAMES[slug]).join(', ')}.`
-  }, [pinnedSports, query])
-
-  const visibleSports = useMemo(() => [...pinnedSports, ...restSports], [pinnedSports, restSports])
+    if (!words) return rest
+    return [...pinnedSports, ...rest].filter((slug) => matchesSearch(slug, words))
+  }, [availableSports, pinnedSports, searched])
 
   const tabStopSlug = useMemo(() => {
-    return visibleSports.find((s) => s === selectedSlug) ?? visibleSports[0]
-  }, [visibleSports, selectedSlug])
+    const visible = [...pinnedSports, ...listedSports]
+    return visible.find((slug) => slug === selectedSlug) ?? visible[0]
+  }, [pinnedSports, listedSports, selectedSlug])
+
+  const listedTile = (slug: SportSlug) => {
+    // Its tile under Popular is the one the Tab key stops at.
+    const twice = PINNED.has(slug)
+    return (
+      <SportTile
+        key={slug}
+        testID={twice ? `sport-match-${slug}` : undefined}
+        slug={slug}
+        displayName={SPORT_DISPLAY_NAMES[slug]}
+        selected={slug === selectedSlug}
+        isTabStop={!twice && slug === tabStopSlug}
+        height={SMALL_TILE}
+        width="31.5%"
+        markerColor={roles.marker}
+        wordsColor={roles.words}
+        mutedColor={mutedColor}
+        groundColor={roles.boardSurface}
+        onSelect={() => pick(slug)}
+      />
+    )
+  }
 
   return (
     <FirstRunShell
@@ -484,7 +514,7 @@ export function FirstRunSportScreen({
           autoCapitalize="none"
           returnKeyType="search"
           style={{
-            minHeight: 48,
+            minHeight: SEARCH_FIELD,
             paddingHorizontal: SPACE[3],
             paddingVertical: SPACE[2.5],
             borderRadius: RADIUS_ROLES.control,
@@ -497,34 +527,33 @@ export function FirstRunSportScreen({
             lineHeight: TYPE_SCALE.body.lineHeight,
           }}
         />
-        {inPopular && restSports.length > 0 ? (
-          <Supporting testID="sport-search-popular">{inPopular}</Supporting>
-        ) : null}
-        {restSports.length === 0 ? (
-          <Supporting testID="sport-search-empty">
-            {inPopular ?? 'No sports match that search.'}
-          </Supporting>
-        ) : (
-          <SportGrid>
-            {restSports.map((slug) => (
-              <SportTile
-                key={slug}
-                slug={slug}
-                displayName={SPORT_DISPLAY_NAMES[slug]}
-                selected={slug === selectedSlug}
-                isTabStop={slug === tabStopSlug}
-                height={SMALL_TILE}
-                width="31.5%"
-                markerColor={roles.marker}
-                wordsColor={roles.words}
-                mutedColor={mutedColor}
-                groundColor={roles.boardSurface}
-                onSelect={() => pick(slug)}
-              />
-            ))}
-            <GridPad count={restSports.length} columns={3} width="31.5%" />
-          </SportGrid>
-        )}
+        {/* A short result still leaves the page room to hold the field at the top. */}
+        <YStack minH={searched ? room - SEARCH_FIELD - SPACE[3] : undefined}>
+          {listedSports.length > 0 ? (
+            <SportGrid>
+              {listedSports.map(listedTile)}
+              <GridPad count={listedSports.length} columns={3} width="31.5%" />
+            </SportGrid>
+          ) : (
+            <XStack gap="$3" items="center" testID="sport-search-empty">
+              {availableSports.includes(ANY_SPORT) ? listedTile(ANY_SPORT) : null}
+              <YStack flex={1}>
+                <StatusNote testID="sport-search-empty-title">{`No match for “${searched}”.`}</StatusNote>
+                {availableSports.includes(ANY_SPORT) ? (
+                  <Supporting>Not on our list? Start with General Fitness.</Supporting>
+                ) : null}
+                <TextAction
+                  label="Show all sports"
+                  onPress={() => {
+                    searchRef.current?.blur()
+                    setQuery('')
+                  }}
+                  testID="sport-search-clear"
+                />
+              </YStack>
+            </XStack>
+          )}
+        </YStack>
       </YStack>
     </FirstRunShell>
   )
