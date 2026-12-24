@@ -164,6 +164,9 @@ function TodayContent({
       startPending={model.startPending}
       checkInSaving={model.checkInSaving}
       locked={model.locked}
+      askAway={model.askAway}
+      holdSaving={model.holdSaving}
+      holdSlow={model.holdSlow}
       warmupSheet={model.warmupSheet}
       {...model.actions}
     />

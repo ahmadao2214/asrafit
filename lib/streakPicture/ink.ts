@@ -47,7 +47,7 @@ export function streakColors(scheme: Scheme, ground: string): StreakColors {
 }
 
 /** The fire is redrawn by hand this many times a second. */
-const REDRAWS = 11
+export const REDRAWS = 11
 
 /** A smooth curve through the points, one every 2.5. */
 export function curve(points: readonly Point[]): Point[] {

@@ -36,7 +36,7 @@ import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
 import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
-import { localDayOf, programStreak } from './streak'
+import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
@@ -201,6 +201,8 @@ export const getCurrentProgramState = query({
       todayFocusTemplateId: scheduleOverride?.todayFocusTemplateId,
       hasTodayFocusOverride: !!scheduleOverride?.todayFocusTemplateId,
       hasSlotOverrides: (scheduleOverride?.slotOverrides?.length ?? 0) > 0,
+      /** The athlete said they're hurt or away, and not yet that they're back. */
+      streakHeld: isHeld(program.streakHolds),
     }
   },
 })

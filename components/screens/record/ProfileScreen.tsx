@@ -6,11 +6,13 @@ import {
   Plus,
   Settings,
   Target,
+  Tent,
   TrendingUp,
   User,
 } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { liftList, noMaxesSet } from '../../../lib/profileScreen'
+import { STILL_SAVING_HOLD } from '../../../lib/saveMessages'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
   Body,
@@ -87,6 +89,8 @@ export interface ProfileScreenProps {
   onAddMaxes?: () => void
   /** The Training days row opens the Training days sheet; without this it only states the number. */
   onChangeDays?: () => void
+  /** The "Hurt or away" switch, under Training days: the streak is on hold. Without it there is no row. */
+  hold?: { on: boolean; onToggle: () => void; slow: boolean }
   /** The Training equipment row opens its sheet; the row shows only with an answer. */
   onEditEquipment?: () => void
   /** The gender row shows only when this is wired. */
@@ -354,6 +358,7 @@ export function ProfileScreen({
   onEditMax,
   onAddMaxes,
   onChangeDays,
+  hold,
   onEditEquipment,
   onEditGender,
   onEditExperience,
@@ -442,6 +447,16 @@ export function ProfileScreen({
               numericValue
               onPress={onChangeDays}
               testID={`${testID}-training-days`}
+            />
+          ) : null}
+          {hold ? (
+            <RecordRow
+              icon={Tent}
+              label="Hurt or away"
+              supporting={hold.slow ? STILL_SAVING_HOLD : 'Holds your streak'}
+              checked={hold.on}
+              onPress={hold.onToggle}
+              testID={`${testID}-hold`}
             />
           ) : null}
           {profile.equipment ? (

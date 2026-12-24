@@ -37,6 +37,7 @@ const mockAction = jest.fn()
 jest.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockUser }) }))
 jest.mock('../../../convex/_generated/api', () => ({
   api: {
+    streak: { setHold: 'setHold', answerAway: 'answerAway' },
     userPrograms: { getCurrentProgramState: 'program' },
     gppWorkoutSessions: { getCurrentSession: 'session' },
     onboarding: { claimAppTour: 'claim', finishAppTour: 'finish' },

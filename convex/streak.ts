@@ -56,6 +56,11 @@ export function awayToAskAbout(...args: ProgramStreakArgs): string | null {
   return out && !(answered && answered >= out.on) ? out.from : null
 }
 
+/** On hold now: the last hold has no day back yet. */
+export function isHeld(holds: readonly StreakHold[] | undefined): boolean {
+  return !!holds?.some((hold) => hold.until === undefined)
+}
+
 /** The holds once the athlete says they're hurt or away today, or back. */
 export function holdsAfter(
   holds: readonly StreakHold[],

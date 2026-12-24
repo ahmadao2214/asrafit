@@ -3,7 +3,7 @@ import type { Streak } from '../streak'
 
 /** What the picture shows of a streak. */
 export interface StreakLook {
-  fire: 'none' | 'burning' | 'low' | 'out'
+  fire: 'none' | 'burning' | 'low' | 'out' | 'held'
   /** How big the fire is: 0 at one week, 1 at thirty. It grows fast, then slowly. */
   size: number
   /** Chalk lines in place of the fire, one for each day trained toward the first week. */
@@ -18,8 +18,8 @@ export function streakLook({ weeks, fire, thisWeek }: Streak): StreakLook {
   if (fire === 'unlit' || (fire === 'out' && thisWeek.trained > 0)) {
     return { fire: 'none', size: 0, marks: thisWeek.trained }
   }
-  // On hold it burns on: nothing was lost. The campfire comes with the hold itself.
-  return { fire: fire === 'held' ? 'burning' : fire, size, marks: 0 }
+  // A campfire is the same size for everyone
+  return { fire, size: fire === 'held' ? 0 : size, marks: 0 }
 }
 
 const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four']
@@ -30,11 +30,21 @@ function moreDays({ trained, toKeep }: Streak['thisWeek'], verb: 'light' | 'keep
   return `${COUNT_WORDS[left]} more ${verb}${left === 1 ? 's' : ''} it`
 }
 
+const ON_HOLD = 'On hold'
+
 /** The words beside the picture: the number once there is one, or what lights the fire. */
-export function streakWords({ weeks, fire, thisWeek }: Streak): { count: string; risk?: string } {
+export function streakWords({ weeks, fire, thisWeek }: Streak): {
+  count: string
+  /** The fire is about to go out. */
+  risk?: string
+  /** Quiet words about the number. */
+  side?: string
+} {
+  if (fire === 'held' && weeks === 0) return { count: ON_HOLD }
   if (fire === 'out' && thisWeek.trained === 0) return { count: 'Light it again' }
   if (weeks === 0) return { count: moreDays(thisWeek, 'light') }
   const count = `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`
+  if (fire === 'held') return { count, side: ON_HOLD }
   if (fire !== 'low') return { count }
   // Right after training, "Train or it goes out" would be wrong
   return {
@@ -45,7 +55,7 @@ export function streakWords({ weeks, fire, thisWeek }: Streak): { count: string;
 
 /** The whole picture in one line, for a screen reader. */
 export function streakLabel(streak: Streak): string {
-  const { count, risk } = streakWords(streak)
+  const { count, risk, side } = streakWords(streak)
   if (streak.weeks === 0) return count
-  return `Streak: ${count}${risk ? `. ${risk}` : ''}`
+  return [`Streak: ${count}`, risk ?? side].filter(Boolean).join('. ')
 }

@@ -62,6 +62,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    streak: { setHold: 'setHold', answerAway: 'answerAway' },
     programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
     userMaxes: { setMaxBySlug: 'setMaxBySlug', setMultipleMaxes: 'setMultipleMaxes' },
     gppWorkoutSessions: {
