@@ -4,7 +4,7 @@ import { Image, type HostInstance } from 'react-native'
 import { WelcomeMarkContext } from '../../launch/LaunchContext'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { APP_NAME, APP_WORDMARK } from '../../../lib/appName'
-import { DEFAULT_SPORT, LAUNCH_COPPER, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { DEFAULT_SPORT, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   ActionButton,
   Display,
@@ -118,7 +118,10 @@ function SplashScreenInner({
         >
           {tagline === SPLASH_TAGLINE ? (
             <>
-              <Supporting color={LAUNCH_COPPER[scheme] as ColorTokens} opacity={1}>
+              <Supporting
+                color={sportTheme(DEFAULT_SPORT, scheme).marker.hex as ColorTokens}
+                opacity={1}
+              >
                 {TAGLINE_LEAD}
               </Supporting>{' '}
               {TAGLINE_CLOSE}

@@ -117,16 +117,6 @@ const BOARD = {
   whiteboard: '#f4f1ee',
 } as const satisfies Record<Scheme, string>
 
-/**
- * The F in the app icon and the launch drawing. Both are part of the installed
- * app, so they stay copper until a native build redraws them. Use it only beside
- * that artwork.
- */
-export const LAUNCH_COPPER = {
-  chalkboard: '#d8875b',
-  whiteboard: '#884b28',
-} as const satisfies Record<Scheme, string>
-
 const NEUTRAL_HUE = 70
 
 const NEUTRAL_RECIPE = {

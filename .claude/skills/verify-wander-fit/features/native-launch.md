@@ -22,8 +22,8 @@ Preconditions: local Release build built with Xcode 27.2 / SDK 58 installed on a
 
 ### Launch art
 
-- Check the filled AF on the Home Screen. Record the cold launch. Measure time from the plain Chalkboard to the first stroke. Check the white chalk tracing the A, each copper stroke, then the mark settling above ASRAFIT. A faint outline before the first stroke or a jump to the complete logo fails this check. With Reduce Motion enabled the mark stays still.
-- After First Run appears, the launch overlay must be gone. On a signed-in cold launch with a slow Today query, watch the upper copper edge rise and the lower one reach Start Workout. The button can be tapped immediately. A fast Today load can skip the whole gesture.
+- Check the filled AF on the Home Screen. Record the cold launch. Measure time from the plain Chalkboard to the first stroke. Check the white chalk tracing the A, each Ember stroke, then the mark settling above ASRAFIT. A faint outline before the first stroke or a jump to the complete logo fails this check. With Reduce Motion enabled the mark stays still.
+- After First Run appears, the launch overlay must be gone. On a signed-in cold launch with a slow Today query, watch the upper Ember edge rise and the lower one reach Start Workout. The button can be tapped immediately. A fast Today load can skip the whole gesture.
 - Open a workout link directly and return from the background. Neither should replay the drawing or divert to Today.
 
 ### Sign-in return link (Android)
