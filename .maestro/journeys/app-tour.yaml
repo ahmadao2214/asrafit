@@ -2,6 +2,7 @@ url: ${VERIFY_URL}
 ---
 # An existing athlete starts on Today. Only Replay app tour, in App settings,
 # takes them into the tour. It ends on the row that opens App settings.
+# A second replay closes with a tap outside the card. first-run covers Skip.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -89,4 +90,46 @@ url: ${VERIFY_URL}
     timeout: 15000
 - assertNotVisible:
     id: tour-hint-week
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
+- repeat:
+    while:
+      notVisible:
+        id: "settings-replay-tour|Replay app tour"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 45%
+          duration: 500
+- tapOn:
+    id: "settings-replay-tour|Replay app tour"
+- extendedWaitUntil:
+    visible:
+      id: tour-hint-week
+    timeout: 15000
+# The tour ignores taps outside for 0.6 s after a card appears. Nothing here can
+# go right sooner, so this only spends the time: Back is never on the first stop.
+- extendedWaitUntil:
+    visible:
+      id: tour-back
+    timeout: 1500
+    optional: true
+# Over the tab bar, on History. The tour closes and the tap goes no further.
+- tapOn:
+    point: 62%, 96%
+- extendedWaitUntil:
+    notVisible:
+      id: tour-hint-week
+    timeout: 10000
+- assertVisible:
+    id: program-week-title
+- assertVisible:
+    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min.*"
+- assertNotVisible: "No workouts logged yet"
+- takeScreenshot: 07-closed-by-tap-outside
 - runFlow: ../subflows/_evidence-stop.yaml
