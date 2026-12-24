@@ -57,7 +57,7 @@ const BUILD: Record<FieldCategoryId, CategoryPools> = {
     },
     upper_a: {
       basic: ['push_up', 'elevated_inverted_row', 'assisted_pull_up'],
-      moderate: ['db_bench_press', 'inverted_row', 'half_kneeling_press', 'pull_up'],
+      moderate: ['db_bench_press', 'inverted_row', 'half_kneeling_press', 'assisted_pull_up'],
       advanced: [
         'db_bench_press',
         'feet_elevated_inverted_row',
@@ -117,7 +117,7 @@ const BUILD: Record<FieldCategoryId, CategoryPools> = {
     },
     upper_a: {
       basic: ['push_up', 'elevated_inverted_row', 'assisted_pull_up'],
-      moderate: ['db_bench_press', 'inverted_row', 'landmine_press', 'pull_up'],
+      moderate: ['db_bench_press', 'inverted_row', 'landmine_press', 'assisted_pull_up'],
       advanced: [
         'db_bench_press',
         'feet_elevated_inverted_row',
@@ -131,13 +131,13 @@ const BUILD: Record<FieldCategoryId, CategoryPools> = {
       advanced: ['weighted_pull_up', 'incline_db_press', 'db_row', 'landmine_press'],
     },
     power: {
-      basic: ['snap_down', 'broad_jump', 'pogo_hops'],
-      moderate: ['broad_jump', 'deceleration_skater_jump', 'med_ball_rotational_throw', 'sprint'],
+      basic: ['snap_down', 'broad_jump', 'ascending_skater_jumps'],
+      moderate: ['sprint', 'broad_jump', 'deceleration_skater_jump', 'med_ball_rotational_throw'],
       advanced: [
+        'sprint',
         'consecutive_broad_jumps',
         'lateral_single_leg_bounds',
         'med_ball_rotational_throw',
-        'sprint',
       ],
     },
     full_body: {
@@ -183,7 +183,7 @@ const BUILD: Record<FieldCategoryId, CategoryPools> = {
     },
     upper_a: {
       basic: ['push_up', 'elevated_inverted_row', 'assisted_pull_up'],
-      moderate: ['db_bench_press', 'inverted_row', 'overhead_press', 'pull_up'],
+      moderate: ['db_bench_press', 'inverted_row', 'overhead_press', 'assisted_pull_up'],
       advanced: ['bench_press', 'feet_elevated_inverted_row', 'push_press', 'weighted_pull_up'],
     },
     upper_b: {
@@ -233,7 +233,7 @@ const BUILD: Record<FieldCategoryId, CategoryPools> = {
     },
     upper_a: {
       basic: ['push_up', 'elevated_inverted_row', 'assisted_pull_up'],
-      moderate: ['db_bench_press', 'inverted_row', 'db_shoulder_press', 'pull_up'],
+      moderate: ['db_bench_press', 'inverted_row', 'db_shoulder_press', 'assisted_pull_up'],
       advanced: [
         'db_bench_press',
         'feet_elevated_inverted_row',
@@ -315,7 +315,7 @@ const TRAIN: Record<FieldCategoryId, CategoryPools> = {
       advanced: ['weighted_pull_up', 'db_bench_press', 'db_row', 'half_kneeling_press'],
     },
     power: {
-      basic: ['pogo_hops', 'skater_jump', 'shuttle_sprint'],
+      basic: ['broad_jump', 'skater_jump', 'shuttle_sprint'],
       moderate: ['box_jump', 'skater_jump', 'shuttle_sprint'],
       advanced: ['box_jump', 'skater_hops', 'shuttle_sprint'],
     },
@@ -553,8 +553,8 @@ const SHARPEN: Record<FieldCategoryId, CategoryPools> = {
       advanced: ['weighted_pull_up', 'db_bench_press', 'db_row', 'half_kneeling_press'],
     },
     power: {
-      basic: ['pogo_hops', 'skater_jump', 'shuttle_sprint'],
-      moderate: ['pogo_hops', 'box_jump', 'skater_hops', 'shuttle_sprint'],
+      basic: ['broad_jump', 'skater_jump', 'shuttle_sprint'],
+      moderate: ['box_jump', 'jump_squat', 'skater_hops', 'shuttle_sprint'],
       advanced: ['drop_jump', 'skater_hops', 'consecutive_broad_jumps', 'shuttle_sprint'],
     },
     full_body: {
@@ -609,12 +609,12 @@ const SHARPEN: Record<FieldCategoryId, CategoryPools> = {
     },
     upper_a: {
       basic: ['db_bench_press', 'db_row', 'assisted_pull_up'],
-      moderate: ['bench_press', 'pull_up', 'landmine_press', 'kroc_row'],
+      moderate: ['bench_press', 'pull_up', 'landmine_press', 'db_row'],
       advanced: ['bench_press', 'weighted_pull_up', 'landmine_press', 'kroc_row'],
     },
     upper_b: {
       basic: ['db_row', 'db_bench_press', 'face_pull'],
-      moderate: ['kroc_row', 'bench_press', 'pull_up', 'landmine_press'],
+      moderate: ['chest_supported_row', 'bench_press', 'pull_up', 'landmine_press'],
       advanced: ['weighted_pull_up', 'bench_press', 'kroc_row', 'landmine_press'],
     },
     power: {
@@ -664,17 +664,12 @@ const SHARPEN: Record<FieldCategoryId, CategoryPools> = {
   6: {
     lower_a: {
       basic: ['back_squat', 'trap_bar_deadlift', 'hip_thrust'],
-      moderate: [
-        'back_squat',
-        'conventional_deadlift',
-        'lateral_lunge',
-        'band_assisted_nordic_curl',
-      ],
+      moderate: ['back_squat', 'trap_bar_deadlift', 'lateral_lunge', 'band_assisted_nordic_curl'],
       advanced: ['front_squat', 'conventional_deadlift', 'lateral_lunge', 'nordic_curl'],
     },
     lower_b: {
       basic: ['trap_bar_deadlift', 'back_squat', 'hip_thrust'],
-      moderate: ['trap_bar_deadlift', 'back_squat', 'hip_thrust', 'lateral_step_up'],
+      moderate: ['romanian_deadlift', 'back_squat', 'hip_thrust', 'lateral_step_up'],
       advanced: [
         'trap_bar_deadlift',
         'back_squat',

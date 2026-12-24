@@ -1436,6 +1436,8 @@ export const DOSE_KIND_BY_SLUG: Readonly<Record<string, DoseKind>> = {
   // Pressing and rowing tagged power: loaded strength reps
   kroc_row: 'unilateral',
   sa_rotational_bench_press: 'unilateral',
+  // A light machine lift: the accessory dose, not a main lift's sets
+  hamstring_curl: 'upper_accessory',
   // Dips down and back up from a side plank: reps each side, not a hold
   side_plank_hip_dip: 'per_side',
   // Walking drills count steps
