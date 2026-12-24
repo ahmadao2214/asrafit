@@ -3,8 +3,7 @@ import { Platform, Text } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
-import { buildFinishClapDeck } from '../../lib/workoutScreens'
-import { CoachSealBoard } from '../board/CoachSealBoard'
+import { Bump } from '../bump/Bump'
 import { FirstRunAboutScreen } from '../screens/onboarding/FirstRunAboutScreen'
 import { SystemSheet } from '../system/SystemSheet'
 import {
@@ -14,7 +13,7 @@ import {
 } from '../../lib/sessionReplay'
 
 // Screens that may be recorded still draw things Sentry can't mask by itself:
-// a Skia board with the workout's numbers, and sheets with the athlete's inputs.
+// a Skia drawing in the athlete's skin tone, and sheets with the athlete's inputs.
 // The WebGPU figure is in ExerciseFigure.gpu.test.tsx, beside its GPU stand-in.
 
 jest.mock('@sentry/react-native', () => {
@@ -57,21 +56,17 @@ function sheet() {
   return render(<Sheet />, { wrapper: Providers })
 }
 
-function seal() {
-  return render(
-    <CoachSealBoard
-      sport="basketball"
-      scheme="chalkboard"
-      deck={buildFinishClapDeck({
-        workoutName: 'Lower Body Foundation',
-        setsLogged: 16,
-        totalWeightMoved: 7485,
-        topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
-      })}
-      testID="seal"
-    />,
-    { wrapper: Providers }
+function fists() {
+  const view = render(
+    <Bump scheme="chalkboard" words={{ left: 16, height: 150 }} testID="bump" />,
+    {
+      wrapper: Providers,
+    }
   )
+  fireEvent(view.getByTestId('bump', HIDDEN), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 760 } },
+  })
+  return view
 }
 
 function about() {
@@ -104,7 +99,7 @@ afterEach(() => {
 describe('Replay masks on screens that may be recorded', () => {
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
-    ['the workout seal', seal, 'seal-static'],
+    ['the finish, drawn in the athlete’s skin tone', fists, 'skia-canvas'],
     ['the First Run gender question', about, 'about-gender'],
   ])('cover %s in a build with the switch', (_name, draw, content) => {
     process.env[FLAG] = '1'
@@ -114,7 +109,7 @@ describe('Replay masks on screens that may be recorded', () => {
 
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
-    ['the workout seal', seal, 'seal-static'],
+    ['the finish, drawn in the athlete’s skin tone', fists, 'skia-canvas'],
     ['the First Run gender question', about, 'about-gender'],
   ])('add nothing to %s in every other build', (_name, draw, content) => {
     const { getByTestId, queryByTestId } = draw()

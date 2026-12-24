@@ -10,8 +10,7 @@ import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
-import { athleteDayOf } from '../lib/trainingScreens'
-import { finishWeekProgress, type FinishSaveState } from '../lib/workoutScreens'
+import type { FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
@@ -134,23 +133,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const lastCompletedSession = useQuery(
     api.gppWorkoutSessions.getLastCompletedSessionForTemplate,
     session?.templateId ? { templateId: session.templateId } : 'skip'
-  )
-
-  // What the finish strip's deck reads: stored maxes (for a new best) and the week so far
-  const finishExerciseIds = useMemo(
-    () => (session?.template?.exercises ?? []).map((exercise) => exercise.exerciseId),
-    [session?.template?.exercises]
-  )
-  const storedMaxes = useQuery(
-    api.userMaxes.getMaxesForExercises,
-    finishExerciseIds.length ? { exerciseIds: finishExerciseIds } : 'skip'
-  )
-  // The program calendar is the week's source of truth: the athlete's own
-  // weeks, overrides and moved dates, as Program shows them
-  const [athleteDay] = useState(() => athleteDayOf(new Date()))
-  const calendar = useQuery(
-    api.workoutCalendar.getFullProgramCalendar,
-    sessionId ? athleteDay : 'skip'
   )
 
   const updateProgress = useMutation(api.gppWorkoutSessions.updateProgress)
@@ -665,23 +647,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [lastCompletedSession, currentExercise]
   )
 
-  // A redo repeats a workout already done: it adds nothing to any week, so it
-  // never gets a week card (its template may also sit in a later week's slot)
-  const isRedo = Boolean(session?.redo)
-  const completionConfirmed = sessionCompleted || completionRef.current !== null
-  const weekProgress = useMemo(
-    () =>
-      isRedo
-        ? undefined
-        : finishWeekProgress({
-            templateId: session?.templateId ? String(session.templateId) : undefined,
-            slotKey: session?.scalingSnapshot?.slotKey,
-            completionConfirmed,
-            calendar,
-          }),
-    [isRedo, session?.templateId, session?.scalingSnapshot?.slotKey, completionConfirmed, calendar]
-  )
-
   return {
     /** `undefined` while loading, `null` when there is no such session. */
     session,
@@ -703,10 +668,6 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     currentCompletion: completionAt(queue.position),
     previousSets,
     totals: sessionTotals(setLog.completions),
-    /** Stored maxes by exercise id; `undefined` while loading, `null`/`{}` when none. */
-    storedMaxes,
-    /** The week this session belongs to, counting it: `undefined` while loading, null when unknown. */
-    weekProgress,
     updateSet,
     addSet,
     next,

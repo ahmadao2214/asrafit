@@ -15,7 +15,7 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
 - `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s scorebug week number, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), and Program’s See in History, and nowhere else.
-- `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still or a finish strip. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
+- `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
 - `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
@@ -81,7 +81,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Exercise detail.** One lift.
 - **Execute.** The lift, the set, the reps, the load. No court.
 - **Set edit.** A sheet on Execute. No court.
-- **Finish strip.** The ground is `instrumentBackground`. On it, one board on `boardSurface`, with no court lines and no route line, carries the Coach Seal: a hand-drawn `marker` seal closes round the hero number and locks, with one haptic. A tap or a drag flips it to the next card. A new best opens the deck, then a completed week, then volume (a bodyweight session opens on sets). No instructions, dots, arrows, metal or confetti on the board. A screen reader reads the card, and activating it moves on with no motion; under Reduce Motion the seal shows settled. Done is neutral and tappable from the first frame. Not its own route.
+- **Finish.** The Bump: the athlete's fist, in their skin tone and an Ember wrap, meets the coach's fist across the whole `instrumentBackground`, with an Ember burst and flying chalk (`lib/bump`, `components/bump`). Chalk stays chalk on the whiteboard: dark marker splatter read as blood. It plays once in about two seconds with one haptic on the hit, then rests. Under it: the workout's name, one line (time, sets, top set) and Done, which is neutral and works from the first frame. A tap bumps again and a finger wipes the chalk; nothing on screen says so. Under Reduce Motion the finished picture is simply there. No stats boxes, list of lifts, seal or confetti: History has the full workout. Not its own route.
 - **History.** Progress on one screen. One Display line on top: this week (“1 of 3 this week”), or a picked phase (“11 of 12 in Train”, with Show all). Under it a column a week, scrolling sideways: a hand-drawn cross for a finished workout, from the bottom up, one stroke for one not finished, a dot for one still short of the week, and a `marker` dot under this week. All in the words colour (chalk with skips on a chalkboard, clean ink on a whiteboard), and the chosen week in `marker`. Program’s ruler runs under the weeks, and picking a phase fades the rest. Then the chosen week’s workouts, by day and length, and the athlete’s lifts: each name with its latest weight and gain over a hand-drawn `marker` line on the same weeks. The one motion is today’s cross drawing itself the first time it is seen; still under Reduce Motion. No streak, total or average, no colour for a missed week, no play.
 - **Lift, from History.** One lift’s line, large, over History, with ‹ History to go back. The weight on the chosen workout at 48/52, what it took and how far it is up, then the line between three round weights with a dot on that workout, the same ruler, and that workout’s row. Tap or slide along the line to read another.
 - **Choose lifts.** A sheet on History: every lift with a weight logged, most weeks first, each with a drawn tick in `marker`. A tick saves at once.
@@ -192,7 +192,7 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - Bounce is 0.
 - Program's Week Ruler is a tape under a fixed caret (`components/board/SeasonSlider.tsx`). It moves only under the finger, never overshoots, and runs nothing at rest. Opening the screen, keyboard and screen-reader steps move it with no motion. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
 
-One quiet move per action. The First Run finish, and the first-game payoff, are the only moments that may run longer than a single leg.
+One quiet move per action. The First Run finish, the first-game payoff and the end of a workout are the only moments that may run longer than a single leg.
 
 ## Loading
 

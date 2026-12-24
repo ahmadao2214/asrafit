@@ -87,11 +87,14 @@ url: ${VERIFY_URL}
 - tapOn:
     id: 'Finish Workout'
 
-# The finish summary, then Done back to Today
+# The finish, then Done back to Today
 - extendedWaitUntil:
-    visible: 'Session complete'
+    visible:
+      id: 'finish-picture|Workout complete'
     timeout: 30000
-- assertVisible: 'Every planned set logged.'
+- extendedWaitUntil:
+    visible: '\d+ min · \d+ sets.*'
+    timeout: 10000
 - takeScreenshot: 03-complete
 - tapOn:
     id: 'finish-primary|Done'

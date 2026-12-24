@@ -1,0 +1,144 @@
+import React from 'react'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../../tamagui.config'
+import { OfflineLineContext } from '../../../../hooks/useOffline'
+import {
+  FINISH_FAILED,
+  STILL_FINISHING,
+  STILL_FINISHING_OFFLINE,
+} from '../../../../lib/saveMessages'
+import { SCHEMES, sportTheme } from '../../../../lib/sportTokens'
+import { FinishScreen, type FinishScreenProps } from '../FinishScreen'
+import * as workout from './fixtures/workout'
+
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: 'light', Heavy: 'heavy' },
+}))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+
+const finish = (props: Partial<FinishScreenProps> = {}, offline = false) => (
+  <TamaguiProvider config={config}>
+    <OfflineLineContext.Provider value={offline}>
+      <FinishScreen data={workout.FINISH} {...props} />
+    </OfflineLineContext.Provider>
+  </TamaguiProvider>
+)
+const HIDDEN = { includeHiddenElements: true }
+const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms))
+/** How visible the words are: they fade in as one. The Reanimated mock shows it on the next render. */
+const wordsOpacity = (props: Partial<FinishScreenProps> = {}) => {
+  screen.rerender(finish(props))
+  let node = screen.getByTestId('finish-title', HIDDEN).parent
+  while (node && node.props.pointerEvents !== 'none') node = node.parent
+  return Object.assign({}, ...[node?.props.style].flat(3)).opacity
+}
+const layOut = () => {
+  fireEvent(screen.getByTestId('finish-picture'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 760 } },
+  })
+  // Both of the words' boxes: the full-width one says how high, the one inside it how far in
+  for (let node = screen.getByTestId('finish-line').parent; node; node = node.parent) {
+    if (typeof node.type === 'string' && node.props.onLayout) {
+      fireEvent(node, 'layout', {
+        nativeEvent: { layout: { x: 16, y: 0, width: 358, height: 150 } },
+      })
+    }
+  }
+}
+
+describe('FinishScreen', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  it.each(SCHEMES)('shows the workout, one line and Done over the picture on the %s', (scheme) => {
+    const onDone = jest.fn()
+    render(finish({ scheme, onDone }))
+    expect(screen.getByRole('header')).toHaveTextContent('Lower Body Foundation')
+    expect(screen.getByTestId('finish-line')).toHaveTextContent('45 min · 16 sets · 185 lb top set')
+    expect(screen.getByRole('image', { name: 'Workout complete' })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByTestId('finish')).toHaveStyle({
+      backgroundColor: sportTheme('basketball', scheme).instrumentBackground.hex,
+    })
+    // Done works from the first moment, before the fists have met
+    fireEvent.press(screen.getByTestId('finish-primary'))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('brings the words in when the fists meet, and by itself if they never do', () => {
+    const view = render(finish())
+    layOut()
+    expect(wordsOpacity()).toBe(0)
+    wait(2300)
+    expect(wordsOpacity()).toBe(1)
+    view.unmount()
+    // Never laid out, so the picture never starts
+    render(finish())
+    wait(2300)
+    expect(wordsOpacity()).toBe(0)
+    wait(400)
+    expect(wordsOpacity()).toBe(1)
+  })
+
+  it.each([
+    [false, STILL_FINISHING],
+    [true, STILL_FINISHING_OFFLINE],
+  ])('says so in one line when the save is slow (offline: %s)', (offline, words) => {
+    const view = render(finish({ saveState: 'saving' }, offline))
+    expect(screen.queryByTestId('finish-note')).toBeNull()
+    view.rerender(finish({ saveState: 'saving', slow: true }, offline))
+    expect(screen.getByTestId('finish-note')).toHaveTextContent(words)
+    expect(screen.getByTestId('finish-line')).toBeTruthy()
+    expect(wordsOpacity({ saveState: 'saving', slow: true })).toBe(1)
+    view.rerender(finish({ saveState: 'saved', slow: true }, offline))
+    expect(screen.queryByTestId('finish-note')).toBeNull()
+  })
+
+  it('says a failed save plainly at once, celebrates nothing aloud and offers both ways on', () => {
+    const [onDone, onFinishLater] = [jest.fn(), jest.fn()]
+    const failed = { saveState: 'failed', onDone, onFinishLater } as const
+    const view = render(finish(failed))
+    expect(screen.getByTestId('finish-title')).toHaveTextContent('Session not saved')
+    expect(screen.getByTestId('finish-note')).toHaveTextContent(FINISH_FAILED)
+    expect(wordsOpacity(failed)).toBe(1)
+    expect(screen.queryByTestId('finish-line')).toBeNull()
+    expect(screen.queryByLabelText('Workout complete')).toBeNull()
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Finish later' }))
+    expect([onDone.mock.calls.length, onFinishLater.mock.calls.length]).toEqual([1, 1])
+    // The way out it isn't taking does nothing
+    view.rerender(finish({ ...failed, leaving: true }))
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no picture for a workout already finished on another device', () => {
+    render(finish({ saveState: 'alreadyCompleted' }))
+    expect(screen.getByTestId('finish-title')).toHaveTextContent('Workout already complete')
+    expect(screen.queryByTestId('finish-picture')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+  })
+
+  it('asks for the check-in over a hidden finish', () => {
+    const [onPrimary, onSecondary] = [jest.fn(), jest.fn()]
+    render(
+      finish({
+        data: workout.FINISH_PARTIAL,
+        prompt: { ...workout.FINISH_CHECK_IN_PROMPT, onPrimary, onSecondary },
+      })
+    )
+    expect(screen.getByText('Your Build phase is over')).toBeTruthy()
+    expect(screen.queryByTestId('finish-title')).toBeNull()
+    expect(screen.getByTestId('finish-line', HIDDEN)).toHaveTextContent(
+      '31 min · 4 sets · 50 lb top set'
+    )
+    fireEvent.press(screen.getByTestId('finish-prompt-primary'))
+    fireEvent.press(screen.getByTestId('finish-prompt-keep-going'))
+    expect([onPrimary.mock.calls.length, onSecondary.mock.calls.length]).toEqual([1, 1])
+  })
+})

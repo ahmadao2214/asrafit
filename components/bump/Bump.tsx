@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+  type NativeTouchEvent,
+  type ViewStyle,
+} from 'react-native'
+import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
+import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { BumpPlay } from '../../lib/bump'
+import { hitFeedback } from '../../lib/haptics'
+import { captureBoundaryError } from '../../lib/sentry'
+import type { Scheme } from '../../lib/sportTokens'
+import { ReplayMask } from '../ReplayMask'
+import { BumpCanvas } from './BumpCanvas'
+
+/** How much chalk one bump throws. A phone runs JavaScript slower than a browser does. */
+const GRAINS = Platform.OS === 'web' ? 5200 : 3600
+/** The longest step one frame takes: after a stall the fists carry on, they don't jump. */
+const LONGEST_FRAME = 0.034
+/** Working out a frame should leave time to draw it. Over this, there is less chalk. */
+const FRAME_BUDGET_MS = 9
+const FRAMES_TO_JUDGE = 4
+
+/** Drags here wipe chalk, so the browser must not scroll the page with them. */
+const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : null
+
+/**
+ * The finish of a workout: the athlete's fist, in their skin tone, bumps the
+ * coach's. It plays once, buzzes on the hit and comes to rest. Tapping bumps
+ * again and a finger wipes the chalk; nothing on screen says so.
+ *
+ * It fills its parent. `words` is where the words under it start and how much
+ * of the bottom they take, or null until that is known.
+ */
+export function Bump({
+  scheme,
+  words,
+  accessibilityLabel,
+  onMet,
+  testID,
+}: {
+  scheme: Scheme
+  words: { left: number; height: number } | null
+  /** Left out, screen readers skip the picture. */
+  accessibilityLabel?: string
+  /** The fists met, or the picture can't play. */
+  onMet?: () => void
+  testID?: string
+}) {
+  // The live setting once it answers; until then the one the app started with
+  const startupStill = useStartupReducedMotion()
+  const still = useReducedMotion() ?? startupStill
+  const tone = useActiveSkinTone()
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const play = useRef<BumpPlay | null>(null)
+  const drawRef = useRef<((play: BumpPlay) => void) | null>(null)
+  const wake = useRef(() => {})
+  const met = useRef(onMet)
+  useEffect(() => {
+    met.current = onMet
+  }, [onMet])
+
+  useEffect(() => {
+    if (!size || !words) return
+    const room = {
+      width: size.width,
+      height: Math.max(1, size.height - words.height),
+      wordsLeft: words.left,
+    }
+    const bump = (play.current ??= new BumpPlay(room, GRAINS, () => {
+      hitFeedback()
+      met.current?.()
+    }))
+    let frame = 0
+    let last = 0
+    let broken = false
+    let spent = 0
+    let judged = 0
+
+    /** The words and Done matter more than the picture, so a failed drawing only stops. */
+    const safely = (work: () => void) => {
+      if (broken) return
+      try {
+        work()
+      } catch (error) {
+        broken = true
+        captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
+          boundary: 'finish-bump',
+        })
+        met.current?.()
+      }
+    }
+    const tick = (now: number) =>
+      safely(() => {
+        frame = 0
+        const began = performance.now()
+        const dt = last ? Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000) : 0
+        last = now
+        const moving = bump.advance(dt)
+        drawRef.current?.(bump)
+        // Only the frames with chalk in them say how the phone copes with it
+        if (bump.current === 'met') {
+          spent += performance.now() - began
+          if (++judged === FRAMES_TO_JUDGE) {
+            if (spent / judged > FRAME_BUDGET_MS) bump.dust.thin()
+            spent = judged = 0
+          }
+        }
+        if (moving) frame = requestAnimationFrame(tick)
+      })
+
+    safely(() => {
+      bump.resize(room)
+      if (!still) return
+      bump.finish()
+      drawRef.current?.(bump)
+      met.current?.()
+    })
+    if (still) return
+    const start = () => {
+      if (frame || broken) return
+      last = 0
+      frame = requestAnimationFrame(tick)
+    }
+    wake.current = start
+    start()
+    return () => {
+      wake.current = () => {}
+      cancelAnimationFrame(frame)
+    }
+  }, [size, words, still, scheme, tone])
+
+  const touches = useCallback(
+    (event: GestureResponderEvent, use: (bump: BumpPlay, touch: NativeTouchEvent) => void) => {
+      const bump = play.current
+      if (!bump || still) return
+      for (const touch of event.nativeEvent.changedTouches) use(bump, touch)
+      wake.current()
+    },
+    [still]
+  )
+  const onDown = (event: GestureResponderEvent) =>
+    touches(event, (bump, t) => bump.down(t.identifier, t.locationX, t.locationY, t.timestamp))
+  const onUp = (event: GestureResponderEvent) => touches(event, (bump, t) => bump.up(t.identifier))
+
+  return (
+    <View
+      testID={testID}
+      style={[StyleSheet.absoluteFill, NO_SCROLL]}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize((was) =>
+          was?.width === layout.width && was.height === layout.height
+            ? was
+            : { width: layout.width, height: layout.height }
+        )
+      }
+      accessible={Boolean(accessibilityLabel)}
+      accessibilityRole={accessibilityLabel ? 'image' : undefined}
+      accessibilityLabel={accessibilityLabel}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={onDown}
+      onResponderStart={onDown}
+      onResponderMove={(event) =>
+        touches(event, (bump, t) => bump.move(t.identifier, t.locationX, t.locationY, t.timestamp))
+      }
+      onResponderEnd={onUp}
+      onResponderRelease={onUp}
+      onResponderTerminate={() => play.current?.cancel()}
+    >
+      {/* The fist is in the athlete's skin tone, which a replay never shows */}
+      <ReplayMask style={StyleSheet.absoluteFill} pointerEvents="none">
+        {size ? <BumpCanvas {...size} scheme={scheme} tone={tone} drawRef={drawRef} /> : null}
+      </ReplayMask>
+    </View>
+  )
+}
