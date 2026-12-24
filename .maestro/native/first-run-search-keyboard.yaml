@@ -21,14 +21,15 @@ appId: com.offseason.asrafit
     direction: DOWN
 - tapOn:
     id: sport-search-input
-- inputText: "tennis"
+# A distance runner finds Running: Cross Country and Track (Distance) became it.
+- inputText: "distance"
 - waitForAnimationToEnd
 - takeScreenshot: first-run-search-keyboard-open
 - tapOn:
-    id: sport-row-tennis
+    id: sport-row-running
 - extendedWaitUntil:
     visible:
       id: first-run-back
-      text: ".*Sport, Tennis.*"
+      text: ".*Sport, Running.*"
     timeout: 15000
 - takeScreenshot: first-run-search-picked
