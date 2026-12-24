@@ -482,6 +482,7 @@ describe('FlowRunner commands', () => {
     return { commands, ms: Date.now() - started }
   }
   const swipeUp = 'swipe: { start: "50%, 85%", end: "50%, 45%", duration: 400 }'
+  const tap = 'tapOn: { point: "50%, 50%" }'
 
   it('ends a swipe loop once its target is found, without waiting for it to go', async () => {
     const { commands, ms } = await timedLoop(swipeUp, () => true)
@@ -494,10 +495,12 @@ describe('FlowRunner commands', () => {
     expect(commands).toBe(1)
   })
 
+  it('taps on when the target of a tap loop takes a second to go', async () => {
+    // It goes after five looks: a swipe loop would have stopped at the second.
+    expect((await timedLoop(tap, (look) => look <= 5)).commands).toBe(1)
+  })
+
   it('gives the target of a tap loop the full wait to go away', async () => {
-    // It goes after three looks: a swipe loop would have stopped at the second.
-    const tap = 'tapOn: { point: "50%, 50%" }'
-    expect((await timedLoop(tap, (look) => look <= 3)).commands).toBe(1)
     const { commands, ms } = await timedLoop(tap, () => true)
     expect(commands).toBe(0)
     expect(ms).toBeGreaterThanOrEqual(1_400)
