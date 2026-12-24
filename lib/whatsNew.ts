@@ -18,7 +18,19 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     id: 'train-your-position',
     date: '2026-12-24',
     title: 'Train for what you play',
-    line: 'Choose your position in Profile, and your next workouts follow.',
+    line: 'If your sport has positions, pick yours in Profile. Your workouts follow.',
+  },
+  {
+    id: 'finish-drop-pour',
+    date: '2026-12-24',
+    title: 'New endings for big days',
+    line: 'Lift more than ever or finish your week, and your workout ends bigger.',
+  },
+  {
+    id: 'streak',
+    date: '2026-12-24',
+    title: 'Your streak is on fire',
+    line: 'Train half your planned days and the week counts. Watch the fire grow on Today.',
   },
   {
     id: 'program-opens-on-week',

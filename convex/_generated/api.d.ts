@@ -65,6 +65,7 @@ import type * as seedData from "../seedData.js";
 import type * as slotDates from "../slotDates.js";
 import type * as sports from "../sports.js";
 import type * as startPlan from "../startPlan.js";
+import type * as streak from "../streak.js";
 import type * as suggestedLoads from "../suggestedLoads.js";
 import type * as telemetry from "../telemetry.js";
 import type * as trainingDays from "../trainingDays.js";
@@ -77,6 +78,7 @@ import type * as warmupSequences from "../warmupSequences.js";
 import type * as weekMapping from "../weekMapping.js";
 import type * as workoutCalendar from "../workoutCalendar.js";
 import type * as workoutEquipment from "../workoutEquipment.js";
+import type * as workoutFinish from "../workoutFinish.js";
 import type * as workoutSessions from "../workoutSessions.js";
 
 import type {
@@ -143,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   slotDates: typeof slotDates;
   sports: typeof sports;
   startPlan: typeof startPlan;
+  streak: typeof streak;
   suggestedLoads: typeof suggestedLoads;
   telemetry: typeof telemetry;
   trainingDays: typeof trainingDays;
@@ -155,6 +158,7 @@ declare const fullApi: ApiFromModules<{
   weekMapping: typeof weekMapping;
   workoutCalendar: typeof workoutCalendar;
   workoutEquipment: typeof workoutEquipment;
+  workoutFinish: typeof workoutFinish;
   workoutSessions: typeof workoutSessions;
 }>;
 

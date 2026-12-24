@@ -616,7 +616,11 @@ describe('saving a change', () => {
     expect(await s.status()).toMatchObject({ reassessmentPending: false })
     await s.trainAll(WEEKS_3_AND_4.slice(-1))
     expect((await s.status())?.completionStats).toMatchObject({ expected: 14, completed: 14 })
-    expect(await s.summary(33)).toMatchObject({ weeksCompleted: 4, weeksOnPlan: 4 })
+    expect(await s.summary(33)).toMatchObject({
+      weeksCompleted: 4,
+      weeksOnPlan: 4,
+      fire: 'burning',
+    })
   })
 
   it('shows what moved, was added and leaves, against the week as it is now', async () => {
@@ -1433,10 +1437,10 @@ describe('whole swaps, one workout a date, and possible days', () => {
     ])
     if (atCheckIn) await s.save(atCheckIn, 34)
     await s.checkIn(34)
-    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4 })
+    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
     await s.save([1, 2, 3, 5], 34)
-    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4 })
-    expect(await s.summary(41)).toMatchObject({ weeksOnPlan: 4 })
+    expect(await s.summary(34)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
+    expect(await s.summary(41)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
   })
 
   it('a workout done the day after a check-in does not lower that week', async () => {
@@ -1451,7 +1455,8 @@ describe('whole swaps, one workout a date, and possible days', () => {
     await s.checkIn(35)
     await s.save([1], 35)
     await s.train('SPP W2D1', 36)
-    expect(await s.summary(42)).toMatchObject({ weeksOnPlan: 0 })
+    // One of the three it began with: short
+    expect(await s.summary(42)).toMatchObject({ weeksOnPlan: 4, fire: 'low' })
   })
 
   it('two answers to one question count as none', async () => {

@@ -791,6 +791,7 @@ const OPEN_ONLY_READS: Record<string, (a: Returning) => Record<string, unknown>>
     intensity: 'Moderate',
   }),
   'workoutSessions:getHistory': () => ({}),
+  'workoutFinish:getBeforeFinish': (a) => ({ sessionId: a.pausedId }),
 }
 
 /** Signed-out catalog content. No account data, so no identity check in any mode. */
@@ -837,6 +838,12 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'users:setGender': () => ({ gender: 'female' }),
   'users:setHistoryLifts': (a) => ({
     exerciseIds: [a.exerciseId],
+    expectedClerkId: 'user_ProdA1',
+  }),
+  'streak:setHold': () => ({
+    held: true,
+    today: '2026-11-16',
+    timezoneOffsetMinutes: 0,
     expectedClerkId: 'user_ProdA1',
   }),
   'users:updateTelemetryPreferences': () => ({ analyticsOptOut: false }),

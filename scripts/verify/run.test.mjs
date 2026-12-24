@@ -780,22 +780,27 @@ describe('persona modes', () => {
     expect(() => assertWorkoutLoop('', email)).toThrow(/no inspect output/)
   })
 
-  it("requires the last session to have finished week 3's own copy, not week 2's or a redo", () => {
+  it("requires week 3's own copy finished, then week 2's, and neither a redo", () => {
     const email = 'e2e.1+clerk_test@example.com'
-    const check = (last) =>
+    const [week3, week2] = ['GPP-3-1', 'GPP-2-2'].map((slotKey) => ({
+      status: 'completed',
+      slotKey,
+      redo: false,
+    }))
+    const check = (...last) =>
       assertRepeatedWeek(
-        JSON.stringify({ found: true, sessions: [{ status: 'completed' }, last] }),
+        JSON.stringify({ found: true, sessions: [{ status: 'completed' }, ...last] }),
         email
       )
-    const finished = { status: 'completed', slotKey: 'GPP-3-1', redo: false }
-    expect(check(finished)).toEqual({
-      lastStatus: 'completed',
-      lastSlot: 'GPP-3-1',
-      lastRedo: false,
+    expect(check(week3, week2)).toEqual({
+      statuses: 'completed, completed',
+      weeks: 'GPP-3, GPP-2',
+      redo: false,
     })
-    expect(() => check({ ...finished, slotKey: 'GPP-2-2' })).toThrow(/\(lastWeek\)/)
-    expect(() => check({ ...finished, redo: true })).toThrow(/\(lastRedo\)/)
-    expect(() => check({ ...finished, status: 'in_progress' })).toThrow(/\(lastStatus\)/)
+    expect(() => check(week2, week3)).toThrow(/\(weeks\)/)
+    expect(() => check(week3)).toThrow(/weeks/)
+    expect(() => check(week3, { ...week2, redo: true })).toThrow(/\(redo\)/)
+    expect(() => check(week3, { ...week2, status: 'in_progress' })).toThrow(/\(statuses\)/)
     expect(() => assertRepeatedWeek('', email)).toThrow(/no inspect output/)
   })
 

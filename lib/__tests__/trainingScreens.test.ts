@@ -334,6 +334,7 @@ describe('Today', () => {
       upNext: null,
       upcoming: [],
       checkIn: null,
+      streak: null,
     })
   })
 
@@ -423,7 +424,6 @@ describe('todayPausedFrom', () => {
   it("follows the session's order: logged or skipped lifts are done, then the next one", () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session,
       workout: template,
     })
@@ -436,13 +436,11 @@ describe('todayPausedFrom', () => {
     // 25 minutes to the pause, less 7 paused earlier.
     expect(paused.elapsedMinutes).toBe(18)
     expect(paused.workoutName).toBe('Lower Body Foundation')
-    expect(paused.scorebug?.week).toBe(4)
   })
 
   it('carries the clock honestly: paused when pausedAt is set, running when it is not', () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session,
       workout: template,
     })
@@ -453,7 +451,6 @@ describe('todayPausedFrom', () => {
     })
     const running = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: { ...session, pausedAt: undefined },
       workout: template,
     })
@@ -467,7 +464,6 @@ describe('todayPausedFrom', () => {
   it("falls back to the session's own name when today's workout is another one", () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: { ...session, templateSnapshot: { name: 'Upper Push/Pull' } },
       workout: { ...template, _id: 'other' },
     })
@@ -743,11 +739,48 @@ describe('what a calendar week is called', () => {
 describe('phaseStartsFrom', () => {
   it('takes each phase from the first date of its first week, and says which are locked', () => {
     const weekStarts = Array.from({ length: 9 }, (_, i) => isoDate(new Date(2026, 10, 25 + i * 7)))
-    expect(phaseStartsFrom({ weekStarts, weeksPerPhase: 3, unlockedPhases: ['GPP'] })).toEqual([
-      { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-25'), locked: false },
-      { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-12-16'), locked: true },
-      { phase: 'SSP', word: 'Sharpen', day: dateToDayNumber('2027-01-06'), locked: true },
+    expect(
+      phaseStartsFrom({
+        weekStarts,
+        weeksPerPhase: 3,
+        unlockedPhases: ['GPP'],
+        currentPhase: 'GPP',
+      })
+    ).toEqual([
+      {
+        phase: 'GPP',
+        word: 'Build',
+        day: dateToDayNumber('2026-11-25'),
+        locked: false,
+        current: true,
+      },
+      {
+        phase: 'SPP',
+        word: 'Train',
+        day: dateToDayNumber('2026-12-16'),
+        locked: true,
+        current: false,
+      },
+      {
+        phase: 'SSP',
+        word: 'Sharpen',
+        day: dateToDayNumber('2027-01-06'),
+        locked: true,
+        current: false,
+      },
     ])
+  })
+
+  it('takes the current phase from the program, not from its first date', () => {
+    // The check-in on Dec 12 opened Train, whose first workout is on the 16th
+    const weekStarts = ['2026-11-25', '2026-12-16', '2027-01-06']
+    const starts = phaseStartsFrom({
+      weekStarts,
+      weeksPerPhase: 1,
+      unlockedPhases: ['GPP', 'SPP'],
+      currentPhase: 'SPP',
+    })
+    expect(starts.filter(({ current }) => current).map(({ word }) => word)).toEqual(['Train'])
   })
 })
 
@@ -1213,7 +1246,6 @@ describe('redesign regression fixes (Workstream 2)', () => {
   it('keeps saved exerciseOrder in todayPausedFrom even when the template includes warmups', () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: {
         _id: 's1',
         templateId: 't1',

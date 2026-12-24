@@ -103,7 +103,7 @@ describe('web flows', () => {
     expect(signOutButton).toContain('noteUserScroll')
     expect(signOutScroll).toContain('scrollTop')
     const start = flow.indexOf('startRecording: recording')
-    const welcome = flow.indexOf('id: "today-heading|.*, week \\\\d+"')
+    const welcome = flow.indexOf('id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\\\d+"')
     const today = flow.indexOf('assertVisible: "Today"')
     const card = flow.indexOf('id: today-workout-card')
     const workout = flow.indexOf('assertVisible: "Start Workout"')
@@ -967,8 +967,8 @@ describe('sharding and affected-flow selection', () => {
       'components/screens/training/ExecutePauseScreen.tsx',
       'components/screens/training/SetEditScreen.tsx',
       'components/screens/training/FinishScreen.tsx',
-      'components/bump/Bump.tsx',
-      'lib/bump/play.ts',
+      'components/finish/FinishPicture.tsx',
+      'lib/finish/play.ts',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,

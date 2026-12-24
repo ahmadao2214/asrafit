@@ -11,52 +11,42 @@ import {
   type SkPoint,
 } from '@shopify/react-native-skia'
 import { useSharedValue } from 'react-native-reanimated'
-import {
-  BUMP_COLORS,
-  drawAthleteFist,
-  drawBurst,
-  drawCoachFist,
-  drawKnuckleChalk,
-  type BumpPart,
-  type BumpPlay,
-} from '../../lib/bump'
-import type { Pen } from '../../lib/boardInk'
-import type { SkinTone } from '../../lib/exerciseFigure/skinTone'
-import type { Scheme } from '../../lib/sportTokens'
+import { FINISH_COLORS, type ChalkDust, type FinishPaint, type Layer } from '../../lib/finish'
 import { skiaPen } from '../boardInk/skiaPen'
-import type { BumpCanvasProps } from './bumpCanvasProps'
+import type { FinishCanvasProps } from './finishCanvasProps'
 
 const blank = createPicture(() => {})
-/** Every part's own drawing fits in this, the long forearms included. */
-const PART_BOUNDS = Skia.XYWHRect(-1700, -400, 2200, 800)
+/** Every part's own drawing fits in this, the long forearms and the floor included. */
+const LAYER_BOUNDS = Skia.XYWHRect(-3000, -3000, 6000, 6000)
 /** Grains are drawn in this many sizes, so a whole cloud takes a dozen calls. */
 const GRAIN_SIZES = 6
 /** Half the width of the biggest grain, in the drawing's units. */
 const BIGGEST_GRAIN = 1.87
 
 /** Flat shapes with plain lines on both boards: no chalk edge, no chisel tip. */
-const record = (draw: (pen: Pen) => void) =>
-  createPicture(
-    (canvas) => draw(skiaPen(canvas, { scheme: 'chalkboard', detail: 1, extra: 0 })),
-    PART_BOUNDS
-  )
+const penFor = (canvas: SkCanvas) => skiaPen(canvas, { scheme: 'chalkboard', detail: 1, extra: 0 })
 
-/** Every part as a picture, drawn once and then only moved. */
-function partPictures(scheme: Scheme, tone: SkinTone) {
-  const chalk = new Map<number, SkPicture>()
-  const fixed = {
-    burst: record((pen) => drawBurst(pen, scheme)),
-    coach: record((pen) => drawCoachFist(pen, scheme)),
-    athlete: record((pen) => drawAthleteFist(pen, scheme, tone)),
-  }
-  return (part: BumpPart, knuckleChalk: number): SkPicture => {
-    if (part !== 'knuckles') return fixed[part]
-    let picture = chalk.get(knuckleChalk)
-    if (!picture) {
-      picture = record((pen) => drawKnuckleChalk(pen, scheme, knuckleChalk))
-      chalk.set(knuckleChalk, picture)
-    }
+/** Draws the parts, keeping the picture of each one that is the same as last time. */
+function layerPainter(paint: FinishPaint) {
+  const kept = new Map<string, { key: string | number; picture: SkPicture }>()
+  const pictureOf = ({ name, key = 0, draw }: Layer) => {
+    const last = kept.get(name)
+    if (last?.key === key) return last.picture
+    const picture = createPicture((canvas) => draw(penFor(canvas), paint), LAYER_BOUNDS)
+    kept.set(name, { key, picture })
     return picture
+  }
+  return (canvas: SkCanvas, layers: readonly Layer[]) => {
+    for (const layer of layers) {
+      const { x = 0, y = 0, angle = 0, scaleX = 1, scaleY = 1 } = layer
+      canvas.save()
+      canvas.translate(x, y)
+      canvas.rotate((angle * 180) / Math.PI, 0, 0)
+      canvas.scale(scaleX, scaleY)
+      if (layer.key === undefined) layer.draw(penFor(canvas), paint)
+      else canvas.drawPicture(pictureOf(layer))
+      canvas.restore()
+    }
   }
 }
 
@@ -66,7 +56,7 @@ function grainPainter() {
   const groups: SkPoint[][] = Array.from({ length: GRAIN_SIZES * 2 }, () => [])
   const paint = Skia.Paint()
   paint.setAntiAlias(true)
-  return (canvas: SkCanvas, { dust }: BumpPlay, scale: number, colors: readonly string[]) => {
+  return (canvas: SkCanvas, dust: ChalkDust, scale: number, colors: readonly string[]) => {
     for (const group of groups) group.length = 0
     const step = (BIGGEST_GRAIN * scale) / GRAIN_SIZES
     dust.eachGrain((i, half) => {
@@ -94,11 +84,11 @@ function grainPainter() {
   }
 }
 
-/** The Bump in Skia. The browser's is BumpCanvas.web.tsx. */
-export function BumpCanvas({ width, height, scheme, tone, drawRef }: BumpCanvasProps) {
+/** A finish in Skia. The browser's is FinishCanvas.web.tsx. */
+export function FinishCanvas({ width, height, scheme, tone, drawRef }: FinishCanvasProps) {
   // The UI thread may still hold an earlier picture, so none is disposed here
   const picture = useSharedValue<SkPicture>(blank)
-  const parts = useMemo(() => partPictures(scheme, tone), [scheme, tone])
+  const paintLayers = useMemo(() => layerPainter({ scheme, tone }), [scheme, tone])
   const paintGrains = useMemo(() => grainPainter(), [])
 
   useLayoutEffect(() => {
@@ -106,15 +96,8 @@ export function BumpCanvas({ width, height, scheme, tone, drawRef }: BumpCanvasP
       picture.set(
         createPicture(
           (canvas) => {
-            for (const { part, x, y, angle, scaleX, scaleY } of play.placements()) {
-              canvas.save()
-              canvas.translate(x, y)
-              canvas.rotate((angle * 180) / Math.PI, 0, 0)
-              canvas.scale(scaleX, scaleY)
-              canvas.drawPicture(parts(part, play.knuckleChalk))
-              canvas.restore()
-            }
-            paintGrains(canvas, play, play.scale, BUMP_COLORS[scheme].dust)
+            paintLayers(canvas, play.layers())
+            if (play.dust) paintGrains(canvas, play.dust, play.scale, FINISH_COLORS[scheme].dust)
           },
           { width, height }
         )
@@ -123,7 +106,7 @@ export function BumpCanvas({ width, height, scheme, tone, drawRef }: BumpCanvasP
     return () => {
       drawRef.current = null
     }
-  }, [drawRef, picture, parts, paintGrains, scheme, width, height])
+  }, [drawRef, picture, paintLayers, paintGrains, scheme, width, height])
 
   return (
     <Canvas style={[StyleSheet.absoluteFill, { width, height }]} pointerEvents="none">

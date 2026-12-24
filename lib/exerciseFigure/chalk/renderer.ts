@@ -6,7 +6,7 @@ import { CHALK_PALETTE_FLOATS } from './palette'
 import { BONE_FLOATS } from './pose'
 import { VERTEX_BYTES } from './sculpt'
 import { TAIL_POINTS } from './tail'
-import { CHALK_GEAR_SHADER, CHALK_SHADER } from './shader'
+import { CHALK_GEAR_SHADER, CHALK_SHADER, clearChalkShader } from './shader'
 
 export { BONE_FLOATS }
 // Camera axes, three equipment transforms, dimensions, flags, the athlete (`hair`), the
@@ -25,7 +25,9 @@ export function createChalkRenderer(
   device: GPUDevice,
   { format, width, height, palette, propSdf, timing }: FigureRendererOptions<Float32Array>,
   clip: ClipConsts,
-  athlete: Athlete = 'standard'
+  athlete: Athlete = 'standard',
+  /** Draw the figure alone, with nothing behind it. */
+  clear = false
 ): FigureRenderer<Float32Array> & {
   /** Whether to draw the piece the sequence opens with (`ClipConsts.opens`). */
   hold: (opening: boolean) => void
@@ -89,8 +91,9 @@ export function createChalkRenderer(
   const held = swapped && { opening: mesh(swapped.opening), own: mesh(swapped.own) }
   let opening = false
 
+  const gear = hasSportGear(clip)
   const module = device.createShaderModule({
-    code: hasSportGear(clip) ? CHALK_GEAR_SHADER : CHALK_SHADER,
+    code: clear ? clearChalkShader(gear) : gear ? CHALK_GEAR_SHADER : CHALK_SHADER,
   })
   const attributes: GPUVertexFormat[] = [
     'float32x4',
@@ -158,7 +161,7 @@ export function createChalkRenderer(
           },
         }
       : {}
-  const clear = (view: GPUTextureView): GPURenderPassColorAttachment => ({
+  const emptied = (view: GPUTextureView): GPURenderPassColorAttachment => ({
     view,
     clearValue: [0, 0, 0, 0],
     loadOp: 'clear',
@@ -183,7 +186,7 @@ export function createChalkRenderer(
       )
       const encoder = device.createCommandEncoder()
       const draw = encoder.beginRenderPass({
-        colorAttachments: [clear(color)],
+        colorAttachments: [emptied(color)],
         depthStencilAttachment: {
           view: depth,
           depthClearValue: 0,
@@ -201,7 +204,7 @@ export function createChalkRenderer(
         draw.drawIndexed(count)
       }
       draw.end()
-      const post = encoder.beginRenderPass({ colorAttachments: [clear(target)], ...stamps(2) })
+      const post = encoder.beginRenderPass({ colorAttachments: [emptied(target)], ...stamps(2) })
       post.setPipeline(resolve)
       post.setBindGroup(0, resolveGroup)
       post.draw(3)

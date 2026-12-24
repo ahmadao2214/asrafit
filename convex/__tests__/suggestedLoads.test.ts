@@ -3,102 +3,12 @@
  * Today, the started session and the connector, from an athlete's maxes and
  * the sets they logged.
  */
-import { convexTest } from 'convex-test'
-import schema from '../schema'
 import { api, internal } from '../_generated/api'
-import type { Id } from '../_generated/dataModel'
-import { convexModules } from '../../jest/convexModules'
 import { getExerciseDose } from '../intensityScaling'
 import { convertLoad, type LoadDose } from '../relatedLoads'
 import { EXERCISES } from '../seedData'
 import * as suggestedLoads from '../suggestedLoads'
-import { ALLOWED } from '../../jest/chatHandsFixture'
-
-const WARMUP = 'dead_bug'
-const LIFTS = [
-  'bench_press',
-  'db_bench_press',
-  'goblet_squat',
-  'romanian_deadlift',
-  'db_shoulder_press',
-  'pull_up',
-  'reverse_lunge',
-]
-const gym = { mode: 'gym' as const, gear: [] }
-
-async function athlete(years = 3) {
-  const t = convexTest(schema, convexModules())
-  const ids = await t.run(async (ctx) => {
-    const now = Date.now()
-    const sportId = await ctx.db.insert('sports', { name: 'Basketball', gppCategoryId: 2 })
-    const exerciseIds: Record<string, Id<'exercises'>> = {}
-    for (const e of EXERCISES) {
-      exerciseIds[e.slug] = await ctx.db.insert('exercises', {
-        name: e.name,
-        slug: e.slug,
-        tags: e.tags,
-        equipment: e.equipment,
-      })
-    }
-    const template = (day: number) =>
-      ctx.db.insert('program_templates', {
-        gppCategoryId: 2,
-        phase: 'GPP',
-        skillLevel: 'Moderate',
-        week: 1,
-        day,
-        name: `Day ${day}`,
-        estimatedDurationMinutes: 40,
-        exercises: [WARMUP, ...LIFTS].map((slug, orderIndex) => ({
-          exerciseId: exerciseIds[slug],
-          sets: 2,
-          reps: '8',
-          restSeconds: 60,
-          orderIndex,
-          section: orderIndex === 0 ? ('warmup' as const) : ('main' as const),
-        })),
-      })
-    const templates = [await template(1), await template(2)]
-    const userId = await ctx.db.insert('users', {
-      email: 'athlete@example.com',
-      name: 'Athlete',
-      clerkId: 'clerk_load',
-      role: 'client',
-      createdAt: now,
-      intakeCompletedAt: now,
-      assistantAccess: ALLOWED,
-    })
-    const intakeResponseId = await ctx.db.insert('intake_responses', {
-      userId,
-      sportId,
-      yearsOfExperience: years,
-      preferredTrainingDaysPerWeek: 2,
-      assignedGppCategoryId: 2,
-      assignedSkillLevel: 'Moderate',
-      ageGroup: '18-35',
-      intakeType: 'initial',
-      completedAt: now,
-    })
-    await ctx.db.insert('user_programs', {
-      userId,
-      intakeResponseId,
-      gppCategoryId: 2,
-      skillLevel: 'Moderate',
-      ageGroup: '18-35',
-      currentPhase: 'GPP',
-      currentWeek: 1,
-      currentDay: 1,
-      phaseStartDate: now,
-      equipmentSetup: gym,
-      createdAt: now,
-      updatedAt: now,
-    })
-    return { userId, exerciseIds, templates }
-  })
-  const me = t.withIdentity({ subject: 'clerk_load', email: 'athlete@example.com' })
-  return { t, ids, me }
-}
-type Athlete = Awaited<ReturnType<typeof athlete>>
+import { athlete, train, type Athlete } from '../../jest/athleteFixture'
 
 const setMax = ({ me }: Athlete, exerciseSlug: string, oneRepMax: number) =>
   me.mutation(api.userMaxes.setMaxBySlug, { exerciseSlug, oneRepMax, source: 'user_input' })
@@ -122,35 +32,6 @@ const preview = async ({ me, ids }: Athlete, day = 0, equipmentSetup?: object) =
       ...(equipmentSetup && { equipmentSetup: equipmentSetup as never }),
     }))!.exercises
   )
-
-/** Start a day, log each named lift's sets as [weight, reps], and finish. */
-async function train(a: Athlete, day: number, log: Record<string, [number, number][]>) {
-  const { sessionId } = await a.me.mutation(api.gppWorkoutSessions.startSession, {
-    templateId: a.ids.templates[day],
-    skipCascade: true,
-  })
-  const session = (await a.t.run((ctx) => ctx.db.get(sessionId)))!
-  const slugOf = new Map(Object.entries(a.ids.exerciseIds).map(([slug, id]) => [id, slug]))
-  await a.me.mutation(api.gppWorkoutSessions.completeSession, {
-    sessionId,
-    exercises: session.exercises.map((record) => {
-      const sets = log[slugOf.get(record.exerciseId)!]
-      return sets
-        ? {
-            ...record,
-            completed: true,
-            sets: sets.map(([weight, repsCompleted]) => ({
-              weight,
-              repsCompleted,
-              completed: true,
-              skipped: false,
-            })),
-          }
-        : record
-    }),
-  })
-  return sessionId
-}
 
 describe('a suggested weight', () => {
   it('names the missing max and guesses nothing without it', async () => {

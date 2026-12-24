@@ -2,11 +2,13 @@ import { internalMutation, internalQuery, type MutationCtx } from './_generated/
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
 import { checkEquipmentWorkout, equipmentFixtureIds, isEquipmentFixture } from './equipmentFixture'
-import { savedPrescriptions } from './doses'
+import { athleteDoseProfile, dosedRows, savedPrescriptions } from './doses'
+import { loadTemplateExercises } from './exerciseSelection'
 import { calculateWeeksPerPhase } from './weekMapping'
 import { weekOf, weekStart } from '../lib/weeksOnPlan'
 import { isWarmupExercise, mainTemplateIndices } from '../lib/executionOrder'
 import { isLoggedSet, sessionPrescription } from './gppWorkoutSessions'
+import { workoutEquipment } from './workoutEquipment'
 
 // Internal only. The persona CLI calls these on wander-fit-e2e. Never from the app.
 
@@ -283,7 +285,7 @@ export const provision = internalMutation({
           },
         })
       }
-      // Weeks on plan (lib/weeksOnPlan): every day of the two Sunday-to-Saturday
+      // A streak (lib/streak): every day of the two Sunday-to-Saturday
       // weeks before this one, at noon UTC, for the 7-day persona. The weight
       // goes up 5 lb a workout, from 50 to 120, so History has lifts to draw
       const days = [...twoWeeksOnPlanBefore(now), now]
@@ -307,6 +309,11 @@ export const provision = internalMutation({
           'No GPP Novice templates for Basketball. Run seed:seedAll on wander-fit-e2e first.'
         )
       }
+      const user = (await ctx.db.get(userId))!
+      const program = (await ctx.db.get(userProgramId))!
+      const equipment = workoutEquipment(user, program.equipmentSetup)
+      const profile = await athleteDoseProfile(ctx, userId, program, 'GPP')
+      const exercises = await loadTemplateExercises(ctx, done, [], equipment)
       for (const [i, template] of done.entries()) {
         if (template.week === 2 && template.day === 2) continue
         const completedAt = now - (14 - i) * MS_PER_DAY
@@ -318,9 +325,10 @@ export const provision = internalMutation({
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',
-          // As the workout screen saves them: warm-ups completed and
-          // skipped, every main set logged
-          exercises: template.exercises.map((exercise) => {
+          // As the workout screen saves them: the exercises this athlete gets,
+          // which aren't always the template's, warm-ups completed and skipped,
+          // every main set logged, at a weight the flow can beat in two taps
+          exercises: dosedRows(template, exercises, profile, {}, equipment).map((exercise) => {
             const warmup = isWarmupExercise({
               ...exercise,
               exerciseId: String(exercise.exerciseId),
@@ -332,6 +340,7 @@ export const provision = internalMutation({
               sets: Array.from({ length: exercise.sets }, () => ({
                 completed: true,
                 skipped: warmup,
+                ...(warmup ? {} : { repsCompleted: 8, weight: 5 }),
               })),
             }
           }),

@@ -305,7 +305,13 @@ function ProgramMonthInner({
       lastDay,
       wordOf: (day) => {
         const [workout] = aheadOn(day)
-        return workout ? { word: monthCellLabel(workout.name), faded: !canMove(workout) } : null
+        if (!workout) return null
+        const phase = phaseStarts.find((start) => start.phase === workout.slot?.phase)
+        return {
+          word: monthCellLabel(workout.name),
+          faded: !canMove(workout),
+          current: phase?.current ?? false,
+        }
       },
       plannedIn: (of) =>
         [...byDay].reduce(

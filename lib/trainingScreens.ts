@@ -13,6 +13,7 @@ import { dateOf, dayLabel, dayOf, monthGrid, monthOf } from './monthCalendar'
 import { PHASES } from './phase'
 import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
+import type { Streak } from './streak'
 import { countMainExercises, todayHeading } from './today'
 import type { PhaseName } from './todayScorebug'
 import { dateToDayNumber } from './weeksOnPlan'
@@ -33,7 +34,7 @@ export interface ScorebugData {
   readonly phaseOf: number
 }
 
-/** Today's workout card. The week is on the date row, not the card. */
+/** Today's workout card. */
 export interface TodayWorkoutData {
   readonly name: string
   readonly minutes: number | null
@@ -139,6 +140,8 @@ export interface TodayData {
   /** The next two sessions to do (the first is `upNext`): the schedule under the board. */
   readonly upcoming?: readonly UpNextData[]
   readonly checkIn?: CheckInData | null
+  /** Undefined while it loads; null when there is none to show. */
+  readonly streak?: Streak | null
 }
 
 export type PausedLiftStatus = 'done' | 'next' | 'later'
@@ -156,7 +159,6 @@ export interface PausedLift {
 /** Today with a paused session. */
 export interface TodayPausedData {
   readonly dateLabel: string
-  readonly scorebug: ScorebugData | null
   readonly workoutName: string
   readonly doneCount: number
   readonly total: number
@@ -236,6 +238,8 @@ export interface PhaseStart {
   /** Day number (lib/monthCalendar). */
   readonly day: number
   readonly locked: boolean
+  /** The phase the program is in, which begins at the check-in, days before `day`. */
+  readonly current: boolean
 }
 
 /** One month of the schedule, in day and month numbers (lib/monthCalendar). */
@@ -699,6 +703,7 @@ export function todayFrom(input: {
   todaySession: TodaySessionInput | null | undefined
   calendar: CalendarDataInput | null | undefined
   checkInPhase?: Phase | string | null
+  streak?: Streak | null
 }): TodayData {
   const { now, state, workout } = input
   if (!state)
@@ -709,6 +714,7 @@ export function todayFrom(input: {
       upNext: null,
       upcoming: [],
       checkIn: null,
+      streak: null,
     }
   const upcoming = upcomingFrom(input.calendar, now, state.phase, workout?.slot)
   return {
@@ -718,6 +724,7 @@ export function todayFrom(input: {
     upNext: upcoming[0] ?? null,
     upcoming,
     checkIn: input.checkInPhase ? checkInFrom(input.checkInPhase, input.calendar) : null,
+    streak: input.streak,
   }
 }
 
@@ -728,11 +735,10 @@ export function todayFrom(input: {
  */
 export function todayPausedFrom(input: {
   now: Date
-  state: ProgramStateInput | null
   session: SessionInput
   workout: Omit<TodayWorkoutInput, 'done'> | null | undefined
 }): TodayPausedData {
-  const { now, state, session } = input
+  const { now, session } = input
   const template = input.workout && input.workout._id === session.templateId ? input.workout : null
   const prescriptions = template?.exercises ?? []
   const order = normalizeExerciseOrder(session.exerciseOrder, prescriptions)
@@ -762,7 +768,6 @@ export function todayPausedFrom(input: {
     template?.name ?? session.templateSnapshot?.name ?? session.template?.name ?? 'Your workout'
   return {
     dateLabel: todayHeading(now),
-    scorebug: state ? scorebugFrom(state) : null,
     workoutName,
     doneCount: lifts.filter((l) => l.status === 'done').length,
     total: lifts.length,
@@ -980,6 +985,7 @@ export function phaseStartsFrom(input: {
   weekStarts: readonly string[]
   weeksPerPhase: number
   unlockedPhases: readonly (Phase | string)[]
+  currentPhase: Phase | string | undefined
 }): PhaseStart[] {
   return PHASES.flatMap((phase, index) => {
     const start = input.weekStarts[index * input.weeksPerPhase]
@@ -990,6 +996,7 @@ export function phaseStartsFrom(input: {
         word: phaseWord(phase),
         day: dateToDayNumber(start),
         locked: !input.unlockedPhases.includes(phase),
+        current: phase === input.currentPhase,
       },
     ]
   })

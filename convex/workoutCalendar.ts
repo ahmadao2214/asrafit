@@ -13,6 +13,7 @@ import {
 } from './trainingDays'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { slotDates } from './slotDates'
+import { localDayOf, programStreak } from './streak'
 import {
   athleteDate,
   athleteDayArgs,
@@ -608,6 +609,8 @@ export const getFullProgramCalendar = query({
 
     return {
       unfinished,
+      /** Weeks kept in a row, and how the fire looks today. */
+      streak: programStreak(program, intakeResponse, completion.everFinished, localDayOf(args)),
       // In date order
       calendarData: Object.fromEntries(
         Object.entries(calendarData).sort(([a], [b]) => (a < b ? -1 : 1))

@@ -7,7 +7,7 @@ import {
   mockCanvasCalls,
   recordMockCanvasCalls,
 } from '../../../jest/skiaMock'
-import { ChalkDust } from '../../../lib/bump'
+import { ChalkDust, type FinishKind } from '../../../lib/finish'
 import { SCHEMES, type Scheme } from '../../../lib/sportTokens'
 
 const mockReport = jest.fn()
@@ -22,35 +22,44 @@ const mockReduced = { value: false as boolean | null }
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced.value }))
 
 // A full cloud, worked out for hundreds of frames a test, takes Jest over a minute
-jest.mock('../../../lib/bump', () => {
-  const real = jest.requireActual('../../../lib/bump')
+jest.mock('../../../lib/finish', () => {
+  const real = jest.requireActual('../../../lib/finish')
+  const withLittleChalk = (Play: new (...args: unknown[]) => object) =>
+    class extends Play {
+      constructor(room: unknown, _grains: number, events: unknown) {
+        super(room, 60, events)
+      }
+    }
   return {
     ...real,
-    BumpPlay: class extends real.BumpPlay {
-      constructor(room: unknown, _grains: number, onHit: () => void) {
-        super(room, 60, onHit)
-      }
-    },
+    BumpPlay: withLittleChalk(real.BumpPlay),
+    DropPlay: withLittleChalk(real.DropPlay),
   }
 })
 const mockFocused = { value: true }
 jest.mock('../../../hooks/useScreenFocused', () => ({ useScreenFocused: () => mockFocused.value }))
 
-import { Bump } from '../Bump'
+import { FinishPicture } from '../FinishPicture'
 
-const onMet = jest.fn()
+const onReady = jest.fn()
 const WORDS = { left: 16, height: 150 }
-const bump = (scheme: Scheme = 'chalkboard', words: typeof WORDS | null = WORDS, hold = false) => (
-  <Bump
+const picture = (
+  scheme: Scheme = 'chalkboard',
+  words: typeof WORDS | null = WORDS,
+  hold = false,
+  kind: FinishKind = 'bump'
+) => (
+  <FinishPicture
+    kind={kind}
     scheme={scheme}
     words={words}
     hold={hold}
-    onMet={onMet}
+    onReady={onReady}
     accessibilityLabel="Workout complete"
-    testID="bump"
+    testID="picture"
   />
 )
-const area = () => screen.getByTestId('bump', { includeHiddenElements: true })
+const area = () => screen.getByTestId('picture', { includeHiddenElements: true })
 const layOut = (width = 390, height = 760) =>
   fireEvent(area(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } })
 const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms))
@@ -70,7 +79,7 @@ const tap = () => {
 }
 const knocks = () => (Haptics.impactAsync as jest.Mock).mock.calls
 
-describe('Bump', () => {
+describe('FinishPicture', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.clearAllMocks()
@@ -85,31 +94,56 @@ describe('Bump', () => {
   })
 
   it.each(SCHEMES)('plays once on the %s: one knock on the hit, then no more frames', (scheme) => {
-    render(bump(scheme))
+    render(picture(scheme))
     layOut()
     wait(1500)
     expect(mockCanvasCalls()).toContain('drawPicture')
     expect(mockCanvasCalls()).not.toContain('drawPoints')
-    expect(onMet).not.toHaveBeenCalled()
+    expect(onReady).not.toHaveBeenCalled()
     wait(1000)
     expect(mockCanvasCalls()).toContain('drawPoints')
     expect(knocks()).toEqual([['heavy']])
-    expect(onMet).toHaveBeenCalledTimes(1)
+    expect(onReady).toHaveBeenCalledTimes(1)
     wait(12_000)
     expect(draws(1000)).toBe(false)
     expect(knocks()).toHaveLength(1)
   })
 
+  it.each(['drop', 'pour'] as const)('plays the %s the same way', (kind) => {
+    render(picture('chalkboard', WORDS, false, kind))
+    layOut()
+    expect(onReady).not.toHaveBeenCalled()
+    wait(2000)
+    expect(mockCanvasCalls()).toContain('drawPicture')
+    // Only the bar throws chalk
+    expect(mockCanvasCalls().includes('drawPoints')).toBe(kind === 'drop')
+    expect(knocks()).toEqual([['heavy']])
+    expect(onReady.mock.calls).toEqual([[true]])
+    wait(12_000)
+    expect(draws(1000)).toBe(false)
+    expect(mockReport).not.toHaveBeenCalled()
+  })
+
+  it.each(['drop', 'pour'] as const)('has the %s simply there with Reduce Motion', (kind) => {
+    mockReduced.value = true
+    render(picture('whiteboard', WORDS, false, kind))
+    layOut()
+    expect(mockCanvasCalls()).toContain('drawPicture')
+    expect(onReady.mock.calls).toEqual([[true]])
+    expect(draws(3000)).toBe(false)
+    expect(knocks()).toHaveLength(0)
+  })
+
   it('waits to know where the words are, so it never moves out of their way', () => {
-    const view = render(bump('chalkboard', null))
+    const view = render(picture('chalkboard', null))
     layOut()
     expect(draws(1000)).toBe(false)
-    view.rerender(bump())
+    view.rerender(picture())
     expect(draws()).toBe(true)
   })
 
   it('bumps again on a tap, even after it came to rest', () => {
-    render(bump())
+    render(picture())
     layOut()
     wait(15_000)
     tap()
@@ -120,7 +154,7 @@ describe('Bump', () => {
 
   it('lets a finger wipe without bumping', () => {
     const sweep = jest.spyOn(ChalkDust.prototype, 'sweep')
-    render(bump())
+    render(picture())
     layOut()
     wait(3000)
     touch('responderGrant', 195, 280)
@@ -135,10 +169,10 @@ describe('Bump', () => {
     mockReduced.value = setting
     // Until the live setting answers, the one the app started with counts
     if (setting === null) jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true)
-    render(bump())
+    render(picture())
     layOut()
     expect(mockCanvasCalls()).toContain('drawPoints')
-    expect(onMet).toHaveBeenCalledTimes(1)
+    expect(onReady).toHaveBeenCalledTimes(1)
     tap()
     expect(draws(3000)).toBe(false)
     expect(knocks()).toHaveLength(0)
@@ -148,12 +182,12 @@ describe('Bump', () => {
     jest.spyOn(ChalkDust.prototype, 'burst').mockImplementation(() => {
       throw new Error('no chalk')
     })
-    render(bump())
+    render(picture())
     layOut()
     wait(3000)
-    expect(onMet).toHaveBeenCalled()
+    expect(onReady).toHaveBeenLastCalledWith(false)
     expect(mockReport).toHaveBeenCalledTimes(1)
-    expect(mockReport.mock.calls[0][1]).toEqual({ boundary: 'finish-bump' })
+    expect(mockReport.mock.calls[0][1]).toEqual({ boundary: 'finish-picture' })
     expect(draws()).toBe(false)
     tap()
     expect(draws()).toBe(false)
@@ -161,7 +195,7 @@ describe('Bump', () => {
 
   it('throws less chalk on a phone that takes too long over a frame', () => {
     const thin = jest.spyOn(ChalkDust.prototype, 'thin')
-    render(bump())
+    render(picture())
     layOut()
     wait(2500)
     expect(thin).not.toHaveBeenCalled()
@@ -173,7 +207,7 @@ describe('Bump', () => {
 
   it('puts up with one pause: that is no slow phone', () => {
     const thin = jest.spyOn(ChalkDust.prototype, 'thin')
-    render(bump())
+    render(picture())
     layOut()
     wait(2500)
     let [clock, reads] = [0, 0]
@@ -185,40 +219,40 @@ describe('Bump', () => {
   })
 
   it('stops and never knocks once the athlete is on another screen', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(1000)
     mockFocused.value = false
-    view.rerender(bump())
+    view.rerender(picture())
     expect(draws(5000)).toBe(false)
     expect(knocks()).toHaveLength(0)
     mockFocused.value = true
-    view.rerender(bump())
+    view.rerender(picture())
     wait(1500)
     expect(knocks()).toHaveLength(1)
   })
 
   it('waits to meet while it is held, taps or not, and bumps once it is let go', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(1000)
-    view.rerender(bump('chalkboard', WORDS, true))
+    view.rerender(picture('chalkboard', WORDS, true))
     tap()
     expect(draws(5000)).toBe(false)
     expect(knocks()).toHaveLength(0)
-    view.rerender(bump())
+    view.rerender(picture())
     wait(1500)
     expect(knocks()).toHaveLength(1)
   })
 
   it('forgets a finger that was down when it was held, so later taps count', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(1000)
     touch('responderGrant', 195, 280)
-    view.rerender(bump('chalkboard', WORDS, true))
+    view.rerender(picture('chalkboard', WORDS, true))
     touch('responderRelease', 195, 280, 80)
-    view.rerender(bump())
+    view.rerender(picture())
     wait(3000)
     const next = (name: string) =>
       fireEvent(area(), name, {
@@ -233,47 +267,82 @@ describe('Bump', () => {
   })
 
   it('lands quietly when it is held in the middle of the swing', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(1850)
-    expect(onMet).not.toHaveBeenCalled()
-    view.rerender(bump('chalkboard', WORDS, true))
+    expect(onReady).not.toHaveBeenCalled()
+    view.rerender(picture('chalkboard', WORDS, true))
     wait(1000)
-    expect(onMet).toHaveBeenCalledTimes(1)
+    expect(onReady).toHaveBeenCalledTimes(1)
     expect(knocks()).toHaveLength(0)
   })
 
+  // Halfway down, and with the cooler tipping
+  it.each(['drop', 'pour'] as const)('puts the %s off until its hit, then starts over', (kind) => {
+    const view = render(picture('chalkboard', WORDS, false, kind))
+    layOut()
+    wait(700)
+    clearMockCanvasCalls()
+    view.rerender(picture('chalkboard', WORDS, true, kind))
+    // Nothing of it is left on screen, and nothing more comes
+    expect(mockCanvasCalls()).not.toContain('drawPicture')
+    expect(draws(5000)).toBe(false)
+    expect([knocks().length, onReady.mock.calls.length]).toEqual([0, 0])
+    view.rerender(picture('chalkboard', WORDS, false, kind))
+    wait(2000)
+    expect([knocks().length, onReady.mock.calls.length]).toEqual([1, 1])
+  })
+
+  it('fills the drink up as fast on a phone that draws nine frames a second', () => {
+    jest
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((draw) => Number(setTimeout(() => draw(Date.now()), 110)))
+    render(picture('chalkboard', WORDS, false, 'pour'))
+    layOut()
+    wait(2100)
+    expect(onReady.mock.calls).toEqual([[true]])
+  })
+
+  it('waits for room to play in', () => {
+    render(picture('chalkboard', WORDS, false, 'drop'))
+    layOut(0, 0)
+    expect(draws(3000)).toBe(false)
+    layOut()
+    wait(2000)
+    expect(knocks()).toHaveLength(1)
+  })
+
   it('takes on another color scheme while it is held', () => {
-    const view = render(bump('chalkboard', WORDS))
+    const view = render(picture('chalkboard', WORDS))
     layOut()
     wait(1000)
-    view.rerender(bump('chalkboard', WORDS, true))
+    view.rerender(picture('chalkboard', WORDS, true))
     clearMockCanvasCalls()
-    view.rerender(bump('whiteboard', WORDS, true))
+    view.rerender(picture('whiteboard', WORDS, true))
     expect(mockCanvasCalls()).toContain('drawPicture')
     expect(draws()).toBe(false)
   })
 
   it('lets chalk already in the air settle while it is held, but bumps no more', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(2500)
-    view.rerender(bump('chalkboard', WORDS, true))
+    view.rerender(picture('chalkboard', WORDS, true))
     expect(draws()).toBe(true)
     tap()
     wait(1000)
-    expect(onMet).toHaveBeenCalledTimes(1)
-    view.rerender(bump())
+    expect(onReady).toHaveBeenCalledTimes(1)
+    view.rerender(picture())
     tap()
     wait(1000)
-    expect(onMet).toHaveBeenCalledTimes(2)
+    expect(onReady).toHaveBeenCalledTimes(2)
   })
 
   it('comes to rest after the phone switches to another color scheme', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     wait(3000)
-    view.rerender(bump('whiteboard'))
+    view.rerender(picture('whiteboard'))
     wait(12_000)
     expect(draws(1000)).toBe(false)
   })
@@ -282,14 +351,14 @@ describe('Bump', () => {
     jest
       .spyOn(globalThis, 'requestAnimationFrame')
       .mockImplementation((draw) => Number(setTimeout(() => draw(Date.now()), 110)))
-    render(bump())
+    render(picture())
     layOut()
     wait(3600)
     expect(knocks()).toHaveLength(1)
   })
 
   it('asks for no more frames once it is gone', () => {
-    const view = render(bump())
+    const view = render(picture())
     layOut()
     expect(draws()).toBe(true)
     view.unmount()

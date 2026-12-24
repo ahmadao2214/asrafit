@@ -277,3 +277,13 @@ export const PAYOFF_MOTION_BASE64 = {
     return require('./volleyball_spike.wfm.ts').default
   },
 }
+
+/** The streak's own motions, from `build-sport-payoffs.py`: a sport whose finish isn't what the fire follows. */
+export const STREAK_MOTION_BASE64 = {
+  get double_leg_lift(): string {
+    return require('./double_leg_lift.wfm.ts').default
+  },
+  get front_crawl(): string {
+    return require('./front_crawl.wfm.ts').default
+  },
+}
