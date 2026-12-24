@@ -7,13 +7,10 @@ import type { ExerciseDetailData, PrescriptionTerm } from '../../../lib/workoutS
 import {
   ActionButton,
   Body,
-  Caption,
   Display,
-  Divider,
   Overline,
   Supporting,
   SystemThemeProvider,
-  TextAction,
   Title,
 } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
@@ -37,7 +34,6 @@ export interface ExerciseDetailScreenProps {
   /** The start request is in flight. */
   starting?: boolean
   onBack?: () => void
-  onWatchDemo?: () => void
   onStartLift?: () => void
   testID?: string
 }
@@ -171,7 +167,6 @@ function ExerciseDetailInner({
   showPrescription = true,
   starting = false,
   onBack,
-  onWatchDemo,
   onStartLift,
   testID,
 }: Required<Pick<ExerciseDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -209,19 +204,6 @@ function ExerciseDetailInner({
         onUnavailable={onDemoUnavailable}
         testID={`${testID}-figure`}
       />
-
-      {data.demo ? (
-        <ListCard testID={`${testID}-demo`}>
-          <YStack p="$4" gap="$2">
-            <XStack justify="space-between" items="center">
-              <Caption numeric>{data.demo.caption}</Caption>
-              <Caption>{data.demo.view}</Caption>
-            </XStack>
-            <Divider sport={sport} scheme={scheme} />
-            <TextAction label="Watch form demo" onPress={onWatchDemo} testID={`${testID}-watch`} />
-          </YStack>
-        </ListCard>
-      ) : null}
 
       <ExerciseDetailCards data={data} showPrescription={showPrescription} testID={testID} />
     </TrainingScreen>

@@ -14,11 +14,15 @@ concurrency:
 jobs:
   # Pure-Node unit tests (Convex, lib/, hooks/, scripts/, babel/) on native
   # `bun test`; the few that need Jest run with the React Native shards.
-  # The files are shared between four processes, one per core on the runner.
-  unit-bun:
-    name: Unit tests (Bun)
+  # Two runners share the files, each with four processes, one per core.
+  unit-bun-shard:
+    name: Unit tests (Bun ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,7 +42,17 @@ jobs:
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Run Bun unit tests (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun)" --max-seconds 45 -- bun run test:unit --processes 4 --randomize
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun ${{ matrix.shard }}/2)" --max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/2 --processes 4 --randomize
+
+  # The one name branch protection requires. It passes only when both shards did.
+  unit-bun:
+    name: Unit tests (Bun)
+    needs: unit-bun-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: test "${{ needs.unit-bun-shard.result }}" = success
 
   # Jest: components and screens (jest-expo), plus the Node tests listed in
   # scripts/ci/node-test-split.cjs. Four shards in parallel, transform cache kept.

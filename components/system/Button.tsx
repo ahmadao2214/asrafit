@@ -132,6 +132,8 @@ export function ActionButton({
 export type TextActionIcon = React.ComponentType<{ size?: number; color?: ColorTokens }>
 
 export interface TextActionProps {
+  /** The button itself, for moving focus to it. */
+  ref?: React.Ref<HostInstance>
   /** Secondary action label in the words colour. */
   label: string
   /** Optional leading icon, 18pt in the words colour. Decorative: the label says it. */
@@ -155,6 +157,7 @@ export interface TextActionProps {
  * Flush-left by default with a 44pt minimum touch target.
  */
 export function TextAction({
+  ref,
   label,
   icon: Icon,
   onPress,
@@ -170,6 +173,7 @@ export function TextAction({
 
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       onPress={disabled ? undefined : onPress}
       disabled={disabled}

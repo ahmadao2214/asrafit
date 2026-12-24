@@ -2,7 +2,6 @@ import {
   ABANDONED_AFTER_MS,
   abandonedPause,
   activeSeconds,
-  pausedLabel,
   pausedSecondsAfterResume,
 } from '../sessionTiming'
 
@@ -58,24 +57,6 @@ describe('pausedSecondsAfterResume', () => {
   it('keeps the total when the session is not paused', () => {
     expect(pausedSecondsAfterResume({ startedAt: start, pausedSeconds: 30 }, start + 3 * MIN)).toBe(
       30
-    )
-  })
-})
-
-describe('pausedLabel', () => {
-  const now = new Date(2026, 10, 14, 18, 0, 0)
-
-  it('says today for a pause earlier the same day', () => {
-    expect(pausedLabel(new Date(2026, 10, 14, 7, 0, 0).getTime(), now)).toBe('Paused earlier today')
-  })
-
-  it('says yesterday across midnight', () => {
-    expect(pausedLabel(new Date(2026, 10, 13, 23, 30, 0).getTime(), now)).toBe('Paused yesterday')
-  })
-
-  it('names the date for an older pause', () => {
-    expect(pausedLabel(new Date(2026, 10, 10, 12, 0, 0).getTime(), now)).toBe(
-      'Paused Tuesday, Nov 10'
     )
   })
 })

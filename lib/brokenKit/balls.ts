@@ -18,40 +18,6 @@ import { sceneKit } from './kit'
 import { brokenShare, easeOutBack, rattle, shareOf, sway } from './motion'
 import { ballOf, drawProp, pathsOf } from './prop'
 
-/** The racquetball mark without its last layer, the ball: the ball is what broke. */
-const RACQUET = SPORT_MARKS.racquetball.slice(0, -1)
-
-/** Racquetball: the ball has split in half. Try again claps it shut. */
-export const splitBallKit = sceneKit(290, 214, ({ pen, moment, ink, mark, ground }) => {
-  const radius = 56
-  const broken = brokenShare(moment, { breakMs: 560, breakEase: easeOut, fixMs: 900 })
-  const apart = clamp(broken, -0.05, 1.1)
-  const open = clamp(apart)
-  const rock = apart > 0.5 ? rattle(moment, 560, 420, 120) * 0.24 : 0
-
-  drawProp(pen, RACQUET, { size: 2.1, x: -4, y: -90, color: ink, ground, outline: 2.6 })
-  for (const side of [-1, 1]) {
-    pen.save()
-    pen.translate(side * apart * (radius + 16), -radius)
-    pen.rotate(side * ((Math.PI / 2) * (1 - apart) + rock))
-    // the bowl of the half
-    pen.beginPath()
-    pen.arc(0, 0, radius, 0, Math.PI)
-    outlinePath(pen, mark, 3.4, ground)
-    // its rim, a line until the half tips open
-    pen.beginPath()
-    pen.ellipse(0, 0, radius, Math.max(0.01, 15 * open), 0, 0, TAU)
-    outlinePath(pen, mark, open < 0.05 ? 2.3 : 3.2, ground)
-    // the wall's inner edge
-    if (open > 0.2) {
-      pen.beginPath()
-      pen.ellipse(0, 2, radius - 7, 10 * open, 0, 0, TAU)
-      outlinePath(pen, mark, 1.8)
-    }
-    pen.restore()
-  }
-})
-
 /** The crack through the pickleball, top to bottom, on the mark's grid. */
 const CRACK: readonly Point[] = [
   [50, 12.4],

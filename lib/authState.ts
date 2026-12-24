@@ -97,15 +97,3 @@ export function computeAuthState<U extends ConvexUser>(
     needsIntake,
   }
 }
-
-export function isTrainer(role: string | null): boolean {
-  return role === 'trainer'
-}
-
-export function isAthlete(role: string | null): boolean {
-  return role === 'client'
-}
-
-export function hasCompletedIntake(user: { intakeCompletedAt?: number } | null): boolean {
-  return !!user?.intakeCompletedAt
-}

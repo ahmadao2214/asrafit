@@ -302,7 +302,11 @@ describe('an override whose workout was deleted', () => {
       sessionId,
       exercises: started!.exercises,
     })
-    expect((await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {}))?.name).toBe('W2D2')
+    expect(await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})).toMatchObject({
+      name: 'W2D1',
+      slot: { phase: 'GPP', week: 3, day: 1 },
+      done: true,
+    })
   })
 })
 

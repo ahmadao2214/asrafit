@@ -13,10 +13,8 @@ import {
   checkMonth,
   dayLabel,
   weeksUntilSeason,
-  yearsForChoice,
   type CompleteFirstRunAnswers,
 } from '../firstRun'
-import { getSkillLevel } from '../calculations'
 import { calculateWeeksPerPhase } from '../../convex/weekMapping'
 
 const NOW = new Date(2026, 10, 15, 9, 30) // Sun 15 Nov 2026, 9:30 local
@@ -47,19 +45,11 @@ it('requires a new youth check in a later calendar month', () => {
 })
 
 describe('years choices', () => {
-  it('maps each choice to Novice, Moderate and Advanced', () => {
-    const levels = YEARS_CHOICES.map((c) => getSkillLevel(yearsForChoice(c.value)))
+  it('reveals Novice, Moderate and Advanced', () => {
+    const levels = YEARS_CHOICES.map(
+      (c) => revealProgram({ ...complete, years: c.value }, NOW).skillLevel
+    )
     expect(levels).toEqual(['Novice', 'Moderate', 'Advanced'])
-  })
-
-  it('reveals the same skill level getSkillLevel gives', () => {
-    for (const choice of YEARS_CHOICES) {
-      const shape = revealProgram({ ...complete, years: choice.value }, NOW)
-      expect({ choice: choice.value, level: shape.skillLevel }).toEqual({
-        choice: choice.value,
-        level: getSkillLevel(choice.years),
-      })
-    }
   })
 })
 

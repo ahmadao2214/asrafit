@@ -14,7 +14,6 @@ import {
   dayTickPoints,
   drawEase,
   flatten,
-  hasBespokeBoard,
   MAX_BLEED,
   PILOT_SPORTS,
   pointAlong,
@@ -69,7 +68,6 @@ describe('sport board registry', () => {
     expect(boardSpecFor('Cross Country').sport).toBe('cross-country')
     expect(boardSpecFor(null).sport).toBe('basketball')
     expect(boardSpecFor('curling').sport).toBe('basketball')
-    for (const sport of ALL_SPORTS) expect(hasBespokeBoard(sport)).toBe(true)
   })
 
   it('gives every seeded sport its own bespoke board with 3 route legs', () => {

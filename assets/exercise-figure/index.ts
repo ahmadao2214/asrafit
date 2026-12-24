@@ -199,7 +199,87 @@ export const MOTION_BASE64: Record<string, string> = {
 /**
  * Performances for the plan payoff (`lib/exerciseFigure/chalk/payoffSequence.ts`). They teach no
  * exercise, so they stay out of MOTION_BASE64, where every motion must belong to one.
+ *
+ * Each is a getter, so a sport's file is only read when its payoff plays. Every path is written
+ * out because Metro resolves `require` calls when it bundles.
  */
 export const PAYOFF_MOTION_BASE64 = {
-  basketball_dunk: require('./basketball_dunk.wfm.ts').default as string,
+  get basketball_dunk(): string {
+    return require('./basketball_dunk.wfm.ts').default
+  },
+  get badminton_smash(): string {
+    return require('./badminton_smash.wfm.ts').default
+  },
+  get baseball_swing(): string {
+    return require('./baseball_swing.wfm.ts').default
+  },
+  get clean_and_jerk(): string {
+    return require('./clean_and_jerk.wfm.ts').default
+  },
+  get golf_drive(): string {
+    return require('./golf_drive.wfm.ts').default
+  },
+  get lacrosse_shot(): string {
+    return require('./lacrosse_shot.wfm.ts').default
+  },
+  get slap_shot(): string {
+    return require('./slap_shot.wfm.ts').default
+  },
+  get field_hockey_hit(): string {
+    return require('./field_hockey_hit.wfm.ts').default
+  },
+  get course_run(): string {
+    return require('./course_run.wfm.ts').default
+  },
+  get cricket_drive(): string {
+    return require('./cricket_drive.wfm.ts').default
+  },
+  get gridiron_catch(): string {
+    return require('./gridiron_catch.wfm.ts').default
+  },
+  get pickleball_drop(): string {
+    return require('./pickleball_drop.wfm.ts').default
+  },
+  get soccer_strike(): string {
+    return require('./soccer_strike.wfm.ts').default
+  },
+  get softball_swing(): string {
+    return require('./softball_swing.wfm.ts').default
+  },
+  get tennis_forehand(): string {
+    return require('./tennis_forehand.wfm.ts').default
+  },
+  get block_start(): string {
+    return require('./block_start.wfm.ts').default
+  },
+  get track_finish(): string {
+    return require('./track_finish.wfm.ts').default
+  },
+  get back_tuck(): string {
+    return require('./back_tuck.wfm.ts').default
+  },
+  get block_dive(): string {
+    return require('./block_dive.wfm.ts').default
+  },
+  get try_dive(): string {
+    return require('./try_dive.wfm.ts').default
+  },
+  get layout_grab(): string {
+    return require('./layout_grab.wfm.ts').default
+  },
+  get double_leg(): string {
+    return require('./double_leg.wfm.ts').default
+  },
+  get platform_dive(): string {
+    return require('./platform_dive.wfm.ts').default
+  },
+  get roundhouse(): string {
+    return require('./roundhouse.wfm.ts').default
+  },
+  get toe_touch(): string {
+    return require('./toe_touch.wfm.ts').default
+  },
+  get volleyball_spike(): string {
+    return require('./volleyball_spike.wfm.ts').default
+  },
 }

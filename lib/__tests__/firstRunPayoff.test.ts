@@ -15,6 +15,8 @@ import {
   payoffCueLine,
   weekChanges,
 } from '../firstRunPayoff'
+import { payoffChainFor } from '../exerciseFigure/chalk/payoffSequence'
+import { ALL_SPORTS } from '../sportTokens'
 
 // A Tuesday.
 const NOW = new Date(2026, 11, 22, 9)
@@ -71,10 +73,55 @@ describe('buildRunwaySummary', () => {
   })
 })
 
+it('names the move of every sport that has its own, with a season or not', () => {
+  const lines = {
+    soccer: 'Put it in the upper 90.',
+    volleyball: 'Rise above the net.',
+    pickleball: 'Drop it in the kitchen.',
+    football: 'Haul in the touchdown.',
+    weightlifting: 'Lock it overhead.',
+    'general-fitness': 'Explode onto the box.',
+    'track-sprints-jumps': 'Explode out of the blocks.',
+    'track-distance': 'Finish through the line.',
+    tennis: 'Hit the winner.',
+    baseball: 'Send it over the fence.',
+    softball: 'Send it over the fence.',
+    badminton: 'Smash it down.',
+    'ultimate-frisbee': 'Lay out and grab it.',
+    rugby: 'Dive and ground it.',
+    swimming: 'Push long off the block.',
+    diving: 'Jump high, then fold.',
+    cheerleading: 'Jump and hit your toe touch.',
+    gymnastics: 'Swing, jump and tuck.',
+    wrestling: 'Shoot, then drive up.',
+    'martial-arts': 'Break the board.',
+    'cross-country': 'Kick past the last flag.',
+    golf: 'Split the fairway.',
+    cricket: 'Drive it through the covers.',
+    'field-hockey': 'Rattle the backboard.',
+    'ice-hockey': 'Rip the slap shot.',
+    lacrosse: 'Fire it top corner.',
+  }
+  for (const endsInTime of [true, false])
+    expect(
+      Object.fromEntries(
+        Object.keys(lines).map((sport) => [sport, payoffCueLine(sport, 'sharpen', endsInTime)])
+      )
+    ).toEqual(lines)
+})
+
+it('has a line of its own for exactly the sports with a move of their own', () => {
+  for (const slug of ALL_SPORTS) {
+    const own = !/^(Take it to your first|Bring it to game)/.test(payoffCueLine(slug, 'sharpen'))
+    const chain = payoffChainFor(slug, 1)
+    expect({ slug, own }).toEqual({ slug, own: chain !== 'endurance' })
+  }
+})
+
 it('names the first event under Sharpen only when the plan ends before it', () => {
   expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
-  expect(payoffCueLine('swimming', 'sharpen', true)).toBe('Take it to your first meet.')
-  expect(payoffCueLine('swimming', 'sharpen', false)).toBe('Bring it to game speed.')
+  expect(payoffCueLine('new-sport', 'sharpen', true)).toBe('Take it to your first game.')
+  expect(payoffCueLine('new-sport', 'sharpen', false)).toBe('Bring it to game speed.')
 })
 
 describe('buildPhaseSpecs', () => {

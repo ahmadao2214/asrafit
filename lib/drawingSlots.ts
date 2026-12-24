@@ -37,7 +37,6 @@ export const SPORT_BOARDS: Readonly<Record<SportSlug, SportBoard>> = {
   volleyball: { surface: 'court', finish: 'scoring', ball: 'ball' },
   tennis: { surface: 'court', finish: 'scoring', ball: 'ball' },
   badminton: { surface: 'court', finish: 'scoring', ball: 'ball' },
-  racquetball: { surface: 'court', finish: 'scoring', ball: 'ball' },
   pickleball: { surface: 'court', finish: 'scoring', ball: 'ball' },
   lacrosse: { surface: 'pitch', finish: 'scoring', ball: 'ball' },
   'field-hockey': { surface: 'pitch', finish: 'scoring', ball: 'ball' },

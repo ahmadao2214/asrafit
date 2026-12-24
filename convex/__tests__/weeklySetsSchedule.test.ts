@@ -900,6 +900,8 @@ describe('what the athlete actually trains', () => {
     const preview = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
       templateId,
     })
+    // Weeks 1 and 2 were missed, so the workout is picked
+    await asAthlete.mutation(api.scheduleOverrides.setTodayFocus, { templateId })
     const today = await asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
     const { sessionId } = await asAthlete.mutation(api.gppWorkoutSessions.startSession, {
       templateId,

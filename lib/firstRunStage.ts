@@ -20,7 +20,7 @@ const SCOREBUG_ROW_ROOM = 12
 const SCOREBUG_BORDER = 2
 /** What one line takes besides its text: the border, and five cells' padding and rule. */
 const SCOREBUG_LINE_ROOM = SCOREBUG_BORDER + 5 * 10
-/** The widest five values at standard size: RACQUETBALL, 14 DAYS, 7/WK, NONE and 18-35. */
+/** The widest five values at standard size: a long sport name, 14 DAYS, 7/WK, NONE and 18-35. */
 const SCOREBUG_LINE_TEXT = 225
 const GAP = 8
 

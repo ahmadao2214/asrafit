@@ -84,7 +84,7 @@ function expectWordsAlone() {
   expect(words('headline')).toBe('12-week plan')
   for (const [i, line] of [
     [1, 'Add speed.'],
-    [2, 'Bring it to game speed.'],
+    [2, 'Put it in the upper 90.'],
     [0, 'Master the base.'],
   ] as const) {
     press(`reveal-phase-${i}`)

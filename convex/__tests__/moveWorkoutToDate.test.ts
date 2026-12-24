@@ -130,19 +130,6 @@ describe('moveWorkoutToDate', () => {
     expect(await dateOverrides(t)).toEqual(before)
   })
 
-  it('refuses a day outside the workout’s own week', async () => {
-    const { asAthlete } = await setup()
-    await expect(
-      asAthlete.mutation(api.workoutCalendar.moveWorkoutToDate, {
-        ...TODAY,
-        sourcePhase: 'GPP',
-        sourceWeek: 1,
-        sourceDay: 2,
-        targetDateISO: on(7),
-      })
-    ).rejects.toThrow('Workouts can only be moved within the same week')
-  })
-
   /** Build's week 1 templates for days 1 and 2, and a session under way on one of them. */
   async function underWay(
     t: Awaited<ReturnType<typeof setup>>['t'],

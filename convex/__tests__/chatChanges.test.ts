@@ -206,6 +206,18 @@ describe('what an assistant can change', () => {
     expect(program?.newTrainingDays).toMatchObject([{ days: ['tuesday', 'thursday'] }])
   })
 
+  it('moves a workout to another month, and the schedule says it can go on from today', async () => {
+    const { t } = await fixture()
+    const move = { clerkId, slot: slot(2), date: '2027-02-06', timezoneOffsetMinutes }
+    const { version, reason } = await t.query(chatChanges.previewMove, move)
+    expect(reason).toBe('ok')
+    await t.mutation(chatChanges.commitMove, { ...move, version: version!, accepted: true })
+    const month = { clerkId, from: '2027-02-01', to: '2027-02-07', timezoneOffsetMinutes }
+    const schedule = await t.query(internal.chatPlan.readSchedule, month)
+    expect(JSON.stringify(schedule)).toContain('Upper Body')
+    expect(JSON.stringify(schedule)).toContain('"canMove":{"from":"2027-01-04"}')
+  })
+
   it("does not use last night's yes to pick this morning's workout", async () => {
     const { t } = await fixture()
     await t.run((ctx) => endWorkout(ctx as MutationCtx))

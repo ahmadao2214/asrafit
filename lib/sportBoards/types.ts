@@ -3,8 +3,6 @@ import type { SportSlug } from '../sportTokens'
 
 /** Every board shares this portrait coordinate system (DESIGN.md). */
 export const BOARD_VIEWBOX = { x: 0, y: 0, w: 340, h: 700 } as const
-export const BOARD_VIEWBOX_STRING = '0 0 340 700'
-
 /**
  * The nine places a board is drawn, all from one spec per sport.
  * - stage1–stage4 and reveal: the First Run trip (370×360 frame).
