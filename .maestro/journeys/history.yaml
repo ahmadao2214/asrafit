@@ -179,4 +179,62 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertNotVisible: "This week"
 - takeScreenshot: 04-back-on-the-week
+# Program's month lists a finished workout under the calendar when its day is
+# tapped. It opens its review, Back returns to the same day, and See in History
+# comes back here on that day's week.
+- tapOn:
+    id: "tab-program|Program"
+- extendedWaitUntil:
+    visible:
+      id: "program-season|Season"
+    timeout: 30000
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
+- tapOn:
+    id: "program-view-week|Modify your schedule"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-view-month|Month"
+    timeout: 10000
+- tapOn:
+    id: "program-week-view-month|Month"
+- extendedWaitUntil:
+    visible:
+      id: "[A-Z][a-z]+day, .*, Done|Today, .*, Done.*"
+    timeout: 10000
+- tapOn:
+    id: "[A-Z][a-z]+day, .*, Done|Today, .*, Done.*"
+    index: 0
+# The day's list is below the web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
+- extendedWaitUntil:
+    visible:
+      id: "program-month-see-in-history|See in History"
+    timeout: 10000
+- takeScreenshot: 05-program-day
+- tapOn:
+    id: "program-month-session-[^-]+|.*, 45 min\\. Done\\. Open review\\."
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: workout-review-title
+    timeout: 30000
+- tapOn:
+    id: "workout-review-back|Back"
+- extendedWaitUntil:
+    visible:
+      id: "program-month-see-in-history|See in History"
+    timeout: 30000
+- takeScreenshot: 06-back-on-the-day
+- tapOn:
+    id: "program-month-see-in-history|See in History"
+- extendedWaitUntil:
+    visible: "1 of 7 this week"
+    timeout: 30000
+- takeScreenshot: 07-see-in-history
 - runFlow: ../subflows/_evidence-stop.yaml

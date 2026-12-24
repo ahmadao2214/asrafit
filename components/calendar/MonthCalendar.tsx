@@ -970,8 +970,9 @@ const styles = StyleSheet.create({
   tappable: { ...pointer },
   outline: { position: 'absolute', top: 0, right: 1, bottom: 3, left: 1, borderRadius: 9 },
   tile: {
-    alignSelf: 'stretch',
-    marginHorizontal: 2,
+    // A phone's column less a gap; a wide screen keeps it a tile, not a bar
+    width: '92%',
+    maxWidth: 64,
     paddingHorizontal: 1,
     borderRadius: 7,
     justifyContent: 'center',
