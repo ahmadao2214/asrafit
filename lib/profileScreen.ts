@@ -7,8 +7,10 @@
 import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import { genderLabel, type Gender } from './gender'
+import { positionChoice, positionQuestion } from './positions'
 import { experienceLabel } from './profile'
-import { currentSportName } from './sportTokens'
+import { currentSportName, knownSportSlug } from './sportTokens'
+import { trainingCategory } from './trainingScience'
 import { setupLabel, type EquipmentSetup } from './trainingEquipment'
 import { estimatedMax } from './workoutScreens'
 
@@ -16,7 +18,11 @@ import { estimatedMax } from './workoutScreens'
 export interface ProfileProgramState {
   skillLevel: string
   sportName?: string | null
-  categoryName?: string | null
+  gppCategoryId?: number | null
+  /** An id in `lib/positions`. */
+  position?: string | null
+  /** Whether this athlete has a position to show and change. */
+  asksPosition?: boolean
   equipmentSetup?: EquipmentSetup | null
 }
 
@@ -65,12 +71,17 @@ export function toProfileFacts({
   trainingDays?: string | null
 }): ProfileFacts {
   const [intake] = intakes
+  const sport = knownSportSlug(program?.sportName)
+  const question = program?.asksPosition ? positionQuestion(sport) : null
   return {
     name: name?.trim() || 'Athlete',
     gender: gender ? genderLabel(gender) : null,
     sport: currentSportName(program?.sportName),
     skillLevel: program?.skillLevel || null,
-    category: program?.categoryName || null,
+    category: trainingCategory(program?.gppCategoryId)?.name ?? null,
+    position: question
+      ? { label: question.label, name: positionChoice(sport, program?.position)?.name ?? null }
+      : null,
     daysPerWeek: intake?.preferredTrainingDaysPerWeek ?? null,
     trainingDays,
     equipment: program?.equipmentSetup ? setupLabel(program.equipmentSetup) : null,

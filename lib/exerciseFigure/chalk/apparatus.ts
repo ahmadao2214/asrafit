@@ -2328,3 +2328,6 @@ export function equipment(c: ClipConsts): ChalkMesh {
   const out: MeshBuffers = m.buffers()
   return { buffers: () => out }
 }
+
+/** The shapes the equipment stills are built from (scripts/equipment-art). */
+export { barOrDumbbell, box, env, rod, sphere, tube }

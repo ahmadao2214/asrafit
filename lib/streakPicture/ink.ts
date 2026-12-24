@@ -17,7 +17,7 @@ import {
   type Pen,
   type Point,
 } from '../boardInk'
-import { seeded } from '../bump'
+import { seeded } from '../finish/shapes'
 import type { Scheme } from '../sportTokens'
 
 export interface StreakColors {

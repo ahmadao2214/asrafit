@@ -52,6 +52,8 @@ export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com'
 export const FIRST_RUN_STEP_INDEX: Record<FirstRunStepName, number> = {
   promise: 0,
   sport: 1,
+  // Only some sports ask it. A half keeps every other step's number as it was.
+  position: 1.5,
   season: 2,
   days: 3,
   equipment: 4,

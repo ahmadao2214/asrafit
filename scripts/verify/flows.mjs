@@ -55,7 +55,7 @@ export function artifactName(flow, platform = 'web') {
 // The First Run makes its own account through the UI, at the end of the
 // intake. History signs in as a persona with completed GPP sessions.
 // Profile experience signs in as the same one: its finished workout must stay
-// done after the level changes.
+// done after the level changes. Profile position does too, for the category.
 // Reassessment signs in at the end of a GPP block with the check-in pending.
 // Repeated week signs in at week 3 of a 5-week GPP block with weeks 1-2 done
 // except one week-2 workout, which week 3 repeats.
@@ -66,6 +66,7 @@ const flowPersonaModes = {
   'first-run': 'first-run',
   history: 'with-history',
   'profile-experience': 'with-history',
+  'profile-position': 'with-history',
   reassessment: 'phase-end',
   'repeated-week': 'repeated-week',
   'workout-equipment': 'equipment',
@@ -95,11 +96,12 @@ export const FLOW_DURATION_SECONDS = {
   profile: 30,
   'training-days': 40,
   'profile-experience': 30,
+  'profile-position': 30,
   'sign-in': 28,
   'signed-in-no-plan': 25,
   'screen-error': 28,
   history: 24,
-  'repeated-week': 75,
+  'repeated-week': 100,
 }
 
 export const DEFAULT_FLOW_SECONDS = 36
@@ -158,6 +160,7 @@ const PROFILE_FLOWS = [
   'app-tour',
   'profile',
   'profile-experience',
+  'profile-position',
   'settings-legal',
   'settings-telemetry',
   'sign-in',
@@ -241,10 +244,19 @@ const ROUTE_FLOW_RULES = [
     flows: ['profile-experience'],
   },
   {
+    match: /^(components\/screens\/record\/PositionSheet\.tsx|lib\/positionChange\.ts)$/,
+    flows: ['profile-position'],
+  },
+  {
+    // The drawn field: the First Run's own step, and Profile's sheet.
+    match: /^(components\/position\/|lib\/positionFields\.ts$)/,
+    flows: ['first-run', 'profile-position'],
+  },
+  {
     // Workout detail and Execute: the journeys that start, log, leave and
     // finish a workout. workout-loop is nightly only.
     match:
-      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/bump\/|lib\/bump\/)/,
+      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/finish\/|lib\/finish\/)/,
     flows: EXECUTE_FLOWS,
   },
   {

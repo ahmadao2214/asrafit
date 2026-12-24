@@ -8,6 +8,7 @@ import type { CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts } from '../components/screens/record/ProfileScreen'
 import { toProfileFacts, toProfileMaxes, type ProfileMaxWithDate } from '../lib/profileScreen'
 import { yearsChoiceFor, type YearsChoice } from '../lib/firstRun'
+import type { SavedPosition } from '../lib/positionChange'
 import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
 import { SHEET_SAVE_FAILED, TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
@@ -91,6 +92,17 @@ export function useProfileScreen() {
       ? { choice: yearsChoiceFor(intakeHistory[0].yearsOfExperience), level: program.skillLevel }
       : null
   )
+  const position = usePositionSheet(
+    user?._id,
+    program?.asksPosition
+      ? {
+          position: program.position,
+          categoryId: program.gppCategoryId,
+          sportCategoryId: program.sportCategoryId ?? program.gppCategoryId,
+        }
+      : null,
+    profile?.position?.label
+  )
   const name = useNameSheet(user?._id, user?.name ?? '')
   const { saving: holdSaving, slow: holdSlow, send: sendHold } = useStreakHold(user)
   // Undefined on a server from before it: no row
@@ -113,6 +125,7 @@ export function useProfileScreen() {
     sheet,
     gender,
     experience,
+    position,
     name,
     trainingDays,
     hold,
@@ -274,6 +287,93 @@ function useExperienceSheet(
         if (inFlight.current === token) {
           setError(e instanceof ConvexError ? String(e.data) : SHEET_SAVE_FAILED)
           if (!showing.current) tellAthlete(notSavedTitle('Your experience'), TRY_FROM_PROFILE)
+        }
+      } finally {
+        if (inFlight.current === token) {
+          inFlight.current = null
+          setSaving(false)
+        }
+      }
+    },
+  }
+}
+
+/**
+ * The Position sheet (#499), kept to one account like the Experience sheet: a
+ * save can outlive the sheet, and never lands on or marks another account's.
+ */
+function usePositionSheet(
+  userId: Id<'users'> | undefined,
+  current: SavedPosition | null,
+  label = 'Position'
+) {
+  const changePosition = useMutation(api.userPrograms.changePosition)
+  const [openedFor, setOpenedFor] = useState<Id<'users'>>()
+  // The answer as the sheet opened, kept through the exit animation: the
+  // subscription updates before the save returns.
+  const [shown, setShown] = useState<SavedPosition>()
+  // Null is an answer here ("Not sure yet"), so nothing sent is undefined
+  const [submitted, setSubmitted] = useState<string | null>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const inFlight = useRef<object | null>(null)
+  const showing = useRef(false)
+  showing.current = !!userId && openedFor === userId
+  const stillSaving = useStillSaving(saving)
+
+  useEffect(() => {
+    inFlight.current = null
+    setSubmitted(undefined)
+    setOpenedFor(undefined)
+    setShown(undefined)
+    setSaving(false)
+    setError(null)
+  }, [userId])
+
+  return {
+    open: showing.current,
+    /** Null for a sport that doesn't ask, which has no sheet. */
+    saved: current && (shown ?? current),
+    /** Remounts the editor per account, so a pick never carries across. */
+    key: `position-${userId ?? 'signed-out'}`,
+    submitted,
+    saving,
+    error: error ?? stillSaving,
+    edit:
+      userId && current
+        ? () => {
+            if (!inFlight.current) setShown(current)
+            setOpenedFor(userId)
+          }
+        : undefined,
+    close: () => {
+      setOpenedFor(undefined)
+      if (!inFlight.current) {
+        setError(null)
+        setSubmitted(undefined)
+      }
+    },
+    save: async (position: string | null) => {
+      const owner = openedFor
+      if (inFlight.current || !owner || owner !== userId) return
+      const token = {}
+      inFlight.current = token
+      setSubmitted(position)
+      setSaving(true)
+      setError(null)
+      try {
+        await changePosition({ position, expectedUserId: owner })
+        if (inFlight.current === token) {
+          setSubmitted(undefined)
+          setOpenedFor(undefined)
+        }
+      } catch (e) {
+        // Production hides an ordinary Error's text but keeps a ConvexError's data
+        if (inFlight.current === token) {
+          setError(e instanceof ConvexError ? String(e.data) : SHEET_SAVE_FAILED)
+          if (!showing.current) {
+            tellAthlete(notSavedTitle(`Your ${label.toLowerCase()}`), TRY_FROM_PROFILE)
+          }
         }
       } finally {
         if (inFlight.current === token) {

@@ -16,6 +16,7 @@ import { parseDose } from '../doseUnits'
 import { workingLoad as exampleLoad } from '../../lib/intensityScaling'
 import {
   CATEGORY_PHASE_CONFIG,
+  CONDITIONING_NOTE,
   CURRENT_DOSE_VERSION,
   HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS,
   NOVICE_MAX_SETS,
@@ -37,7 +38,7 @@ import {
 
 type Library = (typeof EXERCISES)[number]
 const BY_SLUG = new Map<string, Library>(EXERCISES.map((e) => [e.slug, e]))
-const CATEGORIES: CategoryId[] = [1, 2, 3, 4]
+const CATEGORIES: CategoryId[] = [1, 2, 3, 4, 5, 6, 7]
 const AGES: AgeGroup[] = ['14-17', '18-35', '36+']
 /** 0, half a year and one year are all novices (one year included). */
 const YEARS = [0, 0.5, 1, 3, 8]
@@ -74,6 +75,8 @@ interface MainRow {
   phase: Phase
   slug: string
   reps: string
+  /** On the power day's conditioning block, where crawls and sled pushes are timed. */
+  conditioningBlock: boolean
 }
 
 /** Every distinct (category, phase, main exercise) the generator can produce. */
@@ -88,7 +91,13 @@ const MAIN_ROWS: MainRow[] = (() => {
               if (row.section === 'warmup') continue
               const key = `${category}|${phase}|${row.exerciseSlug}|${row.reps}`
               if (!seen.has(key))
-                seen.set(key, { category, phase, slug: row.exerciseSlug, reps: row.reps })
+                seen.set(key, {
+                  category,
+                  phase,
+                  slug: row.exerciseSlug,
+                  reps: row.reps,
+                  conditioningBlock: row.notes === CONDITIONING_NOTE,
+                })
             }
   return [...seen.values()]
 })()
@@ -108,6 +117,7 @@ function* everyDose() {
             ageGroup,
             yearsOfExperience,
             exercise,
+            conditioningBlock: row.conditioningBlock,
           }),
         }
       }

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Image, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
-import { EQUIPMENT_CHOICES, FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
+import { EQUIPMENT_CHOICES } from '../../../lib/firstRunScreens'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -22,7 +22,7 @@ import {
   type SystemColorRoles,
 } from '../../system'
 import { OPENS_SHEET, useRadioNavigation } from '../../system/useRadioNavigation'
-import { GEAR_SHAPE, GearArt, RACK_SHAPE, RackArt } from './EquipmentArt'
+import { GearArt, KIT_SHAPE, KitArt, RACK_SHAPE, RackArt } from './EquipmentArt'
 import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
@@ -85,11 +85,6 @@ export function FirstRunEquipmentScreen({
   const { width, height, fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const [picking, setPicking] = useState(false)
-  const art = {
-    ink: String(roles.words),
-    paper: String(roles.instrumentBackground),
-    pen: String(roles.marker),
-  }
   // As tall as the gear needs. Larger text gets the full height.
   const gearSnap =
     fontScale > 1
@@ -121,8 +116,8 @@ export function FirstRunEquipmentScreen({
         }
       />
     ),
-    gym: <RackArt {...art} width={Math.min(artWidth, artHeight * RACK_SHAPE)} />,
-    home: <GearArt {...art} item="dumbbell" width={Math.min(artWidth, artHeight * GEAR_SHAPE)} />,
+    gym: <RackArt scheme={scheme} width={Math.min(artWidth, artHeight * RACK_SHAPE)} />,
+    home: <KitArt scheme={scheme} width={Math.min(artWidth, artHeight * KIT_SHAPE)} />,
   }
 
   return (
@@ -130,7 +125,7 @@ export function FirstRunEquipmentScreen({
       <FirstRunShell
         sport={slug}
         scheme={scheme}
-        step={FIRST_RUN_QUESTION_STEP.equipment}
+        step="equipment"
         scorebug={{ ...scorebug, equipmentPreset: preset }}
         title="What can you train with?"
         supporting="Not permanent. Change it for any workout."
@@ -311,7 +306,6 @@ function GearPicker({
   const { width, height, fontScale } = useWindowDimensions()
   const muted = String(hexWithAlpha(roles.words, MUTED_OPACITY))
   const pen = String(roles.marker)
-  const art = { ink: String(roles.words), paper: String(roles.instrumentBackground), pen }
   const oneColumn = width / Math.max(1, fontScale) < 280
   // Short phones get shorter tiles, so Save shows without scrolling.
   const short = height < 700
@@ -356,7 +350,7 @@ function GearPicker({
               }}
             >
               <YStack pointerEvents="none" aria-hidden>
-                <GearArt {...art} item={item} width={short ? 68 : 84} />
+                <GearArt scheme={scheme} item={item} width={short ? 77 : 95} />
               </YStack>
               <Supporting opacity={1} color="words" fontWeight="600" text="center">
                 {GEAR_LABELS[item]}

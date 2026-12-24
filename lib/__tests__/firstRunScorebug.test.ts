@@ -1,7 +1,7 @@
 import { FIRST_RUN_STEP_INDEX } from '../analytics'
 import { FIRST_RUN_STEPS } from '../firstRunDraft'
 import { countdownTo, gearCellValue, seasonCellValue } from '../firstRunScorebug'
-import { FIRST_RUN_QUESTION_STEP, FIRST_RUN_TOTAL_STEPS } from '../firstRunScreens'
+import { FIRST_RUN_QUESTIONS, stepCount } from '../firstRunScreens'
 
 it('counts to the first game in weeks, then in days over the last two weeks', () => {
   const now = new Date(2026, 11, 22, 23, 30)
@@ -25,8 +25,16 @@ it('names the equipment choice, and nothing before one', () => {
 })
 
 it('numbers the questions in draft order, on screen and in analytics', () => {
-  const questions = FIRST_RUN_STEPS.filter((step) => step !== 'promise' && step !== 'reveal')
-  expect(questions.map((step) => FIRST_RUN_QUESTION_STEP[step])).toEqual([1, 2, 3, 4, 5])
-  expect(FIRST_RUN_TOTAL_STEPS).toBe(questions.length + 1)
-  expect(FIRST_RUN_STEPS.map((step) => FIRST_RUN_STEP_INDEX[step])).toEqual([0, 1, 2, 3, 4, 5, 6])
+  expect(FIRST_RUN_STEPS).toEqual(['promise', ...FIRST_RUN_QUESTIONS, 'reveal'])
+  const asked = FIRST_RUN_QUESTIONS.filter((question) => question !== 'position')
+  expect(asked.map((question) => stepCount(question, false))).toEqual(
+    asked.map((_, i) => ({ step: i + 1, total: 6 }))
+  )
+  expect(FIRST_RUN_QUESTIONS.map((question) => stepCount(question, true))).toEqual(
+    FIRST_RUN_QUESTIONS.map((_, i) => ({ step: i + 1, total: 7 }))
+  )
+  // The older steps keep the numbers their history has
+  expect(FIRST_RUN_STEPS.map((step) => FIRST_RUN_STEP_INDEX[step])).toEqual([
+    0, 1, 1.5, 2, 3, 4, 5, 6,
+  ])
 })

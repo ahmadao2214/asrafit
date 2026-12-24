@@ -1,7 +1,8 @@
 import React, { type ReactNode } from 'react'
 import { useWindowDimensions } from 'react-native'
 import { XStack, YStack } from 'tamagui'
-import type { Scheme, Sport } from '../../../lib/sportTokens'
+import { positionQuestion } from '../../../lib/positions'
+import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   Skeleton,
   SkeletonBlock,
@@ -117,6 +118,7 @@ export function ProfileSkeleton({
         <Maxes />
         <Group label={92}>
           <Row label={70} value={56} />
+          {positionQuestion(resolveSportSlug(sport)) ? <Row label={64} value={52} /> : null}
           <Row label={100} value={64} />
           <Row label={140} value={36} />
           <Row label={84} value={76} />

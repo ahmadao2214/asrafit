@@ -4,7 +4,6 @@ import Svg from 'react-native-svg'
 import { useRadioNavigation } from '../../system/useRadioNavigation'
 import { XStack, YStack } from 'tamagui'
 import { DEFAULT_TRAINING_DAYS, YEARS_CHOICES, type YearsChoice } from '../../../lib/firstRun'
-import { FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
 import { GENDER_CHOICES, type GenderAnswer } from '../../../lib/gender'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
@@ -264,7 +263,7 @@ export function FirstRunAboutScreen({
       <FirstRunShell
         sport={slug}
         scheme={scheme}
-        step={FIRST_RUN_QUESTION_STEP.about}
+        step="about"
         scorebug={{ ...scorebug, trainingDays, ageGroup: null }}
         title={`We can't set up ${APP_NAME} for you right now`}
         supporting={`You can check again on ${formatDay(restrictedUntil)}. If you made a mistake, contact support.`}
@@ -287,7 +286,7 @@ export function FirstRunAboutScreen({
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={FIRST_RUN_QUESTION_STEP.about}
+      step="about"
       scorebug={{ ...scorebug, trainingDays, ageGroup: ageGroup ?? null }}
       title="Tell us about your training"
       primaryLabel={primaryLabel}

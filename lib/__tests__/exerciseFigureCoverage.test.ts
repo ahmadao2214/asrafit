@@ -5,7 +5,7 @@ import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../../conve
 import { EXERCISES } from '../../convex/seedData'
 import { FIGURE_MOTION_PENDING, figureClipForSlug } from '../exerciseFigure/clips'
 
-const CATEGORIES = [1, 2, 3, 4] as const
+const CATEGORIES = [1, 2, 3, 4, 5, 6, 7] as const
 const bySlug = new Map(EXERCISES.map((e) => [e.slug, e]))
 
 /**

@@ -142,7 +142,7 @@ function SeasonDay({
 }
 
 /**
- * First Run step 2: a month calendar for the first game.
+ * First Run: a month calendar for the first game.
  * A date. No week-count chips.
  */
 export function FirstRunSeasonScreen({
@@ -198,7 +198,7 @@ export function FirstRunSeasonScreen({
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={2}
+      step="season"
       scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
       title={`When is your ${firstEventLabel}?`}
       primaryLabel={primaryLabel}

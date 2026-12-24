@@ -22,7 +22,7 @@ export function pageTurn(
 }
 
 /**
- * The First Run: the opening screen, five question screens with no account, the
+ * The First Run: the opening screen, the question screens with no account, the
  * reveal, then "Save your plan". Public. The root index keeps signed-in
  * athletes with a program out. The layout also sends one to the tabs when a
  * First Run screen is entered while they are signed in with a program (web
@@ -74,6 +74,7 @@ function FirstRunScreens({ scheme }: { scheme: Scheme }) {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="sport" />
+        <Stack.Screen name="position" />
         <Stack.Screen name="season" />
         <Stack.Screen name="days" />
         <Stack.Screen name="equipment" />

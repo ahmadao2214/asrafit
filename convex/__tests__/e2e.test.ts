@@ -1,6 +1,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { isPrivateRatingEligible } from '../../lib/feedbackEligibility'
 import { sessionPrescription } from '../gppWorkoutSessions'
@@ -369,8 +370,22 @@ describe('e2e repeated-week persona', () => {
         slug: 'goblet_squat',
         tags: [],
       })
+      // A novice gets the easier one, in these sessions as in a real one
+      const pushUp = await ctx.db.insert('exercises', {
+        name: 'Push-Up',
+        slug: 'push_up',
+        tags: ['bodyweight'],
+        equipment: ['bodyweight'],
+        progressions: { easier: 'incline_push_up' },
+      })
+      await ctx.db.insert('exercises', {
+        name: 'Incline Push-Up',
+        slug: 'incline_push_up',
+        tags: ['bodyweight'],
+        equipment: ['bodyweight'],
+      })
       for (let week = 1; week <= 4; week++) {
-        for (let day = 1; day <= 3; day++) {
+        for (let day = 1; day <= 7; day++) {
           await ctx.db.insert('program_templates', {
             gppCategoryId: 2,
             phase: 'GPP',
@@ -379,7 +394,13 @@ describe('e2e repeated-week persona', () => {
             day,
             name: `W${week}D${day}`,
             estimatedDurationMinutes: 40,
-            exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+            exercises: [exerciseId, pushUp].map((exerciseId, orderIndex) => ({
+              exerciseId,
+              sets: 3,
+              reps: '10',
+              restSeconds: 60,
+              orderIndex,
+            })),
           })
         }
       }
@@ -392,12 +413,12 @@ describe('e2e repeated-week persona', () => {
       3,
       1,
     ])
-    expect(inspected.found && inspected.sessions.length).toBe(5)
+    expect(inspected.found && inspected.sessions.length).toBe(13)
     const program = await t.run((ctx) => ctx.db.query('user_programs').first())
     expect(program?.weeksPerPhase).toBe(5)
     // Every finished workout belongs to this block, the first one too
     const sessions = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
-    expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(5)
+    expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(13)
 
     // What the repeated-week flow sees: the workout week 2 missed, not done
     const asPersona = t.withIdentity({ subject: persona.clerkId, email })
@@ -431,6 +452,27 @@ describe('e2e repeated-week persona', () => {
         slot: { phase: 'GPP', week: 2, day: 2 },
       })
     ).toBeNull()
+
+    // What its finish knows: the week isn't over, and the weight to beat
+    const before = (sessionId: Id<'gpp_workout_sessions'>) =>
+      asPersona.query(api.workoutFinish.getBeforeFinish, { sessionId })
+    const { exercises } = (await t.run((ctx) => ctx.db.get(started.sessionId)))!
+    expect(exercises.map((record) => record.exerciseId)).not.toEqual(
+      missed!.exercises.map((row) => row.exerciseId)
+    )
+    const heaviest = exercises.map(({ exerciseId }) => ({ exerciseId, weight: 5 }))
+    expect(await before(started.sessionId)).toEqual({ week: null, heaviest })
+
+    // Then week 2's own copy, the last one open in that week
+    await asPersona.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId: started.sessionId,
+      exercises: exercises.map((record) => ({ ...record, completed: true, sets: [] })),
+    })
+    const last = await asPersona.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: missed!._id,
+      slot: { phase: 'GPP', week: 2, day: 2 },
+    })
+    expect(await before(last.sessionId)).toEqual({ week: { week: 2, workouts: 7 }, heaviest })
   })
 })
 
@@ -509,7 +551,7 @@ describe('e2e template seed', () => {
     await t.mutation(internal.seed.seedAll, {})
     // An older hand-written seed row must be replaced, not kept.
     await t.mutation(internal.seed.seedAllSkillLevelTemplates, {})
-    for (const categoryId of [1, 2, 3, 4]) {
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 7]) {
       await t.mutation(internal.generateTemplates.regenerateCategoryTemplates, {
         categoryId,
         failOnErrors: true,
@@ -528,7 +570,7 @@ describe('e2e template seed', () => {
     const count = await t.run(
       async (ctx) => (await ctx.db.query('program_templates').collect()).length
     )
-    expect(count).toBe(4 * 3 * 3 * 4 * 7)
+    expect(count).toBe(7 * 3 * 3 * 4 * 7)
 
     // A second seed (every deploy) keeps template IDs, so saved sessions
     // still open their workout.

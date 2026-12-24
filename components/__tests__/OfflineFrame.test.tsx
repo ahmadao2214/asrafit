@@ -45,7 +45,7 @@ const tree = () => (
 const FIRST_RUN = {
   sport: 'basketball',
   scheme: 'whiteboard',
-  step: 1,
+  step: 'sport',
   title: 'First Run',
   primaryLabel: 'Continue',
 } as const

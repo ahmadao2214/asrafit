@@ -23,6 +23,7 @@ import {
   type DoseKind,
   type Tempo,
 } from '../convex/intensityScaling'
+import { heavierLift, type BeforeFinish, type FinishKind, type HeavierLift } from './finish/choose'
 import type { LiftName, LoadFields } from '../convex/suggestedLoads'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
@@ -208,10 +209,14 @@ export interface SetEditData {
 
 export type FinishSaveState = 'saving' | 'saved' | 'failed' | 'alreadyCompleted'
 
-/** The words under the finish's picture. */
+/** The finish's picture and the words under it. */
 export interface FinishData {
+  kind: FinishKind
   workoutName: string
-  /** "45 min · 16 sets · 185 lb top set". */
+  /**
+   * "45 min · 16 sets · 185 lb top set", or what the picture is for:
+   * "Back Squat · 155 lb, up from 145", "Week 3 complete · 4 workouts".
+   */
   line: string
 }
 
@@ -1097,18 +1102,53 @@ export function estimatedMax(weight: number, reps: number): number {
   return reps === 1 ? weight : Math.round(weight * (1 + reps / 30))
 }
 
-/** The finish's one line: the time, the sets logged, and the heaviest one if any had a load. */
+const loggedSets = (completion: ExerciseCompletion | undefined) =>
+  completion?.sets.filter((set) => set.completed && !set.skipped) ?? []
+const topWeight = (sets: readonly SetData[]) => Math.max(0, ...sets.map((set) => set.weight ?? 0))
+
+/** The exercise this workout did with more weight than ever before, if any (see `heavierLift`). */
+export function finishLift(
+  exercises: readonly PrescribedExercise[],
+  completions: readonly (ExerciseCompletion | undefined)[],
+  before: BeforeFinish | null
+): HeavierLift | null {
+  return heavierLift(
+    exercises.map((exercise) => ({ exerciseId: exercise.exerciseId, name: nameOf(exercise) })),
+    exercises.map((_, i) => topWeight(loggedSets(completions[i]))),
+    before?.heaviest ?? []
+  )
+}
+
+/**
+ * The finish's one line. It says what the picture is for, or on an ordinary day
+ * the time, the sets logged, and the heaviest one if any had a load.
+ */
 export function finishData(input: {
+  /** Chosen once, as the screen opens (`chooseFinish`). */
+  kind: FinishKind
+  /** What was true before the workout. Null when it wasn't known in time. */
+  before: BeforeFinish | null
+  /** Main exercises, in the athlete's order. */
+  exercises: readonly PrescribedExercise[]
   workoutName: string
   elapsedSeconds: number
+  /** The set log of each exercise, in the same order. */
   completions: readonly (ExerciseCompletion | undefined)[]
 }): FinishData {
-  const logged = input.completions.flatMap(
-    (completion) => completion?.sets.filter((set) => set.completed && !set.skipped) ?? []
-  )
-  const topSet = formatLoad(Math.max(0, ...logged.map((set) => set.weight ?? 0)))
+  const { kind, before, workoutName } = input
+  const lift = finishLift(input.exercises, input.completions, before)
+  const rise = lift && `${formatLoad(lift.weight)}, up from ${lift.before}`
+  if (kind === 'pour' && before?.week) {
+    const { week, workouts } = before.week
+    const also = lift ? `${lift.name} ${rise}` : plural(workouts, 'workout', 'workouts')
+    return { kind, workoutName, line: `Week ${week} complete · ${also}` }
+  }
+  if (kind === 'drop' && lift) return { kind, workoutName, line: `${lift.name} · ${rise}` }
+  const logged = input.completions.flatMap(loggedSets)
+  const topSet = formatLoad(topWeight(logged))
   return {
-    workoutName: input.workoutName,
+    kind,
+    workoutName,
     line: [
       `${Math.max(1, Math.round(input.elapsedSeconds / 60))} min`,
       logged.length > 0 && plural(logged.length, 'set', 'sets'),

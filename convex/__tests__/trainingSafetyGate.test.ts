@@ -9,7 +9,7 @@ import {
 } from '../programShape'
 import { YEARS_CHOICES } from '../../lib/firstRun'
 
-const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4]
+const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4, 5, 6, 7]
 const GATED_LEVELS = ['Novice', 'Moderate'] as const
 const difficultyOf = new Map<string, string>(EXERCISES.map((e) => [e.slug, e.difficulty]))
 

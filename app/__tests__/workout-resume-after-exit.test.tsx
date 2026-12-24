@@ -93,7 +93,7 @@ const mockMarkStarted = jest.fn(async () => {
 jest.mock('convex/react', () => {
   const ReactActual = jest.requireActual('react')
   return {
-    useConvex: () => ({ query: jest.fn() }),
+    useConvex: () => ({ query: async () => null }),
     useQuery: (name: string) => {
       const session = ReactActual.useSyncExternalStore(
         mockBackend.subscribe,
@@ -114,6 +114,7 @@ jest.mock('convex/react', () => {
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

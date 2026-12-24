@@ -1,21 +1,14 @@
 import React from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { ChevronLeft } from '@tamagui/lucide-icons'
-import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
-import { contrastRatio } from '../../../lib/contrast'
+import { Text, XStack, YStack } from 'tamagui'
 import {
   gearCellValue,
   seasonCellLabel,
   seasonCellValue,
   shortSportName,
 } from '../../../lib/firstRunScorebug'
-import {
-  EQUIPMENT_CHOICES,
-  FIRST_RUN_QUESTION_STEP,
-  FIRST_RUN_TOTAL_STEPS,
-  type FirstRunQuestion,
-  type FirstRunQuestionStep,
-} from '../../../lib/firstRunScreens'
+import { EQUIPMENT_CHOICES, stepCount, type FirstRunQuestion } from '../../../lib/firstRunScreens'
 import {
   SCOREBUG_FONT_CAP,
   SCOREBUG_LABEL,
@@ -26,14 +19,16 @@ import {
   scorebugScale,
   scorebugTile,
 } from '../../../lib/firstRunStage'
+import { positionChoice } from '../../../lib/positions'
 import { boardSpecFor } from '../../../lib/sportBoards'
-import { resolveSportSlug, sportTheme, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { EquipmentPreset } from '../../../lib/trainingEquipment'
 import type { AgeGroup } from '../../../types'
 import {
   DIVIDER_OPACITY,
   MUTED_OPACITY,
   hexWithAlpha,
+  markerInk,
   useFontScale,
   useScaledType,
   useSystemRoles,
@@ -47,6 +42,10 @@ const RING_INSET = -3
 const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] }
 
 export interface FirstRunScorebugSummary {
+  /** The sport asks for a position, so the First Run has one more step. */
+  asksPosition?: boolean
+  /** An id in `lib/positions`, `null` for "Not sure yet", `undefined` before that step. */
+  position?: string | null
   /** Local ISO YYYY-MM-DD when a season date is picked, `null` for open season, `undefined` before Step 2. */
   seasonStart?: string | null
   /** Selected weekday indexes (`0 = Sun … 6 = Sat`) once answered. */
@@ -64,7 +63,7 @@ export interface FirstRunScorebugSummary {
 export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
   sport: Sport | string
   scheme: Scheme
-  step: FirstRunQuestionStep
+  step: FirstRunQuestion
   /** The step tile's press. */
   onBack?: () => void
   testID?: string
@@ -72,7 +71,10 @@ export interface FirstRunScorebugProps extends FirstRunScorebugSummary {
 }
 
 interface Cell {
-  key: FirstRunQuestion
+  key: keyof typeof SCOREBUG_SHARE
+  /** The questions whose answer it shows, and the one its press opens. */
+  asks: readonly FirstRunQuestion[]
+  opens: FirstRunQuestion
   label: string
   value: string
   /** The question and its answer for a screen reader. No answer yet: undefined. */
@@ -89,6 +91,8 @@ export function FirstRunScorebug({
   sport,
   scheme,
   step,
+  asksPosition = false,
+  position,
   seasonStart,
   trainingDays,
   equipmentPreset,
@@ -107,31 +111,31 @@ export function FirstRunScorebug({
   const valueType = useScaledType(SCOREBUG_VALUE, SCOREBUG_FONT_CAP)
   const slug = resolveSportSlug(sport)
   const roles = useSystemRoles({ sport: slug, scheme })
-  const theme = sportTheme(slug, scheme)
-
-  // Pick chalk vs ink on the marker tile by highest contrast ratio across all sports × 2 schemes.
-  const tileInk = (
-    contrastRatio(theme.marker.hex, theme.chalk.hex) >=
-    contrastRatio(theme.marker.hex, theme.ink.hex)
-      ? theme.chalk.hex
-      : theme.ink.hex
-  ) as ColorTokens
+  const tileInk = markerInk(slug, scheme)
 
   const borderColor = hexWithAlpha(String(roles.words), DIVIDER_OPACITY)
   const referenceNow = now ?? new Date()
 
   const { name, firstEvent } = boardSpecFor(slug)
   const seasonValue = seasonCellValue(seasonStart, referenceNow)
+  // Once the position is up, the sport moves to the label and the position takes its place.
+  const choice = asksPosition && step !== 'sport' ? positionChoice(slug, position) : null
+  const choosing = step === 'position' && position === undefined
+  const count = stepCount(step, asksPosition)
   const cells: Cell[] = [
     {
       key: 'sport',
-      label: 'SPORT',
-      value: shortSportName(slug),
+      asks: ['sport', 'position'],
+      opens: asksPosition && position !== undefined ? 'position' : 'sport',
+      label: choice || choosing ? shortSportName(slug) : 'SPORT',
+      value: choosing ? '—' : (choice?.short ?? shortSportName(slug)),
       says: 'Sport',
-      answer: name,
+      answer: choice ? `${name}, ${choice.name}` : name,
     },
     {
       key: 'season',
+      asks: ['season'],
+      opens: 'season',
       label: seasonCellLabel(slug),
       value: seasonValue,
       says: firstEvent,
@@ -144,6 +148,8 @@ export function FirstRunScorebug({
     },
     {
       key: 'days',
+      asks: ['days'],
+      opens: 'days',
       label: 'DAYS',
       value: trainingDays?.length ? `${trainingDays.length}/WK` : '—',
       says: 'Training days',
@@ -151,6 +157,8 @@ export function FirstRunScorebug({
     },
     {
       key: 'equipment',
+      asks: ['equipment'],
+      opens: 'equipment',
       label: 'GEAR',
       value: gearCellValue(equipmentPreset),
       says: 'Equipment',
@@ -158,6 +166,8 @@ export function FirstRunScorebug({
     },
     {
       key: 'about',
+      asks: ['about'],
+      opens: 'about',
       label: 'AGE',
       value: ageGroup ?? '—',
       says: 'Age',
@@ -167,7 +177,7 @@ export function FirstRunScorebug({
   const said = ({ says, answer }: Cell) => `${says}, ${answer ?? 'not answered'}`
 
   const cellView = (cell: Cell, width: `${number}%`) => {
-    const active = FIRST_RUN_QUESTION_STEP[cell.key] === step
+    const active = cell.asks.includes(step)
     const done = cell.answer !== undefined
     const words = (
       <>
@@ -224,7 +234,7 @@ export function FirstRunScorebug({
         role="button"
         accessibilityRole="button"
         accessibilityLabel={`${said(cell)}. Edit`}
-        onPress={() => onOpenQuestion(cell.key)}
+        onPress={() => onOpenQuestion(cell.opens)}
         style={shape}
       >
         {words}
@@ -268,7 +278,7 @@ export function FirstRunScorebug({
         role="button"
         accessibilityRole="button"
         // The way back, then the bar in words. The cells beside it are buttons of their own.
-        accessibilityLabel={`Back. Step ${step} of ${FIRST_RUN_TOTAL_STEPS}. ${cells.map(said).join('. ')}.`}
+        accessibilityLabel={`Back. Step ${count.step} of ${count.total}. ${cells.map(said).join('. ')}.`}
         onPress={onBack}
         style={{
           width: scorebugTile(fontScale),
@@ -298,7 +308,7 @@ export function FirstRunScorebug({
           style={TABULAR_NUMS}
           numberOfLines={1}
         >
-          {`${step}/${FIRST_RUN_TOTAL_STEPS}`}
+          {`${count.step}/${count.total}`}
         </Text>
       </ChoicePressable>
 

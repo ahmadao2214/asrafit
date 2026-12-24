@@ -7,6 +7,7 @@ import { ExperienceSheet } from '../../components/screens/record/ExperienceSheet
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
+import { PositionSheet } from '../../components/screens/record/PositionSheet'
 import { ProfileScreen } from '../../components/screens/record/ProfileScreen'
 import { ProfileSkeleton } from '../../components/screens/record/ProfileSkeleton'
 import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
@@ -37,7 +38,7 @@ export default function ProfilePage() {
     )
   }
 
-  const { sheet, gender, experience, name, trainingDays } = screen
+  const { sheet, gender, experience, position, name, trainingDays } = screen
 
   return (
     <ReplayExcludedSurface>
@@ -51,6 +52,7 @@ export default function ProfilePage() {
         onAddMaxes={screen.addMaxes}
         onChangeDays={trainingDays.value ? trainingDays.edit : undefined}
         hold={screen.hold}
+        onEditPosition={position.edit}
         onEditEquipment={() => setEquipmentFor(user?._id ?? null)}
         onEditGender={gender.edit}
         onEditExperience={experience.edit}
@@ -131,6 +133,22 @@ export default function ProfilePage() {
               saving={experience.saving}
               error={experience.error}
             />
+            {position.saved ? (
+              <PositionSheet
+                key={position.key}
+                open={position.open}
+                onOpenChange={(open) => {
+                  if (!open) position.close()
+                }}
+                sport={screen.sport}
+                scheme={screen.scheme}
+                saved={position.saved}
+                submitted={position.submitted}
+                onSave={position.save}
+                saving={position.saving}
+                error={position.error}
+              />
+            ) : null}
             <NameSheet
               key={name.key}
               open={name.open}

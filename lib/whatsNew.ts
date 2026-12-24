@@ -21,6 +21,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Turn on Hurt or away in Profile, and nothing is lost until you’re back.',
   },
   {
+    id: 'train-your-position',
+    date: '2026-12-24',
+    title: 'Train for what you play',
+    line: 'If your sport has positions, pick yours in Profile. Your workouts follow.',
+  },
+  {
+    id: 'finish-drop-pour',
+    date: '2026-12-24',
+    title: 'New endings for big days',
+    line: 'Lift more than ever or finish your week, and your workout ends bigger.',
+  },
+  {
     id: 'streak',
     date: '2026-12-24',
     title: 'Your streak is on fire',

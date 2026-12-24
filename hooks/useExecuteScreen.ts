@@ -18,6 +18,7 @@ import {
   executeQueueData,
   exerciseDetailData,
   finishData,
+  finishLift,
   plannedSets,
   quickLog,
   setEditData,
@@ -27,6 +28,7 @@ import {
   unloggedSet,
   type FinishData,
 } from '../lib/workoutScreens'
+import { chooseFinish } from '../lib/finish/choose'
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
@@ -51,7 +53,7 @@ const FINISH_FAILURES = {
 }
 
 /** What the summary keeps from the moment the athlete finished. */
-type FrozenFinish = Parameters<typeof finishData>[0] & { exerciseCount: number }
+type FrozenFinish = Parameters<typeof finishData>[0]
 
 /** Where the Execute route can send the athlete. The route owns the router. */
 export interface ExecuteNavigation {
@@ -77,8 +79,17 @@ export function useExecuteScreen(
   { covered = false }: { covered?: boolean } = {}
 ) {
   const execution = useWorkoutExecution(sessionId)
-  const { session, template, queue, warmup, completionAt, updateSet, elapsedSecondsNow, complete } =
-    execution
+  const {
+    session,
+    template,
+    queue,
+    warmup,
+    completionAt,
+    updateSet,
+    elapsedSecondsNow,
+    complete,
+    beforeFinish,
+  } = execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
 
@@ -129,18 +140,22 @@ export function useExecuteScreen(
   // immediately, with no progress request leaving the editor open in between.
   const showSummary = useCallback(() => {
     if (!template) return
+    // An added set left unlogged isn't part of the workout (the save drops it too)
+    const completions = exercises.map((exercise, position) => {
+      const completion = completionAt(position)
+      return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
+    })
     setFrozen({
+      // Which picture plays is settled here, so nothing that lands later switches it
+      kind: chooseFinish(beforeFinish, finishLift(exercises, completions, beforeFinish)),
+      before: beforeFinish,
       workoutName: template.name,
       elapsedSeconds: elapsedSecondsNow(),
-      exerciseCount: exercises.length,
-      // An added set left unlogged isn't part of the workout (the save drops it too)
-      completions: exercises.map((exercise, position) => {
-        const completion = completionAt(position)
-        return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
-      }),
+      exercises,
+      completions,
     })
     void complete()
-  }, [template, complete, elapsedSecondsNow, exercises, completionAt])
+  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish])
 
   const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(
@@ -149,7 +164,7 @@ export function useExecuteScreen(
         ? finishData({
             ...frozen,
             completions: savedCompletions
-              ? Array.from({ length: frozen.exerciseCount }, (_, position) => {
+              ? frozen.exercises.map((_, position) => {
                   const slot = completionSlotAt(queue.order, template?.exercises ?? [], position)
                   return slot === undefined ? undefined : savedCompletions[slot]
                 })

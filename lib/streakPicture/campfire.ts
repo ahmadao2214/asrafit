@@ -1,6 +1,6 @@
 /** On hold: the athlete sits down beside a small campfire, with the sport's ball next to them. */
 import { clamp, lerp, rgba, type Pen, type Point } from '../boardInk'
-import { seeded } from '../bump'
+import { seeded } from '../finish/shapes'
 import type { SportSlug } from '../sportTokens'
 import { drawBall, hasBall } from './ball'
 import { drawFloor, type Circle, type PictureBox } from './fire'

@@ -791,6 +791,7 @@ const OPEN_ONLY_READS: Record<string, (a: Returning) => Record<string, unknown>>
     intensity: 'Moderate',
   }),
   'workoutSessions:getHistory': () => ({}),
+  'workoutFinish:getBeforeFinish': (a) => ({ sessionId: a.pausedId }),
 }
 
 /** Signed-out catalog content. No account data, so no identity check in any mode. */
@@ -932,6 +933,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
     ageGroup: '18-35',
   }),
   'userPrograms:changeExperience': (a) => ({ experience: '3+', expectedUserId: a.userId }),
+  'userPrograms:changePosition': (a) => ({ position: null, expectedUserId: a.userId }),
   'userPrograms:advanceToNextDay': (a) => ({ programId: a.userProgramId }),
   'userPrograms:deleteProgram': () => ({}),
   'userPrograms:completeReassessment': () => ({

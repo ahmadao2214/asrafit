@@ -16,7 +16,8 @@ appId: com.offseason.asrafit
 - extendedWaitUntil:
     visible: "What sport are you training for?"
     timeout: 30000
-- tapOn: "Basketball"
+# Pickleball has no position to ask about
+- tapOn: "Pickleball"
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "When is your first game?"

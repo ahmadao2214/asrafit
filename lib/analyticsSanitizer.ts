@@ -4,6 +4,7 @@ import type { SanitizedProperties, TelemetryPrimitive } from './telemetryTypes'
 export type FirstRunStepName =
   | 'promise'
   | 'sport'
+  | 'position'
   | 'season'
   | 'days'
   | 'equipment'
@@ -167,7 +168,7 @@ export const EVENT_PROPERTY_ALLOWLIST: Record<CanonicalAnalyticsEvent, ReadonlyS
  */
 const ENUM_PROPERTY_VALUES: Record<string, ReadonlySet<string>> = {
   platform: new Set(['ios', 'android', 'web']),
-  step: new Set(['promise', 'sport', 'season', 'days', 'equipment', 'about', 'reveal']),
+  step: new Set(['promise', 'sport', 'position', 'season', 'days', 'equipment', 'about', 'reveal']),
   equipment_preset: new Set(['gym', 'home', 'bodyweight']),
   auth_method: new Set(['apple', 'google', 'email', 'existing_session']),
   age_group: new Set(['14-17', '18-35', '36+']),

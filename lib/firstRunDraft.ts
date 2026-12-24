@@ -13,6 +13,7 @@ import { AGE_CHECK_RESTRICTION_KEY, LEGACY_AGE_GATE_KEY } from './ageCheckRestri
 export const FIRST_RUN_STEPS = [
   'promise',
   'sport',
+  'position',
   'season',
   'days',
   'equipment',
@@ -55,6 +56,9 @@ function parseAnswers(raw: unknown): FirstRunAnswers {
   const r = raw as Record<string, unknown>
   const answers: FirstRunAnswers = {}
   if (typeof r.sportId === 'string' && r.sportId) answers.sportId = r.sportId
+  if (r.position === null || (typeof r.position === 'string' && r.position)) {
+    answers.position = r.position
+  }
   if (r.equipmentSetup !== undefined) {
     answers.equipmentSetup = normalizeEquipmentSetup(r.equipmentSetup)
   }

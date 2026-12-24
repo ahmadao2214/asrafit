@@ -15,6 +15,9 @@ it('keeps the training categories associated with their persisted IDs', () => {
     [2, 'Power'],
     [3, 'Rotation'],
     [4, 'Strength'],
+    [5, 'Speed'],
+    [6, 'Defense'],
+    [7, 'Keeper'],
   ])
 })
 

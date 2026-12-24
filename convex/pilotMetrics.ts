@@ -1,6 +1,7 @@
 import { internalQuery } from './_generated/server'
 import type { Id } from './_generated/dataModel'
 import { v } from 'convex/values'
+import { isCategoryId } from '../lib/positions'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const PILOT_GATE_MIN_COHORT = 10
@@ -79,6 +80,9 @@ export const getPilotScorecard = internalQuery({
       '2': { athletes: 0, retainedWeek2: 0 },
       '3': { athletes: 0, retainedWeek2: 0 },
       '4': { athletes: 0, retainedWeek2: 0 },
+      '5': { athletes: 0, retainedWeek2: 0 },
+      '6': { athletes: 0, retainedWeek2: 0 },
+      '7': { athletes: 0, retainedWeek2: 0 },
       unassigned: { athletes: 0, retainedWeek2: 0 },
     }
 
@@ -154,10 +158,7 @@ export const getPilotScorecard = internalQuery({
       if (retainedWeek2) byAgeGroup[ageGroup].retainedWeek2 += 1
 
       const gppCategoryId = program?.gppCategoryId ?? latestIntake?.assignedGppCategoryId
-      const categoryKey =
-        gppCategoryId && gppCategoryId >= 1 && gppCategoryId <= 4
-          ? String(gppCategoryId)
-          : 'unassigned'
+      const categoryKey = isCategoryId(gppCategoryId) ? String(gppCategoryId) : 'unassigned'
       byGppCategory[categoryKey].athletes += 1
       if (retainedWeek2) byGppCategory[categoryKey].retainedWeek2 += 1
 

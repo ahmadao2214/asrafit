@@ -29,7 +29,7 @@ const Page = ({ name = 'a', ...props }: { name?: string } & Partial<FirstRunShel
       sport="basketball"
       scheme="chalkboard"
       primaryLabel="Continue"
-      step={1}
+      step="sport"
       title={name}
       testID={name}
       {...props}
@@ -56,12 +56,12 @@ beforeEach(() => {
 })
 
 it('keeps one stage up while the pages change under it', () => {
-  const { rerender } = render(<Page step={2} />, { wrapper })
+  const { rerender } = render(<Page step="season" />, { wrapper })
   mockFront.current = 'b'
   rerender(
     <>
-      <Page step={2} />
-      <Page name="b" step={3} />
+      <Page step="season" />
+      <Page name="b" step="days" />
     </>
   )
   expect(screen.getByTestId('a')).toBeTruthy()
@@ -72,7 +72,7 @@ it('keeps one stage up while the pages change under it', () => {
 describe('the scorebug', () => {
   it('goes back from the step tile', () => {
     const onBack = jest.fn()
-    render(<Page step={2} onBack={onBack} />, { wrapper })
+    render(<Page step="season" onBack={onBack} />, { wrapper })
     fireEvent.press(screen.getByText('2/6'))
     expect(onBack).toHaveBeenCalledTimes(1)
   })
@@ -87,16 +87,16 @@ describe('the scorebug', () => {
               .props.style
           ).width
       )
-    const { rerender } = render(<Page step={1} sport="golf" />, { wrapper })
+    const { rerender } = render(<Page step="sport" sport="golf" />, { wrapper })
     const before = widths()
     expect(before.reduce((sum, width) => sum + parseFloat(width), 0)).toBeCloseTo(100)
-    rerender(<Page step={1} sport="volleyball" scorebug={{ ...answers, ageGroup: '18-35' }} />)
+    rerender(<Page step="sport" sport="volleyball" scorebug={{ ...answers, ageGroup: '18-35' }} />)
     expect(widths()).toEqual(before)
   })
 
   it('opens each answered question from its cell, and no other', () => {
     const onOpenQuestion = jest.fn()
-    render(<Page step={2} scorebug={{ ...answers, onOpenQuestion }} />, { wrapper })
+    render(<Page step="season" scorebug={{ ...answers, onOpenQuestion }} />, { wrapper })
     const bar = within(screen.getByTestId('first-run-progress'))
     // Not the question in front, nor the one with no answer yet.
     expect(bar.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
@@ -109,6 +109,36 @@ describe('the scorebug', () => {
     expect(onOpenQuestion).toHaveBeenCalledWith('equipment')
   })
 
+  it('puts the position under the sport once it is asked, and counts its step', () => {
+    const onOpenQuestion = jest.fn()
+    const soccer = { ...answers, asksPosition: true, onOpenQuestion }
+    const bar = () => within(screen.getByTestId('first-run-progress'))
+    const cell = () =>
+      screen.getByTestId('first-run-progress-cell-sport', { includeHiddenElements: true })
+    const { rerender } = render(<Page step="position" sport="soccer" scorebug={soccer} />, {
+      wrapper,
+    })
+    expect(screen.getByTestId('first-run-step')).toHaveTextContent('2/7')
+    expect(cell()).toHaveTextContent('SOCCER—')
+
+    const striker = { ...soccer, position: 'striker' }
+    rerender(<Page step="season" sport="soccer" scorebug={striker} />)
+    expect(screen.getByTestId('first-run-step')).toHaveTextContent('3/7')
+    expect(cell()).toHaveTextContent('SOCCERSTRIKER')
+    fireEvent.press(bar().getByLabelText('Sport, Soccer, Striker. Edit'))
+    expect(onOpenQuestion).toHaveBeenLastCalledWith('position')
+
+    // "Not sure yet" reads as the sport, and its cell still opens the position
+    rerender(<Page step="season" sport="soccer" scorebug={{ ...soccer, position: null }} />)
+    expect(cell()).toHaveTextContent('SPORTSOCCER')
+    fireEvent.press(bar().getByLabelText('Sport, Soccer. Edit'))
+    expect(onOpenQuestion).toHaveBeenLastCalledWith('position')
+
+    // Back on the sport, the sport is the answer
+    rerender(<Page step="sport" sport="soccer" scorebug={striker} />)
+    expect(cell()).toHaveTextContent('SPORTSOCCER')
+  })
+
   it.each([
     [1, answers.seasonStart, 'First game, in 12 weeks'],
     [1, '2026-12-23', 'First game, in 1 day'],
@@ -119,7 +149,7 @@ describe('the scorebug', () => {
     (scale, seasonStart, season) => {
       render(
         <TextScalePreview scale={scale}>
-          <Page step={2} scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
+          <Page step="season" scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
         </TextScalePreview>,
         { wrapper }
       )

@@ -19,6 +19,7 @@ import {
   discoverNodeTests,
   parseArgs,
   splitFiles,
+  SLOW_BUN_FILES,
   takeProcesses,
   takeShard,
   selectFiles,
@@ -597,9 +598,17 @@ describe('Node test split between bun test and Jest', () => {
     const groups = splitFiles(files, 4)
     expect(groups.length).toBe(4)
     expect(groups.flat().sort()).toEqual(files)
-    const sizes = groups.map((group) => group.length)
-    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
     expect(splitFiles(['a', 'b'], 4)).toEqual([['a'], ['b']])
+  })
+
+  it('gives a process with a slow file less else to do', () => {
+    expect(splitFiles(['a', 'b', 'c', 'd', 'e'], 2, { b: 9, d: 5, e: 5 })).toEqual([
+      ['b', 'a', 'c'],
+      ['d', 'e'],
+    ])
+    // A renamed or deleted file would leave its time behind
+    const files = bunTestFiles()
+    expect(Object.keys(SLOW_BUN_FILES).filter((file) => !files.includes(file))).toEqual([])
   })
 
   it('reads --shard and passes the other args on', () => {
