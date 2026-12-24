@@ -4,7 +4,7 @@
  *
  *   bun scripts/exercise-figure/glow-check.ts --clips lunge,jog
  *   bun scripts/exercise-figure/glow-check.ts --clips lunge --same-as /path/to/another/checkout
- *   bun scripts/exercise-figure/glow-check.ts --shard 1/20     # CI, or --all for everything
+ *   bun scripts/exercise-figure/glow-check.ts --shard 1/20     # a part, or --all for everything
  *
  * - snaps (the default): with the pose held, each 0.02 step of glow from 0.998 to 0 moves no
  *   pixel by more than 24 of 255. An outline that switches instead of fading fails it. Both sides
@@ -18,8 +18,9 @@
  * - `--same-as`: every clip and all of Step 6 draw exactly what the other checkout draws.
  *   Its node_modules can be a link to this one's.
  *
- * A full run draws about 150,000 frames. Leave it to CI (.github/workflows/glow-check.yml): a
- * laptop has restarted in the middle of one.
+ * Run it by hand on the exercises you changed. It is not part of CI (Azhar, 2026-12-23): the full
+ * set passed once, for #506. A full run draws about 150,000 frames, and a laptop has restarted in
+ * the middle of one.
  *
  * Set CHROME_PATH to use a browser other than the installed Chrome.
  */
@@ -57,7 +58,7 @@ function argument(name: string): string | undefined {
 const only = argument('--clips')?.split(',')
 const [shard, shards] = (argument('--shard') ?? '1/1').split('/').map(Number)
 if (!only && !argument('--shard') && !process.argv.includes('--all'))
-  throw new Error('Name --clips here. The full run is for CI: --shard 1/20, or --all.')
+  throw new Error('Name the exercises with --clips. --shard 1/20 draws a part, --all everything.')
 const mine = <T>(jobs: readonly T[]) => jobs.filter((_, i) => i % shards === shard - 1)
 
 /** Each clip the app shows, with one exercise that uses it. */
