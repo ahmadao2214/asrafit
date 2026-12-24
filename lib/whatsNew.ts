@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Tap the flag at the top to report a bug or share an idea.',
   },
   {
+    id: 'move-any-workout',
+    date: '2026-12-23',
+    title: 'Move a workout to any day',
+    line: 'In Program, tap Modify your schedule and drag it.',
+  },
+  {
     id: 'training-days',
     date: '2026-12-22',
     title: 'Change your training days',
