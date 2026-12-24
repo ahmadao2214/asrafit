@@ -208,6 +208,12 @@ function HeroSetRow({
               </Title>
             </XStack>
           ) : null}
+          {/* Said once, on the set in hand: the other sets are the same dumbbells */}
+          {set.eachHand ? (
+            <Supporting maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-each-hand`}>
+              each hand
+            </Supporting>
+          ) : null}
         </XStack>
       </YStack>
       {editable ? (
@@ -288,7 +294,7 @@ function SetTracker({
       {sets.map((set) => {
         const isCurrent = set.state === 'current'
         const unlogged = isCurrent || set.state === 'upcoming'
-        const label = `Set ${set.number}, ${set.reps}, ${set.load ?? 'no load'}, ${SET_STATUS[set.state]}`
+        const label = `Set ${set.number}, ${set.reps}, ${set.load ?? 'no load'}${set.eachHand ? ' each hand' : ''}, ${SET_STATUS[set.state]}`
         const row = (
           <YStack
             testID={`${testID}-set-${set.number}`}

@@ -1,0 +1,272 @@
+/**
+ * Suggested weights for exercises close to a lift the athlete has a max for.
+ *
+ * The rules and the ratio table, with no database. `suggestedLoads.ts` reads
+ * the athlete's maxes and logged sets and calls in here. The decisions behind
+ * each rule, and where every ratio comes from: docs/RELATED_LIFT_WEIGHTS.md.
+ *
+ * A suggestion is never a max: nothing here is written to `user_maxes`, counts
+ * as a new best, or feeds another suggestion.
+ */
+import {
+  getExperienceBucket,
+  normalizeAgeGroup,
+  type AgeGroup,
+  type ParameterRange,
+} from './intensityScaling'
+import { parseDose } from './doseUnits'
+
+/** The lifts an athlete can enter a max for. `userMaxes.CORE_LIFT_SLUGS` is this list. */
+export const CORE_LIFTS = ['back_squat', 'bench_press', 'trap_bar_deadlift'] as const
+export type CoreLift = (typeof CORE_LIFTS)[number]
+
+export const isCoreLift = (slug: string | undefined): slug is CoreLift =>
+  CORE_LIFTS.some((lift) => lift === slug)
+
+export interface RelatedLift {
+  parent: CoreLift
+  /**
+   * The lift's own one-rep max over the parent's, as the weight is written on
+   * the gear: the whole bar for a barbell, ONE dumbbell for dumbbells.
+   */
+  ratio: number
+  /** `pair` is a dumbbell in each hand, `single` one dumbbell for the lift. */
+  gear: 'barbell' | 'pair' | 'single'
+  /** One leg or one arm does the work: the estimate starts lighter. */
+  oneSided?: true
+}
+
+export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
+  // Bench press
+  db_bench_press: { parent: 'bench_press', ratio: 0.415, gear: 'pair' },
+  incline_bench_press: { parent: 'bench_press', ratio: 0.8, gear: 'barbell' },
+  incline_db_press: { parent: 'bench_press', ratio: 0.33, gear: 'pair' },
+  close_grip_bench_press: {
+    parent: 'bench_press',
+    ratio: 0.9,
+    gear: 'barbell',
+  },
+  sa_db_bench_press: {
+    parent: 'bench_press',
+    ratio: 0.35,
+    gear: 'single',
+    oneSided: true,
+  },
+  sa_db_floor_press: {
+    parent: 'bench_press',
+    ratio: 0.35,
+    gear: 'single',
+    oneSided: true,
+  },
+  sa_rotational_bench_press: {
+    parent: 'bench_press',
+    ratio: 0.3,
+    gear: 'single',
+    oneSided: true,
+  },
+
+  // Back squat
+  front_squat: { parent: 'back_squat', ratio: 0.8, gear: 'barbell' },
+  goblet_squat: { parent: 'back_squat', ratio: 0.3, gear: 'single' },
+  bulgarian_split_squat: {
+    parent: 'back_squat',
+    ratio: 0.2,
+    gear: 'pair',
+    oneSided: true,
+  },
+  reverse_lunge: {
+    parent: 'back_squat',
+    ratio: 0.2,
+    gear: 'pair',
+    oneSided: true,
+  },
+  walking_lunge: {
+    parent: 'back_squat',
+    ratio: 0.2,
+    gear: 'pair',
+    oneSided: true,
+  },
+  deficit_reverse_lunge: {
+    parent: 'back_squat',
+    ratio: 0.17,
+    gear: 'pair',
+    oneSided: true,
+  },
+  lateral_lunge: {
+    parent: 'back_squat',
+    ratio: 0.15,
+    gear: 'single',
+    oneSided: true,
+  },
+  step_up: { parent: 'back_squat', ratio: 0.18, gear: 'pair', oneSided: true },
+  lateral_step_up: {
+    parent: 'back_squat',
+    ratio: 0.12,
+    gear: 'pair',
+    oneSided: true,
+  },
+
+  // Trap bar deadlift
+  conventional_deadlift: {
+    parent: 'trap_bar_deadlift',
+    ratio: 0.9,
+    gear: 'barbell',
+  },
+  romanian_deadlift: {
+    parent: 'trap_bar_deadlift',
+    ratio: 0.65,
+    gear: 'barbell',
+  },
+  hip_thrust: { parent: 'trap_bar_deadlift', ratio: 0.8, gear: 'barbell' },
+  single_leg_rdl: {
+    parent: 'trap_bar_deadlift',
+    ratio: 0.18,
+    gear: 'single',
+    oneSided: true,
+  },
+  kickstand_rdl: {
+    parent: 'trap_bar_deadlift',
+    ratio: 0.18,
+    gear: 'pair',
+    oneSided: true,
+  },
+  single_leg_deadlift: {
+    parent: 'trap_bar_deadlift',
+    ratio: 0.12,
+    gear: 'pair',
+    oneSided: true,
+  },
+}
+
+/** Other lifts done with a dumbbell in each hand: their weight is one dumbbell's too. */
+const OTHER_PAIRS: ReadonlySet<string> = new Set([
+  'db_shoulder_press',
+  'db_lateral_raise',
+  'chest_supported_row',
+  'farmers_carry',
+  'double_overhead_carry',
+])
+
+/** Barbell lifts an athlete with dumbbells and no bar does with a dumbbell in each hand. */
+const BAR_OR_PAIR: ReadonlySet<string> = new Set([
+  'romanian_deadlift',
+  'overhead_press',
+  'push_press',
+])
+
+/** Whether the lift's weight is the weight of one of two dumbbells. */
+export function weightIsEachHand(slug: string | undefined, noBarbell = false): boolean {
+  if (!slug) return false
+  return (
+    RELATED_LIFTS[slug]?.gear === 'pair' ||
+    OTHER_PAIRS.has(slug) ||
+    (noBarbell && BAR_OR_PAIR.has(slug))
+  )
+}
+
+/** First-year athletes, ages 14–17 and one-sided lifts start this much lighter, once. */
+export const LIGHTER_START = 0.9
+/** The empty bar. An estimate under it is no help. */
+export const BARBELL_FLOOR = 45
+export const DUMBBELL_FLOOR = 5
+/** The heaviest dumbbell worth guessing at: few gyms have more. */
+export const DUMBBELL_CEILING = 100
+const STEP = 5
+/** The most a carried weight goes up when the reps or effort change. */
+export const MAX_RAISE = 0.1
+
+const roundDown = (weight: number) => Math.floor(weight / STEP + 1e-9) * STEP
+
+/** What a dose asks for, as far as choosing a weight needs it. */
+export interface LoadDose {
+  /** "8", "8 each side", "16 steps". */
+  reps: string
+  rpe?: ParameterRange
+  /** Share of the lift's own max, 0–100, where the plan sets one. */
+  percent?: number
+}
+
+/**
+ * The share of a one-rep max a dose works at. Lifts the plan gives a % keep
+ * it. The rest work it out from the reps and the easier end of the effort:
+ * 6 reps at RPE 7–8 leaves three in reserve, so it is a weight they could
+ * lift 9 times (Epley, as every estimated max in the app).
+ */
+export function shareOfMax({ reps, rpe, percent }: LoadDose): number | null {
+  if (percent !== undefined) return percent / 100
+  const dose = parseDose(reps)
+  if (!dose || !rpe || (dose.unit !== 'reps' && dose.unit !== 'steps')) return null
+  // Walking counts both legs' steps
+  const count = dose.unit === 'steps' ? dose.value / 2 : dose.value
+  return 1 / (1 + (count + 10 - rpe.min) / 30)
+}
+
+/** A starting weight from the matching max, or null where there is no useful one. */
+export function estimateLoad(input: {
+  slug: string
+  dose: LoadDose
+  /** The athlete's max for `RELATED_LIFTS[slug].parent`. */
+  parentMax: number
+  ageGroup: AgeGroup | string
+  yearsOfExperience: number
+  /** Dumbbells stand in for the bar. */
+  noBarbell?: boolean
+}): number | null {
+  const lift = RELATED_LIFTS[input.slug]
+  const share = shareOfMax(input.dose)
+  if (!lift || share === null) return null
+  const pairForBar = lift.gear === 'barbell' && weightIsEachHand(input.slug, input.noBarbell)
+  const lighter =
+    lift.oneSided ||
+    normalizeAgeGroup(input.ageGroup) === '14-17' ||
+    getExperienceBucket(input.yearsOfExperience) === '0-1'
+  const weight = roundDown(
+    input.parentMax *
+      (pairForBar ? lift.ratio / 2 : lift.ratio) *
+      share *
+      (lighter ? LIGHTER_START : 1)
+  )
+  if (lift.gear === 'barbell' && !pairForBar) return weight >= BARBELL_FLOOR ? weight : null
+  return weight >= DUMBBELL_FLOOR ? Math.min(weight, DUMBBELL_CEILING) : null
+}
+
+export interface LoggedSet {
+  repsCompleted?: number
+  weight?: number
+  completed: boolean
+  skipped: boolean
+}
+
+/**
+ * The weight one workout's sets carry forward: the heaviest at which every set
+ * reached the prescribed reps, or 5 lb under the lightest tried when none did.
+ * Null when no set was logged with a weight.
+ */
+export function carriedWeight(sets: readonly LoggedSet[], prescribedReps: string): number | null {
+  const asked = parseDose(prescribedReps)?.value ?? 0
+  const reached = new Map<number, boolean>()
+  for (const set of sets) {
+    if (!set.completed || set.skipped || !set.weight || set.weight <= 0) continue
+    reached.set(
+      set.weight,
+      (reached.get(set.weight) ?? true) && (set.repsCompleted ?? asked) >= asked
+    )
+  }
+  if (reached.size === 0) return null
+  const done = [...reached].filter(([, all]) => all).map(([weight]) => weight)
+  return done.length > 0 ? Math.max(...done) : Math.max(0, Math.min(...reached.keys()) - STEP)
+}
+
+/**
+ * A logged weight moved from the dose it was lifted at to the one asked for
+ * now. The same dose keeps it exactly. A harder one raises it by at most 10%,
+ * or 5 lb where that is more.
+ */
+export function convertLoad(weight: number, from: LoadDose, to: LoadDose): number {
+  const before = shareOfMax(from)
+  const after = shareOfMax(to)
+  if (before === null || after === null || Math.abs(after - before) < 1e-9) return weight
+  const moved = (weight * after) / before
+  if (after < before) return roundDown(moved)
+  return Math.max(weight, roundDown(Math.min(moved, weight + Math.max(weight * MAX_RAISE, STEP))))
+}

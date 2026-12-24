@@ -75,6 +75,7 @@ function Stepper({
   value,
   unit,
   label,
+  note,
   min,
   step,
   editable = false,
@@ -84,6 +85,8 @@ function Stepper({
   value: number
   unit?: string
   label: string
+  /** Said after the label, under the value: "load · each hand". */
+  note?: string
   min: number
   step: number
   editable?: boolean
@@ -130,7 +133,7 @@ function Stepper({
                 // see-through bar above the keys, which took Log Set's taps (#390)
                 returnKeyType={Platform.OS === 'ios' ? undefined : 'done'}
                 selectTextOnFocus
-                accessibilityLabel={`${label}${unit ? ` in ${unit}` : ''}`}
+                accessibilityLabel={`${label}${unit ? ` in ${unit}` : ''}${note ? `, ${note}` : ''}`}
                 style={{
                   minWidth: 0,
                   width: Platform.OS === 'web' ? 0 : undefined,
@@ -152,7 +155,7 @@ function Stepper({
             )}
             {unit ? <Body>{unit}</Body> : null}
           </XStack>
-          <Supporting>{label}</Supporting>
+          <Supporting testID={`${testID}-label`}>{note ? `${label} · ${note}` : label}</Supporting>
         </YStack>
         <XStack borderTopWidth={1} borderTopColor={hairline} testID={`${testID}-steps`}>
           <StepButton
@@ -242,6 +245,7 @@ function SetEditFields({
           value={load}
           unit={data.loadUnit}
           label="load"
+          note={data.loadEachHand ? 'each hand' : undefined}
           min={0}
           step={LOAD_STEP}
           editable
@@ -249,6 +253,12 @@ function SetEditFields({
           testID={`${testID}-load`}
         />
       </XStack>
+
+      {data.loadHint ? (
+        <Supporting numeric testID={`${testID}-load-hint`}>
+          {data.loadHint}
+        </Supporting>
+      ) : null}
 
       {rpe !== null ? (
         <ListCard testID={`${testID}-rpe`}>

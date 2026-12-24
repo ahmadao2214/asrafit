@@ -15,6 +15,7 @@ import {
   loadTemplateExercises,
   sessionDosedRows,
 } from './doses'
+import { suggestLoads, type LoadFields } from './suggestedLoads'
 import { isLoggedSet, reviewedLifts } from './gppWorkoutSessions'
 import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
@@ -155,6 +156,10 @@ const rowFields = {
   sets: v.number(),
   reps: v.string(),
   targetWeightLb: v.union(v.number(), v.null()),
+  /** The weight is a guess from another lift's max, not one the athlete has lifted. */
+  targetWeightIsEstimate: v.boolean(),
+  /** The weight is one dumbbell's, with one in each hand. */
+  weightIsEachHand: v.boolean(),
   /** Gear the athlete doesn't have, and whether this exercise replaced another for it. */
   equipmentChange: v.union(
     v.null(),
@@ -171,10 +176,9 @@ type DosedRow = Doc<'program_templates'>['exercises'][number] & {
   exercise?: Doc<'exercises'>
   scaledSets: number
   scaledReps: string
-  targetWeight?: number
   isBodyweight: boolean
   equipmentChange?: { sourceName: string; missing: string[]; replacementName?: string }
-}
+} & LoadFields
 
 /**
  * The rows the athlete does, never the template's raw picks: a session's
@@ -202,7 +206,14 @@ export async function resolvedRows(
     loadMaxes(ctx, user._id),
   ])
   const templateWeek = mapUserWeekToTemplateWeek(week, program.weeksPerPhase)
-  return dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
+  return suggestLoads(
+    ctx,
+    user._id,
+    dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment),
+    profile,
+    maxes,
+    equipment.setup
+  )
 }
 
 /**
@@ -217,6 +228,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
     sets: row.scaledSets,
     reps: row.scaledReps,
     targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
+    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate',
+    weightIsEachHand: !row.isBodyweight && row.eachHand === true,
     equipmentChange: row.equipmentChange
       ? {
           original: row.equipmentChange.sourceName,

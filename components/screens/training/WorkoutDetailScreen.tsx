@@ -29,6 +29,7 @@ import {
 } from './WorkoutEquipment'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
+import { MaxSheet, type MaxSheetProps } from '../record/MaxSheet'
 import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
 import type { ExerciseDetailData, LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
@@ -211,11 +212,18 @@ export interface WorkoutDetailScreenProps {
   /** The warm-up row: open the warm-up in a sheet. */
   onOpenWarmup?: () => void
   /** The lift opened from its row, and its slug for the form demo. */
-  liftSheet?: (WorkoutDetailSheet<ExerciseDetailData> & { demoSlug?: string | null }) | null
+  liftSheet?:
+    | (WorkoutDetailSheet<ExerciseDetailData> & {
+        demoSlug?: string | null
+        onAddMax?: () => void
+      })
+    | null
   /** Which athlete the lift sheet's form demo draws (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
   /** The warm-up opened from its row. */
   warmupSheet?: WorkoutDetailSheet<WarmupSheetData> | null
+  /** The max a lift asked for, being added over this screen. */
+  maxSheet?: Omit<MaxSheetProps, 'sport' | 'scheme' | 'testID'> | null
   onStartWorkout?: () => void
   /** The text action under the notice. */
   onNoticeAction?: () => void
@@ -245,7 +253,7 @@ function WorkoutDetailInner({
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<
     WorkoutDetailScreenProps,
-    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'athlete'
+    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'maxSheet' | 'athlete'
   > & { hiddenFromAccessibility?: boolean }) {
   // A drag that starts on a grip can't scroll the page, and a quick flick there
   // swapped two lifts. So the grips show only while the athlete is reordering.
@@ -402,10 +410,11 @@ export function WorkoutDetailScreen({
   testID = 'workout-detail',
   liftSheet,
   warmupSheet,
+  maxSheet,
   athlete,
   ...rest
 }: WorkoutDetailScreenProps) {
-  const sheetOpen = Boolean(liftSheet?.open || warmupSheet?.open)
+  const sheetOpen = Boolean(liftSheet?.open || warmupSheet?.open || maxSheet?.open)
   return (
     <SystemThemeProvider sport={sport} scheme={scheme}>
       <YStack flex={1}>
@@ -424,6 +433,7 @@ export function WorkoutDetailScreen({
             data={liftSheet.data}
             demoSlug={liftSheet.demoSlug}
             athlete={athlete}
+            onAddMax={liftSheet.onAddMax}
             onClose={liftSheet.onClose}
             testID={`${testID}-lift-sheet`}
           />
@@ -438,6 +448,7 @@ export function WorkoutDetailScreen({
             testID={`${testID}-warmup-sheet`}
           />
         ) : null}
+        {maxSheet ? <MaxSheet sport={sport} scheme={scheme} {...maxSheet} /> : null}
       </YStack>
     </SystemThemeProvider>
   )

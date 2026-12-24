@@ -1,0 +1,219 @@
+/**
+ * Puts a suggested weight on the rows of a workout not started yet: what the
+ * athlete last lifted, or an estimate from the matching max. The rules are in
+ * relatedLoads.ts. Preview, Today, Start and the assistant connector all add
+ * them here, and Start saves them with the session, so an open or finished
+ * workout keeps the weight it showed.
+ */
+import type { QueryCtx } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import type { ParameterRange, DoseProfile } from './intensityScaling'
+import { isWarmupRow, prescribeTemplateExercise } from './intensityScaling'
+import {
+  CORE_LIFTS,
+  RELATED_LIFTS,
+  carriedWeight,
+  convertLoad,
+  estimateLoad,
+  isCoreLift,
+  weightIsEachHand,
+  type CoreLift,
+  type LoadDose,
+  type LoggedSet,
+} from './relatedLoads'
+import { lacksBarbell } from './equipmentCatalog'
+
+type Session = Doc<'gpp_workout_sessions'>
+type Exercise = Doc<'exercises'>
+
+/** A core lift by name, as a screen says it. */
+export interface LiftName {
+  slug: CoreLift
+  name: string
+}
+
+export interface LoadFields {
+  targetWeight?: number
+  /**
+   * Where `targetWeight` came from when it is a suggestion: an estimate from a
+   * max, or the athlete's own last weight. Absent on a share of a real max.
+   */
+  loadSource?: 'estimate' | 'logged'
+  /** The max an estimate came from. */
+  estimatedFrom?: LiftName & { oneRepMax: number }
+  /** The weight is one dumbbell's, with one in each hand. */
+  eachHand?: true
+  /** There is no weight, and a max for this lift would give one. */
+  maxNeeded?: LiftName
+}
+
+type Row = {
+  exerciseId: Id<'exercises'>
+  exercise?: Exercise
+  section?: string
+  notes?: string
+  scaledReps: string
+  rpeTarget?: ParameterRange
+  percentOf1RM?: number
+  targetWeight?: number
+  isBodyweight: boolean
+}
+
+type Setup = Parameters<typeof lacksBarbell>[0]
+
+/**
+ * How many finished workouts back to look for a lift's last weight: about
+ * three months at five a week. Each is read whole, so there is a limit.
+ */
+export const WORKOUTS_SEARCHED = 60
+
+const doseOf = (row: Pick<Row, 'scaledReps' | 'rpeTarget' | 'percentOf1RM'>): LoadDose => ({
+  reps: row.scaledReps,
+  rpe: row.rpeTarget,
+  percent: row.percentOf1RM,
+})
+
+interface LastLogged {
+  weight: number
+  dose: LoadDose
+}
+
+/**
+ * The last weight in one finished workout for one lift, with the dose it was
+ * done at. A session saved its own `eachHand`: a dumbbell weight from before
+ * the app said "each hand" could be one dumbbell or both, so it isn't used.
+ */
+function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLogged | null {
+  const snapshot = session.scalingSnapshot
+  if (!snapshot || (snapshot.doseVersion ?? 1) < 2) return null
+  const saved = snapshot.prescriptions?.find((row) => row.exerciseId === exercise._id)
+  if ((saved?.eachHand ?? false) !== eachHand) return null
+  const sets: LoggedSet[] = session.exercises
+    .filter((record) => record.exerciseId === exercise._id)
+    .flatMap((record) => record.sets)
+  const dose = prescribeTemplateExercise({
+    row: { sets: 1, reps: '', restSeconds: 0, section: 'main' },
+    exercise,
+    profile: snapshot,
+  })
+  const weight = carriedWeight(sets, dose.scaledReps)
+  return weight === null ? null : { weight, dose: doseOf(dose) }
+}
+
+/** Each lift's last logged weight, from the athlete's finished workouts, newest first. */
+async function lastLogged(
+  ctx: QueryCtx,
+  userId: Id<'users'>,
+  lifts: ReadonlyMap<Id<'exercises'>, { exercise: Exercise; eachHand: boolean }>
+): Promise<Map<Id<'exercises'>, LastLogged>> {
+  const found = new Map<Id<'exercises'>, LastLogged>()
+  let searched = 0
+  // By finish time, so a workout in progress is never read: logging a set
+  // doesn't run this again
+  const finished = ctx.db
+    .query('gpp_workout_sessions')
+    .withIndex('by_user_completedAt_startedAt', (q) => q.eq('userId', userId).gt('completedAt', 0))
+    .order('desc')
+  for await (const session of finished) {
+    if (session.status === 'completed') {
+      for (const [id, { exercise, eachHand }] of lifts) {
+        if (found.has(id)) continue
+        const last = lastIn(session, exercise, eachHand)
+        if (last) found.set(id, last)
+      }
+    }
+    if (found.size === lifts.size || ++searched >= WORKOUTS_SEARCHED) break
+  }
+  return found
+}
+
+const coreExercise = (ctx: QueryCtx, slug: CoreLift) =>
+  ctx.db
+    .query('exercises')
+    .withIndex('by_slug', (q) => q.eq('slug', slug))
+    .first()
+
+/**
+ * The rows with their suggested weights. Back squat, bench press and trap bar
+ * deadlift keep the share of their own max they already have; without one, they
+ * say which max is missing.
+ */
+export async function suggestLoads<R extends Row>(
+  ctx: QueryCtx,
+  userId: Id<'users'>,
+  rows: readonly R[],
+  profile: Pick<DoseProfile, 'ageGroup' | 'yearsOfExperience'>,
+  maxes: Readonly<Record<string, number>>,
+  setup: Setup
+): Promise<(R & LoadFields)[]> {
+  const noBarbell = lacksBarbell(setup)
+  const eachHand = (row: R) => weightIsEachHand(row.exercise?.slug, noBarbell)
+  const open = (row: R) =>
+    !isWarmupRow(row) && !row.isBodyweight && row.targetWeight === undefined && row.exercise
+  const related = new Map(
+    rows.flatMap((row) =>
+      open(row) && RELATED_LIFTS[row.exercise!.slug]
+        ? [[row.exerciseId, { exercise: row.exercise!, eachHand: eachHand(row) }] as const]
+        : []
+    )
+  )
+  const parents = new Set<CoreLift>()
+  for (const row of rows) {
+    const slug = row.exercise?.slug
+    if (!open(row) || !slug) continue
+    if (isCoreLift(slug)) parents.add(slug)
+    else if (RELATED_LIFTS[slug]) parents.add(RELATED_LIFTS[slug].parent)
+  }
+
+  const [logged, core] = await Promise.all([
+    related.size > 0 ? lastLogged(ctx, userId, related) : new Map<Id<'exercises'>, LastLogged>(),
+    Promise.all(
+      CORE_LIFTS.filter((slug) => parents.has(slug)).map(async (slug) => {
+        const doc = await coreExercise(ctx, slug)
+        return doc && ([slug, { name: doc.name, oneRepMax: maxes[doc._id] }] as const)
+      })
+    ).then((found) => new Map(found.filter((entry) => entry !== null))),
+  ])
+
+  return rows.map((row): R & LoadFields => {
+    const hand = !isWarmupRow(row) && eachHand(row) ? { eachHand: true as const } : {}
+    const slug = row.exercise?.slug
+    if (!open(row) || !slug) return { ...row, ...hand }
+    const lift = RELATED_LIFTS[slug]
+    const parent = isCoreLift(slug) ? slug : lift?.parent
+    const last = lift && logged.get(row.exerciseId)
+    if (last) {
+      const weight = convertLoad(last.weight, last.dose, doseOf(row))
+      // Nothing lighter to offer after a miss: back to effort, never to an
+      // estimate, which could be heavier than what they missed
+      return weight > 0
+        ? { ...row, ...hand, targetWeight: weight, loadSource: 'logged' }
+        : { ...row, ...hand }
+    }
+    const max = parent && core.get(parent)
+    if (!parent || !max) return { ...row, ...hand }
+    if (!max.oneRepMax) return { ...row, ...hand, maxNeeded: { slug: parent, name: max.name } }
+    const weight =
+      lift &&
+      estimateLoad({
+        slug,
+        dose: doseOf(row),
+        parentMax: max.oneRepMax,
+        noBarbell,
+        ...profile,
+      })
+    return weight
+      ? {
+          ...row,
+          ...hand,
+          targetWeight: weight,
+          loadSource: 'estimate',
+          estimatedFrom: {
+            slug: parent,
+            name: max.name,
+            oneRepMax: max.oneRepMax,
+          },
+        }
+      : { ...row, ...hand }
+  })
+}

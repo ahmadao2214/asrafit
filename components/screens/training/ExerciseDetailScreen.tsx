@@ -11,6 +11,7 @@ import {
   Overline,
   Supporting,
   SystemThemeProvider,
+  TextAction,
   Title,
 } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
@@ -38,8 +39,17 @@ export interface ExerciseDetailScreenProps {
   testID?: string
 }
 
+/** What opening a term tells you, read aloud after it. */
+const TERM_HINTS: Record<PrescriptionTerm['id'], string> = {
+  load: 'Where this weight comes from',
+  rpe: 'What RPE means',
+  tempo: 'What tempo means',
+  rest: 'What rest means',
+}
+
 /**
- * How to do the sets, under the prescription: "RPE 7", "Tempo 2-1-2", "Rest 2:00".
+ * How to do the sets, under the prescription: "About 55 lb each hand", "RPE 7",
+ * "Tempo 2-1-2", "Rest 2:00".
  * A term with an explanation is a button: one tap, or one screen reader
  * activation, opens the line under the row; another closes it. One is open at a time.
  */
@@ -69,7 +79,7 @@ function PrescriptionTerms({
               key={term.id}
               onPress={() => toggle(term)}
               accessibilityRole="button"
-              accessibilityLabel={`${term.label ?? term.text}. What ${term.id === 'rpe' ? 'RPE' : term.id} means`}
+              accessibilityLabel={`${term.label ?? term.text}. ${TERM_HINTS[term.id]}`}
               accessibilityState={{ expanded: openId === term.id }}
               aria-expanded={openId === term.id}
               style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, justifyContent: 'center' }}
@@ -108,6 +118,7 @@ export function ExerciseDetailCards({
   data,
   showPrescription = true,
   prescriptionInWords = false,
+  onAddMax,
   testID,
   children,
 }: {
@@ -115,6 +126,8 @@ export function ExerciseDetailCards({
   showPrescription?: boolean
   /** Show "4 sets of 6 reps at 135 lb" in place of "4 × 6 @ 135 lb" (the lift sheet, #343). */
   prescriptionInWords?: boolean
+  /** "Add your bench press max", where one would give the lift a weight. Left out, no action. */
+  onAddMax?: () => void
   testID: string
   children?: React.ReactNode
 }) {
@@ -133,6 +146,15 @@ export function ExerciseDetailCards({
             </Title>
             {data.terms.length > 0 ? (
               <PrescriptionTerms terms={data.terms} testID={testID} />
+            ) : null}
+            {data.addMax && onAddMax ? (
+              <XStack>
+                <TextAction
+                  label={data.addMax.label}
+                  onPress={onAddMax}
+                  testID={`${testID}-add-max`}
+                />
+              </XStack>
             ) : null}
           </YStack>
         </ListCard>

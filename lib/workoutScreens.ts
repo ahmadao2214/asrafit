@@ -23,6 +23,7 @@ import {
   type DoseKind,
   type Tempo,
 } from '../convex/intensityScaling'
+import type { LiftName, LoadFields } from '../convex/suggestedLoads'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
 
@@ -87,9 +88,9 @@ export interface WorkoutReviewData {
   lifts: ReviewLift[]
 }
 
-/** One term beside a prescription: "RPE 7", "Tempo 2-1-2" or "Rest 2:00". */
+/** One term beside a prescription: "About 55 lb each hand", "RPE 7", "Tempo 2-1-2" or "Rest 2:00". */
 export interface PrescriptionTerm {
-  id: 'rpe' | 'tempo' | 'rest'
+  id: 'load' | 'rpe' | 'tempo' | 'rest'
   text: string
   /** Read aloud in place of `text`. */
   label?: string
@@ -112,6 +113,11 @@ export interface ExerciseDetailData {
    * No share of the max: the reps and the load are the prescription.
    */
   terms: readonly PrescriptionTerm[]
+  /**
+   * The max that would give this lift a weight, and the action that asks for
+   * it: "Add your bench press max". Null when there is a weight or no such max.
+   */
+  addMax?: { slug: LiftName['slug']; label: string } | null
   cues: string[]
   /** "Start Back Squat"; null when the workout can't be started. */
   primaryLabel: string | null
@@ -125,10 +131,13 @@ export interface ExecuteSetRow {
   /** "6 reps", "1 rep", or "30s": what was logged, or what is planned. */
   reps: string
   /**
-   * "135 lb", or "Bodyweight" on a bodyweight lift with no load. Null when
-   * the set has no load: a set not logged yet offers "+ load" in its place.
+   * "135 lb", "About 55 lb" on the set in hand while its load is an estimate,
+   * or "Bodyweight" on a bodyweight lift with no load. Null when the set has
+   * no load: a set not logged yet offers "+ load" in its place.
    */
   load: string | null
+  /** The load is one dumbbell's, with one in each hand. */
+  eachHand?: boolean
   state: ExecuteSetState
 }
 
@@ -173,6 +182,10 @@ export interface SetEditData {
   /** 0 when the set has no load. */
   load: number
   loadUnit: string
+  /** The load is one dumbbell's, with one in each hand. */
+  loadEachHand?: boolean
+  /** How to choose the load, in one line: where an estimate came from, or the effort to aim for. */
+  loadHint?: string
   /** 1 to 10, or null to leave the RPE row out. */
   rpe: number | null
   /** True when RPE describes breathing during timed conditioning. */
@@ -248,7 +261,7 @@ export interface FinishData {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A template exercise as the scaled Convex queries return it. */
-export interface PrescribedExercise {
+export interface PrescribedExercise extends LoadFields {
   equipmentSkipped?: boolean
   /** What the lift needs beyond bodyweight, readable: ["dumbbells", "bench"]. */
   equipmentNeeds?: readonly string[]
@@ -261,9 +274,8 @@ export interface PrescribedExercise {
   scaledSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
-  targetWeight?: number
   percentOf1RM?: number
-  /** Effort to work at, out of 10: shown where a lift has no load or %1RM. */
+  /** Effort to work at, out of 10: shown where a lift has no load, or an estimated one. */
   rpeTarget?: { min: number; max: number }
   isBodyweight?: boolean
   exercise?: {
@@ -332,14 +344,35 @@ export function formatLoad(weight: number | null | undefined): string | null {
   return weight != null && weight > 0 ? `${weight} ${LOAD_UNIT}` : null
 }
 
+/** "135 lb", or "About 55 lb" while the load is an estimate the athlete hasn't lifted yet. */
+function targetLoad(exercise: PrescribedExercise): string | null {
+  const load = formatLoad(exercise.targetWeight)
+  return load && exercise.loadSource === 'estimate' ? `About ${load}` : load
+}
+
+/** `targetLoad`, saying when it is the weight of each of two dumbbells: "About 55 lb each hand". */
+function targetLoadInFull(exercise: PrescribedExercise): string | null {
+  const load = targetLoad(exercise)
+  return load && exercise.eachHand ? `${load} each hand` : load
+}
+
+/** Where an estimated load came from: "Estimated from your 180 lb bench press. …". */
+function estimateExplanation(exercise: PrescribedExercise): string | undefined {
+  const from = exercise.loadSource === 'estimate' ? exercise.estimatedFrom : undefined
+  return (
+    from &&
+    `Estimated from your ${formatLoad(from.oneRepMax)} ${from.name.toLowerCase()}. Adjust to what feels right.`
+  )
+}
+
 /** "4 × 6". */
 export function prescriptionOf(exercise: PrescribedExercise): string {
   return `${setsOf(exercise)} × ${repsOf(exercise)}`
 }
 
-/** "4 × 6 · 135 lb", or "3 × 30s" with no load. */
+/** "4 × 6 · 135 lb", "3 × 8 · About 55 lb", or "3 × 30s" with no load. */
 export function prescriptionWithLoad(exercise: PrescribedExercise): string {
-  const load = formatLoad(exercise.targetWeight)
+  const load = targetLoad(exercise)
   return load ? `${prescriptionOf(exercise)} · ${load}` : prescriptionOf(exercise)
 }
 
@@ -351,7 +384,7 @@ export function prescriptionWithLoad(exercise: PrescribedExercise): string {
  */
 export function liftNote(exercise: PrescribedExercise): string {
   const needs = exercise.equipmentNeeds?.length ? `Needs ${exercise.equipmentNeeds.join(', ')}` : ''
-  const note = [formatLoad(exercise.targetWeight), needs].filter(Boolean).join(' · ')
+  const note = [targetLoadInFull(exercise), needs].filter(Boolean).join(' · ')
   return note || (exercise.isBodyweight ? 'Bodyweight' : '')
 }
 
@@ -711,16 +744,21 @@ export function exerciseDetailData(input: {
   primaryLabel: string | null
 }): ExerciseDetailData {
   const { exercise } = input
-  const load = formatLoad(exercise.targetWeight)
+  // An estimate is a term that explains itself; a load they have lifted, or a
+  // share of a real max, is part of the prescription
+  const estimate = estimateExplanation(exercise)
+  const load = estimate ? null : targetLoadInFull(exercise)
   const rest = restOf(exercise)
   const tags = (exercise.exercise?.tags ?? []).slice(0, 2).map(words)
   const equipment = visibleEquipment(exercise.exercise?.equipment).map(words)
   const summary = [tags.join(', '), equipment.join(', ')].filter(Boolean).join(' · ')
-  // With no load and no %1RM to work at, the effort is the target
-  const effort =
-    !load && !exercise.percentOf1RM && exercise.rpeTarget ? rpeLabel(exercise.rpeTarget) : null
+  // With no load to work at, or only an estimate, the effort is the target
+  const effort = !load && exercise.rpeTarget ? rpeLabel(exercise.rpeTarget) : null
   const tempo = tempoTerm(exercise)
   const terms: PrescriptionTerm[] = [
+    ...(estimate
+      ? [{ id: 'load' as const, text: targetLoadInFull(exercise)!, explanation: estimate }]
+      : []),
     ...(effort ? [{ id: 'rpe' as const, text: effort, explanation: RPE_EXPLANATION }] : []),
     ...(tempo ? [tempo] : []),
     ...(rest && rest > 0 ? [{ id: 'rest' as const, text: `Rest ${formatClock(rest)}` }] : []),
@@ -733,6 +771,12 @@ export function exerciseDetailData(input: {
     prescription: load ? `${prescriptionOf(exercise)} @ ${load}` : prescriptionOf(exercise),
     prescriptionLabel: `${spokenPrescription(exercise)}${load ? ` at ${load}` : ''}`,
     terms,
+    addMax: exercise.maxNeeded
+      ? {
+          slug: exercise.maxNeeded.slug,
+          label: `Add your ${exercise.maxNeeded.name.toLowerCase()} max`,
+        }
+      : null,
     cues: coachingCues(exercise.exercise?.instructions),
     primaryLabel: input.primaryLabel,
   }
@@ -779,6 +823,24 @@ export function setPlannedLoad(
   const set = sets[setIndex]
   if (set && !isLoggedSet(set) && set.weight != null) return set.weight > 0 ? set.weight : undefined
   return plannedLoad(sets, targetWeight)
+}
+
+/**
+ * Whether a set still shows the estimate: nothing has been logged at a weight
+ * for this lift yet, and the athlete hasn't planned this set at their own.
+ */
+function showsEstimate(
+  sets: readonly SetData[],
+  setIndex: number,
+  exercise: PrescribedExercise
+): boolean {
+  const set = sets[setIndex]
+  return (
+    exercise.loadSource === 'estimate' &&
+    !isLoggedSet(set) &&
+    set?.weight == null &&
+    plannedLoad(sets, undefined) === undefined
+  )
 }
 
 /** The reps an unlogged set will be logged at: its own plan, else the prescription. */
@@ -840,10 +902,15 @@ export function executeData(input: {
       (done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ??
       (plainReps ? reps : prescribedCount(reps))
     const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
+    const load =
+      index === current && showsEstimate(sets, index, exercise)
+        ? targetLoad(exercise)
+        : formatLoad(weight)
     return {
       number: index + 1,
       reps: formatSetCount(count, reps),
-      load: formatLoad(weight) ?? (exercise.isBodyweight ? 'Bodyweight' : null),
+      load: load ?? (exercise.isBodyweight ? 'Bodyweight' : null),
+      ...(load && exercise.eachHand && { eachHand: true }),
       state: done ? 'done' : set.skipped ? 'skipped' : index === current ? 'current' : 'upcoming',
     }
   })
@@ -943,14 +1010,24 @@ export function setEditData(input: {
   const logged = isLoggedSet(set)
   const skipped = Boolean(set?.skipped)
   const logs = sheetLogsSet(sets, setIndex)
+  const load = (logged ? set?.weight : setPlannedLoad(sets, setIndex, exercise.targetWeight)) ?? 0
+  const loadHint = logged
+    ? undefined
+    : showsEstimate(sets, setIndex, exercise)
+      ? estimateExplanation(exercise)
+      : load === 0 && !exercise.isBodyweight && exercise.rpeTarget
+        ? `Aim for ${rpeLabel(exercise.rpeTarget)}.`
+        : undefined
   return {
     title: `Set ${setIndex + 1} · ${nameOf(exercise)}`,
     countLabel: countWord(reps),
     reps: logged
       ? (set?.repsCompleted ?? set?.durationSeconds ?? prescribedCount(reps))
       : setPlannedReps(set, reps),
-    load: (logged ? set?.weight : setPlannedLoad(sets, setIndex, exercise.targetWeight)) ?? 0,
+    load,
     loadUnit: LOAD_UNIT,
+    ...(exercise.eachHand && { loadEachHand: true }),
+    ...(loadHint && { loadHint }),
     rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
     ...(isTimedReps(reps) &&
       getDoseKind(exercise.exercise ?? {}) === 'conditioning' && { usesConditioningRpe: true }),
