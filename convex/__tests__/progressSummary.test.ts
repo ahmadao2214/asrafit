@@ -113,16 +113,16 @@ describe('getProgressSummary weeks on plan', () => {
   it('leaves out abandoned and unfinished sessions', async () => {
     const athlete = await setup([
       ...done(weekOf2nd),
-      ...done(weekOf9th.slice(0, 2)),
-      { completedAt: weekOf9th[2], status: 'abandoned' },
+      ...done(weekOf9th.slice(0, 1)),
+      { completedAt: weekOf9th[1], status: 'abandoned' },
       { completedAt: at('2026-11-16'), status: 'in_progress' },
     ])
     const summary = await athlete.query(api.userPrograms.getProgressSummary, {
       today: '2026-11-17',
       timezoneOffsetMinutes: 0,
     })
-    // Week of the 9th has 2 of 3 completed, so the run ends there
-    expect(summary?.weeksOnPlan).toBe(0)
+    // The week of the 9th has one of the two it needs, so it adds nothing
+    expect(summary?.weeksOnPlan).toBe(1)
   })
 
   it('uses the scheduled day count from the intake', async () => {
@@ -139,23 +139,19 @@ describe('getProgressSummary weeks on plan', () => {
   })
 
   it("buckets days by the athlete's offset", async () => {
-    // Sunday 2026-11-08, 9pm in LA is Monday 05:00 UTC: the week of the 2nd only in LA.
-    const sundayNight = at('2026-11-09', 5)
-    const athlete = await setup(
-      done([at('2026-11-02'), at('2026-11-04'), sundayNight, at('2026-11-11'), at('2026-11-13')])
-    )
+    // Saturday 2026-11-07, 9pm in LA is Sunday 05:00 UTC: the week of the 2nd only in LA.
+    const athlete = await setup(done([at('2026-11-02'), at('2026-11-08', 5)]))
     const la = await athlete.query(api.userPrograms.getProgressSummary, {
       today: '2026-11-14',
       timezoneOffsetMinutes: 480,
     })
     const utc = await athlete.query(api.userPrograms.getProgressSummary, {
-      today: '2026-11-16',
+      today: '2026-11-14',
       timezoneOffsetMinutes: 0,
     })
-    // LA: week of the 2nd has 3 (on plan), week of the 9th is in progress
     expect(la?.weeksOnPlan).toBe(1)
-    // UTC: week of the 2nd is the short first week, week of the 9th has 3
-    expect(utc?.weeksOnPlan).toBe(1)
+    // UTC: one day in each week
+    expect(utc?.weeksOnPlan).toBe(0)
   })
 
   it('treats an impossible offset as the nearest real one (Greptile P1)', async () => {

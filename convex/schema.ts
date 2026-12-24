@@ -487,6 +487,10 @@ export default defineSchema({
     // comes next and when, so it dates them and moves them into the record.
     nextPhaseDays: v.optional(v.array(v.number())),
 
+    // The stretches the athlete was hurt or away: the streak loses nothing
+    // for them (lib/streak). Local dates. The last one is open while on hold.
+    streakHolds: v.optional(v.array(v.object({ from: v.string(), until: v.optional(v.string()) }))),
+
     // Unused: nothing sets these on a program
     pausedAt: v.optional(v.number()),
     pauseReason: v.optional(v.string()),

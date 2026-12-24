@@ -52,7 +52,11 @@ describe('a phase that goes from three to four workouts a week', () => {
     expect(programEndDate).toBe(iso(33 + 56))
     expect(trainingDays).toEqual([1, 2, 4, 6])
     // Four full weeks, each by the days it had
-    expect(await s.summary(33)).toMatchObject({ weeksOnPlan: 4, weeksCompleted: 4 })
+    expect(await s.summary(33)).toMatchObject({
+      weeksOnPlan: 4,
+      fire: 'burning',
+      weeksCompleted: 4,
+    })
     expect(await s.me.query(api.workoutCalendar.getProgramCalendarMeta, {})).toMatchObject({
       totalWorkouts: 46,
       programEndDate: iso(89),
@@ -611,7 +615,7 @@ describe('check-ins with a record', () => {
     expect(await s.cursor()).toBe('GPP 1.4')
     // The earlier run's weeks still count by the days they had
     await s.train('W1D4', 40)
-    expect((await s.summary(41))?.weeksOnPlan).toBe(5)
+    expect(await s.summary(41)).toMatchObject({ weeksOnPlan: 5, fire: 'burning' })
     await s.endPhase('GPP')
     expect((await s.status())?.completionStats).toMatchObject({ expected: 16, completed: 4 })
   })
@@ -652,12 +656,12 @@ describe('check-ins with a record', () => {
     ] as const)
       await s.train(name, day)
     await s.change({ nextPhaseDays: [2, 5] })
-    expect((await s.summary(39))?.weeksOnPlan).toBe(4)
+    expect(await s.summary(39)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
     await s.checkIn(44)
     expect((await s.program()).trainingDaySets).toEqual([
       { ...set('SPP', 1, 44, [2, 5]), checkInAt: at(44, 18) },
     ])
-    expect((await s.summary(44))?.weeksOnPlan).toBe(4)
+    expect(await s.summary(44)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
   })
 
   it('a repeat adds no finished weeks to the summary', async () => {
@@ -685,7 +689,7 @@ describe('check-ins with a record', () => {
     for (let week = 1; week <= 4; week++)
       for (const [i, weekday] of days.entries())
         await s.train(`W${week}D${i + 1}`, weekday + 7 * week - 1)
-    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4, fire: 'burning' }
     expect(await s.summary(32)).toMatchObject(done)
     await s.change({ nextPhaseDays: next })
     await s.checkIn(32, 'repeat')
@@ -696,7 +700,7 @@ describe('check-ins with a record', () => {
   it('a repeat right after a Monday workout keeps that week and its streak', async () => {
     const s = await setup(undefined, { days: [1] })
     for (const [week, day] of [7, 14, 21, 28].entries()) await s.train(`W${week + 1}D1`, day)
-    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4, fire: 'burning' }
     expect(await s.summary(28)).toMatchObject(done)
     await s.change({ nextPhaseDays: [1, 3, 5] })
     await s.checkIn(28, 'repeat')
@@ -705,9 +709,9 @@ describe('check-ins with a record', () => {
     ])
     expect(await s.summary(28)).toMatchObject(done)
     expect(await s.summary(35)).toMatchObject(done)
-    // The week after it asks for all three
+    // The week after it is judged by all three: one of them is short
     await s.train('W1D1', 35)
-    expect((await s.summary(42))?.weeksOnPlan).toBe(0)
+    expect(await s.summary(42)).toMatchObject({ weeksOnPlan: 4, fire: 'low' })
   })
 
   it('History keeps it too in an app that sends no offset, and for a finish without a time', async () => {
@@ -732,7 +736,7 @@ describe('check-ins with a record', () => {
   it('a repeat right after a Sunday workout keeps that week and its streak', async () => {
     const s = await setup(undefined, { days: [0], start: 6 })
     for (const [week, day] of [6, 13, 20, 27].entries()) await s.train(`W${week + 1}D1`, day)
-    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4 }
+    const done = { weeksCompleted: 4, blocksCompleted: 1, weeksOnPlan: 4, fire: 'burning' }
     expect(await s.summary(27)).toMatchObject(done)
     await s.change({ nextPhaseDays: [1, 3, 5] })
     await s.checkIn(27, 'repeat')
@@ -751,13 +755,12 @@ describe('check-ins with a record', () => {
       ['W1D2', 14],
       ['W1D3', 16],
       ['W2D1', 18],
-      ['W2D2', 21],
       ['W3D1', 25],
     ] as const)
       await s.train(name, day)
-    // Monday, Wednesday and Friday were due that week, and two were done
-    expect((await s.summary(25))?.weeksOnPlan).toBe(1)
-    expect((await s.summary(29))?.weeksOnPlan).toBe(0)
+    // Monday, Wednesday and Friday were due that week, so one is short
+    expect(await s.summary(25)).toMatchObject({ weeksOnPlan: 2, fire: 'burning' })
+    expect(await s.summary(29)).toMatchObject({ weeksOnPlan: 2, fire: 'low' })
   })
 
   it('a check-in on a Monday before any workout asks for the new days that week', async () => {
@@ -766,8 +769,8 @@ describe('check-ins with a record', () => {
     await s.change({ nextPhaseDays: [1, 3, 5] })
     await s.checkIn(35)
     await s.train('SPP W1D1', 37)
-    expect((await s.summary(37))?.weeksOnPlan).toBe(4)
-    expect((await s.summary(42))?.weeksOnPlan).toBe(0)
+    expect(await s.summary(37)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
+    expect(await s.summary(42)).toMatchObject({ weeksOnPlan: 4, fire: 'low' })
   })
 
   it('a last workout of the old days on a Sunday does not measure the new ones', async () => {
@@ -803,40 +806,43 @@ describe('check-ins with a record', () => {
 })
 
 describe('the streak across a change', () => {
+  /** Three a week, then five from week 3: two days keep the first, three the second. */
+  const FIVE_FROM_WEEK_3 = set('GPP', 3, 21, [1, 2, 3, 4, 6])
+
   it('judges each week by the days it had', async () => {
-    const s = await setup([FOUR_FROM_WEEK_3])
-    for (const [name, day] of [...WEEKS_1_AND_2, ...WEEKS_3_AND_4.slice(0, 4)])
+    const s = await setup([FIVE_FROM_WEEK_3])
+    for (const [name, day] of [
+      ['W1D1', 7],
+      ['W1D2', 9],
+      ['W2D1', 14],
+      ['W2D2', 16],
+      ['W3D1', 21],
+      ['W3D2', 22],
+    ] as const)
       await s.train(name, day)
-    expect((await s.summary(28))?.weeksOnPlan).toBe(3)
-    // Three in week 4 was a full week before the change
-    for (const [name, day] of WEEKS_3_AND_4.slice(4, 7)) await s.train(name, day)
-    expect((await s.summary(35))?.weeksOnPlan).toBe(0)
+    expect(await s.summary(26)).toMatchObject({ weeksOnPlan: 2, fire: 'burning' })
+    // Two in week 3 would have kept it before the change
+    expect(await s.summary(28)).toMatchObject({ weeksOnPlan: 2, fire: 'low' })
+    await s.train('W3D3', 28)
+    await s.train('W3D4', 29)
+    // The second short week in a row
+    expect(await s.summary(35)).toMatchObject({ weeksOnPlan: 0, fire: 'out' })
   })
 
   it('a change that starts on a Monday counts, even with last week’s workout done that day', async () => {
-    const s = await setup([FOUR_FROM_WEEK_3])
+    const s = await setup([FIVE_FROM_WEEK_3])
     for (const [name, day] of WEEKS_1_AND_2.slice(0, 5)) await s.train(name, day)
-    for (const [name, day] of [
-      ['W2D3', 21],
-      ['W3D1', 22],
-      ['W3D2', 24],
-    ] as const)
-      await s.train(name, day)
-    // Three of the four that week asks for
-    expect((await s.summary(28))?.weeksOnPlan).toBe(0)
+    await s.train('W2D3', 21)
+    await s.train('W3D1', 22)
+    // Two of the five that week asks for
+    expect(await s.summary(28)).toMatchObject({ weeksOnPlan: 2, fire: 'low' })
   })
 
-  it('fewer days: two a week are enough only after the change', async () => {
+  it('fewer days: one a week is enough only after the change', async () => {
     const s = await setup([set('GPP', 3, 21, [1, 4])])
-    for (const [name, day] of [
-      ...WEEKS_1_AND_2,
-      ['W3D1', 21],
-      ['W3D2', 24],
-      ['W4D1', 28],
-      ['W4D2', 31],
-    ] as const)
+    for (const [name, day] of [...WEEKS_1_AND_2, ['W3D1', 21], ['W4D1', 28]] as const)
       await s.train(name, day)
-    expect((await s.summary(35))?.weeksOnPlan).toBe(4)
+    expect(await s.summary(35)).toMatchObject({ weeksOnPlan: 4, fire: 'burning' })
   })
 })
 

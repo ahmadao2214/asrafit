@@ -24,7 +24,7 @@ import { isPhaseUnlocked } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import { slotDates } from './slotDates'
 import { addDays, parseDate } from './trainingDays'
-import { localDayOf, weeksOnPlanOf } from './userPrograms'
+import { localDayOf, programStreak } from './streak'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
 import { coachingCues } from '../lib/workoutScreens'
 
@@ -187,7 +187,7 @@ export const readHistory = internalQuery({
       ...range,
       workouts: await Promise.all(sessions.map((session) => pastWorkoutOf(ctx, session, localDay))),
       finishedInPlan: inPlan.length,
-      weeksOnPlan: weeksOnPlanOf(program, intake, inPlan, localDay),
+      weeksOnPlan: programStreak(program, intake, inPlan, localDay).weeks,
     }
   },
 })

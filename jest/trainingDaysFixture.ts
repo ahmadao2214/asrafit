@@ -4,7 +4,8 @@ import { api } from '../convex/_generated/api'
 import { ALLOWED } from './chatHandsFixture'
 import { convexModules } from './convexModules'
 import { isoDate } from '../convex/athleteClock'
-import { dateToDayNumber, plannedIn, toLocalDayNumber, weeksOnPlanByDay } from '../lib/weeksOnPlan'
+import { streakOf } from '../lib/streak'
+import { plannedIn } from '../lib/weeksOnPlan'
 import type { Id } from '../convex/_generated/dataModel'
 import type { Phase, TrainingDaySet } from '../convex/trainingDays'
 
@@ -229,7 +230,7 @@ export async function setup(
       for (const session of await ctx.db.query('gpp_workout_sessions').collect())
         await ctx.db.patch(session._id, { scalingSnapshot: undefined })
     })
-  /** What Profile shows, once History's own count of the streak agrees with it. */
+  /** The progress summary, once the streak on Today and one from History's own weeks agree with it. */
   const summary = async (day: number) => {
     const shown = await me.query(api.userPrograms.getProgressSummary, dayOf(day))
     const { timezoneOffsetMinutes } = dayOf(day)
@@ -239,17 +240,16 @@ export async function setup(
       to: at(day + 1, 0),
     })
     const { plannedWeeks, workoutsPerWeek } = plan!
-    const streak = weeksOnPlanByDay({
-      days: rows
-        .filter((row) => row.status === 'completed')
-        .map((row) => toLocalDayNumber(row.completedAt!, timezoneOffsetMinutes)),
+    const { weeks: counted } = streakOf({
+      completedAt: rows.filter((row) => row.status === 'completed').map((row) => row.completedAt!),
       workoutsPerWeek,
       plannedInWeek: plannedWeeks && ((week) => plannedIn(plannedWeeks, week)),
-      today: dateToDayNumber(iso(day)),
+      ...dayOf(day),
     })
-    if (streak !== shown?.weeksOnPlan)
-      throw new Error(`History counts ${streak} weeks on plan, Profile ${shown?.weeksOnPlan}`)
-    return shown
+    const { weeks: onToday, fire } = (await calendar(day)).streak
+    if (counted !== shown?.weeksOnPlan || onToday !== counted)
+      throw new Error(`Streak: History ${counted}, summary ${shown?.weeksOnPlan}, Today ${onToday}`)
+    return { ...shown, fire }
   }
   return {
     t,

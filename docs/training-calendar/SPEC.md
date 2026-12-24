@@ -73,7 +73,7 @@ Superseded 2026-12-23: Program opens on the calendar week, and the card and its 
 
 ### Streak
 
-- Weeks run Sunday to Saturday in the athlete's local time. Every other rule in `lib/weeksOnPlan.ts` stays.
+- Superseded by `docs/streak/SPEC.md`, except that weeks still run Sunday to Saturday in the athlete's local time.
 - Streaks are recalculated, not stored, so the change applies on deploy. A Sunday workout now counts toward the week it starts, so totals change only for athletes who train on Sundays. A short week also ends the streak on Sunday, a day earlier than now.
 
 ## Screens

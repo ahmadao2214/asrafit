@@ -181,7 +181,7 @@ export const TOOLS = [
     name: 'read_history',
     title: 'Read past workouts',
     description:
-      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. reason: bad_dates means a date that does not exist, or from is after to. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the number of weeks in a row with every planned workout done.',
+      'Finished workouts by date, newest first, up to 12 weeks a call, with the sets, reps, weight and effort (rpe, out of 10) the athlete logged for each lift. Leave out from and to for the last four weeks. reason: bad_dates means a date that does not exist, or from is after to. A lift with no sets was not logged. finishedInPlan and weeksOnPlan count the whole plan: weeksOnPlan is the streak the athlete sees: weeks in a row with a workout on at least half the planned days. One short week does not end it, and two in a row do.',
     inputSchema: {
       type: 'object',
       properties: { ...range, ...day },
