@@ -46,6 +46,7 @@ The owner sent back four of these for their arms. The front elbow stood up besid
 - **Room comes from the hands, not the elbow.** Lower the top hand or move it out until the elbow opens, then aim the elbow (`pole_l`). Ice Hockey holds a flatter stick with the hands closer together, so the top hand is at the waist. Cricket opens the chest and sends the hands further through the ball.
 - **The check watches both arms** in the opening, from the moment the stance is reached to the landing. The middle of the elbow and forearm may not go inside the chest. An elbow at or above the shoulder may not stay folded under 80 degrees, with the hand below it, for more than 0.1 s.
 - **It needs the time, not only the angle.** Volleyball's approved spike passes through 59 degrees for 0.07 s as the arm whips over. The first Ice Hockey shot held its fold for 0.13 to 0.15 s and Cricket for 0.25 s.
+- **It does not measure the wrist.** An arm with no room can pass on its elbow and still look broken: Cricket's front wrist was bent 128 degrees, and a real one stops near 80. Keep the front wrist of a two-handed grip under about 65, and let the arms push through before the stick comes up.
 - **It misses an elbow just under the shoulder**, as Field Hockey's first hit had. Look at large frames too.
 
 ### Leading in with high knees
