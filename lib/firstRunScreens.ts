@@ -13,8 +13,8 @@ import {
   type FirstRunAnswers,
 } from './firstRun'
 import { STEP_ROUTES } from './firstRunRoutes'
-import { getSportSlug } from './intakeUI'
-import { DEFAULT_SPORT, isSportSlug, type Scheme, type SportSlug } from './sportTokens'
+import { slugForSportName } from './positions'
+import { DEFAULT_SPORT, type Scheme, type SportSlug } from './sportTokens'
 import {
   BODYWEIGHT_SETUP,
   GYM_SETUP,
@@ -33,12 +33,7 @@ export interface SeededSport {
   name: string
 }
 
-/** The board slug for a Convex sport name, or null for a name the boards don't know. */
-export function slugForSportName(name: string): SportSlug | null {
-  const slug = getSportSlug(name)
-  if (isSportSlug(slug)) return slug
-  return slug === 'track' ? 'track-sprints-jumps' : null
-}
+export { slugForSportName }
 
 /** The slug of the sport the draft holds, or null when none is chosen (or it isn't seeded). */
 export function draftSportSlug(

@@ -9,6 +9,7 @@ import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
 import {
+  CATEGORY_UNAVAILABLE_MESSAGE,
   earnedSkillLevel,
   NO_STARTING_WORKOUT_MESSAGE,
   isAboveLevel,
@@ -42,6 +43,7 @@ import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
+import { placeAthlete, positionWorkoutsLoaded, questionForSport } from './positionCategories'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import {
   getActiveIdentity,
@@ -183,6 +185,9 @@ export const getCurrentProgramState = query({
       hasLinkedIntake: !!intake,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       gppCategoryId: program.gppCategoryId,
+      position: program.position ?? null,
+      // Whether Profile has a position to show and change
+      asksPosition: questionForSport(sportName) !== null && (await positionWorkoutsLoaded(ctx)),
       phase: program.currentPhase,
       skillLevel: program.skillLevel,
       ageGroup: intake?.ageGroup ?? program.ageGroup ?? null,
@@ -489,6 +494,8 @@ export const saveStrengthTrainingExperience = mutation({
 export const completeIntake = mutation({
   args: {
     sportId: v.id('sports'),
+    // An id in lib/positions. Left out for "Not sure yet" and sports without one.
+    position: v.optional(v.string()),
     yearsOfExperience: v.number(),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
@@ -525,6 +532,8 @@ export const completeIntake = mutation({
     if (!sport) {
       throw new Error('Invalid sport')
     }
+
+    const placed = placeAthlete(sport, args.position)
 
     const now = Date.now()
     const intakeType = args.intakeType ?? 'initial'
@@ -563,6 +572,7 @@ export const completeIntake = mutation({
             args.selectedTrainingDays ?? defaultTrainingDays(args.preferredTrainingDaysPerWeek),
           weeksUntilSeason: args.weeksUntilSeason,
           // What the kept program actually runs, not what the answers would pick.
+          position: existingProgram.position,
           assignedGppCategoryId: existingProgram.gppCategoryId,
           assignedSkillLevel: existingProgram.skillLevel,
           ageGroup: existingProgram.ageGroup ?? args.ageGroup,
@@ -594,7 +604,7 @@ export const completeIntake = mutation({
 
     // Never save a plan with nothing in it: the level this intake assigns
     // must have a first workout for the program's category.
-    const gppCategoryId = existingProgram?.gppCategoryId ?? sport.gppCategoryId
+    const { gppCategoryId, position } = existingProgram ?? placed
     if (!(await hasStartingTemplate(ctx, gppCategoryId, skillLevel, args.yearsOfExperience))) {
       throw new ConvexError(NO_STARTING_WORKOUT_MESSAGE)
     }
@@ -627,7 +637,8 @@ export const completeIntake = mutation({
       selectedTrainingDays,
       equipmentSetup,
       weeksUntilSeason: args.weeksUntilSeason,
-      assignedGppCategoryId: sport.gppCategoryId,
+      position,
+      assignedGppCategoryId: gppCategoryId,
       assignedSkillLevel: skillLevel,
       ageGroup: args.ageGroup,
       intakeType,
@@ -655,7 +666,8 @@ export const completeIntake = mutation({
         userId: user._id,
         intakeResponseId,
         equipmentSetup,
-        gppCategoryId: sport.gppCategoryId,
+        gppCategoryId,
+        position,
         skillLevel,
         ageGroup: args.ageGroup,
         totalProgramWeeks: shape.totalProgramWeeks,
@@ -681,7 +693,7 @@ export const completeIntake = mutation({
     return {
       programId,
       intakeResponseId,
-      gppCategoryId: sport.gppCategoryId,
+      gppCategoryId,
       skillLevel,
       keptExistingProgram: false,
       message:
@@ -692,38 +704,44 @@ export const completeIntake = mutation({
   },
 })
 
-/** The plan for a level holds a workout everywhere the athlete's plan does now. */
-async function levelFillsPlan(
+/** Which set of workouts a plan draws from. */
+type Track = Pick<Doc<'user_programs'>, 'gppCategoryId' | 'skillLevel'>
+
+/** The new track holds a workout everywhere the athlete's plan does now, starting from here. */
+async function trackFillsPlan(
   ctx: MutationCtx,
   program: Doc<'user_programs'>,
-  skillLevel: SkillLevel
+  track: Track,
+  yearsOfExperience: number
 ): Promise<boolean> {
-  const slotsAt = async (level: SkillLevel) => {
+  const slotsAt = async ({ gppCategoryId, skillLevel }: Track) => {
     const templates = await ctx.db
       .query('program_templates')
       .withIndex('by_category_skill', (q) =>
-        q.eq('gppCategoryId', program.gppCategoryId).eq('skillLevel', level)
+        q.eq('gppCategoryId', gppCategoryId).eq('skillLevel', skillLevel)
       )
       .collect()
     return new Set(templates.map(slotKey))
   }
-  const [now, next] = await Promise.all([slotsAt(program.skillLevel), slotsAt(skillLevel)])
-  return [...now].every((slot) => next.has(slot))
+  const [now, next] = await Promise.all([slotsAt(program), slotsAt(track)])
+  if (![...now].every((slot) => next.has(slot))) return false
+  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  return await hasStartingTemplate(ctx, track.gppCategoryId, track.skillLevel, yearsOfExperience, {
+    phase: program.currentPhase,
+    week: mapUserWeekToTemplateWeek(program.currentWeek, weeksPerPhase),
+    day: program.currentDay,
+  })
 }
 
 /**
- * Carry the athlete's swaps, and today's pick, over to the same workouts at
- * the new level. A pick already done or open is dropped: its session holds it.
+ * Carry the athlete's swaps, and today's pick, over to the same workouts on
+ * the new track. A pick already done or open is dropped: its session holds it.
  */
-async function relevelPicks(
-  ctx: MutationCtx,
-  program: Doc<'user_programs'>,
-  skillLevel: SkillLevel
-) {
+async function movePicks(ctx: MutationCtx, program: Doc<'user_programs'>, track: Track) {
   const completion = await loadProgramCompletion(ctx, program)
   const { override } = completion
   if (!override) return
-  const atLevel = async (id: Id<'program_templates'>) => {
+  const onTrack = async (id: Id<'program_templates'>) => {
     const template = await ctx.db.get(id)
     if (!template) return undefined
     // The first one, as loadProgramCompletion picks a slot's own workout
@@ -731,9 +749,9 @@ async function relevelPicks(
       .query('program_templates')
       .withIndex('by_assignment', (q) =>
         q
-          .eq('gppCategoryId', template.gppCategoryId)
+          .eq('gppCategoryId', track.gppCategoryId)
           .eq('phase', template.phase)
-          .eq('skillLevel', skillLevel)
+          .eq('skillLevel', track.skillLevel)
           .eq('week', template.week)
           .eq('day', template.day)
       )
@@ -742,7 +760,7 @@ async function relevelPicks(
   }
   const slotOverrides = await Promise.all(
     override.slotOverrides.map(async (o) => {
-      const templateId = await atLevel(o.templateId)
+      const templateId = await onTrack(o.templateId)
       return templateId ? [{ ...o, templateId }] : []
     })
   )
@@ -757,7 +775,7 @@ async function relevelPicks(
         )
         .filter((q) => q.eq(q.field('templateId'), picked))
         .first()) !== null)
-  const focus = picked && !started ? await atLevel(picked) : undefined
+  const focus = picked && !started ? await onTrack(picked) : undefined
   await ctx.db.patch(override._id, {
     slotOverrides: slotOverrides.flat(),
     todayFocusTemplateId: focus,
@@ -811,16 +829,11 @@ export const changeExperience = mutation({
     const skillLevel = skillLevelFromYears(yearsOfExperience)
     const now = Date.now()
     if (skillLevel !== previousSkillLevel) {
-      const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-      const ready =
-        (await levelFillsPlan(ctx, program, skillLevel)) &&
-        (await hasStartingTemplate(ctx, program.gppCategoryId, skillLevel, yearsOfExperience, {
-          phase: program.currentPhase,
-          week: mapUserWeekToTemplateWeek(program.currentWeek, weeksPerPhase),
-          day: program.currentDay,
-        }))
-      if (!ready) throw new ConvexError(LEVEL_UNAVAILABLE_MESSAGE)
-      await relevelPicks(ctx, program, skillLevel)
+      const track = { gppCategoryId: program.gppCategoryId, skillLevel }
+      if (!(await trackFillsPlan(ctx, program, track, yearsOfExperience))) {
+        throw new ConvexError(LEVEL_UNAVAILABLE_MESSAGE)
+      }
+      await movePicks(ctx, program, track)
       await ctx.db.patch(program._id, { skillLevel, updatedAt: now })
     }
     await ctx.db.insert('intake_responses', {
@@ -831,6 +844,7 @@ export const changeExperience = mutation({
       selectedTrainingDays: intake.selectedTrainingDays,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       weeksUntilSeason: intake.weeksUntilSeason,
+      position: program.position,
       assignedGppCategoryId: program.gppCategoryId,
       assignedSkillLevel: skillLevel,
       ageGroup: intake.ageGroup ?? program.ageGroup,
@@ -840,6 +854,54 @@ export const changeExperience = mutation({
       completedAt: now,
     })
     return { changed: true, previousSkillLevel, skillLevel }
+  },
+})
+
+/**
+ * Change what the athlete plays from Profile (#499). Null is "Not sure yet",
+ * which trains in the sport's own category.
+ *
+ * Like a corrected experience, every workout not started moves to the new
+ * category; a finished or open one stays and keeps its slot, and the phase,
+ * week, day and maxes don't move. Only the program is written: an intake record
+ * of its own would restart the clock `trainingYears` counts from.
+ *
+ * Saving the answer already on file writes nothing, so a repeat is safe.
+ */
+export const changePosition = mutation({
+  args: {
+    position: v.union(v.string(), v.null()),
+    // As changeExperience: a late save never changes another account's plan.
+    expectedUserId: v.id('users'),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    if (user._id !== args.expectedUserId) {
+      throw new ConvexError('This change was for another account.')
+    }
+    const program = await programForUser(ctx, user._id)
+    const intake = program && (await ctx.db.get(program.intakeResponseId))
+    const sport = intake?.userId === user._id ? await ctx.db.get(intake.sportId) : null
+    if (!program || !sport) {
+      throw new ConvexError('You need a training plan before you can change this.')
+    }
+    const { gppCategoryId, position } = placeAthlete(sport, args.position)
+    if (args.position !== null && position === undefined) {
+      throw new ConvexError('Your sport doesn’t have that choice.')
+    }
+    if (position === program.position && gppCategoryId === program.gppCategoryId) {
+      return { changed: false, gppCategoryId }
+    }
+
+    if (gppCategoryId !== program.gppCategoryId) {
+      const track = { gppCategoryId, skillLevel: program.skillLevel }
+      if (!(await trackFillsPlan(ctx, program, track, await userTrainingYears(ctx, user._id)))) {
+        throw new ConvexError(CATEGORY_UNAVAILABLE_MESSAGE)
+      }
+      await movePicks(ctx, program, track)
+    }
+    await ctx.db.patch(program._id, { gppCategoryId, position, updatedAt: Date.now() })
+    return { changed: true, gppCategoryId }
   },
 })
 
@@ -1466,6 +1528,7 @@ export const completeReassessment = mutation({
       selectedTrainingDays: intake?.selectedTrainingDays,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
       weeksUntilSeason: intake?.weeksUntilSeason,
+      position: program.position,
       assignedGppCategoryId: program.gppCategoryId,
       assignedSkillLevel: newSkillLevel,
       ageGroup: intake?.ageGroup ?? program.ageGroup,
@@ -1560,7 +1623,12 @@ export const completeReassessment = mutation({
       })
     }
 
-    if (skillLevelChanged) await relevelPicks(ctx, program, newSkillLevel)
+    if (skillLevelChanged) {
+      await movePicks(ctx, program, {
+        gppCategoryId: program.gppCategoryId,
+        skillLevel: newSkillLevel,
+      })
+    }
     await ctx.db.patch(program._id, programUpdate)
 
     return {

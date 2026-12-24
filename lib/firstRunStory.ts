@@ -4,10 +4,6 @@
  * Pure functions only.
  */
 
-// ─── Categories ─────────────────────────────────────────────────────────────
-
-export type CategoryId = 1 | 2 | 3 | 4
-
 // ─── Days ───────────────────────────────────────────────────────────────────
 
 /** Monday first, as athletes plan their week. Index 0 = Sunday. */

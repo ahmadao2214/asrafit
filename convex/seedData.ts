@@ -38,6 +38,30 @@ export const GPP_CATEGORIES = [
       'Sports requiring overall strength, grappling, and work capacity. Focus on absolute strength, grip endurance, and general conditioning.',
     tags: ['absolute_strength', 'grip_endurance', 'work_capacity', 'bilateral_power'],
   },
+  {
+    categoryId: 5,
+    name: 'Speed',
+    shortName: 'Speed',
+    description:
+      'Positions that win with sprints and quick cuts. Focus on acceleration, single-leg strength, and hamstring strength.',
+    tags: ['acceleration', 'deceleration_mechanics', 'single_leg_stability', 'reactive_strength'],
+  },
+  {
+    categoryId: 6,
+    name: 'Defense',
+    shortName: 'Defense',
+    description:
+      'Positions that hold ground, stop hard, and turn. Focus on heavy lower-body strength, carries, and stopping mechanics.',
+    tags: ['absolute_strength', 'deceleration_mechanics', 'work_capacity', 'bilateral_power'],
+  },
+  {
+    categoryId: 7,
+    name: 'Keeper',
+    shortName: 'Keeper',
+    description:
+      'Positions that guard a goal, a plate, or the back court. Focus on side-to-side power, getting off the ground, and overhead reach.',
+    tags: ['lateral_power', 'vertical_power', 'landing_tolerance', 'hip_power'],
+  },
 ]
 
 // ── SPORTS ──
@@ -48,7 +72,6 @@ export const SPORTS = [
   { name: 'Field Hockey', gppCategoryId: 1 },
   { name: 'Lacrosse', gppCategoryId: 1 },
   { name: 'Rugby', gppCategoryId: 1 },
-  { name: 'Ultimate Frisbee', gppCategoryId: 1 },
   { name: 'Cross Country', gppCategoryId: 1 },
   { name: 'Track (Distance)', gppCategoryId: 1 },
 
@@ -65,7 +88,6 @@ export const SPORTS = [
   { name: 'Softball', gppCategoryId: 3 },
   { name: 'Tennis', gppCategoryId: 3 },
   { name: 'Golf', gppCategoryId: 3 },
-  { name: 'Badminton', gppCategoryId: 3 },
   { name: 'Pickleball', gppCategoryId: 3 },
   { name: 'Cricket', gppCategoryId: 3 },
 
@@ -77,6 +99,10 @@ export const SPORTS = [
   { name: 'Martial Arts', gppCategoryId: 4 },
   { name: 'Weightlifting', gppCategoryId: 4 },
   { name: 'General Fitness', gppCategoryId: 4 },
+
+  // Category 5: Speed
+  { name: 'Badminton', gppCategoryId: 5 },
+  { name: 'Ultimate Frisbee', gppCategoryId: 5 },
 ]
 
 // ── TAGS GLOSSARY ──

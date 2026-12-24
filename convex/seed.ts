@@ -9,6 +9,7 @@ import {
   SAMPLE_TEMPLATE,
   EXAMPLE_INTAKE,
 } from './seedData'
+import { positionWorkoutsLoaded } from './positionCategories'
 import { Id } from './_generated/dataModel'
 
 /**
@@ -127,6 +128,42 @@ export const seedSports = internalMutation({
     }
 
     return { created, skipped, total: SPORTS.length }
+  },
+})
+
+/**
+ * Bring an older deployment's categories and sports in line with the catalog:
+ * the seeds above only add rows. Run it after the workouts for categories 5 to 7
+ * are loaded, because a sport can't move to a category with none. An athlete's
+ * own plan keeps the category it has.
+ */
+export const updateSportCategories = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!(await positionWorkoutsLoaded(ctx))) {
+      throw new Error('Load the workouts for categories 5, 6 and 7 first.')
+    }
+    let categories = 0
+    for (const category of GPP_CATEGORIES) {
+      const row = await ctx.db
+        .query('gpp_categories')
+        .withIndex('by_category_id', (q) => q.eq('categoryId', category.categoryId))
+        .first()
+      if (row) continue
+      await ctx.db.insert('gpp_categories', category)
+      categories++
+    }
+    const moved: string[] = []
+    for (const { name, gppCategoryId } of SPORTS) {
+      const row = await ctx.db
+        .query('sports')
+        .withIndex('by_name', (q) => q.eq('name', name))
+        .first()
+      if (!row || row.gppCategoryId === gppCategoryId) continue
+      await ctx.db.patch(row._id, { gppCategoryId })
+      moved.push(name)
+    }
+    return { categories, moved }
   },
 })
 

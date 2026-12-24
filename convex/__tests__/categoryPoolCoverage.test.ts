@@ -331,8 +331,8 @@ describe('Category Exercise Pool Coverage', () => {
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('GPP Categories should have appropriate exercise emphasis', () => {
-    it('All 4 GPP categories should exist', () => {
-      expect(GPP_CATEGORIES.length).toBe(4)
+    it('All 7 GPP categories should exist', () => {
+      expect(GPP_CATEGORIES.map((c) => c.categoryId)).toEqual([1, 2, 3, 4, 5, 6, 7])
     })
 
     it('Category 1 should emphasize single-leg and conditioning', () => {

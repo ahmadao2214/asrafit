@@ -23,6 +23,9 @@ export const NO_STARTING_WORKOUT_MESSAGE =
 export const LEVEL_UNAVAILABLE_MESSAGE =
   "That level's workouts aren't available yet. Nothing changed. Please try again later."
 
+export const CATEGORY_UNAVAILABLE_MESSAGE =
+  "Those workouts aren't available yet. Nothing changed. Please try again later."
+
 /** Whether a workout comes from a harder plan than the athlete is on. */
 export function isAboveLevel(
   program: { skillLevel: string },
