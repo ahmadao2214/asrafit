@@ -1,0 +1,34 @@
+# Regression: on step 1 a search's matches must sit above the keyboard. On
+# Android they were behind it, so this tap landed on a key. Needs the software
+# keyboard on. See features/first-run.md.
+appId: com.offseason.asrafit
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/_dismiss-anr.yaml
+- extendedWaitUntil:
+    visible:
+      id: first-run-start
+    timeout: 90000
+- tapOn:
+    id: first-run-start
+- extendedWaitUntil:
+    visible: "What sport are you training for?"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sport-search-input
+    direction: DOWN
+- tapOn:
+    id: sport-search-input
+- inputText: "tennis"
+- waitForAnimationToEnd
+- takeScreenshot: first-run-search-keyboard-open
+- tapOn:
+    id: sport-row-tennis
+- extendedWaitUntil:
+    visible:
+      id: first-run-back
+      text: ".*Sport, Tennis.*"
+    timeout: 15000
+- takeScreenshot: first-run-search-picked

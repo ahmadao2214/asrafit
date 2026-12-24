@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Keyboard,
   Platform,
@@ -20,7 +20,7 @@ import {
 } from '../../../lib/sportTokens'
 import { STAGE_GUTTER, STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
-import { SportMark } from '../../sport-icon/SportMark'
+import { PickableSportMark } from '../../sport-icon/PickableSportMark'
 import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
@@ -33,10 +33,10 @@ export const PINNED_SPORTS = [
   'soccer',
   'volleyball',
   'pickleball',
-  'weightlifting',
-  'general-fitness',
   'track-sprints-jumps',
   'football',
+  'weightlifting',
+  'general-fitness',
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)
@@ -238,8 +238,9 @@ function SportTile({
       style={{
         width,
         minHeight: height,
-        paddingHorizontal: SPACE[1],
-        paddingVertical: SPACE[2],
+        // The thicker border takes its extra point from the padding, so nothing shifts.
+        paddingHorizontal: SPACE[1] - (selected ? 1 : 0),
+        paddingVertical: SPACE[2] - (selected ? 1 : 0),
         borderRadius: RADIUS_ROLES.container,
         borderWidth: selected ? 2 : 1,
         borderColor: String(borderColor),
@@ -250,12 +251,13 @@ function SportTile({
       }}
     >
       <YStack items="center" gap="$1" pointerEvents="none">
-        {/* Line in the words colour; the picked sport is solid in the marker. */}
-        <SportMark
+        {/* Line in the words colour; the picked sport is drawn on, then solid, in the marker. */}
+        <PickableSportMark
           sport={slug}
           size={Math.round(height / 2)}
-          finish={selected ? 'solid' : 'line'}
-          color={String(selected ? markerColor : wordsColor)}
+          picked={selected}
+          restColor={String(wordsColor)}
+          color={String(markerColor)}
           ground={String(groundColor)}
           testID={`sport-icon-${slug}`}
         />
@@ -266,7 +268,8 @@ function SportTile({
           lineHeight={LABEL_LINE}
           maxFontSizeMultiplier={MAX_FONT_SCALE.running}
           minH={labelMinHeight}
-          fontWeight={selected ? '700' : '500'}
+          // One weight, so a pick never moves the name.
+          fontWeight="600"
           color={labelColor}
           text="center"
           numberOfLines={2}
@@ -301,6 +304,11 @@ function GridPad({ count, columns, width }: { count: number; columns: number; wi
   ))
 }
 
+/** On the web, a finger means a keyboard on the screen. */
+function hasSoftKeyboard(): boolean {
+  return Platform.OS !== 'web' || !!window.matchMedia?.('(pointer: coarse)').matches
+}
+
 /**
  * Holds the search field at the top while a phone's keyboard is up. Its
  * matches are listed under it, and would otherwise sit behind the footer.
@@ -309,16 +317,26 @@ function useSearchOnTop(editing: boolean, query: string) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const group = useRef(0)
   const field = useRef(0)
+  // Once the athlete scrolls the matches, leave them there until the next search.
+  const dragged = useRef(false)
+  const toTop = useCallback(() => {
+    if (!editing || dragged.current || !hasSoftKeyboard()) return
+    scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
+  }, [editing])
   useEffect(() => {
-    if (!editing || Platform.OS === 'web') return
-    const toTop = () => scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
+    dragged.current = false
+    if (!editing) return
     toTop()
-    // There is only room to scroll that far once the keyboard is up.
     const shown = Keyboard.addListener('keyboardDidShow', toTop)
     return () => shown.remove()
-  }, [editing, query])
+  }, [editing, toTop, query])
   return {
     scrollRef,
+    // There is only room to scroll that far once the page has made way for the keyboard.
+    onScrollLayout: toTop,
+    onScrollDrag: () => {
+      dragged.current = true
+    },
     onGroupLayout: (event: LayoutChangeEvent) => {
       group.current = event.nativeEvent.layout.y
     },
@@ -349,7 +367,10 @@ export function FirstRunSportScreen({
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const [editing, setEditing] = useState(false)
-  const { scrollRef, onGroupLayout, onFieldLayout } = useSearchOnTop(editing, query)
+  const { scrollRef, onScrollLayout, onScrollDrag, onGroupLayout, onFieldLayout } = useSearchOnTop(
+    editing,
+    query
+  )
   const pick = (next: SportSlug) => {
     searchRef.current?.blur()
     onSelectSport(next)
@@ -405,9 +426,15 @@ export function FirstRunSportScreen({
       scorebug={scorebug}
       title="What sport are you training for?"
       primaryLabel={primaryLabel}
-      onPrimaryPress={onContinue}
+      onPrimaryPress={() => {
+        // The next question must not open behind this one's keyboard.
+        searchRef.current?.blur()
+        onContinue()
+      }}
       onBack={onBack}
       scrollRef={scrollRef}
+      onScrollLayout={onScrollLayout}
+      onScrollDrag={onScrollDrag}
       testID={testID}
     >
       <YStack

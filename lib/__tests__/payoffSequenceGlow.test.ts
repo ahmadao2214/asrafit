@@ -241,15 +241,32 @@ describe('payoff muscle glow', () => {
         const palette = chalkPalette(slug, 'basketball', scheme)
         expect([palette[7], palette[67]]).toEqual([0, 0])
       }
-    // At 0 the shader takes the hatching exactly as it was, and nothing else reads the switch.
+    // At 0 the shader takes the hatching exactly as it was, and nothing past the next line reads the switch.
     expect(CHALK_SHADER).toContain(
       'let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);'
     )
-    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(3)
+    // The payoff's tint arrives faded (`writeInk`), so only the hatching fades here.
+    expect(CHALK_SHADER).toContain(
+      'col=mix(col,support,smoothstep(.61-ds,.61+ds,help)*select(glow,1.,paint.hatch.w>0.));'
+    )
+    expect(CHALK_SHADER.match(/hatch\.w/g)).toHaveLength(4)
   })
 
   it('fades the fill, its edge, its contour and its seal together', () => {
-    expect(CHALK_SHADER.match(/let glow=1\.-clamp\(paint\.marker\.w,0\.,1\.\);/g)).toHaveLength(2)
+    // Both passes take the brighter side, and the payoff leaves both sides to the palette.
+    expect(CHALK_SHADER).toContain(
+      'fn sideFade()->vec2f{return max(vec2f(paint.marker.w),scene.hair.zw);}'
+    )
+    expect(CHALK_SHADER.match(/let fades=sideFade\(\);/g)).toHaveLength(2)
+    // The gear program keeps how far the athlete has left in the same place, so it reads no sides there.
+    expect(CHALK_GEAR_SHADER).toContain('fn sideFade()->vec2f{return vec2f(paint.marker.w);}')
+    expect(CHALK_GEAR_SHADER).toContain(
+      'out.gone=select(scene.hair.z,scene.hair.y,v.joints.x==57u);'
+    )
+    expect(CHALK_SHADER).toContain(
+      'let fade=min(fades.x,fades.y);\n let glow=1.-clamp(fade,0.,1.);'
+    )
+    expect(CHALK_SHADER).toContain('let glow=1.-clamp(min(fades.x,fades.y),0.,1.);')
     expect(CHALK_SHADER).toContain('col=mix(col,mix(band,tint,inside),line*glow);')
     expect(CHALK_SHADER).toContain(
       'if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}'

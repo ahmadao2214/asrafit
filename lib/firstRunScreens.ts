@@ -138,8 +138,8 @@ export const EQUIPMENT_CHOICES: readonly {
   hint: string
 }[] = [
   { value: 'bodyweight', label: 'Bodyweight', hint: 'No equipment needed' },
-  { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
   { value: 'home', label: 'Some equipment', hint: 'Choose your gear' },
+  { value: 'gym', label: 'Full gym', hint: 'Racks, bars and machines' },
 ]
 
 export interface EquipmentAnswer {

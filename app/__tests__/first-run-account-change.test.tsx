@@ -28,7 +28,7 @@ const mockClerk = {
     fullName: string
     primaryEmailAddress: { emailAddress: string }
   },
-  session: null as null | { id: string },
+  session: null as null | { id: string; getToken: () => Promise<string> },
   loaded: true,
   signOut: jest.fn(async () => become(null)),
 }
@@ -36,7 +36,7 @@ const mockListeners = new Set<() => void>()
 const tell = () => mockListeners.forEach((listener) => listener())
 function become(who: Who | null) {
   mockClerk.loaded = true
-  mockClerk.session = who && { id: `sess_${who}` }
+  mockClerk.session = who && { id: `sess_${who}`, getToken: async () => 'token' }
   mockClerk.user = who && {
     id: `user_${who}`,
     fullName: who === 'ann' ? 'Ann Fox' : 'Ben Hale',

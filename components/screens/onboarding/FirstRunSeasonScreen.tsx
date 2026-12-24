@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
+import Svg from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
-import { Text, XStack, YStack } from 'tamagui'
+import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
 import { questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { monthGrid } from '../../../lib/firstRunStory'
@@ -11,7 +12,7 @@ import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTok
 import { TYPE_SCALE } from '../../../lib/typeScale'
 import { Body, MUTED_OPACITY, hexWithAlpha, spaceActivates, systemRoles } from '../../system'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
-import { ChoiceCheck, ChoicePressable } from './FirstRunChoice'
+import { ChoiceCheck, ChoicePressable, MarkerStroke } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
 import { useStageWindow } from './FirstRunStage'
@@ -46,6 +47,98 @@ export interface FirstRunSeasonScreenProps {
   onBack?: () => void
   primaryLabel?: string
   testID?: string
+}
+
+/**
+ * One day. The athlete's date is circled with the coach's marker, like the
+ * answers on the About step. Our suggestion gets one light pass of the pen.
+ */
+function SeasonDay({
+  iso,
+  day,
+  label,
+  row,
+  selected,
+  chosen,
+  disabled,
+  pen,
+  ink,
+  onPress,
+}: {
+  iso: string
+  day: number
+  label: string
+  row: number
+  selected: boolean
+  chosen: boolean
+  disabled: boolean
+  pen: ColorTokens
+  ink: ColorTokens
+  onPress: () => void
+}) {
+  // A date that was already there keeps its circle; only a new one is drawn.
+  const rested = useRef(chosen)
+  if (!chosen) rested.current = false
+  const color = String(pen)
+  return (
+    <ChoicePressable
+      testID={`season-day-${iso}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        width: `${100 / 7}%`,
+        height: row,
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...(disabled ? { cursor: 'auto' as const } : null),
+      }}
+    >
+      {selected ? (
+        <Svg
+          testID={`season-day-${iso}-${chosen ? 'circle' : 'suggestion'}`}
+          aria-hidden
+          pointerEvents="none"
+          style={{ position: 'absolute' }}
+          width={(row * 58) / 48}
+          height={row}
+          viewBox="0 0 58 48"
+        >
+          {/* A key each, so choosing the suggestion draws its circle. */}
+          <MarkerStroke
+            key={chosen ? 'chosen' : 'suggested'}
+            d="M38 4C20 1.5 3.5 13 3.5 27C3.5 40 20 46 36 42.5C51 39 58.5 27 54 15.5C50 5.5 32 1.5 16 10"
+            color={color}
+            width={chosen ? 2.4 : 1.4}
+            length={190}
+            drawn={!chosen || rested.current}
+          />
+          {chosen ? (
+            <MarkerStroke
+              d="M44 7.5C31 3 15 8.5 8 20.5M19 40.5Q40 45.5 51.5 30"
+              color={color}
+              width={1.1}
+              length={60}
+              drawn={rested.current}
+            />
+          ) : null}
+        </Svg>
+      ) : null}
+      <Text
+        fontFamily="$body"
+        fontSize={TYPE_SCALE.body.size}
+        lineHeight={TYPE_SCALE.body.lineHeight}
+        fontWeight={selected ? '700' : '500'}
+        color={selected ? pen : ink}
+        fontVariant="tabular-nums"
+        pointerEvents="none"
+      >
+        {day}
+      </Text>
+    </ChoicePressable>
+  )
 }
 
 /**
@@ -184,47 +277,19 @@ export function FirstRunSeasonScreen({
               day: 'numeric',
             })
             return (
-              <ChoicePressable
+              <SeasonDay
                 key={cell.iso}
-                testID={`season-day-${cell.iso}`}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityState={{ selected, disabled }}
+                iso={cell.iso}
+                day={cell.day}
+                label={label}
+                row={dayRow}
+                selected={selected}
+                chosen={selected && dateChosen}
                 disabled={disabled}
+                pen={roles.marker}
+                ink={disabled ? mutedColor : roles.words}
                 onPress={() => onChangeSeasonStart(cell.iso)}
-                style={{
-                  width: `${100 / 7}%`,
-                  height: dayRow,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  ...(disabled ? { cursor: 'auto' as const } : null),
-                }}
-              >
-                <YStack
-                  width={dayRow - 4}
-                  height={dayRow - 4}
-                  rounded={999}
-                  items="center"
-                  justify="center"
-                  borderWidth={selected ? 2 : 0}
-                  borderColor={roles.marker}
-                  // Dashed while it is only our suggestion.
-                  borderStyle={dateChosen ? 'solid' : 'dashed'}
-                  bg="transparent"
-                  pointerEvents="none"
-                >
-                  <Text
-                    fontFamily="$body"
-                    fontSize={TYPE_SCALE.body.size}
-                    lineHeight={TYPE_SCALE.body.lineHeight}
-                    fontWeight={selected ? '700' : '500'}
-                    color={disabled ? mutedColor : selected ? roles.marker : roles.words}
-                    fontVariant="tabular-nums"
-                  >
-                    {cell.day}
-                  </Text>
-                </YStack>
-              </ChoicePressable>
+              />
             )
           })}
         </View>
