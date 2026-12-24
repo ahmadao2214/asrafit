@@ -19,9 +19,9 @@ export const ACCESS_CONFIG = {
     android: {
       icon: 'android',
       name: 'Download for Android',
-      hint: 'Preview APK · 244 MB',
-      // EAS preview build 14 (ca279f81, 2026-12-20, production sign-in). Earlier builds can't sign in. Replace it after each new Android preview build.
-      url: 'https://expo.dev/artifacts/eas/T0YsDhhUiOv3ITc8dEe20ZKhxIrdALZRlwa_1llGRu0.apk',
+      hint: 'Preview APK · 245 MB',
+      // EAS preview build 16 (2970efbed, 2026-12-24, Ember icon). Builds before 14 can't sign in. Replace it after each new Android preview build.
+      url: 'https://expo.dev/artifacts/eas/nENbgdPX_4DSzAKre1TVBWXB2ev5HsnSPNLkHoC_92s.apk',
     },
   },
 }
