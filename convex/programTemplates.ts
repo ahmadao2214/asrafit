@@ -32,7 +32,7 @@ import { CATEGORY_NAMES, isCategoryId } from '../lib/positions'
  * Program Templates - The Logic Engine
  *
  * Templates define the exact workout prescription for each combination of:
- * - GPP Category (1-4)
+ * - GPP Category (1-7)
  * - Phase (GPP, SPP, SSP)
  * - Skill Level (Novice, Moderate, Advanced)
  * - Week (1-4)
