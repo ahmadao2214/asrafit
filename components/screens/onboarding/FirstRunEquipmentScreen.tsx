@@ -95,7 +95,7 @@ export function FirstRunEquipmentScreen({
     fontScale > 1
       ? 88
       : Math.min(88, Math.ceil(((GEAR_SHEET_HEIGHT + insets.bottom) / height) * 100))
-  const room = questionRoom(useStageWindow(), insets)
+  const room = questionRoom(useStageWindow(), insets, true)
   const cardHeight = shareRoom(room - CARD_GAP * 2, 3, CARD.min, CARD.max)
   const artHeight = cardHeight - 16
   const artWidth = Math.round((Math.min(width, STAGE_MAX_WIDTH) - 32) * 0.4)
@@ -133,6 +133,7 @@ export function FirstRunEquipmentScreen({
         step={FIRST_RUN_QUESTION_STEP.equipment}
         scorebug={{ ...scorebug, equipmentPreset: preset }}
         title="What can you train with?"
+        supporting="Not permanent. Change it for any workout."
         primaryLabel={primaryLabel}
         onPrimaryPress={onContinue}
         primaryDisabled={preset === 'home' && gear.length === 0}
