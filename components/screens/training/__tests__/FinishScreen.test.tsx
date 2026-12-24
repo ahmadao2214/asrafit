@@ -22,6 +22,8 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// The pictures play, but nothing draws their hundreds of frames: FinishPicture's own tests do that
+jest.mock('../../../finish/FinishCanvas', () => ({ FinishCanvas: () => null }))
 // A full cloud, worked out for hundreds of frames a test, takes Jest over a minute
 jest.mock('../../../../lib/finish', () => {
   const real = jest.requireActual('../../../../lib/finish')
