@@ -30,6 +30,7 @@ import {
   TextAction,
   hexWithAlpha,
   systemRoles,
+  useByTouch,
 } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
@@ -187,6 +188,9 @@ function SportTile({
   testID = `sport-row-${slug}`,
 }: SportTileProps) {
   const rowRef = useRef<unknown>(null)
+  const byTouch = useByTouch()
+  // Only a finger's pick draws the mark on and moves it, and only on the tile it landed on.
+  const [touched, setTouched] = useState(false)
   const borderColor: ColorTokens = selected ? markerColor : mutedColor
   const labelColor: ColorTokens = selected ? markerColor : wordsColor
 
@@ -208,6 +212,7 @@ function SportTile({
           }) => {
             if (event.key === ' ') {
               event.preventDefault()
+              setTouched(false)
               onSelect()
               return
             }
@@ -248,8 +253,13 @@ function SportTile({
       accessibilityState={{ selected }}
       aria-checked={selected}
       {...webProps}
-      onPress={onSelect}
+      onPress={(event) => {
+        setTouched(byTouch(event))
+        onSelect()
+      }}
       style={{
+        // A puck or a shuttle that flies off leaves by the tile's edge.
+        overflow: 'hidden',
         width,
         minHeight: height,
         // The thicker border takes its extra point from the padding, so nothing shifts.
@@ -265,11 +275,12 @@ function SportTile({
       }}
     >
       <YStack items="center" gap="$1" pointerEvents="none">
-        {/* Line in the words colour; the picked sport is drawn on, then solid, in the marker. */}
+        {/* Line in the words colour; the picked sport is drawn on in the marker, then moves once. */}
         <PickableSportMark
           sport={slug}
           size={Math.round(height / 2)}
           picked={selected}
+          quiet={!touched}
           restColor={String(wordsColor)}
           color={String(markerColor)}
           ground={String(groundColor)}
