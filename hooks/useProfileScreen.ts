@@ -16,6 +16,7 @@ import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
 import { useMaxSheet } from './useMaxSheet'
 import { useStillSaving } from './useStillSaving'
+import { useStreakHold } from './useStreakHold'
 import { useTrainingDays } from './useTrainingDays'
 
 /**
@@ -103,6 +104,18 @@ export function useProfileScreen() {
     profile?.position?.label
   )
   const name = useNameSheet(user?._id, user?.name ?? '')
+  const { saving: holdSaving, slow: holdSlow, send: sendHold } = useStreakHold(user)
+  // Undefined on a server from before it: no row
+  const held = program?.streakHeld
+  const hold =
+    held === undefined
+      ? undefined
+      : {
+          // Where the athlete left the switch, until the save says otherwise
+          on: holdSaving ? holdSaving === 'hold' : held,
+          slow: holdSlow,
+          onToggle: () => void sendHold(held ? 'back' : 'hold'),
+        }
 
   return {
     sport,
@@ -115,6 +128,7 @@ export function useProfileScreen() {
     position,
     name,
     trainingDays,
+    hold,
     editMax,
     addMaxes,
     closeSheet,

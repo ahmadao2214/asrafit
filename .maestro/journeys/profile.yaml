@@ -141,4 +141,35 @@ url: ${VERIFY_URL}
       text: 'Renamed Athlete'
     timeout: 30000
 - takeScreenshot: 02e-name-saved
+# Hurt or away puts the streak on hold (docs/streak/SPEC.md): Today is the
+# campfire and I'm back alone, and I'm back brings the workout back. The switch
+# reports its state as an id on the web.
+- tapOn:
+    id: 'profile-hold|Hurt or away'
+- extendedWaitUntil:
+    visible:
+      id: profile-hold-on
+    timeout: 30000
+- takeScreenshot: 03-on-hold
+- tapOn: 'Today'
+- extendedWaitUntil:
+    visible:
+      id: 'today-back|I.m back'
+    timeout: 30000
+- assertVisible:
+    id: 'today-streak|On hold'
+- assertNotVisible:
+    id: today-workout-card
+- takeScreenshot: 03b-campfire
+- tapOn:
+    id: 'today-back|I.m back'
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: profile-hold-off
+    timeout: 30000
 - runFlow: ../subflows/_evidence-stop.yaml

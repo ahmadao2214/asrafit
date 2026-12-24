@@ -17,7 +17,7 @@ import { BONE_FLOATS, createChalkRenderer } from '../exerciseFigure/chalk/render
 import { JOINT_NAMES } from '../exerciseFigure/motion'
 import type { ClipConsts, CreateFigureRenderer } from '../exerciseFigure/types'
 import type { SportSlug } from '../sportTokens'
-import { MOVE_FPS, moveOf, type Move } from './moves'
+import { MOVE_FPS, moveOf, type Move, type SitMove } from './moves'
 
 /** The camera looks down this many degrees. */
 const PITCH = (3 * Math.PI) / 180
@@ -98,7 +98,7 @@ let kept: { of: string; source: Source } | null = null
  * It leaves the ponytail out. Laps start over and the back tuck stands up in reverse, and
  * hair stepped on the motion's own time would start over with them.
  */
-function sourceOf(sport: SportSlug, move: Move, athlete: Athlete): Source {
+function sourceOf(sport: SportSlug, move: Move | SitMove, athlete: Athlete): Source {
   if (move.reveal) {
     const { ahead, place } = move.reveal
     const player = createPayoffSequencePlayer({ sport, athlete, tail: false })
@@ -122,10 +122,13 @@ function sourceOf(sport: SportSlug, move: Move, athlete: Athlete): Source {
   }
 }
 
-export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure | null {
-  const move = moveOf(sport)
+export function createMoveFigure(
+  sport: SportSlug,
+  athlete: Athlete,
+  move: Move | SitMove | null = moveOf(sport)
+): MoveFigure | null {
   if (!move) return null
-  const of = `${sport} ${athlete}`
+  const of = `${sport} ${move.clip} ${athlete}`
   if (kept?.of !== of) kept = { of, source: sourceOf(sport, move, athlete) }
   const { source } = kept
 
