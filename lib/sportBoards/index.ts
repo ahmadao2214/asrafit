@@ -17,7 +17,6 @@ import { iceHockeyBoard } from './sports/ice-hockey'
 import { lacrosseBoard } from './sports/lacrosse'
 import { martialArtsBoard } from './sports/martial-arts'
 import { pickleballBoard } from './sports/pickleball'
-import { racquetballBoard } from './sports/racquetball'
 import { rugbyBoard } from './sports/rugby'
 import { soccerBoard } from './sports/soccer'
 import { softballBoard } from './sports/softball'
@@ -74,7 +73,6 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   volleyball: volleyballBoard,
   tennis: tennisBoard,
   badminton: badmintonBoard,
-  racquetball: racquetballBoard,
   pickleball: pickleballBoard,
   lacrosse: lacrosseBoard,
   'field-hockey': fieldHockeyBoard,
@@ -93,10 +91,6 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   cheerleading: cheerleadingBoard,
   weightlifting: weightliftingBoard,
   'general-fitness': generalFitnessBoard,
-}
-
-export function hasBespokeBoard(sport: Sport | string | null | undefined): boolean {
-  return BOARD_SPECS[resolveSportSlug(sport)] !== undefined
 }
 
 /** The bespoke board spec for a sport (aliases and unknowns resolve via resolveSportSlug). */

@@ -125,50 +125,53 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "program-view-week|Modify your schedule"
 - extendedWaitUntil:
-    visible: "Drag a workout to another day, or tap Move."
+    visible: "Week \\d+ of \\d+"
     timeout: 10000
-- assertVisible: "Week \\d+ of \\d+"
 - assertNotVisible: ".*Drop here.*"
 - assertNotVisible:
     id: "report-bug|Report a bug"
 - takeScreenshot: 03-week-schedule
 # The tap path (drag has no web Maestro gesture): Move on the first workout
-# that can move picks it up. Its targets read what will happen: "Move to
-# <day>" on a free day, "Swap with <workout>" on another workout. A fresh
-# persona trains every day, so on its last training day of the week nothing
-# can take it, and the helper says so. Cancel puts it back: the journey moves
-# nothing on the backend. Move is labelled "Move <workout>", so web reports it
-# by its label.
+# that can move picks it up, and a line docked over the tab bar says so, with
+# Cancel. It stays picked up in another week and on the month, where the days
+# that take it say what will happen: "Move to <day>" on a free day, "Swap with
+# <workout>, <day>" on another workout. Next week always has one, even on the
+# persona's last training day of this week. Cancel puts it back: the journey
+# moves nothing on the backend. Move and Cancel are labelled with the workout,
+# so web reports them by label.
 - tapOn:
     id: "program-week-day-\\d+-move|Move .*"
 - extendedWaitUntil:
-    visible: "(Drag it, or tap a day to move or swap\\.|No free day or workout to swap with this week\\.)"
+    visible: "Pick a day for .*"
     timeout: 10000
-- runFlow:
-    when:
-      visible: "Drag it, or tap a day to move or swap."
-    commands:
-      # Late in the week the only target is a day below the fold (Friday's is
-      # Saturday), so bring the rest of the week up before looking for one.
-      - swipe:
-          start: 50%, 80%
-          end: 50%, 45%
-          duration: 700
-      - assertVisible:
-          id: "program-week-day-\\d+-target|(Move|Swap) .*"
-      - swipe:
-          start: 50%, 45%
-          end: 50%, 80%
-          duration: 700
+- tapOn:
+    id: "program-week-next|Next week"
+- extendedWaitUntil:
+    visible:
+      id: "program-week-day-\\d+-target|(Move to|Swap with) .*"
+    timeout: 10000
+- assertVisible: "Pick a day for .*"
 - assertNotVisible: ".*Drop here.*"
 - takeScreenshot: 03b-week-move-targets
 - tapOn:
-    id: "program-week-cancel-move|Cancel"
+    id: "program-week-view-month|Month"
 - extendedWaitUntil:
-    visible: "Drag a workout to another day, or tap Move."
+    visible:
+      id: "program-month-calendar-choose-month|.*\\. Choose a month"
     timeout: 10000
+- assertVisible: "Pick a day for .*"
+- assertVisible:
+    id: "program-month-calendar-day-\\d+|(Move to|Swap with) .*"
+- takeScreenshot: 03c-month-move-targets
 - tapOn:
-    id: "program-week-back|Back to Program board"
+    id: "program-month-cancel-move|Cancel moving .*"
+- extendedWaitUntil:
+    notVisible: "Pick a day for .*"
+    timeout: 10000
+- assertVisible: "Hold a workout to drag it to another day."
+- takeScreenshot: 03d-month-schedule
+- tapOn:
+    id: "program-month-back|Back to Program board"
 - extendedWaitUntil:
     visible:
       id: "program-season|Season"

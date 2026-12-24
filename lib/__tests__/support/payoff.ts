@@ -15,10 +15,10 @@ export const SKIN = 40
 export const SHORTS = 14 * 4
 export const CASES: [PayoffChainId, string, number | null][] = [
   ['basketball', 'basketball', null],
-  // Racquetball shows its training category's chain, and so does a sport we add later.
+  // A sport we add later shows its training category's chain.
   ['endurance', 'new-sport', 1],
   ['power', 'new-sport', 2],
-  ['rotation', 'racquetball', 3],
+  ['rotation', 'new-sport', 3],
   ['strength', 'new-sport', 4],
   ['soccer', 'soccer', 1],
   ['volleyball', 'volleyball', 2],

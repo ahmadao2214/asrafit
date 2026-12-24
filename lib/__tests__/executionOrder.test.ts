@@ -2,8 +2,6 @@ import {
   isWarmupExercise,
   mainTemplateIndices,
   normalizeExerciseOrder,
-  mainOrderToTemplateOrder,
-  templateOrderToMainOrder,
   alignCompletionsToTemplate,
 } from '../executionOrder'
 
@@ -54,23 +52,6 @@ describe('normalizeExerciseOrder', () => {
     // What the detail screen used to send: main-relative indices taken as
     // template indices, so 0 points at the warmup and 6 is never listed
     expect(normalizeExerciseOrder([0, 1, 3, 2, 4, 5, 99, 3], template)).toEqual([1, 3, 2, 4, 5, 6])
-  })
-})
-
-describe('main <-> template order', () => {
-  it("converts the detail screen's main-relative order to template indices", () => {
-    expect(mainOrderToTemplateOrder([1, 3, 0, 2, 4, 5], template)).toEqual([2, 4, 1, 3, 5, 6])
-  })
-
-  it('converts template indices back to main-relative positions', () => {
-    expect(templateOrderToMainOrder([2, 4, 1, 3, 5, 6], template)).toEqual([1, 3, 0, 2, 4, 5])
-  })
-
-  it('round-trips', () => {
-    const main = [5, 4, 3, 2, 1, 0]
-    expect(templateOrderToMainOrder(mainOrderToTemplateOrder(main, template), template)).toEqual(
-      main
-    )
   })
 })
 

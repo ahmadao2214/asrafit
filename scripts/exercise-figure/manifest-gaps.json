@@ -25,10 +25,10 @@
       "walking_cradle_stretch": { "seconds": 3.6, "azimuth": 38, "aspect": 1 }
     },
     "locomotion": {
-      "jog": { "seconds": 0.81, "azimuth": 52, "aspect": 1 },
+      "jog": { "seconds": 0.7333, "azimuth": 52, "aspect": 1 },
       "sprint": { "seconds": 0.5, "azimuth": -77, "aspect": 1 },
       "shuttle_sprint": { "seconds": 2.15, "azimuth": 20, "aspect": 1 },
-      "skip": { "seconds": 1.02, "azimuth": 48, "aspect": 1 },
+      "skip": { "seconds": 1.3667, "azimuth": 48, "aspect": 1 },
       "a_skip": { "seconds": 0.88, "azimuth": 53, "aspect": 1 },
       "b_skip": { "seconds": 0.98, "azimuth": 55, "aspect": 1 },
       "power_skip": { "seconds": 1.1, "azimuth": 52, "aspect": 1 },

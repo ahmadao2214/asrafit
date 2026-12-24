@@ -73,6 +73,13 @@ const SHARPEN_LINES: Partial<Record<Sport, string>> = {
   'martial-arts': 'Break the board.',
 }
 
+/** An unknown sport resolves to basketball, but it doesn't dunk (`payoffChainFor`), so it has no line. */
+function ownSharpenLine(sport: Sport | string): string | undefined {
+  const slug = resolveSportSlug(sport)
+  if (slug === 'basketball' && !/^basketball$/i.test(sport.trim())) return undefined
+  return SHARPEN_LINES[slug]
+}
+
 /**
  * The finish's one quiet line, about what the athlete on the stage is doing.
  * A sport with its own move names it; every other is told where its plan leads: its first
@@ -86,7 +93,7 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
       return 'Add speed.'
     case 'sharpen':
       return (
-        SHARPEN_LINES[resolveSportSlug(sport)] ??
+        ownSharpenLine(sport) ??
         (endsInTime
           ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
           : 'Bring it to game speed.')

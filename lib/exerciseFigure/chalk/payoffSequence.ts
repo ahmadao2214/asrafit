@@ -1,8 +1,8 @@
 /**
  * The plan payoff: one athlete performing the three phases of the plan as one continuous move,
- * on one canvas. Every sport but Racquetball finishes with a move of its own (basketball
- * squats, jumps, dunks and lands back in the squat). Racquetball, and any sport not listed here, runs
- * its training category's chain, from motions the app already ships.
+ * on one canvas. Every sport finishes with a move of its own (basketball squats, jumps, dunks and
+ * lands back in the squat). A sport not listed here runs its training category's chain, from motions
+ * the app already ships.
  *
  * It differs from `player.ts` in one way: each frame can blend two motions. Everything after the
  * blend (skinning, renderer, ponytail physics) is the exercise figure's own.
@@ -2110,7 +2110,7 @@ const BY_SPORT: Partial<Record<Sport, SportChainId>> = {
   lacrosse: 'lacrosse',
 }
 
-/** The sport's own chain, or its training category's for Racquetball and any sport not listed. */
+/** The sport's own chain, or its training category's for a sport not listed. */
 export function payoffChainFor(
   sport: Sport | string | null | undefined,
   categoryId?: number | null

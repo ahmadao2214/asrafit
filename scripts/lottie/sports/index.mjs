@@ -15,7 +15,6 @@ export const SPORTS = {
   baseball: balls.baseball,
   softball: balls.softball,
   cricket: objects.cricket,
-  racquetball: objects.racquetball,
   lacrosse: objects.lacrosse,
   'field-hockey': objects.fieldHockey,
   football: ovals.football,

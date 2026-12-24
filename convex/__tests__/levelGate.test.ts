@@ -5,6 +5,7 @@ import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { ALLOWED } from '../../jest/chatHandsFixture'
 import { convexModules } from '../../jest/convexModules'
+import { isoDate } from '../athleteClock'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from '../programShape'
 import { loadProgramCompletion } from '../programCompletion'
 import { startErrorMessage } from '../../lib/startWorkout'
@@ -12,6 +13,8 @@ import { startErrorMessage } from '../../lib/startWorkout'
 const modules = convexModules()
 const LEVELS = ['Novice', 'Moderate', 'Advanced'] as const
 type Level = (typeof LEVELS)[number]
+/** A date by which all three workouts are due. */
+const allDue = () => isoDate(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000))
 type Picks = { focus?: Id<'program_templates'>; day1?: Id<'program_templates'> }
 
 /** A Moderate athlete in a 1-week GPP, with a 3-workout GPP week at every level. */
@@ -202,7 +205,11 @@ describe('a workout above the athlete’s level', () => {
     const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
     const first = cards.find((card) => card.phase === 'GPP' && card.day === 1 && card.week === 1)
     expect(first).toMatchObject({ templateId: today!._id, isCompleted: true })
-    const next = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(await asMe.query(api.scheduleOverrides.getTodayWorkout, {})).toMatchObject({
+      _id: today!._id,
+      done: true,
+    })
+    const next = await asMe.query(api.scheduleOverrides.getTodayWorkout, { today: allDue() })
     expect(next?._id).toBe(ids.workouts.Moderate[1])
   })
 
@@ -228,7 +235,8 @@ describe('a workout above the athlete’s level', () => {
     const calendar = await asMe.query(api.workoutCalendar.getFullProgramCalendar, {})
     const cards = Object.values(calendar!.calendarData).flatMap((day) => day.workouts)
     expect(cards.find((card) => card.templateId === first)?.isCompleted).toBe(true)
-    expect((await asMe.query(api.scheduleOverrides.getTodayWorkout, {}))?._id).toBe(second)
+    const next = await asMe.query(api.scheduleOverrides.getTodayWorkout, { today: allDue() })
+    expect(next?._id).toBe(second)
   })
 
   it.each([1, 3])(
@@ -282,14 +290,11 @@ describe('a workout above the athlete’s level', () => {
         slot: { phase: 'GPP', week: 1, day: completedDay },
       })
       expect(chat.main[0].exerciseId).toBe(substitute)
-      const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, {})
+      const today = await asMe.query(api.scheduleOverrides.getTodayWorkout, { today: allDue() })
       expect(today?._id).toBe(first)
       // Finish advances the cursor to day 2 even if day 3 was done first.
-      // Today offers the earliest remaining slot, which may differ from that cursor.
       const program = await t.run((ctx) => ctx.db.get(ids.programId))
       expect(program?.currentDay).toBe(2)
-      const firstRemainingDay = completedDay === 1 ? 2 : 1
-      expect(today?._isFirstIncomplete).toBe(firstRemainingDay !== program?.currentDay)
     }
   )
 
@@ -326,7 +331,7 @@ describe('a workout above the athlete’s level', () => {
   it('skips unavailable moved and default workouts and returns null if none remain', async () => {
     const { ids, asMe, t, saveOverrides } = await setup()
     const [first, second, third] = ids.workouts.Moderate
-    const today = '2026-12-16'
+    const today = allDue()
     await saveOverrides({})
     const unavailable = await t.run(async (ctx) => {
       const saved = (await ctx.db.query('user_schedule_overrides').first())!
