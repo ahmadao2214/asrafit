@@ -7,6 +7,7 @@ import { monthGrid, monthOf } from '../../../lib/monthCalendar'
 import type { PhaseStart } from '../../../lib/trainingScreens'
 import { dateToDayNumber } from '../../../lib/weeksOnPlan'
 import { SystemThemeProvider, TextScalePreview } from '../../system'
+import { hexWithAlpha, systemRoles } from '../../system/tokens'
 import {
   MonthCalendar,
   dayAtPoint,
@@ -458,6 +459,39 @@ describe('MonthCalendar with a schedule', () => {
       fireEvent.press(view.getByTestId('calendar-next'))
       expect(line()).toBeNull()
       expect(height()).toBe(december)
+    })
+
+    it('puts the phase the athlete is in, and only that one, in the accent', () => {
+      const { marker, words } = systemRoles('basketball', 'chalkboard')
+      const build: PhaseStart = {
+        phase: 'GPP',
+        word: 'Build',
+        day: at('2026-12-01'),
+        locked: false,
+      }
+      const wordOf = (d: number) =>
+        d === at('2026-12-18') || d === at('2026-12-30') ? { word: 'Upper', faded: false } : null
+      const view = render(
+        <Calendar
+          schedule={schedule({
+            wordOf,
+            phaseStarts: [build, train('2026-12-29', true)],
+          })}
+        />
+      )
+      const page = within(view.getByTestId('calendar-page'))
+      const inkOf = (name: string) =>
+        StyleSheet.flatten(page.getByText(name, { includeHiddenElements: true }).props.style).color
+      const wordInk = (date: string) =>
+        StyleSheet.flatten(view.getByTestId(`${day(date)}-word`).props.style).color
+      const fill = (date: string) =>
+        StyleSheet.flatten(view.getByTestId(`${day(date)}-tile`).props.style).backgroundColor
+      expect(inkOf('Build')).toBe(marker)
+      expect(inkOf('Train')).toBe(hexWithAlpha(words, 0.72))
+      expect(wordInk('2026-12-18')).toBe(marker)
+      expect(wordInk('2026-12-30')).not.toBe(marker)
+      expect(fill('2026-12-18')).toBe(hexWithAlpha(marker, 0.14))
+      expect(fill('2026-12-30')).toBe(hexWithAlpha(words, 0.14))
     })
 
     it('finds every day where it is drawn, with one line or two on the page', () => {

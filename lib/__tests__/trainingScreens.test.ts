@@ -9,6 +9,7 @@ import {
   moveDoneSpoken,
   moveFailureNotice,
   moveRefusal,
+  currentPhase,
   phaseStartsFrom,
   phaseUnlockNote,
   pickedWorkout,
@@ -737,6 +738,36 @@ describe('what a calendar week is called', () => {
     expect(on(NOW, new Date(2026, 10, 22))).toBe(true)
     expect(on(NOW, new Date(2026, 10, 28, 23))).toBe(true)
     expect(on(NOW, new Date(2026, 10, 29))).toBe(false)
+  })
+})
+
+describe('currentPhase', () => {
+  const starts = (...unlocked: boolean[]) =>
+    (['Build', 'Train', 'Sharpen'] as const).map((word, i) => ({
+      phase: (['GPP', 'SPP', 'SSP'] as const)[i],
+      word,
+      day: 100 + i * 28,
+      locked: !unlocked[i],
+    }))
+  const at = (today: number, ...unlocked: boolean[]) => {
+    const phase = currentPhase(starts(...unlocked), today)
+    return phase && [phase.start.word, phase.from, phase.until]
+  }
+
+  it('is the last open phase to have started, up to the next one', () => {
+    expect(at(110, true, false, false)).toEqual(['Build', 100, 128])
+    expect(at(127, true, true, false)).toEqual(['Build', 100, 128])
+    expect(at(128, true, true, false)).toEqual(['Train', 128, 156])
+    expect(at(400, true, true, true)).toEqual(['Sharpen', 156, Infinity])
+  })
+
+  it('stays on the open phase when the next one is due but still locked', () => {
+    expect(at(140, true, false, false)).toEqual(['Build', 100, 128])
+  })
+
+  it('is the first phase before the plan begins, and none without a plan', () => {
+    expect(at(90, true, false, false)).toEqual(['Build', 100, 128])
+    expect(currentPhase([], 100)).toBeNull()
   })
 })
 

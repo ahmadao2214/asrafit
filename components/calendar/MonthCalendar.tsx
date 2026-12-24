@@ -33,8 +33,7 @@ import {
   monthOf,
   monthTitle,
 } from '../../lib/monthCalendar'
-import { phaseInks } from '../../lib/phaseInks'
-import type { PhaseStart } from '../../lib/trainingScreens'
+import { currentPhase, type PhaseStart } from '../../lib/trainingScreens'
 import {
   Body,
   Caption,
@@ -241,14 +240,22 @@ const NAME_TURNS_AT = 5
 
 /**
  * A phase starts: its name over a line, from its first day to the end of that
- * week, in the phase's strength of the accent, as on History's strip. In the
- * words with a lock while it is locked. The day's own label says it aloud.
+ * week. In the accent for the phase the athlete is in; the others are in the
+ * words, muted, with a lock on a locked one. The day's own label says it aloud.
  */
-function PhaseLine({ start, column, band }: { start: PhaseStart; column: number; band: number }) {
+function PhaseLine({
+  start,
+  current,
+  column,
+  band,
+}: {
+  start: PhaseStart
+  current: boolean
+  column: number
+  band: number
+}) {
   const roles = useSystemRoles()
-  const ink = start.locked
-    ? hexWithAlpha(roles.words, MUTED_OPACITY)
-    : (phaseInks(roles.sport, roles.scheme).phase(start.phase) as ColorTokens)
+  const ink = (current ? roles.marker : hexWithAlpha(roles.words, MUTED_OPACITY)) as ColorTokens
   return (
     <View
       style={{ height: band }}
@@ -311,6 +318,7 @@ const MonthPage = memo(function MonthPage({
   const { phaseStarts } = schedule
   const grid = useMemo(() => monthRows(month, size, phaseStarts), [month, size, phaseStarts])
   const { rowHeight, rows } = grid
+  const phase = useMemo(() => currentPhase(phaseStarts, today), [phaseStarts, today])
   const byDay = useMemo(() => {
     const map = new Map<number, CalendarMark[]>()
     for (const mark of marks) map.set(mark.day, [...(map.get(mark.day) ?? []), mark])
@@ -398,7 +406,12 @@ const MonthPage = memo(function MonthPage({
       {rows.map(({ start }, row) => (
         <React.Fragment key={row}>
           {start ? (
-            <PhaseLine start={start} column={start.day - top - row * 7} band={size.band} />
+            <PhaseLine
+              start={start}
+              current={start === phase?.start}
+              column={start.day - top - row * 7}
+              band={size.band}
+            />
           ) : null}
           <XStack height={rowHeight}>
             {WEEKDAY_LETTERS.map((_letter, column) => {
@@ -416,6 +429,7 @@ const MonthPage = memo(function MonthPage({
                   selected={day === selectedDay && !moving}
                   word={planned?.word}
                   faded={planned?.faded}
+                  lit={phase !== null && day >= phase.from && day < phase.until}
                   tile={tile}
                   move={moveOf(day)}
                   onHold={schedule.onHold}
@@ -461,6 +475,7 @@ const DayCell = memo(function DayCell({
   label,
   word,
   faded,
+  lit,
   tile,
   move,
   onHold,
@@ -480,6 +495,8 @@ const DayCell = memo(function DayCell({
   /** The planned workout's word, on a tile; both fainter when it can't be moved. */
   word?: string
   faded?: boolean
+  /** In the phase the athlete is in: the tile and its word are in the accent. */
+  lit: boolean
   tile: TilePlace
   /** While a workout is being moved: its own day or the one under it, a day that takes it, or neither. */
   move?: 'marked' | 'takes' | 'no'
@@ -531,7 +548,7 @@ const DayCell = memo(function DayCell({
               ? null
               : {
                   backgroundColor: hexWithAlpha(
-                    roles.words,
+                    lit ? roles.marker : roles.words,
                     strong && !outside ? TILE_FILL : TILE_FILL_FAINT
                   ) as string,
                 },
@@ -545,7 +562,9 @@ const DayCell = memo(function DayCell({
             lineHeight={16}
             letterSpacing={-0.2}
             fontWeight={strong ? '600' : '400'}
-            opacity={strong && !outside ? 1 : MUTED_OPACITY}
+            color={lit ? (roles.marker as ColorTokens) : undefined}
+            // The accent has no contrast to spare, so a fainter day shows in its tile and weight
+            opacity={lit || (strong && !outside) ? 1 : MUTED_OPACITY}
             maxFontSizeMultiplier={WORD_SCALE}
             numberOfLines={1}
             testID={`${testID}-word`}
