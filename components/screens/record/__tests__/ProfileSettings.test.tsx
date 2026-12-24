@@ -578,6 +578,7 @@ describe('SettingsScreen', () => {
       'settings-analytics',
       'settings-assistant-row',
       'settings-send-feedback',
+      'settings-whats-new',
       'settings-training-science',
       'settings-support',
       'settings-replay-tour',

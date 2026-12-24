@@ -12,6 +12,7 @@ import {
   FlaskConical,
   HeartPulse,
   LifeBuoy,
+  Newspaper,
   PersonStanding,
   RotateCcw,
   ScanEye,
@@ -33,6 +34,7 @@ export const NOT_SAVED = 'Not saved on this device'
 export type SettingsRowId =
   | 'skin-tone'
   | 'appearance'
+  | 'whats-new'
   | 'training-science'
   | 'support'
   | 'privacy'
@@ -139,6 +141,8 @@ export interface SettingsScreenProps {
   privacyError?: string | null
   /** Opens Send feedback. Without it, no row. */
   onSendFeedback?: () => void
+  /** The newest change hasn't been opened on this device: a dot on What's new. */
+  hasNewChanges?: boolean
   /** Without it, no row. */
   onReplayTour?: () => void
   replayTourDisabled?: boolean
@@ -188,6 +192,7 @@ export function SettingsScreen({
   privacySaving = false,
   privacyError = null,
   onSendFeedback,
+  hasNewChanges = false,
   onReplayTour,
   replayTourDisabled = false,
   onOpenRow,
@@ -286,7 +291,7 @@ export function SettingsScreen({
                 testID={`${testID}-replay`}
               />
             ) : null}
-            {/* Each error sits under its own switch: the open MCP setup is taller than the screen */}
+            {/* Above MCP: its open setup is taller than the screen */}
             {privacyError ? (
               <Supporting role="alert" px="$4" py="$3" testID={`${testID}-privacy-error`}>
                 {privacyError}
@@ -415,6 +420,14 @@ export function SettingsScreen({
             testID={`${testID}-send-feedback`}
           />
         ) : null}
+        <RecordRow
+          icon={Newspaper}
+          label="What’s new"
+          dot={hasNewChanges}
+          accessibilityLabel={hasNewChanges ? 'What’s new, new changes' : undefined}
+          onPress={open('whats-new')}
+          testID={`${testID}-whats-new`}
+        />
         <RecordRow
           icon={FlaskConical}
           label="Training Science"

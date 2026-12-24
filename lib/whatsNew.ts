@@ -1,0 +1,153 @@
+export interface WhatsNewEntry {
+  /** Never changes, and never leaves the list: devices remember the newest one they opened. */
+  id: string
+  /** The day it reached athletes, as YYYY-MM-DD. */
+  date: string
+  title: string
+  /** One line, in words an athlete would use. */
+  line: string
+}
+
+/**
+ * What an athlete would notice, newest first (#265). It ships in the app, so it
+ * works offline and never names something this version doesn't have. Add an
+ * entry in the pull request that makes the change (AGENTS.md, "What's new").
+ */
+export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    id: 'send-feedback-flag',
+    date: '2026-12-23',
+    title: 'Send feedback from any workout',
+    line: 'Tap the flag at the top to report a bug or share an idea.',
+  },
+  {
+    id: 'move-any-workout',
+    date: '2026-12-23',
+    title: 'Move a workout to any day',
+    line: 'In Program, tap Modify your schedule and drag it.',
+  },
+  {
+    id: 'training-days',
+    date: '2026-12-22',
+    title: 'Change your training days',
+    line: 'Pick the days that suit you. Your workouts move to fit.',
+  },
+  {
+    id: 'experience-level',
+    date: '2026-12-22',
+    title: 'Fix your experience level',
+    line: 'Picked the wrong one at the start? Change it from Profile.',
+  },
+  {
+    id: 'appearance',
+    date: '2026-12-22',
+    title: 'Whiteboard or Chalkboard',
+    line: 'Keep the app light or dark from App settings.',
+  },
+  {
+    id: 'history-calendar',
+    date: '2026-12-21',
+    title: 'History is a calendar',
+    line: 'See the days you trained, crossed off.',
+  },
+  {
+    id: 'female-athlete',
+    date: '2026-12-19',
+    title: 'A female athlete in your demos',
+    line: 'Choose Female in Profile to see her do your exercises.',
+  },
+  {
+    id: 'equipment-choice',
+    date: '2026-12-18',
+    title: 'Train with what you have',
+    line: 'Choose Gym, Home or Bodyweight before you start a workout.',
+  },
+]
+
+export interface WhatsNewDay {
+  date: string
+  label: string
+  entries: WhatsNewEntry[]
+}
+
+/** `Dec 22`, with the year once it isn't this one. */
+function dayLabel(date: string, today: Date): string {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(year === today.getFullYear() ? null : { year: 'numeric' }),
+  })
+}
+
+/** The list by day, in the order it is written. */
+export function whatsNewDays(
+  today: Date,
+  entries: readonly WhatsNewEntry[] = WHATS_NEW
+): WhatsNewDay[] {
+  const days: WhatsNewDay[] = []
+  for (const entry of entries) {
+    const last = days.at(-1)
+    if (last?.date === entry.date) last.entries.push(entry)
+    else days.push({ date: entry.date, label: dayLabel(entry.date, today), entries: [entry] })
+  }
+  return days
+}
+
+export const WHATS_NEW_KEY = 'whats-new'
+
+/** Synchronous, so the row never draws a dot and then takes it away. */
+export interface WhatsNewStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+/**
+ * Whether the newest change is one this device hasn't opened. A device with
+ * nothing stored is a new athlete, or one whose app just gained the list: it
+ * starts from the newest, with no dot. An id that isn't in the list is from a
+ * later version that was rolled back: no dot, and it stays stored for when that
+ * version returns. Storage that fails costs only the dot: none when it can't be
+ * read, and one that may come back when it can't be written.
+ */
+export function createWhatsNewStore(
+  storage: WhatsNewStorage,
+  ids: readonly string[] = WHATS_NEW.map(({ id }) => id)
+) {
+  const [newest] = ids
+  const keep = () => {
+    try {
+      storage.setItem(WHATS_NEW_KEY, newest)
+    } catch {
+      // The dot may come back
+    }
+  }
+  const load = (): boolean => {
+    try {
+      const opened = storage.getItem(WHATS_NEW_KEY)
+      if (opened !== null) return ids.indexOf(opened) > 0
+    } catch {
+      return false
+    }
+    keep()
+    return false
+  }
+  let unopened = load()
+  const listeners = new Set<() => void>()
+
+  return {
+    hasNew: (): boolean => unopened,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    open(): void {
+      if (!unopened) return
+      unopened = false
+      keep()
+      for (const listener of listeners) listener()
+    },
+  }
+}

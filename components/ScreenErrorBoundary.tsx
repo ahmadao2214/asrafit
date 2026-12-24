@@ -31,6 +31,7 @@ const NAMES: Record<string, string> = {
   profile: 'Profile',
   settings: 'App settings',
   'training-science': 'Training Science',
+  'whats-new': 'What’s new',
   workout: 'This workout',
 }
 
@@ -65,9 +66,9 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
   const ownTabBar = SCREENS_WITH_OWN_TAB_BAR.includes(route)
   const hasTabBar = ownTabBar || ROUTES_WITH_LAYOUT_TAB_BAR.includes(route)
 
-  // Training Science goes back to App settings when that is what opened it
+  // App settings opens What's new, and sometimes Training Science
   const { from } = useGlobalSearchParams<{ from?: string }>()
-  const toSettings = route === 'training-science' && from === 'settings'
+  const toSettings = route === 'whats-new' || (route === 'training-science' && from === 'settings')
   const leave = () =>
     router.navigate((toSettings ? '/(athlete)/settings' : ATHLETE_TAB_ROUTES[tab]) as never)
 

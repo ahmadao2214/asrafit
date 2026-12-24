@@ -10,7 +10,6 @@ export const BUG_SCREENS = {
   profile: 'Profile',
   settings: 'App settings',
   training_science: 'Training science',
-  // Here before its screen, so one backend deploy covers both
   whats_new: 'What’s new',
   numbers: 'Understanding your numbers',
   workout_detail: 'Workout details',
@@ -76,6 +75,7 @@ const routes = new Map<string, BugScreen>([
   ['(athlete)/profile', 'profile'],
   ['(athlete)/settings', 'settings'],
   ['(athlete)/training-science', 'training_science'],
+  ['(athlete)/whats-new', 'whats_new'],
   ['(athlete)/workout/[id]', 'workout_detail'],
   ['(athlete)/workout/review/[id]', 'workout_review'],
   ['(athlete)/workout/execute/[id]', 'workout_execute'],

@@ -89,6 +89,7 @@ async function open(initialUrl: string) {
       '(athlete)/profile': route('profile'),
       '(athlete)/settings': route('settings'),
       '(athlete)/training-science/index': route('science'),
+      '(athlete)/whats-new': route('news'),
       '(athlete)/workout/_layout': workoutLayout as never,
       '(athlete)/workout/[id]': route('workout'),
       '(athlete)/workout/execute/[id]': route('execute'),
@@ -184,6 +185,7 @@ describe('a screen that throws inside the athlete tabs', () => {
       ['/settings', 'settings', 'profile content 0'],
       ['/training-science', 'science', 'profile content 0'],
       ['/training-science?from=settings', 'science', 'settings content 0'],
+      ['/whats-new', 'news', 'settings content 0'],
     ])('Back leaves a failed %s instead of closing the app', async (url, query, content) => {
       await fromToday(url, query)
       expect(screen.getByTestId('screen-error-leave')).toBeTruthy()

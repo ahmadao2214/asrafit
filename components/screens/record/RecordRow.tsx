@@ -40,6 +40,12 @@ export interface RecordRowProps {
    * value the athlete can still read in full some other way.
    */
   clipValue?: boolean
+  /**
+   * A dot after the label: there is something here the athlete hasn't opened.
+   * Colour alone says nothing to a screen reader, so give the row its
+   * `accessibilityLabel` too.
+   */
+  dot?: boolean
   /** A pressable row that opens nothing: no chevron. */
   hideTrail?: boolean
   /** A web page: the trailing mark is an external link, and VoiceOver says so. */
@@ -71,6 +77,7 @@ export function RecordRow({
   strongValue = false,
   icon: Icon,
   clipValue = false,
+  dot = false,
   hideTrail = false,
   external = false,
   onPress,
@@ -110,12 +117,29 @@ export function RecordRow({
     </YStack>
   ) : null
 
+  const name = (
+    // text="left": RNW renders role="button" rows with the UA's centred text.
+    <Body fontWeight={supporting ? '600' : '500'} text="left" shrink={1} testID={`${testID}-label`}>
+      {label}
+    </Body>
+  )
   const words = (
     <>
-      {/* text="left": RNW renders role="button" rows with the UA's centred text. */}
-      <Body fontWeight={supporting ? '600' : '500'} text="left" testID={`${testID}-label`}>
-        {label}
-      </Body>
+      {dot ? (
+        <XStack items="center" gap="$2">
+          {name}
+          <YStack
+            testID={`${testID}-dot`}
+            width={8}
+            height={8}
+            rounded={4}
+            shrink={0}
+            bg={roles.marker}
+          />
+        </XStack>
+      ) : (
+        name
+      )}
       {supporting ? (
         <Supporting text="left" testID={`${testID}-supporting`}>
           {supporting}

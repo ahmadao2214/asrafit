@@ -7,6 +7,7 @@ import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
 import { useAndroidBack } from '../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { useHasNewChanges } from '../../hooks/useHasNewChanges'
 import { useAssistantAccess } from '../../hooks/useAssistantAccess'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
 import { FeedbackOpener } from '../../components/feedback/opener'
@@ -119,6 +120,7 @@ export default function AthleteSettingsScreen() {
   const { sport, scheme, program } = useAthleteTheme()
   const feedback = useContext(FeedbackOpener)
   const tour = useAppTour()
+  const hasNewChanges = useHasNewChanges()
   const signOut = useSignOut()
   // The Maestro sign-in flow opens /settings#sign-out and needs the control in view
   useSignOutFollow(() =>
@@ -179,6 +181,7 @@ export default function AthleteSettingsScreen() {
   const onOpenRow = (row: SettingsRowId) => {
     if (row === 'skin-tone') setSkinToneFor(user?._id ?? null)
     else if (row === 'appearance') setAppearanceOpen(true)
+    else if (row === 'whats-new') router.push('/(athlete)/whats-new')
     else if (row === 'training-science')
       router.push({ pathname: '/(athlete)/training-science', params: { from: 'settings' } })
     else if (row === 'support') openLink(LEGAL_URLS.support)
@@ -221,6 +224,7 @@ export default function AthleteSettingsScreen() {
         onSendFeedback={
           feedback ? () => feedback.open({ screen: 'settings', control: 'screen' }) : undefined
         }
+        hasNewChanges={hasNewChanges}
         onReplayTour={tour.replay}
         replayTourDisabled={!tour.canReplay}
         onOpenRow={onOpenRow}

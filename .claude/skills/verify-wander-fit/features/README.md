@@ -45,6 +45,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
 - [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open.
 - [Screen errors](./screen-error.md) covers a screen that fails to load saying so in its own place, trying again, and the way out, with the other tabs still working (#396).
+- [What's new](./whats-new.md) covers the list of recent changes, opened from App settings, and the way back.
 - [Settings legal](./settings-legal.md) covers Send feedback, Training Science, legal documents and account deletion in App settings.
 - [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.
 - [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from App settings.
