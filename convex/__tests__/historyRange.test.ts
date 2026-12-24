@@ -124,6 +124,8 @@ describe('getHistoryOutline', () => {
       workoutsPerWeek: 4,
       pausedAt: 5,
       firstAt: null,
+      chosenLifts: null,
+      phases: expect.any(Array),
     })
     const plain = await setup([])
     expect(await plain.me.query(api.gppWorkoutSessions.getHistoryOutline, {})).toMatchObject({
@@ -175,6 +177,7 @@ describe('getHistoryRange', () => {
         completedAt: at('2026-11-10T09:45:00Z'),
         name: 'Lower Body Foundation',
         phase: 'GPP',
+        lifts: [],
       },
     ])
   })

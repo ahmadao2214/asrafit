@@ -834,6 +834,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'users:updateUser': (a) => ({ userId: a.userId, name: 'Changed' }),
   'users:setName': (a) => ({ expectedUserId: a.userId, name: 'Changed' }),
   'users:setGender': () => ({ gender: 'female' }),
+  'users:setHistoryLifts': (a) => ({ exerciseIds: [a.exerciseId] }),
   'users:updateTelemetryPreferences': () => ({ analyticsOptOut: false }),
   'users:deleteMyAccount': () => ({}),
   'assistantAccess:allow': () => ({ version: ASSISTANT_ACCESS_VERSION }),
