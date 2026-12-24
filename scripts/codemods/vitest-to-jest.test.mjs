@@ -118,5 +118,6 @@ describe("x", () => {
     )
     expect(run.stdout).toMatch(/^0 of \d+ file\(s\) need converting/m)
     expect(run.status).toBe(0)
-  })
+    // It parses every test file in the repo, which takes about 5 s on a busy CI machine.
+  }, 20_000)
 })
