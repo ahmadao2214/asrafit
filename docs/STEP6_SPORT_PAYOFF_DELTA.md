@@ -1,6 +1,6 @@
 # Step 6 sport payoffs: what ships, what is left
 
-The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, every sport but Racquetball performs a move of its own. Racquetball, and any sport we add later, plays its training category's chain. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
+The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, every sport performs a move of its own. A sport we add later plays its training category's chain until it has one. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
 **27 of the 28 sports have their own move.** Basketball shipped in #448. Wave 1 added twelve, and Wave 2 fourteen. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
@@ -78,10 +78,6 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 - **The dummy is tipped by the shoulder and let go in the air.** It falls under gravity and lies still. Its arms stick out so that the athlete's head fits beside its ribs.
 - **The board is met by the foot, not timed by eye.** `payoff-check.ts` measures the gap between the leg and the board when it breaks.
 - **One long line in the dives.** `streamlined()` tucks the pelvis and brings the ribs down. On the way out of the pike the arms open wide (`wide`), or they would pass through the chest.
-
-## Racquetball: built and held back
-
-The kill shot passed the measurements but failed the naming test twice: 2 of 3 reviewers named the sport each time, and the third said tennis, then squash. A miss after two tries keeps today's ending ([`signature-moves/SPEC.md`](signature-moves/SPEC.md)), so Racquetball plays the Rotation chain. The line in Sharpen names its first event, or says "Bring it to game speed." when the plan can't end in time. The commit "Hold the racquetball kill back" takes the move out in one piece. Reverting it brings the move back, but later sports changed the same files, so the revert has conflicts to resolve.
 
 ## Known limits in Wave 1
 

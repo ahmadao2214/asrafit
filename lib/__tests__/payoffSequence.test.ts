@@ -142,15 +142,15 @@ describe('payoff motions', () => {
     expect(apart(seen[0], seen[66])).toBeLessThan(0.001)
   })
 
-  it('gives every sport but Racquetball its own move, and each track event its own', () => {
+  it('gives every sport its own move, and each track event its own', () => {
     const slugs = ALL_SPORTS.map((sport) => [sport, payoffChainFor(sport, 1)] as const)
-    expect(slugs).toHaveLength(28)
+    expect(slugs).toHaveLength(27)
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
     expect(
       slugs.filter(([, chain]) => /^(endurance|power|rotation|strength)$/.test(chain))
-    ).toEqual([['racquetball', 'endurance']])
+    ).toEqual([])
     expect(payoffChainFor('track-distance', 1)).toBe('distance')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })

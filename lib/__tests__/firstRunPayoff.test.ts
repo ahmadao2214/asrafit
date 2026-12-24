@@ -120,8 +120,8 @@ it('has a line of its own for exactly the sports with a move of their own', () =
 
 it('names the first event under Sharpen only when the plan ends before it', () => {
   expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
-  expect(payoffCueLine('racquetball', 'sharpen', true)).toBe('Take it to your first game.')
-  expect(payoffCueLine('racquetball', 'sharpen', false)).toBe('Bring it to game speed.')
+  expect(payoffCueLine('new-sport', 'sharpen', true)).toBe('Take it to your first game.')
+  expect(payoffCueLine('new-sport', 'sharpen', false)).toBe('Bring it to game speed.')
 })
 
 describe('buildPhaseSpecs', () => {
