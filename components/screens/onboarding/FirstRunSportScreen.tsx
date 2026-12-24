@@ -333,7 +333,8 @@ function hasSoftKeyboard(): boolean {
 function useSearchOnTop(
   editing: boolean,
   query: string,
-  searchRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>
+  searchRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>,
+  webKeyboard: number
 ) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const group = useRef(0)
@@ -360,6 +361,11 @@ function useSearchOnTop(
     const shown = Keyboard.addListener('keyboardDidShow', toTop)
     return () => shown.remove()
   }, [editing, toTop, query])
+  // A browser may slide the page as far as its keyboard is tall. That covers none
+  // of the page's bottom, so no layout says the keyboard came up.
+  useEffect(() => {
+    if (webKeyboard) toTop()
+  }, [toTop, webKeyboard])
   return {
     scrollRef,
     // There is only room to scroll that far once the page has made way for the keyboard.
@@ -397,10 +403,12 @@ export function FirstRunSportScreen({
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const [editing, setEditing] = useState(false)
+  const webKeyboard = useWebKeyboardHeight()
   const { scrollRef, onScrollLayout, onScrollDrag, onGroupLayout, onFieldLayout } = useSearchOnTop(
     editing,
     query,
-    searchRef
+    searchRef,
+    webKeyboard
   )
   const pick = (next: SportSlug) => {
     searchRef.current?.blur()
@@ -412,7 +420,7 @@ export function FirstRunSportScreen({
   const tight = tightLabels(width, fontScale)
   // A phone browser's window shrinks under its keyboard. The tiles keep their
   // size there, so the field stays where the page scrolls to.
-  const room = questionRoom(useStageWindow(), useSafeAreaInsets()) + useWebKeyboardHeight()
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets()) + webKeyboard
   const tileHeight = shareRoom(room - AROUND_TILES, 2, POPULAR_TILE.min, POPULAR_TILE.max)
 
   const pinnedSports = useMemo(

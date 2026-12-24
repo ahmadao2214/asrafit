@@ -128,6 +128,18 @@ describe('Step 1, the sport', () => {
     keyboard.mockRestore()
   })
 
+  it('brings the field back when a phone browser’s keyboard comes up, whatever else moves', () => {
+    const keyboard = jest.spyOn(webKeyboard, 'useWebKeyboardHeight').mockReturnValue(0)
+    const view = render(<FirstRunSportScreen {...base} />, { wrapper })
+    const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
+    fireEvent(screen.getByLabelText('Search sports'), 'focus')
+    scrollTo.mockClear()
+    keyboard.mockReturnValue(336)
+    view.rerender(<FirstRunSportScreen {...base} />)
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    keyboard.mockRestore()
+  })
+
   it('makes Popular and the matches a group each, with one picked sport at most', () => {
     render(<FirstRunSportScreen {...base} sport="soccer" />, { wrapper })
     search('soc')
