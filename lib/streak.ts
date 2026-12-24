@@ -63,14 +63,36 @@ export function daysToKeep(planned: number): number {
   return Math.ceil(weeklyTarget(planned) / 2)
 }
 
-export function streakOf({
+/**
+ * How a fire that is out went out: its first short week, as the Sunday that began
+ * it, and the Sunday after its last. A hold from the first to today gives the
+ * number back.
+ */
+export interface WentOut {
+  from: string
+  on: string
+}
+
+export function streakOf(input: StreakInput): Streak {
+  return countStreak(input).streak
+}
+
+/** Null unless the fire is out now. */
+export function wentOut(input: StreakInput): WentOut | null {
+  const { streak, out } = countStreak(input)
+  return streak.fire === 'out' ? out : null
+}
+
+const dateOfDay = (dayNumber: number) => new Date(dayNumber * 86_400_000).toISOString().slice(0, 10)
+
+function countStreak({
   completedAt,
   workoutsPerWeek,
   plannedInWeek,
   holds = [],
   today,
   timezoneOffsetMinutes,
-}: StreakInput): Streak {
+}: StreakInput): { streak: Streak; out: WentOut | null } {
   const todayNumber = dateToDayNumber(today)
   const currentWeek = weekOf(todayNumber)
   const held = holds.map(({ from, until }) => ({
@@ -93,6 +115,8 @@ export function streakOf({
   let weeks = 0
   let short = 0
   let everKept = false
+  let firstShort = 0
+  let out: WentOut | null = null
   for (let week = Math.min(...trained); week <= last; week++) {
     const days = daysInWeek.get(week) ?? 0
     const planned = () => plannedInWeek?.(week) ?? workoutsPerWeek
@@ -108,7 +132,15 @@ export function streakOf({
       planned() !== 0
     ) {
       short++
-      if (short === SHORT_WEEKS_OUT) weeks = 0
+      if (short === 1) firstShort = week
+      if (short === SHORT_WEEKS_OUT) {
+        // Only weeks that were kept can be given back
+        out =
+          weeks > 0
+            ? { from: dateOfDay(weekStart(firstShort)), on: dateOfDay(weekStart(week + 1)) }
+            : null
+        weeks = 0
+      }
     }
   }
 
@@ -125,7 +157,7 @@ export function streakOf({
     if (weeks === 0) return 'out'
     return short > 0 ? 'low' : 'burning'
   }
-  return {
+  const streak: Streak = {
     weeks,
     fire: fire(),
     thisWeek: {
@@ -133,4 +165,5 @@ export function streakOf({
       toKeep: daysToKeep(plannedInWeek?.(currentWeek) ?? workoutsPerWeek),
     },
   }
+  return { streak, out }
 }

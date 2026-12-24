@@ -93,3 +93,71 @@ describe('setHold', () => {
     expect(await s.program()).not.toHaveProperty('streakHolds')
   })
 })
+
+describe('answerAway', () => {
+  /** An athlete who kept their first week and then stopped: out on the 27th. */
+  const athlete = async () => {
+    const s = await setup(undefined)
+    await s.train('W1D1', 7)
+    await s.train('W1D2', 9)
+    const answer = (away: boolean, day: number, expectedClerkId = 'clerk_d') => {
+      clock.now = at(day)
+      return s.me.mutation(api.streak.answerAway, { away, ...dayOf(day), expectedClerkId })
+    }
+    const onToday = async (day: number) => {
+      const { streak, askAway } = await s.calendar(day)
+      return { weeks: streak.weeks, fire: streak.fire, askAway }
+    }
+    return { ...s, answer, onToday }
+  }
+
+  it('asks once the fire is out, not while it is low', async () => {
+    const s = await athlete()
+    expect(await s.onToday(21)).toEqual({ weeks: 1, fire: 'low', askAway: false })
+    expect(await s.onToday(28)).toEqual({ weeks: 0, fire: 'out', askAway: true })
+  })
+
+  it('yes gives the number back, and this week can still be kept or lost', async () => {
+    const s = await athlete()
+    await s.answer(true, 30)
+    expect(await s.onToday(30)).toEqual({ weeks: 1, fire: 'burning', askAway: false })
+    expect((await s.program()).streakHolds).toEqual([{ from: iso(13), until: iso(30) }])
+  })
+
+  it('no leaves it out, and is not asked again about that fire', async () => {
+    const s = await athlete()
+    await s.answer(false, 28)
+    expect(await s.onToday(28)).toEqual({ weeks: 0, fire: 'out', askAway: false })
+    expect(await s.onToday(60)).toEqual({ weeks: 0, fire: 'out', askAway: false })
+    expect(await s.program()).not.toHaveProperty('streakHolds')
+  })
+
+  it('a second answer changes nothing', async () => {
+    const s = await athlete()
+    await s.answer(false, 28)
+    await s.answer(true, 29)
+    expect((await s.onToday(29)).weeks).toBe(0)
+  })
+
+  it('does nothing while there is no fire to ask about', async () => {
+    const s = await athlete()
+    await s.answer(true, 14)
+    expect(await s.program()).not.toHaveProperty('streakHolds')
+    expect(await s.program()).not.toHaveProperty('streakAwayAnsweredOn')
+  })
+
+  it('asks again when a later fire goes out', async () => {
+    const s = await athlete()
+    await s.answer(false, 28)
+    await s.train('W2D1', 28)
+    await s.train('W2D2', 29)
+    expect(await s.onToday(30)).toEqual({ weeks: 1, fire: 'burning', askAway: false })
+    expect(await s.onToday(55)).toEqual({ weeks: 0, fire: 'out', askAway: true })
+  })
+
+  it('refuses an answer meant for another account', async () => {
+    const s = await athlete()
+    await expect(s.answer(true, 28, 'clerk_other')).rejects.toThrow()
+    expect(await s.program()).not.toHaveProperty('streakHolds')
+  })
+})

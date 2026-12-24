@@ -481,6 +481,9 @@ export default defineSchema({
     // The stretches the athlete was hurt or away: the streak loses nothing
     // for them (lib/streak). Local dates. The last one is open while on hold.
     streakHolds: v.optional(v.array(v.object({ from: v.string(), until: v.optional(v.string()) }))),
+    // The local date the athlete answered "Were you hurt or away?", so a fire
+    // that went out is asked about once.
+    streakAwayAnsweredOn: v.optional(v.string()),
 
     // Unused: nothing sets these on a program
     pausedAt: v.optional(v.number()),

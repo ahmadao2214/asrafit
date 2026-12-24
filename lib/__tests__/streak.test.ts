@@ -1,4 +1,4 @@
-import { daysToKeep, streakOf, type StreakInput } from '../streak'
+import { daysToKeep, streakOf, wentOut, type StreakInput } from '../streak'
 import { dateToDayNumber, weekOf } from '../weeksOnPlan'
 
 // Weeks start on Sunday: 2026-11-01, 11-08, 11-15, 11-22, 11-29, 12-06
@@ -200,5 +200,49 @@ describe('streakOf on hold', () => {
       { from: '2026-11-08', until: '2026-11-15' },
     ]
     expect(streak([...NOV_1, ...NOV_15], '2026-11-29', { holds })).toBe('2 burning')
+  })
+})
+
+describe('wentOut', () => {
+  const out = (dates: string[], today: string, input: Partial<StreakInput> = {}) =>
+    wentOut({
+      completedAt: dates.map((date) => at(date)),
+      workoutsPerWeek: 3,
+      timezoneOffsetMinutes: 0,
+      today,
+      ...input,
+    })
+
+  it('is the first short week, and the Sunday it went out', () => {
+    expect(out([...NOV_1, ...NOV_8], '2026-11-29')).toEqual({
+      from: '2026-11-15',
+      on: '2026-11-29',
+    })
+    // The same months later
+    expect(out([...NOV_1, ...NOV_8], '2027-03-01')).toEqual({
+      from: '2026-11-15',
+      on: '2026-11-29',
+    })
+  })
+
+  it('is null while it burns, before it was ever lit, and once it is lit again', () => {
+    expect(out(NOV_1, '2026-11-15')).toBeNull()
+    expect(out([NOV_1[0]], '2026-12-30')).toBeNull()
+    expect(out([...NOV_1, ...NOV_29], '2026-12-02')).toBeNull()
+  })
+
+  it('is about the last fire, not an earlier one', () => {
+    expect(out([...NOV_1, ...NOV_22], '2026-12-13')).toEqual({
+      from: '2026-11-29',
+      on: '2026-12-13',
+    })
+  })
+
+  it('a hold over those weeks gives the number back', () => {
+    const today = '2026-12-10'
+    const { from } = out([...NOV_1, ...NOV_8], today)!
+    expect(streak([...NOV_1, ...NOV_8], today, { holds: [{ from, until: today }] })).toBe(
+      '2 burning'
+    )
   })
 })
