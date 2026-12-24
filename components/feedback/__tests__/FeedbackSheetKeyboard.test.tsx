@@ -15,7 +15,8 @@ import config from '../../../tamagui.config'
 let mockInsets = { top: 0, bottom: 34, left: 0, right: 0 }
 
 jest.mock('convex/react', () => ({ useMutation: () => jest.fn() }))
-jest.mock('../../../convex/_generated/api', () => ({ api: { feedback: {} } }))
+jest.mock('../../../convex/_generated/api', () => ({ api: { feedback: {}, userPrograms: {} } }))
+jest.mock('../../../hooks/useOptionalQuery', () => ({ useOptionalQuery: () => undefined }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => mockInsets,
 }))
@@ -27,44 +28,57 @@ jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: () => true,
 }))
 
-import { BugReportSheet } from '../BugReportSheet'
-import { FeatureRequestSheet } from '../FeatureRequestSheet'
-import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
+import { RatingPromptSheet } from '../RatingPromptSheet'
+import { SendFeedbackSheet } from '../SendFeedbackSheet'
 
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
 jest.setTimeout(20000)
 
-const common = {
-  open: true,
-  onOpenChange: jest.fn(),
-  scheme: 'chalkboard',
-} as const
+const sendFeedback = (
+  <SendFeedbackSheet
+    origin={{ screen: 'settings', control: 'screen' }}
+    onClose={jest.fn()}
+    scheme="chalkboard"
+  />
+)
 
 const SHEETS = {
   Bug: {
-    id: 'bug-report-sheet',
+    id: 'feedback',
     field: 'bug-details-input',
     send: 'bug-submit-button',
     snap: 92,
-    sheet: <BugReportSheet {...common} source="profile" screenRoute="profile" />,
+    kind: 'feedback-kind-bug',
+    sheet: sendFeedback,
   },
   Idea: {
-    id: 'feature-request-sheet',
+    id: 'feedback',
     field: 'feature-details-input',
     send: 'feature-submit-button',
     snap: 92,
-    sheet: <FeatureRequestSheet {...common} screenRoute="profile" />,
+    kind: 'feedback-kind-idea',
+    sheet: sendFeedback,
   },
   Rating: {
-    id: 'rating-feedback-sheet',
+    id: 'feedback',
+    field: 'rating-note-input',
+    send: 'rating-submit-button',
+    snap: 92,
+    kind: 'feedback-kind-rating',
+    sheet: sendFeedback,
+  },
+  'The rating prompt': {
+    id: 'rating-prompt',
     field: 'rating-note-input',
     send: 'rating-submit-button',
     snap: 88,
-    sheet: <RatingFeedbackSheet {...common} trigger="post_workout_prompt" screenRoute="today" />,
+    kind: null,
+    sheet: <RatingPromptSheet onDismiss={jest.fn()} onSent={jest.fn()} scheme="chalkboard" />,
   },
 } as const
 
 type Name = keyof typeof SHEETS
+const NAMES = Object.keys(SHEETS) as Name[]
 type Node = ReturnType<ReturnType<typeof render>['getByTestId']>
 
 const styleOf = (node: Node) =>
@@ -145,7 +159,8 @@ describe('feedback sheets with the Android keyboard open', () => {
     resize(pane)
     const bar = mockInsets.bottom
     const view = render(<TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>)
-    const { id } = SHEETS[name]
+    const { id, kind } = SHEETS[name]
+    if (kind) fireEvent.press(view.getByTestId(kind))
     const layout = (height: number) =>
       fireEvent(view.getByTestId(`${id}-sheet-overlay`), 'layout', {
         nativeEvent: { layout: { height } },
@@ -209,7 +224,7 @@ describe('feedback sheets with the Android keyboard open', () => {
     openWithKeyboard(name, pane, 266).expectSendReachable()
   })
 
-  it.each<Name>(['Bug', 'Idea', 'Rating'])(
+  it.each(NAMES)(
     '%s fits Send in a 390 dp pane with three-button navigation and a 284 dp keyboard',
     (name) => {
       mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
@@ -217,22 +232,16 @@ describe('feedback sheets with the Android keyboard open', () => {
     }
   )
 
-  it.each<Name>(['Bug', 'Idea', 'Rating'])(
-    '%s leaves room for Send when Android shrinks the portal instead',
-    (name) => {
-      openWithKeyboard(name, 450, 266, 150).expectSendReachable()
-    }
-  )
+  it.each(NAMES)('%s leaves room for Send when Android shrinks the portal instead', (name) => {
+    openWithKeyboard(name, 450, 266, 150).expectSendReachable()
+  })
 
-  it.each<Name>(['Bug', 'Idea', 'Rating'])(
-    '%s keeps its snap point and fixed header where there is room',
-    (name) => {
-      const { getByTestId, snap } = openWithKeyboard(name, 800, 266)
-      const { id } = SHEETS[name]
-      expect(snap()).toBe(SHEETS[name].snap)
-      expect(within(getByTestId(`${id}-sheet-scroll`)).queryByTestId(`${id}-close`)).toBeNull()
-    }
-  )
+  it.each(NAMES)('%s keeps its snap point and fixed header where there is room', (name) => {
+    const { getByTestId, snap } = openWithKeyboard(name, 800, 266)
+    const { id } = SHEETS[name]
+    expect(snap()).toBe(SHEETS[name].snap)
+    expect(within(getByTestId(`${id}-sheet-scroll`)).queryByTestId(`${id}-close`)).toBeNull()
+  })
 
   it.each<[Name, number, number]>([
     ['Bug', 400, 400],
@@ -265,9 +274,7 @@ describe('feedback sheets with the Android keyboard open', () => {
       const { getByTestId, layout } = openWithKeyboard('Bug', pane, 252)
       emit('keyboardDidHide')
       const scrolls = () =>
-        within(getByTestId('bug-report-sheet-sheet-scroll')).queryByTestId(
-          'bug-report-sheet-close'
-        ) !== null
+        within(getByTestId('feedback-sheet-scroll')).queryByTestId('feedback-close') !== null
       const seen = [scrolls()]
       const step = (run: () => void) => {
         run()
@@ -304,7 +311,7 @@ describe('feedback sheets with the Android keyboard open', () => {
     (_name, pane, portal, keyboard, inset, lifted) => {
       mockInsets = { top: 0, bottom: 48, left: 0, right: 0 }
       const { getByTestId, setInset, margin } = openWithKeyboard('Rating', pane, 0, portal)
-      const scroll = () => getByTestId('rating-feedback-sheet-sheet-scroll')
+      const scroll = () => getByTestId('feedback-sheet-scroll')
       // The second round starts from what the first one left behind.
       for (const _round of [1, 2]) {
         emit('keyboardDidHide')
@@ -312,7 +319,7 @@ describe('feedback sheets with the Android keyboard open', () => {
         emit('keyboardDidShow', shown(keyboard, inset - keyboard, lifted))
         setInset(inset)
         expect(margin()).toBeCloseTo(inset + 12)
-        expect(within(scroll()).queryByTestId('rating-feedback-sheet-close')).toBeNull()
+        expect(within(scroll()).queryByTestId('feedback-close')).toBeNull()
       }
     }
   )
@@ -351,23 +358,20 @@ describe('feedback sheets with the Android keyboard open', () => {
       check()
     })
 
-    it.each<Name>(['Bug', 'Idea', 'Rating'])(
-      '%s keeps Send when it mounts with the keyboard already up',
-      (name) => {
-        const { endCoordinates } = shown(284, bar)
-        jest.spyOn(Keyboard, 'metrics').mockReturnValue(endCoordinates)
-        for (const inset of [bar, 284 + bar]) {
-          mockInsets = { top: 0, bottom: inset, left: 0, right: 0 }
-          resize(390)
-          const { getByTestId, unmount } = render(
-            <TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>
-          )
-          const scroll = getByTestId(`${SHEETS[name].id}-sheet-scroll`)
-          expect(num(styleOf(scroll).marginBottom)).toBe(284 + bar)
-          unmount()
-        }
+    it.each(NAMES)('%s keeps Send when it mounts with the keyboard already up', (name) => {
+      const { endCoordinates } = shown(284, bar)
+      jest.spyOn(Keyboard, 'metrics').mockReturnValue(endCoordinates)
+      for (const inset of [bar, 284 + bar]) {
+        mockInsets = { top: 0, bottom: inset, left: 0, right: 0 }
+        resize(390)
+        const { getByTestId, unmount } = render(
+          <TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>
+        )
+        const scroll = getByTestId(`${SHEETS[name].id}-sheet-scroll`)
+        expect(num(styleOf(scroll).marginBottom)).toBe(284 + bar)
+        unmount()
       }
-    )
+    })
   })
 
   it('catches a keyboard that opened while the sheet was mounting', () => {
@@ -378,7 +382,7 @@ describe('feedback sheets with the Android keyboard open', () => {
     const { getByTestId } = render(
       <TamaguiProvider config={config}>{SHEETS.Bug.sheet}</TamaguiProvider>
     )
-    expect(num(styleOf(getByTestId('bug-report-sheet-sheet-scroll')).marginBottom)).toBe(332)
+    expect(num(styleOf(getByTestId('feedback-sheet-scroll')).marginBottom)).toBe(332)
   })
 
   it('never counts a keyboard twice over the whole pane, even with an old screen position', () => {
@@ -519,7 +523,7 @@ describe('feedback sheets with the Android keyboard open', () => {
       const native = view.UNSAFE_getByType(ScrollView).instance
       native.getInnerViewRef = () => ({})
       const scrollTo = (native.scrollTo = jest.fn())
-      const scroll = () => view.getByTestId('rating-feedback-sheet-sheet-scroll')
+      const scroll = () => view.getByTestId('feedback-sheet-scroll')
       const scrolledBy = (y: number) =>
         fireEvent(scroll(), 'scroll', {
           nativeEvent: { contentOffset: { y } },
@@ -823,14 +827,14 @@ describe('feedback sheets with the Android keyboard open', () => {
 
   it('keeps the field mounted and Close in place as the keyboard opens and hides', () => {
     const { getByTestId } = openWithKeyboard('Bug', 450, 266)
-    const scroll = () => within(getByTestId('bug-report-sheet-sheet-scroll'))
+    const scroll = () => within(getByTestId('feedback-sheet-scroll'))
     const field = getByTestId('bug-details-input')
-    expect(scroll().getByTestId('bug-report-sheet-close')).toBeTruthy()
+    expect(scroll().getByTestId('feedback-close')).toBeTruthy()
     emit('keyboardDidHide')
     // A remount would drop the uncontrolled Android draft and the keyboard focus.
     expect(getByTestId('bug-details-input')).toBe(field)
-    expect(scroll().queryByTestId('bug-report-sheet-close')).toBeNull()
-    expect(getByTestId('bug-report-sheet-close')).toBeTruthy()
+    expect(scroll().queryByTestId('feedback-close')).toBeNull()
+    expect(getByTestId('feedback-close')).toBeTruthy()
   })
 })
 
@@ -839,26 +843,25 @@ describe('feedback sheets with the Android keyboard open', () => {
 describe('feedback sheets on iPhone', () => {
   afterEach(() => jest.restoreAllMocks())
 
-  it.each<Name>(['Bug', 'Idea', 'Rating'])(
-    '%s insets its scroll area by the keyboard and lets its note grow',
-    (name) => {
-      jest.replaceProperty(Platform, 'OS', 'ios')
-      const { id, field, sheet } = SHEETS[name]
-      const { getByTestId, queryByTestId } = render(
-        <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
-      )
-      expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
-      expect(getByTestId(field).props.scrollEnabled).toBe(false)
-      // iOS measures the field at no more than this many lines, and would cut the rest off.
-      expect(getByTestId(field).props.numberOfLines).toBeUndefined()
-      expect(queryByTestId('caret-line-probe', { includeHiddenElements: true })).toBeNull()
-    }
-  )
+  it.each(NAMES)('%s insets its scroll area by the keyboard and lets its note grow', (name) => {
+    jest.replaceProperty(Platform, 'OS', 'ios')
+    const { id, field, kind, sheet } = SHEETS[name]
+    const { getByTestId, queryByTestId } = render(
+      <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
+    )
+    if (kind) fireEvent.press(getByTestId(kind))
+    expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
+    expect(getByTestId(field).props.scrollEnabled).toBe(false)
+    // iOS measures the field at no more than this many lines, and would cut the rest off.
+    expect(getByTestId(field).props.numberOfLines).toBeUndefined()
+    expect(queryByTestId('caret-line-probe', { includeHiddenElements: true })).toBeNull()
+  })
 
-  it.each<Name>(['Bug', 'Idea', 'Rating'])('%s leaves both alone on Android', (name) => {
+  it.each(NAMES)('%s leaves both alone on Android', (name) => {
     jest.replaceProperty(Platform, 'OS', 'android')
-    const { id, field, sheet } = SHEETS[name]
+    const { id, field, kind, sheet } = SHEETS[name]
     const { getByTestId } = render(<TamaguiProvider config={config}>{sheet}</TamaguiProvider>)
+    if (kind) fireEvent.press(getByTestId(kind))
     expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBeFalsy()
     expect(getByTestId(field).props.scrollEnabled).toBeUndefined()
   })

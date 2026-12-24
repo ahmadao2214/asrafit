@@ -16,7 +16,6 @@ import {
 } from '../lib/profileScreen'
 import { yearsChoiceFor, type YearsChoice } from '../lib/firstRun'
 import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
-import { programFeedbackContext } from '../lib/feedbackReportContext'
 import {
   SHEET_SAVE_FAILED,
   STILL_SAVING_SHEET,
@@ -100,13 +99,12 @@ export function useProfileScreen() {
         ? null
         : toProfileFacts({
             name: user?.name,
-            email: user?.email,
             gender: user?.gender,
             program,
             intakes: intakeHistory ?? [],
             trainingDays: trainingDays.value,
           }),
-    [loading, user?.name, user?.email, user?.gender, program, intakeHistory, trainingDays.value]
+    [loading, user?.name, user?.gender, program, intakeHistory, trainingDays.value]
   )
   const maxes: ProfileMaxWithDate[] = useMemo(() => toProfileMaxes(coreLifts ?? []), [coreLifts])
 
@@ -235,8 +233,6 @@ export function useProfileScreen() {
   return {
     sport,
     scheme,
-    /** Where the athlete is in the program, for a report filed from Profile. */
-    programContext: programFeedbackContext(program),
     profile,
     maxes,
     sheet,

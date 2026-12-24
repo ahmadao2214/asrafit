@@ -50,14 +50,6 @@ const ROWS = [
     says: ['Your assessment answer: 1–2 years.', EXPERIENCE_WHY],
     section: 'experience',
   },
-  {
-    id: 'profile-assessment',
-    spoken: 'Last assessment, Sep 28',
-    says: [
-      'You last answered the assessment on Sep 28. Your answers there, such as your sport, age and experience, set your program.',
-    ],
-    section: 'factors',
-  },
 ] as const
 
 describe('Profile Training info rows (#384)', () => {
@@ -121,14 +113,6 @@ describe('Profile Training info rows (#384)', () => {
     fireEvent.press(getByTestId('profile-category'))
     expect(getByTestId('profile-category-explanation')).toBeTruthy()
     expect(queryByTestId('profile-category-learn-more')).toBeNull()
-  })
-
-  it('still opens Training Science from the Learn row with no section', () => {
-    const onOpen = jest.fn()
-    const { getByTestId } = renderProfile(onOpen)
-    fireEvent.press(getByTestId('profile-training-science'))
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpen.mock.calls[0]).toEqual([])
   })
 
   it('opens the sheet from Training days, and only states the number without one (#266)', () => {

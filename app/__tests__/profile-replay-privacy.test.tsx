@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -43,26 +43,7 @@ jest.mock('../../hooks/useAuth', () => ({
     isLoading: false,
   }),
 }))
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => jest.fn(),
-  useSignOutFollow: () => {},
-}))
 
-const mockSheets = { rating: jest.fn(), bug: jest.fn(), feature: jest.fn() }
-jest.mock('../../components/feedback', () => ({
-  RatingFeedbackSheet: (props: unknown) => {
-    mockSheets.rating(props)
-    return null
-  },
-  BugReportSheet: (props: unknown) => {
-    mockSheets.bug(props)
-    return null
-  },
-  FeatureRequestSheet: (props: unknown) => {
-    mockSheets.feature(props)
-    return null
-  },
-}))
 jest.mock('../../components/ReplayExcludedSurface', () => {
   const { createElement } = jest.requireActual('react')
   const { View } = jest.requireActual('react-native')
@@ -88,10 +69,9 @@ const PROGRAM = {
   sportName: 'Basketball',
 }
 
-describe('Profile: manual feedback and replay privacy', () => {
+describe('Profile: replay privacy', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
-    Object.values(mockSheets).forEach((sheet) => sheet.mockClear())
   })
 
   it('draws Profile inside the replay-excluded surface', () => {
@@ -103,24 +83,5 @@ describe('Profile: manual feedback and replay privacy', () => {
     mockProgram = undefined
     const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
     expect(within(getByTestId('replay-excluded')).getByTestId('profile-loading')).toBeTruthy()
-  })
-
-  it('keeps program data out of bug reports and sends it for ratings and requests', () => {
-    const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
-    const programContext = { phase: 'SPP', week: 2, day: 3, skillLevel: 'Moderate' }
-
-    fireEvent.press(getByTestId('profile-feedback-rate'))
-    expect(mockSheets.rating).toHaveBeenLastCalledWith(
-      expect.objectContaining({ trigger: 'profile_manual', programContext })
-    )
-    fireEvent.press(getByTestId('profile-feedback-bug'))
-    expect(mockSheets.bug).toHaveBeenLastCalledWith(
-      expect.objectContaining({ source: 'profile', screenRoute: 'profile' })
-    )
-    expect(mockSheets.bug.mock.calls[0][0]).not.toHaveProperty('programContext')
-    fireEvent.press(getByTestId('profile-feedback-feature'))
-    expect(mockSheets.feature).toHaveBeenLastCalledWith(
-      expect.objectContaining({ screenRoute: '/(athlete)/profile', programContext })
-    )
   })
 })

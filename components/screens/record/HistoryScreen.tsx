@@ -29,6 +29,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { FeedbackFlag } from '../../feedback'
 import { useTourTarget } from '../../tour/targets'
 import { focusOn } from '../training/ScheduleMoveBar'
 import { ChooseLiftsSheet } from './ChooseLiftsSheet'
@@ -181,13 +182,8 @@ function Progress({
             />
           }
         >
-          <XStack minH={44} items="center" justify="space-between" gap="$3">
-            <Display
-              numeric
-              shrink={1}
-              accessibilityLiveRegion="polite"
-              testID={`${testID}-heading`}
-            >
+          <XStack minH={44} items="center" gap="$2">
+            <Display numeric flex={1} accessibilityLiveRegion="polite" testID={`${testID}-heading`}>
               {historyHeading(progress, phase)}
             </Display>
             {phase ? (
@@ -198,6 +194,7 @@ function Progress({
                 testID={`${testID}-show-all`}
               />
             ) : null}
+            <FeedbackFlag screen="history" />
           </XStack>
 
           <HistoryTape

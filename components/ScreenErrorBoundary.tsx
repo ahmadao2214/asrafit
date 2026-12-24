@@ -1,6 +1,7 @@
 import { Component, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Redirect,
+  useGlobalSearchParams,
   useIsFocused,
   useRouter,
   useSegments,
@@ -30,6 +31,7 @@ const NAMES: Record<string, string> = {
   profile: 'Profile',
   settings: 'App settings',
   'training-science': 'Training Science',
+  'whats-new': 'What’s new',
   workout: 'This workout',
 }
 
@@ -64,7 +66,11 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
   const ownTabBar = SCREENS_WITH_OWN_TAB_BAR.includes(route)
   const hasTabBar = ownTabBar || ROUTES_WITH_LAYOUT_TAB_BAR.includes(route)
 
-  const leave = () => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
+  // App settings opens What's new, and sometimes Training Science
+  const { from } = useGlobalSearchParams<{ from?: string }>()
+  const toSettings = route === 'whats-new' || (route === 'training-science' && from === 'settings')
+  const leave = () =>
+    router.navigate((toSettings ? '/(athlete)/settings' : ATHLETE_TAB_ROUTES[tab]) as never)
 
   useRetryOnReturn(retry)
 
@@ -84,7 +90,7 @@ function ScreenErrorBody({ retry }: Pick<ErrorBoundaryProps, 'retry'>) {
           hasTabBar
             ? undefined
             : {
-                label: `Go to ${NAMES[tab === 'today' ? 'index' : tab]}`,
+                label: `Go to ${NAMES[toSettings ? 'settings' : tab === 'today' ? 'index' : tab]}`,
                 onPress: leave,
                 testID: 'screen-error-leave',
               }

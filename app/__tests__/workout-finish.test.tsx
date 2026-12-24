@@ -62,6 +62,9 @@ const mockConvex = { query: () => mockReadSession() }
 /** What a refused save says in production: never why. */
 const SERVER_ERROR = '[Request ID: 0a1b2c3d4e5f6071] Server Error'
 
+// These tests tap faster than a thumb: no wait between the last set and Finish
+jest.mock('../../lib/finishGuard', () => ({ FINISH_GUARD_MS: 0 }))
+
 jest.mock('convex/react', () => ({
   useConvex: () => mockConvex,
   useQuery: (name: string) =>

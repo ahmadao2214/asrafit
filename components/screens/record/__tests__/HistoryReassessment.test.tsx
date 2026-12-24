@@ -4,6 +4,7 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { FeedbackOpener } from '../../../feedback/opener'
 import { CheckInScreen } from '../CheckInScreen'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
 import { HistoryScreen } from '../HistoryScreen'
@@ -52,6 +53,26 @@ function expectNoForbiddenCopy(rendered: ReturnType<typeof render>) {
     expect(text).not.toMatch(pattern)
   }
 }
+
+describe('the feedback flag on History', () => {
+  it.each([
+    [
+      'with workouts',
+      <HistoryScreen key="full" sport="basketball" scheme="chalkboard" {...historyData()} />,
+    ],
+    ['empty', <HistoryEmptyScreen key="empty" sport="basketball" scheme="chalkboard" />],
+  ])('names History, %s', (_state, screen) => {
+    const open = jest.fn()
+    const { getByRole } = render(
+      <FeedbackOpener.Provider value={{ current: 'history', isOpen: false, open }}>
+        {screen}
+      </FeedbackOpener.Provider>,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+    expect(open).toHaveBeenCalledWith({ screen: 'history', control: 'screen' })
+  })
+})
 
 describe('HistoryEmptyScreen', () => {
   it.each(SCHEMES)(

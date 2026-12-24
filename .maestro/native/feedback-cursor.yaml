@@ -30,18 +30,15 @@ appId: com.offseason.asrafit
     visible:
       id: today-workout-card
     timeout: 90000
-- tapOn: "Profile"
+- tapOn: "Program"
 - extendedWaitUntil:
     visible:
-      id: profile-title
-    timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-rate
-    direction: DOWN
+      id: send-feedback
     timeout: 30000
 - tapOn:
-    id: profile-feedback-rate
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-rating
 - extendedWaitUntil:
     visible:
       id: rating-note-input
@@ -52,18 +49,15 @@ appId: com.offseason.asrafit
       FIELD: rating-note-input
 - takeScreenshot: 01-rating-edited
 - tapOn:
-    id: rating-feedback-sheet-close
+    id: feedback-close
 - extendedWaitUntil:
     notVisible:
       id: rating-note-input
     timeout: 15000
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-bug
-    direction: DOWN
-    timeout: 30000
 - tapOn:
-    id: profile-feedback-bug
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-bug
 - extendedWaitUntil:
     visible:
       id: bug-title-input
@@ -78,18 +72,15 @@ appId: com.offseason.asrafit
       FIELD: bug-details-input
 - takeScreenshot: 02-bug-edited
 - tapOn:
-    id: bug-report-sheet-close
+    id: feedback-close
 - extendedWaitUntil:
     notVisible:
       id: bug-title-input
     timeout: 15000
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-feature
-    direction: DOWN
-    timeout: 30000
 - tapOn:
-    id: profile-feedback-feature
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-idea
 - extendedWaitUntil:
     visible:
       id: feature-title-input
@@ -104,7 +95,7 @@ appId: com.offseason.asrafit
       FIELD: feature-details-input
 - takeScreenshot: 03-idea-edited
 - tapOn:
-    id: feature-request-sheet-close
+    id: feedback-close
 - extendedWaitUntil:
     notVisible:
       id: feature-title-input

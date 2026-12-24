@@ -14,7 +14,7 @@ The equipment persona uses the generated Moderate Football workout in GPP week 1
 
 On Today, tap the workout title. Tap Home (its gear list opens), fold the list with nothing ticked (Bodyweight is chosen), switch to Gym, then choose Bodyweight. Open Bodyweight Squat, scroll to the form tips and close it. Restore Back Squat, then choose Bodyweight Squat again. Skip Trap Bar Deadlift, switch to Gym and back to Bodyweight, and check it still reads Undo skip. Start Workout, skip warm-up, and open the first Bodyweight Squat set. Add one rep, leave load at zero and tap Log Set in the editor. Pause and exit, then resume from Today and check that the set still reads Bodyweight and Done (#390).
 
-Use [First Run](./first-run.md) or [App settings](./app-settings.md) to change the default for future workouts.
+Use [First Run](./first-run.md) or [Profile](./profile.md) to change the default for future workouts.
 
 ## Driving it with Playwright and Maestro
 

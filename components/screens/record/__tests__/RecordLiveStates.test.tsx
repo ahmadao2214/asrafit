@@ -66,15 +66,7 @@ describe('Profile, with real-data states', () => {
     )
     expect(getByTestId('profile-title')).toHaveTextContent('Alexandra Montgomery-Okonkwo')
     expect(queryByTestId('profile-supporting')).toBeNull()
-    expect(queryByTestId('profile-phase-line')).toBeNull()
     expect(queryByTestId('profile-category')).toBeNull()
-    // A long address stays on one line, clipped in the middle; the row still says all of it
-    expect(getByTestId('profile-email-value')).toHaveTextContent(
-      SAMPLE_PROFILE_NEW_ATHLETE.email ?? ''
-    )
-    expect(getByTestId('profile-email').props.accessibilityLabel).toBe(
-      `Email, ${SAMPLE_PROFILE_NEW_ATHLETE.email}`
-    )
     // No max set: one action naming all three lifts, not three "+ Add max" tiles
     expect(getByTestId('profile-add-maxes').props.accessibilityLabel).toBe(
       'Add your maxes: Back squat, Bench press and Trap bar deadlift'
@@ -82,27 +74,6 @@ describe('Profile, with real-data states', () => {
     for (const max of SAMPLE_UNSET_MAXES) {
       expect(queryByTestId(`profile-max-${max.slug}`)).toBeNull()
     }
-  })
-
-  it('shows Feedback and Settings only when they are wired', () => {
-    const bare = renderIt(
-      <ProfileScreen sport="basketball" scheme="whiteboard" profile={SAMPLE_PROFILE} />
-    )
-    expect(bare.queryByTestId('profile-feedback')).toBeNull()
-    expect(bare.queryByTestId('profile-settings')).toBeNull()
-    const onOpenFeedback = jest.fn()
-    const wired = renderIt(
-      <ProfileScreen
-        sport="basketball"
-        scheme="whiteboard"
-        profile={SAMPLE_PROFILE}
-        onOpenFeedback={onOpenFeedback}
-        onOpenSettings={() => {}}
-      />
-    )
-    fireEvent.press(wired.getByTestId('profile-feedback-bug'))
-    expect(onOpenFeedback).toHaveBeenCalledWith('bug')
-    expect(wired.getByTestId('profile-app-settings')).toBeTruthy()
   })
 
   it('draws no tab bar of its own when the host navigator draws one', () => {

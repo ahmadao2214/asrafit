@@ -3,11 +3,13 @@ import { StyleSheet, Text, TextInput } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
+import { listenForBack } from '../../../hooks/useAndroidBackSheet'
+import { mockAndroidBack } from '../../../jest/androidBack'
 import { rememberAthleteSport } from '../../../lib/loadingMark'
 import { sportTheme } from '../../../lib/sportTokens'
-import { BugReportProvider } from '../BugReportProvider'
-import { BugAction, useBugSubview } from '../BugAction'
-import { BugReportSheet } from '../BugReportSheet'
+import { FeedbackFlag } from '../FeedbackFlag'
+import { FeedbackProvider } from '../FeedbackProvider'
+import { ReportBugAction } from '../ReportBugAction'
 import { SystemSheet } from '../../system/SystemSheet'
 import { TrainingScreen } from '../../screens/training/TrainingParts'
 import { SignInScreen } from '../../screens/onboarding/SignInScreen'
@@ -39,8 +41,12 @@ jest.mock('../../../hooks/useAuth', () => ({
 }))
 jest.mock('convex/react', () => ({ useMutation: () => mockSubmit }))
 jest.mock('../../../convex/_generated/api', () => ({
-  api: { feedback: { submitBugReport: 'submit' } },
+  api: {
+    feedback: { submitBugReport: 'submit' },
+    userPrograms: { getCurrentProgramState: 'program' },
+  },
 }))
+jest.mock('../../../hooks/useOptionalQuery', () => ({ useOptionalQuery: () => undefined }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -50,7 +56,7 @@ jest.mock('@tamagui/toast', () => ({ useToastController: () => ({ show: jest.fn(
 
 const Providers = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>
-    <BugReportProvider>{children}</BugReportProvider>
+    <FeedbackProvider>{children}</FeedbackProvider>
   </TamaguiProvider>
 )
 
@@ -59,12 +65,7 @@ function OtherInput() {
   return <TextInput testID="other-input" value={value} onChangeText={setValue} />
 }
 
-function ProgramMonth() {
-  useBugSubview('program', 'program_month')
-  return null
-}
-
-describe('Bug reporting entry points and privacy', () => {
+describe('Feedback entry points and privacy', () => {
   beforeEach(() => {
     mockClerkUser = null
     mockUser = { _id: 'never-send', email: 'private@example.com' }
@@ -75,10 +76,10 @@ describe('Bug reporting entry points and privacy', () => {
     mockSegments = ['(athlete)', 'workout', 'review', '[id]']
     rememberAthleteSport('Soccer', 'never-send')
     try {
-      const view = render(<BugAction screen="workout_review" control="workout" />, {
+      const view = render(<FeedbackFlag screen="workout_review" control="workout" />, {
         wrapper: Providers,
       })
-      fireEvent.press(view.getByTestId('report-bug'))
+      fireEvent.press(view.getByTestId('send-feedback'))
       const choice = await view.findByTestId('bug-severity-annoying')
       const color = () => StyleSheet.flatten(choice.props.style).borderColor
       expect(color()).toBe(sportTheme('soccer', 'whiteboard').marker.hex)
@@ -95,7 +96,7 @@ describe('Bug reporting entry points and privacy', () => {
     mockUser = null
     const app = () => (
       <Providers>
-        <BugAction />
+        <ReportBugAction />
       </Providers>
     )
     const { getByTestId, queryByTestId, queryByText, rerender } = render(app())
@@ -106,7 +107,7 @@ describe('Bug reporting entry points and privacy', () => {
     mockSegments = ['(athlete)', 'program']
     rerender(app())
     expect(getByTestId('bug-details-input').props.value).toBe('The link did not open')
-    expect(queryByText('Linked to your account')).toBeNull()
+    expect(queryByText(/Sent with your account/)).toBeNull()
     mockClerkUser = { id: 'second-clerk' }
     rerender(app())
     expect(queryByTestId('bug-details-input')).toBeNull()
@@ -117,23 +118,62 @@ describe('Bug reporting entry points and privacy', () => {
     mockSegments = ['(athlete)', 'program']
     const app = () => (
       <Providers>
-        <BugAction />
+        <FeedbackFlag />
       </Providers>
     )
     const { getByTestId, queryByTestId, rerender } = render(app())
-    fireEvent.press(getByTestId('report-bug'))
+    fireEvent.press(getByTestId('send-feedback'))
     await act(async () => {})
     fireEvent.changeText(getByTestId('bug-details-input'), 'private draft')
     mockUser = { _id: 'second' }
     rerender(app())
     expect(queryByTestId('bug-details-input')).toBeNull()
-    fireEvent.press(getByTestId('report-bug'))
+    fireEvent.press(getByTestId('send-feedback'))
     await act(async () => {})
     expect(getByTestId('bug-details-input').props.value).toBe('')
     expect(mockSubmit).not.toHaveBeenCalled()
   })
 
-  it.each(['email', 'code'] as const)('keeps the sign-in %s step free of reports', (step) => {
+  it('is a 44pt button that hears as Send feedback and names the screen it is on', async () => {
+    mockSegments = ['(athlete)', 'history']
+    mockSubmit.mockResolvedValue({})
+    const { getByRole, getByTestId, queryByTestId } = render(<FeedbackFlag />, {
+      wrapper: Providers,
+    })
+    const flag = getByRole('button', { name: 'Send feedback' })
+    expect(StyleSheet.flatten(flag.props.style)).toMatchObject({ width: 44, height: 44 })
+    fireEvent.press(flag)
+    await act(async () => {})
+    fireEvent.changeText(getByTestId('bug-title-input'), 'Wrong day')
+    fireEvent.changeText(getByTestId('bug-details-input'), 'Monday is crossed off')
+    await act(async () => {
+      fireEvent.press(getByTestId('bug-submit-button'))
+    })
+    expect(mockSubmit.mock.calls[0][0].context.screenRoute).toBe('history')
+    expect(queryByTestId('bug-title-input')).toBeNull()
+  })
+
+  it('closes on Android’s Back, and leaves the workout under it alone', () => {
+    const back = mockAndroidBack()
+    const pause = jest.fn()
+    const stop = listenForBack(pause)
+    try {
+      mockSegments = ['(athlete)', 'workout', 'execute', '[id]']
+      const { getByTestId, queryByTestId } = render(<FeedbackFlag />, { wrapper: Providers })
+      fireEvent.press(getByTestId('send-feedback'))
+      expect(getByTestId('bug-title-input')).toBeTruthy()
+      back.press()
+      expect(queryByTestId('bug-title-input')).toBeNull()
+      expect(pause).not.toHaveBeenCalled()
+      back.press()
+      expect(pause).toHaveBeenCalledTimes(1)
+    } finally {
+      stop()
+      back.restore()
+    }
+  })
+
+  it.each(['email', 'code'] as const)('keeps the sign-in %s step free of feedback', (step) => {
     mockSegments = ['(auth)', 'sign-in']
     mockUser = null
     const { getByTestId, queryByRole } = render(
@@ -141,7 +181,7 @@ describe('Bug reporting entry points and privacy', () => {
       { wrapper: Providers }
     )
     expect(getByTestId(`sign-in-screen-${step}-step`)).toBeTruthy()
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
   })
 
   // The Google callback is retired (#304): it redirects at once, so there is
@@ -151,115 +191,78 @@ describe('Bug reporting entry points and privacy', () => {
     mockUser = null
     const { getByTestId, queryByRole } = render(<GoogleSaveCallback />, { wrapper: Providers })
     expect(getByTestId('redirect')).toHaveTextContent(/^\/$/)
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
     expect(mockRedirect).not.toHaveBeenCalled()
     expect(mockSubmit).not.toHaveBeenCalled()
   })
 
-  it('keeps record loading and check-in steps free of report actions', () => {
+  it('keeps record loading and check-in steps free of feedback', () => {
     mockSegments = ['(reassessment)', 'maxes']
     const theme = { sport: 'basketball', scheme: 'whiteboard' } as const
     const { queryByRole, rerender } = render(<RecordLoadingScreen {...theme} />, {
       wrapper: Providers,
     })
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
     rerender(<ReassessmentLoading {...theme} />)
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
     rerender(
       <RecordShell {...theme} testID="check-in" onBack={jest.fn()} contextLabel="Step 2 of 3">
         <Text>Update maxes</Text>
       </RecordShell>
     )
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
   })
 
-  it.each(['week', 'month'] as const)('keeps the %s schedule free of report actions', (view) => {
+  it.each(['week', 'month'] as const)('keeps the %s schedule free of feedback', (view) => {
     mockSegments = ['(athlete)', 'program']
     const { queryByRole } = render(<ScheduleTopBar view={view} testID="schedule" />, {
       wrapper: Providers,
     })
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
   })
 
-  it.each(['today', 'program', 'history'] as const)(
-    'keeps the %s tab free of report actions',
-    (tab) => {
-      mockSegments = tab === 'today' ? ['(athlete)'] : ['(athlete)', tab]
-      const screen =
-        tab === 'history' ? (
-          <RecordShell
-            sport="basketball"
-            scheme="whiteboard"
-            activeTab={tab}
-            testID={tab}
-            hostTabBar
-          >
-            <Text>Past workouts</Text>
-          </RecordShell>
-        ) : (
-          <TrainingScreen
-            sport="basketball"
-            scheme="whiteboard"
-            activeTab={tab}
-            testID={tab}
-            ground={tab === 'program' ? 'board' : 'instrument'}
-          >
-            <Text>Heading</Text>
-            <Text>Body</Text>
-          </TrainingScreen>
-        )
-      const { queryByRole } = render(screen, { wrapper: Providers })
-      expect(queryByRole('button', { name: /report/i })).toBeNull()
-    }
-  )
-
-  it('remembers a subview and ignores a blurred Program tab', async () => {
-    mockSegments = ['(athlete)', 'program']
-    const { rerender, getByText } = render(<ProgramMonth />, { wrapper: Providers })
-    mockSegments = ['(athlete)', 'profile']
-    rerender(
-      <>
-        <ProgramMonth />
-        <BugReportSheet open source="profile" screenRoute="profile" onOpenChange={jest.fn()} />
-      </>
-    )
-    await act(async () => {})
-    expect(getByText('About Month schedule · Change')).toBeTruthy()
-  })
-
-  it('remembers the previous distinct screen when opening Profile', async () => {
-    mockSegments = ['(athlete)', 'history']
-    const { rerender, getByText } = render(<Text>History</Text>, {
-      wrapper: Providers,
-    })
-    mockSegments = ['(athlete)', 'profile']
-    rerender(<Text>Profile</Text>)
-    rerender(
-      <BugReportSheet open source="profile" screenRoute="profile" onOpenChange={jest.fn()} />
-    )
-    await act(async () => {})
-    expect(getByText('About History · Change')).toBeTruthy()
+  it.each(['today', 'program', 'history'] as const)('keeps the %s tab free of feedback', (tab) => {
+    mockSegments = tab === 'today' ? ['(athlete)'] : ['(athlete)', tab]
+    const screen =
+      tab === 'history' ? (
+        <RecordShell sport="basketball" scheme="whiteboard" activeTab={tab} testID={tab} hostTabBar>
+          <Text>Past workouts</Text>
+        </RecordShell>
+      ) : (
+        <TrainingScreen
+          sport="basketball"
+          scheme="whiteboard"
+          activeTab={tab}
+          testID={tab}
+          ground={tab === 'program' ? 'board' : 'instrument'}
+        >
+          <Text>Heading</Text>
+          <Text>Body</Text>
+        </TrainingScreen>
+      )
+    const { queryByRole } = render(screen, { wrapper: Providers })
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
   })
 
   it('keeps a signed-in draft and its original screen when navigation changes during a failed send', async () => {
     mockSegments = ['(athlete)', 'program']
     mockSubmit.mockRejectedValueOnce(new Error('sensitive service exception'))
-    const { getByTestId, getByText, queryByText, rerender } = render(<BugAction />, {
+    const { getByTestId, getByText, queryByText, rerender } = render(<FeedbackFlag />, {
       wrapper: Providers,
     })
-    fireEvent.press(getByTestId('report-bug'))
+    fireEvent.press(getByTestId('send-feedback'))
     await act(async () => {})
     fireEvent.changeText(getByTestId('bug-title-input'), 'No schedule')
     fireEvent.changeText(getByTestId('bug-details-input'), 'Nothing appeared')
     mockSegments = ['(athlete)', 'history']
-    rerender(<BugAction />)
+    rerender(<FeedbackFlag />)
     await act(async () => {
       fireEvent.press(getByTestId('bug-submit-button'))
     })
     expect(queryByText('sensitive service exception')).toBeNull()
     expect(getByTestId('bug-error')).toBeTruthy()
     expect(getByTestId('bug-title-input').props.value).toBe('No schedule')
-    expect(getByText('Program · Screen button')).toBeTruthy()
+    expect(getByText(/app version and the screen you’re on/)).toBeTruthy()
     await act(async () => {
       fireEvent.press(getByTestId('bug-submit-button'))
     })
@@ -277,7 +280,7 @@ describe('Bug reporting entry points and privacy', () => {
     })
   })
 
-  it('leaves sheets to the screen behind them: no report control of their own', async () => {
+  it('leaves sheets to the screen behind them: no feedback control of their own', async () => {
     mockSegments = ['(first-run)', 'reveal']
     mockUser = null
     const { getByTestId, queryByTestId, queryByLabelText } = render(
@@ -295,7 +298,7 @@ describe('Bug reporting entry points and privacy', () => {
     )
     await act(async () => {})
     expect(getByTestId('other-input')).toBeTruthy()
-    expect(queryByTestId('sheet-report-bug')).toBeNull()
-    expect(queryByLabelText('Report a bug')).toBeNull()
+    expect(queryByTestId('send-feedback')).toBeNull()
+    expect(queryByLabelText(/report|feedback/i)).toBeNull()
   })
 })

@@ -9,22 +9,11 @@ url: ${VERIFY_URL}
     timeout: 90000
 - tapOn: "Profile"
 - extendedWaitUntil:
-    visible: "Training info"
-    timeout: 30000
-# Scroll Profile to bring App settings into the viewport, then tap the real card
-- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.profileBottomUrl = base + '/profile#sign-out'}
-- openLink: ${output.profileBottomUrl}
-- extendedWaitUntil:
     visible:
-      id: "profile-app-settings|App settings"
+      id: profile-title
     timeout: 30000
-- tapOn:
-    id: "profile-app-settings|App settings"
-- extendedWaitUntil:
-    visible:
-      id: settings-title
-    timeout: 30000
-- assertVisible: "Privacy"
+- runFlow: ../subflows/_open-app-settings.yaml
+- assertVisible: "(?i)data & privacy"
 - assertVisible: "Share usage analytics"
 - assertVisible: "App activity and workout stats."
 # Maestro web reports no checked state, so the row's content carries it as an

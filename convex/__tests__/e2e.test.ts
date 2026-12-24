@@ -5,6 +5,7 @@ import { convexModules } from '../../jest/convexModules'
 import { isPrivateRatingEligible } from '../../lib/feedbackEligibility'
 import { sessionPrescription } from '../gppWorkoutSessions'
 import { isEquipmentFixture } from '../equipmentFixture'
+import { countsAsDone } from '../blockCompletion'
 import { mainTemplateIndices } from '../../lib/executionOrder'
 import { BLOCKED_CONVEX_HOSTS, E2E_DEV_HOST } from '../../scripts/verify/targets.mjs'
 
@@ -193,6 +194,14 @@ describe('e2e persona provisioning', () => {
       timezoneOffsetMinutes: 0,
     })
     expect([progress?.daysCompleted, progress?.weeksOnPlan]).toEqual([15, 2])
+
+    // Program shows today's workout as done; the two earlier weeks are only history
+    const done = await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      const sessions = await ctx.db.query('gpp_workout_sessions').collect()
+      return sessions.filter((session) => countsAsDone(session, program))
+    })
+    expect(done).toHaveLength(1)
 
     // Installed builds still call the old endpoint and read the old field names
     const legacy = await asPersona.query(api.workoutSessions.getHistory, {})
@@ -386,6 +395,9 @@ describe('e2e repeated-week persona', () => {
     expect(inspected.found && inspected.sessions.length).toBe(5)
     const program = await t.run((ctx) => ctx.db.query('user_programs').first())
     expect(program?.weeksPerPhase).toBe(5)
+    // Every finished workout belongs to this block, the first one too
+    const sessions = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
+    expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(5)
 
     // What the repeated-week flow sees: the workout week 2 missed, not done
     const asPersona = t.withIdentity({ subject: persona.clerkId, email })

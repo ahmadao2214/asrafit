@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { act, renderHook } from '@testing-library/react-native'
 import { useExerciseQueue } from '../../hooks/useExerciseQueue'
 import { PAUSE_TIMEOUT_MS, usePauseResume } from '../../hooks/usePauseResume'
@@ -359,7 +360,27 @@ describe('useSetLog', () => {
     }
   })
 
-  it('stops trying once the workout has ended or the screen is gone', async () => {
+  it('sends a waiting save at once when the app is put away, and only then', async () => {
+    // jest-expo mocks AppState; its handlers are only recorded
+    const listen = jest.mocked(AppState.addEventListener).mockClear()
+    const { result, save } = setup()
+    const put = async (state: 'inactive' | 'background') =>
+      act(async () => listen.mock.calls.forEach(([, handler]) => handler(state)))
+    await act(async () => {
+      jest.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    })
+    save.mockClear()
+    await put('background')
+    expect(save).not.toHaveBeenCalled()
+    act(() => result.current.logSet(0, 0, { completed: true, skipped: false }))
+    await put('inactive')
+    expect(save).not.toHaveBeenCalled()
+    await put('background')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0].exercises[1].sets[0].completed).toBe(true)
+  })
+
+  it('stops trying once the workout has ended, and after one last try once the screen is gone', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
       for (const leave of ['end', 'unmount']) {
@@ -374,7 +395,7 @@ describe('useSetLog', () => {
         await act(async () => {
           jest.advanceTimersByTime(120_000)
         })
-        expect([leave, save.mock.calls.length]).toEqual([leave, 1])
+        expect([leave, save.mock.calls.length]).toEqual([leave, leave === 'end' ? 1 : 2])
       }
     } finally {
       error.mockRestore()

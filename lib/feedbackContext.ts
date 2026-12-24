@@ -84,7 +84,7 @@ export function buildFeedbackContext(params: {
   return context
 }
 
-/** Only the technical fields displayed in the bug preview are sent. */
+/** The only technical fields a bug report sends. */
 export function bugContext(screenRoute: BugScreen) {
   return {
     screenRoute,

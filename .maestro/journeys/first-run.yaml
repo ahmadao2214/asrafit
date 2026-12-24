@@ -12,7 +12,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: "WELCOME BACK"
 - assertVisible: "ASRAFIT"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 01-promise
 # The screens' buttons and choice rows carry an accessibility label, which
 # Maestro web reports as the id, so they are tapped by their text. Inputs keep
@@ -28,7 +28,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "Pickleball"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 02-sport
 - tapOn: "Continue"
 # No set season keeps the plan the same whatever the date. The calendar
@@ -54,7 +54,7 @@ url: ${VERIFY_URL}
       id: "Back. Step 2 of 6.*First game, No set season.*"
     timeout: 15000
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 03-season
 - tapOn: "Continue"
 # Mon, Wed and Fri come preselected.
@@ -76,7 +76,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: ".* before your first game"
 - assertNotVisible: ".* sessions a week"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 04-days
 - tapOn: "Continue"
 # Equipment has its own step. Full gym comes preselected.
@@ -86,7 +86,7 @@ url: ${VERIFY_URL}
 - assertVisible: "4/6"
 - assertVisible: "Full gym"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # Some equipment opens the gear list. Saving it shows a count on the page.
 - tapOn:
     id: "first-run-equipment-home|Some equipment.*"
@@ -193,7 +193,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "about-gender-female|Gender, Female"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 05-about
 - tapOn: "Continue"
 # The finish: one athlete performs the plan over its category, level and size.
@@ -205,7 +205,7 @@ url: ${VERIFY_URL}
 - assertVisible: "12-week plan"
 - assertNotVisible: "See your play"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 06-reveal
 # A phase is one tap away, and says its weeks. Its dates wait in the sheet below.
 - tapOn:
@@ -269,7 +269,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertVisible: "Continue with Google"
 - assertNotVisible: "Continue with Apple"
 - takeScreenshot: 07-save-plan

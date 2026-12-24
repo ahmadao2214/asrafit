@@ -311,6 +311,27 @@ describe('maxes route → ReassessmentMaxesScreen', () => {
     })
   })
 
+  it('still says maxes updated after Back from the last step, with nothing left to change', async () => {
+    setData()
+    mockParams = ANSWERS
+    const { getByTestId, rerender } = render(<MaxesRoute />, { wrapper: AllTheProviders })
+    fireEvent.changeText(getByTestId('reassessment-maxes-bench_press-input'), '150')
+    const goOn = () =>
+      act(async () => {
+        fireEvent.press(getByTestId('reassessment-maxes-continue'))
+      })
+    await goOn()
+    // The saved max is the current one now
+    setData({
+      lifts: CORE_LIFTS.map((l) => (l.slug === 'bench_press' ? { ...l, currentMax: 150 } : l)),
+    })
+    rerender(<MaxesRoute />)
+    mockSetMultipleMaxes.mockClear()
+    await goOn()
+    expect(mockSetMultipleMaxes).not.toHaveBeenCalled()
+    expect(mockPush.mock.calls.map(([to]) => to.params.maxesUpdated)).toEqual(['true', 'true'])
+  })
+
   it('saves nothing when nothing changed', async () => {
     setData()
     mockParams = ANSWERS

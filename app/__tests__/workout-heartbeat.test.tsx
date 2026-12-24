@@ -36,7 +36,7 @@ jest.mock('../../convex/_generated/api', () => ({
 
 import { usePauseResume } from '../../hooks/usePauseResume'
 import { useSessionHeartbeat } from '../../hooks/useSessionHeartbeat'
-import { HEARTBEAT_MS } from '../../lib/sessionTiming'
+import { ABANDONED_AFTER_MS, HEARTBEAT_MS } from '../../lib/sessionTiming'
 
 type Session =
   | { _id: any; status: string; pausedAt?: number; pauseReason?: 'exit' | 'left_open' }
@@ -200,6 +200,23 @@ describe('the workout heartbeat', () => {
     expect(mockTouch).toHaveBeenCalledTimes(2)
     // Back from the lock screen: nothing pauses
     expect(mockPauseAbandoned).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks again before beating on a return after long enough away to count as left', async () => {
+    render(running)
+    await settle()
+    sendAppState('background')
+    await tick(ABANDONED_AFTER_MS)
+    let answer: (value: unknown) => void = () => {}
+    mockPauseAbandoned.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    sendAppState('active')
+    await tick(HEARTBEAT_MS)
+    expect(mockPauseAbandoned).toHaveBeenCalledTimes(2)
+    // A beat now would count the hours away as workout
+    expect(mockTouch).toHaveBeenCalledTimes(1)
+    answer({ paused: false })
+    await settle()
+    expect(mockTouch).toHaveBeenCalledTimes(2)
   })
 
   it("doesn't stack intervals when iOS flips inactive → active again and again", async () => {
