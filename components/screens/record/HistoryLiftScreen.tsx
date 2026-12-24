@@ -19,6 +19,7 @@ import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import {
   liftInView,
   pointLabel,
+  firstPointLine,
   pointLine,
   type HistoryLift,
   type HistoryPhase,
@@ -224,7 +225,7 @@ function LiftScreen({
               </Display>
               <Supporting numeric testID={`${testID}-line`}>
                 {lift.points.length === 1
-                  ? `${pointLine(point, view, phase, true)}. The line starts with your next one.`
+                  ? firstPointLine(point)
                   : pointLine(point, view, phase, at >= 0)}
               </Supporting>
             </>

@@ -494,15 +494,25 @@ export function pointLabel(point: LiftPoint): string {
   return [`${point.weight} pounds`, spoken, dayLabel(point.day)].filter(Boolean).join(', ')
 }
 
-/** `Mon, Dec 21. Up 35 lb since Oct 19.`: the line under the large weight. */
+/**
+ * `3 reps. Up 35 lb since Oct 19.`: the line under the large weight. The day is
+ * on the workout's own row. Empty for a set with no count and nothing to add.
+ */
 export function pointLine(
   point: LiftPoint,
   view: LiftInView,
   phase: HistoryPhase | null,
   picked: boolean
 ): string {
-  const line = [pointCount(point), dayLabel(point.day)].filter(Boolean).join(', ')
-  if (picked || view.up === null) return line
+  const count = pointCount(point)
+  if (picked || view.up === null) return count ?? ''
   const since = phase ? `in ${phase.word}` : `since ${shortDate(view.points[0].day)}`
-  return `${line}. Up ${view.up} lb ${since}.`
+  return sentences(count, `Up ${view.up} lb ${since}`)
 }
+
+/** `8 reps. The line starts with your next one.`: that line for a lift logged once. */
+export const firstPointLine = (point: LiftPoint) =>
+  sentences(pointCount(point), 'The line starts with your next one')
+
+const sentences = (...parts: (string | null)[]) =>
+  parts.flatMap((part) => (part ? [`${part}.`] : [])).join(' ')

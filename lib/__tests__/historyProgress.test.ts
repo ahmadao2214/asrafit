@@ -639,12 +639,9 @@ describe('a point in words', () => {
     const train = progress.phases[1]
     const all = liftInView(squat, progress, null)
     const inTrain = liftInView(squat, progress, train)
-    expect(pointLine(all.latest!, all, null, false)).toBe(
-      '3 reps, Mon, Dec 7. Up 35 lb since Oct 19.'
-    )
-    expect(pointLine(all.latest!, inTrain, train, false)).toBe(
-      '3 reps, Mon, Dec 7. Up 20 lb in Train.'
-    )
-    expect(pointLine(all.points[0], all, null, true)).toBe('5 reps, Mon, Oct 19')
+    expect(pointLine(all.latest!, all, null, false)).toBe('3 reps. Up 35 lb since Oct 19.')
+    expect(pointLine(all.latest!, inTrain, train, false)).toBe('3 reps. Up 20 lb in Train.')
+    expect(pointLine(all.points[0], all, null, true)).toBe('5 reps')
+    expect(pointLine({ ...all.latest!, reps: 0 }, all, null, false)).toBe('Up 35 lb since Oct 19.')
   })
 })
