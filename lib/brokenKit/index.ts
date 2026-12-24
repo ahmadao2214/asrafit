@@ -10,21 +10,9 @@ import { DEFAULT_SPORT } from '../sportTokens'
 import { crackedBallKit, offTheTeeKit, openSeamKit } from './balls'
 import { rolledMatKit, untiedBeltKit, untiedLaceKit } from './cloth'
 import { drawPoints } from './drawing'
-import {
-  brokenWicketKit,
-  discInTreeKit,
-  fallenHurdleKit,
-  fallenSignKit,
-  sunkenRopeKit,
-} from './field'
+import { brokenWicketKit, discInTreeKit, fallenHurdleKit, sunkenRopeKit } from './field'
 import { flatBallKit } from './flatBall'
-import {
-  limpBoardKit,
-  limpPomKit,
-  spilledPlatesKit,
-  tippedKettlebellKit,
-  tornStrapKit,
-} from './gym'
+import { limpPomKit, spilledPlatesKit, tippedKettlebellKit, tornStrapKit } from './gym'
 import type { Kit, KitBoard, KitMoment } from './kit'
 import { lostFeathersKit, poppedStringsKit } from './rackets'
 import { ballOf } from './prop'
@@ -51,10 +39,8 @@ const KITS: Readonly<Record<SportSlug, Kit>> = {
   cricket: brokenWicketKit,
   golf: offTheTeeKit,
   'track-sprints-jumps': fallenHurdleKit,
-  'track-distance': untiedLaceKit,
-  'cross-country': fallenSignKit,
+  running: untiedLaceKit,
   swimming: sunkenRopeKit,
-  diving: limpBoardKit,
   gymnastics: tornStrapKit,
   cheerleading: limpPomKit,
   wrestling: rolledMatKit,

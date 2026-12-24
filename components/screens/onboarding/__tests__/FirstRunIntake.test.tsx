@@ -73,11 +73,36 @@ describe('Step 1, the sport', () => {
     expect(screen.queryByTestId('sport-row-golf')).toBeNull()
     search('Pickle')
     expect(screen.getByText('In Popular, above: Pickleball.')).toBeTruthy()
-    search(' Jogging ')
-    expect(screen.getByText('In Popular, above: Track.')).toBeTruthy()
-    expect(screen.getByTestId('sport-row-cross-country')).toBeTruthy()
     search('no-such-sport')
     expect(screen.getByText('No sports match that search.')).toBeTruthy()
+  })
+
+  it.each([
+    'distance',
+    'Track (Distance)',
+    'track distance',
+    'cross country',
+    'Cross-Country',
+    'xc',
+    'jogging',
+    'runner',
+    'marathon',
+  ])('finds Running, and only Running, for "%s"', (words) => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search(` ${words} `)
+    const below = screen
+      .getAllByRole('radio')
+      .slice(PINNED_SPORTS.length)
+      .map((tile) => tile.props.accessibilityLabel)
+    expect(below).toEqual(['Running'])
+    expect(screen.queryByTestId('sport-search-popular')).toBeNull()
+  })
+
+  it('shows Running next to Track for "track", so a distance runner sees both', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search('track')
+    expect(screen.getByText('In Popular, above: Track.')).toBeTruthy()
+    expect(screen.getByTestId('sport-row-running')).toBeTruthy()
   })
 
   it('keeps the search field at the top while the keyboard is up, so its matches show', () => {

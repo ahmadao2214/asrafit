@@ -74,11 +74,20 @@ const TWO_LINE_LABELS: Partial<Record<SportSlug, string>> = {
 }
 
 /** What athletes type for a sport that its name doesn't say. */
-const RUNNING = ['running', 'runner', 'jogging', 'jogger'] as const
 const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
-  'track-sprints-jumps': RUNNING,
-  'track-distance': RUNNING,
-  'cross-country': RUNNING,
+  running: [
+    'runner',
+    'jogging',
+    'jogger',
+    'cross country',
+    'cross-country',
+    'xc',
+    'track (distance)',
+    'track distance',
+    'long distance',
+    'distance running',
+    'marathon',
+  ],
 }
 
 /** `query` is trimmed and in lower case. */
@@ -86,7 +95,7 @@ function matchesSearch(slug: SportSlug, query: string): boolean {
   return (
     SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) ||
     slug.includes(query) ||
-    !!SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
+    !!SEARCH_ALIASES[slug]?.some((alias) => alias.includes(query))
   )
 }
 
@@ -109,9 +118,7 @@ export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   cricket: 'Cricket',
   'ice-hockey': 'Ice Hockey',
   swimming: 'Swimming',
-  diving: 'Diving',
-  'track-distance': 'Track (Distance)',
-  'cross-country': 'Cross Country',
+  running: 'Running',
   golf: 'Golf',
   wrestling: 'Wrestling',
   'martial-arts': 'Martial Arts',

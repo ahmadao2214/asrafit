@@ -37,6 +37,8 @@ Also agreed:
 
 ## The 27 finishes
 
+Diving and Track (Distance) have since left the app, and Cross Country is now Running. This is the plan as it was approved.
+
 | Batch | Sport and finish |
 |---|---|
 | Done in #448 | Basketball dunk |

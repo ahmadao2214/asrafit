@@ -26,9 +26,7 @@ export const ALL_SPORTS = [
   'cricket',
   'ice-hockey',
   'swimming',
-  'diving',
-  'track-distance',
-  'cross-country',
+  'running',
   'golf',
   'wrestling',
   'martial-arts',
@@ -52,7 +50,15 @@ export type Scheme = (typeof SCHEMES)[number]
 
 export const DEFAULT_SPORT: SportSlug = 'basketball'
 
-const LEGACY_ALIASES: ReadonlyMap<string, SportSlug> = new Map([['track', 'track-sprints-jumps']])
+/**
+ * Names a sport went by before. Cross Country and Track (Distance) are Running now, and
+ * a deployment keeps their rows for the athletes who picked them.
+ */
+const LEGACY_ALIASES: ReadonlyMap<string, SportSlug> = new Map([
+  ['track', 'track-sprints-jumps'],
+  ['cross-country', 'running'],
+  ['track-distance', 'running'],
+])
 
 const SLUGS: ReadonlySet<string> = new Set(ALL_SPORTS)
 
@@ -62,14 +68,20 @@ export function isSportSlug(value: string): value is SportSlug {
 
 /**
  * A Convex display name ("Track (Sprints/Jumps)"), a slug ("track-sprints-jumps"),
- * or the legacy "track", as a canonical slug. Anything unknown is basketball.
+ * or a name the sport had before ("track", "Cross Country"), as a canonical slug.
+ * Null for a sport the app doesn't know.
  */
-export function resolveSportSlug(input: string | null | undefined): SportSlug {
-  if (!input) return DEFAULT_SPORT
+export function knownSportSlug(input: string | null | undefined): SportSlug | null {
+  if (!input) return null
   const slug = getSportSlug(input)
-  if (isSportSlug(slug)) return slug
-  return LEGACY_ALIASES.get(slug) ?? DEFAULT_SPORT
+  return isSportSlug(slug) ? slug : (LEGACY_ALIASES.get(slug) ?? null)
 }
+
+/** `knownSportSlug`, with basketball for anything unknown. */
+export function resolveSportSlug(input: string | null | undefined): SportSlug {
+  return knownSportSlug(input) ?? DEFAULT_SPORT
+}
+
 export type Token = Oklch & { hex: string }
 
 export type SportTheme = {

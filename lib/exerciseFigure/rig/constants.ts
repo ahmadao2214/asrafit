@@ -138,14 +138,12 @@ export const ENV_KIND_ID = {
   badminton_net: 105,
   home_plate: 106,
   end_zone: 107,
-  finish_line: 108,
   loaded_bar: 109,
   starting_blocks: 110,
   grass_course: 121,
   dojo_mat: 122,
   wrestling_mat: 123,
   panel_mat: 124,
-  dive_platform: 125,
   swim_block: 126,
   try_line: 127,
   disc_field: 128,
@@ -328,8 +326,7 @@ export const BALL_RADIUS = {
 export const VENUE = {
   /** The board to break: its middle and half sizes. The foot gets there at `hit`. */
   dojo_mat: { board: [0.211, -1.18, 1.36], half: [0.011, 0.16, 0.14], hit: 1.14 },
-  /** The deck's top is the floor and it ends at y 0. Water: how high it stands, when and where the hands go in, and how big a splash that makes. */
-  dive_platform: { water: -1.7, entry: 1.56, y: -1.38, size: 1 },
+  /** Water: how high it stands, when and where the hands go in, and how big a splash that makes. */
   swim_block: { water: -0.75, entry: 1.62, y: -3.31, size: 0.7 },
   /** Where the line runs across, on the dive's way. */
   try_line: { y: -2.3 },
@@ -370,7 +367,6 @@ export const VENUE = {
     ],
     line: 2.19,
   },
-  finish_line: { y: 1.65 },
   /** Where the course's flags stand along the run: the last one is the one to kick past. */
   grass_course: { flags: [2.3, -0.35] },
   /** The wicket is far enough behind the crease that the bat never crosses it on screen. */
