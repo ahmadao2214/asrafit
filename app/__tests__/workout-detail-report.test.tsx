@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, fireEvent, render, within } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 
@@ -72,13 +72,6 @@ jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanim
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'whiteboard' }))
 
-const mockBugSheet = jest.fn()
-jest.mock('../../components/feedback', () => ({
-  BugReportSheet: (props: unknown) => {
-    mockBugSheet(props)
-    return null
-  },
-}))
 jest.mock('../../components/ReplayExcludedSurface', () => {
   const { createElement } = jest.requireActual('react')
   const { View } = jest.requireActual('react-native')
@@ -90,14 +83,20 @@ jest.mock('../../components/ReplayExcludedSurface', () => {
 
 // eslint-disable-next-line import/first
 import WorkoutDetailRoute from '../(athlete)/workout/[id]'
+import { FeedbackOpener } from '../../components/feedback/opener'
 
+const mockOpen = jest.fn()
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
-  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+  <TamaguiProvider config={config}>
+    <FeedbackOpener.Provider value={{ current: 'workout_detail', isOpen: false, open: mockOpen }}>
+      {children}
+    </FeedbackOpener.Provider>
+  </TamaguiProvider>
 )
 
-describe('Workout detail: report and replay privacy', () => {
+describe('Workout detail: feedback and replay privacy', () => {
   beforeEach(() => {
-    mockBugSheet.mockClear()
+    mockOpen.mockClear()
     mockSession = null
     mockLastCompleted = null
   })
@@ -107,30 +106,20 @@ describe('Workout detail: report and replay privacy', () => {
     expect(within(getByTestId('replay-excluded')).getByTestId('workout-detail')).toBeTruthy()
   })
 
-  it('has one report control, labelled for the workout', () => {
-    const { getAllByRole } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
-    expect(
-      getAllByRole('button', { name: /report/i }).map((b) => b.props.accessibilityLabel)
-    ).toEqual(['Report a problem with this workout'])
-  })
-
-  it('opens a workout_detail bug report with the displayed workout name', async () => {
+  it('has one flag, which names the workout on screen', () => {
     mockSession = { _id: 'session_1', status: 'in_progress', templateId: 'template_1' }
-    const { getByTestId } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
-    expect(mockBugSheet).not.toHaveBeenCalled()
-
-    await act(async () => {
-      fireEvent.press(getByTestId('workout-detail-report'))
-    })
-
-    expect(mockBugSheet).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        open: true,
-        source: 'workout_detail',
-        screenRoute: 'workout_detail',
-        workoutContext: { workoutName: 'Lower Body Foundation' },
-      })
-    )
+    const { getByRole } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+    expect(mockOpen.mock.calls).toEqual([
+      [
+        {
+          screen: 'workout_detail',
+          control: 'workout',
+          source: 'workout_detail',
+          workout: { workoutName: 'Lower Body Foundation' },
+        },
+      ],
+    ])
   })
 
   describe('a completed workout, opened as its review', () => {
@@ -147,31 +136,22 @@ describe('Workout detail: report and replay privacy', () => {
       }
     })
 
-    it('draws the review with one report control, labelled for the workout', () => {
-      const { getByTestId, getAllByRole } = render(<WorkoutDetailRoute />, {
+    it('has one flag, which names the review without session identifiers', () => {
+      const { getByRole, getByTestId } = render(<WorkoutDetailRoute />, {
         wrapper: AllTheProviders,
       })
       expect(within(getByTestId('replay-excluded')).getByTestId('workout-review')).toBeTruthy()
-      expect(
-        getAllByRole('button', { name: /report/i }).map((b) => b.props.accessibilityLabel)
-      ).toEqual(['Report a problem with this workout'])
-    })
-
-    it('distinguishes the review from the detail without session identifiers', async () => {
-      const { getByTestId } = render(<WorkoutDetailRoute />, { wrapper: AllTheProviders })
-
-      await act(async () => {
-        fireEvent.press(getByTestId('workout-review-report'))
-      })
-
-      expect(mockBugSheet).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          open: true,
-          source: 'workout_detail',
-          screenRoute: 'workout_review',
-          workoutContext: { workoutName: 'Lower Body Foundation' },
-        })
-      )
+      fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+      expect(mockOpen.mock.calls).toEqual([
+        [
+          {
+            screen: 'workout_review',
+            control: 'workout',
+            source: 'workout_detail',
+            workout: { workoutName: 'Lower Body Foundation' },
+          },
+        ],
+      ])
     })
   })
 })

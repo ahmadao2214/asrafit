@@ -6,6 +6,7 @@ import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { SessionEnding } from '../../../lib/endingSessions'
 import { STILL_DISCARDING, STILL_FINISHING_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { FeedbackOrigin } from '../../feedback'
 import {
   ActionButton,
   Body,
@@ -218,8 +219,8 @@ export interface WorkoutDetailScreenProps {
   onStartWorkout?: () => void
   /** The text action under the notice. */
   onNoticeAction?: () => void
-  /** The bug button at the end of the top bar: report a problem with this workout. */
-  onReport?: () => void
+  /** The flag at the end of the top bar, and the workout its feedback names. */
+  feedback?: FeedbackOrigin
   testID?: string
 }
 
@@ -238,7 +239,7 @@ function WorkoutDetailInner({
   onOpenWarmup,
   onStartWorkout,
   onNoticeAction,
-  onReport,
+  feedback,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -284,13 +285,7 @@ function WorkoutDetailInner({
       }
     >
       <YStack gap="$2">
-        <DetailTopBar
-          context={data.context}
-          onBack={onBack}
-          onReport={onReport}
-          reportLabel="Report a problem with this workout"
-          testID={testID}
-        />
+        <DetailTopBar context={data.context} onBack={onBack} feedback={feedback} testID={testID} />
         <Display testID={`${testID}-title`}>{data.name}</Display>
         {data.meta ? (
           <XStack items="center" columnGap="$1" flexWrap="wrap">

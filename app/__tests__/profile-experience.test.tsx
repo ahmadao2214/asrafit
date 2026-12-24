@@ -59,14 +59,6 @@ jest.mock('../../components/SignOutButton', () => ({
   useSignOut: () => jest.fn(),
   useSignOutFollow: () => {},
 }))
-jest.mock('../../components/feedback/RatingFeedbackSheet', () => ({
-  RatingFeedbackSheet: () => null,
-}))
-jest.mock('../../components/feedback/BugReportSheet', () => ({ BugReportSheet: () => null }))
-jest.mock('../../components/feedback/FeatureRequestSheet', () => ({
-  FeatureRequestSheet: () => null,
-}))
-
 import ProfilePage from '../(athlete)/profile'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (

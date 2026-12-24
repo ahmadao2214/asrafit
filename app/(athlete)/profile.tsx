@@ -1,14 +1,14 @@
-import { useState } from 'react'
+import { useContext } from 'react'
 import { Platform } from 'react-native'
 import { type Href, useRouter } from 'expo-router'
-import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
+import { FeedbackOpener } from '../../components/feedback/opener'
 import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { ExperienceSheet } from '../../components/screens/record/ExperienceSheet'
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
-import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
+import { ProfileScreen } from '../../components/screens/record/ProfileScreen'
 import { ProfileSkeleton } from '../../components/screens/record/ProfileSkeleton'
 import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
 import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
@@ -23,7 +23,7 @@ export default function ProfilePage() {
   const screen = useProfileScreen()
   const tour = useAppTour()
   const signOut = useSignOut()
-  const [feedbackOpen, setFeedbackOpen] = useState<ProfileFeedback | null>(null)
+  const feedback = useContext(FeedbackOpener)
   // The Maestro sign-in flow opens /profile#sign-out and needs the control in view
   useSignOutFollow(() =>
     Platform.OS === 'web'
@@ -62,7 +62,9 @@ export default function ProfilePage() {
               : '/(athlete)/training-science'
           )
         }
-        onOpenFeedback={(which) => setFeedbackOpen(which)}
+        onOpenFeedback={(kind) =>
+          feedback?.open({ screen: 'profile', control: 'profile', source: 'profile', kind })
+        }
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
         onReplayTour={tour.replay}
         replayDisabled={!tour.canReplay}
@@ -141,43 +143,6 @@ export default function ProfilePage() {
               saving={name.saving}
               error={name.error}
             />
-            {feedbackOpen === 'rate' ? (
-              <RatingFeedbackSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                trigger="profile_manual"
-                screenRoute="/(athlete)/profile"
-                programContext={screen.programContext}
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
-            {feedbackOpen === 'bug' ? (
-              <BugReportSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                source="profile"
-                screenRoute="profile"
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
-            {feedbackOpen === 'feature' ? (
-              <FeatureRequestSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                screenRoute="/(athlete)/profile"
-                programContext={screen.programContext}
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
           </>
         }
       />

@@ -94,12 +94,6 @@ jest.mock('../../components/SignOutButton', () => ({
   useSignOut: () => jest.fn(),
   useSignOutFollow: () => {},
 }))
-jest.mock('../../components/feedback', () => ({
-  BugReportSheet: () => null,
-  FeatureRequestSheet: () => null,
-  RatingFeedbackSheet: () => null,
-}))
-
 import ProfilePage from '../(athlete)/profile'
 import { NOT_SAVED, STILL_SAVING } from '../../lib/trainingDaysSheet'
 

@@ -2,7 +2,7 @@ import React from 'react'
 import { act, render } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
-import { BugReporter } from '../../components/feedback/BugAction'
+import { FeedbackOpener } from '../../components/feedback/opener'
 import { TourContext } from '../../components/tour/targets'
 import config from '../../tamagui.config'
 import { analytics } from '../../lib/analytics'
@@ -222,7 +222,7 @@ jest.mock('../../hooks/useFeedbackPrompts', () => ({
 const mockRatingSheet = jest.fn((_props: Record<string, unknown>) => null)
 jest.mock('../../components/feedback', () => ({
   ...jest.requireActual('../../components/feedback'),
-  RatingFeedbackSheet: (props: Record<string, unknown>) => mockRatingSheet(props),
+  RatingPromptSheet: (props: Record<string, unknown>) => mockRatingSheet(props),
 }))
 
 import { fireEvent, within } from '@testing-library/react-native'
@@ -257,9 +257,9 @@ describe('Today route', () => {
   it('offers reporting only after account loading fails', () => {
     const open = jest.fn()
     const route = () => (
-      <BugReporter.Provider value={{ current: 'today', reporting: false, open }}>
+      <FeedbackOpener.Provider value={{ current: 'today', isOpen: false, open }}>
         <AthleteDashboard />
-      </BugReporter.Provider>
+      </FeedbackOpener.Provider>
     )
     mockAccount = 'loading'
     const { getByText, getByTestId, queryByRole, getByRole, rerender } = render(route(), {
@@ -1245,23 +1245,17 @@ describe('Today route', () => {
       }
     })
 
-    it("opens the private rating sheet with the program context and Today's paint when eligible", () => {
+    it("asks for a rating in Today's paint, and closes on a dismissal or a send", () => {
       mockRatingSheetOpen = true
       render(<AthleteDashboard />, { wrapper: AllTheProviders })
-      expect(mockRatingSheet).toHaveBeenCalled()
-      const props = mockRatingSheet.mock.calls[mockRatingSheet.mock.calls.length - 1][0]
-      expect(props).toEqual(
-        expect.objectContaining({
-          open: true,
-          trigger: 'post_workout_prompt',
-          screenRoute: '/(athlete)',
-          programContext: { phase: 'GPP', week: 2, day: 1, skillLevel: undefined },
-          sport: 'basketball',
-          scheme: mockScheme,
-          onOpenChange: mockSetRatingSheetOpen,
-          onDismiss: mockDismissRatingPrompt,
-        })
-      )
+      const props = mockRatingSheet.mock.lastCall![0] as Record<string, () => void>
+      expect(props).toMatchObject({ sport: 'basketball', scheme: mockScheme })
+      props.onSent()
+      expect(mockSetRatingSheetOpen.mock.calls).toEqual([[false]])
+      expect(mockDismissRatingPrompt).not.toHaveBeenCalled()
+      props.onDismiss()
+      expect(mockSetRatingSheetOpen).toHaveBeenCalledTimes(2)
+      expect(mockDismissRatingPrompt).toHaveBeenCalledTimes(1)
     })
   })
 })

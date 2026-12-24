@@ -11,6 +11,7 @@ import {
 } from '../../../lib/historyScreen'
 import { RowMark } from '../../calendar/CalendarMarks'
 import { MonthCalendar, type CrossOff, type MonthCalendarProps } from '../../calendar/MonthCalendar'
+import { FeedbackFlag } from '../../feedback'
 import {
   Body,
   Display,
@@ -192,9 +193,12 @@ export function HistoryScreen({
       testID={testID}
     >
       <YStack gap="$0.5">
-        <Display numeric testID={`${testID}-heading`}>
-          {heading}
-        </Display>
+        <XStack items="center" justify="space-between" gap="$3">
+          <Display numeric flex={1} testID={`${testID}-heading`}>
+            {heading}
+          </Display>
+          <FeedbackFlag screen="history" />
+        </XStack>
         {streak ? (
           <SectionTitle numeric color="marker" accessibilityRole="text" testID={`${testID}-streak`}>
             {streak}

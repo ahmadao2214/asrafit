@@ -19,7 +19,7 @@ import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../../lib/athleteTabs'
 import { hasUsableProgram } from '../../lib/firstRunRoutes'
 import { locate, type Screen } from './placement'
 import { TourContext, steps, type Step, type Target } from './targets'
-import { BugReporter } from '../feedback/BugAction'
+import { FeedbackOpener } from '../feedback/opener'
 import { TourOverlay } from './TourOverlay'
 
 type Cursor = { index: number; direction: 1 | -1 }
@@ -110,7 +110,7 @@ function AthleteTour({
   const router = useRouter()
   const tab = currentTab(useSegments())
   const focused = useIsFocused()
-  const reporting = useContext(BugReporter)?.reporting ?? false
+  const reporting = useContext(FeedbackOpener)?.isOpen ?? false
   const [cursor, setCursor] = useState<Cursor | null>(null)
   // Keep the destination free of prompts even when Today remounts after Profile.
   const [quietToday, setQuietToday] = useState(false)

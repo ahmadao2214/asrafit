@@ -48,21 +48,6 @@ jest.mock('../../components/SignOutButton', () => ({
   useSignOutFollow: () => {},
 }))
 
-const mockSheets = { rating: jest.fn(), bug: jest.fn(), feature: jest.fn() }
-jest.mock('../../components/feedback', () => ({
-  RatingFeedbackSheet: (props: unknown) => {
-    mockSheets.rating(props)
-    return null
-  },
-  BugReportSheet: (props: unknown) => {
-    mockSheets.bug(props)
-    return null
-  },
-  FeatureRequestSheet: (props: unknown) => {
-    mockSheets.feature(props)
-    return null
-  },
-}))
 jest.mock('../../components/ReplayExcludedSurface', () => {
   const { createElement } = jest.requireActual('react')
   const { View } = jest.requireActual('react-native')
@@ -74,6 +59,7 @@ jest.mock('../../components/ReplayExcludedSurface', () => {
 
 // eslint-disable-next-line import/first
 import ProfilePage from '../(athlete)/profile'
+import { FeedbackOpener } from '../../components/feedback/opener'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -91,7 +77,6 @@ const PROGRAM = {
 describe('Profile: manual feedback and replay privacy', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
-    Object.values(mockSheets).forEach((sheet) => sheet.mockClear())
   })
 
   it('draws Profile inside the replay-excluded surface', () => {
@@ -105,22 +90,21 @@ describe('Profile: manual feedback and replay privacy', () => {
     expect(within(getByTestId('replay-excluded')).getByTestId('profile-loading')).toBeTruthy()
   })
 
-  it('keeps program data out of bug reports and sends it for ratings and requests', () => {
-    const { getByTestId } = render(<ProfilePage />, { wrapper: AllTheProviders })
-    const programContext = { phase: 'SPP', week: 2, day: 3, skillLevel: 'Moderate' }
-
-    fireEvent.press(getByTestId('profile-feedback-rate'))
-    expect(mockSheets.rating).toHaveBeenLastCalledWith(
-      expect.objectContaining({ trigger: 'profile_manual', programContext })
+  it.each([
+    ['profile-feedback-rate', 'rating'],
+    ['profile-feedback-bug', 'bug'],
+    ['profile-feedback-feature', 'idea'],
+  ])('%s opens Send feedback on %s', (row, kind) => {
+    const open = jest.fn()
+    const { getByTestId } = render(
+      <FeedbackOpener.Provider value={{ current: 'profile', isOpen: false, open }}>
+        <ProfilePage />
+      </FeedbackOpener.Provider>,
+      { wrapper: AllTheProviders }
     )
-    fireEvent.press(getByTestId('profile-feedback-bug'))
-    expect(mockSheets.bug).toHaveBeenLastCalledWith(
-      expect.objectContaining({ source: 'profile', screenRoute: 'profile' })
-    )
-    expect(mockSheets.bug.mock.calls[0][0]).not.toHaveProperty('programContext')
-    fireEvent.press(getByTestId('profile-feedback-feature'))
-    expect(mockSheets.feature).toHaveBeenLastCalledWith(
-      expect.objectContaining({ screenRoute: '/(athlete)/profile', programContext })
-    )
+    fireEvent.press(getByTestId(row))
+    expect(open.mock.calls).toEqual([
+      [{ screen: 'profile', control: 'profile', source: 'profile', kind }],
+    ])
   })
 })

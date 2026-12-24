@@ -3,7 +3,7 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertVisible: "Continue with Google"
 - assertNotVisible: "Continue with Apple"
 - runFlow: ../subflows/_sign-in.yaml

@@ -1,5 +1,4 @@
-import { BugReporter } from '../../../../components/feedback/BugAction'
-import { useCallback, useContext } from 'react'
+import { useCallback } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ReplayExcludedSurface } from '../../../../components/ReplayExcludedSurface'
 import { WorkoutReviewScreen } from '../../../../components/screens/training/WorkoutReviewScreen'
@@ -44,7 +43,6 @@ function SessionReviewContent() {
   useAndroidBack(handleBack)
 
   const screen = useSessionReviewScreen(id)
-  const reporter = useContext(BugReporter)
 
   if (screen.status === 'signed-out') {
     return (
@@ -91,16 +89,11 @@ function SessionReviewContent() {
       scheme={scheme}
       onBack={handleBack}
       data={screen.data}
-      onReport={
-        reporter
-          ? () =>
-              reporter.open({
-                screen: 'workout_review',
-                control: 'workout',
-                workout: { workoutName: screen.data?.name },
-              })
-          : undefined
-      }
+      feedback={{
+        screen: 'workout_review',
+        control: 'workout',
+        workout: { workoutName: screen.data.name },
+      }}
     />
   )
 }
