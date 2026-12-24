@@ -154,7 +154,7 @@ describe('streakOf after the training days changed', () => {
 })
 
 describe('streakOf on hold', () => {
-  it('shows the hold from its first day until the day back', () => {
+  it('shows the hold until the athlete says they are back', () => {
     const on = (today: string, until?: string) =>
       streak(NOV_1, today, { holds: [{ from: '2026-11-10', until }] })
     expect(on('2026-11-09', '2026-11-25')).toBe('1 burning')
@@ -162,7 +162,8 @@ describe('streakOf on hold', () => {
     // A phone with its date a day slow
     expect(on('2026-11-09')).toBe('1 held')
     expect(on('2026-12-30')).toBe('1 held')
-    expect(on('2026-11-24', '2026-11-25')).toBe('1 held')
+    // Back in Tokyo, then flown west to the day before
+    expect(on('2026-11-24', '2026-11-25')).toBe('1 burning')
     expect(on('2026-11-25', '2026-11-25')).toBe('1 burning')
   })
 

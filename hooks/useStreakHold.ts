@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import { SHEET_SAVE_FAILED, notSavedTitle } from '../lib/saveMessages'
@@ -19,6 +19,15 @@ export function useStreakHold(user: { _id: string; clerkId: string } | null | un
   const answerAway = useMutation(api.streak.answerAway)
   const [save, setSave] = useState<{ user: string; what: HoldSave } | null>(null)
   const inFlight = useRef<string | null>(null)
+  // Who a failed save may be told to: nobody, once its athlete has signed out
+  const signedIn = useRef<string | undefined>(undefined)
+  const userId = user?._id
+  useEffect(() => {
+    signedIn.current = userId
+    return () => {
+      signedIn.current = undefined
+    }
+  }, [userId])
   // A save still going for the last account isn't this one's
   const saving = save && save.user === user?._id ? save.what : null
 
@@ -33,7 +42,7 @@ export function useStreakHold(user: { _id: string; clerkId: string } | null | un
           ? setHold({ held: what === 'hold', ...day })
           : answerAway({ away: what === 'yes', ...day }))
       } catch {
-        if (inFlight.current === user._id) {
+        if (signedIn.current === user._id) {
           tellAthlete(notSavedTitle('Your change'), SHEET_SAVE_FAILED)
         }
       } finally {

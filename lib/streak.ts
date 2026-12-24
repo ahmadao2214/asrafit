@@ -145,14 +145,9 @@ function countStreak({
   }
 
   const fire = (): Fire => {
-    // One still open counts whatever the phone's date says
-    if (
-      held.some(
-        ({ from, until }) => until === Infinity || (from <= todayNumber && todayNumber < until)
-      )
-    ) {
-      return 'held'
-    }
+    // Only what the athlete said decides, not the date: after flying west, the
+    // day back can still be tomorrow
+    if (held.some(({ until }) => until === Infinity)) return 'held'
     if (!everKept) return 'unlit'
     if (weeks === 0) return 'out'
     return short > 0 ? 'low' : 'burning'

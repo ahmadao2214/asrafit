@@ -10,6 +10,7 @@ let mockQueries: Record<string, unknown>
 const mockSetHold = jest.fn()
 const mockAnswerAway = jest.fn()
 const mockTell = jest.fn()
+const mockPrompts = jest.fn()
 
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: jest.fn() }),
@@ -29,11 +30,14 @@ jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-const mockUser = { _id: 'user_1', clerkId: 'clerk_1', name: 'Test Athlete' }
+let mockUser = { _id: 'user_1', clerkId: 'clerk_1', name: 'Test Athlete' }
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: mockUser, isLoading: false }) }))
 jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboard' }))
 jest.mock('../../hooks/useFeedbackPrompts', () => ({
-  useFeedbackPrompts: () => ({ ratingSheetOpen: false }),
+  useFeedbackPrompts: (args: { suppressPrompts: boolean }) => {
+    mockPrompts(args.suppressPrompts)
+    return { ratingSheetOpen: false }
+  },
 }))
 jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
 jest.mock('../../components/streak/StreakPicture', () => ({ StreakPicture: () => null }))
@@ -110,6 +114,7 @@ const waiting = (mutation: jest.Mock) => {
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 11, 24, 9) })
   jest.clearAllMocks()
+  mockUser = { _id: 'user_1', clerkId: 'clerk_1', name: 'Test Athlete' }
   mockSetHold.mockResolvedValue(null)
   mockAnswerAway.mockResolvedValue(null)
 })
@@ -145,6 +150,13 @@ describe('Today on hold', () => {
     }
   })
 
+  it('keeps the rating sheet away', () => {
+    held().unmount()
+    expect(mockPrompts).toHaveBeenLastCalledWith(true)
+    today({ getFullProgramCalendar: calendar(6, 'burning') })
+    expect(mockPrompts).toHaveBeenLastCalledWith(false)
+  })
+
   it('doesn’t show the workout first while the streak loads', () => {
     const view = held({ getFullProgramCalendar: undefined })
     expect(view.getByTestId('today-loading')).toBeTruthy()
@@ -173,6 +185,16 @@ describe('Today on hold', () => {
     expect(mockTell).toHaveBeenCalledTimes(1)
     await act(async () => fireEvent.press(view.getByTestId('today-back')))
     expect(mockSetHold).toHaveBeenCalledTimes(2)
+  })
+
+  it('doesn’t tell the next athlete that the last one’s didn’t save', async () => {
+    const save = waiting(mockSetHold)
+    const view = held()
+    fireEvent.press(view.getByTestId('today-back'))
+    mockUser = { _id: 'user_2', clerkId: 'clerk_2', name: 'Next Athlete' }
+    view.rerender(<Today />)
+    await save.fail()
+    expect(mockTell).not.toHaveBeenCalled()
   })
 })
 

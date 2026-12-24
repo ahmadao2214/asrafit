@@ -246,9 +246,9 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
-  // On hold Today is the campfire, whatever the day. A finished day shows the streak, with the session it grows for unless a
-  // check-in comes first; a rest day the streak and the next workout. Neither
-  // shows without them
+  // On hold Today is the campfire, whatever the day. A finished day shows the
+  // streak, with the session it grows for unless a check-in comes first; a rest
+  // day the streak and the next workout. Neither shows without them
   const boardLoading = todayWorkout?.done
     ? todaySession === undefined || calendar === undefined || reassessment === undefined
     : !todayWorkout && calendar === undefined
