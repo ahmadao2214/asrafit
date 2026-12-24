@@ -129,6 +129,22 @@ describe('changePosition: who may call it, and with what', () => {
     expect(await everything()).toEqual(before)
   })
 
+  it('changes nothing for a sport that asks nothing, even after its category moved', async () => {
+    const { t, userId, changeTo, everything } = await setup()
+    await t.run(async (ctx) => {
+      const program = await ctx.db
+        .query('user_programs')
+        .filter((q) => q.eq(q.field('userId'), userId))
+        .first()
+      const intake = await ctx.db.get(program!.intakeResponseId)
+      await ctx.db.patch(intake!.sportId, { name: 'Badminton', gppCategoryId: CATEGORY.speed })
+    })
+    const before = await everything()
+    expect(await changeTo(null)).toEqual({ changed: false, gppCategoryId: CATEGORY.power })
+    expect(await changeTo('guard')).toEqual({ changed: false, gppCategoryId: CATEGORY.power })
+    expect(await everything()).toEqual(before)
+  })
+
   it('changes nothing while the workouts are not loaded', async () => {
     const { changeTo, everything } = await setup({ loaded: false })
     const before = await everything()

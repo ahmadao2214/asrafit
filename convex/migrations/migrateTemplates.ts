@@ -171,12 +171,14 @@ export const relinkSessions = internalMutation({
         continue
       }
 
+      // The category it was done in: the athlete may have changed position since.
+      const categoryId = session.scalingSnapshot?.categoryId ?? program.gppCategoryId
       // Look up the new template by assignment coordinates
       const newTemplate = await ctx.db
         .query('program_templates')
         .withIndex('by_assignment', (q) =>
           q
-            .eq('gppCategoryId', program.gppCategoryId)
+            .eq('gppCategoryId', categoryId)
             .eq('phase', snapshot.phase)
             .eq('skillLevel', program.skillLevel)
             .eq('week', snapshot.week)
@@ -187,7 +189,7 @@ export const relinkSessions = internalMutation({
       if (!newTemplate) {
         results.sessionsFailed++
         results.errors.push(
-          `Session ${session._id}: no matching template for cat=${program.gppCategoryId} phase=${snapshot.phase} skill=${program.skillLevel} w=${snapshot.week} d=${snapshot.day}`
+          `Session ${session._id}: no matching template for cat=${categoryId} phase=${snapshot.phase} skill=${program.skillLevel} w=${snapshot.week} d=${snapshot.day}`
         )
         continue
       }

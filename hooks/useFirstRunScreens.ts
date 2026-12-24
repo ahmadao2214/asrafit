@@ -720,10 +720,11 @@ export function useFirstRunReveal(): AdaptedReveal {
   const answers = draft.answers
   if (!isComplete(answers) || !answered) {
     const missing = firstUnanswered(answers, positionAsked)
-    return {
-      state: 'redirect',
-      to: draft.lastStep === 'reveal' ? editHref(missing) : href(missing),
-    }
+    // The question can turn on after they answered the later ones: don't ask those again.
+    const wasDone =
+      draft.lastStep === 'reveal' ||
+      (missing === STEP_ROUTES.position && answers.years !== undefined)
+    return { state: 'redirect', to: wasDone ? editHref(missing) : href(missing) }
   }
   if (!ready) return { state: 'loading' }
 

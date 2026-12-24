@@ -1794,7 +1794,7 @@ export function seedInputsHash({
 
 // Pure: reseed unless the deployment holds templates across all categories and
 // was last seeded from exactly these inputs. Seeding reads and rewrites all
-// 1,764 templates (~6 MB of database I/O), so skipping it when unchanged keeps
+// 1,764 templates (~10 MB of database I/O), so skipping it when unchanged keeps
 // CI inside Convex's free 1 GB/month DB bandwidth cap.
 export function shouldSeed({ marker, hash, hasTemplates }) {
   return !(hasTemplates && marker && marker === hash)

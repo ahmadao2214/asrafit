@@ -175,4 +175,13 @@ describe('the position step (#499)', () => {
     expect(stackPath()).toEqual(['reveal?edit'])
     expect(category()).toBe('FORWARD')
   })
+
+  it('does not repeat the later questions when it turns on after they were answered', async () => {
+    const { position: _, ageGroup: __, ageCheck: ___, ...expired } = done
+    for (const older of [{ ...done, position: undefined }, expired]) {
+      await open('reveal', { answers: older, lastStep: 'about' })
+      expect(stackPath()).toEqual(['position?edit'])
+      screen.unmount()
+    }
+  })
 })

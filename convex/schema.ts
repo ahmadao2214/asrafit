@@ -227,7 +227,7 @@ export default defineSchema({
     gppCategoryId: v.number(), // 1-7
     phase: phaseValidator, // "GPP", "SPP", "SSP"
     skillLevel: skillLevelValidator, // "Novice", "Moderate", "Advanced"
-    week: v.number(), // 1-7 (within a phase)
+    week: v.number(), // 1-4 (within a phase)
     day: v.number(), // 1-7 (day of week)
 
     // Workout metadata
@@ -603,7 +603,7 @@ export default defineSchema({
      */
     scalingSnapshot: v.optional(
       v.object({
-        categoryId: v.number(), // 1-7 (Endurance, Power, Rotational, Strength)
+        categoryId: v.number(), // 1-7, see lib/positions
         phase: phaseValidator, // GPP, SPP, SSP
         ageGroup: ageGroupValidator, // 14-17, 18-35, 36+
         yearsOfExperience: v.number(), // Used to determine experience bucket

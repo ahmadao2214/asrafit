@@ -892,6 +892,10 @@ export const changePosition = mutation({
     if (!program || !sport) {
       throw new ConvexError('You need a training plan before you can change this.')
     }
+    // A sport that asks nothing has nothing to change.
+    if (!questionForSport(sport.name)) {
+      return { changed: false, gppCategoryId: program.gppCategoryId }
+    }
     const { gppCategoryId, position } = placeAthlete(sport, args.position)
     if (args.position !== null && position === undefined) {
       throw new ConvexError('Your sport doesn’t have that choice.')

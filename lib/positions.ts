@@ -180,7 +180,7 @@ const QUESTIONS = {
       {
         id: 'backs-receivers',
         name: 'Backs and receivers',
-        covers: 'Running back, receiver, cornerback, safety',
+        covers: 'Running back, receiver,\ncornerback, safety',
         short: 'BACK/REC',
         category: CATEGORY.speed,
       },
@@ -192,7 +192,7 @@ const QUESTIONS = {
       {
         id: 'hitter',
         name: 'Hitter',
-        covers: 'Outside, opposite, middle blocker',
+        covers: 'Outside, opposite,\nmiddle blocker',
         short: 'HITTER',
         category: CATEGORY.power,
       },

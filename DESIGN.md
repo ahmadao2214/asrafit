@@ -14,7 +14,7 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s scorebug week number, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), and Program’s See in History, and nowhere else.
+- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s scorebug week number, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), and Program’s See in History, and the picked part of the position field, the one place it fills an area, and nowhere else.
 - `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still or a finish strip. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
@@ -64,6 +64,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 
 - **First Run.** The question gets the screen. Only the scorebug sits above it, with Back in its step tile: no court, no logo, no sport mark. An answered scorebug cell opens its question.
 - **Sport.** The sport question.
+- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap anywhere picks the nearest part: `marker` spreads from the finger to fill it, the sport's mark hops to its name, and only then do its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals. “Not sure yet” sits under both and is an answer. Under Reduce Motion the fill and the mark are just there.
 - **First-game date.** A date. No week-count chips. The suggested date is dashed until one is chosen.
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
@@ -74,7 +75,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 **Instrument screens**, none of which draws a play unless its line says so
 
 - **Splash.** Start on plain Basketball Chalkboard. Draw the AF outline in chalk, then use Daybreak + Handoff into Today.
-- **Your plan.** One athlete performs the three phases, about half the screen tall, with no court. Under it: category and level, the plan's length, one line that follows the move, and a line for each phase that fills with it, over its name. Save stays at the bottom, over Preview Week 1 and Edit answers, each a sheet. The phases' dates are on Preview Week 1 only.
+- **Your plan.** One athlete performs the three phases, about half the screen tall, with no court. Under it: the position alone, or category and level without one, the plan's length, one line that follows the move, and a line for each phase that fills with it, over its name. Save stays at the bottom, over Preview Week 1 and Edit answers, each a sheet. The phases' dates are on Preview Week 1 only.
 - **Today.** The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in card (“Your Build phase is over”, “A 3-step check-in unlocks Train”, “Start check-in ›”: one bordered card, pressable end to end, the action in `marker` text, never a fill) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program.
 - **Program schedule.** Two views of one schedule, Week first. Week is seven rows, Sunday to Saturday, each workout with a grip and Move. Month is a wall calendar the athlete crosses off: a hand-drawn cross for a finished workout, one stroke for one not finished, a drawn ring on today, and the workouts ahead, each its first word on a soft tile where its cross will land, fainter when it can’t move. Under the month, the tapped day: its date, then each workout. A finished or unfinished one is History’s row, without the date, and opens as it does there; under them, one See in History in `marker`. A workout being moved: its own day and the one under the finger take a 2pt `marker` outline, days that take it a dashed hairline (the outline stands in for the tile), and the rest of the month fades to 0.4. One line docked over the tab bar says “Pick a day for …” with Cancel, or why a move didn’t happen.
 - **Workout detail.** The session’s lifts.
@@ -91,6 +92,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **What’s new.** Words only: days, then a title and one line each. Nothing to press but Back.
 - **Max sheet.** A sheet on Profile.
 - **Training days sheet.** A short sheet on Profile, opened by the Training days row. The First Run's seven day tiles, Monday first, a chosen one outlined in `marker`; one line once they change, “Starts Dec 29”; Save. No workouts, totals or explanations: Program shows those.
+- **Position sheet.** A sheet on Profile the height of the screen, opened by the Position, Event or Style row under Category. The First Run's field again, one line that says what a change does, in room kept for it, and a button named for the result: Switch my plan, Save, or Keep my plan.
 - **Settings.** Appearance is Use device, Whiteboard or Chalkboard.
 - **Paywall.** A still of the athlete’s play, on the instrument ground. The still’s own ground is `boardSurface`.
 - **Sign in, Save plan, Check-in, Profile.** Nothing beyond the instrument rules.

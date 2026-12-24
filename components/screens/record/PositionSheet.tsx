@@ -10,6 +10,7 @@ import { FeedbackError } from '../../feedback/FeedbackParts'
 import { PositionPicker } from '../../position/PositionPicker'
 import {
   ActionButton,
+  MAX_FONT_SCALE,
   Supporting,
   SystemSheet,
   SystemThemeProvider,
@@ -124,7 +125,7 @@ export function PositionSheet({
   const slug = resolveSportSlug(sport)
   const window = useWindowDimensions()
   const insets = useSafeAreaInsets()
-  const scale = Math.max(1, useFontScale())
+  const scale = Math.min(MAX_FONT_SCALE.running, Math.max(1, useFontScale()))
   const question = positionQuestion(slug)
   if (!question) return null
 

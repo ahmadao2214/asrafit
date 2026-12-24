@@ -83,9 +83,10 @@ const routes = new Map<string, BugScreen>([
   ['(auth)/google-save-callback', 'google_callback'],
   ['(first-run)', 'welcome'],
   ['(first-run)/sport', 'sport'],
+  // Position and equipment share a subject: a new one changes what the deployed backend accepts.
+  ['(first-run)/position', 'sport'],
   ['(first-run)/season', 'season'],
   ['(first-run)/days', 'days'],
-  // Shares the days subject: a new one changes what the deployed backend accepts.
   ['(first-run)/equipment', 'days'],
   ['(first-run)/about', 'about'],
   ['(first-run)/reveal', 'reveal'],

@@ -134,8 +134,10 @@ export const seedSports = internalMutation({
 /**
  * Bring an older deployment's categories and sports in line with the catalog:
  * the seeds above only add rows. Run it after the workouts for categories 5 to 7
- * are loaded, because a sport can't move to a category with none. An athlete's
- * own plan keeps the category it has.
+ * are loaded, because a sport can't move to a category with none, and after the
+ * app that knows those categories is out on web and phones: an older one shows
+ * Badminton and Ultimate Frisbee Power's first week and then saves Speed. An
+ * athlete's own plan keeps the category it has.
  */
 export const updateSportCategories = internalMutation({
   args: {},

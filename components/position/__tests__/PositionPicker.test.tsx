@@ -1,4 +1,5 @@
 import React from 'react'
+import { StyleSheet } from 'react-native'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -87,5 +88,14 @@ describe('PositionPicker', () => {
     expect(screen.queryByTestId('position-picker-field')).toBeNull()
     expect(screen.getByText('GOALKEEPER')).toBeTruthy()
     expect(spoken()).toHaveLength(5)
+  })
+  it('stops growing at the running-text cap', () => {
+    show({ sport: 'swimming', value: 'sprint' }, 3.5)
+    const size = (scale: number) => {
+      screen.unmount()
+      show({ sport: 'swimming', value: 'sprint' }, scale)
+      return StyleSheet.flatten(screen.getByText('50m, 100m', HIDDEN).props.style).fontSize
+    }
+    expect(size(3.5)).toBe(size(1.5))
   })
 })

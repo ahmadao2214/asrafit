@@ -33,7 +33,14 @@ import {
 } from '../../lib/positions'
 import type { Pt } from '../../lib/sportBoards'
 import { SportMark } from '../sport-icon/SportMark'
-import { MUTED_OPACITY, hexWithAlpha, markerInk, useFontScale, useSystemRoles } from '../system'
+import {
+  MAX_FONT_SCALE,
+  MUTED_OPACITY,
+  hexWithAlpha,
+  markerInk,
+  useFontScale,
+  useSystemRoles,
+} from '../system'
 import { useRadioNavigation } from '../system/useRadioNavigation'
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
@@ -44,6 +51,9 @@ const BODY_STRONG = 'PlusJakartaSansSemiBold'
 
 /** Above this text size the names outgrow their zones, so the field gives way to words. */
 const FIELD_MAX_FONT_SCALE = 1.3
+/** The same on a field narrower than a 360-wide phone gives it. */
+const NARROW_FIELD = 320
+const NARROW_MAX_FONT_SCALE = 1.15
 const UNSURE_HEIGHT = 48
 const FIELD_MIN_HEIGHT = 280
 /** Under this height a field shows its short crop, so the names keep their room. */
@@ -87,9 +97,9 @@ export function PositionPicker({
   testID = 'position-picker',
 }: PositionPickerProps) {
   const board = ground ?? String(useSystemRoles().boardSurface)
-  const fontScale = useFontScale()
+  const fontScale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
   const room = height - UNSURE_HEIGHT
-  const drawn = fontScale <= FIELD_MAX_FONT_SCALE
+  const drawn = fontScale <= (width < NARROW_FIELD ? NARROW_MAX_FONT_SCALE : FIELD_MAX_FONT_SCALE)
   const field = useMemo(
     () => (drawn ? positionField(sport, room < SHORT_FIELD) : null),
     [drawn, sport, room]
@@ -162,6 +172,7 @@ function Unsure({
       })}
     >
       <Text
+        maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         style={{
           fontFamily: BODY_STRONG,
           fontSize: 16,
@@ -188,9 +199,9 @@ function pressPoint(event: GestureResponderEvent | undefined): Pt | null {
       }
     | undefined
   if (!native) return null
-  const web = Platform.OS === 'web'
-  if (web && !native.detail) return null
-  const [x, y] = web ? [native.offsetX, native.offsetY] : [native.locationX, native.locationY]
+  // A web click is a mouse event, with no `detail` from a key press. Everything else is a touch.
+  const clicked = Platform.OS === 'web' && !!native.detail
+  const [x, y] = clicked ? [native.offsetX, native.offsetY] : [native.locationX, native.locationY]
   return Number.isFinite(x) && Number.isFinite(y) ? { x: x!, y: y! } : null
 }
 
@@ -571,6 +582,7 @@ function FieldNames({
       <HoppingMark
         sport={sport}
         size={mark}
+        answered={!!picked}
         at={picked?.width ? picked.markAt : null}
         colors={colors}
       />
@@ -722,11 +734,14 @@ function FieldName({
 function HoppingMark({
   sport,
   size,
+  answered,
   at,
   colors,
 }: {
   sport: string
   size: number
+  /** Whether a name is picked. */
+  answered: boolean
   at: Pt | null
   colors: FieldColors
 }) {
@@ -735,15 +750,18 @@ function HoppingMark({
   const start = useSharedValue<Pt>(at ?? { x: 0, y: 0 })
   const end = useSharedValue<Pt>(at ?? { x: 0, y: 0 })
   const drop = useSharedValue(0)
+  const placed = useSharedValue(0)
   const last = useRef<Pt | null>(null)
-  const opened = useRef(false)
+  // Its place comes a layout after the answer it opened with, and is no news.
+  const still = useRef(answered)
   const [x, y] = [at?.x, at?.y]
   useEffect(() => {
     const was = last.current
     last.current = x === undefined || y === undefined ? null : { x, y }
     if (!last.current) return
-    const first = !opened.current
-    opened.current = true
+    const first = still.current
+    still.current = false
+    placed.value = 1
     const to = last.current
     end.value = to
     start.value = was ?? { x: to.x, y: to.y - size }
@@ -757,14 +775,14 @@ function HoppingMark({
       duration: was ? HOP_MS : SETTLE_MS,
       easing: Easing.inOut(Easing.quad),
     })
-  }, [x, y, size, reduced, hop, start, end, drop])
+  }, [x, y, size, reduced, hop, start, end, drop, placed])
 
   const flight = useAnimatedStyle(() => {
     const t = hop.value
     const lift = drop.value ? 0 : 26 * 4 * t * (1 - t)
     const turn = drop.value ? 0 : (end.value.x >= start.value.x ? 360 : -360) * t
     return {
-      opacity: drop.value ? t : 1,
+      opacity: placed.value * (drop.value ? t : 1),
       transform: [
         { translateX: start.value.x + (end.value.x - start.value.x) * t - size / 2 },
         { translateY: start.value.y + (end.value.y - start.value.y) * t - size / 2 - lift },

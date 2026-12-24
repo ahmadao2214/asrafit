@@ -1747,10 +1747,9 @@ export async function openWorkoutsChangedBy(ctx: QueryCtx, refresh: CategoryRefr
  * workout still stops it. 'all' is for test databases.
  *
  * Run once per category to stay within Convex mutation time limits:
- *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1}'
- *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 2}'
- *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 3}'
- *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 4}'
+ *   npx convex run generateTemplates:regenerateCategoryTemplates '{"categoryId": 1, "failOnErrors": true}'
+ * and the same for 2 to 7. Without failOnErrors a workout that can't be made is skipped,
+ * and the position question can turn on with a gap behind it.
  */
 export const regenerateCategoryTemplates = internalMutation({
   args: {

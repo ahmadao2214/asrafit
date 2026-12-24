@@ -26,6 +26,7 @@ import { athleteDayArgs } from './athleteClock'
 import { slotKey, workoutSlotArgs } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { isAboveLevel } from './programShape'
+import { CATEGORY_NAMES, isCategoryId } from '../lib/positions'
 
 /**
  * Program Templates - The Logic Engine
@@ -623,14 +624,6 @@ export const getWorkoutWithScaling = query({
           equipment.setup
         )
 
-    // Category name mapping for display
-    const categoryNames: Record<number, string> = {
-      1: 'Endurance',
-      2: 'Power',
-      3: 'Rotational',
-      4: 'Strength',
-    }
-
     return {
       ...template,
       exercises: scaledExercises.map((row) => ({
@@ -670,7 +663,7 @@ export const getWorkoutWithScaling = query({
       // User-friendly scaling info for display
       scalingInfo: {
         ageGroup,
-        categoryName: categoryNames[categoryId] || 'General',
+        categoryName: isCategoryId(categoryId) ? CATEGORY_NAMES[categoryId] : 'General',
       },
     }
   },
