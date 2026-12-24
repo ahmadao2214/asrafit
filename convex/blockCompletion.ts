@@ -5,12 +5,15 @@ import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMappin
  * Which completed sessions still mark a workout as done.
  *
  * A phase can run more than once: the athlete can repeat a block after the
- * check-in, and SSP wraps back to GPP. A session from an earlier run of the
- * phase the athlete is in now (before program.phaseStartDate) is history,
- * not progress in this block, so it doesn't mark the workout done. Sessions
- * from other phases still do, so past phases stay done on the calendar.
- * Past performance ("last time you did this") reads sessions directly and is
- * not affected.
+ * check-in, and SSP wraps back to GPP. A session begun in an earlier run of
+ * the phase the athlete is in now, or in an earlier cycle, is history, not
+ * progress, so it doesn't mark the workout done. Sessions from this cycle's
+ * other phases still do, so past phases stay done on the calendar. The start
+ * decides, not the finish: a workout left open over a check-in belongs to the
+ * block it began in, and advanceFinishedWorkout doesn't move the program for
+ * it either. One gap: while SSP is being repeated, sessions of the other
+ * phases count from any cycle (see cycleStartedAt). Past performance ("last
+ * time you did this") reads sessions directly and is not affected.
  */
 export type BlockSession = {
   status: string
@@ -23,14 +26,29 @@ export type BlockSession = {
 export type BlockProgram = {
   currentPhase: string
   phaseStartDate: number
+  sspReassessmentCompletedAt?: number
+}
+
+/**
+ * When this run through the three phases began, if an earlier one ended: the
+ * check-in after SSP. While SSP itself is being repeated that check-in is the
+ * repeat's, and the cycle's own start isn't known.
+ */
+function cycleStartedAt(program: BlockProgram): number | undefined {
+  const lastWrap = program.sspReassessmentCompletedAt
+  const repeatingSSP = program.currentPhase === 'SSP' && program.phaseStartDate === lastWrap
+  return repeatingSSP ? undefined : lastWrap
 }
 
 export function countsAsDone(session: BlockSession, program: BlockProgram): boolean {
   if (session.status !== 'completed') return false
   // Doing a finished workout again is extra work, not progress
   if (session.redo) return false
-  if (session.templateSnapshot?.phase !== program.currentPhase) return true
-  return (session.completedAt ?? session.startedAt) >= program.phaseStartDate
+  const since =
+    session.templateSnapshot?.phase === program.currentPhase
+      ? program.phaseStartDate
+      : cycleStartedAt(program)
+  return since === undefined || session.startedAt >= since
 }
 
 const PHASES = ['GPP', 'SPP', 'SSP']

@@ -35,6 +35,9 @@ const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 const mockPause = jest.fn().mockResolvedValue({ success: true })
 
+// These tests tap faster than a thumb: no wait between the last set and Finish
+jest.mock('../../lib/finishGuard', () => ({ FINISH_GUARD_MS: 0 }))
+
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),

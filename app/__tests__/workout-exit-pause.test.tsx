@@ -2,6 +2,8 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { FINISH_GUARD_MS } from '../../lib/finishGuard'
+import { mockAndroidBack } from '../../jest/androidBack'
 
 const exercise = (id: string, name: string, sets: number) => ({
   exerciseId: id,
@@ -34,13 +36,21 @@ const mockPause = jest.fn().mockResolvedValue({ success: true })
 const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockAbandon = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
+const mockUpdate = jest.fn().mockResolvedValue({ success: true })
+const mockComplete = jest.fn().mockResolvedValue({ success: true })
+let mockFocused = true
 
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: jest.fn() }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
-    ({ pauseSession: mockPause, resumeSession: mockResume, abandonSession: mockAbandon })[name] ??
-    jest.fn().mockResolvedValue(undefined),
+    ({
+      pauseSession: mockPause,
+      resumeSession: mockResume,
+      abandonSession: mockAbandon,
+      updateProgress: mockUpdate,
+      completeSession: mockComplete,
+    })[name] ?? jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
@@ -63,8 +73,9 @@ jest.mock('../../convex/_generated/api', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => ({ id: 'session_1' }),
-  // Focus runs once, on mount
-  useFocusEffect: (cb: () => void) => jest.requireActual('react').useEffect(cb, [cb]),
+  // Focus runs on mount, while the screen is in front
+  useFocusEffect: (cb: () => void) =>
+    jest.requireActual('react').useEffect(() => (mockFocused ? cb() : undefined), [cb]),
 }))
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -166,6 +177,66 @@ describe('Exiting a workout', () => {
     expect(mockPause).not.toHaveBeenCalled()
     expect(mockReplace).not.toHaveBeenCalled()
   })
+
+  // The pause already carries the log: a set logged after it was lost
+  it("can't be backed out of, or logged into, while the pause is on its way", async () => {
+    let land!: (result: unknown) => void
+    mockPause.mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    const back = mockAndroidBack()
+    try {
+      const { getByTestId, findByTestId } = renderSession()
+      fireEvent.press(getByTestId('execute-exit'))
+      const pause = await findByTestId('execute-pause-primary')
+      await act(async () => {
+        fireEvent.press(pause)
+      })
+      fireEvent.press(getByTestId('execute-pause-keep-going'))
+      expect(getByTestId('execute-pause-dialog')).toBeTruthy()
+      act(() => void back.press())
+      expect(getByTestId('execute-pause-dialog')).toBeTruthy()
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-primary', { includeHiddenElements: true }))
+        fireEvent.press(getByTestId('execute-pause-primary'))
+      })
+      await act(async () => land({ success: true, pausedAt: Date.now() }))
+      expect(mockPause).toHaveBeenCalledTimes(1)
+      expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+    } finally {
+      back.restore()
+    }
+  })
+})
+
+describe('A second tap on the last set', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it("doesn't finish the workout, and a tap after a moment does", async () => {
+    const now = jest.spyOn(Date, 'now')
+    try {
+      const { getByTestId } = renderSession({
+        exercises: [
+          { exerciseId: 'goblet_squat', completed: true, skipped: false, sets: sets(3, 3) },
+          { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: sets(1, 2) },
+        ],
+      })
+      const tapAt = async (ms: number) => {
+        now.mockReturnValue(ms)
+        await act(async () => {
+          fireEvent.press(getByTestId('execute-primary'))
+        })
+      }
+      const at = Date.now()
+      await tapAt(at)
+      await tapAt(at + FINISH_GUARD_MS - 1)
+      expect(mockComplete).not.toHaveBeenCalled()
+      await tapAt(at + FINISH_GUARD_MS)
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+    } finally {
+      now.mockRestore()
+    }
+  })
 })
 
 describe('A session that can no longer be logged', () => {
@@ -183,6 +254,17 @@ describe('A session that can no longer be logged', () => {
     fireEvent.press(view.getByText('Go to Today'))
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
     expect(mockPause).not.toHaveBeenCalled()
+  })
+
+  // The stack can keep an earlier Execute under the one the athlete finishes on
+  it.each([true, false])('goes to Today for a completed session only in front (%s)', (front) => {
+    mockFocused = front
+    try {
+      renderSession({ status: 'completed', completedAt: Date.now() })
+      expect(mockReplace.mock.calls.length > 0).toBe(front)
+    } finally {
+      mockFocused = true
+    }
   })
 
   it('stops loading when the session does not exist', () => {

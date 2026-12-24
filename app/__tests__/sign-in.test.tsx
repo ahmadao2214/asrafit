@@ -111,7 +111,9 @@ beforeEach(() => {
       ? { firstFactorVerification: { externalVerificationRedirectURL: new URL(CLERK_OAUTH_URL) } }
       : { supportedFirstFactors: [{ strategy: 'email_code', emailAddressId: 'idn_1' }] }
   )
-  mockSignIn.prepareFirstFactor.mockResolvedValue({})
+  mockSignIn.prepareFirstFactor.mockResolvedValue({
+    firstFactorVerification: { expireAt: new Date() },
+  })
   mockSignIn.attemptFirstFactor.mockResolvedValue({
     status: 'complete',
     createdSessionId: 'sess_1',

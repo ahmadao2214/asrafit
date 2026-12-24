@@ -28,6 +28,9 @@ const TRAINING_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
+/** How long each seeded workout lasted */
+const SESSION_MS = 45 * 60 * 1000
+
 /** Noon UTC on each day of the two Sunday-to-Saturday weeks (UTC) before `now`'s week */
 function twoWeeksOnPlanBefore(now: number): number[] {
   const today = Math.floor(now / MS_PER_DAY)
@@ -212,7 +215,9 @@ export const provision = internalMutation({
       currentPhase: 'GPP',
       currentWeek,
       currentDay,
-      phaseStartDate: startedAt,
+      // One workout earlier, so a workout seeded as finished at startedAt
+      // began inside the block and counts
+      phaseStartDate: startedAt - SESSION_MS,
       ...(args.state === 'phase-end' ? { reassessmentPendingForPhase: 'GPP' as const } : {}),
       createdAt: startedAt,
       updatedAt: now,
@@ -242,7 +247,7 @@ export const provision = internalMutation({
         )
       }
       const completedSession = (completedAt: number) => {
-        const startedAt = completedAt - 45 * 60 * 1000
+        const startedAt = completedAt - SESSION_MS
         return ctx.db.insert('gpp_workout_sessions', {
           userId,
           templateId: template._id,
@@ -310,7 +315,7 @@ export const provision = internalMutation({
           userId,
           templateId: template._id,
           userProgramId,
-          startedAt: completedAt - 45 * 60 * 1000,
+          startedAt: completedAt - SESSION_MS,
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',

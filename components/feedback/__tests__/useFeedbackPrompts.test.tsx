@@ -99,6 +99,26 @@ describe('useFeedbackPrompts', () => {
     expect(result.current.ratingSheetOpen).toBe(false)
   })
 
+  it("doesn't open the private rating in the same visit once the review is recorded", async () => {
+    mockEligibility = {
+      shouldShowPrivateRatingPrompt: true,
+      shouldRequestStoreReview: true,
+      completedWorkoutsCount: 5,
+    }
+    mockIsStoreReviewEnabledByEnv.mockReturnValue(true)
+    mockRequestNativeStoreReview.mockResolvedValue(true)
+    const { result, rerender } = renderHook(() =>
+      useFeedbackPrompts({ enabled: true, isFocused: true })
+    )
+    await act(async () => {})
+    expect(mockRecordStoreReviewRequested).toHaveBeenCalledTimes(1)
+    // The server's answer to that record
+    mockEligibility = { ...mockEligibility, shouldRequestStoreReview: false }
+    rerender({})
+    await act(async () => {})
+    expect(result.current.ratingSheetOpen).toBe(false)
+  })
+
   it('does not trigger either prompt while the screen is unfocused, then triggers once focused', async () => {
     mockEligibility = {
       shouldShowPrivateRatingPrompt: true,

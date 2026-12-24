@@ -1033,6 +1033,22 @@ describe('Today route', () => {
       expect(track.mock.calls).toEqual([['workout_abandoned', { phase: 'SPP', week: 3, day: 2 }]])
     })
 
+    it("doesn't open the discard dialog of a workout that is gone over the next one", async () => {
+      mockCurrentSession = paused('template_0', 'Lower Body Foundation')
+      const { getByTestId, queryByTestId, rerender } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      fireEvent.press(getByTestId('today-paused-discard'))
+      expect(getByTestId('today-paused-discard-dialog')).toBeTruthy()
+      // Finished on another device, and later another workout is paused here
+      mockCurrentSession = null
+      rerender(<AthleteDashboard />)
+      mockCurrentSession = { ...paused('template_1', 'Upper Push/Pull'), _id: 'session_2' }
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-paused-discard')).toBeTruthy()
+      expect(queryByTestId('today-paused-discard-dialog')).toBeNull()
+    })
+
     it('counts only the successful retry after a failed discard', async () => {
       mockCurrentSession = paused('template_0', 'Lower Body Foundation')
       mockAbandon.mockRejectedValueOnce(new Error('offline'))

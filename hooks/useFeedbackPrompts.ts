@@ -82,6 +82,8 @@ export function useFeedbackPrompts(options: {
           })
           if (invoked) {
             storeReviewSettledRef.current = true
+            // One ask a visit: recording it changes the eligibility, which runs this again
+            ratingTriggeredRef.current = true
             try {
               await recordStoreReviewRequested({})
             } catch (error) {
