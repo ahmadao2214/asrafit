@@ -1,18 +1,12 @@
-import {
-  BUMP_COLORS,
-  BumpPlay,
-  ChalkDust,
-  bumpCenter,
-  bumpScale,
-  drawAthleteFist,
-  drawCoachFist,
-  type BumpPart,
-  type BumpRoom,
-} from '../bump'
 import type { Pen } from '../boardInk'
+import { BumpPlay, bumpCenter } from '../finish/bump'
+import { drawAthleteFist, drawCoachFist } from '../finish/bumpArt'
+import { ChalkDust } from '../finish/dust'
+import { finishScale, type FinishRoom } from '../finish/play'
+import { FINISH_COLORS } from '../finish/shapes'
 import { SKIN_TONES, skinToneHexes } from '../exerciseFigure/skinTone'
 
-const PHONE: BumpRoom = { width: 390, height: 610, wordsLeft: 16 }
+const PHONE: FinishRoom = { width: 390, height: 610, wordsHeight: 150, wordsLeft: 16 }
 const FRAME = 1 / 60
 
 /** Plays on for this many seconds. False once it has come to rest. */
@@ -23,16 +17,21 @@ function run(play: BumpPlay, seconds: number): boolean {
 }
 const bump = (room = PHONE) => {
   const onHit = jest.fn()
-  return { onHit, play: new BumpPlay(room, 400, onHit) }
+  return { onHit, play: new BumpPlay(room, 400, { onHit }) }
 }
 const tap = (play: BumpPlay, id = 1) => {
   play.down(id, 100, 100, 0)
   play.up(id)
 }
-const part = (play: BumpPlay, name: BumpPart) => play.placements().find((p) => p.part === name)
+const place = (play: BumpPlay, name: string) => {
+  const { x = 0, y = 0 } = play.layers().find((layer) => layer.name === name)!
+  return { x, y }
+}
+/** Where every part is, for comparing two pictures. */
+const picture = (play: BumpPlay) => play.layers().map(({ draw: _, ...where }) => where)
 /** How far the two fists are from touching, in points. */
 const gap = (play: BumpPlay) => {
-  const [mine, coach] = [part(play, 'athlete')!, part(play, 'coach')!]
+  const [mine, coach] = [place(play, 'athlete'), place(play, 'coach')]
   return Math.hypot(mine.x - coach.x, mine.y - coach.y)
 }
 const grains = (dust: ChalkDust) => {
@@ -62,9 +61,14 @@ describe('the bump', () => {
   it('shows the burst and the chalk on the knuckles only once they have met', () => {
     const { play } = bump()
     run(play, 1)
-    expect(play.placements().map((p) => p.part)).toEqual(['coach', 'athlete'])
+    expect(play.layers().map((layer) => layer.name)).toEqual(['coach', 'athlete'])
     run(play, 1.5)
-    expect(play.placements().map((p) => p.part)).toEqual(['burst', 'coach', 'athlete', 'knuckles'])
+    expect(play.layers().map((layer) => layer.name)).toEqual([
+      'burst',
+      'coach',
+      'athlete',
+      'knuckles',
+    ])
   })
 
   it('swings at once for an athlete who taps before it starts', () => {
@@ -125,10 +129,10 @@ describe('the bump', () => {
   it('starts the swing from wherever the coach is, for the earliest tap too', () => {
     const { play } = bump()
     run(play, 0.1)
-    const before = part(play, 'coach')!
+    const before = place(play, 'coach')
     tap(play)
     play.advance(FRAME)
-    const after = part(play, 'coach')!
+    const after = place(play, 'coach')
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(5)
   })
 
@@ -169,39 +173,41 @@ describe('the bump', () => {
     expect(play.current).toBe('met')
     expect(gap(play)).toBeLessThan(10)
     expect(grains(play.dust)).toBeGreaterThan(100)
-    const picture = [play.placements(), Array.from(play.dust.x)]
+    const before = [picture(play), Array.from(play.dust.x)]
     // Drawn again, such as in another color scheme, it is the same picture
     play.finish()
-    expect([play.placements(), Array.from(play.dust.x)]).toEqual(picture)
+    expect([picture(play), Array.from(play.dust.x)]).toEqual(before)
     expect(onHit).not.toHaveBeenCalled()
   })
 })
 
 describe('where the bump sits', () => {
   it('fills a phone, and shrinks to fit a short window', () => {
-    expect(bumpScale(PHONE)).toBe(1)
-    expect(bumpScale({ width: 740, height: 200, wordsLeft: 110 })).toBeCloseTo(200 / 610)
+    expect(finishScale(PHONE)).toBe(1)
+    expect(finishScale({ width: 740, height: 200 })).toBeCloseTo(200 / 610)
   })
 
   it('meets in the middle, but further left where the arm would run behind the words', () => {
     expect(bumpCenter(PHONE).x).toBe(195)
-    expect(bumpCenter({ width: 320, height: 420, wordsLeft: 16 }).x).toBe(160)
-    expect(bumpCenter({ width: 1280, height: 560, wordsLeft: 380 }).x).toBeLessThan(640)
+    expect(bumpCenter({ width: 320, height: 420, wordsHeight: 150, wordsLeft: 16 }).x).toBe(160)
+    expect(
+      bumpCenter({ width: 1280, height: 560, wordsHeight: 150, wordsLeft: 380 }).x
+    ).toBeLessThan(640)
   })
 
   it('moves up smoothly when a line appears below, and takes the chalk with it', () => {
     const { play } = bump()
     run(play, 3)
-    const y = part(play, 'coach')!.y
+    const y = place(play, 'coach').y
     const chalk = play.dust.y[0]
     play.resize({ ...PHONE, height: 560 })
     play.advance(FRAME)
-    const first = y - part(play, 'coach')!.y
+    const first = y - place(play, 'coach').y
     expect(first).toBeGreaterThan(0)
     expect(first).toBeLessThan(10)
     expect(play.dust.y[0]).toBeLessThan(chalk)
     run(play, 12)
-    expect(y - part(play, 'coach')!.y).toBeCloseTo(y - bumpCenter({ ...PHONE, height: 560 }).y, 0)
+    expect(y - place(play, 'coach').y).toBeCloseTo(y - bumpCenter({ ...PHONE, height: 560 }).y, 0)
     // It rests there too
     expect(play.advance(FRAME)).toBe(false)
   })
@@ -216,9 +222,9 @@ describe('where the bump sits', () => {
   it('starts from the new size at once when the phone turns', () => {
     const { play } = bump()
     play.finish()
-    const turned = { width: 740, height: 200, wordsLeft: 110 }
+    const turned: FinishRoom = { width: 740, height: 200, wordsHeight: 150, wordsLeft: 110 }
     play.resize(turned)
-    expect(play.scale).toBe(bumpScale(turned))
+    expect(play.scale).toBe(finishScale(turned))
   })
 })
 
@@ -289,13 +295,13 @@ describe('what the fists are drawn in', () => {
 
   // Dark marker splatter read as blood, so the whiteboard gets chalk too
   it('keeps the coach and the dust pale on the whiteboard', () => {
-    const { coach, dust, knuckleChalk } = BUMP_COLORS.whiteboard
-    const dark = [...coach, ...dust, knuckleChalk].filter((hex) => {
+    const used = fills((pen) => drawCoachFist(pen, 'whiteboard'))
+    const { dust } = FINISH_COLORS.whiteboard
+    expect(used.size).toBeGreaterThan(1)
+    const dark = [...used, ...dust].filter((hex) => {
       const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
       return Math.min(r, g, b) < 0x80 || Math.max(r, g, b) - Math.min(r, g, b) > 0x24
     })
     expect(dark).toEqual([])
-    const used = fills((pen) => drawCoachFist(pen, 'whiteboard'))
-    expect(coach.filter((hex) => !used.has(hex))).toEqual([])
   })
 })

@@ -3,7 +3,7 @@ import { Platform, Text } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
-import { Bump } from '../bump/Bump'
+import { FinishPicture } from '../finish/FinishPicture'
 import { FirstRunAboutScreen } from '../screens/onboarding/FirstRunAboutScreen'
 import { SystemSheet } from '../system/SystemSheet'
 import {
@@ -58,12 +58,17 @@ function sheet() {
 
 function fists() {
   const view = render(
-    <Bump scheme="chalkboard" words={{ left: 16, height: 150 }} testID="bump" />,
+    <FinishPicture
+      kind="bump"
+      scheme="chalkboard"
+      words={{ left: 16, height: 150 }}
+      testID="picture"
+    />,
     {
       wrapper: Providers,
     }
   )
-  fireEvent(view.getByTestId('bump', HIDDEN), 'layout', {
+  fireEvent(view.getByTestId('picture', HIDDEN), 'layout', {
     nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 760 } },
   })
   return view

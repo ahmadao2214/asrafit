@@ -377,7 +377,19 @@ export const MONTH: MonthScheduleData = monthScheduleFrom({
   month: 2026 * 12 + 10,
   selectedDay: null,
   phaseStarts: [
-    { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-02'), locked: false },
-    { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-11-30'), locked: true },
+    {
+      phase: 'GPP',
+      word: 'Build',
+      day: dateToDayNumber('2026-11-02'),
+      locked: false,
+      current: true,
+    },
+    {
+      phase: 'SPP',
+      word: 'Train',
+      day: dateToDayNumber('2026-11-30'),
+      locked: true,
+      current: false,
+    },
   ],
 })

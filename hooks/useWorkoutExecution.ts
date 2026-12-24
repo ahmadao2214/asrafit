@@ -10,6 +10,7 @@ import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
+import type { BeforeFinish } from '../lib/finish/choose'
 import type { FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
@@ -544,8 +545,31 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return attempt
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
-  /** The session's status now, for when this screen and its subscription are gone. */
+  // What the finish celebrates is asked for as the workout opens: it is about
+  // the time before it, and the end may be quick or have no signal. Once, because
+  // a live query would read the athlete's whole history again after every set,
+  // and again only if the workout moves to another week's slot, which a swap in
+  // the chat assistant can do. An answer that comes too late isn't waited for.
   const convex = useConvex()
+  const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
+  const isOpen = isInitialized && session?.status === 'in_progress'
+  const slotKey = session?.scalingSnapshot?.slotKey
+  useEffect(() => {
+    if (!isOpen) return
+    let live = true
+    setBeforeFinish(null)
+    convex.query(api.workoutFinish.getBeforeFinish, { sessionId: sessionId as SessionId }).then(
+      (before) => {
+        if (live) setBeforeFinish(before)
+      },
+      () => {}
+    )
+    return () => {
+      live = false
+    }
+  }, [convex, isOpen, sessionId, slotKey])
+
+  /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {
     try {
       const now = await convex.query(api.gppWorkoutSessions.getById, {
@@ -668,6 +692,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     currentCompletion: completionAt(queue.position),
     previousSets,
     totals: sessionTotals(setLog.completions),
+    /** What was true before this workout, for its finish. Null while it isn't known. */
+    beforeFinish,
     updateSet,
     addSet,
     next,
