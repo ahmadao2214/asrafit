@@ -30,7 +30,7 @@ A signed-in assistant can list the tools without permission. That list contains 
 | Data | When | Goes to |
 |------|------|---------|
 | Phase, week, day, unlocked phases, skill level, sport and category number, season start, training days, equipment, maxes, whether a check-in is due | Access is on and the assistant calls `read_program` | The company behind the assistant |
-| Workout names, dates and minutes, exercise names and order, sets, reps, target weights, equipment swaps, internal ids, whether a workout is started or finished | Access is on and it reads a day or the schedule, or previews a change | The company behind the assistant |
+| Workout names, dates and minutes, exercise names and order, sets, reps, target weights (an estimate is marked as one), equipment swaps, internal ids, whether a workout is started or finished | Access is on and it reads a day or the schedule, or previews a change | The company behind the assistant |
 | Finished workouts: date, minutes, and each lift's logged sets, reps, seconds, weight and effort (RPE), workouts finished and weeks on plan | Access is on and it calls `read_history`, or `read_day` on a finished workout | The company behind the assistant |
 | Account identifier (scope `openid`; Clerk also grants `offline_access` automatically for refresh tokens). ChatGPT also gets the email address and whether it is verified (scope `email`). In production no assistant may request name or profile photo | Anyone with an AsraFit account signs in through Clerk to connect, even if workout sharing is off or they are aged 14–17 | The company behind the assistant, from Clerk |
 
