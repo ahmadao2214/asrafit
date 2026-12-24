@@ -33,8 +33,6 @@ url: ${VERIFY_URL}
 # A row says its day and length, not its phase. The runner's browser is on UTC,
 # like the days the persona is seeded on.
 - assertVisible: "(Sun|Mon|Tue|Wed|Thu|Fri|Sat), .* · 45 min"
-# The persona's sets have no weights, so there is no lift to draw yet.
-- assertVisible: "Log the weight on a set and your lifts show here\\."
 - takeScreenshot: 02-history
 - assertNotVisible:
     id: "report-bug|Report a bug"
@@ -49,12 +47,104 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "1 of 7 this week"
     timeout: 10000
+# The lifts: every main set of the persona's 15 workouts has a weight, from 50
+# lb up to 120. They sit below the web viewport.
+- repeat:
+    while:
+      notVisible:
+        id: "history-lifts-choose|Choose lifts"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 40%
+          duration: 400
+- tapOn:
+    id: "history-lifts-choose|Choose lifts"
+- extendedWaitUntil:
+    visible: "Logged in 3 weeks"
+    timeout: 15000
+- takeScreenshot: 02d-choose-lifts
+# It starts with three ticked. Untick them all, and each one saves.
+- tapOn:
+    id: ".*\\. Logged in 3 weeks"
+    index: 0
+- tapOn:
+    id: ".*\\. Logged in 3 weeks"
+    index: 1
+- tapOn:
+    id: ".*\\. Logged in 3 weeks"
+    index: 2
+- tapOn:
+    id: "choose-lifts-done|Done"
+- extendedWaitUntil:
+    notVisible: "Logged in 3 weeks"
+    timeout: 15000
+- assertNotVisible:
+    id: ".*, 120 pounds, up 70\\. Open\\."
+# One tick brings one lift back.
+- tapOn:
+    id: "history-lifts-choose|Choose lifts"
+- extendedWaitUntil:
+    visible: "Logged in 3 weeks"
+    timeout: 15000
+- tapOn:
+    id: ".*\\. Logged in 3 weeks"
+    index: 0
+- tapOn:
+    id: "choose-lifts-done|Done"
+- extendedWaitUntil:
+    notVisible: "Logged in 3 weeks"
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: ".*, 120 pounds, up 70\\. Open\\."
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 40%
+          duration: 400
+# A lift opens large on its latest workout. A tap on the start of the line
+# reads an early one, and Back returns to History.
+- tapOn:
+    id: ".*, 120 pounds, up 70\\. Open\\."
+- extendedWaitUntil:
+    visible: "120 lb"
+    timeout: 15000
+- assertVisible: ".*Up 70 lb since .*"
+- assertVisible:
+    id: "history-session-.*|.*\\. Done\\. Open review\\."
+- takeScreenshot: 02e-lift
+- tapOn:
+    point: "3%, 50%"
+- extendedWaitUntil:
+    notVisible: "120 lb"
+    timeout: 10000
+- assertVisible: "[56]\\d lb"
+- tapOn:
+    id: "history-lift-back|Back to History"
+- extendedWaitUntil:
+    visible:
+      id: "history-lifts-choose|Choose lifts"
+    timeout: 10000
+- repeat:
+    while:
+      notVisible:
+        id: ".* to .*, 7 of 7 workouts, Build"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 75%
+          duration: 400
 # A week before this one lists its own workouts, under its dates.
 - tapOn:
     id: ".* to .*, 7 of 7 workouts, Build"
     index: 0
 - extendedWaitUntil:
-    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+"
+    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+(, \\d{4})?"
     timeout: 10000
 - assertNotVisible: "This week"
 - assertVisible: "1 of 7 this week"
@@ -85,7 +175,7 @@ url: ${VERIFY_URL}
     id: "workout-review-back|Back"
 # Back lands on the same week.
 - extendedWaitUntil:
-    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+"
+    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+(, \\d{4})?"
     timeout: 30000
 - assertNotVisible: "This week"
 - takeScreenshot: 04-back-on-the-week

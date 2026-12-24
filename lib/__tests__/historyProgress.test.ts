@@ -258,8 +258,8 @@ describe('the phases', () => {
     const progress = progressOf(rows, { phases }, '2027-02-02')
     expect(ruler(progress)).toEqual(['Build 2027-01-03 4', 'Train 2027-01-31 4'])
     expect(progress.phases.map(({ done: count, target }) => [count, target])).toEqual([
-      [3, 12],
-      [1, 12],
+      [2, 12],
+      [2, 12],
     ])
   })
 
@@ -363,6 +363,35 @@ describe('the line on top', () => {
     ])
   })
 
+  it.each(['2026-10-19', '2026-10-21', '2026-10-22', '2026-10-23'])(
+    'says 12 of 12 in each phase for a plan begun on %s and never missed',
+    (first) => {
+      // Three a week for twelve weeks, on the day it began and 2 and 4 days on
+      const rows = Array.from({ length: 36 }, (_, i) =>
+        done(plus(first, Math.floor(i / 3) * 7 + (i % 3) * 2), {
+          phase: (['GPP', 'SPP', 'SSP'] as const)[Math.floor(i / 12)],
+        })
+      )
+      const progress = progressOf(rows, { phases: phasesFrom(first, []) }, plus(first, 84))
+      expect(progress.phases.map((phase) => historyHeading(progress, phase))).toEqual([
+        '12 of 12 in Build',
+        '12 of 12 in Train',
+        '12 of 12 in Sharpen',
+      ])
+    }
+  )
+
+  it('holds the whole phase, though the first workout came later in it', () => {
+    const progress = progressOf([done('2026-10-27')])
+    expect(isoOf(weekStart(progress.weeks[0].week))).toBe('2026-10-25')
+    expect(historyHeading(progress, progress.phases[0])).toBe('1 of 12 in Build')
+  })
+
+  it('leaves out a workout of another program in a week they share', () => {
+    const progress = progressOf([done('2026-10-18', { userProgramId: 'old' }), done('2026-10-20')])
+    expect(historyHeading(progress, progress.phases[0])).toBe('1 of 12 in Build')
+  })
+
   it('only counts the workouts of an older program, whose plan is gone', () => {
     const progress = progressOf([done('2026-08-04', { userProgramId: 'old' }), done('2026-10-20')])
     expect(historyHeading(progress, progress.phases[0])).toBe('1 workout in Build')
@@ -410,11 +439,13 @@ describe('the chosen week', () => {
 
   it('is titled by its dates', () => {
     const title = (date: string) => weekTitle(weekOn(date), weekOn(TODAY))
-    expect([title(TODAY), title('2026-11-17'), title('2026-11-30'), title('2025-12-30')]).toEqual([
+    const dates = [TODAY, '2026-11-17', '2026-11-30', '2025-12-30', '2025-11-18']
+    expect(dates.map(title)).toEqual([
       'This week',
       'Nov 15–21',
       'Nov 29 – Dec 5',
       'Dec 28 – Jan 3',
+      'Nov 16–22, 2025',
     ])
   })
 })
@@ -622,11 +653,11 @@ describe('a point in words', () => {
   })
 
   it('is said in full', () => {
-    expect(pointLabel(point)).toBe('190 pounds, 3 reps, Mon, Dec 7')
-    expect(pointLabel({ ...point, reps: 20, unit: 'meters' })).toBe(
-      '190 pounds, 20 meters, Mon, Dec 7'
-    )
-    expect(pointLabel({ ...point, reps: 0, unit: 'meters' })).toBe('190 pounds, Mon, Dec 7')
+    const label = (rest: object, today = TODAY) => pointLabel({ ...point, ...rest }, weekOn(today))
+    expect(label({})).toBe('190 pounds, 3 reps, Mon, Dec 7')
+    expect(label({}, '2027-12-08')).toBe('190 pounds, 3 reps, Mon, Dec 7, 2026')
+    expect(label({ reps: 20, unit: 'meters' })).toBe('190 pounds, 20 meters, Mon, Dec 7')
+    expect(label({ reps: 0, unit: 'meters' })).toBe('190 pounds, Mon, Dec 7')
   })
 
   it('has its gain under the large weight until another point is picked', () => {
@@ -639,12 +670,15 @@ describe('a point in words', () => {
     const train = progress.phases[1]
     const all = liftInView(squat, progress, null)
     const inTrain = liftInView(squat, progress, train)
-    expect(pointLine(all.latest!, all, null, false)).toBe(
-      '3 reps, Mon, Dec 7. Up 35 lb since Oct 19.'
+    const now = weekOn(TODAY)
+    expect(pointLine(all.latest!, all, null, false, now)).toBe('3 reps. Up 35 lb since Oct 19.')
+    expect(pointLine(all.latest!, inTrain, train, false, now)).toBe('3 reps. Up 20 lb in Train.')
+    expect(pointLine(all.points[0], all, null, true, now)).toBe('5 reps')
+    expect(pointLine({ ...all.latest!, reps: 0 }, all, null, false, now)).toBe(
+      'Up 35 lb since Oct 19.'
     )
-    expect(pointLine(all.latest!, inTrain, train, false)).toBe(
-      '3 reps, Mon, Dec 7. Up 20 lb in Train.'
+    expect(pointLine(all.latest!, all, null, false, weekOn('2027-12-08'))).toBe(
+      '3 reps. Up 35 lb since Oct 19, 2026.'
     )
-    expect(pointLine(all.points[0], all, null, true)).toBe('5 reps, Mon, Oct 19')
   })
 })

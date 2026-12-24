@@ -149,7 +149,13 @@ const mockSignedIn = { _id: 'user_1', clerkId: 'clerk_1', name: 'Test Athlete' }
 let mockAuth = { user: mockSignedIn as unknown, isLoading: false }
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
 
+jest.mock('../../lib/calendarInk', () => {
+  const actual = jest.requireActual('../../lib/calendarInk')
+  return { ...actual, crossInk: jest.fn(actual.crossInk), lineInk: jest.fn(actual.lineInk) }
+})
+
 import HistoryPage from '../(athlete)/history'
+import { crossInk, lineInk } from '../../lib/calendarInk'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 import { SportOwner } from '../../hooks/useRememberAthleteSport'
 import { rememberAthleteSport } from '../../lib/loadingMark'
@@ -514,6 +520,15 @@ describe('History tab', () => {
       expect(mockSetParams).toHaveBeenCalledTimes(1)
     })
 
+    it('turns to this week for one with nothing to show, over what was left open', async () => {
+      const view = await renderPage()
+      fireEvent.press(view.getByTestId(column(10, 27)))
+      mockParams = { week: '2020-01-01' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByTestId('history-list-title')).toHaveTextContent('This week')
+      expect(mockSetParams).toHaveBeenCalledWith({ week: undefined })
+    })
+
     it.each(['2020-01-01', '2026-11-04', 'soon', ''])(
       'ignores one there is nothing to show for (%s)',
       async (week) => {
@@ -600,6 +615,26 @@ describe('History tab', () => {
       fireEvent.press(view.getByTestId('choose-lifts-done'))
       fireEvent.press(view.getByTestId('history-lifts-choose'))
       expect(view.queryByText('Starts with the three you log most.')).toBeNull()
+    })
+
+    it('draws only the lift that was added, and only the picked part for a phase', async () => {
+      const view = await renderPage()
+      const drawn = () => [crossInk, lineInk].map((ink) => jest.mocked(ink).mock.calls.length)
+      const since = async (tap: () => void) => {
+        const before = drawn()
+        await act(async () => tap())
+        view.rerender(<HistoryPage />)
+        return drawn().map((count, i) => count - before[i])
+      }
+      fireEvent.press(view.getByTestId('history-lifts-choose'))
+      expect(await since(() => fireEvent.press(view.getByTestId('choose-lifts-press')))).toEqual([
+        0, 1,
+      ])
+      fireEvent.press(view.getByTestId('choose-lifts-done'))
+      // The mark on the listed workout's row, and one part of a line for each of the four
+      expect(
+        await since(() => fireEvent.press(view.getByRole('button', { name: /^Build/ })))
+      ).toEqual([1, 4])
     })
 
     it('says when a tick did not save', async () => {
@@ -888,6 +923,63 @@ describe('History tab', () => {
       expect(view.getByTestId('history-list-title')).toHaveTextContent('This week')
       await wait(450)
       expect(drawing(view)).toBe(1)
+    })
+
+    describe('when the answer comes after the athlete does', () => {
+      const old = () => [
+        session({ _id: 'thu', startedAt: at(11, 19), lifts: [lift('bench', 140)] }),
+        session({ _id: 'oct', startedAt: at(10, 27), lifts: [lift('bench', 120)] }),
+      ]
+      /** Back on History after a workout, with what it showed before. */
+      const comeBack = async () => {
+        mockSessions = old()
+        mockPlan = { phases: PHASES }
+        const view = await renderPage()
+        fireEvent.press(view.getByTestId(column(10, 27)))
+        mockFocused = false
+        view.rerender(<HistoryPage />)
+        mockFocused = true
+        return view
+      }
+      const answer = (view: ReturnType<typeof render>) => {
+        mockSessions = [session(), ...old()]
+        view.rerender(<HistoryPage />)
+      }
+      const title = (view: ReturnType<typeof render>) => view.getByTestId('history-list-title')
+
+      it('turns to this week when nothing was tapped, and only once', async () => {
+        const view = await comeBack()
+        view.rerender(<HistoryPage />)
+        expect(title(view)).toHaveTextContent('Oct 25–31')
+        answer(view)
+        expect(title(view)).toHaveTextContent('This week')
+        fireEvent.press(view.getByTestId(column(10, 27)))
+        mockSessions = [session({ _id: 'second', startedAt: at(11, 25, 10) }), ...mockSessions!]
+        view.rerender(<HistoryPage />)
+        expect(title(view)).toHaveTextContent('Oct 25–31')
+      })
+
+      it('stays on the week another screen asked for', async () => {
+        const view = await comeBack()
+        mockParams = { week: '2026-11-19' }
+        view.rerender(<HistoryPage />)
+        view.rerender(<HistoryPage />)
+        answer(view)
+        expect(title(view)).toHaveTextContent('Nov 15–21')
+      })
+
+      it.each([
+        ['a week', () => column(11, 19), 'history-list-title'],
+        ['a lift', () => 'history-lifts-bench', 'history-lift'],
+        ['Choose', () => 'history-lifts-choose', 'choose-lifts-done'],
+      ])('leaves %s open that was tapped meanwhile', async (_what, target, open) => {
+        const view = await comeBack()
+        view.rerender(<HistoryPage />)
+        fireEvent.press(view.getByTestId(target()))
+        answer(view)
+        expect(view.getByTestId(open)).toBeTruthy()
+        expect(view.queryByText('This week')).toBeNull()
+      })
     })
 
     it('stays on the week the athlete came for', async () => {

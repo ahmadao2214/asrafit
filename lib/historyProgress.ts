@@ -14,7 +14,7 @@ import {
   type HistorySession,
   type HistorySessionRow,
 } from './historyScreen'
-import { dateOf, dayLabel, dayOf, monthName } from './monthCalendar'
+import { dateOf, dayLabel, dayOf, monthName, pastYear } from './monthCalendar'
 import { CORE_LIFT_ORDER } from './reassessmentFlow'
 import { phaseWord } from './sportScreen'
 import { dateToDayNumber, plannedIn, weekOf, weekStart, type PlannedWeeks } from './weeksOnPlan'
@@ -54,9 +54,12 @@ export interface HistoryPhase {
   /** Its last week, included. */
   to: number
   locked: boolean
-  /** Finished workouts. Null when some of its weeks didn't load. */
+  /**
+   * Its own finished workouts, by the phase each was for: a plan that starts
+   * midweek shares a week between two phases. Null when some of its weeks didn't load.
+   */
   done: number | null
-  /** What the current plan holds. Null for a phase of an older program, whose plan is gone. */
+  /** What the current plan holds, before the first workout too. Null for a phase of an older program, whose plan is gone. */
   target: number | null
 }
 
@@ -121,10 +124,10 @@ export function historyProgress({
   /** The blocks (`historyBlocks`) that didn't load. */
   failed?: readonly number[]
 }): HistoryProgress | null {
-  const sessions = toHistorySessions(rows, resumableId).reverse()
+  const today = dayOf(now.getTime())
+  const sessions = toHistorySessions(rows, resumableId, today).reverse()
   if (failed.length === 0 && !sessions.some(({ status }) => status === 'done')) return null
 
-  const today = dayOf(now.getTime())
   const thisWeek = weekOf(today)
   const byWeek = new Map<number, HistorySession[]>()
   for (const session of sessions) {
@@ -144,6 +147,8 @@ export function historyProgress({
     ...(planEnd ? [weekOf(dateToDayNumber(planEnd) - 3)] : [])
   )
 
+  const targetOf = (week: number) =>
+    plan.plannedWeeks ? plannedIn(plan.plannedWeeks, week) : plan.workoutsPerWeek
   const programOf = new Map(rows.map((row) => [row._id, row.userProgramId]))
   const drawn = Array.from({ length: last - first + 1 }, (_, i) => {
     const week = first + i
@@ -153,13 +158,14 @@ export function historyProgress({
       week,
       done: mine.filter(({ status }) => status === 'done'),
       open: mine.filter(({ status }) => status !== 'done'),
-      target: plan.plannedWeeks ? plannedIn(plan.plannedWeeks, week) : plan.workoutsPerWeek,
+      target: targetOf(week),
       loaded: start > today || !daysNeedBlock(start, Math.min(start + DAYS - 1, today), failed),
     }
   })
 
   const placed = plan.phases.length > 0 ? placeInPhases(drawn, plan, programOf) : null
   const phases: HistoryPhase[] = []
+  const programOfPhase = new Map<number, string | undefined>()
   const weeks = drawn.map((week, i): HistoryWeek => {
     if (!placed) return { ...week, phase: null, locked: false }
     const place = placed[i]
@@ -176,12 +182,40 @@ export function historyProgress({
         target: place.program === plan.userProgramId ? 0 : null,
       }
       phases.push(phase)
+      programOfPhase.set(phase.id, place.program)
     }
     phase.to = week.week
-    phase.done = week.loaded && phase.done !== null ? phase.done + week.done.length : null
+    if (!week.loaded) phase.done = null
     if (phase.target !== null && place.planned) phase.target += week.target
     return { ...week, phase: phase.id, locked: phase.locked }
   })
+
+  // A workout counts toward the phase it was for, in the nearest stretch of it
+  const away = (phase: HistoryPhase, week: number) =>
+    Math.max(phase.from - week, week - phase.to, 0)
+  for (const { done, week, phase: here } of weeks) {
+    for (const session of done) {
+      const { phase } = session
+      const own = phases
+        .filter((each) =>
+          phase === null
+            ? each.id === here
+            : each.phase === PHASE_OF[phase] &&
+              programOfPhase.get(each.id) === programOf.get(session.id)
+        )
+        .sort((a, b) => away(a, week) - away(b, week))[0]
+      if (own && own.done !== null) own.done++
+    }
+  }
+  // The plan can start before the first workout
+  const spans = spansOf(plan)
+  for (let week = weekOf(Math.min(...spans.map(({ from }) => from))); week < first; week++) {
+    const planned = plannedPhase(spans, week)
+    const own = phases.find(
+      ({ phase, target }) => target !== null && planned !== null && phase === planned.phase
+    )
+    if (planned && holds(planned) && own) own.target! += targetOf(week)
+  }
 
   const { lifts, defaultLifts } = liftsOf(rows)
   return { thisWeek, weeks, phases, lifts, defaultLifts, missing: failed.length > 0 }
@@ -198,6 +232,33 @@ interface Place {
 const samePhase = (a: Place, b: Place) =>
   a.phase === b.phase && a.program === b.program && a.locked === b.locked
 
+const spansOf = (plan: HistoryPlan) =>
+  plan.phases.map(({ phase, from, to, locked }) => ({
+    phase,
+    locked,
+    from: dateToDayNumber(from),
+    to: dateToDayNumber(to),
+  }))
+
+/** The phase the plan gives most of a week's days, the later one on a tie. */
+function plannedPhase(spans: ReturnType<typeof spansOf>, week: number) {
+  const start = weekStart(week)
+  return spans
+    .map(({ phase, locked, from, to }) => ({
+      phase,
+      locked,
+      days: Math.min(to, start + DAYS - 1) - Math.max(from, start) + 1,
+    }))
+    .filter(({ days }) => days > 0)
+    .reduce<{ phase: Phase; locked: boolean; days: number } | null>(
+      (best, span) => (best && best.days > span.days ? best : span),
+      null
+    )
+}
+
+/** Whether a phase has most of a week, so the week's workouts count toward it. */
+const holds = ({ days }: { days: number }) => days > DAYS / 2
+
 /**
  * Each week's one phase. The plan says it for the current program, and the
  * week's own workouts for an older one. A week with neither keeps the phase
@@ -208,34 +269,18 @@ function placeInPhases(
   plan: HistoryPlan,
   programOf: ReadonlyMap<string, string | undefined>
 ): Place[] {
-  const spans = plan.phases.map(({ phase, from, to, locked }) => ({
-    phase,
-    locked,
-    from: dateToDayNumber(from),
-    to: dateToDayNumber(to),
-  }))
+  const spans = spansOf(plan)
   const lastDone = weeks.findLast(({ done }) => done.length > 0)?.week ?? -Infinity
 
   const known = weeks.map(({ week, done }): Place | null => {
-    const start = weekStart(week)
-    const planned = spans
-      .map((span) => ({
-        ...span,
-        days: Math.min(span.to, start + DAYS - 1) - Math.max(span.from, start) + 1,
-      }))
-      .filter(({ days }) => days > 0)
-      // Most of its days, and the later one on a tie
-      .reduce<{ phase: Phase; locked: boolean; days: number } | null>(
-        (best, span) => (best && best.days > span.days ? best : span),
-        null
-      )
+    const planned = plannedPhase(spans, week)
     // A workout can't have been finished in a phase that hasn't opened
     if (planned && !(planned.locked && week <= lastDone)) {
       return {
         phase: planned.phase,
         locked: planned.locked,
         program: plan.userProgramId,
-        planned: planned.days > DAYS / 2,
+        planned: holds(planned),
       }
     }
     const latest = done.findLast((session) => session.phase !== null)
@@ -370,22 +415,23 @@ const shortDate = (day: number) => {
   return `${monthName(month, true)} ${date}`
 }
 
-/** `This week`, `Dec 6–12` or `Nov 29 – Dec 5`. */
+/** `This week`, `Dec 6–12` or `Nov 29 – Dec 5`, with the year when it isn't this one. */
 export function weekTitle(week: number, thisWeek: number): string {
   if (week === thisWeek) return 'This week'
   const from = weekStart(week)
   const to = from + DAYS - 1
-  return dateOf(from).month === dateOf(to).month
-    ? `${shortDate(from)}–${dateOf(to).date}`
-    : `${shortDate(from)} – ${shortDate(to)}`
+  const dates =
+    dateOf(from).month === dateOf(to).month
+      ? `${shortDate(from)}–${dateOf(to).date}`
+      : `${shortDate(from)} – ${shortDate(to)}`
+  return `${dates}${pastYear(to, weekStart(thisWeek))}`
 }
 
-/** The same dates as they are said, with the year when it isn't this one. */
+/** The same dates as they are said. */
 function spokenDates(from: number, to: number, thisWeek: number): string {
   const end = dateOf(to)
   const until = dateOf(from).month === end.month ? String(end.date) : shortDate(to)
-  const year = dateOf(weekStart(thisWeek)).year
-  return `${shortDate(from)} to ${until}${end.year < year ? `, ${end.year}` : ''}`
+  return `${shortDate(from)} to ${until}${pastYear(to, weekStart(thisWeek))}`
 }
 
 /** What a screen reader hears for a column: `Nov 15 to 21, 3 of 3 workouts, Train`. */
@@ -488,21 +534,36 @@ export function pointCount({ reps, unit }: LiftPoint): string | null {
 }
 
 /** What a screen reader hears for a point: `190 pounds, 3 reps, Mon, Dec 21`. */
-export function pointLabel(point: LiftPoint): string {
+export function pointLabel(point: LiftPoint, thisWeek: number): string {
   const spoken =
     point.unit && point.reps > 0 ? plural(point.reps, point.unit.slice(0, -1)) : pointCount(point)
-  return [`${point.weight} pounds`, spoken, dayLabel(point.day)].filter(Boolean).join(', ')
+  const day = `${dayLabel(point.day)}${pastYear(point.day, weekStart(thisWeek))}`
+  return [`${point.weight} pounds`, spoken, day].filter(Boolean).join(', ')
 }
 
-/** `Mon, Dec 21. Up 35 lb since Oct 19.`: the line under the large weight. */
+/**
+ * `3 reps. Up 35 lb since Oct 19.`: the line under the large weight. The day is
+ * on the workout's own row. Empty for a set with no count and nothing to add.
+ */
 export function pointLine(
   point: LiftPoint,
   view: LiftInView,
   phase: HistoryPhase | null,
-  picked: boolean
+  picked: boolean,
+  thisWeek: number
 ): string {
-  const line = [pointCount(point), dayLabel(point.day)].filter(Boolean).join(', ')
-  if (picked || view.up === null) return line
-  const since = phase ? `in ${phase.word}` : `since ${shortDate(view.points[0].day)}`
-  return `${line}. Up ${view.up} lb ${since}.`
+  const count = pointCount(point)
+  if (picked || view.up === null) return count ?? ''
+  const { day } = view.points[0]
+  const since = phase
+    ? `in ${phase.word}`
+    : `since ${shortDate(day)}${pastYear(day, weekStart(thisWeek))}`
+  return sentences(count, `Up ${view.up} lb ${since}`)
 }
+
+/** `8 reps. The line starts with your next one.`: that line for a lift logged once. */
+export const firstPointLine = (point: LiftPoint) =>
+  sentences(pointCount(point), 'The line starts with your next one')
+
+const sentences = (...parts: (string | null)[]) =>
+  parts.flatMap((part) => (part ? [`${part}.`] : [])).join(' ')

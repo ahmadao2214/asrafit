@@ -50,7 +50,7 @@ describe('a lift, large', () => {
     expect(view.getByRole('header', { name: 'Bench Press' })).toBeTruthy()
     expect(view.getByTestId('history-lift-weight')).toHaveTextContent('140 lb')
     expect(view.getByTestId('history-lift-line')).toHaveTextContent(
-      '5 reps, Wed, Nov 25. Up 25 lb since Oct 25.'
+      '5 reps. Up 25 lb since Oct 25.'
     )
     expect(view.getByTestId('history-lift-session-name')).toHaveTextContent('Lower Body Foundation')
   })
@@ -65,7 +65,7 @@ describe('a lift, large', () => {
       nativeEvent: { locationX: x + 3 },
     })
     expect(view.getByTestId('history-lift-weight')).toHaveTextContent('130 lb')
-    expect(view.getByTestId('history-lift-line')).toHaveTextContent('5 reps, Tue, Nov 10')
+    expect(view.getByTestId('history-lift-line')).toHaveTextContent('5 reps')
     fireEvent.press(view.getByTestId('history-lift-session'))
     expect(props.onOpenSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'nov10' }))
   })
@@ -106,15 +106,20 @@ describe('a lift, large', () => {
     )
     expect(scale()).toMatchObject({ right: 0 })
     expect(scale().left).toBeUndefined()
+    // And back as the weeks scroll the marker away from it
+    act(() =>
+      view.getByTestId('history-lift-tape').props.onScroll({
+        nativeEvent: { contentOffset: { x: -60 } },
+      })
+    )
+    expect(scale()).toMatchObject({ left: 0 })
   })
 
   it('keeps to a picked phase, and says when it has none', () => {
     const props = propsFor('bench')
     const view = renderIt({ ...props, phase: build(props) })
     expect(view.getByTestId('history-lift-weight')).toHaveTextContent('135 lb')
-    expect(view.getByTestId('history-lift-line')).toHaveTextContent(
-      '5 reps, Tue, Nov 17. Up 20 lb in Build.'
-    )
+    expect(view.getByTestId('history-lift-line')).toHaveTextContent('5 reps. Up 20 lb in Build.')
     fireEvent.press(view.getByTestId('history-lift-show-all'))
     expect(props.onPhase).toHaveBeenCalledWith(null)
     view.unmount()
@@ -129,8 +134,31 @@ describe('a lift, large', () => {
   it('says a single workout is where the line starts', () => {
     const view = renderIt(propsFor('bench', HISTORY_ROWS.slice(-1)))
     expect(view.getByTestId('history-lift-line')).toHaveTextContent(
-      '5 reps, Wed, Nov 25. The line starts with your next one.'
+      '5 reps. The line starts with your next one.'
     )
+    // One workout makes no line to draw or slide along
+    expect(view.queryByTestId('history-lift-chart')).toBeNull()
+    expect(view.getByTestId('history-lift-session')).toBeTruthy()
+  })
+
+  const touch = (view: ReturnType<typeof renderIt>, locationX: number) =>
+    fireEvent.press(view.getByTestId('history-lift-touch', { includeHiddenElements: true }), {
+      nativeEvent: { locationX },
+    })
+  const weight = (view: ReturnType<typeof renderIt>) =>
+    view.getByTestId('history-lift-weight').props.children
+
+  it('goes round two workouts on one day, a tap at a time', () => {
+    const extra = { ...HISTORY_ROWS[5], _id: 'early', completedAt: HISTORY_ROWS[5].startedAt }
+    const lifts = extra.lifts.map((lift) => ({ ...lift, weight: 95 }))
+    const props = propsFor('bench', [...HISTORY_ROWS, { ...extra, lifts }])
+    const view = renderIt(props)
+    const x = dayX(dateToDayNumber('2026-11-10'), props.progress.weeks[0].week, 44)
+    const read = [0, 1, 2].map(() => {
+      touch(view, x)
+      return weight(view)
+    })
+    expect(read).toEqual(['130 lb', '95 lb', '130 lb'])
   })
 
   it('goes back by its own button and by Android Back', () => {

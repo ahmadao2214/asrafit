@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   PanResponder,
   Platform,
@@ -19,6 +19,7 @@ import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import {
   liftInView,
   pointLabel,
+  firstPointLine,
   pointLine,
   type HistoryLift,
   type HistoryPhase,
@@ -145,7 +146,8 @@ function LiftScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase?.id])
 
-  const pickAt = (x: number) => {
+  /** The workout nearest a place on the line. `again` goes round the ones that share its day. */
+  const pickAt = (x: number, again = false) => {
     if (!Number.isFinite(x) || points.length === 0) return
     const near = points.reduce((best, each) =>
       Math.abs(dayX(each.day, first, size.pitch) - x) <=
@@ -153,7 +155,10 @@ function LiftScreen({
         ? each
         : best
     )
-    setPicked(near.sessionId)
+    const sameDay = points.filter(({ day }) => day === near.day)
+    const here = again && point ? sameDay.indexOf(point) : -1
+    // From the latest back, and round to it
+    setPicked(here < 0 ? near.sessionId : sameDay.at(here - 1)!.sessionId)
   }
   const step = (to: number) => {
     const next = points[Math.max(0, Math.min(points.length - 1, to))]
@@ -163,8 +168,10 @@ function LiftScreen({
   }
   const now = point ? points.indexOf(point) : -1
   // The scale changes sides where the marker line would run through its numbers
-  const scaleRight =
-    point !== null && dayX(point.day, first, size.pitch) - scrolled.current < SCALE_WIDTH
+  const [, moveScale] = useReducer((n: number) => n + 1, 0)
+  const underScale = (scroll: number) =>
+    point !== null && dayX(point.day, first, size.pitch) - scroll < SCALE_WIDTH
+  const scaleRight = underScale(scrolled.current)
 
   // Weeks that all fit have nothing to scroll, so a finger can slide along the line
   const chart = useRef<HostInstance>(null)
@@ -181,7 +188,7 @@ function LiftScreen({
     []
   )
 
-  const label = point ? pointLabel(point) : 'None in this phase'
+  const label = point ? pointLabel(point, progress.thisWeek) : 'None in this phase'
   const chartLabel = `${lift.name}, ${points.length} ${points.length === 1 ? 'workout' : 'workouts'}`
 
   return (
@@ -224,8 +231,8 @@ function LiftScreen({
               </Display>
               <Supporting numeric testID={`${testID}-line`}>
                 {lift.points.length === 1
-                  ? `${pointLine(point, view, phase, true)}. The line starts with your next one.`
-                  : pointLine(point, view, phase, at >= 0)}
+                  ? firstPointLine(point)
+                  : pointLine(point, view, phase, at >= 0, progress.thisWeek)}
               </Supporting>
             </>
           ) : (
@@ -234,153 +241,163 @@ function LiftScreen({
         </YStack>
       </YStack>
 
-      <View style={{ marginHorizontal: -GUTTER }}>
-        <ScrollView
-          ref={scroller}
-          horizontal
-          contentOffset={start}
-          scrollEnabled={size.end > 0}
-          onScroll={(event) => {
-            scrolled.current = event.nativeEvent.contentOffset.x
-          }}
-          scrollEventThrottle={16}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: GUTTER }}
-          testID={`${testID}-tape`}
-        >
-          <View style={{ width: size.width }}>
-            <View
-              ref={chart}
-              {...slide.panHandlers}
-              accessible
-              focusable
-              accessibilityRole="adjustable"
-              accessibilityLabel={chartLabel}
-              accessibilityValue={{ text: label }}
-              accessibilityHint="Steps through the workouts."
-              // react-native-web reads only the aria-* spellings
-              aria-valuemin={1}
-              aria-valuemax={Math.max(1, points.length)}
-              aria-valuenow={Math.max(1, now + 1)}
-              aria-valuetext={label}
-              accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-              onAccessibilityAction={(event: AccessibilityActionEvent) =>
-                step(now + (event.nativeEvent.actionName === 'increment' ? 1 : -1))
-              }
-              {...({
-                onKeyDown: (event: WebKeyEvent) => {
-                  const to = {
-                    ArrowRight: now + 1,
-                    ArrowUp: now + 1,
-                    ArrowLeft: now - 1,
-                    ArrowDown: now - 1,
-                    Home: 0,
-                    End: points.length - 1,
-                  }[event.key]
-                  if (to === undefined) return
-                  event.preventDefault()
-                  step(to)
-                },
-              } as object)}
-              style={
-                Platform.OS === 'web'
-                  ? ({
-                      height: CHART_HEIGHT,
-                      cursor: 'pointer',
-                      userSelect: 'none',
-                      // Weeks that scroll keep the browser's own sideways drag
-                      touchAction: size.end > 0 ? 'auto' : 'pan-y',
-                    } as ViewStyle)
-                  : { height: CHART_HEIGHT }
-              }
-              testID={`${testID}-chart`}
+      <YStack>
+        {/* One workout makes no line */}
+        {lift.points.length > 1 ? (
+          <View style={{ marginHorizontal: -GUTTER }}>
+            <ScrollView
+              ref={scroller}
+              horizontal
+              contentOffset={start}
+              scrollEnabled={size.end > 0}
+              onScroll={(event) => {
+                const was = underScale(scrolled.current)
+                scrolled.current = event.nativeEvent.contentOffset.x
+                if (underScale(scrolled.current) !== was) moveScale()
+              }}
+              scrollEventThrottle={16}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: GUTTER }}
+              testID={`${testID}-tape`}
             >
-              <Pressable
-                onPress={(event: GestureResponderEvent) =>
-                  pickAt(pressX(event, chart.current as unknown as Element | null))
-                }
-                accessible={false}
-                importantForAccessibility="no"
-                tabIndex={-1}
-                style={StyleSheet.absoluteFill}
-                testID={`${testID}-touch`}
-              />
-              <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                {[low, mid, high].map((weight) => (
-                  <View
-                    key={weight}
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      top: yOf(weight),
-                      height: 1,
-                      backgroundColor: hexWithAlpha(roles.words, 0.2) as string,
-                    }}
+              <View style={{ width: size.width }}>
+                <View
+                  ref={chart}
+                  {...slide.panHandlers}
+                  accessible
+                  focusable
+                  accessibilityRole="adjustable"
+                  accessibilityLabel={chartLabel}
+                  accessibilityValue={{ text: label }}
+                  accessibilityHint="Steps through the workouts."
+                  // react-native-web reads only the aria-* spellings
+                  aria-valuemin={1}
+                  aria-valuemax={Math.max(1, points.length)}
+                  aria-valuenow={Math.max(1, now + 1)}
+                  aria-valuetext={label}
+                  accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                  onAccessibilityAction={(event: AccessibilityActionEvent) =>
+                    step(now + (event.nativeEvent.actionName === 'increment' ? 1 : -1))
+                  }
+                  {...({
+                    onKeyDown: (event: WebKeyEvent) => {
+                      const to = {
+                        ArrowRight: now + 1,
+                        ArrowUp: now + 1,
+                        ArrowLeft: now - 1,
+                        ArrowDown: now - 1,
+                        Home: 0,
+                        End: points.length - 1,
+                      }[event.key]
+                      if (to === undefined) return
+                      event.preventDefault()
+                      step(to)
+                    },
+                  } as object)}
+                  style={
+                    Platform.OS === 'web'
+                      ? ({
+                          height: CHART_HEIGHT,
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                          // Weeks that scroll keep the browser's own sideways drag
+                          touchAction: size.end > 0 ? 'auto' : 'pan-y',
+                        } as ViewStyle)
+                      : { height: CHART_HEIGHT }
+                  }
+                  testID={`${testID}-chart`}
+                >
+                  <Pressable
+                    onPress={(event: GestureResponderEvent) =>
+                      pickAt(pressX(event, chart.current as unknown as Element | null), true)
+                    }
+                    accessible={false}
+                    importantForAccessibility="no"
+                    tabIndex={-1}
+                    style={StyleSheet.absoluteFill}
+                    testID={`${testID}-touch`}
                   />
-                ))}
-                {point ? (
-                  <Svg
-                    width={2}
-                    height={CHART_HEIGHT}
-                    style={{ position: 'absolute', left: dayX(point.day, first, size.pitch) - 1 }}
-                  >
-                    <Path
-                      d={`M1 6V${CHART_HEIGHT}`}
-                      stroke={hexWithAlpha(roles.words, 0.72) as string}
+                  <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                    {[low, mid, high].map((weight) => (
+                      <View
+                        key={weight}
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: yOf(weight),
+                          height: 1,
+                          backgroundColor: hexWithAlpha(roles.words, 0.2) as string,
+                        }}
+                      />
+                    ))}
+                    {point ? (
+                      <Svg
+                        width={2}
+                        height={CHART_HEIGHT}
+                        style={{
+                          position: 'absolute',
+                          left: dayX(point.day, first, size.pitch) - 1,
+                        }}
+                      >
+                        <Path
+                          d={`M1 6V${CHART_HEIGHT}`}
+                          stroke={hexWithAlpha(roles.words, 0.72) as string}
+                        />
+                      </Svg>
+                    ) : null}
+                    <LiftLine
+                      points={lift.points}
+                      yOf={yOf}
+                      height={CHART_HEIGHT}
+                      first={first}
+                      size={size}
+                      phase={phase}
+                      stroke={3.2}
+                      dot={point}
+                      dotSize={6}
                     />
-                  </Svg>
-                ) : null}
-                <LiftLine
-                  points={lift.points}
-                  yOf={yOf}
-                  height={CHART_HEIGHT}
-                  first={first}
-                  size={size}
-                  phase={phase}
-                  stroke={3.2}
-                  dot={point}
-                  dotSize={6}
-                />
+                  </View>
+                </View>
+                <View style={{ marginTop: 6 }}>
+                  <PhaseRuler
+                    progress={progress}
+                    phase={phase}
+                    onPhase={changePhase}
+                    pitch={size.pitch}
+                    testID={testID}
+                  />
+                </View>
               </View>
-            </View>
-            <View style={{ marginTop: 6 }}>
-              <PhaseRuler
-                progress={progress}
-                phase={phase}
-                onPhase={changePhase}
-                pitch={size.pitch}
-                testID={testID}
-              />
+            </ScrollView>
+            {/* The weights hold still while the weeks scroll */}
+            <View
+              style={{ position: 'absolute', left: GUTTER, right: GUTTER, top: 0 }}
+              pointerEvents="none"
+              aria-hidden
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {[low, mid, high].map((weight) => (
+                <Caption
+                  key={weight}
+                  numeric
+                  position="absolute"
+                  t={yOf(weight) - 18}
+                  {...(scaleRight ? { r: 0 } : { l: 0 })}
+                  maxFontSizeMultiplier={1.25}
+                >
+                  {String(weight)}
+                </Caption>
+              ))}
             </View>
           </View>
-        </ScrollView>
-        {/* The weights hold still while the weeks scroll */}
-        <View
-          style={{ position: 'absolute', left: GUTTER, right: GUTTER, top: 0 }}
-          pointerEvents="none"
-          aria-hidden
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {[low, mid, high].map((weight) => (
-            <Caption
-              key={weight}
-              numeric
-              position="absolute"
-              t={yOf(weight) - 18}
-              {...(scaleRight ? { r: 0 } : { l: 0 })}
-              maxFontSizeMultiplier={1.25}
-            >
-              {String(weight)}
-            </Caption>
-          ))}
-        </View>
-      </View>
+        ) : null}
 
-      {session ? (
-        <SessionRow session={session} onOpen={onOpenSession} testID={`${testID}-session`} />
-      ) : null}
+        {session ? (
+          <SessionRow session={session} onOpen={onOpenSession} testID={`${testID}-session`} />
+        ) : null}
+      </YStack>
     </RecordShell>
   )
 }
