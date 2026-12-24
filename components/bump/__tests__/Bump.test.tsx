@@ -254,12 +254,19 @@ describe('Bump', () => {
     expect(draws()).toBe(false)
   })
 
-  it('lets chalk already in the air settle while it is held', () => {
+  it('lets chalk already in the air settle while it is held, but bumps no more', () => {
     const view = render(bump())
     layOut()
     wait(2500)
     view.rerender(bump('chalkboard', WORDS, true))
     expect(draws()).toBe(true)
+    tap()
+    wait(1000)
+    expect(onMet).toHaveBeenCalledTimes(1)
+    view.rerender(bump())
+    tap()
+    wait(1000)
+    expect(onMet).toHaveBeenCalledTimes(2)
   })
 
   it('comes to rest after the phone switches to another color scheme', () => {

@@ -26,6 +26,7 @@ import {
 } from '../../system'
 import { ExecuteDialog, type ExecuteDialogProps } from './ExecutePauseScreen'
 import { TrainingScreen } from './TrainingParts'
+import { useHiddenLayer } from './useHiddenLayer'
 
 /** The words and Done stay this narrow on a wide window, clear of the arms. */
 const WORDS_MAX_WIDTH = 520
@@ -67,6 +68,8 @@ function FinishInner({
   Omit<FinishScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
   const insets = useSafeAreaInsets()
+  const hidden = Boolean(prompt)
+  const layer = useHiddenLayer(hidden)
   const failed = saveState === 'failed'
   const offline = useOfflineLine()
   const stillFinishing = offline ? STILL_FINISHING_OFFLINE : STILL_FINISHING
@@ -123,19 +126,9 @@ function FinishInner({
     )
   }
 
-  const hidden = Boolean(prompt)
   return (
     <YStack testID={testID} flex={1} bg={roles.instrumentBackground}>
-      <YStack
-        // Always a native view, or hiding it would move the canvas and Android would blank it (#466)
-        collapsable={false}
-        flex={1}
-        overflow="hidden"
-        aria-hidden={hidden || undefined}
-        importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-        accessibilityElementsHidden={hidden}
-        pointerEvents={hidden ? 'none' : 'auto'}
-      >
+      <YStack {...layer} flex={1} overflow="hidden">
         <Bump
           scheme={scheme}
           words={words}

@@ -156,7 +156,9 @@ export function Bump({
   const touches = useCallback(
     (event: GestureResponderEvent, use: (bump: BumpPlay, touch: NativeTouchEvent) => void) => {
       const bump = play.current
-      if (!bump || !wake.current) return
+      if (!bump) return
+      // Chalk in the air may still settle while it is held, but nothing bumps again
+      if (!wake.current || held.current) return bump.cancel()
       for (const touch of event.nativeEvent.changedTouches) use(bump, touch)
       wake.current()
     },
