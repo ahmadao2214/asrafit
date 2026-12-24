@@ -75,8 +75,8 @@ export function seasonSource<T extends SeasonIntake>(intakes: readonly T[]): T |
 }
 
 /**
- * When the first game is, from the intake: it said the season starts
- * `weeksUntilSeason` weeks after it was answered. Null when there is no set season.
+ * The date the athlete trains for, from the intake: `weeksUntilSeason` weeks after
+ * it was answered. Null with no date yet.
  */
 export function seasonStartsAt(
   intakeCompletedAt: number,
