@@ -407,13 +407,7 @@ export function SessionCard({
     <RNView {...hold?.panHandlers} style={hold ? WEB_ROW : null}>
       <ListCard selected={selected || isToday}>
         {/* Names line up on one column; the grip sits at the trailing edge, as iOS reorder handles do. */}
-        <XStack
-          minH={SESSION_ROW_HEIGHT}
-          pl="$3"
-          pr={gripHandlers ? 0 : '$3'}
-          gap="$2"
-          items="center"
-        >
+        <XStack minH={SESSION_ROW_HEIGHT} pr={gripHandlers ? 0 : '$3'} gap="$2" items="center">
           <Pressable
             ref={buttonRef as never}
             onPress={onOpen}
@@ -436,11 +430,12 @@ export function SessionCard({
             style={{
               ...ROW_PRESS,
               flex: 1,
-              minHeight: MIN_TOUCH,
+              alignSelf: 'stretch',
               justifyContent: 'center',
             }}
           >
-            <YStack gap="$0.5" py="$2" pointerEvents="none">
+            {/* The button reaches the card's edge, so a tap there opens it too */}
+            <YStack gap="$0.5" py="$2" pl="$3" pointerEvents="none">
               <Body fontWeight="600" opacity={locked ? MUTED_OPACITY : 1}>
                 {entry.name}
               </Body>

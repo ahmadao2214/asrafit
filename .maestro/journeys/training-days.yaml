@@ -88,12 +88,18 @@ url: ${VERIFY_URL}
       id: 'SUN \d+, Rest'
     timeout: 10000
 - assertVisible:
-    id: 'MON \d+, .* min .*'
+    id: 'MON \d+, .* min.*'
 - assertVisible:
-    id: 'WED \d+, .* min .*'
+    id: 'WED \d+, .* min.*'
 - assertVisible:
-    id: 'FRI \d+, .* min .*'
-- assertNotVisible:
-    id: '(SUN|TUE|THU|SAT) \d+, .* min .*'
+    id: 'FRI \d+, .* min.*'
 - takeScreenshot: 05-program-new-days
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- assertVisible:
+    id: 'SAT \d+, Rest'
+- assertNotVisible:
+    id: '(SUN|TUE|THU|SAT) \d+, .* min.*'
 - runFlow: ../subflows/_evidence-stop.yaml

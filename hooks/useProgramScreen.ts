@@ -56,6 +56,8 @@ interface ProgramPlace {
   month: number | null
   /** The day tapped on the month. */
   day: number | null
+  /** Counts the visits, so each one can start at the top of the list. */
+  visit: number
 }
 
 /** Where every visit opens: Week, this week. */
@@ -64,7 +66,14 @@ const HOME: ProgramPlace = {
   weekOffset: 0,
   month: null,
   day: null,
+  visit: 0,
 }
+
+/** The next visit's place: home, from the top. */
+const nextVisit = ({ visit }: ProgramPlace): ProgramPlace => ({ ...HOME, visit: visit + 1 })
+
+const isHome = ({ view, weekOffset, month, day }: ProgramPlace) =>
+  view === HOME.view && weekOffset === 0 && month === null && day === null
 
 export interface ProgramActions {
   /** Week, on this week, with nothing picked up. */
@@ -106,6 +115,8 @@ export type ProgramScreenModel =
       view: ProgramView
       /** On Week, this week, with nothing picked up. */
       home: boolean
+      /** Changes with each fresh visit, not on the way back from a workout. */
+      visit: number
       /** The welcome visit's line, such as "Up next · Wed, Nov 25 · Lower Body Foundation". */
       welcome: string | null
       week: WeekScheduleData
@@ -150,16 +161,16 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   // lib/programReturn.ts).
   useFocusEffect(
     useCallback(() => {
-      if (!consumeProgramReturn()) setPlace(HOME)
+      if (!consumeProgramReturn()) setPlace((at) => (isHome(at) ? at : nextVisit(at)))
       return () => {
         setPickedSlot(null)
         setNotice(null)
-        if (!isProgramTripOpen()) setPlace(HOME)
+        if (!isProgramTripOpen()) setPlace(nextVisit)
       }
     }, [])
   )
   // Starting the workout ends the trip while Program is out of sight
-  useEffect(() => onProgramWorkoutLeft(() => setPlace(HOME)), [])
+  useEffect(() => onProgramWorkoutLeft(() => setPlace(nextVisit)), [])
   const signedIn = user ? {} : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
   useRememberAthleteSport(Boolean(user), programState)
@@ -240,7 +251,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
 
   const goHome = () => {
     pickUp(null)
-    setPlace(HOME)
+    setPlace(nextVisit)
   }
   const showWeek = (offset: number) => {
     setNotice(null)
@@ -337,6 +348,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     sport: resolveSportSlug(programState.sportName),
     view,
     home: view === 'week' && weekOffset === 0 && pickedSlot === null,
+    visit: place.visit,
     welcome: programNotice({ welcome, kept, ...upNext }),
     week,
     month,

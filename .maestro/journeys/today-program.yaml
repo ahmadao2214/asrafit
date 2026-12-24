@@ -60,13 +60,22 @@ url: ${VERIFY_URL}
       id: program-week-title
     timeout: 30000
 - assertVisible: "Build · Week 1 of 4"
-- assertVisible:
-    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min .*, Today"
 - assertNotVisible: "Back to this week"
 - assertNotVisible: ".*Drop here.*"
 - assertVisible:
     id: "send-feedback|Send feedback"
 - takeScreenshot: 02-program
+# Late in the week today's row is below the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- assertVisible:
+    id: "[A-Z]{3} \\d+, .* min.*, Today"
+- swipe:
+    start: 50%, 25%
+    end: 50%, 80%
+    duration: 600
 # The next calendar week. Naming it "Week 1" again was the old label's mistake.
 - tapOn:
     id: "program-week-next|Next week"
@@ -89,7 +98,7 @@ url: ${VERIFY_URL}
 - assertVisible: "Unlocks after your Build check-in\\."
 - assertVisible: "Train · Weeks? 1.* of 4"
 - assertVisible:
-    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min .*, Locked"
+    id: "[A-Z]{3} \\d+, .* min.*, Locked"
 - takeScreenshot: 02c-locked-week
 - tapOn:
     id: "program-week-return|Back to this week"

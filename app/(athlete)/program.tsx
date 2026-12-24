@@ -126,6 +126,8 @@ export default function ProgramRoute() {
   }
   return (
     <ProgramWeekScheduleScreen
+      // A fresh visit starts at the top, however far down the last one was
+      key={model.visit}
       sport={sport}
       scheme={scheme}
       {...model.week}

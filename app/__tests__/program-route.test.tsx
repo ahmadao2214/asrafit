@@ -557,6 +557,24 @@ describe('Program route', () => {
       shows('Nov 22 – 28')
     })
 
+    it('starts at the top on a fresh visit, and stays put on the way back from a workout', () => {
+      const view = nextWeek()
+      const list = () => view.getByTestId('program-week-days')
+      const before = list()
+      openMonday(view)
+      returnToProgram()
+      focus()
+      expect(list()).toBe(before)
+      blur()
+      focus()
+      // A new list, so nothing of the last visit's scroll is left
+      expect(list()).not.toBe(before)
+      const second = list()
+      blur()
+      focus()
+      expect(list()).not.toBe(second)
+    })
+
     it('is the same week on the way back from a workout, once', () => {
       const view = nextWeek()
       openMonday(view)

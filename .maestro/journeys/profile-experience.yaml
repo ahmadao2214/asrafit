@@ -70,6 +70,15 @@ url: ${VERIFY_URL}
     id: 'tab-program|Program'
 - extendedWaitUntil:
     visible:
+      id: program-week-title
+    timeout: 30000
+# Late in the week the row is below the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- extendedWaitUntil:
+    visible:
       id: '[A-Z]{3} \d+, .*, Done'
     timeout: 30000
 - takeScreenshot: 04-program-keeps-done
