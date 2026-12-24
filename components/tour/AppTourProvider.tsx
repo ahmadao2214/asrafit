@@ -20,6 +20,7 @@ import { hasUsableProgram } from '../../lib/firstRunRoutes'
 import { locate, type Screen } from './placement'
 import { TourContext, steps, type Step, type Target } from './targets'
 import { FeedbackOpener } from '../feedback/opener'
+import { TapCatcher } from './TapCatcher'
 import { TourOverlay } from './TourOverlay'
 
 type Cursor = { index: number; direction: 1 | -1 }
@@ -223,6 +224,9 @@ function AthleteTour({
     [finish, target, tab]
   )
 
+  const [catching, setCatching] = useState(false)
+  const stopCatching = useCallback(() => setCatching(false), [])
+
   const go = useCallback(
     (index: number, direction: 1 | -1) => {
       const next = steps[index]
@@ -281,6 +285,10 @@ function AthleteTour({
           screen={screen}
           index={cursor.index}
           onSkip={() => dismiss('skipped')}
+          onTapOutside={() => {
+            setCatching(true)
+            dismiss('skipped')
+          }}
           onBack={cursor.index > 0 ? () => go(cursor.index - 1, -1) : undefined}
           onNext={() => {
             if (!last) return go(cursor.index + 1, 1)
@@ -290,6 +298,7 @@ function AthleteTour({
           last={last}
         />
       ) : null}
+      {catching ? <TapCatcher onGone={stopCatching} /> : null}
     </TourContext.Provider>
   )
 }
