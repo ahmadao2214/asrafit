@@ -1,6 +1,6 @@
 import { TamaguiProvider, type TamaguiProviderProps } from 'tamagui'
 import { ToastProvider, ToastViewport } from '@tamagui/toast'
-import { ClerkProvider, useAuth } from '@clerk/clerk-expo'
+import { ClerkProvider } from '@clerk/clerk-expo'
 import { tokenCache } from '@clerk/clerk-expo/token-cache'
 import { ConvexReactClient } from 'convex/react'
 import { ConvexProviderWithClerk } from 'convex/react-clerk'
@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { CurrentToast } from './CurrentToast'
 import { SentryAthleteSync } from './SentryAthleteSync'
 import { useAppColorScheme } from '../hooks/useAppearancePreference'
+import { useSessionAuth } from '../hooks/useSessionAuth'
 import { config } from '../tamagui.config'
 
 // Create the Convex client ONCE outside the component to prevent re-creation on every render
@@ -33,7 +34,7 @@ export function Provider({ children, ...rest }: Omit<TamaguiProviderProps, 'conf
               tokenCache={tokenCache}
             >
               <SentryAthleteSync />
-              <ConvexProviderWithClerk client={convexClient} useAuth={useAuth}>
+              <ConvexProviderWithClerk client={convexClient} useAuth={useSessionAuth}>
                 {children}
               </ConvexProviderWithClerk>
             </ClerkProvider>

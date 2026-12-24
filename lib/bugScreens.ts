@@ -10,6 +10,7 @@ export const BUG_SCREENS = {
   profile: 'Profile',
   settings: 'App settings',
   training_science: 'Training science',
+  whats_new: 'What’s new',
   numbers: 'Understanding your numbers',
   workout_detail: 'Workout details',
   workout_review: 'Completed workout',
@@ -60,6 +61,7 @@ export const BUG_CONTROLS = {
   dialog: 'Dialog button',
   workout: 'Workout button',
   exercise: 'Exercise button',
+  // Sent by app versions from before feedback moved to the flag
   profile: 'Feedback and support',
   error: 'Error screen button',
 } as const
@@ -73,6 +75,7 @@ const routes = new Map<string, BugScreen>([
   ['(athlete)/profile', 'profile'],
   ['(athlete)/settings', 'settings'],
   ['(athlete)/training-science', 'training_science'],
+  ['(athlete)/whats-new', 'whats_new'],
   ['(athlete)/workout/[id]', 'workout_detail'],
   ['(athlete)/workout/review/[id]', 'workout_review'],
   ['(athlete)/workout/execute/[id]', 'workout_execute'],

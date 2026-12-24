@@ -29,10 +29,10 @@ This directory is the maintained source for verifying AsraFit on the web export.
 
 - [Android Back](./android-back.md) covers Android's Back button closing an open sheet first, then returning from Workout details, Settings and Training Science instead of closing the app (#446).
 - [Android large text](./android-large-text.md) covers whole letters in the shared text styles on Android above the normal text size (#458).
-- [App settings](./app-settings.md) covers opening App settings from Profile, saving Training equipment, choosing and resetting the exercise figure's skin tone, choosing the app's appearance, allowing, declining and turning off assistant access, and the connector setup it reveals.
-- [App tour](./app-tour.md) covers replay from Profile, live controls, Back and return to Today. First Run covers the tour opening by itself and Skip.
+- [App settings](./app-settings.md) covers saving Training equipment on Profile, opening App settings, choosing and resetting the exercise figure's skin tone, choosing the app's appearance, allowing, declining and turning off assistant access, and the connector setup it reveals.
+- [App tour](./app-tour.md) covers replay from App settings, live controls, Back and return to Today. First Run covers the tour opening by itself and Skip.
 - [Beta signup](./beta-signup.md) covers the signed-out beta waitlist/signup flow.
-- [Feedback](./feedback.md) covers opening Rate AsraFit, Report a bug, and Request a feature from Profile.
+- [Feedback](./feedback.md) covers sending a bug, an idea or a rating from the flag and from App settings.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
 - [Save your plan on iPad](./save-plan-keyboard.md) covers the keyboard, validation and code entry.
 - [History](./history.md) covers a persona with completed GPP sessions seeing them crossed off on the History calendar, with this week, weeks on plan and the total.
@@ -40,14 +40,15 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Native Workout detail scroll](./workout-detail-scroll.md) covers scrolling Workout detail from a lift row on Android, without opening a lift or starting the workout (#407).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.
 - [Offline, slow saves and failed saves](./offline-and-slow-saves.md) covers the offline line, and what Start, Discard, Finish, set saves, Profile sheets and the check-in say when a save is slow or fails (#348).
-- [Profile](./profile.md) covers the redesign Profile: the name, core maxes, Max sheet, Training Science, App settings, and Feedback sheets.
+- [Profile](./profile.md) covers the name, core maxes, Max sheet, the answers that shape training, and the App settings row.
 - [Profile experience](./profile-experience.md) covers correcting the training experience answer from Profile: what it changes, the save, and the finished workouts it keeps (#385).
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
 - [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open.
 - [Screen errors](./screen-error.md) covers a screen that fails to load saying so in its own place, trying again, and the way out, with the other tabs still working (#396).
-- [Settings legal](./settings-legal.md) covers legal documents and account deletion controls in App settings.
+- [What's new](./whats-new.md) covers the list of recent changes, opened from App settings, and the way back.
+- [Settings legal](./settings-legal.md) covers Send feedback, Training Science, legal documents and account deletion in App settings.
 - [Settings telemetry](./settings-telemetry.md) covers analytics and crash-reporting preferences in App settings.
-- [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from Profile.
+- [Sign in](./sign-in.md) covers the signed-out welcome screen, signing in via Email code or Google to Today, and signing out from App settings.
 - [Signed in with no plan](./signed-in-no-plan.md) covers the First Run opener for a signed-in account with no program: `Use a different account` replaces `I have an account` (#352).
 - [Today and Program](./today-program.md) covers the redesigned Today screen, opening Program from the tab bar, the week schedule with Move on unlocked days, month selection, and the system tab bar.
 - [Training days](./training-days.md) covers changing training days from Profile: the days and when they start, Save, and the new days on Profile, Today and Program (#266).

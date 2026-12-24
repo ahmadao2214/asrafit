@@ -16,6 +16,9 @@ const mockTrackWorkoutStarted = jest.fn()
 const mockTrackWorkoutCompleted = jest.fn()
 const mockTrackWorkoutPaused = jest.fn()
 
+// These tests tap faster than a thumb: no wait between the last set and Finish
+jest.mock('../../lib/finishGuard', () => ({ FINISH_GUARD_MS: 0 }))
+
 jest.mock('../../lib/analytics', () => ({
   analytics: {
     get capturePeriod() {
@@ -245,13 +248,14 @@ describe('Workout execution telemetry', () => {
       expect(mockMarkStarted).not.toHaveBeenCalled()
     })
 
-    it('leaves the marker available when unmount cancels the pending set', async () => {
+    it('saves the waiting set when the screen goes away, without marking the start itself', async () => {
       const screen = renderSession()
       await press(screen.getByTestId('warmup-skip'))
       await press(screen.getByTestId('execute-primary'))
       screen.unmount()
       await flushAutosave()
-      expect(mockUpdate).toHaveBeenCalledTimes(1)
+      // The skipped warm-up, then the set: nothing else would send it
+      expect(mockUpdate).toHaveBeenCalledTimes(2)
       expect(mockMarkStarted).not.toHaveBeenCalled()
       expect(mockTrackWorkoutStarted).not.toHaveBeenCalled()
     })

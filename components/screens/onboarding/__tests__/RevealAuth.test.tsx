@@ -15,7 +15,7 @@ import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../..
 import { hexWithAlpha, SystemSheet } from '../../../system'
 import { payoff } from '../../../../jest/payoffFigureMock'
 import { LanesMark } from '../../../loading/LanesMark'
-import { BugReporter } from '../../../feedback/BugAction'
+import { FeedbackOpener } from '../../../feedback/opener'
 import { PRESSED_OPACITY } from '../FirstRunChoice'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
@@ -72,9 +72,9 @@ const REVEAL = {
   onEditAbout: jest.fn(),
 }
 
-it('keeps the whole intake free of bug controls even when reporting is available', () => {
+it('keeps the whole intake free of feedback controls even when feedback is available', () => {
   const view = render(
-    <BugReporter.Provider value={{ current: 'sport', reporting: false, open: jest.fn() }}>
+    <FeedbackOpener.Provider value={{ current: 'sport', isOpen: false, open: jest.fn() }}>
       <SplashScreen />
       <FirstRunLoading />
       <FirstRunShell
@@ -87,10 +87,10 @@ it('keeps the whole intake free of bug controls even when reporting is available
         {null}
       </FirstRunShell>
       <FirstRunRevealScreen {...REVEAL} sport="soccer" scheme="chalkboard" />
-    </BugReporter.Provider>,
+    </FeedbackOpener.Provider>,
     { wrapper: AllTheProviders }
   )
-  expect(view.queryAllByTestId('report-bug')).toHaveLength(0)
+  expect(view.queryAllByTestId(/^(report-bug|send-feedback)$/)).toHaveLength(0)
 })
 
 describe('SplashScreen', () => {

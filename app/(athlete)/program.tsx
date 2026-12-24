@@ -1,4 +1,3 @@
-import { useBugSubview } from '../../components/feedback/BugAction'
 import { useCallback, useEffect } from 'react'
 import { YStack } from 'tamagui'
 import { ProgramSkeleton } from '../../components/screens/training/ProgramSkeleton'
@@ -82,11 +81,6 @@ export default function ProgramRoute() {
   )
   const model = useProgramScreen({ welcome: welcome === '1', kept: kept === '1', next })
 
-  const view = model.status === 'ready' ? model.view : 'board'
-  useBugSubview(
-    'program',
-    view === 'month' ? 'program_month' : view === 'week' ? 'program_week' : 'program'
-  )
   // The tab stays mounted when someone leaves the schedule or month open.
   // A manual replay returns to the board without moving any workout.
   const tour = useAppTour()

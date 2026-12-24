@@ -54,6 +54,20 @@ describe('createUser terms acceptance', () => {
     expect(user?.termsVersion).toBeUndefined()
   })
 
+  // Production hides an error's words, so a refusal here read as a failed save
+  it('gives back the account that is already there, with the terms just accepted', async () => {
+    const t = newTest()
+    const id = await athlete(t).mutation(api.users.createUser, base)
+    const again = await athlete(t).mutation(api.users.createUser, {
+      ...base,
+      name: 'Someone Else',
+      termsAcceptance: { termsVersion: '2026-11-22', ageGroup: '18-35' },
+    })
+    expect(again).toBe(id)
+    expect(await t.run((ctx) => ctx.db.query('users').collect())).toHaveLength(1)
+    expect(await userRow(t)).toMatchObject({ name: 'Sam', termsVersion: '2026-11-22' })
+  })
+
   it('keeps no date of birth on the users row', async () => {
     const t = newTest()
     await athlete(t).mutation(api.users.createUser, {

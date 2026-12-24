@@ -19,6 +19,7 @@ import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { ExecuteData, ExecuteSetRow } from '../../../lib/workoutScreens'
 import type { SessionClockFields } from '../../../hooks/useSessionClock'
+import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
   ActionButton,
   Body,
@@ -36,7 +37,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../../system'
-import { ListCard, MIN_TOUCH, ReportControl, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
 import { WorkoutClock } from './WorkoutClock'
 
 export interface ExecuteViewProps {
@@ -82,8 +83,8 @@ export interface ExecuteViewProps {
   onPrimary?: () => void
   /** The Next row: move on without logging the sets that are left. */
   onNext?: () => void
-  /** The bug button in the header: report a problem with the lift in hand. */
-  onReport?: () => void
+  /** The flag in the header, and the lift and set its feedback names. */
+  feedback?: FeedbackOrigin
   /** Saves keep failing: a line over the button says the latest sets are only here so far. */
   saveFailing?: boolean
   /** Drawn over Execute: a scrim with a drawer or dialog. */
@@ -533,7 +534,7 @@ export function ExecuteView({
   onSkipRest,
   onPrimary,
   onNext,
-  onReport,
+  feedback,
   saveFailing = false,
   overlay,
   hiddenFromAccessibility,
@@ -640,15 +641,7 @@ export function ExecuteView({
                     testID={`${testID}-clock`}
                   />
                 ) : null}
-                {onReport ? (
-                  <XStack mr={-12}>
-                    <ReportControl
-                      label={`Report a problem with ${data.liftName}`}
-                      onPress={onReport}
-                      testID={`${testID}-report`}
-                    />
-                  </XStack>
-                ) : null}
+                {feedback ? <FeedbackFlag {...feedback} /> : null}
               </XStack>
             </XStack>
             {onOpenLiftInfo ? (

@@ -246,7 +246,7 @@ describe('App settings: assistant access', () => {
     mockEligible = eligible
     const screen = openAssistant(render(ui))
     expect(screen.getByTestId('settings-delete-account')).toBeTruthy()
-    expect(screen.queryByTestId('settings-assistant')).toBeNull()
+    expect(screen.queryByTestId('settings-assistant-row')).toBeNull()
     expect(screen.queryByTestId('settings-address')).toBeNull()
   })
 
@@ -260,7 +260,7 @@ describe('App settings: assistant access', () => {
         <AthleteSettingsScreen />
       </TamaguiProvider>
     )
-    expect(screen.queryByTestId('settings-assistant')).toBeNull()
+    expect(screen.queryByTestId('settings-assistant-row')).toBeNull()
     expect(screen.UNSAFE_getByType(AssistantAccessSheet).props.open).toBe(false)
   })
 

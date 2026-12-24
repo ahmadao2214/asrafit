@@ -130,6 +130,8 @@ async function sameAs(root: string): Promise<string[]> {
     for (const [name, seconds] of steps) {
       const frames: string[] = []
       for (const second of seconds) frames.push(...(await figure.run('payoffHashes', second)))
+      const [first, second] = [0, 1].map((s) => frames.slice(s * size.fps, (s + 1) * size.fps))
+      if (first.join() === second.join()) throw new Error(`${name} did not move on after a second`)
       seen.set(name, frames)
       tell(name)
     }

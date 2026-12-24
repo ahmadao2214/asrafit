@@ -51,6 +51,7 @@ const ROUTES = [
   'workout',
   'training-science',
   'settings',
+  'whats-new',
 ].map((name) => ({
   key: `${name}-key`,
   name,
@@ -75,13 +76,14 @@ describe('athlete tab layout', () => {
       'workout',
       'training-science',
       'settings',
+      'whats-new',
     ])
     const props = Tabs.mock.calls[0][0]
     expect(props.screenOptions.headerShown).toBe(false)
     expect(typeof props.tabBar).toBe('function')
   })
 
-  it.each(['index', 'program', 'workout', 'training-science', 'settings'])(
+  it.each(['index', 'program', 'workout', 'training-science', 'settings', 'whats-new'])(
     'draws no layout tab bar on %s',
     (name) => {
       const { queryByTestId } = render(

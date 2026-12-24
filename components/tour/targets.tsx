@@ -26,9 +26,9 @@ export const steps = [
   },
   {
     tab: 'profile',
-    id: 'report',
+    id: 'settings',
     title: 'Help and settings',
-    hint: 'Report a bug privately here.',
+    hint: 'Find Training Science and send feedback here.',
     action: 'Go to Today',
   },
 ] as const

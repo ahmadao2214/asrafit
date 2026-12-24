@@ -2,7 +2,6 @@ import React from 'react'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
-import { mockAndroidBack } from '../../jest/androidBack'
 
 const exercise = (id: string, name: string, sets: number) => ({
   exerciseId: id,
@@ -104,99 +103,73 @@ jest.mock('../../hooks/useAthleteTheme', () => ({
   useAthleteTheme: () => ({ sport: 'basketball', scheme: 'whiteboard', program: undefined }),
 }))
 
-const mockBugSheet = jest.fn()
-jest.mock('../../components/feedback', () => ({
-  BugReportSheet: (props: { onOpenChange: (open: boolean) => void }) => {
-    mockBugSheet(props)
-    // Closes on Back like the SystemSheet it stands in for
-    jest
-      .requireActual('../../hooks/useAndroidBackSheet')
-      .useAndroidBackSheet(true, () => props.onOpenChange(false))
-    const { View } = jest.requireActual('react-native')
-    return <View testID="report-open" />
-  },
-}))
-
 // eslint-disable-next-line import/first
-import { BugReporter } from '../../components/feedback/BugAction'
+import { FeedbackOpener } from '../../components/feedback/opener'
 import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 
+const mockOpen = jest.fn()
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
-  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+  <TamaguiProvider config={config}>
+    <FeedbackOpener.Provider value={{ current: 'workout_execute', isOpen: false, open: mockOpen }}>
+      {children}
+    </FeedbackOpener.Provider>
+  </TamaguiProvider>
 )
 
-describe('Execute: report the lift in hand', () => {
+describe('Execute: feedback about the lift in hand', () => {
   beforeEach(() => {
-    mockBugSheet.mockClear()
+    mockOpen.mockClear()
     mockQueryNames.length = 0
     mockSession = BASE_SESSION
   })
 
-  it('dismisses the report on Back before pausing the workout', () => {
-    const back = mockAndroidBack()
-    try {
-      const { getByTestId, queryByTestId } = render(<WorkoutExecutionScreen />, {
-        wrapper: AllTheProviders,
-      })
-      fireEvent.press(getByTestId('execute-report'))
-      expect(getByTestId('report-open')).toBeTruthy()
-      expect(back.press()).toBe(true)
-      expect(queryByTestId('report-open')).toBeNull()
-      expect(queryByTestId('execute-pause-primary')).toBeNull()
-      expect(getByTestId('execute-set-2-hero')).toBeTruthy()
-      expect(back.press()).toBe(true)
-      expect(getByTestId('execute-pause-primary')).toBeTruthy()
-    } finally {
-      back.restore()
+  it.each([
+    ['the workout, exercise and one-based set', BASE_SESSION],
+    ['the reordered lift, without its id, when two lifts share a name', DUPLICATE_NAMES_SESSION],
+  ])('has one flag, which names %s', (_what, session) => {
+    mockSession = session
+    const { getByRole } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+    expect(mockOpen.mock.calls).toEqual([
+      [
+        {
+          screen: 'workout_execute',
+          control: 'exercise',
+          source: 'workout_execute',
+          workout: {
+            workoutName: 'Lower Body Foundation',
+            setNumber: 2,
+            exerciseName: 'Goblet Squat',
+          },
+        },
+      ],
+    ])
+  })
+
+  it('names only the workout from the warm-up, where no lift is in hand yet', () => {
+    const template = {
+      ...BASE_SESSION.template,
+      exercises: [
+        { ...exercise('hip_circles', 'Hip Circles', 1), section: 'warmup' },
+        ...BASE_SESSION.template.exercises,
+      ],
     }
-  })
-
-  it('has one report control, named for the lift in hand', () => {
-    const { getAllByRole } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-    expect(
-      getAllByRole('button', { name: /report/i }).map((b) => b.props.accessibilityLabel)
-    ).toEqual(['Report a problem with Goblet Squat'])
-  })
-
-  it('opens a workout_execute bug report with the workout, exercise and one-based set', async () => {
-    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-    expect(mockBugSheet).not.toHaveBeenCalled()
-
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-report'))
+    mockSession = { ...BASE_SESSION, template, exercises: [], exerciseOrder: [] }
+    const { getByRole, getByTestId } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
     })
-
-    expect(mockBugSheet).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        open: true,
-        source: 'workout_execute',
-        screenRoute: 'workout_execute',
-        workoutContext: {
-          workoutName: 'Lower Body Foundation',
-          setNumber: 2,
-          exerciseName: 'Goblet Squat',
+    expect(getByTestId('warmup-skip')).toBeTruthy()
+    fireEvent.press(getByRole('button', { name: 'Send feedback' }))
+    expect(mockOpen.mock.calls).toEqual([
+      [
+        {
+          screen: 'warmup',
+          control: 'workout',
+          source: 'workout_execute',
+          workout: { workoutName: 'Lower Body Foundation' },
         },
-      })
-    )
-  })
-
-  it('uses the reordered lift without exposing its id when two lifts share a name', async () => {
-    mockSession = DUPLICATE_NAMES_SESSION
-    const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })
-
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-report'))
-    })
-
-    expect(mockBugSheet).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        workoutContext: {
-          workoutName: 'Lower Body Foundation',
-          setNumber: 2,
-          exerciseName: 'Goblet Squat',
-        },
-      })
-    )
+      ],
+    ])
   })
 
   it('keeps a way to report a workout with no exercises', () => {
@@ -206,31 +179,23 @@ describe('Execute: report the lift in hand', () => {
       exercises: [],
       exerciseOrder: [],
     }
-    const open = jest.fn()
-    const { getByRole, getByTestId } = render(
-      <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
-        <WorkoutExecutionScreen />
-      </BugReporter.Provider>,
-      { wrapper: AllTheProviders }
-    )
+    const { getByRole, getByTestId } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
     expect(getByTestId('execute-empty')).toBeTruthy()
     fireEvent.press(getByRole('button', { name: /report/i }))
-    expect(open).toHaveBeenCalledWith({ screen: 'workout_execute', control: 'screen' })
+    expect(mockOpen).toHaveBeenCalledWith({ screen: 'workout_execute', control: 'screen' })
   })
 
-  it('keeps the set edit sheet free of its own report control', async () => {
-    const open = jest.fn()
-    const { getByTestId, queryByRole } = render(
-      <BugReporter.Provider value={{ current: 'workout_execute', reporting: false, open }}>
-        <WorkoutExecutionScreen />
-      </BugReporter.Provider>,
-      { wrapper: AllTheProviders }
-    )
+  it('keeps the set edit sheet free of its own feedback control', async () => {
+    const { getByTestId, queryByRole } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
     fireEvent.press(getByTestId('execute-set-3-edit'))
     await act(async () => {})
     expect(getByTestId('execute-set-edit-load-increment')).toBeTruthy()
-    expect(queryByRole('button', { name: /report/i })).toBeNull()
-    expect(open).not.toHaveBeenCalled()
+    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
+    expect(mockOpen).not.toHaveBeenCalled()
   })
 
   it('reads the session only through the screen hook, with no second subscription', () => {

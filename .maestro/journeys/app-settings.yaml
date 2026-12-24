@@ -1,8 +1,8 @@
 url: ${VERIFY_URL}
 ---
-# Profile leads with the athlete's name and program position, and offers max
-# entry. Profile → App settings saves Training equipment, then chooses the
-# exercise figure's skin tone and restores the default (#250), then switches
+# Profile leads with the athlete's name, offers max entry and saves Training
+# equipment. Profile → App settings chooses the exercise figure's skin tone and
+# restores the default (#250), then switches
 # Appearance, reloads to find it kept, and goes back to the device's (#261). It keeps
 # assistant access off until the athlete reads what is shared and allows it.
 # Not now saves nothing. Once allowed it
@@ -21,11 +21,6 @@ url: ${VERIFY_URL}
     visible:
       id: profile-title
     timeout: 30000
-# The header: the name as the page title, then the week and day.
-- assertVisible:
-    id: profile-title
-- assertVisible:
-    id: profile-week
 # A fresh athlete opens the combined editor. Closing restores keyboard focus.
 - tapOn:
     id: "profile-add-maxes|Add your maxes.*"
@@ -65,26 +60,6 @@ url: ${VERIFY_URL}
     notVisible:
       id: "max-sheet-back_squat-weight|Back squat weight in pounds"
     timeout: 15000
-# The App settings row sits just above Sign Out, below the 625px viewport.
-# Profile scrolls inside the page, so follow the same #sign-out link the
-# sign-in journey uses to bring that end of the list into view.
-- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
-- openLink: ${output.signOutUrl}
-- extendedWaitUntil:
-    visible:
-      id: "profile-app-settings|App settings"
-    timeout: 30000
-- takeScreenshot: 01-profile
-- tapOn:
-    id: "profile-app-settings|App settings"
-- extendedWaitUntil:
-    visible:
-      id: settings-title
-    timeout: 30000
-# Profile stays mounted behind Settings. Its labeled row shares the accessible
-# name, so check the screen icon's own testID here.
-- assertNotVisible:
-    id: "report-bug"
 # An older program has no preference and opens as Gym. Save an explicit
 # Home default with one item, then check the saved row and inspect the program.
 - extendedWaitUntil:
@@ -92,15 +67,15 @@ url: ${VERIFY_URL}
       id: "Training equipment, Gym"
     timeout: 30000
 - tapOn:
-    id: "settings-equipment|Training equipment, Gym"
+    id: "profile-equipment|Training equipment, Gym"
 - tapOn:
-    id: "settings-equipment-home|Home"
+    id: "profile-equipment-home|Home"
 - tapOn:
-    id: "settings-equipment-gear-dumbbell|Dumbbells"
+    id: "profile-equipment-gear-dumbbell|Dumbbells"
 - repeat:
     while:
       notVisible:
-        id: "settings-equipment-save|Save changes"
+        id: "profile-equipment-save|Save changes"
     times: 3
     commands:
       - swipe:
@@ -109,22 +84,24 @@ url: ${VERIFY_URL}
           duration: 500
 - takeScreenshot: 01a-equipment
 - tapOn:
-    id: "settings-equipment-save|Save changes"
+    id: "profile-equipment-save|Save changes"
 - extendedWaitUntil:
     visible:
       id: "Training equipment, Home"
     timeout: 30000
 - takeScreenshot: 01b-equipment-saved
-# Exercise figure > Skin tone (#250). A new athlete has the default, Medium
+- takeScreenshot: 01-profile
+- runFlow: ../subflows/_open-app-settings.yaml
+# Display > Figure skin tone (#250). A new athlete has the default, Medium
 # light (B), and no "Use default". A tap applies at once; Done closes the sheet
 # and the row says the new tone. Reopened, the sheet still holds the choice, and
 # "Use default" restores Medium light. The tone stays on this device only.
 # The row's own testID never changes, so every check on its value matches the
-# label alone ("Skin tone, <tone>"): a wrong tone can't pass on the testID.
+# label alone ("Figure skin tone, <tone>"): a wrong tone can't pass on the testID.
 - repeat:
     while:
       notVisible:
-        id: "Skin tone, Medium light"
+        id: "Figure skin tone, Medium light"
     times: 3
     commands:
       - swipe:
@@ -132,9 +109,9 @@ url: ${VERIFY_URL}
           end: 50%, 50%
           duration: 500
 - assertVisible:
-    id: "Skin tone, Medium light"
+    id: "Figure skin tone, Medium light"
 - tapOn:
-    id: "settings-skin-tone|Skin tone, Medium light"
+    id: "settings-skin-tone|Figure skin tone, Medium light"
 - extendedWaitUntil:
     visible:
       id: "settings-skin-tone-d|Medium dark skin tone"
@@ -168,11 +145,11 @@ url: ${VERIFY_URL}
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "Skin tone, Medium dark"
+      id: "Figure skin tone, Medium dark"
     timeout: 15000
 - takeScreenshot: 01d-skin-tone-saved
 - tapOn:
-    id: "settings-skin-tone|Skin tone, Medium dark"
+    id: "settings-skin-tone|Figure skin tone, Medium dark"
 - extendedWaitUntil:
     visible:
       id: "settings-skin-tone-d|Medium dark skin tone"
@@ -201,10 +178,10 @@ url: ${VERIFY_URL}
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "Skin tone, Medium light"
+      id: "Figure skin tone, Medium light"
     timeout: 15000
 - assertNotVisible:
-    id: "Skin tone, Medium dark"
+    id: "Figure skin tone, Medium dark"
 - takeScreenshot: 01e-skin-tone-default
 # Display > Appearance (#261). A new device follows its own light or dark. Each
 # choice repaints the app at once, and the screenshots show it. The row's value
@@ -245,18 +222,14 @@ url: ${VERIFY_URL}
     timeout: 15000
 # Reload: opening the URL loads the app again, as a relaunch would, so the board
 # must come back from this browser. Profile wears it too.
-- openLink: ${output.signOutUrl}
+- evalScript: ${var base = VERIFY_URL; if (base.endsWith("/")) base = base.slice(0, -1); if (base.endsWith("/sign-in")) base = base.slice(0, -8); output.profileUrl = base + "/profile"}
+- openLink: ${output.profileUrl}
 - extendedWaitUntil:
     visible:
-      id: "profile-app-settings|App settings"
+      id: profile-title
     timeout: 90000
 - takeScreenshot: 01h-appearance-profile-after-reload
-- tapOn:
-    id: "profile-app-settings|App settings"
-- extendedWaitUntil:
-    visible:
-      id: settings-title
-    timeout: 30000
+- runFlow: ../subflows/_open-app-settings.yaml
 - repeat:
     while:
       notVisible:
@@ -302,7 +275,8 @@ url: ${VERIFY_URL}
     when:
       true: ${VERIFY_ASSISTANT_ACCESS == 'closed'}
     commands:
-      - assertNotVisible: 'Connect your AI assistant'
+      - assertNotVisible:
+          id: "settings-assistant-row.*"
       - assertNotVisible:
           id: "settings-assistant-access|Assistant access"
       - takeScreenshot: 02-assistant-unavailable
@@ -310,8 +284,8 @@ url: ${VERIFY_URL}
     when:
       true: ${VERIFY_ASSISTANT_ACCESS == 'enabled'}
     commands:
-      # The section appears once the server says it can offer access, as one
-      # closed row (#267). Open it: access is off for a new
+      # MCP appears once the server says it can offer access, as one closed
+      # row (#267). Open it: access is off for a new
       # athlete, so there is no address and no setup prompt.
       - repeat:
           while:
@@ -471,8 +445,7 @@ url: ${VERIFY_URL}
           duration: 800
 - tapOn:
     id: "settings-back|Back"
-# Back lands on /profile#sign-out, scrolled to the bottom of the list, so
-# check the row near Sign out rather than the maxes at the top.
+# Back lands on Profile where it was left, scrolled down to the last row.
 - extendedWaitUntil:
     visible:
       id: "profile-app-settings|App settings"

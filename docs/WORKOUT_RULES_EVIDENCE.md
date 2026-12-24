@@ -17,11 +17,12 @@ The replay checks the stored log and program position after each request. `conve
 | Word | Meaning |
 |------|---------|
 | Exhaustive | Every order within the stated bounds was replayed |
+| Model | TLC checked every order of a small TLA+ model, not the code itself |
 | Sampled | Some runs out of many possible ones |
 | Example | One chosen case |
 | Reading | From the source code; not run |
 
-There are no formal proofs here.
+There are no formal proofs of the code here.
 
 ## What changed
 
@@ -43,9 +44,12 @@ Source of truth: `convex/gppWorkoutSessions.ts`, `lib/sessionTiming.ts`.
 | A conflicting correction is rejected and a refreshed correction can be saved | Two independent clients, then a fresh client that opens History |
 | Two devices starting the same workout share one session | Same 20 sampled rounds |
 | A paused workout blocks starting another, and keeps its sets | Example |
+| Leaving a workout loses no logged set, whether by Pause and exit or by the browser's Back, with slow, late and failed requests | Model with three sets: `scripts/models/workout-exit/`. Each bug it was written for has a test that failed before the fix: `workout-exit-pause.test.tsx`, `workout-execution-hooks.test.tsx` |
 | 15 minutes without a save or heartbeat pauses the workout | Examples at 14 and 16 minutes; more in `pauseAbandonedSession.test.ts` |
 
 The schedules run atomic mutations in every serial order within their bounds. The old client sends an advance after its own successful finish. The heartbeat examples move the stored times back to make an idle session.
+
+Run the model with `TLA_JAR=<tla2tools.jar> bash scripts/models/workout-exit/run.sh`. It takes a few seconds, needs Java, and isn't in CI. It assumes a save sent on the way out reaches the server: the app being killed first is not covered. Finish, set conflicts between devices and the save sent when the app is put away aren't in it either.
 
 Not covered: three or more devices, more than one set per device, exercise reordering during a race, discarding a workout during a race, and network behavior of the app's own Convex client.
 
@@ -57,6 +61,7 @@ Source of truth: `convex/userPrograms.ts`, `convex/blockCompletion.ts`.
 |------|----------|
 | Each finish moves one day; the last of a phase waits for the check-in | Example: 32 workouts through GPP, GPP repeated, SPP and SSP, back to GPP. Seven more GPP cases in `check.mjs` |
 | The next phase is locked until the check-in; repeating unlocks nothing | Same example; `reassessmentDecision.test.ts` |
+| A phase run again, and a second trip through all three, start with nothing done | Examples in `blockRuns.test.ts` |
 | A redo doesn't move the program, even with a second device | Exhaustive over 8 traces in `check.mjs` |
 | Finishing every workout opens the check-in | Eight interruption cases, omitting the old advance at each position and continuing with a fresh client. The next phase unlocks only after the check-in |
 | An older stranded block can open its check-in from completed workouts | Unit case with the saved cursor and missing check-in marker. Every scheduled slot has a qualifying non-redo completion, and the history stays intact |

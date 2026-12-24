@@ -17,6 +17,7 @@ import {
   type WarmupStep,
 } from '../../../hooks/useWarmupSequence'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
   ActionButton,
   Body,
@@ -47,6 +48,8 @@ export interface WarmupScreenProps {
   minutes: number
   onComplete?: (result: WarmupResult) => void
   onBack?: () => void
+  /** What feedback sent from the warm-up names. */
+  feedback?: FeedbackOrigin
   testID?: string
 }
 
@@ -208,6 +211,7 @@ function WarmupScreenInner({
   minutes,
   onComplete,
   onBack,
+  feedback,
   testID,
 }: Required<Pick<WarmupScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<WarmupScreenProps, 'sport' | 'scheme' | 'testID'>) {
@@ -269,14 +273,17 @@ function WarmupScreenInner({
           ) : (
             <XStack width={44} />
           )}
-          {allDone ? null : (
-            <TextAction
-              label="Skip"
-              accessibilityLabel="Skip warm-up"
-              onPress={handleSkip}
-              testID="warmup-skip"
-            />
-          )}
+          <XStack items="center" gap="$2">
+            {allDone ? null : (
+              <TextAction
+                label="Skip"
+                accessibilityLabel="Skip warm-up"
+                onPress={handleSkip}
+                testID="warmup-skip"
+              />
+            )}
+            {feedback ? <FeedbackFlag {...feedback} /> : null}
+          </XStack>
         </XStack>
         <Display testID={`${testID}-title`}>Warm-up</Display>
         {metaParts.length > 0 ? (

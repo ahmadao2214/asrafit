@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router'
 import { Button } from 'tamagui'
 import { LogOut } from '@tamagui/lucide-icons'
 import { rememberAthleteSport } from '../lib/loadingMark'
+import { signOutOrSay } from '../lib/signOut'
 import { createSignOutFollow, type SignOutNode } from '../lib/signOutScroll'
 import { useSystemRoles } from './system'
 
@@ -94,24 +95,16 @@ export function useSignOutFollow(find: () => HTMLElement | null) {
 
 /** Signs out with Clerk, then opens the First Run. */
 export function useSignOut() {
-  // Use `useClerk()` to access the `signOut()` function
-  const { signOut } = useClerk()
+  const clerk = useClerk()
   const router = useRouter()
 
   return useCallback(async () => {
-    try {
-      await signOut()
-      // The next account, or the First Run, must not see this athlete's sport.
-      rememberAthleteSport(null)
-      // Signed out means the First Run, where "I have an account" leads back
-      // to sign-in. Going straight there skips the root's loading state.
-      router.replace('/(first-run)')
-    } catch (err) {
-      // See https://clerk.com/docs/custom-flows/error-handling
-      // for more info on error handling
-      console.error('Sign out error:', JSON.stringify(err, null, 2))
-    }
-  }, [signOut, router])
+    if (!(await signOutOrSay(clerk))) return
+    // The next account, or the First Run, must not see this athlete's sport.
+    rememberAthleteSport(null)
+    // Redirect to the First Run opening
+    router.replace('/(first-run)')
+  }, [clerk, router])
 }
 
 export const SignOutButton = () => {

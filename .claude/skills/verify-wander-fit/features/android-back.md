@@ -6,11 +6,11 @@ Regression for #446: on Android, the Back button or gesture closed the app from 
 
 - `android-back-closes-sheet`: with a sheet open, Back closes the sheet and stays on the screen. Every `SystemSheet` does this.
 - `android-back-workout-detail`: with no sheet open, Back on Workout details goes to the tab the workout was opened from, Today or Program, like the Back at the top left.
-- `android-back-profile-screens`: Back on Settings and Training Science goes to Profile. In Understanding your numbers it goes to Training Science first.
+- `android-back-profile-screens`: Back on App settings goes to Profile. Back on Training Science goes to the screen that opened it, App settings or Profile. In Understanding your numbers it goes to Training Science first.
 
 ## How to get to it (user POV)
 
-On an Android phone, open a workout from Today, tap Warm-up, and press Back twice. Open one from Program and press Back. Then open Training Science and App settings from Profile and press Back in each.
+On an Android phone, open a workout from Today, tap Warm-up, and press Back twice. Open one from Program and press Back. Then open App settings from Profile, Training Science from there, and press Back twice.
 
 ## Driving it with Maestro
 

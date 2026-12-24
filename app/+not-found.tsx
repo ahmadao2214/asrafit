@@ -1,7 +1,7 @@
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
-import { BugAction } from '../components/feedback/BugAction'
+import { ReportBugAction } from '../components/feedback'
 import {
   ActionButton,
   Display,
@@ -51,7 +51,7 @@ function NotFoundBody() {
       </YStack>
       <ActionButton label="Go to the app" onPress={() => router.replace('/')} />
       <YStack items="center">
-        <BugAction screen="not_found" />
+        <ReportBugAction screen="not_found" />
       </YStack>
     </YStack>
   )

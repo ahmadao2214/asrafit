@@ -13,7 +13,7 @@ url: ${VERIFY_URL}
       id: "sign-in-code-input-digit-0|Digit 1 of 6"
     timeout: 30000
 - assertNotVisible:
-    id: "report-bug|Report a bug"
+    id: "report-bug|Report a bug|send-feedback|Send feedback"
 # Maestro types key by key. Target each cell as the code input moves focus.
 - tapOn:
     id: "sign-in-code-input-digit-0|Digit 1 of 6"
