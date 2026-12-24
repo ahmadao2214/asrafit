@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="chalkboard"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<html lang="en" data-theme="chalkboard"><head><meta charset="utf-8"><meta id="viewport" name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="description" content="Pick your sport and position, plan your week and try a workout. Get two weeks of beta access without a card.">
 <link rel="canonical" href="https://asrafit.app/">
 <link rel="preload" href="/fonts/BarlowCondensed.be7ab080bafcf52d.woff2" as="font" type="font/woff2" crossorigin>
@@ -674,7 +674,7 @@ footer nav a{color:var(--faint)}
  #weeks button{height:40px;min-height:40px}
  #hint{font-size:11.5px;padding:6px 0}
 }
-.lb{width:84px;height:40px;border:1px solid var(--accent);border-radius:10px;font-size:16px;padding:0 10px;text-align:right;background:transparent}
+.lb{width:84px;height:40px;border:1px solid var(--accent);border-radius:10px;font-size:16px;padding:0 10px;text-align:right;background:transparent;outline:0}
 #lift .demo video,#lift .demo .pic,.choose .pic{mix-blend-mode:darken}
 [data-theme=chalkboard] :is(#lift .demo video,#lift .demo .pic,.choose .pic){mix-blend-mode:lighten}
 #pitch.stacked button u{padding:0 1px}
@@ -1226,6 +1226,7 @@ function selectSession(data){
 const dots='<svg aria-hidden="true" viewBox="0 0 20 24" fill="currentColor" stroke="none">'+[5,12,19].map(y=>[7,13].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="1.6" fill="currentColor" stroke="none"/>').join('')).join('')+'</svg>'
 const tickMark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>'
 function drawWorkout(){
+ moving?.cancel()
  $('earlier').disabled=!adjacentWorkout(-1);$('later').disabled=!adjacentWorkout(1);$('workName').textContent=session.title
  $('workDate').textContent=session.date===null?'Sample workout':fmt(session.date)
  dressStills();$('workMeta').textContent=roleName()+' · '+phaseLine(session.week)
@@ -1340,19 +1341,39 @@ function changeReps(delta){session.targets.set(active,Math.max(1,Math.min(60,tar
 $('plus').onclick=()=>changeReps(1);$('minus').onclick=()=>changeReps(-1)
 function cycle(step){selectExercise(session.order[session.order.indexOf(active)+step])}
 $('before').onclick=()=>cycle(-1);$('after').onclick=()=>cycle(1)
-// The load is typed in place.
+// The load is typed in place. A phone's keyboard may move or shrink the window, so the scene
+// holds still from here until the keyboard is gone, then goes back to where it was. The keyboard
+// covers the page here, and shrinks it for the signup form, which keeps its buttons in view.
+let typing=null
+const keyboard=mode=>$('viewport').content=$('viewport').content.replace(/resizes-\w+/,'resizes-'+mode)
+function letGo(){
+ const {y,h}=typing
+ const done=()=>{
+  clearTimeout(late);removeEventListener('resize',grown)
+  if(!typing||document.querySelector('input.lb'))return
+  typing=null;keyboard('content')
+  if(pinned&&!traveling&&Math.abs(scrollY-y)>1)scrollTo(0,y)
+  measure()
+ }
+ const grown=()=>{if(innerHeight>h-80)done()}
+ const late=setTimeout(done,1000)
+ addEventListener('resize',grown);grown()
+}
 function openEdit(){
  const old=loadOf(active),box=document.createElement('input')
- playback(false)
- Object.assign(box,{type:'number',inputMode:'decimal',min:0,max:999,step:5,value:old||'',placeholder:'lb'});box.setAttribute('aria-label','Load in pounds');box.className='lb'
+ playback(false);typing??={y:scrollY,h:innerHeight};keyboard('visual')
+ Object.assign(box,{type:'number',inputMode:'decimal',enterKeyHint:'done',min:0,max:999,step:5,value:old||'',placeholder:'lb'});box.setAttribute('aria-label','Load in pounds');box.className='lb'
  const id=active,{loads}=session
  let over=false
  const close=keep=>{
   if(over)return
   over=true
   if(keep)loads.set(id,Math.max(0,Math.min(999,Number(box.value)||0)))
-  box.remove();$('load').hidden=false;drawWorkout()
- }
+  removeEventListener('wheel',leave);removeEventListener('touchmove',leave)
+  box.remove();$('load').hidden=false;drawWorkout();letGo()
+ },leave=()=>close(true)
+ // Scrolling on means the visitor is done typing.
+ addEventListener('wheel',leave,{passive:true});addEventListener('touchmove',leave,{passive:true})
  box.onblur=()=>close(true)
  box.onkeydown=e=>{
   if(e.key==='Enter')close(true)
@@ -1682,12 +1703,13 @@ function drawSeason(at){
 // ── The streak: throw the ball, and miss a week to see what it costs ──
 const streakScreen=$('streak'),missed=new Set()
 // The burning ball is its own file, fetched on the way to it. The count works without it.
-let burning=null,burningFile=null,weeksShown=0,streakDrawn=''
+let burning=null,burningFile=null,burningTries=0,weeksShown=0,streakDrawn=''
 function loadBurning(){
- burningFile??=import(files.streak).then(({makeStreak})=>{
+ // A browser remembers a failed import by its address, so another try asks for a new one.
+ burningFile??=import(files.streak+(burningTries++?'?'+burningTries:'')).then(({makeStreak})=>{
   burning=makeStreak(streakScreen,{canvas:$('fire'),sports:DEMO.sports,pictures:files.runner})
   dressStreak();queue()
- }).catch(()=>{})
+ }).catch(()=>setTimeout(()=>{burningFile=null;queue()},burningTries<5?3000:60000))
 }
 /** The app's rule: one short week burns low, two in a row put it out. */
 function streakState(){
@@ -1696,13 +1718,13 @@ function streakState(){
   if(!missed.has(w)){weeks++;short=0}
   else if(weeks&&++short===2){lost=weeks;weeks=0}
  }
- return {weeks,lost,low:weeks>0&&short>0,out:!weeks&&(lost>0||missed.size>0)}
+ return {weeks,lost,low:weeks>0&&short>0,out:!weeks&&lost>0}
 }
 function drawStreak(grow=false){
  const state=streakState(),key=JSON.stringify([state,weeksShown,[...missed],theme,!!burning])
  if(key===streakDrawn&&!grow)return
  streakDrawn=key
- $('count').innerHTML=state.out?'Light it again':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
+ $('count').innerHTML=state.out?'Light it again':!state.weeks?'Two more light it':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
  $('risk').textContent=state.low?'Train or it goes out':''
  const focused=document.activeElement?.dataset?.week
  $('weeks').innerHTML=Array.from({length:WEEKS},(_,i)=>{
@@ -1817,6 +1839,7 @@ function go(el){
  queue()
 }
 function measure(){
+ if(typing)return
  const small=mobile.matches
  pinned=!reduce.matches&&innerHeight>=(small?555:655)
  root.classList.toggle('pin',pinned)
@@ -1832,6 +1855,7 @@ function measure(){
 const promises=all('h1 span')
 function paint(){
  queued=false
+ if(typing)return
  const p=pinned?clamp((scrollY-start)/span):0,changed=p!==progress
  progress=p
  const k=entry.map(e=>e?ease(mix(p,e[0],e[1])):1),l=k[3]

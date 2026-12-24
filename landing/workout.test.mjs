@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launchBrowser } from '../scripts/verify/pw-runner.mjs'
 
@@ -237,6 +237,8 @@ test('the season follows the arrow keys, week by week', async () => {
 
 test('the streak follows the app’s rule: one short week burns low, two in a row put it out', async () => {
   const streak = () => page.evaluate(() => [$('count').textContent, $('risk').textContent])
+  // The page fills in the weeks with its first frame.
+  await page.waitForFunction(() => weeksShown === 12)
   expect(await streak()).toEqual(['12weeks', ''])
   await page.click('[data-week="12"]')
   expect(await streak()).toEqual(['11weeks', 'Train or it goes out'])
@@ -251,6 +253,9 @@ test('the streak follows the app’s rule: one short week burns low, two in a ro
   await page.click('[data-week="11"]')
   expect(await streak()).toEqual(['12weeks', ''])
   expect(await page.getAttribute('[data-week="11"]', 'aria-label')).toBe('Week 11, trained')
+  // A fire that never burned is not "again".
+  for (let week = 1; week <= 12; week++) await page.click(`[data-week="${week}"]`)
+  expect(await streak()).toEqual(['Two more light it', ''])
 })
 
 test('a phone rolls the ball through the positions, then keeps the one that was tapped', async () => {
@@ -293,6 +298,68 @@ test('a phone rolls the ball through the positions, then keeps the one that was 
     await scroll(1)
     expect(early).toBeLessThan(6)
     expect(await tab.textContent('#count')).toBe('12weeks')
+  } finally {
+    await tab.close()
+  }
+})
+
+test('a load typed on a phone is kept while the keyboard shrinks and scrolls the window', async () => {
+  const tab = await openLanding({
+    viewport: { width: 412, height: 860 },
+    hasTouch: true,
+    reducedMotion: 'no-preference',
+  })
+  const at = () => tab.evaluate(() => ({ pinned, progress: +progress.toFixed(3), y: scrollY }))
+  try {
+    await tab.evaluate(() => scrollTo(0, start + span * stops.get(lift)))
+    await tab.waitForFunction(() => Math.abs(progress - stops.get(lift)) < 0.002)
+    const before = await at()
+    for (const lb of ['95', '105']) {
+      await tab.tap('#load')
+      await tab.setViewportSize({ width: 412, height: 560 })
+      await tab.evaluate(() => scrollBy(0, 100))
+      // Two frames: the scene would have moved by now.
+      await tab.evaluate(
+        () => new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)))
+      )
+      expect(await tab.evaluate(() => document.activeElement.className)).toBe('lb')
+      await tab.keyboard.type(lb)
+      await tab.keyboard.press('Enter')
+      await tab.setViewportSize({ width: 412, height: 860 })
+      await tab.waitForFunction(() => typing === null)
+      await tab.waitForFunction((p) => Math.abs(progress - p) < 0.002, before.progress)
+      expect(await tab.textContent('#loadLabel')).toBe(lb + ' lb')
+      expect(await tab.evaluate(() => lift.inert)).toBe(false)
+      expect(await at()).toEqual(before)
+    }
+  } finally {
+    await tab.close()
+  }
+})
+
+test('the burning ball is asked for again after a failed download', async () => {
+  const tab = await browser.newPage()
+  tab.setDefaultTimeout(10000)
+  await tab.clock.install()
+  await serve(tab)
+  let down = true
+  const { streak } = JSON.parse(
+    readFileSync(join(__dirname, 'index.html'), 'utf8').match(/^const files=(.*)$/m)[1]
+  )
+  await tab.route('**' + streak + '*', (route) => (down ? route.abort() : route.fallback()))
+  try {
+    await tab.goto(PREVIEW)
+    const failed = tab.waitForEvent('requestfailed', (r) => r.url().includes(streak))
+    await tab.evaluate(() => scrollTo(0, start + span))
+    // The clock drives the frames too.
+    await tab.clock.runFor(100)
+    await failed
+    expect(await tab.evaluate(() => burning)).toBe(null)
+    down = false
+    const again = tab.waitForResponse((r) => r.url().includes(streak + '?2'))
+    await tab.clock.runFor(4000)
+    await again
+    expect(await tab.evaluate(() => burningFile.then(() => !!burning))).toBe(true)
   } finally {
     await tab.close()
   }
@@ -376,13 +443,16 @@ test('scrolling before the page has loaded does not start the demo clip download
 test('after one visit the homepage opens from the phone, even with no connection', async () => {
   const context = await browser.newContext()
   let online = true
+  let home = readFileSync(join(__dirname, 'index.html'), 'utf8')
+  const files = {}
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url())
     if (!online || url.origin !== 'https://landing.test') return route.abort()
-    if (url.pathname === '/') return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: home })
     if (url.pathname === '/sw.js')
       return route.fulfill({ path: join(__dirname, 'sw.js'), contentType: 'text/javascript' })
-    if (SERVED.test(url.pathname)) return route.fulfill({ path: join(__dirname, url.pathname) })
+    const file = join(__dirname, files[url.pathname] ?? url.pathname)
+    if (SERVED.test(url.pathname) && existsSync(file)) return route.fulfill({ path: file })
     return route.abort()
   })
   const tab = await context.newPage()
@@ -399,6 +469,19 @@ test('after one visit the homepage opens from the phone, even with no connection
     'https://landing.test/fonts/BarlowCondensed.#.woff2',
     'https://landing.test/fonts/PlusJakartaSans.#.woff2',
   ])
+  // A new release is saved with its script or not at all.
+  const [script] = home.match(/\/assets\/demo\/[0-9a-f]{16}\.js(?=" as="script")/)
+  const next = '/assets/demo/0123456789abcdef.js'
+  const savedPageUses = (path) =>
+    tab.evaluate(async (file) => (await (await caches.match('/')).text()).includes(file), path)
+  home = home.replaceAll(script, next)
+  const asked = context.waitForEvent('requestfailed', (r) => r.url().endsWith(next))
+  await tab.reload()
+  await asked
+  expect(await savedPageUses(script)).toBe(true)
+  files[next] = script
+  await tab.reload()
+  while (!(await savedPageUses(next))) await tab.waitForTimeout(50)
   online = false
   await tab.reload()
   expect(await tab.textContent('h1')).toContain('Earn your spot')
