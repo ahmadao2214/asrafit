@@ -32,9 +32,9 @@ const schedule = (props: Partial<CalendarSchedule> = {}): CalendarSchedule => ({
   lastDay: at('2027-02-28'),
   wordOf: (d) =>
     d === at('2026-12-18')
-      ? { word: 'Upper', faded: false }
+      ? { word: 'Upper', faded: false, current: false }
       : d === at('2026-12-21')
-        ? { word: 'Lower', faded: true }
+        ? { word: 'Lower', faded: true, current: false }
         : null,
   plannedIn: (month) => (month === DECEMBER + 1 ? 3 : 0),
   phaseStarts: [],
@@ -442,6 +442,7 @@ describe('MonthCalendar with a schedule', () => {
       word: 'Train',
       day: at(date),
       locked,
+      current: false,
     })
 
     it('draws its name over that week, in that month only, at the same page height', () => {
@@ -468,9 +469,12 @@ describe('MonthCalendar with a schedule', () => {
         word: 'Build',
         day: at('2026-12-01'),
         locked: false,
+        current: true,
       }
       const wordOf = (d: number) =>
-        d === at('2026-12-18') || d === at('2026-12-30') ? { word: 'Upper', faded: false } : null
+        d === at('2026-12-18') || d === at('2026-12-30')
+          ? { word: 'Upper', faded: false, current: d === at('2026-12-18') }
+          : null
       const view = render(
         <Calendar
           schedule={schedule({

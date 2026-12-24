@@ -9,7 +9,6 @@ import {
   moveDoneSpoken,
   moveFailureNotice,
   moveRefusal,
-  currentPhase,
   phaseStartsFrom,
   phaseUnlockNote,
   pickedWorkout,
@@ -741,44 +740,51 @@ describe('what a calendar week is called', () => {
   })
 })
 
-describe('currentPhase', () => {
-  const starts = (...unlocked: boolean[]) =>
-    (['Build', 'Train', 'Sharpen'] as const).map((word, i) => ({
-      phase: (['GPP', 'SPP', 'SSP'] as const)[i],
-      word,
-      day: 100 + i * 28,
-      locked: !unlocked[i],
-    }))
-  const at = (today: number, ...unlocked: boolean[]) => {
-    const phase = currentPhase(starts(...unlocked), today)
-    return phase && [phase.start.word, phase.from, phase.until]
-  }
-
-  it('is the last open phase to have started, up to the next one', () => {
-    expect(at(110, true, false, false)).toEqual(['Build', 100, 128])
-    expect(at(127, true, true, false)).toEqual(['Build', 100, 128])
-    expect(at(128, true, true, false)).toEqual(['Train', 128, 156])
-    expect(at(400, true, true, true)).toEqual(['Sharpen', 156, Infinity])
-  })
-
-  it('stays on the open phase when the next one is due but still locked', () => {
-    expect(at(140, true, false, false)).toEqual(['Build', 100, 128])
-  })
-
-  it('is the first phase before the plan begins, and none without a plan', () => {
-    expect(at(90, true, false, false)).toEqual(['Build', 100, 128])
-    expect(currentPhase([], 100)).toBeNull()
-  })
-})
-
 describe('phaseStartsFrom', () => {
   it('takes each phase from the first date of its first week, and says which are locked', () => {
     const weekStarts = Array.from({ length: 9 }, (_, i) => isoDate(new Date(2026, 10, 25 + i * 7)))
-    expect(phaseStartsFrom({ weekStarts, weeksPerPhase: 3, unlockedPhases: ['GPP'] })).toEqual([
-      { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-25'), locked: false },
-      { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-12-16'), locked: true },
-      { phase: 'SSP', word: 'Sharpen', day: dateToDayNumber('2027-01-06'), locked: true },
+    expect(
+      phaseStartsFrom({
+        weekStarts,
+        weeksPerPhase: 3,
+        unlockedPhases: ['GPP'],
+        currentPhase: 'GPP',
+      })
+    ).toEqual([
+      {
+        phase: 'GPP',
+        word: 'Build',
+        day: dateToDayNumber('2026-11-25'),
+        locked: false,
+        current: true,
+      },
+      {
+        phase: 'SPP',
+        word: 'Train',
+        day: dateToDayNumber('2026-12-16'),
+        locked: true,
+        current: false,
+      },
+      {
+        phase: 'SSP',
+        word: 'Sharpen',
+        day: dateToDayNumber('2027-01-06'),
+        locked: true,
+        current: false,
+      },
     ])
+  })
+
+  it('takes the current phase from the program, not from its first date', () => {
+    // The check-in on Dec 12 opened Train, whose first workout is on the 16th
+    const weekStarts = ['2026-11-25', '2026-12-16', '2027-01-06']
+    const starts = phaseStartsFrom({
+      weekStarts,
+      weeksPerPhase: 1,
+      unlockedPhases: ['GPP', 'SPP'],
+      currentPhase: 'SPP',
+    })
+    expect(starts.filter(({ current }) => current).map(({ word }) => word)).toEqual(['Train'])
   })
 })
 

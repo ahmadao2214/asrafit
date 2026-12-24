@@ -33,7 +33,7 @@ import {
   monthOf,
   monthTitle,
 } from '../../lib/monthCalendar'
-import { currentPhase, type PhaseStart } from '../../lib/trainingScreens'
+import type { PhaseStart } from '../../lib/trainingScreens'
 import {
   Body,
   Caption,
@@ -61,8 +61,11 @@ export interface CalendarMark {
 export interface CalendarSchedule {
   /** The last day that can be tapped; the calendar ends with its month. */
   lastDay: number
-  /** One word for a day with a workout still to do, on a tile. `faded` when it can't be moved. */
-  wordOf: (day: number) => { word: string; faded: boolean } | null
+  /**
+   * One word for a day with a workout still to do, on a tile. `faded` when it
+   * can't be moved, `current` when it belongs to the phase the athlete is in.
+   */
+  wordOf: (day: number) => { word: string; faded: boolean; current: boolean } | null
   /** Workouts still to do in a month, for the month list. */
   plannedIn: (month: number) => number
   /** The days Build, Train and Sharpen start on. */
@@ -243,19 +246,11 @@ const NAME_TURNS_AT = 5
  * week. In the accent for the phase the athlete is in; the others are in the
  * words, muted, with a lock on a locked one. The day's own label says it aloud.
  */
-function PhaseLine({
-  start,
-  current,
-  column,
-  band,
-}: {
-  start: PhaseStart
-  current: boolean
-  column: number
-  band: number
-}) {
+function PhaseLine({ start, column, band }: { start: PhaseStart; column: number; band: number }) {
   const roles = useSystemRoles()
-  const ink = (current ? roles.marker : hexWithAlpha(roles.words, MUTED_OPACITY)) as ColorTokens
+  const ink = (
+    start.current ? roles.marker : hexWithAlpha(roles.words, MUTED_OPACITY)
+  ) as ColorTokens
   return (
     <View
       style={{ height: band }}
@@ -318,7 +313,6 @@ const MonthPage = memo(function MonthPage({
   const { phaseStarts } = schedule
   const grid = useMemo(() => monthRows(month, size, phaseStarts), [month, size, phaseStarts])
   const { rowHeight, rows } = grid
-  const phase = useMemo(() => currentPhase(phaseStarts, today), [phaseStarts, today])
   const byDay = useMemo(() => {
     const map = new Map<number, CalendarMark[]>()
     for (const mark of marks) map.set(mark.day, [...(map.get(mark.day) ?? []), mark])
@@ -406,12 +400,7 @@ const MonthPage = memo(function MonthPage({
       {rows.map(({ start }, row) => (
         <React.Fragment key={row}>
           {start ? (
-            <PhaseLine
-              start={start}
-              current={start === phase?.start}
-              column={start.day - top - row * 7}
-              band={size.band}
-            />
+            <PhaseLine start={start} column={start.day - top - row * 7} band={size.band} />
           ) : null}
           <XStack height={rowHeight}>
             {WEEKDAY_LETTERS.map((_letter, column) => {
@@ -429,7 +418,7 @@ const MonthPage = memo(function MonthPage({
                   selected={day === selectedDay && !moving}
                   word={planned?.word}
                   faded={planned?.faded}
-                  lit={phase !== null && day >= phase.from && day < phase.until}
+                  lit={planned?.current}
                   tile={tile}
                   move={moveOf(day)}
                   onHold={schedule.onHold}
@@ -492,11 +481,11 @@ const DayCell = memo(function DayCell({
   selected: boolean
   onSelect: (day: number) => void
   label: string
-  /** The planned workout's word, on a tile; both fainter when it can't be moved. */
+  /** The planned workout's word, on a tile; fainter when it can't be moved (in the accent, only the tile). */
   word?: string
   faded?: boolean
-  /** In the phase the athlete is in: the tile and its word are in the accent. */
-  lit: boolean
+  /** Of the phase the athlete is in: the tile and its word are in the accent. */
+  lit?: boolean
   tile: TilePlace
   /** While a workout is being moved: its own day or the one under it, a day that takes it, or neither. */
   move?: 'marked' | 'takes' | 'no'

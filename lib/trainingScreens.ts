@@ -236,27 +236,8 @@ export interface PhaseStart {
   /** Day number (lib/monthCalendar). */
   readonly day: number
   readonly locked: boolean
-}
-
-/** The phase the athlete is in, and its days: up to the day before the next one starts. */
-export interface CurrentPhase {
-  readonly start: PhaseStart
-  readonly from: number
-  /** Not included. */
-  readonly until: number
-}
-
-/**
- * The phase the athlete is in today: the last open one to have started, or the
- * first one before the plan begins. A phase whose date has come but is still
- * locked isn't it.
- */
-export function currentPhase(starts: readonly PhaseStart[], today: number): CurrentPhase | null {
-  const open = starts.filter(({ locked }) => !locked)
-  const start = open.filter(({ day }) => day <= today).at(-1) ?? open[0]
-  if (!start) return null
-  const next = starts.find(({ day }) => day > start.day)
-  return { start, from: start.day, until: next?.day ?? Infinity }
+  /** The phase the program is in, which begins at the check-in, days before `day`. */
+  readonly current: boolean
 }
 
 /** One month of the schedule, in day and month numbers (lib/monthCalendar). */
@@ -1001,6 +982,7 @@ export function phaseStartsFrom(input: {
   weekStarts: readonly string[]
   weeksPerPhase: number
   unlockedPhases: readonly (Phase | string)[]
+  currentPhase?: Phase | string
 }): PhaseStart[] {
   return PHASES.flatMap((phase, index) => {
     const start = input.weekStarts[index * input.weeksPerPhase]
@@ -1011,6 +993,7 @@ export function phaseStartsFrom(input: {
         word: phaseWord(phase),
         day: dateToDayNumber(start),
         locked: !input.unlockedPhases.includes(phase),
+        current: phase === input.currentPhase,
       },
     ]
   })
