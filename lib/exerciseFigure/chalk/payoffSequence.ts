@@ -3290,6 +3290,20 @@ export function createPayoffSequencePlayer({
       tell()
       return draw(s, dt)
     },
+    /**
+     * The sport's own move alone, at a moment of the opening's clock, whatever is playing. Ask for
+     * moments in order: a jump back, or of more than a tenth of a second, settles the ponytail again.
+     */
+    moveAt(tSeconds: number): Float32Array {
+      const at = tSeconds - chain.sharpenFrom
+      const dt = mode === 'sharpen' && !from ? at - clock : NaN
+      mode = 'sharpen'
+      from = null
+      pending = null
+      clock = at
+      if (!(dt >= 0 && dt <= 0.1)) cut = true
+      return draw(now(), dt)
+    },
     /** The muscles of the last frame, and how brightly they glow. */
     getInk: () => ({ ...ink, glow }),
     getPhaseInfo,

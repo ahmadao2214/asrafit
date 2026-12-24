@@ -1,0 +1,96 @@
+/** The whole streak picture for any sport, at the size it is shown. */
+import type { Pen } from '../boardInk'
+import type { SportSlug } from '../sportTokens'
+import { athletePicture } from './athlete'
+import { ballCovers, drawBallPicture } from './ball'
+import { boundsOf, withCircles } from './bounds'
+import type { Circle, PictureBox } from './fire'
+import type { MoveFigure, MoveView } from './figure'
+import type { StreakColors } from './ink'
+import type { StreakLook } from './look'
+import { moveOf } from './moves'
+import { StreakPlay, type Moment } from './play'
+
+export interface StreakPicture {
+  /** Behind the athlete; everything, for a ball. */
+  back(pen: Pen, moment: Moment): void
+  /** In front of the athlete. */
+  front: ((pen: Pen, moment: Moment) => void) | null
+  /** Which frame the athlete is in, and what the camera shows of it. Null for a ball. */
+  stand: ((moment: Moment) => { frame: number; view: MoveView }) | null
+}
+
+type Whole = StreakPicture & { covers(moment: Moment): readonly Circle[] }
+
+export interface PictureInput {
+  sport: SportSlug
+  look: StreakLook
+  width: number
+  height: number
+  /** Beside a line of words: only what matters, as large as it fits. */
+  small: boolean
+  colors: StreakColors
+  /** The athlete, for a sport that has one (`createMoveFigure`). */
+  figure: Pick<MoveFigure, 'pose'> | null
+}
+
+/** A small picture is drawn at this size, then cropped to what is in it. */
+const SMALL_BOX: PictureBox = { width: 360, height: 240, small: true }
+
+function wholePicture({ sport, look, colors, figure }: PictureInput, box: PictureBox): Whole {
+  const move = moveOf(sport)
+  if (move && figure) return athletePicture({ move, figure, look, box, colors })
+  return {
+    back: (pen, moment) => drawBallPicture(pen, sport, look, moment, box, colors),
+    front: null,
+    stand: null,
+    covers: () => [ballCovers(look, box)],
+  }
+}
+
+export function streakPicture(input: PictureInput): StreakPicture {
+  const { width, height, small, colors } = input
+  if (!small) return wholePicture(input, { width, height, small })
+
+  const whole = wholePicture(input, SMALL_BOX)
+  const rest = new StreakPlay(moveOf(input.sport), false).moment
+  const { left, top, right, bottom } = withCircles(
+    boundsOf((pen) => {
+      whole.back(pen, rest)
+      whole.front?.(pen, rest)
+    }, colors.ground),
+    whole.covers(rest)
+  )
+  // Against the right edge, where the words are
+  const zoom = Math.min(width / (right - left), height / (bottom - top))
+  const x = width - right * zoom
+  const y = height / 2 - ((top + bottom) / 2) * zoom
+  const cropped = (draw: (pen: Pen, moment: Moment) => void) => (pen: Pen, moment: Moment) => {
+    pen.save()
+    pen.translate(x, y)
+    pen.scale(zoom, zoom)
+    draw(pen, moment)
+    pen.restore()
+  }
+  const { stand } = whole
+  return {
+    back: cropped(whole.back),
+    front: whole.front && cropped(whole.front),
+    stand:
+      stand &&
+      ((moment) => {
+        const { frame, view } = stand(moment)
+        const metre = SMALL_BOX.width / view.width
+        return {
+          frame,
+          view: {
+            center: [
+              view.center[0] + ((width / 2 - x) / zoom - SMALL_BOX.width / 2) / metre,
+              view.center[1] - ((height / 2 - y) / zoom - SMALL_BOX.height / 2) / metre,
+            ],
+            width: width / zoom / metre,
+          },
+        }
+      }),
+  }
+}
