@@ -110,7 +110,7 @@ url: ${VERIFY_URL}
 - tapOn: 'History'
 - extendedWaitUntil:
     visible:
-      id: history-supporting
+      id: history-heading
     timeout: 30000
 - extendedWaitUntil:
     visible:
@@ -118,6 +118,5 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertNotVisible: 'Not finished.*'
 - assertVisible: '1 of \d this week'
-- assertVisible: 'Your first workout is on the calendar.'
 - takeScreenshot: 05-history
 - runFlow: ../subflows/_evidence-stop.yaml

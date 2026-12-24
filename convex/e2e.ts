@@ -246,7 +246,7 @@ export const provision = internalMutation({
           'No GPP W1D1 Novice template for Basketball. Run seed:seedAll on wander-fit-e2e first.'
         )
       }
-      const completedSession = (completedAt: number) => {
+      const completedSession = (completedAt: number, weight: number) => {
         const startedAt = completedAt - SESSION_MS
         return ctx.db.insert('gpp_workout_sessions', {
           userId,
@@ -257,7 +257,7 @@ export const provision = internalMutation({
           totalDurationSeconds: 45 * 60,
           status: 'completed',
           // As the workout screen saves them: warm-ups completed and
-          // skipped, every main set logged
+          // skipped, every main set logged with its reps and weight
           exercises: template.exercises.map((exercise) => {
             const warmup = isWarmupExercise({
               ...exercise,
@@ -270,6 +270,7 @@ export const provision = internalMutation({
               sets: Array.from({ length: exercise.sets }, () => ({
                 completed: true,
                 skipped: warmup,
+                ...(warmup ? {} : { repsCompleted: 8, weight }),
               })),
             }
           }),
@@ -283,12 +284,10 @@ export const provision = internalMutation({
         })
       }
       // Weeks on plan (lib/weeksOnPlan): every day of the two Sunday-to-Saturday
-      // weeks before this one, at noon UTC, so History shows
-      // "2 weeks on plan" and "15 workouts" for the 7-day persona
-      for (const completedAt of twoWeeksOnPlanBefore(now)) {
-        await completedSession(completedAt)
-      }
-      await completedSession(now)
+      // weeks before this one, at noon UTC, for the 7-day persona. The weight
+      // goes up 5 lb a workout, from 50 to 120, so History has lifts to draw
+      const days = [...twoWeeksOnPlanBefore(now), now]
+      for (const [i, completedAt] of days.entries()) await completedSession(completedAt, 50 + i * 5)
     }
 
     if (repeatedWeek) {

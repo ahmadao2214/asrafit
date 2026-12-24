@@ -75,7 +75,13 @@ url: ${VERIFY_URL}
 - takeScreenshot: 04-program-keeps-done
 - tapOn: 'History'
 - extendedWaitUntil:
-    visible: '15 workouts.*'
+    visible: '1 of 7 this week'
     timeout: 30000
+# Every workout from before the change still counts
+- tapOn:
+    id: 'Build, [^,]*'
+- extendedWaitUntil:
+    visible: '15 of \d+ in Build'
+    timeout: 10000
 - takeScreenshot: 05-history-kept
 - runFlow: ../subflows/_evidence-stop.yaml

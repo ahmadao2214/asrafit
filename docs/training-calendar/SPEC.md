@@ -78,6 +78,8 @@ Today, Program and the calendar therefore pass the slot (phase, week, day) to th
 
 ### History
 
+Superseded: History is now one screen of progress by week, not a calendar (#236). What follows is what shipped before it. Month in Modify your schedule keeps this calendar.
+
 - **Heading:** "2 of 3 this week". Under it, "3 weeks on plan" from two weeks up, then "43 workouts, 2.5 a week over the last 4 full weeks". The average leaves out this week and the first week.
 - **Calendar:** Sunday first. A cross for a finished workout, one stroke for an unfinished one, a ring on today. Two in a day sit side by side. No streak line.
 - **Getting around:** swipe or use the arrows, tap the month name to pick any month, "This week" to come back.

@@ -970,13 +970,16 @@ describe('sharding and affected-flow selection', () => {
       'app/(athlete)/history.tsx',
       'components/screens/record/HistoryScreen.tsx',
       'components/screens/record/HistoryEmptyScreen.tsx',
+      'components/screens/record/HistoryTape.tsx',
+      'components/screens/record/ChooseLiftsSheet.tsx',
+      'components/screens/record/SessionRow.tsx',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
         flows: file.includes('/review/') ? ['history'] : ['app-tour', 'history'],
       })
     }
-    // The calendar is on History and on Program's month schedule.
+    // The calendar is on Program's month schedule, and History draws the same marks.
     expect(
       selectAffectedFlows(['components/calendar/MonthCalendar.tsx'], { available }).flows
     ).toEqual(['app-tour', 'history', 'today-program'])

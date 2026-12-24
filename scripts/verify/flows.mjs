@@ -192,11 +192,11 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match:
-      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
+      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/(History\w*|ChooseLiftsSheet|SessionRow)\.tsx$)/,
     flows: ['app-tour', 'history'],
   },
   {
-    // History and Program's month schedule share the calendar.
+    // Program's month schedule is the calendar; History draws the same marks.
     match: /^components\/calendar\//,
     flows: ['app-tour', 'history', 'today-program'],
   },
