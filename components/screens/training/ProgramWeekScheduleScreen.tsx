@@ -142,6 +142,7 @@ export function ScheduleTopBar({
 function WeekNavigator({
   title,
   supporting,
+  lockNote,
   pointAhead,
   onPrevious,
   onNext,
@@ -150,6 +151,8 @@ function WeekNavigator({
   title: string
   /** Null leaves the line empty, at its own height. */
   supporting: string | null
+  /** When a locked week opens: read out with its dates. */
+  lockNote: string | null
   /** The app tour's stop, on a week with no workout to stop at. */
   pointAhead: boolean
   onPrevious?: () => void
@@ -163,9 +166,11 @@ function WeekNavigator({
     spoken.current = title
     // Android and the web read the title's live region
     if (Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility([title, supporting].filter(Boolean).join('. '))
+      AccessibilityInfo.announceForAccessibility(
+        [title, supporting, lockNote].filter(Boolean).join('. ')
+      )
     }
-  }, [title, supporting])
+  }, [title, supporting, lockNote])
   return (
     <XStack items="center" justify="space-between" testID={`${testID}-navigator`}>
       <IconControl label="Previous week" onPress={onPrevious} testID={`${testID}-previous`}>
@@ -810,7 +815,14 @@ function ProgramWeekScheduleInner({
       scheme={scheme}
       ground="instrument"
       activeTab="program"
-      onSelectTab={onSelectTab}
+      onSelectTab={
+        onSelectTab &&
+        ((tab) => {
+          // Program again, from Program: this week, from the top
+          if (tab === 'program') scrollRef.current?.scrollTo({ y: 0, animated: !still })
+          onSelectTab(tab)
+        })
+      }
       footer={footer}
       scroll={{
         ref: scrollRef,
@@ -835,6 +847,7 @@ function ProgramWeekScheduleInner({
         <WeekNavigator
           title={title}
           supporting={supporting}
+          lockNote={lockNote}
           pointAhead={thisWeek && !tourStop}
           onPrevious={onPreviousWeek}
           onNext={onNextWeek}

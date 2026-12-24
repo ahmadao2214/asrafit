@@ -917,11 +917,19 @@ function planWeeksLabel(
   return `${parts[0].word} · ${weeksOf(parts[0], 'Week', 'Weeks')} of ${weeksPerPhase}`
 }
 
-/** When the locked workouts of a week open. One it shares with an open phase names the locked one. */
-function weekLockNote(planned: readonly { phase: Phase; locked: boolean }[]): string | null {
+/**
+ * When the locked workouts of a week open. It names their phase when the week
+ * also has one that is open, planned for it or moved here.
+ */
+function weekLockNote(
+  planned: readonly { phase: Phase; locked: boolean }[],
+  days: readonly ScheduleDay[]
+): string | null {
   const phase = PHASES.find((p) => planned.some((w) => w.locked && w.phase === p))
   if (!phase) return null
-  return phaseUnlockNote(phase, !planned.every((w) => w.locked))
+  const someOpen =
+    planned.some((w) => !w.locked) || days.some((d) => d.kind === 'session' && d.fixed !== 'locked')
+  return phaseUnlockNote(phase, someOpen)
 }
 
 /**
@@ -961,7 +969,7 @@ export function weekScheduleFrom(input: {
     supporting:
       planWeeksLabel(planned, input.weeksPerPhase) ??
       (days.every((d) => d.kind === 'rest') ? 'No sessions this week' : null),
-    lockNote: weekLockNote(planned),
+    lockNote: weekLockNote(planned, days),
     thisWeek: from === isoDate(weekStart(input.today)),
     days,
   }

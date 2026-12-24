@@ -547,6 +547,21 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     act(() => grip.props.onResponderRelease(touchAt(70, 70, 400)))
   })
 
+  it('goes to the top of the list when Program is tapped again', () => {
+    const onSelectTab = jest.fn()
+    const rendered = render(
+      <ProgramWeekScheduleScreen {...WEEK_SCHEDULE} onSelectTab={onSelectTab} />,
+      wrap
+    )
+    const scrollTo = jest.fn()
+    Object.assign(rendered.UNSAFE_getByType(ScrollView).instance, { scrollTo })
+    fireEvent.press(rendered.getByTestId('tab-today'))
+    expect(scrollTo).not.toHaveBeenCalled()
+    fireEvent.press(rendered.getByTestId('tab-program'))
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }))
+    expect(onSelectTab.mock.calls).toEqual([['today'], ['program']])
+  })
+
   it('keeps every target box at the height of the row it replaces', () => {
     const rendered = render(
       <ProgramWeekScheduleScreen {...WEEK_SCHEDULE} onMoveTo={jest.fn()} />,

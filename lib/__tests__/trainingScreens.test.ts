@@ -715,6 +715,22 @@ describe('what a calendar week is called', () => {
     ])
   })
 
+  it('names the locked phase in its own week once an open workout is moved there', () => {
+    const start = new Date(2026, 11, 21)
+    const calendar = { ...laidOut(start, [1, 3, 5], 4) }
+    const lockNote = () =>
+      weekScheduleFrom({ calendar, anchor: new Date(2027, 0, 20), today: start, weeksPerPhase: 4 })
+        .lockNote
+    expect(lockNote()).toBe('Unlocks after your Build check-in.')
+    const [moved] = calendar['2026-12-21'].workouts
+    calendar['2026-12-21'] = { ...calendar['2026-12-21'], workouts: [] }
+    calendar['2027-01-19'] = {
+      ...calendar['2027-01-18'],
+      workouts: [{ ...moved, movedFrom: '2026-12-21' }],
+    }
+    expect(lockNote()).toBe('Train unlocks after your Build check-in.')
+  })
+
   it('knows the week with today in it, on its first and last day', () => {
     const on = (anchor: Date, today: Date) =>
       weekScheduleFrom({ calendar: WEEK, anchor, today, weeksPerPhase: 4 }).thisWeek

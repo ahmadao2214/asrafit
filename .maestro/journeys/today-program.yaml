@@ -100,6 +100,20 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "[A-Z]{3} \\d+, .* min.*, Locked"
 - takeScreenshot: 02c-locked-week
+# A workout opened here, then Back: the same week, not this one.
+- tapOn:
+    id: "[A-Z]{3} \\d+, .* min.*, Locked"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "workout-detail-back|Back"
+    timeout: 30000
+- tapOn:
+    id: "workout-detail-back|Back"
+- extendedWaitUntil:
+    visible: "Unlocks after your Build check-in\\."
+    timeout: 15000
+- takeScreenshot: 02d-back-on-locked-week
 - tapOn:
     id: "program-week-return|Back to this week"
 - extendedWaitUntil:

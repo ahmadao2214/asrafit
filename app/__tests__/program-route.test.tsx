@@ -182,7 +182,7 @@ jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false
 // eslint-disable-next-line import/first
 import ProgramRoute from '../(athlete)/program'
 // eslint-disable-next-line import/first
-import { leaveProgramWorkout, resetProgramReturn, returnToProgram } from '../../lib/programReturn'
+import { athleteRouteShown, endProgramTrip, resetProgramReturn } from '../../lib/programReturn'
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -517,7 +517,6 @@ describe('Program route', () => {
       expect(getByTestId('program-month-selected-day')).toHaveTextContent(/Mon, Nov 16/)
     }
     blur()
-    act(() => returnToProgram())
     focus()
     stays()
     fireEvent.press(getByTestId('program-month-see-in-history'))
@@ -562,7 +561,6 @@ describe('Program route', () => {
       const list = () => view.getByTestId('program-week-days')
       const before = list()
       openMonday(view)
-      returnToProgram()
       focus()
       expect(list()).toBe(before)
       blur()
@@ -578,7 +576,6 @@ describe('Program route', () => {
     it('is the same week on the way back from a workout, once', () => {
       const view = nextWeek()
       openMonday(view)
-      returnToProgram()
       focus()
       view.shows('Nov 29 – Dec 5')
       blur()
@@ -586,25 +583,29 @@ describe('Program route', () => {
       view.shows('Nov 22 – 28')
     })
 
-    it('is this week once that workout is started, or Program is reached another way', () => {
+    it('is this week once that workout is started, or another tab is shown on the way', () => {
       const started = nextWeek()
       openMonday(started)
-      act(() => leaveProgramWorkout())
+      act(() => endProgramTrip())
       focus()
       started.shows('Nov 22 – 28')
       started.unmount()
       const elsewhere = nextWeek()
       openMonday(elsewhere)
+      act(() => athleteRouteShown('index'))
       focus()
       elsewhere.shows('Nov 22 – 28')
     })
 
     it('is this week from the Program tab, with nothing left picked up', () => {
       const { getByTestId, queryByTestId, shows } = nextWeek()
+      const list = getByTestId('program-week-days')
       fireEvent.press(getByTestId('program-week-day-30-move'))
       expect(getByTestId('program-week-cancel-move')).toBeTruthy()
       fireEvent.press(getByTestId('tab-program'))
       shows('Nov 22 – 28')
+      // The same screen, so the tab just pressed keeps focus
+      expect(getByTestId('program-week-days')).toBe(list)
       expect(queryByTestId('program-week-cancel-move')).toBeNull()
       expect(mockNavigate).not.toHaveBeenCalled()
     })

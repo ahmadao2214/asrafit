@@ -12,7 +12,7 @@ import { dayLabel } from '../lib/firstRun'
 import {
   consumeProgramReturn,
   isProgramTripOpen,
-  onProgramWorkoutLeft,
+  onProgramTripEnded,
   openHistoryFromProgram,
   openWorkoutFromProgram,
 } from '../lib/programReturn'
@@ -169,8 +169,8 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       }
     }, [])
   )
-  // Starting the workout ends the trip while Program is out of sight
-  useEffect(() => onProgramWorkoutLeft(() => setPlace(nextVisit)), [])
+  // Starting the workout or showing another tab ends the trip while Program is out of sight
+  useEffect(() => onProgramTripEnded(() => setPlace(nextVisit)), [])
   const signedIn = user ? {} : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
   useRememberAthleteSport(Boolean(user), programState)
@@ -383,7 +383,9 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       },
       onSelectTab: (tab) => {
         if (tab === 'program') {
-          goHome()
+          // The same visit: Week scrolls itself to the top, and the tab keeps focus
+          pickUp(null)
+          setPlace(({ visit }) => ({ ...HOME, visit }))
           return
         }
         router.navigate(ATHLETE_TAB_ROUTES[tab] as never)
