@@ -13,10 +13,9 @@ url: ${VERIFY_URL}
     timeout: 90000
 - takeScreenshot: 01-today
 - tapOn: "History"
-# History has no title (the tab bar names it); the week leads it.
+# History has no title (the tab bar names it); one line about this week leads it.
 - extendedWaitUntil:
-    visible:
-      id: history-supporting
+    visible: "1 of 7 this week"
     timeout: 30000
 # A finished row has a drawn cross; Done is in its label, which the web reports as the id.
 - extendedWaitUntil:
@@ -27,31 +26,41 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: history-empty
 - assertNotVisible: "(?i)no workouts logged yet"
-# Progress lives on History (design audit F06): this week, the weeks on plan
-# once there are two, and every workout. The runner's browser is on UTC, like
-# the days the persona is seeded on.
-- assertVisible: "\\d of 7 this week"
-- assertVisible: "2 weeks on plan"
-- assertVisible: "15 workouts.*"
+# One line on top: the streak, the total and the average are gone.
+- assertNotVisible: ".*on plan"
+- assertNotVisible: "15 workouts.*"
 - assertVisible: "This week"
+# A row says its day and length, not its phase. The runner's browser is on UTC,
+# like the days the persona is seeded on.
+- assertVisible: "(Sun|Mon|Tue|Wed|Thu|Fri|Sat), .* · 45 min"
+# The persona's sets have no weights, so there is no lift to draw yet.
+- assertVisible: "Log the weight on a set and your lifts show here\\."
 - takeScreenshot: 02-history
-- assertVisible:
-    id: "send-feedback|Send feedback"
-# Tapping a day shows only that day's workouts, under the day's own title.
+- assertNotVisible:
+    id: "report-bug|Report a bug"
+# A phase keeps its own weeks and counts them, until Show all.
 - tapOn:
-    id: ".*, today\\. 1 workout done\\."
+    id: "Build, [^,]*"
 - extendedWaitUntil:
-    visible: "(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, .*"
+    visible: "15 of \\d+ in Build"
     timeout: 10000
-- takeScreenshot: 02b-history-day
-- swipe:
-    start: 50%, 80%
-    end: 50%, 40%
-    duration: 500
-# The row's meta line ends with the phase as a word.
-- assertVisible: "45 min · Build"
+- takeScreenshot: 02b-history-phase
+- tapOn: "Show all"
+- extendedWaitUntil:
+    visible: "1 of 7 this week"
+    timeout: 10000
+# A week before this one lists its own workouts, under its dates.
+- tapOn:
+    id: ".* to .*, 7 of 7 workouts, Build"
+    index: 0
+- extendedWaitUntil:
+    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+"
+    timeout: 10000
+- assertNotVisible: "This week"
+- assertVisible: "1 of 7 this week"
+- takeScreenshot: 02c-history-week
 # A finished row is a button: it opens that session's own review (by session
-# id, /workout/review/[id]), and Back returns to History on the same day.
+# id, /workout/review/[id]), and Back returns to History on the same week.
 - tapOn:
     id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
     index: 0
@@ -74,20 +83,10 @@ url: ${VERIFY_URL}
 # Web reports the labelled Back by its accessibility label; native by testID
 - tapOn:
     id: "workout-review-back|Back"
+# Back lands on the same week.
 - extendedWaitUntil:
-    visible: "45 min · Build"
+    visible: "[A-Z][a-z]{2} \\d+ ?– ?([A-Z][a-z]{2} )?\\d+"
     timeout: 30000
-- swipe:
-    start: 50%, 30%
-    end: 50%, 80%
-    duration: 500
-- assertVisible: "15 workouts.*"
-# This week goes back to the week, and then has nothing left to do.
-- tapOn:
-    id: "history-calendar-return"
-- extendedWaitUntil:
-    notVisible:
-      id: "history-calendar-return"
-    timeout: 10000
-- assertVisible: "This week"
+- assertNotVisible: "This week"
+- takeScreenshot: 04-back-on-the-week
 - runFlow: ../subflows/_evidence-stop.yaml

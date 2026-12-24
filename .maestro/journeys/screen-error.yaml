@@ -33,7 +33,7 @@ url: ${VERIFY_URL}
 - tapOn: 'History'
 - extendedWaitUntil:
     visible:
-      id: 'history-supporting|history-empty'
+      id: 'history-heading|history-empty'
     timeout: 30000
 - takeScreenshot: 05-history
 - runFlow: ../subflows/_evidence-stop.yaml

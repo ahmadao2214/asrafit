@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'history-progress',
+    date: '2026-12-23',
+    title: 'See your lifts climb',
+    line: 'History shows every week you trained and the lifts you choose.',
+  },
+  {
     id: 'send-feedback-flag',
     date: '2026-12-23',
     title: 'Send feedback from any workout',

@@ -19,7 +19,7 @@ Sign in as an athlete with a plan, tap the `Profile` tab, then `Experience` unde
 Preconditions: `node scripts/verify/run.mjs doctor` passed, `EXPO_PUBLIC_CONVEX_URL_E2E` is set, and that backend has `userPrograms:changeExperience`.
 
 - `node scripts/verify/run.mjs all profile-experience` creates a `with-history` persona (Novice, day 1 done today, 15 finished workouts), runs `.maestro/web/profile-experience.yaml`, and deletes the persona.
-- The journey `.maestro/journeys/profile-experience.yaml` picks 3+ years and closes without saving, then switches to 1–2 years. It checks Profile reads Moderate, Program still marks the finished day Done, and History still counts 15 workouts.
+- The journey `.maestro/journeys/profile-experience.yaml` picks 3+ years and closes without saving, then switches to 1–2 years. It checks Profile reads Moderate, Program still marks the finished day Done, and History still counts all 15 workouts (`15 of N in Build`, with Build picked).
 - Proof: `01-experience-sheet` to `05-history-kept` and the recording under `e2e-artifacts/profile-experience/web/`.
 
 ## Gotchas
