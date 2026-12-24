@@ -134,6 +134,17 @@ describe('the pour', () => {
     expect(onHit).not.toHaveBeenCalled()
   })
 
+  it('takes the ice along when more words raise the finished picture', () => {
+    const { play } = pour()
+    play.finish()
+    const [level, at] = [play.level, spots(play)]
+    play.resize({ ...PHONE, height: 570, wordsHeight: 190 })
+    play.finish()
+    expect(play.level).toBeLessThan(level - 20)
+    const raised = spots(play).map(([, y], i) => at[i][1] - y)
+    for (const up of raised) expect(Math.abs(up - (level - play.level))).toBeLessThan(3)
+  })
+
   it('fits the new screen when the phone turns', () => {
     const { play } = pour()
     run(play, 9)

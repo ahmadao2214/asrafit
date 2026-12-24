@@ -218,7 +218,10 @@ export class PourPlay implements FinishPlay {
   }
 
   finish() {
+    const { level } = this
     this.room.settle()
+    // Words that appear later raise the drink with nothing left to play: the ice goes along
+    for (const cube of this.water.cubes) cube.y += this.level - level
     this.ready = true
     while (this.time < STILL_AFTER) {
       this.time += 1 / 60
