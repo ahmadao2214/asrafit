@@ -62,7 +62,7 @@ let mockSession: typeof BASE_SESSION = BASE_SESSION
 const mockQueryNames: string[] = []
 
 jest.mock('convex/react', () => ({
-  useConvex: () => ({ query: jest.fn() }),
+  useConvex: () => ({ query: async () => null }),
   useQuery: (name: string) => {
     mockQueryNames.push(name)
     return name === 'getById' ? mockSession : null
@@ -72,6 +72,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

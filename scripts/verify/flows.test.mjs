@@ -961,8 +961,8 @@ describe('sharding and affected-flow selection', () => {
       'components/screens/training/ExecutePauseScreen.tsx',
       'components/screens/training/SetEditScreen.tsx',
       'components/screens/training/FinishScreen.tsx',
-      'components/bump/Bump.tsx',
-      'lib/bump/play.ts',
+      'components/finish/FinishPicture.tsx',
+      'lib/finish/play.ts',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
