@@ -18,6 +18,8 @@
     "android/**",
     "e2e-artifacts/**",
     "tsconfig.base.json",
-    "assets/lottie/**"
+    "assets/lottie/**",
+    "landing/assets/**",
+    "landing/demo/*.json"
   ]
 }

@@ -13,13 +13,15 @@ describe('homepage weight', () => {
     expect(page.length).toBeLessThan(200_000)
   })
 
-  test('every hashed font, clip and poster is named after its contents', () => {
+  test('every hashed font, clip, picture and script is named after its contents', () => {
     // The host and sw.js keep these files forever, which is only safe while a new file means a new name.
     const files = [
-      ...readdirSync(new URL('assets/exercises/', import.meta.url)).map((name) => [
-        'assets/exercises/' + name,
-        name.split('.')[0],
-      ]),
+      ...['assets/exercises/', 'assets/demo/'].flatMap((folder) =>
+        readdirSync(new URL(folder, import.meta.url)).map((name) => [
+          folder + name,
+          name.split('.')[0],
+        ])
+      ),
       ...readdirSync(new URL('fonts/', import.meta.url))
         .map((name) => /^\w+\.([0-9a-f]{16})\.woff2$/.exec(name))
         .filter(Boolean)
@@ -37,6 +39,16 @@ describe('homepage weight', () => {
     expect(faces.length).toBe(2)
     expect(preloads.sort()).toEqual(faces.sort())
     for (const url of faces) expect(read(url.slice(1)).length).toBeGreaterThan(0)
+  })
+
+  test('the release holds every file the demo uses and nothing else', () => {
+    const used = (page + read('demo/data.json')).match(
+      /assets\/(exercises|demo)\/[0-9a-f]{16}\.\w+/g
+    )
+    const held = ['assets/exercises/', 'assets/demo/'].flatMap((folder) =>
+      readdirSync(new URL(folder, import.meta.url)).map((name) => folder + name)
+    )
+    expect([...new Set(used)].sort()).toEqual(held.sort())
   })
 })
 
@@ -97,15 +109,16 @@ function loadWorker({ network, addRoutes } = {}) {
   return { dispatch, request, stores, store, requests }
 }
 
-const home = `<link rel="preload" href="/fonts/Barlow.0123456789abcdef.woff2" as="font"><link rel="preload" href="/fonts/plain.woff2" as="font">`
+const home = `<link rel="preload" href="/fonts/Barlow.0123456789abcdef.woff2" as="font"><link rel="preload" href="/fonts/plain.woff2" as="font"><link rel="preload" href="/assets/demo/0123456789abcdef.js" as="script">`
 
 describe('sw.js', () => {
-  test('installing saves the homepage and the hashed fonts it preloads', async () => {
+  test('installing saves the homepage and the hashed files it preloads', async () => {
     const sw = loadWorker({ network: (url) => new Response(url === '/' ? home : 'font') })
     await sw.dispatch('install')
-    expect(await sw.store('asrafit-pages-1').get('https://asrafit.app/').clone().text()).toBe(home)
-    expect([...sw.store('asrafit-files-1').keys()]).toEqual([
+    expect(await sw.store('asrafit-pages-2').get('https://asrafit.app/').clone().text()).toBe(home)
+    expect([...sw.store('asrafit-files-2').keys()]).toEqual([
       'https://asrafit.app/fonts/Barlow.0123456789abcdef.woff2',
+      'https://asrafit.app/assets/demo/0123456789abcdef.js',
     ])
   })
 
@@ -116,7 +129,7 @@ describe('sw.js', () => {
     version = 'new'
     const opened = await sw.request('/?ref=gym-flyer', { mode: 'navigate' })
     expect(await opened.text()).toBe('old')
-    expect(await sw.store('asrafit-pages-1').get('https://asrafit.app/').clone().text()).toBe('new')
+    expect(await sw.store('asrafit-pages-2').get('https://asrafit.app/').clone().text()).toBe('new')
     expect(await (await sw.request('/', { mode: 'navigate' })).text()).toBe('new')
   })
 
@@ -125,16 +138,17 @@ describe('sw.js', () => {
     expect(await (await sw.request('/index.html', { mode: 'navigate' })).text()).toBe('network /')
   })
 
-  test('hashed fonts and posters come from the network once, then from the phone', async () => {
+  test('hashed fonts, pictures and scripts come from the network once, then from the phone', async () => {
     const sw = loadWorker()
     for (const path of [
-      '/fonts/Archivo.5d9c359fda60a0c6.woff2',
+      '/fonts/Barlow.5d9c359fda60a0c6.woff2',
       '/assets/exercises/006dae013a1239b8.webp',
+      '/assets/demo/006dae013a1239b8.js',
     ]) {
       expect(await (await sw.request(path)).text()).toContain(path)
       expect(await (await sw.request(path)).text()).toContain(path)
     }
-    expect(sw.requests.length).toBe(2)
+    expect(sw.requests.length).toBe(3)
   })
 
   test.each([
@@ -152,9 +166,9 @@ describe('sw.js', () => {
   test('activating deletes caches from older versions', async () => {
     const sw = loadWorker()
     sw.store('asrafit-pages-0')
-    sw.store('asrafit-files-1')
+    sw.store('asrafit-files-2')
     await sw.dispatch('activate')
-    expect([...sw.stores.keys()]).toEqual(['asrafit-files-1'])
+    expect([...sw.stores.keys()]).toEqual(['asrafit-files-2'])
   })
 
   test('Chrome skips the worker for every other request, and older browsers still install', async () => {
@@ -167,6 +181,7 @@ describe('sw.js', () => {
       '/index.html',
       '/fonts/*',
       '/assets/exercises/*.webp',
+      '/assets/demo/*.js',
     ])
     const failing = loadWorker({
       addRoutes: async () => Promise.reject(new TypeError('unsupported')),

@@ -1,6 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SPORTS as SEEDED_SPORTS } from '../convex/seedData'
 import { launchBrowser } from '../scripts/verify/pw-runner.mjs'
 
 // Opening a page in a real browser can pass Jest's 5-second default on a busy CI runner.
@@ -13,23 +12,28 @@ beforeAll(async () => {
   browser = await launchBrowser()
 })
 
+const PREVIEW = 'https://landing.test/?preview=1'
+// Serve the fonts: without them a wide fallback headline covers the workout's buttons on Linux.
+const SERVED = /^\/(fonts\/\w+\.[0-9a-f]{16}\.woff2|assets\/demo\/[0-9a-f]{16}\.js)$/
+
+// Runs the page's own scripts without fetching clips or contacting the API. `requests` gets every path asked for.
+const serve = (target, requests = []) =>
+  target.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    requests.push(pathname)
+    if (route.request().url() === PREVIEW)
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (SERVED.test(pathname)) return route.fulfill({ path: join(__dirname, pathname) })
+    return route.abort()
+  })
+
 async function openLanding(options, beforeLoad) {
   const tab = await browser.newPage(options)
   await beforeLoad?.(tab)
   // A stuck step fails with Playwright's reason (hidden, covered, moving) before Jest's 30-second limit.
   tab.setDefaultTimeout(10000)
-  // Run the actual inline planner and workout scripts without fetching clips or contacting the API.
-  // Serve the fonts: without them a wide fallback headline covers the workout's buttons on Linux.
-  const preview = 'https://landing.test/?preview=1'
-  await tab.route('**/*', (route) => {
-    const { pathname } = new URL(route.request().url())
-    if (route.request().url() === preview)
-      return route.fulfill({ path: join(__dirname, 'index.html') })
-    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
-      return route.fulfill({ path: join(__dirname, pathname) })
-    return route.abort()
-  })
-  await tab.goto(preview)
+  await serve(tab)
+  await tab.goto(PREVIEW)
   await tab.evaluate(() => document.fonts.ready)
   return tab
 }
@@ -42,13 +46,6 @@ afterEach(async () => {
   await page?.close()
 })
 
-// The drills swap only once their section is near the screen, as when a visitor scrolls to it.
-async function showDrills() {
-  await page.locator('.progression').scrollIntoViewIfNeeded()
-  await page.waitForFunction(() => near)
-}
-const drillSources = () =>
-  page.evaluate(() => [...drills, illustration].map((v) => v.getAttribute('src')))
 afterAll(async () => {
   await browser?.close()
 })
@@ -101,15 +98,17 @@ test('updating a logged set replaces its reps and load only in the selected work
   await page.click('#openLift')
   await page.click('#startWorkout')
   await page.click('#log')
-  expect(await page.textContent('#endTitle')).toBe('Session so far')
+  expect(await page.textContent('#did')).toBe('1 set of 3 · 10 reps')
+  await page.click('#plus')
+  await page.click('#plus')
   await page.click('#load')
-  await page.fill('#editReps', '12')
-  await page.fill('#lbs', '42.5')
-  await page.click('#editForm button')
+  await page.fill('input.lb', '42.5')
+  await page.press('input.lb', 'Enter')
   expect(await page.textContent('#log')).toBe('Update set')
   await page.click('#log')
   expect(await page.textContent('#sessionCount')).toBe('1 / 3')
-  expect(await page.textContent('#breakdown')).toContain('12 reps · 42.5 lb')
+  expect(await page.textContent('#live')).toContain('12 reps · 42.5 lb')
+  expect(await page.textContent('#did')).toBe('1 set of 3 · 42.5 lb top set')
   await page.click('#back')
   await page.click('#later')
   expect(await page.textContent('#sessionCount')).toBe('0 / 3')
@@ -117,239 +116,317 @@ test('updating a logged set replaces its reps and load only in the selected work
   expect(await page.textContent('#startWorkout')).toBe('Resume workout')
   expect(await page.textContent('#lineup')).toContain('Logged · 12 reps · 42.5 lb')
   await page.click('#startWorkout')
-  expect(await page.textContent('#exercise')).toBe('Box jump')
+  expect(await page.textContent('#exercise')).toBe('Romanian deadlift')
 })
 
-// Selector order, training category, athlete and finishing move for each sport.
+test('tapping another exercise while typing a load saves it and switches', async () => {
+  await page.click('#openLift')
+  await page.click('#startWorkout')
+  await page.click('#load')
+  await page.fill('input.lb', '95')
+  await page.click('.logrow:nth-child(3)')
+  expect(await page.textContent('#exercise')).toBe('Reverse lunge')
+  await page.click('.logrow:nth-child(1)')
+  expect(await page.textContent('#loadLabel')).toBe('95 lb')
+})
+
+test('Escape leaves the load as it was', async () => {
+  await page.click('#openLift')
+  await page.click('#startWorkout')
+  await page.click('#load')
+  await page.fill('input.lb', '95')
+  await page.press('input.lb', 'Escape')
+  expect(await page.textContent('#loadLabel')).toBe('Add load')
+})
+
+// Menu order, and the athlete who stays with each sport.
 const SPORTS = [
-  ['Basketball', 2, 'man', 'Dunk'],
-  ['Volleyball', 2, 'woman', 'Spike'],
-  ['Soccer', 1, 'man', 'Upper 90'],
-  ['Tennis', 3, 'woman', 'Forehand winner'],
-  ['Football', 4, 'man', 'Touchdown catch'],
-  ['Badminton', 5, 'woman', 'Jump smash'],
-  ['Pickleball', 3, 'man', 'Third-shot drop'],
-  ['Running', 1, 'woman', 'Final straight'],
-  ['Baseball', 3, 'man', 'Home run'],
-  ['Softball', 3, 'woman', 'Home run'],
+  ['Basketball', 'man'],
+  ['Volleyball', 'woman'],
+  ['Soccer', 'man'],
+  ['Tennis', 'woman'],
+  ['Football', 'man'],
+  ['Badminton', 'woman'],
+  ['Pickleball', 'man'],
+  ['Running', 'woman'],
+  ['Baseball', 'man'],
+  ['Softball', 'woman'],
 ]
 
-test('both selectors list the ten sports in order and stay in step', async () => {
-  const names = SPORTS.map(([name]) => name)
-  const picked = () => page.evaluate(() => [$('sport').value, $('exampleSport').value])
-  for (const id of ['#sport', '#exampleSport']) {
-    const options = await page.locator(`${id} option`).allTextContents()
-    expect(options.filter((name) => name !== 'Your sport')).toEqual(names)
-  }
-  expect(await picked()).toEqual(['Basketball', 'Basketball'])
-  await page.selectOption('#sport', 'Softball')
-  expect(await picked()).toEqual(['Softball', 'Softball'])
-  await page.selectOption('#exampleSport', 'Volleyball')
-  expect(await picked()).toEqual(['Volleyball', 'Volleyball'])
+test('the menu lists the ten sports in order and starts on Soccer', async () => {
+  const options = await page.locator('#sport option').allTextContents()
+  expect(options).toEqual(SPORTS.map(([name]) => name))
+  expect(await page.inputValue('#sport')).toBe('Soccer')
   expect(await page.textContent('#supported-sports p')).toContain('You can try ten sports here.')
 })
 
-test('each demo category matches the one the app seeds', async () => {
-  const demo = await page.evaluate(() => Object.entries(sports))
-  expect(demo).toEqual(SPORTS.map(([name, category]) => [name, category]))
-  const seeded = new Map(SEEDED_SPORTS.map((sport) => [sport.name, sport.gppCategoryId]))
-  expect(demo.filter(([name, category]) => seeded.get(name) !== category)).toEqual([])
-})
-
-test.each(['whiteboard', 'chalkboard'])(
-  'one athlete stays with each sport through its workout, drills and finish on the %s',
+test.each(['chalkboard', 'whiteboard'])(
+  'one athlete stays with each sport through every lift it can plan on the %s',
   async (board) => {
-    if (board === 'chalkboard') await page.click('#boardSwitch')
-    await showDrills()
-    const finishes = new Set()
-    for (const [sport, , athlete, finish] of SPORTS) {
-      await page.selectOption('#exampleSport', sport)
-      const demo = await page.evaluate(() => {
-        const dark = theme === 'chalkboard'
-        const womens = new Set(Object.values(womensFrames).flatMap((v) => [v.light, v.dark]))
-        const mens = new Set(Object.values(frames).flatMap((v) => [v.light, v.dark]))
-        const who = (src) => (womens.has(src) ? 'woman' : mens.has(src) ? 'man' : 'missing')
-        // Every lift the planner can schedule for this sport, not only the first week.
-        const lifts = [...schedule.values()].flatMap((day) => day.order.map(clip))
-        const rows = [...document.querySelectorAll('#lineup img')]
-        return {
-          finish: $('skill').textContent,
-          label: $('skillScene').getAttribute('aria-label'),
-          scene: $('skillScene').getAttribute('src'),
-          poster: $('skillScene').getAttribute('poster'),
-          expected: skills[$('sport').value][dark ? 'dark' : 'light'],
-          expectedPoster: skills[$('sport').value][dark ? 'darkPoster' : 'poster'],
-          athletes: [
-            ...new Set([
-              who($('athlete').getAttribute('src')),
-              ...drills.map((v) => who(v.getAttribute('src'))),
-              ...lifts.map((x) => who(dark ? x.dark : x.light)),
-            ]),
-          ],
-          themed: drills.every(
-            (v) =>
-              v.getAttribute('src') ===
-              footage(v.dataset.slug, $('sport').value)[dark ? 'dark' : 'light']
-          ),
-          posters: [
-            $('athlete').poster,
-            ...drills.map((v) => v.poster),
-            ...rows.map((img) => img.src),
-          ].filter(
-            (src) => !/^data:image\/(?:webp|png)|\/assets\/exercises\/[0-9a-f]{16}\.webp$/.test(src)
-          ),
-          drills: drills.map((v) => v.nextElementSibling.textContent),
-        }
-      })
-      expect({ sport, finish: demo.finish, athletes: demo.athletes }).toEqual({
-        sport,
-        finish,
-        athletes: [athlete],
-      })
-      expect(demo.label).toContain(`${sport} · ${finish}. `)
-      expect(demo.label).not.toMatch(/\b(wom[ae]n|m[ae]n|female|male|girls?|boys?)\b/i)
-      expect([demo.scene, demo.poster]).toEqual([demo.expected, demo.expectedPoster])
-      expect(demo.themed).toBe(true)
-      expect(demo.posters).toEqual([])
-      expect(demo.drills.filter((name) => !name)).toEqual([])
-      finishes.add(demo.scene)
-    }
-    // Softball and Baseball both hit a home run, with their own swings.
-    expect(finishes.size).toBe(SPORTS.length)
-  }
-)
-
-test.each(['whiteboard', 'chalkboard'])(
-  'the finished workout’s seal is the accent colour for every sport on the %s',
-  async (board) => {
-    if (board === 'chalkboard') await page.click('#boardSwitch')
-    // The seal is drawn on canvas: its most saturated pixel is the marker colour.
-    const seal = () =>
-      page.evaluate(() => {
-        const hue = ([r, g, b]) => {
-          const max = Math.max(r, g, b)
-          const span = max - Math.min(r, g, b)
-          const h = max === r ? (g - b) / span : max === g ? 2 + (b - r) / span : 4 + (r - g) / span
-          return (h * 60 + 360) % 360
-        }
-        let marker = [0, 0, 0]
-        let best = -1
-        for (const canvas of document.querySelectorAll('#board canvas')) {
-          const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-          for (let i = 0; i < data.length; i += 4) {
-            const rgb = [data[i], data[i + 1], data[i + 2]]
-            const chroma = Math.max(...rgb) - Math.min(...rgb)
-            if (data[i + 3] > 128 && chroma > best) [best, marker] = [chroma, rgb]
-          }
-        }
-        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent')
-        const n = parseInt(accent.trim().slice(1), 16)
-        return {
-          marker: '#' + marker.map((v) => v.toString(16).padStart(2, '0')).join(''),
-          surface: $('board').style.background,
-          hueFromAccent: Math.round(
-            Math.abs(hue(marker) - hue([n >> 16, (n >> 8) & 255, n & 255]))
-          ),
-        }
-      })
-    const colors = {}
-    for (const [sport] of SPORTS) {
+    if (board === 'whiteboard') await page.click('#boardSwitch')
+    for (const [sport, athlete] of SPORTS) {
       await page.selectOption('#sport', sport)
-      await page.click('#openLift')
-      await page.click('#startWorkout')
-      await page.click('#log')
-      expect(await page.textContent('#endTitle')).toBe('Session so far')
-      colors[sport] = await seal()
+      const demo = await page.evaluate(() => {
+        const { files: clips, name } = exercises[active]
+        return {
+          athlete: Object.keys(clips).find((who) =>
+            Object.values(clips[who]).includes($('athlete').getAttribute('src'))
+          ),
+          themed: Object.values(clips).some(
+            (own) => own[theme] === $('athlete').getAttribute('src')
+          ),
+          label: $('athlete').getAttribute('aria-label') === name + ' demonstration',
+          stills: phone.style
+            .getPropertyValue('--stills')
+            .includes(files.stills[sportNow().athlete][theme]),
+          // Every lift the planner can schedule for this sport, not only the first week.
+          missing: [...schedule.values()]
+            .flatMap((day) => day.order)
+            .filter((id) => !exercises[id].files[sportNow().athlete]?.[theme]),
+        }
+      })
+      expect({ sport, ...demo }).toEqual({
+        sport,
+        athlete,
+        themed: true,
+        label: true,
+        stills: true,
+        missing: [],
+      })
     }
-    const first = colors[SPORTS[0][0]]
-    expect(colors).toEqual(Object.fromEntries(SPORTS.map(([sport]) => [sport, first])))
-    expect(first.hueFromAccent).toBeLessThanOrEqual(6)
   }
 )
 
-test('Soccer and Running share the approved sprint with different athletes', async () => {
-  const clips = await page.evaluate(() =>
-    [frames.sprint, womensFrames.sprint, skills.Running].map(({ light, dark, n }) => ({
-      light,
-      dark,
-      n,
-    }))
-  )
-  // Pin the approved Max stride, so restoring an older video fails here.
-  expect(clips).toEqual([
-    {
-      light: '/assets/exercises/f9f83e9254802977.mp4',
-      dark: '/assets/exercises/f0b06073d48b7629.mp4',
-      n: 150,
-    },
-    {
-      light: '/assets/exercises/c2d2b2da29c9e7ae.mp4',
-      dark: '/assets/exercises/7b4edff616cfb7cf.mp4',
-      n: 150,
-    },
-    {
-      light: '/assets/exercises/611266b7934baf47.mp4',
-      dark: '/assets/exercises/06a86c672be29ac1.mp4',
-      n: 180,
-    },
-  ])
-  await showDrills()
-  for (const [sport, sprint] of [
-    ['Soccer', clips[0]],
-    ['Running', clips[1]],
-  ]) {
-    await page.selectOption('#exampleSport', sport)
-    expect(await page.evaluate(() => drills[2].getAttribute('src'))).toBe(sprint.light)
+test('every clip and picture of the demo is in the release', async () => {
+  const used = await page.evaluate(() => JSON.stringify([DEMO.exercises, files]))
+  const paths = used.match(/\/assets\/[^"]+/g)
+  expect(paths.length).toBeGreaterThan(190)
+  expect(paths.filter((path) => !existsSync(join(__dirname, path)))).toEqual([])
+})
+
+test('each position marks its place on the field and plans its own category', async () => {
+  let checked = 0
+  for (const [sport] of SPORTS) {
+    await page.selectOption('#sport', sport)
+    const { positions = [] } = await page.evaluate(() => sportNow())
+    for (const { id, name, category } of positions) {
+      // Names sit close together on a small field, so tap the name itself.
+      await page.click(`[data-position="${id}"] u`)
+      const now = await page.evaluate(() => ({
+        pressed: [...document.querySelectorAll('[data-position][aria-pressed=true]')].map(
+          (b) => b.dataset.position
+        ),
+        zones: [...document.querySelectorAll('[data-zone][opacity="1"]')].map(
+          (z) => z.dataset.zone
+        ),
+        role: $('workMeta').textContent.split(' · ')[0],
+        lifts: session.order,
+      }))
+      const planned = await page.evaluate((c) => DEMO.plans[0][c][0], category)
+      expect({ sport, ...now, zones: [...new Set(now.zones)] }).toEqual({
+        sport,
+        pressed: [id],
+        zones: [id],
+        role: name,
+        lifts: planned,
+      })
+      checked++
+    }
+    expect(await page.locator('#ask').isVisible()).toBe(positions.length > 0)
+  }
+  expect(checked).toBeGreaterThan(15)
+})
+
+test('the season follows the arrow keys, week by week', async () => {
+  const season = page.locator('#seasonChart')
+  expect(await season.getAttribute('aria-valuetext')).toBe('Week 12, 3 of 3 workouts')
+  await season.press('ArrowLeft')
+  expect(await season.getAttribute('aria-valuetext')).toBe('Week 11, 3 of 3 workouts')
+  for (let week = 11; week > 8; week--) await season.press('ArrowLeft')
+  expect(await season.getAttribute('aria-valuetext')).toBe('Week 8, 2 of 3 workouts')
+})
+
+test('the streak follows the app’s rule: one short week burns low, two in a row put it out', async () => {
+  const streak = () => page.evaluate(() => [$('count').textContent, $('risk').textContent])
+  // The page fills in the weeks with its first frame.
+  await page.waitForFunction(() => weeksShown === 12)
+  expect(await streak()).toEqual(['12weeks', ''])
+  await page.click('[data-week="12"]')
+  expect(await streak()).toEqual(['11weeks', 'Train or it goes out'])
+  await page.click('[data-week="11"]')
+  expect(await streak()).toEqual(['Light it again', ''])
+  await page.click('[data-week="12"]')
+  expect(await streak()).toEqual(['11weeks', ''])
+  // Two short weeks in the middle start the count again from the next one.
+  await page.click('[data-week="10"]')
+  expect(await streak()).toEqual(['1week', ''])
+  await page.click('[data-week="10"]')
+  await page.click('[data-week="11"]')
+  expect(await streak()).toEqual(['12weeks', ''])
+  expect(await page.getAttribute('[data-week="11"]', 'aria-label')).toBe('Week 11, trained')
+  // A fire that never burned is not "again".
+  for (let week = 1; week <= 12; week++) await page.click(`[data-week="${week}"]`)
+  expect(await streak()).toEqual(['One more lights it', ''])
+})
+
+test('a phone rolls the ball through the positions, then keeps the one that was tapped', async () => {
+  const requests = []
+  const tab = await browser.newPage({
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    reducedMotion: 'no-preference',
+  })
+  tab.setDefaultTimeout(10000)
+  await serve(tab, requests)
+  await tab.goto(PREVIEW)
+  await tab.evaluate(() => document.fonts.ready)
+  // `to` is a share of the whole scroll scene.
+  const scroll = (to) =>
+    tab.evaluate(async (share) => {
+      scrollTo(0, start + span * share)
+      while (Math.abs(progress - share) > 0.002) await new Promise(requestAnimationFrame)
+      return positionNow().name
+    }, to)
+  try {
+    expect(await tab.evaluate(() => pinned)).toBe(true)
+    expect([await scroll(0), await scroll(0.045), await scroll(0.09)]).toEqual([
+      'Goalkeeper',
+      'Midfielder',
+      'Striker',
+    ])
+    await scroll(0.02)
+    await tab.tap('[data-position="defender"]')
+    expect(await scroll(0.09)).toBe('Defender')
+    // The burning ball is a second download, so it waits until the visitor is on the way to it.
+    const burning = await tab.evaluate(() => files.streak)
+    expect(requests).not.toContain(burning)
+    await scroll(0.6)
+    await tab.waitForFunction(() => burningFile && burning)
+    expect(requests).toContain(burning)
+    // Scrolled past in the middle of the bump, the fists have met on the way back.
+    await scroll(0.7)
+    await scroll(0.95)
+    await tab.waitForFunction(() => !bumpFrame)
+    await scroll(0.7)
+    expect(await tab.evaluate(() => bump.hits)).toBe(1)
+    // The scroll adds up the weeks.
+    await scroll(0.93)
+    const early = await tab.evaluate(() => weeksShown)
+    await scroll(1)
+    expect(early).toBeLessThan(6)
+    expect(await tab.textContent('#count')).toBe('12weeks')
+  } finally {
+    await tab.close()
   }
 })
 
-test('a sport picked far from the drills reloads none of their clips until they come near', async () => {
-  // A phone has few video decoders, and the plan sits screens above the drills.
-  expect(
-    await page.evaluate(
-      () => document.querySelector('.progression').getBoundingClientRect().top > 2 * innerHeight
-    )
-  ).toBe(true)
-  const before = await drillSources()
-  await page.selectOption('#sport', 'Soccer')
-  expect(await page.textContent('#picked')).toBe('Soccer')
-  expect(await drillSources()).toEqual(before)
-  await showDrills()
-  expect(await drillSources()).toEqual(
-    await page.evaluate(() => [
-      ...pathways.Soccer[0].map((slug) => footage(slug, 'Soccer').light),
-      skills.Soccer.light,
-    ])
+test('a load typed on a phone is kept while the keyboard shrinks and scrolls the window', async () => {
+  const tab = await openLanding({
+    viewport: { width: 412, height: 860 },
+    hasTouch: true,
+    reducedMotion: 'no-preference',
+  })
+  const at = () => tab.evaluate(() => ({ pinned, progress: +progress.toFixed(3), y: scrollY }))
+  try {
+    await tab.evaluate(() => scrollTo(0, start + span * stops.get(lift)))
+    await tab.waitForFunction(() => Math.abs(progress - stops.get(lift)) < 0.002)
+    const before = await at()
+    for (const lb of ['95', '105']) {
+      await tab.tap('#load')
+      await tab.setViewportSize({ width: 412, height: 560 })
+      await tab.evaluate(() => scrollBy(0, 100))
+      // Two frames: the scene would have moved by now.
+      await tab.evaluate(
+        () => new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)))
+      )
+      expect(await tab.evaluate(() => document.activeElement.className)).toBe('lb')
+      await tab.keyboard.type(lb)
+      await tab.keyboard.press('Enter')
+      await tab.setViewportSize({ width: 412, height: 860 })
+      await tab.waitForFunction(() => typing === null)
+      await tab.waitForFunction((p) => Math.abs(progress - p) < 0.002, before.progress)
+      expect(await tab.textContent('#loadLabel')).toBe(lb + ' lb')
+      expect(await tab.evaluate(() => lift.inert)).toBe(false)
+      expect(await at()).toEqual(before)
+    }
+    // Scrolling on saves the load and is not pulled back.
+    await tab.tap('#load')
+    await tab.fill('input.lb', '115')
+    await tab.mouse.wheel(0, 400)
+    await tab.waitForFunction((y) => typing === null && scrollY > y + 300, before.y)
+    expect(await tab.textContent('#loadLabel')).toBe('115 lb')
+  } finally {
+    await tab.close()
+  }
+})
+
+test('the burning ball and runner pictures are asked for again after a failed download', async () => {
+  const tab = await browser.newPage()
+  tab.setDefaultTimeout(10000)
+  await tab.clock.install()
+  const { streak, runner } = JSON.parse(
+    readFileSync(join(__dirname, 'index.html'), 'utf8').match(/^const files=(.*)$/m)[1]
   )
-})
-
-test('shared lifts keep their timing, and every clip and poster is in the release', async () => {
-  const media = await page.evaluate(() => ({
-    drift: Object.keys(womensFrames).filter(
-      (slug) => frames[slug] && frames[slug].n !== womensFrames[slug].n
-    ),
-    files: [frames, womensFrames, skills]
-      .flatMap(Object.values)
-      .flatMap(({ light, dark, poster, darkPoster, thumb }) => [
-        light,
-        dark,
-        poster,
-        darkPoster,
-        thumb,
-      ])
-      .filter((src) => src && !src.startsWith('data:')),
-  }))
-  expect(media.drift).toEqual([])
-  expect(media.files.filter((src) => !existsSync(join(__dirname, src)))).toEqual([])
-})
-
-test('Pickleball is selectable with its drills and finishing clip', async () => {
-  const demo = await page.evaluate(() => ({
-    selectable: 'Pickleball' in sports,
-    ready: pathways.Pickleball[0].every((slug) => footage(slug, 'Pickleball') && drillNames[slug]),
-    clip: !!skills.Pickleball.light && !!skills.Pickleball.dark,
-  }))
-  expect(demo).toEqual({ selectable: true, ready: true, clip: true })
+  const pictures = Object.values(runner.chalkboard)
+  let streakDown = true
+  let picturesDown = true
+  await tab.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (route.request().url() === PREVIEW)
+      return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (SERVED.test(pathname) || pictures.includes(pathname)) {
+      if (streakDown && pathname === streak) return route.abort()
+      if (picturesDown && pictures.includes(pathname)) return route.abort()
+      return route.fulfill({ path: join(__dirname, pathname) })
+    }
+    return route.abort()
+  })
+  const painted = () =>
+    tab.evaluate(() => {
+      const canvas = document.getElementById('fire')
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      return pixels.some((value, i) => i % 4 === 3 && value > 0)
+    })
+  try {
+    await tab.goto(PREVIEW)
+    await tab.evaluate(() => {
+      $('sport').value = 'Running'
+      $('sport').dispatchEvent(new Event('change'))
+    })
+    const streakFailed = tab.waitForEvent('requestfailed', (r) => r.url().includes(streak))
+    await tab.evaluate(() => scrollTo(0, start + span))
+    // The clock drives the frames too.
+    await tab.clock.runFor(100)
+    await streakFailed
+    expect(await tab.evaluate(() => burning)).toBe(null)
+    streakDown = false
+    const streakAgain = tab.waitForResponse((r) => r.url().includes(streak + '?2'))
+    const picturesFailed = Promise.all(
+      pictures.map((picture) => tab.waitForEvent('requestfailed', (r) => r.url().includes(picture)))
+    )
+    await tab.clock.runFor(4000)
+    await streakAgain
+    expect(await tab.evaluate(() => burningFile.then(() => !!burning))).toBe(true)
+    await picturesFailed
+    expect(await painted()).toBe(false)
+    // Stay on the streak: a later scroll must not be what asks again.
+    await tab.clock.runFor(1000)
+    expect(await painted()).toBe(false)
+    picturesDown = false
+    const picturesAgain = tab.waitForEvent('request', (r) =>
+      pictures.some((picture) => r.url().includes(picture))
+    )
+    await tab.clock.runFor(4000)
+    await picturesAgain
+    await tab.waitForFunction(() => {
+      const canvas = document.getElementById('fire')
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      return pixels.some((value, i) => i % 4 === 3 && value > 0)
+    })
+    expect(await painted()).toBe(true)
+  } finally {
+    await tab.close()
+  }
 })
 
 test('switching sports keeps each sport’s plan and logged sets', async () => {
@@ -405,8 +482,11 @@ test('a paused demo plays once to load a frame before scrolling scrubs it', asyn
     await new Promise((resolve) => setTimeout(resolve))
     return log
   })
-  const goblet = await page.evaluate(() => clip(active).n)
-  expect(calls).toEqual(['play', 'pause', 'seek ' + (Math.round(0.6 * goblet) / 60).toFixed(2)])
+  const expected = await page.evaluate(() => {
+    const { key, frames: count } = exercises[active]
+    return ((Math.round((key + 0.6) * count) % count) + 0.5) / 30
+  })
+  expect(calls).toEqual(['play', 'pause', 'seek ' + expected.toFixed(2)])
 })
 
 test('scrolling before the page has loaded does not start the demo clip download', async () => {
@@ -427,14 +507,16 @@ test('scrolling before the page has loaded does not start the demo clip download
 test('after one visit the homepage opens from the phone, even with no connection', async () => {
   const context = await browser.newContext()
   let online = true
+  let home = readFileSync(join(__dirname, 'index.html'), 'utf8')
+  const files = {}
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url())
     if (!online || url.origin !== 'https://landing.test') return route.abort()
-    if (url.pathname === '/') return route.fulfill({ path: join(__dirname, 'index.html') })
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: home })
     if (url.pathname === '/sw.js')
       return route.fulfill({ path: join(__dirname, 'sw.js'), contentType: 'text/javascript' })
-    if (url.pathname.startsWith('/fonts/'))
-      return route.fulfill({ path: join(__dirname, url.pathname) })
+    const file = join(__dirname, files[url.pathname] ?? url.pathname)
+    if (SERVED.test(url.pathname) && existsSync(file)) return route.fulfill({ path: file })
     return route.abort()
   })
   const tab = await context.newPage()
@@ -442,17 +524,32 @@ test('after one visit the homepage opens from the phone, even with no connection
   const saved = await tab.evaluate(async () => {
     await navigator.serviceWorker.ready
     const urls = async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)
-    return [...(await urls('asrafit-pages-1')), ...(await urls('asrafit-files-1'))]
+    return [...(await urls('asrafit-pages-2')), ...(await urls('asrafit-files-2'))]
   })
-  // The fonts download together, so either can finish and be cached first.
-  expect(saved.map((url) => url.replace(/\.[0-9a-f]{16}\./, '.#.')).sort()).toEqual([
+  // The files download together, so any can finish and be cached first.
+  expect(saved.map((url) => url.replace(/[0-9a-f]{16}/, '#')).sort()).toEqual([
     'https://landing.test/',
-    'https://landing.test/fonts/Archivo.#.woff2',
+    'https://landing.test/assets/demo/#.js',
     'https://landing.test/fonts/BarlowCondensed.#.woff2',
+    'https://landing.test/fonts/PlusJakartaSans.#.woff2',
   ])
+  // A new release is saved with its script or not at all.
+  const [script] = home.match(/\/assets\/demo\/[0-9a-f]{16}\.js(?=" as="script")/)
+  const next = '/assets/demo/0123456789abcdef.js'
+  const savedPageUses = (path) =>
+    tab.evaluate(async (file) => (await (await caches.match('/')).text()).includes(file), path)
+  home = home.replaceAll(script, next)
+  const asked = context.waitForEvent('requestfailed', (r) => r.url().endsWith(next))
+  await tab.reload()
+  await asked
+  expect(await savedPageUses(script)).toBe(true)
+  files[next] = script
+  await tab.reload()
+  while (!(await savedPageUses(next))) await tab.waitForTimeout(50)
   online = false
   await tab.reload()
   expect(await tab.textContent('h1')).toContain('Earn your spot')
+  expect(await tab.textContent('#workName')).toBe('Lower Body A')
   await context.close()
 })
 
@@ -546,74 +643,4 @@ describe('the scroll cue', () => {
     await scrollTo(page, 0)
     await shown(page)
   })
-})
-
-// Sport switching on a phone. The shared page above runs with reduced motion, where no clip
-// loads or plays, so these open one with motion on and record the clip requests it makes.
-async function phoneWithMotion(init) {
-  const tab = await browser.newPage({
-    viewport: { width: 412, height: 915 },
-    reducedMotion: 'no-preference',
-  })
-  tab.setDefaultTimeout(10000)
-  const clips = []
-  await tab.route('**/*', (route) => {
-    const { pathname } = new URL(route.request().url())
-    if (route.request().url() === 'https://landing.test/?preview=1')
-      return route.fulfill({ path: join(__dirname, 'index.html') })
-    if (/^\/fonts\/\w+\.[0-9a-f]{16}\.woff2$/.test(pathname))
-      return route.fulfill({ path: join(__dirname, pathname) })
-    if (pathname.endsWith('.mp4')) clips.push(pathname)
-    return route.abort()
-  })
-  if (init) await tab.addInitScript(init)
-  await tab.goto('https://landing.test/?preview=1')
-  // Playwright's evaluate counts as a tap; this one doesn't, so it can't unlock autoplay.
-  const cdp = await tab.context().newCDPSession(tab)
-  const quietly = (expression) =>
-    cdp.send('Runtime.evaluate', { expression, userGesture: false, awaitPromise: true })
-  // Polls without a gesture: waitForFunction's polls would unlock autoplay before the page tries it.
-  const until = async (expression) => {
-    for (const end = Date.now() + 10000; Date.now() < end;) {
-      if ((await quietly(expression)).result.value) return
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    throw new Error(`Still false after 10 s: ${expression}`)
-  }
-  return { tab, clips, quietly, until }
-}
-
-test('when the browser blocks autoplay, picking a sport starts the clips', async () => {
-  // Brave can block even muted autoplay until the person taps the page. Count the plays it lets through.
-  const { tab, quietly, until } = await phoneWithMotion(() => {
-    const play = HTMLMediaElement.prototype.play
-    window.played = []
-    HTMLMediaElement.prototype.play = function () {
-      if (!navigator.userActivation.hasBeenActive)
-        return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
-      if (this.closest('.progression')) window.played.push(this.getAttribute('src'))
-      return play.call(this).catch(() => {})
-    }
-  })
-  try {
-    await quietly("document.querySelector('.progression').scrollIntoView({ block: 'center' })")
-    await until('pausedByUser')
-    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
-    await quietly("document.getElementById('exampleSport').focus()")
-    await tab.keyboard.press('V')
-    expect(await tab.inputValue('#exampleSport')).toBe('Volleyball')
-    const volleyball = await tab.evaluate(() =>
-      [...drills, illustration].map((v) => v.getAttribute('src'))
-    )
-    expect(await tab.evaluate(() => played)).toEqual(volleyball)
-    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Pause animations')
-    // A pause the person chose still holds through the next switch.
-    await tab.click('#motionSwitch')
-    await tab.evaluate(() => (played.length = 0))
-    await tab.selectOption('#exampleSport', 'Soccer')
-    expect(await tab.evaluate(() => played)).toEqual([])
-    expect(await tab.getAttribute('#motionSwitch', 'aria-label')).toBe('Play animations')
-  } finally {
-    await tab.close()
-  }
 })
