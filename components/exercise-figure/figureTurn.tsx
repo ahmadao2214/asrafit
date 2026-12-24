@@ -58,8 +58,8 @@ export function useFigureTurn(
   const heldAngle = held ? shown.degrees : null
   const getPacked = useMemo(
     // The camera goes the other way round, so the side facing the athlete follows the finger
-    () => (t: number) => player.packed(t, -(heldAngle ?? angle.current.degrees)),
-    [player, heldAngle]
+    () => (t: number) => player.packed(t, -(heldAngle ?? angle.current.degrees), held),
+    [player, heldAngle, held]
   )
   const show = () => setShown({ player, held, degrees: angle.current.degrees, used: true })
   return {

@@ -1377,6 +1377,24 @@ describe('payoff gear', () => {
     }
   })
 
+  it('fades an athlete out only where the shader reads it as leaving', () => {
+    // The exercise demos' shader reads the same number as the left side's glow.
+    const left = CASES.filter(([, sport, categoryId]) => {
+      let most = 0
+      const watch = (b: Float32Array) => {
+        most = Math.max(most, b[BONE_FLOATS + SCENE_HAIR + 2], b[BONE_FLOATS + SCENE_HAIR + 3])
+      }
+      play(createPayoffSequencePlayer({ sport, categoryId }), 0, 6, watch)
+      // A tap in the middle of a run fades the athlete out too.
+      const player = createPayoffSequencePlayer({ sport, categoryId })
+      const t = play(player, 0, 1.5, watch)
+      player.replay()
+      play(player, t, 2, watch)
+      return most > 0 && !hasSportGear(player.consts)
+    })
+    expect(left.map(([chain]) => chain)).toEqual([])
+  })
+
   it('takes the wrestling dummy off its feet and lays it on its back', () => {
     const player = createPayoffSequencePlayer({ sport: 'wrestling', categoryId: 4 })
     const seen: { t: number; feet: number[]; head: number[] }[] = []
