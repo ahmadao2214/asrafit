@@ -13,6 +13,7 @@ import { analytics } from '../lib/analytics'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
 import { trackSessionEnding, useSessionEnding } from '../lib/endingSessions'
 import { normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
+import { athleteForGender, type Athlete } from '../lib/exerciseFigure/athlete'
 import { useCheckInSaving } from '../lib/pendingCheckIn'
 import { STILL_DISCARDING, STILL_FINISHING_TODAY } from '../lib/saveMessages'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
@@ -75,6 +76,10 @@ export type TodayScreenModel =
       checkInSaving: boolean
       /** Today's workout is in a locked phase: why, in place of Start Workout. */
       locked: { text: string; actionLabel?: string } | null
+      /** The figure's athlete, in the streak's picture. Never for analytics or logs. */
+      athlete: Athlete
+      /** The finished workout the streak may grow for (hooks/useStreakGrowth). */
+      growsFor: string | null
       /** The warm-up sheet opened from the card's warm-up row. */
       warmupSheet: { open: boolean; data: WarmupSheetContent | null; onClose: () => void }
       actions: TodayActions
@@ -181,7 +186,6 @@ export function useTodayScreen(): TodayScreenModel {
       sport,
       data: todayPausedFrom({
         now,
-        state: programState,
         session,
         workout: pausedSession?.template ?? null,
       }),
@@ -230,13 +234,17 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
-  // A done board has the session's numbers, and a rest day names the next
-  // workout from the calendar: neither shows without them
-  const boardLoading = todayWorkout
-    ? todayWorkout.done && todaySession === undefined
-    : calendar === undefined
+  // A finished day shows the streak, with the session it grows for unless a
+  // check-in comes first; a rest day the streak and the next workout. Neither
+  // shows without them
+  const boardLoading = todayWorkout?.done
+    ? todaySession === undefined || calendar === undefined || reassessment === undefined
+    : !todayWorkout && calendar === undefined
   if (programState && boardLoading) return { status: 'loading' }
 
+  // A server from before the streak, or before its days this week, has none to show
+  const streak =
+    calendar === undefined ? undefined : calendar?.streak?.thisWeek ? calendar.streak : null
   const checkInDue = !!reassessment?.reassessmentPending && !checkInSaving
   // Keep an active session resumable above. Otherwise Get Started lets the
   // athlete re-link a missing intake, even after a direct sign-in to Today.
@@ -247,6 +255,7 @@ export function useTodayScreen(): TodayScreenModel {
     todaySession,
     calendar: calendar?.calendarData,
     checkInPhase: checkInDue ? reassessment?.pendingForPhase : null,
+    streak,
   })
   const templateExercises = (todayWorkout?.exercises ??
     []) as unknown as readonly TemplateExercise[]
@@ -284,6 +293,8 @@ export function useTodayScreen(): TodayScreenModel {
     startPending,
     locked,
     checkInSaving,
+    athlete: athleteForGender(user.gender),
+    growsFor: todayWorkout?.done && streak && !checkInDue ? (todaySession?._id ?? null) : null,
     warmupSheet: {
       open: warmupOpen && warmupSheetData !== null,
       data: warmupSheetData,

@@ -334,6 +334,7 @@ describe('Today', () => {
       upNext: null,
       upcoming: [],
       checkIn: null,
+      streak: null,
     })
   })
 
@@ -423,7 +424,6 @@ describe('todayPausedFrom', () => {
   it("follows the session's order: logged or skipped lifts are done, then the next one", () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session,
       workout: template,
     })
@@ -436,13 +436,11 @@ describe('todayPausedFrom', () => {
     // 25 minutes to the pause, less 7 paused earlier.
     expect(paused.elapsedMinutes).toBe(18)
     expect(paused.workoutName).toBe('Lower Body Foundation')
-    expect(paused.scorebug?.week).toBe(4)
   })
 
   it('carries the clock honestly: paused when pausedAt is set, running when it is not', () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session,
       workout: template,
     })
@@ -453,7 +451,6 @@ describe('todayPausedFrom', () => {
     })
     const running = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: { ...session, pausedAt: undefined },
       workout: template,
     })
@@ -467,7 +464,6 @@ describe('todayPausedFrom', () => {
   it("falls back to the session's own name when today's workout is another one", () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: { ...session, templateSnapshot: { name: 'Upper Push/Pull' } },
       workout: { ...template, _id: 'other' },
     })
@@ -1213,7 +1209,6 @@ describe('redesign regression fixes (Workstream 2)', () => {
   it('keeps saved exerciseOrder in todayPausedFrom even when the template includes warmups', () => {
     const paused = todayPausedFrom({
       now: NOW,
-      state: STATE,
       session: {
         _id: 's1',
         templateId: 't1',

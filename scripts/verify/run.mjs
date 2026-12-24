@@ -1018,7 +1018,7 @@ export function assertRepeatedWeek(output, email) {
 // Move on to Train (the check-in has no Repeat since 2026-12-02).
 // completeReassessment must clear the pending check-in, record one GPP
 // check-in saved as move_on with that answer, start SPP at its own week 1
-// day 1 (plan week 5 on Today), and unlock SPP.
+// day 1 (plan week 5), and unlock SPP.
 export function assertReassessment(output, email) {
   const parsed = parseInspect(output)
   const reassessments = Array.isArray(parsed?.reassessments) ? parsed.reassessments : []

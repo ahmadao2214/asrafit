@@ -11,6 +11,7 @@ import { ActionButton, Body, SystemThemeProvider, useSystemRoles } from '../../c
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
+import { useStreakGrowth } from '../../hooks/useStreakGrowth'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScreen'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme } from '../../lib/sportTokens'
@@ -46,11 +47,11 @@ function TodaySignedOut() {
  * The private rating sheet (2nd completed workout) and the native store review
  * (5th workout or 1st check-in, native builds with EXPO_PUBLIC_ENABLE_STORE_REVIEW).
  * They wait while Today is out of focus,
- * a check-in is due, or a session is under way, and while any of those queries
+ * a check-in is due, the streak grows (`wait`), or a session is under way, and while any of those queries
  * is still loading, so a paused session that arrives late is never covered.
  * The queries are the ones useTodayScreen makes, so Convex shares them.
  */
-function TodayFeedbackPrompts({ scheme }: { scheme: Scheme }) {
+function TodayFeedbackPrompts({ scheme, wait }: { scheme: Scheme; wait: boolean }) {
   const { user } = useAuth()
   const isFocused = useIsFocused()
   const tour = useAppTour()
@@ -64,6 +65,7 @@ function TodayFeedbackPrompts({ scheme }: { scheme: Scheme }) {
     isFocused,
     suppressPrompts:
       deferFeedback ||
+      wait ||
       reassessment === undefined ||
       activeSession === undefined ||
       Boolean(reassessment?.reassessmentPending || activeSession),
@@ -91,18 +93,29 @@ function TodayFeedbackPrompts({ scheme }: { scheme: Scheme }) {
 export default function TodayRoute() {
   const scheme = useSportScheme()
   const model = useTodayScreen()
+  const { grow, onGrow } = useStreakGrowth(model.status === 'today' ? model.growsFor : null)
 
   // The prompts stay mounted at one place across Today's states, so a prompt
   // already shown this visit is not shown again when the state changes.
   return (
     <>
-      <TodayContent model={model} scheme={scheme} />
-      <TodayFeedbackPrompts scheme={scheme} />
+      <TodayContent model={model} scheme={scheme} growStreak={grow} onStreakGrown={onGrow} />
+      <TodayFeedbackPrompts scheme={scheme} wait={grow || model.status === 'loading'} />
     </>
   )
 }
 
-function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Scheme }) {
+function TodayContent({
+  model,
+  scheme,
+  growStreak,
+  onStreakGrown,
+}: {
+  model: TodayScreenModel
+  scheme: Scheme
+  growStreak: boolean
+  onStreakGrown: () => void
+}) {
   // The calendar can still say the workout's phase is locked, which turns Start
   // Workout into View Workout, so the button can't receive the handoff yet.
   const pendingStart =
@@ -143,6 +156,9 @@ function TodayContent({ model, scheme }: { model: TodayScreenModel; scheme: Sche
       sport={model.sport}
       scheme={scheme}
       {...model.data}
+      athlete={model.athlete}
+      growStreak={growStreak}
+      onStreakGrown={onStreakGrown}
       starting={model.starting}
       startSlow={model.startSlow}
       startPending={model.startPending}

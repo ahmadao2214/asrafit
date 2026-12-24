@@ -1,10 +1,12 @@
 import React from 'react'
-import { Pressable, type HostInstance } from 'react-native'
+import { Pressable, View, type HostInstance } from 'react-native'
 import { ChevronRight, Lock } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { STILL_SAVING_CHECK_IN_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import type { Streak } from '../../../lib/streak'
 import { pregameTicker } from '../../../lib/today'
 import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import type {
@@ -30,7 +32,8 @@ import {
 } from '../../system'
 import { TourTarget, useTourTarget } from '../../tour/targets'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
-import { ScheduleRows, Scoreboard, spokenDay, type ReadoutCell } from './TodayScoreboard'
+import { DoneRow, ScheduleRows, Scoreboard, spokenDay, type ReadoutCell } from './TodayScoreboard'
+import { StreakHero, StreakStrip } from './TodayStreak'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
@@ -47,6 +50,13 @@ export interface TodayScreenProps {
   upcoming?: readonly UpNextData[]
   /** A finished phase waiting on the check-in. */
   checkIn?: CheckInData | null
+  /** Undefined while it loads; null when there is none to show, and Today is the boards alone. */
+  streak?: Streak | null
+  /** `athleteForGender` of the athlete's gender: it goes to the figure and nowhere else. */
+  athlete?: Athlete
+  /** The big picture plays its move once (hooks/useStreakGrowth). */
+  growStreak?: boolean
+  onStreakGrown?: () => void
   /** Start Workout is starting the session: the button shows it and takes no second press. */
   starting?: boolean
   /** Starting is slow: a line under the button says it is still going. */
@@ -84,41 +94,20 @@ export interface TodayScreenProps {
 }
 
 /**
- * Header shared by Today and Today in progress: one row, the date on the left
- * and the plan week on the right, both Overline (the week tabular). It reads
- * as one heading, "Wednesday, Nov 25, week 4", and it is the screen's only
- * heading. With no program yet the week is absent and the date stays where it
- * is. No screen title; the tab bar already says Today.
+ * Header shared by Today and Today in progress: the date, the screen's only
+ * heading. No week (Program has it) and no screen title; the tab bar already
+ * says Today.
  */
-export function TodayHeader({
-  dateLabel,
-  scorebug,
-  testID,
-}: {
-  dateLabel: string
-  scorebug: ScorebugData | null
-  testID: string
-}) {
-  const week = scorebug ? `Week ${scorebug.week}` : null
+export function TodayHeader({ dateLabel, testID }: { dateLabel: string; testID: string }) {
   return (
     // One id on both Today screens: the Maestro flows wait for it, in progress or not.
     <XStack
       testID="today-heading"
       accessible
       accessibilityRole="header"
-      accessibilityLabel={week ? `${dateLabel}, ${week.toLowerCase()}` : dateLabel}
-      items="center"
-      justify="space-between"
-      gap="$3"
+      accessibilityLabel={dateLabel}
     >
-      <Overline testID={`${testID}-date`} shrink={1}>
-        {dateLabel}
-      </Overline>
-      {week ? (
-        <Overline numeric testID={`${testID}-week`} shrink={0}>
-          {week}
-        </Overline>
-      ) : null}
+      <Overline testID={`${testID}-date`}>{dateLabel}</Overline>
     </XStack>
   )
 }
@@ -202,6 +191,10 @@ function TodayInner({
   upNext,
   upcoming,
   checkIn,
+  streak,
+  athlete = 'standard',
+  growStreak = false,
+  onStreakGrown,
   starting = false,
   startSlow = false,
   checkInSaving = false,
@@ -242,6 +235,9 @@ function TodayInner({
         : 'Check Program for your next workout.'
       : 'Tap the workout title to review the exercises.'
   )
+  // A finished day and a rest day are the streak's: no board, only what comes next under it
+  const hero = streak && (status === 'final' || status === 'off') ? streak : null
+  const look = { sport: resolveSportSlug(sport), scheme, athlete, testID: `${testID}-streak` }
   let board: React.ReactNode = null
   let action: React.ReactNode = null
   if (!scorebug) {
@@ -265,6 +261,8 @@ function TodayInner({
         testID={`${testID}-primary`}
       />
     )
+  } else if (hero) {
+    board = <StreakHero streak={hero} grow={growStreak} onGrow={onStreakGrown} {...look} />
   } else if (workout) {
     const ticker =
       status === 'preview' && locked
@@ -278,6 +276,11 @@ function TodayInner({
     board = (
       <Scoreboard
         status={status}
+        strip={
+          status === 'pregame' && streak !== null ? (
+            <StreakStrip streak={streak} {...look} />
+          ) : undefined
+        }
         title={workout.name}
         onOpenTitle={onOpenWorkout}
         titleRef={workoutRef}
@@ -374,7 +377,7 @@ function TodayInner({
       hiddenFromAccessibility={hiddenFromAccessibility}
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
+      <TodayHeader dateLabel={dateLabel} testID={testID} />
 
       {checkInSaving ? (
         <StatusNote testID={`${testID}-check-in-saving`}>{STILL_SAVING_CHECK_IN_TODAY}</StatusNote>
@@ -393,11 +396,47 @@ function TodayInner({
       {/* The one action is there from the first frame: only the board makes an entrance. */}
       {action}
 
+      {hero && workout ? (
+        <YStack testID={`${testID}-workout-card`}>
+          <DoneRow
+            name={workout.name}
+            onOpen={onOpenWorkout}
+            openRef={workoutRef}
+            idPrefix={testID}
+          />
+          <ScheduleRows
+            upcoming={schedule}
+            onOpen={onOpenUpNext}
+            idPrefix={testID}
+            heading={null}
+            limit={1}
+          />
+        </YStack>
+      ) : null}
+      {hero && !workout ? (
+        <YStack testID={`${testID}-rest`}>
+          {schedule.length > 0 ? (
+            <ScheduleRows
+              upcoming={schedule}
+              onOpen={onOpenUpNext}
+              idPrefix={testID}
+              heading="Rest day · Up next"
+              limit={1}
+              firstRef={workoutRef}
+            />
+          ) : (
+            <View ref={workoutRef} collapsable={false}>
+              <Overline>Rest day</Overline>
+            </View>
+          )}
+        </YStack>
+      ) : null}
+
       {scorebug && checkIn && checkIn.next && checkIn.preview.length > 0 ? (
         <NextPhasePreview next={checkIn.next} rows={checkIn.preview} testID={testID} />
       ) : null}
 
-      {scorebug ? (
+      {scorebug && !hero ? (
         <ScheduleRows
           upcoming={schedule}
           onOpen={onOpenUpNext}
@@ -410,11 +449,12 @@ function TodayInner({
 }
 
 /**
- * Today (Instrument): the date row, then the scoreboard (DESIGN.md, "The Today
- * scoreboard") and the one filled button. PRE-GAME before the session, no tag
- * once it's logged, OFF DAY on a rest day, PREVIEW for a locked phase, and the
- * setup board before there is a program. The board's title row opens the
- * workout; its warm-up row opens the warm-up in a sheet over Today.
+ * Today (Instrument): the date, then one of three days (DESIGN.md, "The Today
+ * scoreboard" and "The streak on Today"). A workout to do is the scoreboard,
+ * with the streak small at its top, and the one filled button; its title row
+ * opens the workout and its warm-up row a sheet over Today. A finished workout
+ * and a rest day are the streak, big, with what comes next under it. A locked
+ * phase reads PREVIEW, and before there is a program there is the setup board.
  */
 export function TodayScreen({
   sport = DEFAULT_SPORT,
