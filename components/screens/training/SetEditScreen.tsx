@@ -141,7 +141,7 @@ function Stepper({
                   padding: 0,
                   margin: 0,
                   color: String(roles.words),
-                  fontFamily: 'BarlowCondensed_700Bold',
+                  fontFamily: 'PlusJakartaSansBold',
                   fontWeight: '700',
                   fontSize: TYPE_SCALE.title.size,
                   lineHeight: TYPE_SCALE.title.lineHeight,
