@@ -15,6 +15,9 @@ import { BODYWEIGHT_SETUP, GYM_SETUP, HOME_GEAR } from '../../lib/trainingEquipm
 import { exerciseDetailData, setEditData } from '../../lib/workoutScreens'
 
 const machines = ['air_bike', 'rower', 'ski_erg']
+// Endurance crawls before it rows, Speed and Defense push the sled (#499)
+const gymOnly = [...machines, 'sled_push']
+const conditioning = [...gymOnly, 'bear_crawl']
 const exercises = new Map<string, Doc<'exercises'>>(
   EXERCISES.map((e) => [e.slug, { ...e, _id: e.slug as Id<'exercises'>, _creationTime: 0 }])
 )
@@ -26,7 +29,7 @@ const setups = [
 ]
 
 function* templates(day = 3) {
-  for (const category of [1, 2, 3, 4] as const)
+  for (const category of [1, 2, 3, 4, 5, 6, 7] as const)
     for (const phase of PHASES)
       for (const level of SKILL_LEVELS)
         for (const week of WEEKS) yield generateTemplate(category, phase, level, week, day)
@@ -54,7 +57,7 @@ describe('Power & Conditioning', () => {
     }
   })
 
-  it('schedules one ordered block on day 3 only, across all 1,008 templates', () => {
+  it('schedules one ordered block on day 3 only, across every template', () => {
     const scheduled = new Set<string>()
     for (const day of DAYS) {
       for (const template of templates(day)) {
@@ -64,13 +67,14 @@ describe('Power & Conditioning', () => {
           expect(block).toEqual([])
           continue
         }
-        expect(block).toHaveLength(template.skillLevel === 'Novice' ? 1 : 2)
+        const crawlsFirst = block[0].exerciseSlug === 'bear_crawl'
+        expect(block).toHaveLength(template.skillLevel === 'Novice' ? 1 : crawlsFirst ? 3 : 2)
         expect(rows.slice(-block.length - 1, -1)).toEqual(block)
         expect(rows.at(-1)?.notes).toBe('Cooldown')
         for (const row of block) scheduled.add(row.exerciseSlug)
       }
     }
-    expect([...scheduled].sort()).toEqual(machines)
+    expect([...scheduled].sort()).toEqual([...conditioning].sort())
   })
 
   it('keeps 3–5 power movements first and preserves interval doses after selection and swaps', () => {
@@ -131,7 +135,9 @@ describe('Power & Conditioning', () => {
             }
             if (
               kind !== 'conditioning' ||
-              machines.includes(exercise.slug) !== (setup.mode === 'gym') ||
+              (setup.mode === 'gym'
+                ? !conditioning.includes(exercise.slug)
+                : gymOnly.includes(exercise.slug)) ||
               row.scaledSets !== weekSets(cap, week) ||
               row.scaledReps !== `${seconds}s` ||
               row.scaledRestSeconds !== row.restSeconds ||

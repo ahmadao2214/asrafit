@@ -9,7 +9,7 @@ import { HOME_GEAR } from '../lib/trainingEquipment'
 import { FIGURE_CLIP_BY_SLUG } from '../lib/exerciseFigure/clips'
 
 const counts = new Map(EXERCISES.map(({ slug }) => [slug, { main: 0, warmup: 0 }]))
-for (const category of [1, 2, 3, 4] as const) {
+for (const category of [1, 2, 3, 4, 5, 6, 7] as const) {
   for (const phase of PHASES) {
     for (const skill of SKILL_LEVELS) {
       for (const week of WEEKS) {

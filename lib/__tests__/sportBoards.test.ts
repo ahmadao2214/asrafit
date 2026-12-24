@@ -31,7 +31,7 @@ import { ALL_SPORTS } from '../sportTokens'
 const legsOf = (g: BoardGeometry) => g.route.length
 
 describe('sport board registry', () => {
-  it('registers bespoke boards for all 27 seeded sports', () => {
+  it('registers bespoke boards for all 25 seeded sports', () => {
     expect(Object.keys(BOARD_SPECS).sort()).toEqual([...ALL_SPORTS].sort())
     for (const sport of ALL_SPORTS) expect(BOARD_SPECS[sport].sport).toBe(sport)
   })

@@ -1,12 +1,13 @@
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
+import { positionWorkoutsLoaded, questionForSport } from './positionCategories'
 
 /**
  * Sports & GPP Categories
  *
- * Maps user's sport selection to a GPP Category (1-4) during intake.
+ * Maps user's sport selection to a GPP Category (1-7) during intake.
  * Also provides GPP category metadata for UI display.
- * Each sport has one category, whatever the athlete's position.
+ * A sport's category is the one it trains in without a position (lib/positions).
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,8 +21,17 @@ import { v } from 'convex/values'
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const sports = await ctx.db.query('sports').collect()
-    return sports.sort((a, b) => a.name.localeCompare(b.name))
+    const [sports, loaded] = await Promise.all([
+      ctx.db.query('sports').collect(),
+      positionWorkoutsLoaded(ctx),
+    ])
+    return sports
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((sport) => ({
+        ...sport,
+        /** The intake asks what the athlete plays (lib/positions). */
+        asksPosition: loaded && questionForSport(sport.name) !== null,
+      }))
   },
 })
 

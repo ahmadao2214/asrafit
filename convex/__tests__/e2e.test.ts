@@ -551,7 +551,7 @@ describe('e2e template seed', () => {
     await t.mutation(internal.seed.seedAll, {})
     // An older hand-written seed row must be replaced, not kept.
     await t.mutation(internal.seed.seedAllSkillLevelTemplates, {})
-    for (const categoryId of [1, 2, 3, 4]) {
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 7]) {
       await t.mutation(internal.generateTemplates.regenerateCategoryTemplates, {
         categoryId,
         failOnErrors: true,
@@ -570,7 +570,7 @@ describe('e2e template seed', () => {
     const count = await t.run(
       async (ctx) => (await ctx.db.query('program_templates').collect()).length
     )
-    expect(count).toBe(4 * 3 * 3 * 4 * 7)
+    expect(count).toBe(7 * 3 * 3 * 4 * 7)
 
     // A second seed (every deploy) keeps template IDs, so saved sessions
     // still open their workout.

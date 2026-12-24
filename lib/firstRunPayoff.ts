@@ -14,32 +14,29 @@ import {
   type YearsChoice,
 } from './firstRun'
 import { countdownTo } from './firstRunScorebug'
-import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName, type CategoryId } from './firstRunStory'
+import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName } from './firstRunStory'
+import { CATEGORY_NAMES, isCategoryId, type CategoryId } from './positions'
 import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
 import { boardSpecFor } from './sportBoards'
 import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
 
-export type { CategoryId } from './firstRunStory'
+export type { CategoryId } from './positions'
 
 export const DEFAULT_CATEGORY: CategoryId = 2
 
-export const CATEGORY_LABELS: Readonly<Record<CategoryId, string>> = {
-  1: 'ENDURANCE',
-  2: 'POWER',
-  3: 'ROTATION',
-  4: 'STRENGTH',
-}
-
 /** A sport row's `gppCategoryId`, or the default for one that has none. */
 export function categoryFor(gppCategoryId: number | null | undefined): CategoryId {
-  return gppCategoryId === 1 || gppCategoryId === 3 || gppCategoryId === 4
-    ? gppCategoryId
-    : DEFAULT_CATEGORY
+  return isCategoryId(gppCategoryId) ? gppCategoryId : DEFAULT_CATEGORY
 }
 
-/** "POWER · NOVICE", over the finish's headline. */
-export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): string {
-  return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
+/** Over the finish's headline: the position alone, or "POWER · NOVICE" without one. */
+export function identityLine(
+  categoryId: CategoryId,
+  skillLevel: SkillLevel,
+  position?: string
+): string {
+  if (position) return position.toUpperCase()
+  return `${CATEGORY_NAMES[categoryId]} · ${skillLevel}`.toUpperCase()
 }
 
 /** What the athlete on the stage is about to do, for the sports whose payoff is their own move. */

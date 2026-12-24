@@ -6,6 +6,7 @@ export {
   SystemThemeContext,
   SystemThemeProvider,
   hexWithAlpha,
+  markerInk,
   systemRoles,
   useSystemRoles,
   type SystemColorRoles,

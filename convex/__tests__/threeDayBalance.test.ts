@@ -15,7 +15,7 @@ import { EXERCISES } from '../seedData'
 import { movementPatternOf, PULL_PATTERNS, PUSH_PATTERNS } from '../movementPatterns'
 import type { MovementPattern } from '../movementPatterns'
 
-const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4]
+const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4, 5, 6, 7]
 const AGES: AgeGroup[] = ['14-17', '18-35', '36+']
 type Level = (typeof SKILL_LEVELS)[number]
 
@@ -121,7 +121,7 @@ function ratioMisses(week: Week): string[] {
 }
 
 const THREE_DAYS = [1, 2, 3]
-const FIVE_LIFT_DAYS = ['C1 GPP Advanced day 2', 'C2 GPP Advanced day 2']
+const FIVE_LIFT_DAYS = ['C2 GPP Advanced day 2']
 const BASICS: MovementPattern[] = [
   'knee',
   'hip',
@@ -134,8 +134,8 @@ describe('a three-day week', () => {
   const all = weeks(THREE_DAYS)
 
   it('covers every plan, age, dose bucket and week', () => {
-    // 4 categories x 3 phases x (2 + 4 + 3 years) x 3 ages x 4 weeks
-    expect(all.length).toBe(4 * 3 * 9 * 3 * 4)
+    // 7 categories x 3 phases x (2 + 4 + 3 years) x 3 ages x 4 weeks
+    expect(all.length).toBe(7 * 3 * 9 * 3 * 4)
   })
 
   it('names a movement pattern for everything it shows', () => {
@@ -159,7 +159,7 @@ describe('a three-day week', () => {
 
   it('keeps each session the size it was', () => {
     // Main work, core and the cooldown stretch. Advanced Upper A runs 5 lifts
-    // where its pool lists 5 (GPP, categories 1 and 2), 4 elsewhere.
+    // where its pool lists 5 (GPP, category 2), 4 elsewhere.
     const wrong: string[] = []
     for (const category of CATEGORIES)
       for (const phase of PHASES)
@@ -193,6 +193,13 @@ describe('a three-day week', () => {
         ['throw', 'rotation'].includes(movementPatternOf(slug) ?? '') &&
         !!bySlug.get(slug)?.tags.includes('rotation'),
       4: (slug) => ['carry', 'conditioning'].includes(movementPatternOf(slug) ?? ''),
+      // Speed: a jump that travels forward, or a straight sprint
+      5: (slug) =>
+        ['sprint', 'broad_jump', 'standing_long_jump', 'consecutive_broad_jumps'].includes(slug),
+      // Defense: a slam, for contact
+      6: (slug) => movementPatternOf(slug) === 'throw',
+      // Keeper: the overhead throw
+      7: (slug) => slug === 'med_ball_overhead_pass',
     }
     const wrong: string[] = []
     for (const category of CATEGORIES)
@@ -241,10 +248,7 @@ describe('the longer weeks that share days 1-3', () => {
     expect(tooHard).toEqual([])
   })
 
-  it('keep knee:hip in range, and push:pull fails only where days 4-6 tip it', () => {
-    // Upper B in C1 GPP Moderate (pull-heavy, unchanged) and in C2 SSP Moderate
-    // (push-heavy; was 3.00 over 5 days and 2.33 over 6). The worst push:pull of
-    // each is pinned, so a fix to days 4-6 shows up here and so does a slip.
+  it('keep knee:hip and push:pull in range', () => {
     const worst: Record<string, number> = {}
     for (const last of [4, 5, 6])
       for (const w of weeks(DAYS.filter((d) => d <= last))) {
@@ -258,10 +262,6 @@ describe('the longer weeks that share days 1-3', () => {
         const before = worst[key] ?? 1
         worst[key] = Math.abs(Math.log(ratio)) > Math.abs(Math.log(before)) ? ratio : before
       }
-    expect(worst).toEqual({
-      '5-day C1 GPP Moderate push:pull': 0.6,
-      '5-day C2 SSP Moderate push:pull': 1.88,
-      '6-day C2 SSP Moderate push:pull': 1.64,
-    })
+    expect(worst).toEqual({})
   })
 })

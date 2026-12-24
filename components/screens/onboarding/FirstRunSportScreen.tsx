@@ -490,7 +490,7 @@ export function FirstRunSportScreen({
     <FirstRunShell
       sport={selectedSlug}
       scheme={scheme}
-      step={1}
+      step="sport"
       scorebug={scorebug}
       title="What sport are you training for?"
       primaryLabel={primaryLabel}

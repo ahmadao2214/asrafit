@@ -154,42 +154,47 @@ it.each([
   'seedSampleTemplate',
   'seedAllSkillLevelTemplates',
   'seedBasketballProgram',
-] as const)('logs every main exercise from %s without a load', async (source) => {
-  // These seeders share assignment keys and would skip each other's rows.
-  const t = convexTest(schema, modules)
-  await t.mutation(internal.seed.seedExercises, {})
-  if (source === 'generateAllTemplates') {
-    const result = await t.mutation(internal.generateTemplates.generateAllTemplates, {})
-    expect(result.errors).toEqual([])
-    expect(result.created).toBe(result.total)
-  } else {
-    await t.mutation(internal.seed[source], {})
-  }
-  const { templates, exercises } = await t.run(async (ctx) => ({
-    templates: await ctx.db.query('program_templates').collect(),
-    exercises: await ctx.db.query('exercises').collect(),
-  }))
-  const byId = new Map(exercises.map((e) => [e._id, e]))
-  const bySlug = new Map(exercises.map((e) => [e.slug, e]))
-  const rows: PrescribedExercise[] = []
-  for (const template of templates) {
-    const profile = {
-      categoryId: template.gppCategoryId,
-      phase: template.phase,
-      templateWeek: template.week,
-      ageGroup: '18-35',
-      yearsOfExperience: { Novice: 0, Moderate: 1, Advanced: 3 }[template.skillLevel],
-      doseVersion: CURRENT_DOSE_VERSION,
+] as const)(
+  'logs every main exercise from %s without a load',
+  async (source) => {
+    // These seeders share assignment keys and would skip each other's rows.
+    const t = convexTest(schema, modules)
+    await t.mutation(internal.seed.seedExercises, {})
+    if (source === 'generateAllTemplates') {
+      const result = await t.mutation(internal.generateTemplates.generateAllTemplates, {})
+      expect(result.errors).toEqual([])
+      expect(result.created).toBe(result.total)
+    } else {
+      await t.mutation(internal.seed[source], {})
     }
-    for (const index of mainTemplateIndices(template.exercises)) {
-      const row = template.exercises[index]
-      const exercise = byId.get(row.exerciseId)!
-      // Cover the stored prescription as well as the count and variant Execute sees.
-      rows.push({ ...row, exercise })
-      const dose = prescribeTemplateExercise({ row, exercise, profile })
-      const shown = bySlug.get(dose.substitutedExerciseSlug ?? exercise.slug)!
-      rows.push({ ...row, ...dose, exerciseId: shown._id, exercise: shown })
+    const { templates, exercises } = await t.run(async (ctx) => ({
+      templates: await ctx.db.query('program_templates').collect(),
+      exercises: await ctx.db.query('exercises').collect(),
+    }))
+    const byId = new Map(exercises.map((e) => [e._id, e]))
+    const bySlug = new Map(exercises.map((e) => [e.slug, e]))
+    const rows: PrescribedExercise[] = []
+    for (const template of templates) {
+      const profile = {
+        categoryId: template.gppCategoryId,
+        phase: template.phase,
+        templateWeek: template.week,
+        ageGroup: '18-35',
+        yearsOfExperience: { Novice: 0, Moderate: 1, Advanced: 3 }[template.skillLevel],
+        doseVersion: CURRENT_DOSE_VERSION,
+      }
+      for (const index of mainTemplateIndices(template.exercises)) {
+        const row = template.exercises[index]
+        const exercise = byId.get(row.exerciseId)!
+        // Cover the stored prescription as well as the count and variant Execute sees.
+        rows.push({ ...row, exercise })
+        const dose = prescribeTemplateExercise({ row, exercise, profile })
+        const shown = bySlug.get(dose.substitutedExerciseSlug ?? exercise.slug)!
+        rows.push({ ...row, ...dose, exerciseId: shown._id, exercise: shown })
+      }
     }
-  }
-  checkUnloadedSets(rows)
-})
+    checkUnloadedSets(rows)
+    // All 1,764 generated workouts take a CI runner over five seconds.
+  },
+  30_000
+)

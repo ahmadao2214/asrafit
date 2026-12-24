@@ -27,7 +27,7 @@ export const TRAINING_CATEGORIES: Record<number, TrainingCategory> = {
       'Your program emphasizes explosive power and vertical athleticism. Balanced strength and plyometric training develops the quick, powerful movements your sport requires.',
   },
   3: {
-    name: 'Rotational',
+    name: 'Rotation',
     emphasis: 'Core Strength & Rotational Power',
     description:
       'Your program emphasizes rotational core strength and unilateral power. Training develops the torso stability and hip rotation your sport demands.',
@@ -37,6 +37,24 @@ export const TRAINING_CATEGORIES: Record<number, TrainingCategory> = {
     emphasis: 'Maximum Strength & Power',
     description:
       'Your program emphasizes building maximum strength and explosive power. Higher intensity training with longer rest periods develops the raw strength your sport requires.',
+  },
+  5: {
+    name: 'Speed',
+    emphasis: 'Sprinting & Quick Cuts',
+    description:
+      'Your program emphasizes acceleration and changing direction. Sprint work, single-leg strength and strong hamstrings develop the first steps your position wins with.',
+  },
+  6: {
+    name: 'Defense',
+    emphasis: 'Heavy Strength & Stopping Hard',
+    description:
+      'Your program emphasizes heavy lower-body strength and control when you stop and turn. It develops the base your position needs to hold ground and win contact.',
+  },
+  7: {
+    name: 'Keeper',
+    emphasis: 'Side-to-Side Power & Reach',
+    description:
+      'Your program emphasizes jumping sideways, getting off the ground fast and reaching overhead. It develops the explosive saves and catches your position is judged on.',
   },
 }
 

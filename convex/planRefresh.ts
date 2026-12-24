@@ -2,6 +2,7 @@ import { internalQuery } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, mainTemplateIndices } from '../lib/executionOrder'
 import { openWorkoutsChangedBy, planCategoryRefresh } from './generateTemplates'
+import { CATEGORY_IDS } from './intensityScaling'
 import { savedPrescriptions } from './doses'
 import { isLoggedSet } from './gppWorkoutSessions'
 import { ADVANCED_MIN_TRAINING_YEARS } from './programShape'
@@ -50,7 +51,7 @@ export const preflight = internalQuery({
     }[] = []
 
     const open: Awaited<ReturnType<typeof openWorkoutsChangedBy>> = []
-    for (const categoryId of [1, 2, 3, 4] as const) {
+    for (const categoryId of CATEGORY_IDS) {
       open.push(...(await openWorkoutsChangedBy(ctx, await planCategoryRefresh(ctx, categoryId))))
     }
     for (const { session, template, next } of open) {
