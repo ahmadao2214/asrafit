@@ -33,6 +33,7 @@
     ".claude/**",
     "patches/**",
     "dist-verify/**",
-    "e2e-artifacts/**"
+    "e2e-artifacts/**",
+    "landing/assets/**"
   ]
 }

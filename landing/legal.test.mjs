@@ -49,11 +49,16 @@ describe('public AsraFit site', () => {
     expect(home.replace(/^const docs=.*$/m, '')).not.toMatch(/wander[ _-]?fit/i)
   })
 
-  it('includes both exercise themes and the deployed identity assets', () => {
+  it('stores exactly the clips and pictures the page uses, and the identity assets', () => {
+    // The page names its demo files in the script it loads.
+    const [script] = home.match(/\/assets\/demo\/[0-9a-f]{16}\.js(?="><\/script>)/)
     const media = new Set(
-      [...home.matchAll(/\/assets\/exercises\/[a-f0-9]+\.(?:mp4|webp)/g)].map((m) => m[0])
+      (home + readFileSync(join(__dirname, script), 'utf8')).match(
+        /\/assets\/exercises\/[a-f0-9]+\.(?:mp4|webp)/g
+      )
     )
-    expect([...media].filter((path) => path.endsWith('.mp4')).length).toBe(86)
+    // 46 movements, two athletes, two boards.
+    expect([...media].filter((path) => path.endsWith('.mp4')).length).toBe(184)
     // No leftovers: every stored clip and poster is on the page.
     expect(readdirSync(join(__dirname, 'assets/exercises')).length).toBe(media.size)
     for (const path of [

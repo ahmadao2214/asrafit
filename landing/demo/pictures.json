@@ -1,0 +1,22 @@
+{
+ "stills": {
+  "man": {
+   "chalkboard": "/assets/exercises/8d108d3a7e791346.webp",
+   "whiteboard": "/assets/exercises/3e3615aedb533673.webp"
+  },
+  "woman": {
+   "chalkboard": "/assets/exercises/b2195da42f62790d.webp",
+   "whiteboard": "/assets/exercises/38a349fa399c7e57.webp"
+  }
+ },
+ "runner": {
+  "chalkboard": {
+   "frames": "/assets/exercises/ef67da08fa93a335.webp",
+   "big": "/assets/exercises/a7a7310f561bd422.webp"
+  },
+  "whiteboard": {
+   "frames": "/assets/exercises/06d127bb9d55a1b5.webp",
+   "big": "/assets/exercises/1ae3017918d15e55.webp"
+  }
+ }
+}
