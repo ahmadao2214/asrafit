@@ -98,6 +98,8 @@ const ARM_SHADE: readonly Point[] = [
 const HAND =
   'M -112 -46 C -80 -54 -56 -76 -20 -80 C 0 -82 20 -80 34 -78 L 34 74 C 10 78 -30 76 -54 66 C -76 58 -90 50 -112 46 Z'
 const HAND_SHADE = 'M -112 21 C -80 22 -50 50 40 50 L 40 90 L -112 90 Z'
+/** Covers the hairline where the hand's straight wrist edge crosses the arm's shade. */
+const WRIST_SHADE = 'M -120 23 L -104 23 L -104 46 L -120 46 Z'
 const THUMB =
   'M -112 -46 C -84 -52 -62 -64 -40 -66 C -14 -68 6 -54 26 -40 C 46 -27 56 -10 47 5 C 38 18 20 15 6 7 C -8 0 -20 -8 -32 -8 C -50 -6 -60 14 -112 20 Z'
 const THUMB_SHADE = 'M -34 -2 C -18 -16 2 -2 18 2 C 32 5 44 0 54 -12 L 62 30 L -34 30 Z'
@@ -124,39 +126,22 @@ interface FistPaint {
   wrap?: readonly [string, string]
 }
 
-/** Traces a path of M, L, C and Z with a space between everything. */
-function trace(pen: Pen, d: string) {
-  const parts = d.split(' ')
-  pen.beginPath()
-  for (let i = 0; i < parts.length;) {
-    const command = parts[i++]
-    if (command === 'Z') {
-      pen.closePath()
-      continue
-    }
-    const n = parts.slice(i, (i += command === 'C' ? 6 : 2)).map(Number)
-    if (command === 'M') pen.moveTo(n[0], n[1])
-    else if (command === 'L') pen.lineTo(n[0], n[1])
-    else pen.bezierCurveTo(n[0], n[1], n[2], n[3], n[4], n[5])
-  }
-}
-
 function fill(pen: Pen, d: string, color: string) {
   pen.fillStyle = color
-  trace(pen, d)
+  pen.svgPath(d)
   pen.fill()
 }
 
 function stroke(pen: Pen, d: string, width: number, color: string) {
   pen.strokeStyle = color
   pen.lineWidth = width
-  trace(pen, d)
+  pen.svgPath(d)
   pen.stroke()
 }
 
 function shadeInside(pen: Pen, shape: string, shades: readonly string[], color: string) {
   pen.save()
-  trace(pen, shape)
+  pen.svgPath(shape)
   pen.clip()
   for (const d of shades) fill(pen, d, color)
   pen.restore()
@@ -170,6 +155,7 @@ function drawFist(pen: Pen, { light, shade, line, wrap }: FistPaint) {
   blob(pen, ARM_SHADE, shade)
   fill(pen, HAND, light)
   shadeInside(pen, HAND, [HAND_SHADE], shade)
+  fill(pen, WRIST_SHADE, shade)
   for (const [top, height, reach] of FINGERS) {
     const [bottom, middle, r] = [top + height, top + height / 2, height * 0.3]
     const finger = `M 10 ${top} L ${reach - r} ${top} C ${reach - 3} ${top} ${reach} ${top + 3} ${reach} ${top + r} L ${reach} ${bottom - r} C ${reach} ${bottom - 3} ${reach - 3} ${bottom} ${reach - r} ${bottom} L 10 ${bottom} C -3 ${bottom} -8 ${bottom - 6} -8 ${middle} C -8 ${top + 6} -3 ${top} 10 ${top} Z`
