@@ -14,16 +14,16 @@ import {
   dayAtPoint,
   pointOfDay,
   useGridSize,
-  type CalendarMark,
   type CalendarSchedule,
 } from '../../calendar/MonthCalendar'
-import { dayTitle, isoOf, monthOf } from '../../../lib/monthCalendar'
+import { dayLabel, dayTitle, isoOf, monthOf } from '../../../lib/monthCalendar'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
   canMove,
   monthCellLabel,
   moveRefusal,
+  type LoggedWorkout,
   type MonthScheduleData,
   type ScheduleDay,
   type ScheduleMoveState,
@@ -38,10 +38,12 @@ import {
   SectionTitle,
   Supporting,
   SystemThemeProvider,
+  TextAction,
   hexWithAlpha,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { SessionRow } from '../record/SessionRow'
 import {
   NO_MOVE,
   ScheduleTopBar,
@@ -69,11 +71,9 @@ const NO_SELECT =
     ? ({ userSelect: 'none', WebkitTouchCallout: 'none' } as unknown as ViewStyle)
     : null
 
-/** What a screen reader hears after a workout's name. */
+/** What a screen reader hears after the name of a workout still to do. */
 function stateOf(workout: ScheduleSession): string {
   switch (workout.fixed) {
-    case 'done':
-      return ', Done'
     case 'locked':
       return ', Locked'
     case 'in-progress':
@@ -99,7 +99,10 @@ export interface ProgramMonthScreenProps extends MonthScheduleData {
   onMoveTo?: (source: ScheduleSession, target: ScheduleTarget) => void
   onNotice?: (notice: string | null) => void
   onCancelMove?: () => void
-  onOpenWorkout?: (workout: ScheduleSession) => void
+  /** A finished workout opens its review; any other opens the workout. */
+  onOpenWorkout?: (workout: ScheduleSession | LoggedWorkout) => void
+  /** History, on the week of this day. */
+  onSeeInHistory?: (day: number) => void
   onSelectTab?: (tab: SystemTabId) => void
   /** Tests hold a drag still: the workout on one date, over another. */
   heldDrag?: { sourceISO: string; overISO: string | null; x: number; y: number }
@@ -115,6 +118,7 @@ function ProgramMonthInner({
   month,
   selectedDay,
   days,
+  log,
   move = NO_MOVE,
   onBack,
   onChangeView,
@@ -126,6 +130,7 @@ function ProgramMonthInner({
   onNotice,
   onCancelMove,
   onOpenWorkout,
+  onSeeInHistory,
   onSelectTab,
   heldDrag,
   testID,
@@ -147,15 +152,12 @@ function ProgramMonthInner({
     }
     return map
   }, [days])
-  const marks = useMemo(
-    () =>
-      [...byDay].flatMap(([day, workouts]) =>
-        workouts
-          .filter((w) => w.fixed === 'done')
-          .map((w): CalendarMark => ({ id: w.sessionId ?? w.key, day, status: 'done' }))
-      ),
-    [byDay]
-  )
+  /** The workouts still to do on a day. One already started there is drawn and listed as its start. */
+  const aheadOn = useMemo(() => {
+    const started = new Set(log.map(({ plan }) => plan?.key))
+    return (day: number) =>
+      byDay.get(day)?.filter((w) => w.fixed !== 'done' && !started.has(w.key)) ?? []
+  }, [byDay, log])
 
   /** Where the pages are, and what the finger rests on, read between renders. */
   const grid = useRef({
@@ -258,8 +260,13 @@ function ProgramMonthInner({
     const iso = isoOf(day)
     const target = targets[iso]
     if (target) return target.spoken
-    const workouts = byDay.get(day) ?? []
-    const what = workouts.map((w) => `${w.name}${stateOf(w)}`).join(', ') || 'Rest'
+    const what =
+      [
+        ...log
+          .filter((w) => w.day === day)
+          .map((w) => `${w.name}, ${w.status === 'done' ? 'Done' : 'Not finished'}`),
+        ...aheadOn(day).map((w) => `${w.name}${stateOf(w)}`),
+      ].join(', ') || 'Rest'
     return `${day === today ? 'Today, ' : ''}${dayTitle(day)}, ${what}`
   }
 
@@ -268,15 +275,18 @@ function ProgramMonthInner({
   }))
   const { panHandlers, onLongPress, onPressOut } = hold
   const schedule = useMemo((): CalendarSchedule => {
-    const open = (day: number) => byDay.get(day)?.filter((w) => w.fixed !== 'done') ?? []
     return {
       lastDay,
       wordOf: (day) => {
-        const [workout] = open(day)
+        const [workout] = aheadOn(day)
         return workout ? { word: monthCellLabel(workout.name), faded: !canMove(workout) } : null
       },
       plannedIn: (of) =>
-        [...byDay.keys()].reduce((n, day) => n + (monthOf(day) === of ? open(day).length : 0), 0),
+        [...byDay].reduce(
+          (n, [day, workouts]) =>
+            n + (monthOf(day) === of ? workouts.filter((w) => w.fixed !== 'done').length : 0),
+          0
+        ),
       source: source ? dateToDayNumber(source.dateISO) : null,
       takes: (day) => isoOf(day) in targets,
       over: held?.over && targets[held.over] ? dateToDayNumber(held.over) : null,
@@ -340,6 +350,7 @@ function ProgramMonthInner({
     }
   }, [
     byDay,
+    aheadOn,
     lastDay,
     picked,
     source,
@@ -371,7 +382,15 @@ function ProgramMonthInner({
     },
     testID,
   })
-  const listed = selectedDay === null ? [] : (byDay.get(selectedDay) ?? [])
+  const logged = log.filter((w) => w.day === selectedDay)
+  const ahead = selectedDay === null ? [] : aheadOn(selectedDay)
+  // Move puts one of these down again, so focus goes back to it
+  const listedKey = (
+    selectedDay === null ? undefined : (byDay.get(selectedDay)?.find(canMove) ?? ahead[0])
+  )?.key
+  const setListed = (node: unknown) => void (listedRef.current = node)
+  // History has nothing to show before the first finished workout
+  const inHistory = logged.length > 0 && log.some((w) => w.status === 'done')
   const canDrag = days.some(
     (d) => canMove(d) && monthOf(dateToDayNumber(d.dateISO)) === month && !picked
   )
@@ -399,9 +418,8 @@ function ProgramMonthInner({
           selectedDay={selectedDay}
           onSelectDay={selectDay}
           onReturn={() => onReturnToToday?.()}
-          returnLabel="Today"
-          marksOf={() => marks}
-          doneIn={(of) => marks.filter((mark) => monthOf(mark.day) === of).length}
+          marks={log}
+          doneIn={(of) => log.filter((w) => w.status === 'done' && monthOf(w.day) === of).length}
           labelOf={labelOf}
           schedule={schedule}
           testID={`${testID}-calendar`}
@@ -413,14 +431,52 @@ function ProgramMonthInner({
 
       {selectedDay !== null && !picked && !choosing ? (
         <YStack gap="$2" testID={`${testID}-selected-day`}>
-          <SectionTitle numeric>{dayTitle(selectedDay)}</SectionTitle>
-          {listed.length === 0 ? <Supporting>Rest</Supporting> : null}
-          {listed.map((workout, index) => (
+          <SectionTitle numeric accessibilityLiveRegion="polite">
+            {dayLabel(selectedDay)}
+          </SectionTitle>
+          {logged.length + ahead.length === 0 ? <Supporting>Rest</Supporting> : null}
+          {logged.length > 0 ? (
+            <YStack>
+              {logged.map((workout) => {
+                const { plan } = workout
+                const rowID = `${testID}-session-${workout.id}`
+                return (
+                  <SessionRow
+                    key={workout.id}
+                    session={workout}
+                    dated={false}
+                    targetRef={plan && plan.key === listedKey ? setListed : undefined}
+                    onOpen={(opened) => onOpenWorkout?.(opened)}
+                    action={
+                      plan && onPickUp ? (
+                        <TextAction
+                          label="Move"
+                          accessibilityLabel={`Move ${plan.name}`}
+                          onPress={() => onPickUp(plan)}
+                          testID={`${rowID}-move`}
+                        />
+                      ) : undefined
+                    }
+                    testID={rowID}
+                  />
+                )
+              })}
+              {inHistory ? (
+                <TextAction
+                  label="See in History"
+                  color={roles.marker}
+                  onPress={() => onSeeInHistory?.(selectedDay)}
+                  testID={`${testID}-see-in-history`}
+                />
+              ) : null}
+            </YStack>
+          ) : null}
+          {ahead.map((workout, index) => (
             <SessionCard
               key={workout.key}
               entry={workout}
               rowID={`${testID}-workout-${index}`}
-              openRef={index === 0 ? (node) => void (listedRef.current = node) : undefined}
+              openRef={workout.key === listedKey ? setListed : undefined}
               showMove={canMove(workout)}
               onMove={onPickUp ? () => onPickUp(workout) : undefined}
               onOpen={onOpenWorkout ? () => onOpenWorkout(workout) : undefined}
@@ -433,9 +489,11 @@ function ProgramMonthInner({
 }
 
 /**
- * Program's month (Instrument). No play. The app's one calendar, with the workouts
- * ahead on it: tap a day for its workout, hold one to drag it to another day,
- * or tap Move and then a day. Any day of any month from today on.
+ * Program's month (Instrument). No play. The app's one calendar: what the
+ * athlete did, crossed off, and the workouts ahead on their tiles. Tap a day
+ * for its workouts, and See in History for the week of one done. Hold one ahead
+ * to drag it to another day, or tap Move and then a day. Any day of any month
+ * from today on.
  */
 export function ProgramMonthScreen({
   sport = DEFAULT_SPORT,

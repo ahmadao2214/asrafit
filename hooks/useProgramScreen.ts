@@ -15,7 +15,7 @@ import {
   onProgramWorkoutLeft,
   openWorkoutFromProgram,
 } from '../lib/programReturn'
-import { dateOf, dayOf, monthGrid, monthOf } from '../lib/monthCalendar'
+import { dateOf, dayOf, isoOf, monthGrid, monthOf } from '../lib/monthCalendar'
 import { resolveSportSlug, type SportSlug } from '../lib/sportTokens'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
 import { workoutRoute, type WorkoutSlot } from '../lib/workoutSlot'
@@ -74,7 +74,10 @@ export interface ProgramActions {
   onMoveTo: (source: ScheduleSession, target: ScheduleTarget) => void
   /** Why a drop or a tap didn't take, or null to clear it. */
   onNotice: (notice: string | null) => void
-  onOpenWorkout: (workout: ScheduleSession) => void
+  /** Its review when it is a finished workout with a `sessionId`, else its workout. */
+  onOpenWorkout: (workout: Pick<ScheduleSession, 'templateId' | 'slot' | 'sessionId'>) => void
+  /** History, on the week of this day. Program stays on the month and day it is on. */
+  onSeeInHistory: (day: number) => void
   onSelectTab: (tab: AthleteTabId) => void
 }
 
@@ -168,18 +171,20 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     () => (saved && pending ? applyScheduleMove(saved, pending) : saved),
     [saved, pending]
   )
+  const unfinished = calendar?.unfinished
   // Every day of the plan: read again only when one of these changes.
   const month = useMemo(
     () =>
       calendarData
         ? monthScheduleFrom({
             calendar: calendarData,
+            unfinished,
             today: now,
             month: shownMonth,
             selectedDay,
           })
         : null,
-    [calendarData, now, shownMonth, selectedDay]
+    [calendarData, unfinished, now, shownMonth, selectedDay]
   )
 
   if (authLoading) return { status: 'loading' }
@@ -304,7 +309,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   const openTemplate = (
     templateId: string | undefined,
     slot?: WorkoutSlot,
-    /** A logged workout (a Redo) opens its own session's review. */
+    /** A finished workout opens its own session's review. */
     sessionId?: string
   ) => {
     // Back from the workout returns here (see workoutOriginTab), on the same week
@@ -352,6 +357,11 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       },
       onNotice: setNotice,
       onOpenWorkout: (workout) => openTemplate(workout.templateId, workout.slot, workout.sessionId),
+      onSeeInHistory: (day) =>
+        router.navigate({
+          pathname: ATHLETE_TAB_ROUTES.history,
+          params: { week: isoOf(day) },
+        }),
       onSelectTab: (tab) => {
         if (tab === 'program') {
           pickUp(null)

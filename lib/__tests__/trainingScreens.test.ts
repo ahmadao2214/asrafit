@@ -35,6 +35,7 @@ import {
   weekStart,
   checkInFrom,
   type CalendarDataInput,
+  type UnfinishedWorkoutInput,
   type CalendarWorkoutInput,
   type PrescriptionInput,
   type ScheduleDay,
@@ -1593,6 +1594,75 @@ describe('monthScheduleFrom', () => {
     expect(month({ month: NOVEMBER + 4 }).selectedDay).toBeNull()
     // The day tapped wins, a rest day too
     expect(month({ selectedDay: on('2026-11-26') }).selectedDay).toBe(on('2026-11-26'))
+  })
+
+  describe('what the athlete did', () => {
+    const quit = (over: Partial<UnfinishedWorkoutInput> = {}): UnfinishedWorkoutInput => ({
+      sessionId: 'q1',
+      templateId: 't3',
+      name: 'Lower Body Foundation',
+      date: '2026-11-25',
+      ...over,
+    })
+    const short = ({ log }: ReturnType<typeof month>) =>
+      log.map((w) => [w.id, w.day, w.minutes, w.status, w.sessionId ?? null, !!w.slot])
+
+    it('gives a finished workout its session, the time it took and its plan slot', () => {
+      const [monday] = WEEK['2026-11-23'].workouts
+      const calendar = {
+        ...SEASON,
+        '2026-11-23': { workouts: [{ ...monday, sessionId: 's9', totalDurationSeconds: 2520 }] },
+        '2026-11-26': {
+          workouts: [
+            workout({ templateId: 'r', isCompleted: true, loggedOnly: true, sessionId: 's8' }),
+          ],
+        },
+        // Last season's, waiting in a locked phase on a day it wasn't done on
+        '2026-12-02': {
+          workouts: [workout({ isCompleted: true, isLocked: true, completedOnDate: '2026-06-01' })],
+        },
+      }
+      expect(short(month({ calendar })).sort()).toEqual([
+        // An older backend sends no session
+        ['2026-11-24-t2-0', on('2026-11-24'), null, 'done', null, true],
+        ['s8', on('2026-11-26'), null, 'done', 's8', false],
+        ['s9', on('2026-11-23'), 42, 'done', 's9', true],
+      ])
+    })
+
+    it('puts one not finished on the day it was started, before the first workout too', () => {
+      const shown = month({ unfinished: [quit({ date: '2026-10-30' })] })
+      expect(short(shown).at(-1)).toEqual([
+        'q1',
+        on('2026-10-30'),
+        null,
+        'not-finished',
+        null,
+        false,
+      ])
+      expect(shown.firstDay).toBe(on('2026-10-30'))
+    })
+
+    it('joins it to its own workout while that is still on the same day, once', () => {
+      const [wednesday] = WEEK['2026-11-25'].workouts
+      const slot = { phase: 'GPP' as const, week: wednesday.week, day: wednesday.day }
+      const plans = (unfinished: UnfinishedWorkoutInput[], calendar: CalendarDataInput = SEASON) =>
+        month({ calendar, unfinished })
+          .log.filter((w) => w.status === 'not-finished')
+          .map((w) => w.plan?.name ?? null)
+      expect(plans([quit({ slot }), quit({ slot, sessionId: 'q2' })])).toEqual([
+        wednesday.name,
+        null,
+      ])
+      // Another workout, or its own on another day
+      expect(plans([quit({ slot: { ...slot, day: 6 } }), quit()])).toEqual([null, null])
+      expect(plans([quit({ slot, date: '2026-11-24' })])).toEqual([null])
+      // Started again: Today offers to resume that one, so it keeps its word
+      const again = { ...wednesday, isInProgress: true }
+      expect(plans([quit({ slot })], { ...SEASON, '2026-11-25': { workouts: [again] } })).toEqual([
+        null,
+      ])
+    })
   })
 })
 

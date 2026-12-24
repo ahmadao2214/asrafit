@@ -4,7 +4,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { workoutsIn } from '../../../../lib/historyProgress'
 import { HistoryScreen } from '../HistoryScreen'
-import { sessionMeta } from '../SessionRow'
+import { sessionAccessibilityLabel, sessionMeta } from '../SessionRow'
 import { historyData } from './fixtures/history'
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -50,5 +50,22 @@ describe('History rows', () => {
 
   it('leave out a length that was never saved', () => {
     expect(sessionMeta({ ...done, minutes: null })).toBe('Wed, Nov 25')
+  })
+
+  it('leave out the day under a heading that says it', () => {
+    const quit = { ...done, minutes: null, status: 'not-finished' as const }
+    expect([
+      sessionMeta(done, false),
+      sessionMeta({ ...done, minutes: null }, false),
+      sessionMeta(quit, false),
+      sessionAccessibilityLabel(done, false),
+      sessionAccessibilityLabel(quit, false),
+    ]).toEqual([
+      '45 min',
+      '',
+      'Not finished',
+      `${done.name}, 45 min. Done. Open review.`,
+      `${done.name}. Not finished. Open workout.`,
+    ])
   })
 })

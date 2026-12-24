@@ -8,7 +8,8 @@
  */
 import type { Phase } from '../types'
 import { normalizeExerciseOrder, savedOrderOf } from './executionOrder'
-import { dateOf, dayOf, monthGrid, monthOf } from './monthCalendar'
+import { sessionMinutes, type HistorySession } from './historyScreen'
+import { dateOf, dayLabel, dayOf, monthGrid, monthOf } from './monthCalendar'
 import { PHASES } from './phase'
 import { phaseStep, phaseWord, programWeek } from './sportScreen'
 import { activeSeconds } from './sessionTiming'
@@ -327,6 +328,24 @@ export interface MonthScheduleData {
   readonly selectedDay: number | null
   /** Every day from `firstDay`'s month to `lastDay`. */
   readonly days: readonly ScheduleDay[]
+  /** What the athlete did: finished workouts, then ones not finished. */
+  readonly log: readonly LoggedWorkout[]
+}
+
+/** A workout done, or started and not finished, on the day it happened. */
+export interface LoggedWorkout extends Pick<
+  HistorySession,
+  'id' | 'name' | 'day' | 'dateLabel' | 'minutes' | 'status'
+> {
+  templateId: string
+  slot?: WorkoutSlot
+  /** A finished workout's session, for its review; an older backend sends none. */
+  sessionId?: string
+  /**
+   * The workout still to do that this one was a start on, when that is on the
+   * same day: they are one workout, so the calendar draws and lists it once.
+   */
+  plan?: ScheduleSession
 }
 
 /** The move under way, the same on the Week and Month views. */
@@ -435,8 +454,20 @@ export interface CalendarWorkoutInput {
   movedFrom?: string
   /** A logged workout that is not one of the plan's slots (a Redo): history only. */
   loggedOnly?: boolean
-  /** The session of a `loggedOnly` row; an older backend sends none. */
+  /** A finished workout's session; an older backend sends none, or only a `loggedOnly` row's. */
   sessionId?: string
+  /** How long a finished workout took, when its session saved it. */
+  totalDurationSeconds?: number
+}
+
+/** One of `getFullProgramCalendar().unfinished`: started, never finished, and not Today's to resume. */
+export interface UnfinishedWorkoutInput {
+  sessionId: string
+  templateId: string
+  slot?: WorkoutSlot
+  name: string
+  /** The day it was started. */
+  date: string
 }
 
 /** `getFullProgramCalendar().calendarData`: ISO date → that day's workouts. */
@@ -1098,6 +1129,14 @@ function ownDate(workout: CalendarWorkoutInput, shownISO: string): string {
 }
 
 /**
+ * Done, on this day. Last season's finished workouts wait in a locked phase,
+ * on days they weren't done on. The server lets a move have such a day.
+ */
+function isDoneOn(iso: string, workout: CalendarWorkoutInput): boolean {
+  return workout.isCompleted && !(workout.isLocked && workout.completedOnDate !== iso)
+}
+
+/**
  * The schedule's rows from `from`, for `count` days: every workout, and a rest
  * row for a day without one. The Week and Month views and the move rules all
  * read these.
@@ -1122,15 +1161,11 @@ export function scheduleDays(input: {
       }
       const workouts = input.calendar[iso]?.workouts ?? []
       if (workouts.length === 0) return [{ ...row, kind: 'rest' }]
-      // Last season's finished workouts wait in a locked phase, on days they
-      // weren't done on. The server lets a move have such a day.
-      const isDone = (workout: CalendarWorkoutInput) =>
-        workout.isCompleted && !(workout.isLocked && workout.completedOnDate !== iso)
-      const hasDone = workouts.some(isDone)
+      const hasDone = workouts.some((workout) => isDoneOn(iso, workout))
       return workouts.map((workout, index) => {
         // A locked workout is never today's: Today can't offer it.
         const isToday = iso === todayISO && !workout.isCompleted && !workout.isLocked
-        const done = isDone(workout)
+        const done = isDoneOn(iso, workout)
         // The order matters: a done workout reads as done before anything else.
         const fixed: ScheduleFixed | undefined = done
           ? 'done'
@@ -1195,6 +1230,57 @@ export function weekScheduleFrom(input: {
   }
 }
 
+/** Every workout done or not finished, for the month's marks and the tapped day's list. */
+function monthLog(
+  calendar: CalendarDataInput,
+  unfinished: readonly UnfinishedWorkoutInput[],
+  days: readonly ScheduleDay[]
+): LoggedWorkout[] {
+  const done = Object.entries(calendar).flatMap(([iso, { workouts }]) =>
+    workouts
+      .filter((workout) => isDoneOn(iso, workout))
+      .map((workout, index): LoggedWorkout => {
+        const day = dateToDayNumber(iso)
+        return {
+          id: workout.sessionId ?? `${iso}-${workout.templateId}-${index}`,
+          name: workout.name,
+          day,
+          dateLabel: dayLabel(day),
+          minutes: sessionMinutes(workout.totalDurationSeconds),
+          status: 'done',
+          templateId: workout.templateId,
+          ...opensOf(workout),
+          sessionId: workout.sessionId,
+        }
+      })
+  )
+  const taken = new Set<string>()
+  const open = unfinished.map(({ sessionId, templateId, slot, name, date }): LoggedWorkout => {
+    const day = dateToDayNumber(date)
+    const plan = days.find(
+      (row): row is ScheduleSession =>
+        row.dateISO === date &&
+        canMove(row) &&
+        !taken.has(row.key) &&
+        !!slot &&
+        sameSlot(row.slot!, slot)
+    )
+    if (plan) taken.add(plan.key)
+    return {
+      id: sessionId,
+      name,
+      day,
+      dateLabel: dayLabel(day),
+      minutes: null,
+      status: 'not-finished',
+      templateId,
+      slot,
+      plan,
+    }
+  })
+  return [...done, ...open]
+}
+
 /**
  * The months of the schedule: from the first workout's to the last one's, and
  * always one past the month shown, so a workout can go to any month. With no
@@ -1202,17 +1288,20 @@ export function weekScheduleFrom(input: {
  */
 export function monthScheduleFrom(input: {
   calendar: CalendarDataInput
+  /** An older backend sends none. */
+  unfinished?: readonly UnfinishedWorkoutInput[]
   today: Date
   /** The month shown (`monthOf`). */
   month: number
   /** The day tapped. */
   selectedDay: number | null
 }): MonthScheduleData {
-  const { calendar, month } = input
+  const { calendar, month, unfinished = [] } = input
   const today = dayOf(input.today.getTime())
-  const used = Object.keys(calendar)
-    .filter((iso) => calendar[iso].workouts.length > 0)
-    .map(dateToDayNumber)
+  const used = [
+    ...Object.keys(calendar).filter((iso) => calendar[iso].workouts.length > 0),
+    ...unfinished.map(({ date }) => date),
+  ].map(dateToDayNumber)
   const firstDay = Math.min(today, ...used)
   const lastMonth = Math.max(month + 1, monthOf(Math.max(today, ...used)))
   const lastDay = monthGrid(lastMonth).last
@@ -1240,6 +1329,7 @@ export function monthScheduleFrom(input: {
     month,
     selectedDay: input.selectedDay ?? (next ? dateToDayNumber(next.dateISO) : null),
     days,
+    log: monthLog(calendar, unfinished, days),
   }
 }
 

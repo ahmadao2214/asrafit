@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ScrollView } from 'react-native'
+import { ScrollView, StyleSheet } from 'react-native'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -24,6 +24,29 @@ const FIRST = dateToDayNumber('2025-11-12')
 const DECEMBER = monthOf(TODAY)
 const day = (date: string) => `calendar-day-${dateToDayNumber(date)}`
 
+const at = (date: string) => dateToDayNumber(date)
+const schedule = (props: Partial<CalendarSchedule> = {}): CalendarSchedule => ({
+  lastDay: at('2027-02-28'),
+  wordOf: (d) =>
+    d === at('2026-12-18')
+      ? { word: 'Upper', faded: false }
+      : d === at('2026-12-21')
+        ? { word: 'Lower', faded: true }
+        : null,
+  plannedIn: (month) => (month === DECEMBER + 1 ? 3 : 0),
+  source: null,
+  takes: () => false,
+  over: null,
+  held: false,
+  onHold: jest.fn(),
+  onLetGo: jest.fn(),
+  frame: (pages) => pages,
+  ...props,
+})
+
+/** A calendar that ends with this month and has nothing planned. */
+const ENDS_TODAY = schedule({ lastDay: TODAY, wordOf: () => null, plannedIn: () => 0 })
+
 function Calendar({ scale = 1, ...props }: Partial<MonthCalendarProps> & { scale?: number }) {
   const [month, setMonth] = useState(DECEMBER)
   const [choosing, setChoosing] = useState(false)
@@ -41,10 +64,10 @@ function Calendar({ scale = 1, ...props }: Partial<MonthCalendarProps> & { scale
             selectedDay={null}
             onSelectDay={() => {}}
             onReturn={() => setMonth(DECEMBER)}
-            returnLabel="This week"
-            marksOf={() => []}
+            marks={[]}
             doneIn={() => 0}
-            labelOf={(d, marks) => `day ${d}, ${marks.length} marks`}
+            labelOf={(d) => `day ${d}`}
+            schedule={ENDS_TODAY}
             {...props}
           />
         </SystemThemeProvider>
@@ -74,32 +97,14 @@ describe('MonthCalendar', () => {
     })
   })
 
-  it('gives each day its own marks to say', () => {
-    const marks: CalendarMark[] = [
-      { id: 'a', day: TODAY, status: 'not-finished' },
-      { id: 'b', day: TODAY, status: 'done' },
-      { id: 'c', day: TODAY - 1, status: 'done' },
-    ]
-    const view = render(<Calendar marksOf={(month) => (month === DECEMBER ? marks : [])} />)
-    const label = (id: string) => view.getByTestId(id).props.accessibilityLabel
-    expect([label(day('2026-12-17')), label(day('2026-12-16')), label(day('2026-12-15'))]).toEqual([
-      `day ${TODAY}, 2 marks`,
-      `day ${TODAY - 1}, 1 marks`,
-      `day ${TODAY - 2}, 0 marks`,
-    ])
-  })
-
-  it('says which day is picked, and offers the way back', () => {
-    const onReturn = jest.fn()
-    const view = render(<Calendar selectedDay={TODAY - 2} onReturn={onReturn} />)
+  it('says which day is picked', () => {
+    const view = render(<Calendar selectedDay={TODAY - 2} />)
     expect(view.getByTestId(day('2026-12-15')).props.accessibilityState).toMatchObject({
       selected: true,
     })
-    fireEvent.press(view.getByTestId('calendar-return'))
-    expect(onReturn).toHaveBeenCalledTimes(1)
   })
 
-  it('turns the page by the arrows, never past today', () => {
+  it('turns the page by the arrows, never past the last month', () => {
     const view = render(<Calendar />)
     expect(view.getByTestId('calendar-next').props.accessibilityState).toMatchObject({
       disabled: true,
@@ -263,7 +268,7 @@ describe('MonthCalendar', () => {
     }
     const title = (view: ReturnType<typeof render>) => view.getByTestId('calendar-title')
 
-    it('gives way to This week', () => {
+    it('gives way to Today', () => {
       const { view, scrollTo } = swiping()
       fireEvent.press(view.getByTestId('calendar-return'))
       scrollTo(DECEMBER)
@@ -345,26 +350,6 @@ describe('MonthCalendar', () => {
 })
 
 describe('MonthCalendar with a schedule', () => {
-  const at = (date: string) => dateToDayNumber(date)
-  const schedule = (props: Partial<CalendarSchedule> = {}): CalendarSchedule => ({
-    lastDay: at('2027-02-28'),
-    wordOf: (d) =>
-      d === at('2026-12-18')
-        ? { word: 'Upper', faded: false }
-        : d === at('2026-12-21')
-          ? { word: 'Lower', faded: true }
-          : null,
-    plannedIn: (month) => (month === DECEMBER + 1 ? 3 : 0),
-    source: null,
-    takes: () => false,
-    over: null,
-    held: false,
-    onHold: jest.fn(),
-    onLetGo: jest.fn(),
-    frame: (pages) => pages,
-    ...props,
-  })
-
   it('goes on past today to the schedule’s last day, with a word on each planned one', () => {
     const onSelectDay = jest.fn()
     const view = render(<Calendar schedule={schedule()} onSelectDay={onSelectDay} />)
@@ -379,7 +364,7 @@ describe('MonthCalendar with a schedule', () => {
   })
 
   it('shows the way back only on another month: the listed day is always there', () => {
-    const view = render(<Calendar schedule={schedule()} selectedDay={TODAY} returnLabel="Today" />)
+    const view = render(<Calendar schedule={schedule()} selectedDay={TODAY} />)
     expect(view.queryByTestId('calendar-return')).toBeNull()
     fireEvent.press(view.getByTestId('calendar-next'))
     fireEvent.press(view.getByTestId('calendar-return'))
@@ -402,8 +387,12 @@ describe('MonthCalendar with a schedule', () => {
     expect(view.getByTestId(`${day('2026-12-20')}-marked`)).toBeTruthy()
     expect(view.getByTestId(`${day('2026-12-19')}-takes`)).toBeTruthy()
     expect(view.queryByTestId(`${day('2026-12-16')}-takes`)).toBeNull()
-    // The picked day's fill makes way for the outlines
+    // The picked day's fill makes way for the outlines, and so does the tile
     expect(view.getByTestId(day('2026-12-18')).props.accessibilityState.selected).toBe(false)
+    expect(
+      StyleSheet.flatten(view.getByTestId(`${day('2026-12-18')}-tile`).props.style).backgroundColor
+    ).toBeUndefined()
+    expect(view.getByTestId(`${day('2026-12-18')}-word`)).toHaveTextContent('Upper')
   })
 
   it('stops swipes and keeps the held workout’s page drawn while pages turn', () => {

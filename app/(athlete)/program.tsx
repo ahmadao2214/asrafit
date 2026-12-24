@@ -139,6 +139,7 @@ export default function ProgramRoute() {
         onNotice={actions.onNotice}
         onCancelMove={actions.onCancelMove}
         onOpenWorkout={actions.onOpenWorkout}
+        onSeeInHistory={actions.onSeeInHistory}
         onSelectTab={actions.onSelectTab}
       />
     )
