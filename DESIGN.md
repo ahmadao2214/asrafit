@@ -63,8 +63,8 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 **Board screens**
 
 - **First Run.** The question gets the screen. Only the scorebug sits above it, with Back in its step tile: no court, no logo, no sport mark. An answered scorebug cell opens its question.
-- **Sport.** The sport question.
-- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap picks the part it lands in: `marker` spreads from the finger to fill it, the sport's mark hops to its name, and only then do its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals. “Not sure yet” sits under both and is an answer. Under Reduce Motion the fill and the mark are just there.
+- **Sport.** The sport question. A tapped sport is drawn on in `marker`, then makes its sport's own move once and stops: a football spirals, a golf ball is hit off its tee (`lib/sportIconMoves.ts`). Whatever flies off leaves by the tile's edge.
+- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap picks the part it lands in: `marker` spreads from the finger to fill it, and the sport's ball travels to its name with that position's own move, such as a set for a setter or a slap shot in ice hockey (`lib/positionMoves.ts`). Its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals, and the sport's icon travels between them. “Not sure yet” sits under both and is an answer. A new tap takes the ball from wherever it is. Under Reduce Motion, and for a pick by key or screen reader, the fill and the ball are just there.
 - **Date.** “What date are you training for?”, with the sport's own word for an event in the line under it (General Fitness has no line). A calendar, with no week-count chips. No date comes picked: Continue waits for a day, circled in `marker`, or “No date yet”.
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
@@ -241,7 +241,7 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`: surface, marker, finish and the athlete dot, plus a ball where the sport has one. Every seeded sport has its own playing surface. A sport that scores finishes by scoring (hoop, goal, endzone, home plate, net). Any other finishes on a line (track, pool, mat) or a flag (running, golf), and carries no ball (except golf).
 
-The ball and the sport mark are the sport's own drawing, in one colour: the ball is filled with the words, with its seams cut out in `boardSurface`.
+The ball and the sport mark are the sport's own drawing, in one colour: the ball is filled with the words, with its seams cut out in `boardSurface`. A sport mark moves only in the First Run's sport step and the position picker, once for each pick. Everywhere else it is still.
 
 ## Read aloud
 

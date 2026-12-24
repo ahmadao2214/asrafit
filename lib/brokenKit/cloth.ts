@@ -3,7 +3,7 @@ import type { Point } from '../boardInk/geometry'
 import { TAU, clamp, easeInOut, flattenPath, lerp, pointAt } from '../boardInk/geometry'
 import type { Pen } from '../boardInk/pen'
 import { drawShape, rgba } from '../boardInk/pen'
-import { SPORT_MARKS } from '../sportMarks'
+import { LACED_SHOE } from '../sportMarks'
 import {
   blendPoses,
   curveThrough,
@@ -119,7 +119,7 @@ function drawLapel(pen: Pen, side: 1 | -1, open: number, ink: string, ground: st
   drawShape(pen, [...edge, ...inner.reverse()], { fill: ground, stroke: ink, width: 2.6 })
 }
 
-const SHOE = SPORT_MARKS.running
+const SHOE = LACED_SHOE
 const SHOE_SIZE = 2.55
 
 interface ShoeLaces {

@@ -44,7 +44,9 @@ export function useAnimatedProps<T>(fn: () => T): T {
   return fn()
 }
 export function useDerivedValue<T>(fn: () => T) {
-  return { value: fn() }
+  const derived = useSharedValue<T | undefined>(undefined) as ReturnType<typeof useSharedValue<T>>
+  derived.set(fn())
+  return derived
 }
 /** The event reaches the handler as it does on the UI thread: without its wrapper. */
 export function useAnimatedScrollHandler<T>(onScroll: (event: T) => void) {
@@ -56,6 +58,7 @@ export const withDelay = <T,>(_ms: number, to: T) => to
 export const withRepeat = <T,>(to: T) => to
 export const withSequence = <T,>(...steps: T[]) => steps[steps.length - 1]
 export const cancelAnimation = () => {}
+export const interpolate = (_v: number, _i: number[], out: number[]) => out[out.length - 1]
 export const interpolateColor = (_v: number, _i: number[], out: string[]) => out[out.length - 1]
 
 // Animated props land on the component as plain props.
