@@ -44,8 +44,7 @@ export function pregameWord(sport: string): string | null {
     case 'lacrosse':
       return 'Face-off'
     case 'track-sprints-jumps':
-    case 'track-distance':
-    case 'cross-country':
+    case 'running':
     case 'swimming':
       return 'On your marks'
     case 'baseball':

@@ -7,8 +7,9 @@
 import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/record/maxes'
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import { genderLabel, type Gender } from './gender'
-import { positionChoice, positionQuestion, slugForSportName } from './positions'
+import { positionChoice, positionQuestion } from './positions'
 import { experienceLabel } from './profile'
+import { currentSportName, knownSportSlug } from './sportTokens'
 import { trainingCategory } from './trainingScience'
 import { setupLabel, type EquipmentSetup } from './trainingEquipment'
 import { estimatedMax } from './workoutScreens'
@@ -70,12 +71,12 @@ export function toProfileFacts({
   trainingDays?: string | null
 }): ProfileFacts {
   const [intake] = intakes
-  const sport = program?.sportName ? slugForSportName(program.sportName) : null
+  const sport = knownSportSlug(program?.sportName)
   const question = program?.asksPosition ? positionQuestion(sport) : null
   return {
     name: name?.trim() || 'Athlete',
     gender: gender ? genderLabel(gender) : null,
-    sport: program?.sportName || null,
+    sport: currentSportName(program?.sportName),
     skillLevel: program?.skillLevel || null,
     category: trainingCategory(program?.gppCategoryId)?.name ?? null,
     position: question

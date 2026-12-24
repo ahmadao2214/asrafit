@@ -83,8 +83,8 @@ describe('Step 1, the sport', () => {
     press('sport-match-pickleball')
     expect(base.onSelectSport).toHaveBeenLastCalledWith('pickleball')
     search(' Jogging ')
-    expect(screen.getByTestId('sport-match-track-sprints-jumps')).toBeTruthy()
-    expect(screen.getByTestId('sport-row-cross-country')).toBeTruthy()
+    expect(screen.queryByTestId('sport-match-track-sprints-jumps')).toBeNull()
+    expect(screen.getByTestId('sport-row-running')).toBeTruthy()
     expect(screen.queryByTestId('sport-search-empty')).toBeNull()
   })
 
@@ -150,6 +150,36 @@ describe('Step 1, the sport', () => {
         .map((radio) => radio.props.accessibilityLabel)
     )
     expect(picked).toEqual([['Soccer'], ['Soccer']])
+  })
+
+  it.each([
+    'distance',
+    'distance runner',
+    'long distance',
+    '5k',
+    'Track (Distance)',
+    'track distance',
+    'cross country',
+    'Cross-Country',
+    'xc',
+    'jogging',
+    'runner',
+    'marathon',
+  ])('finds Running, and only Running, for "%s"', (words) => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search(` ${words} `)
+    const below = screen
+      .getAllByRole('radio')
+      .slice(PINNED_SPORTS.length)
+      .map((tile) => tile.props.accessibilityLabel)
+    expect(below).toEqual(['Running'])
+  })
+
+  it('shows Running next to Track for "track", so a distance runner sees both', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search('track')
+    expect(screen.getByTestId('sport-match-track-sprints-jumps')).toBeTruthy()
+    expect(screen.getByTestId('sport-row-running')).toBeTruthy()
   })
 
   it('keeps the search field at the top while the keyboard is up, so its matches show', () => {

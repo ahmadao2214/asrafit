@@ -195,47 +195,6 @@ export const fallenHurdleKit: Kit = (pen, { width, floor, colors, ground }, mome
   drawDust(pen, colors.ink, width / 2 + 98 * reach, floor - 6, 1, share)
 }
 
-const SIGN_POST = 'M-7 0V-204H7V0'
-/** Tufts of grass at the foot of the post. */
-const GRASS = [
-  { x: -64, size: 1 },
-  { x: -46, size: 0.7 },
-  { x: 58, size: 0.85 },
-  { x: 92, size: 1.1 },
-]
-  .map(
-    ({ x, size }) =>
-      `M${x - 7 * size} 0L${x - 10 * size} ${-12 * size}M${x} 0V${-18 * size}M${x + 7 * size} 0L${x + 11 * size} ${-11 * size}`
-  )
-  .join('')
-const ARROW = 'M-44 -25H76L108 0L76 25H-44Z'
-/** "5K", lettered by hand on the arrow. */
-const FIVE_K =
-  'M36.9 -9.6H26.6V2.6C28 1 30 0.9 31.5 0.9C35.5 0.9 37.1 4 37.1 8C37.1 12.3 35 14.6 31.7 14.6C28.5 14.6 26.7 12.6 26.6 9.6M45.7 -9.6V14.2M57.6 -9.6L47 8M51.6 0.4L57.6 14.2'
-/** How far round the sign has swung once it hangs from one nail. */
-const SIGN_DOWN = 1.45
-
-function signTurn({ ms, fixing, still }: KitMoment): number {
-  if (still) return fixing ? 0 : SIGN_DOWN
-  if (fixing) return SIGN_DOWN * (1 - easeOutBack(shareOf(ms, 120, 900)))
-  const since = ms - 150
-  if (since < 0) return 0
-  return SIGN_DOWN * (1 - Math.exp(-since / 520) * Math.cos(since / 150))
-}
-
-/** Cross country: the arrow is hanging off its nail. Try again straightens it. */
-export const fallenSignKit = sceneKit(260, 212, ({ pen, moment, ink, mark, ground }) => {
-  drawPath(pen, SIGN_POST, ink, 3.2, ground)
-  drawPath(pen, GRASS, ink, 2.2)
-  pen.save()
-  pen.translate(0, -166)
-  pen.rotate(signTurn(moment))
-  drawPath(pen, ARROW, mark, 3.4, ground)
-  drawPath(pen, FIVE_K, mark, 5.6)
-  fillCircle(pen, 0, 0, 4.5, ink)
-  pen.restore()
-})
-
 /** How many straight pieces the lane rope is made of. */
 const ROPE_PIECES = 60
 const FLOATS = 17

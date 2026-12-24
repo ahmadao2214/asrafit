@@ -72,8 +72,7 @@ export const SPORTS = [
   { name: 'Field Hockey', gppCategoryId: 1 },
   { name: 'Lacrosse', gppCategoryId: 1 },
   { name: 'Rugby', gppCategoryId: 1 },
-  { name: 'Cross Country', gppCategoryId: 1 },
-  { name: 'Track (Distance)', gppCategoryId: 1 },
+  { name: 'Running', gppCategoryId: 1 },
 
   // Category 2: Explosive/Vertical
   { name: 'Basketball', gppCategoryId: 2 },
@@ -81,7 +80,6 @@ export const SPORTS = [
   { name: 'Track (Sprints/Jumps)', gppCategoryId: 2 },
   { name: 'Gymnastics', gppCategoryId: 2 },
   { name: 'Cheerleading', gppCategoryId: 2 },
-  { name: 'Diving', gppCategoryId: 2 },
 
   // Category 3: Rotational/Unilateral
   { name: 'Baseball', gppCategoryId: 3 },

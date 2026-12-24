@@ -1,7 +1,7 @@
 import { SPORT_BOARDS } from '../../drawingSlots'
 import type { FieldLine, Pt, SportBoardSpec } from '../types'
 
-// Portrait cross-country course: a taped trail snaking up the board between
+// Portrait running course: a taped trail snaking up the board between
 // two hills (drawn as topographic contours), with km split flags along the
 // way and the finish chute and checkered flag at the top.
 
@@ -82,11 +82,11 @@ const lines: FieldLine[] = [
   { d: `M140 410L172 398`, ghost: false, over: 0, amp: 0.2, width: 2.4 },
 ]
 
-export const crossCountryBoard: SportBoardSpec = {
-  sport: 'cross-country',
-  name: 'Cross Country',
-  ...SPORT_BOARDS['cross-country'],
-  firstEvent: 'First meet',
+export const runningBoard: SportBoardSpec = {
+  sport: 'running',
+  name: 'Running',
+  ...SPORT_BOARDS.running,
+  firstEvent: 'First race',
   seed: 41,
   tints: [
     { d: contour(hillA.x, hillA.y, 58, 40, 6), opacity: 0.05 },

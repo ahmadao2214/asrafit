@@ -54,6 +54,15 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 02-sport
+# A distance runner finds Running: Cross Country and Track (Distance) became it.
+- tapOn:
+    id: sport-search-input
+- inputText: "distance"
+- extendedWaitUntil:
+    visible:
+      id: "Running"
+    timeout: 15000
+- takeScreenshot: 02b-sport-search
 - tapOn: "Continue"
 # No set season keeps the plan the same whatever the date. The calendar
 # pushes the row below the 625px viewport, so swipe the page first.

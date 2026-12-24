@@ -619,32 +619,8 @@ function swimming() {
   ]
 }
 
-function diving() {
-  // A springboard over water. The board dips at the free end.
-  const board = [
-    [8, 30],
-    ...curve([
-      [8, 30],
-      [50, 30],
-      [84, 36],
-    ]),
-    [84, 41],
-    ...curve([
-      [84, 41],
-      [50, 36],
-      [8, 36],
-    ]),
-  ]
-  return [
-    ink('M20 36V66M32 36V66M14 66H38'),
-    body(toD(board, true)),
-    ink('M6 82Q16 75 26 82T46 82T66 82T86 82T94 80M22 92Q32 85 42 92T62 92T78 92'),
-    body(ring(84, 58, 3)),
-  ]
-}
-
-function shoe(lugs) {
-  const turn = spinner(lugs ? -6 : -3)
+function shoe() {
+  const turn = spinner(-3)
   const upper = [
     [10, 66],
     [12, 44],
@@ -685,7 +661,7 @@ function shoe(lugs) {
       4
     ),
   ]
-  const layers = [
+  return [
     body(toD(upper.map(turn), true)),
     seam(
       toD(
@@ -725,22 +701,6 @@ function shoe(lugs) {
       { fine: true }
     ),
   ]
-  if (lugs)
-    layers.unshift(
-      ink(
-        [18, 30, 42, 54, 66, 78]
-          .map((x) =>
-            toD(
-              [
-                [x, 70],
-                [x - 2, 76],
-              ].map(turn)
-            )
-          )
-          .join('')
-      )
-    )
-  return layers
 }
 
 /**
@@ -993,9 +953,7 @@ export const MARKS = {
   cricket: cricket(),
   'ice-hockey': iceHockey(),
   swimming: swimming(),
-  diving: diving(),
-  'track-distance': shoe(false),
-  'cross-country': shoe(true),
+  running: shoe(),
   golf: golf(),
   wrestling: wrestling(),
   'martial-arts': martialArts(),

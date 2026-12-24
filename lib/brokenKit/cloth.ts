@@ -119,7 +119,7 @@ function drawLapel(pen: Pen, side: 1 | -1, open: number, ink: string, ground: st
   drawShape(pen, [...edge, ...inner.reverse()], { fill: ground, stroke: ink, width: 2.6 })
 }
 
-const SHOE = SPORT_MARKS['track-distance']
+const SHOE = SPORT_MARKS.running
 const SHOE_SIZE = 2.55
 
 interface ShoeLaces {
@@ -194,7 +194,7 @@ function lacesOfShoe(): ShoeLaces {
   return shoeLaces
 }
 
-/** Track distance: the lace is undone. Try again ties a bow. */
+/** Running: the lace is undone. Try again ties a bow. */
 export const untiedLaceKit = sceneKit(290, 180, ({ pen, moment, ink, mark, ground }) => {
   const untied = brokenShare(moment, {
     breakMs: 800,

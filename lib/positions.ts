@@ -5,8 +5,7 @@
  *
  * A sport that isn't listed has no question: the sport alone sets its category.
  */
-import { getSportSlug } from './intakeUI'
-import { isSportSlug, type SportSlug } from './sportTokens'
+import type { SportSlug } from './sportTokens'
 
 /** The `gppCategoryId` of each training category. */
 export const CATEGORY = {
@@ -356,13 +355,6 @@ export const POSITION_SPORTS = Object.keys(QUESTIONS) as PositionSport[]
 export function positionQuestion(sport: string | null | undefined): PositionQuestion | null {
   if (!sport || !Object.hasOwn(QUESTIONS, sport)) return null
   return QUESTIONS[sport as PositionSport]
-}
-
-/** The board slug for a Convex sport name, or null for a name the boards don't know. */
-export function slugForSportName(name: string): SportSlug | null {
-  const slug = getSportSlug(name)
-  if (isSportSlug(slug)) return slug
-  return slug === 'track' ? 'track-sprints-jumps' : null
 }
 
 /** A name as the big capitals of a sport with no field: the first word, then the rest under it. */

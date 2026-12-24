@@ -106,7 +106,7 @@ describe('payoff motions', () => {
     expect(spread(seen.filter(({ r }) => r[2] < 0.025).map(({ r }) => r))).toBeLessThan(0.01)
   })
 
-  it.each(['cross-country', 'rugby'])('%s runs out of high knees off its left foot', (sport) => {
+  it.each(['running', 'rugby'])('%s runs out of high knees off its left foot', (sport) => {
     const player = createPayoffSequencePlayer({ sport, categoryId: 1 })
     const seen: { l: number[]; r: number[]; hips: number }[] = []
     const at = (b: Float32Array, name: 'ball_l' | 'ball_r' | 'pelvis') =>
@@ -142,16 +142,17 @@ describe('payoff motions', () => {
     expect(apart(seen[0], seen[66])).toBeLessThan(0.001)
   })
 
-  it('gives every sport its own move, and each track event its own', () => {
+  it('gives every sport its own move', () => {
     const slugs = ALL_SPORTS.map((sport) => [sport, payoffChainFor(sport, 1)] as const)
-    expect(slugs).toHaveLength(27)
+    expect(slugs).toHaveLength(ALL_SPORTS.length)
     expect(slugs.filter(([, chain]) => chain !== 'endurance').map(([sport]) => sport)).toEqual(
       expect.arrayContaining([...MOVES.map(({ sport }) => sport), ...LEAVERS, 'weightlifting'])
     )
     expect(
       slugs.filter(([, chain]) => /^(endurance|power|rotation|strength)$/.test(chain))
     ).toEqual([])
-    expect(payoffChainFor('track-distance', 1)).toBe('distance')
+    expect(payoffChainFor('running', 1)).toBe('course')
+    expect(payoffChainFor('Cross Country', 1)).toBe('course')
     expect(payoffChainFor('track-sprints-jumps', 2)).toBe('sprints')
   })
 
@@ -346,7 +347,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(26)
+    expect(getters.length).toBe(24)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -359,8 +360,8 @@ describe('payoff motions', () => {
         const pose = sampleMotion(motion, t)
         for (const j of ['ball_l', 'ball_r']) {
           const [x, y, z] = pose.joints[j]
-          // A dive goes in past the edge of its deck, which ends at y 0.
-          if ((clip === 'platform_dive' || clip === 'block_dive') && y < 0) continue
+          // The dive goes in past the edge of its block, which ends at y 0.
+          if (clip === 'block_dive' && y < 0) continue
           if (z < 0) bad.push(`${clip} ${j} under the floor at ${t.toFixed(2)}`)
           const was = last?.joints[j]
           if (was && z < 0.0095 && was[2] < 0.0095 && Math.hypot(x - was[0], y - was[1]) > 0.014)
@@ -651,7 +652,7 @@ describe('payoff gear', () => {
     }
   })
 
-  it.each(own.filter(([chain]) => !['fitness', 'sprints', 'distance'].includes(chain)))(
+  it.each(own.filter(([chain]) => !['fitness', 'sprints'].includes(chain)))(
     '%s holds its gear only through its own move',
     (_chain, sport, categoryId) => {
       const player = createPayoffSequencePlayer({ sport, categoryId })
@@ -664,7 +665,7 @@ describe('payoff gear', () => {
       // The barbell is drawn as the apparatus, on the prop's matrix.
       const held = Boolean(player.consts.prop) || sport === 'weightlifting'
       // These places have two moving parts of their own: a board's halves, or a splash and its ring.
-      const moves = ['martial-arts', 'diving', 'swimming'].includes(sport)
+      const moves = ['martial-arts', 'swimming'].includes(sport)
       // Wrestling's dummy is one.
       const first = held || moves || sport === 'wrestling'
       const all = [first, second || moves, Boolean(player.consts.env)]
@@ -1020,12 +1021,11 @@ describe('payoff gear', () => {
   })
 
   it('puts nothing upright or overhead on the track: it reads as a hurdle', () => {
-    for (const sport of ['track-distance', 'track-sprints-jumps']) {
-      const [, { v }] = meshesForClip(createPayoffSequencePlayer({ sport }).consts)
-      let top = 0
-      for (let k = 2; k < v.length; k += VERTEX_FLOATS) top = Math.max(top, v[k])
-      expect(top).toBeLessThan(0.2)
-    }
+    const { consts } = createPayoffSequencePlayer({ sport: 'track-sprints-jumps' })
+    const [, { v }] = meshesForClip(consts)
+    let top = 0
+    for (let k = 2; k < v.length; k += VERTEX_FLOATS) top = Math.max(top, v[k])
+    expect(top).toBeLessThan(0.2)
   })
 
   it('marks the end zone with one pylon, so two never look like goalposts', () => {
@@ -1446,12 +1446,9 @@ describe('payoff gear', () => {
     expect(last[1][2]).toBeLessThan(0.03)
   })
 
-  it.each([
-    ['diving', 'dive_platform'],
-    ['swimming', 'swim_block'],
-  ] as const)('%s throws up a splash when the hands go in, and it falls back', (sport, env) => {
-    const { entry, water, y } = VENUE[env]
-    const player = createPayoffSequencePlayer({ sport, categoryId: 2 })
+  it('swimming throws up a splash when the hands go in, and it falls back', () => {
+    const { entry, water, y } = VENUE.swim_block
+    const player = createPayoffSequencePlayer({ sport: 'swimming', categoryId: 2 })
     const seen: { a: number; hands: number[]; tip: number[]; ring: number[] }[] = []
     play(player, 0, 4.15, (b, t) => {
       if (t < 3.2) return

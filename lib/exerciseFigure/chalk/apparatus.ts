@@ -717,7 +717,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   home_plate: true,
   end_zone: true,
   starting_blocks: true,
-  finish_line: true,
   golf_tee: true,
   stumps: true,
   field_hockey_goal: true,
@@ -728,7 +727,6 @@ const SPORT_GEAR: Record<SportGear | SportVenue, true> = {
   dojo_mat: true,
   wrestling_mat: true,
   panel_mat: true,
-  dive_platform: true,
   swim_block: true,
   try_line: true,
   disc_field: true,
@@ -1658,22 +1656,6 @@ function venue(m: Geometry, kind: SportVenue): void {
     case 'loaded_bar':
       barOrDumbbell(m, BONE_ENV, false)
       return
-    case 'finish_line': {
-      const { y } = VENUE.finish_line
-      lane(m, y - 0.6, 4.2)
-      // Two rows of checks. Nothing stands up or crosses overhead: that looks like a hurdle.
-      for (let k = 0; k < 8; k++) {
-        const across = k >> 1
-        const row = (k + across) % 2 ? 0.15 : -0.15
-        slab(
-          m,
-          [0.305 * (across - 1.5), y + row, 0.003],
-          [0.1525, 0.15, 0.003],
-          k % 2 ? MAT_WHITE : MAT_NAVY
-        )
-      }
-      return
-    }
     case 'dojo_mat':
       // Its top is the floor.
       slab(m, [0, 0, -0.016], [1.6, 1.6, 0.0155], MAT_TATAMI)
@@ -1751,16 +1733,6 @@ function venue(m: Geometry, kind: SportVenue): void {
           mat: MAT_RIM,
         })
       )
-      return
-    }
-    case 'dive_platform': {
-      const { water } = VENUE.dive_platform
-      // A thin deck held out over the pool by one column behind.
-      slab(m, [0, 1.4, -0.075], [0.5, 1.4, 0.0745], MAT_STONE)
-      slab(m, [0, -0.012, -0.075], [0.505, 0.012, 0.0735], MAT_RIM)
-      slab(m, [0, 2, water / 2 - 0.3], [0.24, 0.2, -water / 2 + 0.15], MAT_STONE)
-      pool(m, water, [-4.2, 3.4])
-      splash(m)
       return
     }
     case 'swim_block': {

@@ -35,7 +35,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 - On the About step, answer the two experience questions, tap `Equipment, Bodyweight. Edit` in the scorebug, and Continue back to About. Open Month and pick January, open Year, scroll the sheet and pick 2001 (`04c-birth-check`), then pick Female. On the finish, check `ROTATION · NOVICE` and `12-week plan` (`06-reveal`), tap Train (its label has its weeks) and check `Add speed.`, open `Preview Week 1` (`06a-reveal-week`) and close it, then open `Edit answers` (`06b-reveal-answers`) and check `First game: No set season`, the days, `Bodyweight` and `Female`. Open the days with `first-run-reveal-days`, tap `Done`, open the sheet again and check they came back, then do the same with `first-run-reveal-season`.
 - Before typing the code, check all six code cells are on screen (`08a-code-cells`).
 - **Keyboard on Save your plan (#457).** Run the native `.maestro/native/save-plan-send-code.yaml` signed out with the software keyboard on. It answers the questions, types an address with no domain and taps `Send code` with the keyboard still open, so it makes no account. In `save-plan-send-code-keyboard-open` the email field and the whole button are above the keyboard. Then check the name step (or name and password) by hand, and that ✓ on the iPhone keyboard sends the code. Android runs the flow nightly.
-- **Keyboard on the sport search.** `.maestro/native/first-run-search-keyboard.yaml` searches for curling, which has no match, and taps General Fitness, then searches for tennis and taps the match, all with the software keyboard open. It fails if the keyboard covers either one. Android runs it nightly.
+- **Keyboard on the sport search.** `.maestro/native/first-run-search-keyboard.yaml` searches for curling, which has no match, and taps General Fitness, then searches for distance and taps Running, all with the software keyboard open. It fails if the keyboard covers either one. Android runs it nightly.
 - After Maestro passes, the runner inspects the account, then redacts the password and deletes the Clerk user and its Convex rows whether or not anything failed.
 - Proof is `01-promise` through `10-first-workout` (`04a-gear`, `04b-equipment`, `06-reveal`, `06a-reveal-week`, `06b-reveal-answers`, `07-save-plan`, `08-account`, `08a-code-cells`) and `startRecording/recording.mp4` under `e2e-artifacts/first-run/web/`.
 
@@ -44,6 +44,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set; 
 
 ## Gotchas
 
+- Running took in Cross Country and Track (Distance) on 2026-12-23. The journey searches "distance" to prove it. A deployment without the Running row still shows one Running tile and saves the old row (`sportIdForSlug`).
 - The picker shows only sports that both this app and the deployment know. A deployment seeded before Pickleball has no Pickleball tile, so the journey fails there at `id: "Pickleball"`. Run `deploy`, which adds missing sports.
 - If the bar opens on `1/6` with Basketball picked, the deployment has no workouts for categories 5 to 7. `deploy` loads all seven.
 - The journey picks Pickleball to prove a sport added after the first catalog. Basketball stays the default and is checked on the same screen.

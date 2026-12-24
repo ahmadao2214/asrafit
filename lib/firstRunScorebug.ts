@@ -7,8 +7,6 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const SHORT_SPORT_LABELS: Partial<Record<SportSlug, string>> = {
   'track-sprints-jumps': 'TRACK',
-  'track-distance': 'TRACK',
-  'cross-country': 'XC',
   'field-hockey': 'F. HOCKEY',
   'ice-hockey': 'HOCKEY',
   'ultimate-frisbee': 'ULTIMATE',
