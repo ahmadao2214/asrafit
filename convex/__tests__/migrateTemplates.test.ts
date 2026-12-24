@@ -38,7 +38,7 @@ describe('generateTemplate', () => {
   })
 
   it("should produce templates with no 'Day' in the name", () => {
-    for (const categoryId of [1, 2, 3, 4] as GppCategoryId[]) {
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 7] as GppCategoryId[]) {
       for (const phase of PHASES) {
         for (const skillLevel of SKILL_LEVELS) {
           for (const week of WEEKS) {

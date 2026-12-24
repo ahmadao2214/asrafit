@@ -24,7 +24,7 @@ function sweep(equipment: WorkoutEquipment) {
   let replaced = 0
   for (const yearsOfExperience of [0, 1, 6]) {
     for (const ageGroup of ['14-17', '18-35'] as const) {
-      for (const categoryId of [1, 2, 3, 4] as const) {
+      for (const categoryId of [1, 2, 3, 4, 5, 6, 7] as const) {
         for (const phase of PHASES) {
           for (const skillLevel of SKILL_LEVELS) {
             for (const templateWeek of WEEKS) {
@@ -71,9 +71,10 @@ describe('Home with nothing checked, across every generated workout', () => {
   it('replaces every gear-dependent row except a third pull in one workout', () => {
     const { gaps, gapRows, replaced } = sweep(bare)
     // The seed has two no-gear stand-ins for a pull. A workout with three pulls
-    // leaves the third visible with its missing gear and a Skip.
+    // leaves the third visible with its missing gear and a Skip. Keeper has a third
+    // pull on every upper body day: Face Pull (#499).
     expect(gaps).toEqual(['assisted_pull_up', 'db_row', 'face_pull', 'weighted_pull_up'])
-    expect(gapRows / (gapRows + replaced)).toBeLessThan(0.01)
+    expect(gapRows / (gapRows + replaced)).toBeLessThan(0.012)
   })
 
   it('leaves nothing unreplaced when the athlete has every Home option', () => {

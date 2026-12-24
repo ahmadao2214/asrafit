@@ -1,0 +1,78 @@
+url: ${VERIFY_URL}
+---
+# An athlete says what they play, from Profile (#499). Persona state
+# with-history: Novice, Basketball, no position yet, day 1 done today. The sheet
+# is the First Run's court. "Not sure yet" keeps the plan. After the switch the
+# category follows the position and the finished day still reads Done in Program.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: profile-title
+    timeout: 30000
+- assertVisible:
+    id: 'profile-category|Category, Power'
+- tapOn:
+    id: 'profile-position|Position, Not set'
+- extendedWaitUntil:
+    visible: 'What do you play most\?'
+    timeout: 15000
+- tapOn:
+    id: 'position-sheet-picker-unsure|Not sure yet'
+- extendedWaitUntil:
+    visible: 'Your plan stays the same\.'
+    timeout: 10000
+- tapOn:
+    id: 'position-sheet-save|Keep my plan'
+- extendedWaitUntil:
+    notVisible:
+      id: position-sheet-note
+    timeout: 15000
+- tapOn:
+    id: 'profile-position|Position, Not set'
+- extendedWaitUntil:
+    visible: 'What do you play most\?'
+    timeout: 15000
+- tapOn:
+    id: 'position-sheet-picker-guard|Guard\. Point, shooting'
+- extendedWaitUntil:
+    visible: 'Starts with your next workout\.[\s\S]*'
+    timeout: 10000
+- takeScreenshot: 01-what-changes
+- tapOn:
+    id: 'position-sheet-save|Switch my plan'
+- extendedWaitUntil:
+    notVisible:
+      id: position-sheet-note
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'profile-position|Position, Guard'
+    timeout: 30000
+- assertVisible:
+    id: 'profile-category|Category, Speed'
+- takeScreenshot: 02-saved
+# The workout finished in the old category is still done in the plan.
+- tapOn:
+    id: 'tab-program|Program'
+- extendedWaitUntil:
+    visible:
+      id: program-week-title
+    timeout: 30000
+# Late in the week the row is below the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: '[A-Z]{3} \d+, .*, Done'
+    timeout: 30000
+- takeScreenshot: 03-program-keeps-done
+- runFlow: ../subflows/_evidence-stop.yaml

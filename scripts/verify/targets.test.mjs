@@ -124,7 +124,7 @@ describe('preview deployments (pull requests)', () => {
   })
 
   it('generates the program templates on the same preview after the deploy, one category per run', () => {
-    expect(TEMPLATE_CATEGORIES).toEqual([1, 2, 3, 4])
+    expect(TEMPLATE_CATEGORIES).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(templateSeedArgs(2, 't3-feature')).toEqual([
       'run',
       '--preview-name',

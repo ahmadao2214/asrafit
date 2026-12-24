@@ -7,6 +7,7 @@ import type { FirstRunStep } from './firstRunDraft'
 export const STEP_ROUTES = {
   promise: '/(first-run)',
   sport: '/(first-run)/sport',
+  position: '/(first-run)/position',
   season: '/(first-run)/season',
   days: '/(first-run)/days',
   equipment: '/(first-run)/equipment',

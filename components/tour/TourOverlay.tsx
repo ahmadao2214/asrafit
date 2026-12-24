@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   AccessibilityInfo,
   Animated,
   Easing,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -22,8 +23,12 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../system'
+import { keepFocus } from './keepFocus'
 import type { locate, Rect, Screen } from './placement'
 import { steps, type Step } from './targets'
+
+/** A tap outside the card this soon after it appears was meant for what was there before. */
+export const IGNORE_OUTSIDE_TAP_MS = 600
 
 interface Props {
   step: Step
@@ -33,6 +38,7 @@ interface Props {
   onBack?: () => void
   index: number
   onSkip: () => void
+  onTapOutside: () => void
   onNext: () => void
   last: boolean
 }
@@ -66,6 +72,7 @@ function Outline({ color, target }: { color: string; target?: Rect }) {
   return (
     <Animated.View
       aria-hidden
+      pointerEvents="none"
       testID="tour-outline"
       style={{
         position: 'absolute',
@@ -94,6 +101,7 @@ export function TourOverlay({
   onBack,
   index,
   onSkip,
+  onTapOutside,
   onNext,
   last,
 }: Props) {
@@ -115,8 +123,15 @@ export function TourOverlay({
     return () => cancelAnimationFrame(frame)
   }, [visible, title, hint])
 
+  const shownAt = useRef(0)
+  useLayoutEffect(() => {
+    if (visible) shownAt.current = performance.now()
+  }, [visible, step.id])
+  const closes = useRef(false)
+
   // The transparent opening is visual only. The modal still owns all touches,
   // keyboard focus and Escape, even while we wait for the next tab to lay out.
+  // With a card up, a tap anywhere outside it closes the tour, the opening included.
   const target = placement?.target
   const face = roles.buttonFace
   const ink = roles.buttonLabel
@@ -137,7 +152,24 @@ export function TourOverlay({
           onAccessibilityEscape={onSkip}
         >
           {target ? (
-            <View style={StyleSheet.absoluteFill} accessible={false} aria-hidden>
+            <Pressable
+              testID="tour-outside"
+              style={[StyleSheet.absoluteFill, Platform.OS === 'web' && { cursor: 'auto' }]}
+              // Skip does the same for a screen reader or a keyboard
+              accessible={false}
+              aria-hidden
+              focusable={false}
+              tabIndex={-1}
+              // An ignored tap must not leave Enter pointing at this layer
+              {...keepFocus}
+              // When the tap began decides, so a slow second tap on Next is ignored too
+              onPressIn={() => {
+                closes.current = performance.now() - shownAt.current >= IGNORE_OUTSIDE_TAP_MS
+              }}
+              onPress={() => {
+                if (closes.current) onTapOutside()
+              }}
+            >
               <View style={{ height: target.top, backgroundColor: shade }} />
               <View style={{ height: target.height, flexDirection: 'row' }}>
                 <View style={{ width: target.left, backgroundColor: shade }} />
@@ -145,11 +177,14 @@ export function TourOverlay({
                 <View style={{ flex: 1, backgroundColor: shade }} />
               </View>
               <View style={{ flex: 1, backgroundColor: shade }} />
-            </View>
+            </Pressable>
           ) : null}
           <Outline key={step.id} color={roles.marker} target={target} />
           {placement ? (
             <View
+              // As wide as the screen: only the card in it takes touches
+              pointerEvents="box-none"
+              testID="tour-card-row"
               style={{
                 position: 'absolute',
                 left: insets.left + 12,
@@ -164,6 +199,7 @@ export function TourOverlay({
                 maxH={placement.position.maxHeight}
                 bg={face}
                 rounded={16}
+                testID="tour-card"
               >
                 <View
                   aria-hidden

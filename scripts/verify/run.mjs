@@ -1714,7 +1714,7 @@ export function previewDeployArgs(name) {
 // inside Convex's mutation limits, so the First Run reveal and Today show the
 // real Day 1. Regenerating replaces any older hand-written seed templates.
 // The with-history persona completes one of them.
-export const TEMPLATE_CATEGORIES = [1, 2, 3, 4]
+export const TEMPLATE_CATEGORIES = [1, 2, 3, 4, 5, 6, 7]
 
 export function templateSeedArgs(categoryId, previewName) {
   const target = previewName ? ['--preview-name', previewName] : []
@@ -1795,7 +1795,7 @@ export function seedInputsHash({
 
 // Pure: reseed unless the deployment holds templates across all categories and
 // was last seeded from exactly these inputs. Seeding reads and rewrites all
-// 1,008 templates (~6 MB of database I/O), so skipping it when unchanged keeps
+// 1,764 templates (~10 MB of database I/O), so skipping it when unchanged keeps
 // CI inside Convex's free 1 GB/month DB bandwidth cap.
 export function shouldSeed({ marker, hash, hasTemplates }) {
   return !(hasTemplates && marker && marker === hash)

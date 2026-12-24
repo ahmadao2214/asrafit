@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from 'react'
+import React, { useMemo, useState, type ReactNode } from 'react'
 import { Platform, Pressable, useWindowDimensions } from 'react-native'
 import {
   CalendarDays,
@@ -9,7 +9,7 @@ import {
   TrendingUp,
   User,
 } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { liftList, noMaxesSet } from '../../../lib/profileScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -26,6 +26,7 @@ import {
   type SystemTabId,
 } from '../../system'
 import { SAMPLE_MAXES, maxTilesFit, maxesCardWidth, type CoreMax } from './maxes'
+import { SportMark } from '../../sport-icon/SportMark'
 import { TourTarget } from '../../tour/targets'
 import { RecordGroup, RecordRow } from './RecordRow'
 import { RecordShell } from './RecordShell'
@@ -40,8 +41,10 @@ export interface ProfileFacts {
   sport?: string | null
   /** Program skill, the line under the name. */
   skillLevel?: string | null
-  /** Sport category name. The stored code stays off the screen. */
+  /** Training category name. The stored code stays off the screen. */
   category?: string | null
+  /** What they play, for a sport that asks. The name is null until they say. */
+  position?: { label: 'Position' | 'Event' | 'Style'; name: string | null } | null
   daysPerWeek?: number | null
   /** How many a week, with a change that hasn't started ("4 a week from Dec 28"). */
   trainingDays?: string | null
@@ -87,6 +90,8 @@ export interface ProfileScreenProps {
   onAddMaxes?: () => void
   /** The Training days row opens the Training days sheet; without this it only states the number. */
   onChangeDays?: () => void
+  /** The Position row opens the Position sheet; without this it only states it. */
+  onEditPosition?: () => void
   /** The Training equipment row opens its sheet; the row shows only with an answer. */
   onEditEquipment?: () => void
   /** The gender row shows only when this is wired. */
@@ -120,7 +125,12 @@ export function trainingInfoExplanation(
   switch (row) {
     case 'category':
       return {
-        lines: [`${profile.category} is your sport's training category.`, CATEGORY_WHY],
+        lines: [
+          profile.position?.name
+            ? `${profile.category} is the training category for your ${profile.position.label.toLowerCase()}, ${profile.position.name}.`
+            : `${profile.category} is your sport's training category.`,
+          CATEGORY_WHY,
+        ],
         section: 'category',
       }
     case 'experience':
@@ -354,6 +364,7 @@ export function ProfileScreen({
   onEditMax,
   onAddMaxes,
   onChangeDays,
+  onEditPosition,
   onEditEquipment,
   onEditGender,
   onEditExperience,
@@ -382,8 +393,17 @@ export function ProfileScreen({
         testID={rowTestID}
       />
     ) : null
+  // The sport's own mark names the row
+  const PositionIcon = useMemo(
+    () =>
+      function PositionIcon({ size, color }: { size?: number; color?: ColorTokens }) {
+        return <SportMark sport={sport} size={size} color={String(color)} ground="transparent" />
+      },
+    [sport]
+  )
   const hasTrainingInfo = Boolean(
     profile.category ||
+    profile.position ||
     profile.daysPerWeek ||
     profile.equipment ||
     profile.experience ||
@@ -433,6 +453,15 @@ export function ProfileScreen({
               />
               {explanation('category', `${testID}-category`)}
             </>
+          ) : null}
+          {profile.position ? (
+            <RecordRow
+              icon={PositionIcon}
+              label={profile.position.label}
+              value={profile.position.name ?? 'Not set'}
+              onPress={onEditPosition}
+              testID={`${testID}-position`}
+            />
           ) : null}
           {profile.daysPerWeek ? (
             <RecordRow

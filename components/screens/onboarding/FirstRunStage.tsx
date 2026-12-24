@@ -9,7 +9,7 @@ import { useWindowDimensions, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { YStack } from 'tamagui'
-import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
+import type { FirstRunQuestion } from '../../../lib/firstRunScreens'
 import { STAGE_GUTTER, STAGE_MAX_WIDTH, type StageWindow } from '../../../lib/firstRunStage'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { SystemThemeProvider, useFontScale, useSystemRoles } from '../../system'
@@ -18,7 +18,7 @@ import { FirstRunScorebug, type FirstRunScorebugSummary } from './FirstRunScoreb
 export interface FirstRunStageState {
   sport: Sport | string
   scheme: Scheme
-  step: FirstRunQuestionStep
+  step: FirstRunQuestion
   scorebug: FirstRunScorebugSummary
   onBack?: () => void
 }

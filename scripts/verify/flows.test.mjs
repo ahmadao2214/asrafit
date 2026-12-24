@@ -230,9 +230,15 @@ describe('web flows', () => {
       `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`,
       'assertNotVisible: "WELCOME BACK"',
       'tapOn: "Choose your sport"',
-      'assertVisible: "1/6"',
+      'assertVisible: "1/7"',
       'id: "Basketball"',
+      'visible: "What do you play most?"',
+      'assertVisible: "2/7"',
+      'id: "position-picker-guard|',
+      'visible: "GUARD"',
+      'takeScreenshot: 02a-position',
       'id: "Pickleball"',
+      'visible: "1/6"',
       'tapOn: "No set season"',
       'id: "Back. Step 2 of 6.*First game, in .*"',
       'id: "Back. Step 2 of 6.*First game, No set season.*"',
@@ -1030,6 +1036,7 @@ describe('sharding and affected-flow selection', () => {
           'app-tour',
           'profile',
           'profile-experience',
+          'profile-position',
           'settings-legal',
           'settings-telemetry',
           'sign-in',
@@ -1050,6 +1057,14 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/ExperienceSheet.tsx'], { available }).flows
     ).toEqual(['profile-experience'])
+    expect(
+      selectAffectedFlows(['components/screens/record/PositionSheet.tsx'], { available }).flows
+    ).toEqual(['profile-position'])
+    expect(
+      selectAffectedFlows(['components/position/PositionPicker.tsx', 'lib/positionFields.ts'], {
+        available,
+      }).flows
+    ).toEqual(['first-run', 'profile-position'])
     expect(
       selectAffectedFlows(
         [

@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'train-your-position',
+    date: '2026-12-24',
+    title: 'Train for what you play',
+    line: 'If your sport has positions, pick yours in Profile. Your workouts follow.',
+  },
+  {
     id: 'finish-drop-pour',
     date: '2026-12-24',
     title: 'New endings for big days',
