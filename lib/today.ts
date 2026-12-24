@@ -10,23 +10,6 @@ export function todayHeading(date: Date): string {
   return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}`
 }
 
-export type WeekSegment = 'done' | 'current' | 'upcoming'
-
-/**
- * One segment per week of the current phase: weeks before the current one
- * are done, the current week is current, the rest are upcoming.
- */
-export function phaseWeekSegments(currentWeek: number, weeksPerPhase: number): WeekSegment[] {
-  const total = Math.max(1, Math.floor(weeksPerPhase))
-  const current = Math.min(Math.max(1, Math.floor(currentWeek)), total)
-  return Array.from({ length: total }, (_, index) => {
-    const week = index + 1
-    if (week < current) return 'done'
-    if (week === current) return 'current'
-    return 'upcoming'
-  })
-}
-
 /** Exercises outside the warmup: what the athlete reads as "7 exercises". */
 export function countMainExercises(
   exercises: readonly { section?: string; notes?: string }[] | undefined

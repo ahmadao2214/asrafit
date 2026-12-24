@@ -969,7 +969,6 @@ describe('sharding and affected-flow selection', () => {
       'app/(athlete)/workout/review/[id].tsx',
       'app/(athlete)/history.tsx',
       'components/screens/record/HistoryScreen.tsx',
-      'components/calendar/MonthCalendar.tsx',
       'components/screens/record/HistoryEmptyScreen.tsx',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
@@ -977,6 +976,10 @@ describe('sharding and affected-flow selection', () => {
         flows: file.includes('/review/') ? ['history'] : ['app-tour', 'history'],
       })
     }
+    // The calendar is on History and on Program's month schedule.
+    expect(
+      selectAffectedFlows(['components/calendar/MonthCalendar.tsx'], { available }).flows
+    ).toEqual(['app-tour', 'history', 'today-program'])
     for (const file of [
       'app/(athlete)/settings.tsx',
       'components/settings/DeleteAccountSheet.tsx',

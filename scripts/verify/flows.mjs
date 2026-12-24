@@ -192,8 +192,13 @@ const ROUTE_FLOW_RULES = [
   },
   {
     match:
-      /^(app\/\(athlete\)\/history\.tsx$|components\/calendar\/|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
+      /^(app\/\(athlete\)\/history\.tsx$|components\/screens\/record\/History(Empty)?Screen\.tsx$)/,
     flows: ['app-tour', 'history'],
+  },
+  {
+    // History and Program's month schedule share the calendar.
+    match: /^components\/calendar\//,
+    flows: ['app-tour', 'history', 'today-program'],
   },
   {
     // History opens a finished session's review (/workout/review/[id]).

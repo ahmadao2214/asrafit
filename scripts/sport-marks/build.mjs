@@ -379,57 +379,6 @@ function golf() {
   return [ink('M41 68H59L52.5 75V93H47.5V75Z'), body(b.outline), patch(b.dots(dimples, 1.5))]
 }
 
-function racquetball() {
-  const at = (p) => spinner(38, 44, 46)([44 + p[0], 46 + p[1]])
-  const rx = 19,
-    ry = 24,
-    cy = -14
-  const chord = (vertical, o) => {
-    const reach = (vertical ? ry : rx) * Math.sqrt(1 - (o / (vertical ? rx : ry)) ** 2)
-    return toD(
-      (vertical
-        ? [
-            [o, cy - reach],
-            [o, cy + reach],
-          ]
-        : [
-            [-reach, cy + o],
-            [reach, cy + o],
-          ]
-      ).map(at)
-    )
-  }
-  return [
-    body(toD(ellipse(0, cy, rx, ry).map(at), true)),
-    seam(
-      [-10, 0, 10].map((o) => chord(true, o)).join('') +
-        [-12, 0, 12].map((o) => chord(false, o)).join(''),
-      { fine: true }
-    ),
-    ink(
-      toD(
-        [
-          [-8, 8.5],
-          [0, 20],
-          [8, 8.5],
-        ].map(at)
-      )
-    ),
-    body(
-      toD(
-        [
-          [-3.2, 20],
-          [3.2, 20],
-          [3.2, 46],
-          [-3.2, 46],
-        ].map(at),
-        true
-      )
-    ),
-    body(ring(82, 24, 6)),
-  ]
-}
-
 /** A perforated ball: rings of round holes about one axis, as they are moulded. */
 function pickleball() {
   const b = ball({ tip: 24, turn: 12, spin: -18 })
@@ -1036,7 +985,6 @@ export const MARKS = {
   volleyball: volleyball(),
   tennis: stitched({ tip: 30, turn: 90, spin: 20 }, 0),
   badminton: badminton(),
-  racquetball: racquetball(),
   pickleball: pickleball(),
   lacrosse: lacrosse(),
   'field-hockey': fieldHockey(),
@@ -1087,7 +1035,6 @@ export const BALLS = {
   volleyball: MARKS.volleyball,
   tennis: MARKS.tennis,
   badminton: MARKS.badminton,
-  racquetball: plainBall(),
   pickleball: MARKS.pickleball,
   lacrosse: plainBall(),
   'field-hockey': golfBall(),

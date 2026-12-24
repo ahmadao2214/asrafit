@@ -470,7 +470,7 @@ export function useExecuteScreen(
   // a developer can turn the switch off)
   const hasLiveDemo = useLiveDemo(info?.demoSlug)
   // A lift with no cues and no demo has nothing to open
-  const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || info.data.demo || hasLiveDemo))
+  const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || hasLiveDemo))
   // The sheet closes if what it was opened for goes away (the figure's switch turned off)
   useEffect(() => {
     if (overlay === 'info' && !hasLiftInfo) setOverlay(null)

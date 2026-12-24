@@ -111,7 +111,6 @@ export const EXERCISE_DETAIL: ExerciseDetailData = {
   context: 'Lower Body Foundation',
   name: 'Back Squat',
   summary: 'Primary lower body · Barbell',
-  demo: { caption: 'Form demo · 0:24', view: 'Side view' },
   prescription: '4 × 6 @ 135 lb',
   prescriptionLabel: '4 sets of 6 reps at 135 lb',
   terms: [

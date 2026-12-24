@@ -1,11 +1,12 @@
 import type { Athlete } from '../athlete'
 import type { ClipConsts, FigureRenderer, FigureRendererOptions } from '../types'
-import { meshesForClip } from './meshes'
+import { hasSportGear } from './apparatus'
+import { meshesForClip, swappedMeshes } from './meshes'
 import { CHALK_PALETTE_FLOATS } from './palette'
 import { BONE_FLOATS } from './pose'
 import { VERTEX_BYTES } from './sculpt'
 import { TAIL_POINTS } from './tail'
-import { CHALK_SHADER } from './shader'
+import { CHALK_GEAR_SHADER, CHALK_SHADER } from './shader'
 
 export { BONE_FLOATS }
 // Camera axes, three equipment transforms, dimensions, flags, the athlete (`hair`), the
@@ -25,7 +26,10 @@ export function createChalkRenderer(
   { format, width, height, palette, propSdf, timing }: FigureRendererOptions<Float32Array>,
   clip: ClipConsts,
   athlete: Athlete = 'standard'
-): FigureRenderer<Float32Array> {
+): FigureRenderer<Float32Array> & {
+  /** Whether to draw the piece the sequence opens with (`ClipConsts.opens`). */
+  hold: (opening: boolean) => void
+} {
   if (!palette) throw new Error('Chalk-Cel needs a palette')
   const queue = device.queue
   const buffers: GPUBuffer[] = []
@@ -81,8 +85,13 @@ export function createChalkRenderer(
     return { vb, ib, count: i.length }
   }
   const meshes = meshesForClip(clip, athlete).map(mesh)
+  const swapped = clip.opens ? swappedMeshes(clip) : null
+  const held = swapped && { opening: mesh(swapped.opening), own: mesh(swapped.own) }
+  let opening = false
 
-  const module = device.createShaderModule({ code: CHALK_SHADER })
+  const module = device.createShaderModule({
+    code: hasSportGear(clip) ? CHALK_GEAR_SHADER : CHALK_SHADER,
+  })
   const attributes: GPUVertexFormat[] = [
     'float32x4',
     'float32x4',
@@ -160,6 +169,9 @@ export function createChalkRenderer(
   queue.writeBuffer(scene, viewportOffset, viewport.buffer)
   return {
     setPalette,
+    hold(value) {
+      opening = value
+    },
     render(target, packed) {
       queue.writeBuffer(bone, 0, packed.buffer, packed.byteOffset, BONE_FLOATS * 4)
       queue.writeBuffer(
@@ -182,7 +194,8 @@ export function createChalkRenderer(
       })
       draw.setPipeline(geometry)
       draw.setBindGroup(0, geometryGroup)
-      for (const { vb, ib, count } of meshes) {
+      const shown = held ? [...meshes, opening ? held.opening : held.own] : meshes
+      for (const { vb, ib, count } of shown) {
         draw.setVertexBuffer(0, vb)
         draw.setIndexBuffer(ib, 'uint16')
         draw.drawIndexed(count)

@@ -1,7 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AccessibilityInfo,
-  PanResponder,
   Platform,
   Pressable,
   View as RNView,
@@ -13,7 +11,6 @@ import {
   type ViewStyle,
 } from 'react-native'
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -23,8 +20,6 @@ import Animated, {
 import { ChevronLeft, ChevronRight, GripVertical } from '@tamagui/lucide-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
-import { useReducedMotion } from '../../../hooks/useReducedMotion'
-import { selectionFeedback } from '../../../lib/haptics'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
@@ -42,14 +37,17 @@ import {
   type SystemTabId,
 } from '../../system'
 import {
-  fixedReason,
+  canMove,
   moveRefusal,
   scheduleTargets,
   WEEK_SAVING,
   type ScheduleDay,
+  type ScheduleMoveState,
+  type ScheduleSession,
   type ScheduleTarget,
   type WeekScheduleData,
 } from '../../../lib/trainingScreens'
+import { focusOn, sayNotice, useScheduleMoveBar } from './ScheduleMoveBar'
 import {
   DoneWord,
   IconControl,
@@ -59,11 +57,15 @@ import {
   Segmented,
   TrainingScreen,
 } from './TrainingParts'
-
-/** The helper line; the one shown while a workout is picked up with Move; and when it has nowhere to go. */
-export const WEEK_HELPER = 'Drag a workout to another day, or tap Move.'
-export const WEEK_MOVING_HELPER = 'Drag it, or tap a day to move or swap.'
-export const WEEK_NO_TARGET = 'No free day or workout to swap with this week.'
+import {
+  HOLD_MS,
+  SETTLE,
+  useGripResponder,
+  useHoldResponder,
+  useScheduleDrag,
+  type DragApi,
+  type DragSurface,
+} from './useScheduleDrag'
 
 export type ScheduleView = 'week' | 'month'
 
@@ -74,20 +76,12 @@ const VIEW_OPTIONS = [
 
 /** A session row's height, and a rest row's: a target keeps the height of the row it replaces. */
 const SESSION_ROW_HEIGHT = 64
-/** Pick-up: the row grows this much, quickly, from its own centre. */
-const LIFT_SCALE = 1.02
-const LIFT = { duration: 150, easing: Easing.bezier(0.23, 1, 0.32, 1) }
-/** Spring-back and landing: ease-out, under 300ms, and interruptible (a shared value). */
-const SETTLE = { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) }
 /** How close to the top or bottom of the list the held row starts it scrolling. */
 const EDGE = 88
 /** The scroll's top speed near an edge, in points a frame. */
 const EDGE_SPEED = 14
 /** The grip's width; its hit slop makes it 44pt. */
 const GRIP_WIDTH = 36
-/** A long-press on the row picks it up (the grip picks it up at once). */
-const HOLD_MS = 300
-
 /**
  * How hard the list should scroll under a held row: -1 (up, fast) to 1
  * (down, fast), 0 outside the edge zones. `fingerY`, `top` and `bottom` are
@@ -148,7 +142,8 @@ export function PeriodNavigator({
   testID,
 }: {
   title: string
-  supporting: string
+  /** Null leaves the line empty, at its own height. */
+  supporting: string | null
   unit: 'week' | 'month'
   onPrevious?: () => void
   onNext?: () => void
@@ -165,7 +160,7 @@ export function PeriodNavigator({
           {title}
         </Display>
         <Supporting numeric testID={`${testID}-supporting`}>
-          {supporting}
+          {supporting ?? ' '}
         </Supporting>
       </YStack>
       <IconControl label={`Next ${unit}`} onPress={onNext} testID={`${testID}-next`}>
@@ -193,25 +188,11 @@ function DayLabel({ day, date, isToday }: { day: string; date: number; isToday: 
 // DRAG
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A drag held still, for tests: the row lifted `offsetY` from its place, over `overKey`. */
+/** A drag held still, for tests: the row lifted `offsetY` from its place, over the day `overISO`. */
 export interface HeldDrag {
   sourceKey: string
-  overKey: string | null
+  overISO: string | null
   offsetY: number
-}
-
-/** What a row needs from the screen's drag. Stable for the screen's life. */
-interface DragApi {
-  /** A row picked up by its grip (`grip`) or a long-press (`hold`). */
-  begin: (key: string) => void
-  /** The finger moved `dy` from where the drag started; it is at `fingerY` in the window. */
-  move: (dy: number, fingerY: number) => void
-  /** Let go: onto a target commits, anywhere else springs back. */
-  end: () => void
-  /** The system took the touch away: spring back, say nothing. */
-  cancel: () => void
-  /** A long-press on a workout that stays put says why. */
-  refuse: (day: ScheduleDay) => void
 }
 
 /** Where the card shows a move landing or springing back: from `from` points off its place, to 0. */
@@ -264,72 +245,6 @@ const WEB_GRIP: ViewStyle | null =
     : null
 const WEB_ROW: ViewStyle | null =
   Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : null
-
-/** The grip: picks the row up at once. 44pt wide, the row's height; hidden from screen readers (they use the row's actions). */
-function useGripResponder(key: string, api: DragApi) {
-  return useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => api.begin(key),
-        onPanResponderMove: (_, g) => api.move(g.dy, g.moveY),
-        // Once held, the scroll can't take it back.
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: () => api.end(),
-        onPanResponderTerminate: () => api.cancel(),
-      }),
-    [key, api]
-  )
-}
-
-/**
- * A long-press on the row picks it up; the next move takes the touch from
- * the row's button (capture phase), so the finger carries it on.
- */
-function useHoldResponder(key: string, api: DragApi) {
-  const armed = useRef(false)
-  const granted = useRef(false)
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: () => armed.current,
-        onPanResponderGrant: () => {
-          granted.current = true
-        },
-        onPanResponderMove: (_, g) => api.move(g.dy, g.moveY),
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: () => {
-          armed.current = false
-          granted.current = false
-          api.end()
-        },
-        onPanResponderTerminate: () => {
-          armed.current = false
-          granted.current = false
-          api.cancel()
-        },
-      }),
-    [api]
-  )
-  const onLongPress = () => {
-    armed.current = true
-    granted.current = false
-    api.begin(key)
-  }
-  // Let go without moving after the long-press: the row's button ends it.
-  // When the move handler took the touch instead, it ends the drag itself.
-  const onPressOut = () => {
-    if (!armed.current) return
-    setTimeout(() => {
-      if (armed.current && !granted.current) {
-        armed.current = false
-        api.end()
-      }
-    }, 0)
-  }
-  return { responder, onLongPress, onPressOut }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROWS
@@ -414,13 +329,14 @@ function RestRow({
   )
 }
 
-function SessionCard({
+/** A workout's row: on its day in the Week view, and under the calendar in the Month view. */
+export function SessionCard({
   entry,
   rowID,
-  draggable,
+  hold,
+  gripHandlers,
   showMove,
-  selected,
-  api,
+  selected = false,
   onMove,
   onOpen,
   actions,
@@ -428,17 +344,18 @@ function SessionCard({
   liftNote,
   openRef,
 }: {
-  entry: Extract<ScheduleDay, { kind: 'session' }>
+  entry: ScheduleSession
   rowID: string
-  /** A grip, and a long-press that picks it up. */
-  draggable: boolean
+  /** A long-press picks it up, or says why it stays put. */
+  hold?: ReturnType<typeof useHoldResponder>
+  /** Shows the grip, which picks it up at once. */
+  gripHandlers?: ReturnType<typeof useGripResponder>
   showMove: boolean
-  selected: boolean
-  api: DragApi
+  selected?: boolean
   onMove?: () => void
   onOpen?: () => void
-  actions: { name: string; label: string }[]
-  onAction: (name: string) => void
+  actions?: { name: string; label: string }[]
+  onAction?: (name: string) => void
   /**
    * While held: what letting go here does ("Swap with …", in the marker), or
    * why it won't take. On the card itself, because the card covers the target.
@@ -450,18 +367,16 @@ function SessionCard({
   const roles = useSystemRoles()
   const isToday = entry.status === 'today'
   const inProgress = entry.fixed === 'in-progress'
-  const grip = useGripResponder(entry.key, api)
-  const hold = useHoldResponder(entry.key, api)
-  const canMove = entry.canMove !== false && !entry.fixed
+  const movable: boolean = canMove(entry)
 
   return (
-    <RNView {...(draggable ? hold.responder.panHandlers : null)} style={WEB_ROW}>
+    <RNView {...hold?.panHandlers} style={hold ? WEB_ROW : null}>
       <ListCard selected={selected || isToday}>
         {/* Names line up on one column; the grip sits at the trailing edge, as iOS reorder handles do. */}
         <XStack
           minH={SESSION_ROW_HEIGHT}
           pl="$3"
-          pr={draggable ? 0 : canMove ? '$2' : '$3'}
+          pr={gripHandlers ? 0 : '$3'}
           gap="$2"
           items="center"
         >
@@ -469,19 +384,19 @@ function SessionCard({
             ref={openRef as never}
             onPress={onOpen}
             disabled={!onOpen}
-            onLongPress={draggable ? hold.onLongPress : () => api.refuse(entry)}
-            onPressOut={draggable ? hold.onPressOut : undefined}
+            onLongPress={hold ? (event) => hold.onLongPress(entry, event) : undefined}
+            onPressOut={hold?.onPressOut}
             delayLongPress={HOLD_MS}
             accessibilityRole="button"
             accessibilityLabel={`${entry.day} ${entry.date}, ${entry.name}, ${entry.meta}${
               entry.status === 'done' ? ', Done' : isToday ? ', Today' : ''
             }${inProgress ? ', In progress' : ''}`}
             accessibilityHint={
-              draggable ? 'Opens the workout. Hold and drag to move it.' : undefined
+              gripHandlers ? 'Opens the workout. Hold and drag to move it.' : undefined
             }
             accessibilityActions={actions}
             onAccessibilityAction={(e: AccessibilityActionEvent) =>
-              onAction(e.nativeEvent.actionName)
+              onAction?.(e.nativeEvent.actionName)
             }
             testID={`${rowID}-open`}
             style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH, justifyContent: 'center' }}
@@ -522,7 +437,7 @@ function SessionCard({
               onPress={onMove}
               testID={`${rowID}-move`}
             />
-          ) : canMove ? null : (
+          ) : movable ? null : (
             <Pressable
               onPress={onOpen}
               accessibilityRole="button"
@@ -539,9 +454,9 @@ function SessionCard({
               </YStack>
             </Pressable>
           )}
-          {draggable ? (
+          {gripHandlers ? (
             <RNView
-              {...grip.panHandlers}
+              {...gripHandlers}
               testID={`${rowID}-grip`}
               aria-hidden
               accessible={false}
@@ -567,30 +482,49 @@ function SessionCard({
   )
 }
 
+/** A Week row's card, wired to the drag. */
+function DraggableCard({
+  api,
+  draggable,
+  ...card
+}: Omit<React.ComponentProps<typeof SessionCard>, 'hold' | 'gripHandlers'> & {
+  api: DragApi
+  draggable: boolean
+}) {
+  const hold = useHoldResponder(api)
+  const grip = useGripResponder(card.entry, api)
+  return <SessionCard {...card} hold={hold} gripHandlers={draggable ? grip : undefined} />
+}
+
 export interface ProgramWeekScheduleScreenProps extends WeekScheduleData {
+  /** The move under way, shared with the Month view. */
+  move?: ScheduleMoveState
   sport?: Sport | string
   scheme?: Scheme
   onBack?: () => void
   onChangeView?: (view: ScheduleView) => void
   onPreviousWeek?: () => void
   onNextWeek?: () => void
-  /** Move on a workout row: pick it up, so its targets show and take a tap. */
-  onMoveWorkout?: (day: ScheduleDay) => void
+  /** Move on a workout row: pick it up, so its targets show and take a tap, on any week. */
+  onPickUp?: (workout: ScheduleSession) => void
   /**
    * The workout `source` goes to `target`: a free day takes it, a workout
    * trades places with it. Called on a drop, a tap on a target while picked
    * up, and a screen reader's Move earlier / Move later.
    */
-  onMoveTo?: (source: ScheduleDay, target: ScheduleDay) => void
-  /** Why a drop didn't take (or null to clear it), for the notice line. */
+  onMoveTo?: (source: ScheduleSession, target: ScheduleTarget) => void
+  /** Why a drop didn't take (or null to clear it), for the docked line. */
   onNotice?: (notice: string | null) => void
   onCancelMove?: () => void
-  onOpenWorkout?: (day: ScheduleDay) => void
+  onOpenWorkout?: (workout: ScheduleSession) => void
   onSelectTab?: (tab: SystemTabId) => void
   /** Tests hold a drag still. */
   heldDrag?: HeldDrag
   testID?: string
 }
+
+/** Nothing picked up, nothing to say. */
+export const NO_MOVE: ScheduleMoveState = { picked: null, notice: null, saving: false }
 
 function ProgramWeekScheduleInner({
   sport,
@@ -598,16 +532,12 @@ function ProgramWeekScheduleInner({
   title,
   supporting,
   days,
-  moving = false,
-  movingKey = null,
-  noTarget = false,
-  notice = null,
-  saving: savingProp,
+  move = NO_MOVE,
   onBack,
   onChangeView,
   onPreviousWeek,
   onNextWeek,
-  onMoveWorkout,
+  onPickUp,
   onMoveTo,
   onNotice,
   onCancelMove,
@@ -618,105 +548,117 @@ function ProgramWeekScheduleInner({
 }: Required<Pick<ProgramWeekScheduleScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramWeekScheduleScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
-  const reduced = useReducedMotion()
-  // Unknown (native, first tick) counts as reduced: never start moving before we know.
-  const still = reduced !== false
-  // The route says when a move is saving. Without that (tests), there is nothing to wait for.
-  const tracksSaving = savingProp !== undefined
-  const saving = savingProp === true
-
-  // The drag in progress: which row is held, and which row is under it.
-  const [drag, setDrag] = useState<{ sourceKey: string; overKey: string | null } | null>(
-    heldDrag ? { sourceKey: heldDrag.sourceKey, overKey: heldDrag.overKey } : null
-  )
-  // The row still drawn above the others while it springs back.
-  const [liftedKey, setLiftedKey] = useState<string | null>(heldDrag?.sourceKey ?? null)
-  const [settles, setSettles] = useState<Record<string, Settle>>({})
-  const dragY = useSharedValue(heldDrag?.offsetY ?? 0)
-  const lift = useSharedValue(heldDrag ? LIFT_SCALE : 1)
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const { picked, notice, saving } = move
   const insets = useSafeAreaInsets()
+  const [settles, setSettles] = useState<Record<string, Settle>>({})
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   // Each workout's button, so focus can follow a move made with a tap or a screen reader.
   const openRefs = useRef<Record<string, unknown>>({})
   // The row focus goes to next, taken once by the effect below; the tick re-runs it.
   const focusNext = useRef<string | null>(null)
   const [focusTick, setFocusTick] = useState(0)
+  const focusRow = (key: string) => {
+    focusNext.current = key
+    setFocusTick((n) => n + 1)
+  }
 
-  // Picked up with Move, or held: where it can go.
-  const sourceKey = drag?.sourceKey ?? (moving ? movingKey : null)
-  const targets = useMemo(
-    () => (sourceKey ? scheduleTargets(days, sourceKey) : {}),
-    [days, sourceKey]
-  )
-  // Everything the drag reads between renders: row layouts, the scroll, the gesture.
-  const live = useRef({
+  /** Where the rows are and how the list is scrolled, read between renders. */
+  const list = useRef({
     days,
-    targets,
-    still,
-    moving,
-    layouts: {} as Record<string, { y: number; h: number }>,
-    // The list's visible band in the window (measured at pick-up), and the finger.
-    band: null as { top: number; bottom: number } | null,
-    fingerY: 0,
     insetTop: insets.top,
-    saving,
-    tracksSaving,
+    rows: {} as Record<string, { y: number; h: number }>,
+    // The list's visible band in the window (measured at pick-up).
+    band: null as { top: number; bottom: number } | null,
     scrollY: 0,
     viewportH: 0,
     contentH: 0,
+    // The row picked up, and the scroll it was picked up at.
+    source: null as { y: number; h: number } | null,
     startScrollY: 0,
-    dy: 0,
-    sourceKey: null as string | null,
-    overKey: null as string | null,
-    raf: 0,
-    returnTimer: null as ReturnType<typeof setTimeout> | null,
     // The move being saved, so a refusal can spring it back from where it landed.
-    sent: null as { sourceKey: string; targetKey: string; swap: boolean; seen?: boolean } | null,
-    onMoveTo,
-    onNotice,
-    onCancelMove,
+    sent: null as { source: string; target: string; swap: boolean; seen?: boolean } | null,
   })
-  live.current = {
-    ...live.current,
+  list.current.days = days
+  list.current.insetTop = insets.top
+
+  const surface = useMemo((): DragSurface => {
+    const L = list.current
+    const offset = (dy: number) => dy + (L.scrollY - L.startScrollY)
+    return {
+      begin: (workout) => {
+        L.source = L.rows[workout.key] ?? null
+        L.startScrollY = L.scrollY
+        L.sent = null
+        L.band = null
+        const view = scrollRef.current as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void
+        } | null
+        view?.measureInWindow?.((_x, y, _w, h) => {
+          if (h > 0) L.band = { top: Math.max(y, L.insetTop), bottom: y + h }
+        })
+      },
+      place: ({ dy }) => ({ x: 0, y: offset(dy) }),
+      home: () => ({ x: 0, y: 0 }),
+      dateAt: ({ dy }) => {
+        if (!L.source) return undefined
+        const middle = L.source.y + L.source.h / 2 + offset(dy)
+        // The gaps between rows keep the day last under it, so the highlight doesn't flicker.
+        return L.days.find(({ key }) => {
+          const row = L.rows[key]
+          return row && middle >= row.y && middle <= row.y + row.h
+        })?.dateISO
+      },
+      // Near the top or bottom, the list scrolls under the held row.
+      frame: ({ y }) => {
+        if (!L.band || L.viewportH <= 0 || y === 0) return false
+        // The finger against the visible list, in window coordinates: under
+        // the Dynamic Island doesn't count as the top, the tab bar isn't in it.
+        const pull = edgePull(y, L.band.top, L.band.bottom)
+        if (pull === 0) return false
+        const max = Math.max(0, L.contentH - L.viewportH)
+        // Faster the deeper it goes, eased in so the edge isn't a cliff.
+        const speed = Math.sign(pull) * Math.abs(pull) ** 2 * EDGE_SPEED
+        const next = Math.max(0, Math.min(max, L.scrollY + speed))
+        if (next === L.scrollY) return false
+        L.scrollY = next
+        scrollRef.current?.scrollTo({ y: next, animated: false })
+        return true
+      },
+    }
+  }, [])
+
+  const drag = useScheduleDrag({
     days,
-    targets: drag ? live.current.targets : targets,
-    still,
-    moving,
+    picked,
     saving,
-    tracksSaving,
-    insetTop: insets.top,
-    onMoveTo,
+    surface,
+    // It lands where it was let go; the cards settle from there.
+    onDrop: (source, target, at) =>
+      commit(source, target, { fromTop: (list.current.source?.y ?? 0) + at.y }),
     onNotice,
     onCancelMove,
-  }
+    initial: heldDrag ? initialDrag(days, heldDrag) : undefined,
+  })
+  const { api, held, source, targets, still } = drag
 
-  // Each row's height when it was picked up: a target box keeps it, so
+  // Each row's height when a workout was picked up: a target box keeps it, so
   // nothing under the held card moves (today's card is taller than 64).
   const heights = useMemo(
     () =>
-      sourceKey
-        ? Object.fromEntries(Object.entries(live.current.layouts).map(([k, r]) => [k, r.h]))
-        : {},
+      source ? Object.fromEntries(Object.entries(list.current.rows).map(([k, r]) => [k, r.h])) : {},
     // Measured once per pick-up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sourceKey]
+    [source?.key]
   )
 
   /** A landing: each row's card starts `from` points off its place and settles. */
   const land = (offsets: Record<string, number>) => {
-    if (live.current.still) return
+    if (still) return
     const token = Date.now()
-    setSettles((now) => {
-      const next = { ...now }
-      for (const [key, from] of Object.entries(offsets)) next[key] = { from, token }
-      return next
-    })
-  }
-
-  /** A notice the athlete also hears: live regions don't speak on iOS. */
-  const say = (text: string) => {
-    live.current.onNotice?.(text)
-    AccessibilityInfo.announceForAccessibility(text)
+    setSettles((now) => ({
+      ...now,
+      ...Object.fromEntries(Object.entries(offsets).map(([key, from]) => [key, { from, token }])),
+    }))
   }
 
   /**
@@ -725,35 +667,30 @@ function ProgramWeekScheduleInner({
    * or a screen reader, focus follows the workout to its new day.
    */
   const commit = (
-    source: ScheduleDay,
-    target: ScheduleDay,
-    goes: ScheduleTarget,
+    from: ScheduleSession,
+    target: ScheduleTarget,
     options: { fromTop?: number; focus?: boolean } = {}
   ) => {
-    const L = live.current
-    if (L.saving || L.sent) {
-      say(WEEK_SAVING)
+    if (saving) {
+      sayNotice(WEEK_SAVING, onNotice)
       return
     }
-    const { fromTop, focus } = options
-    const s = L.layouts[source.key]
-    const t = L.layouts[target.key]
+    const L = list.current
+    const onShow = days.some((day) => day.key === from.key)
+    const s = onShow ? L.rows[from.key] : undefined
+    const t = L.rows[target.key]
+    const swap = target.kind === 'swap'
     if (s && t) {
       land({
         // The workout comes in from where it was let go (or from its old row)
-        [target.key]: (fromTop ?? s.y) - t.y,
+        [target.key]: (options.fromTop ?? s.y) - t.y,
         // On a swap, the other one comes in from the target's row
-        ...(goes.kind === 'swap' ? { [source.key]: t.y - s.y } : {}),
+        ...(swap ? { [from.key]: t.y - s.y } : {}),
       })
+      L.sent = { source: from.key, target: target.key, swap }
     }
-    // Once per save: cleared when it saves or is refused (below).
-    L.sent = { sourceKey: source.key, targetKey: target.key, swap: goes.kind === 'swap' }
-    if (focus) {
-      focusNext.current = target.key
-      setFocusTick((n) => n + 1)
-    }
-    L.onMoveTo?.(source, target)
-    if (!L.tracksSaving) L.sent = null
+    if (options.focus) focusRow(target.key)
+    onMoveTo?.(from, target)
   }
 
   // The move sent is followed render by render. The render after it is sent
@@ -761,229 +698,49 @@ function ProgramWeekScheduleInner({
   // it). When the save finishes refused (a notice came with it), the cards
   // spring back from where they landed, before the frame paints.
   useLayoutEffect(() => {
-    const sent = live.current.sent
+    const { sent, rows } = list.current
     if (!sent) return
     if (saving) {
       sent.seen = true
       return
     }
-    live.current.sent = null
-    if (!sent.seen || !notice) return
-    const s = live.current.layouts[sent.sourceKey]
-    const t = live.current.layouts[sent.targetKey]
-    if (s && t) {
-      land({
-        [sent.sourceKey]: t.y - s.y,
-        ...(sent.swap ? { [sent.targetKey]: s.y - t.y } : {}),
-      })
-    }
+    list.current.sent = null
+    const s = rows[sent.source]
+    const t = rows[sent.target]
+    if (!sent.seen || !notice || !s || !t) return
+    land({
+      [sent.source]: t.y - s.y,
+      ...(sent.swap ? { [sent.target]: s.y - t.y } : {}),
+    })
   })
 
-  // Focus follows a workout moved with a tap or a screen reader action.
+  // Focus follows a workout moved with a tap or a screen reader action, and
+  // goes back to one put down with Cancel.
   useEffect(() => {
     const key = focusNext.current
     if (!key) return
     focusNext.current = null
-    const node = openRefs.current[key] as { focus?: () => void } | null | undefined
-    if (!node) return
-    if (Platform.OS === 'web') {
-      node.focus?.()
-      return
-    }
-    // The host view itself: no findNodeHandle, which the New Architecture drops.
-    AccessibilityInfo.sendAccessibilityEvent(node as never, 'focus')
+    focusOn(openRefs.current[key])
   }, [focusTick, days])
 
-  const api: DragApi = useMemo(() => {
-    const rowAt = (y: number): string | null => {
-      for (const [key, r] of Object.entries(live.current.layouts)) {
-        if (y >= r.y && y <= r.y + r.h) return key
-      }
-      return null
-    }
-    const offset = () => {
-      const L = live.current
-      return L.dy + (L.scrollY - L.startScrollY)
-    }
-    const update = () => {
-      const L = live.current
-      if (!L.sourceKey) return
-      const s = L.layouts[L.sourceKey]
-      if (!s) return
-      const off = offset()
-      dragY.value = off
-      // The gaps between rows keep the row last under it, so the highlight doesn't flicker.
-      const over = rowAt(s.y + s.h / 2 + off) ?? L.overKey
-      if (over !== L.overKey) {
-        L.overKey = over
-        setDrag({ sourceKey: L.sourceKey, overKey: over })
-        if (over && L.targets[over]) selectionFeedback()
-      }
-    }
-    // Near the top or bottom of the list, the list scrolls under the held row.
-    const tick = () => {
-      const L = live.current
-      if (!L.sourceKey) return
-      if (L.band && L.viewportH > 0) {
-        // The finger against the visible list, in window coordinates: under
-        // the Dynamic Island doesn't count as the top, the tab bar isn't in it.
-        const pull = edgePull(L.fingerY, L.band.top, L.band.bottom)
-        if (pull !== 0) {
-          const max = Math.max(0, L.contentH - L.viewportH)
-          // Faster the deeper it goes, eased in so the edge isn't a cliff.
-          const speed = Math.sign(pull) * Math.abs(pull) ** 2 * EDGE_SPEED
-          const next = Math.max(0, Math.min(max, L.scrollY + speed))
-          if (next !== L.scrollY) {
-            L.scrollY = next
-            scrollRef.current?.scrollTo({ y: next, animated: false })
-            update()
-          }
-        }
-      }
-      L.raf = requestAnimationFrame(tick)
-    }
-    const stop = () => {
-      const L = live.current
-      if (L.raf) cancelAnimationFrame(L.raf)
-      L.raf = 0
-      L.sourceKey = null
-      L.overKey = null
-      setDrag(null)
-    }
-    const springBack = () => {
-      const L = live.current
-      if (L.still) {
-        dragY.value = 0
-        lift.value = 1
-        setLiftedKey(null)
-        return
-      }
-      dragY.value = withTiming(0, SETTLE)
-      lift.value = withTiming(1, SETTLE)
-      if (L.returnTimer) clearTimeout(L.returnTimer)
-      L.returnTimer = setTimeout(() => setLiftedKey(null), SETTLE.duration)
-    }
+  /** A screen reader's Move earlier / Move later: the nearest day before or after that takes it. */
+  const nearestTargets = (workout: ScheduleSession) => {
+    const all = Object.values(scheduleTargets(days, workout))
     return {
-      begin: (key) => {
-        const L = live.current
-        if (L.sourceKey || !L.layouts[key]) return
-        const day = L.days.find((d) => d.key === key)
-        if (!day || day.kind !== 'session' || day.fixed || day.canMove === false) return
-        if (L.saving || L.sent) {
-          say(WEEK_SAVING)
-          return
-        }
-        if (L.returnTimer) clearTimeout(L.returnTimer)
-        if (L.moving) L.onCancelMove?.()
-        // A new drag: an earlier move's notice is no longer news.
-        L.sent = null
-        L.onNotice?.(null)
-        L.sourceKey = key
-        L.overKey = key
-        L.dy = 0
-        L.startScrollY = L.scrollY
-        L.targets = scheduleTargets(L.days, key)
-        L.band = null
-        const list = scrollRef.current as unknown as {
-          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void
-        } | null
-        list?.measureInWindow?.((_x, y, _w, h) => {
-          if (live.current.sourceKey !== key || h <= 0) return
-          live.current.band = { top: Math.max(y, live.current.insetTop), bottom: y + h }
-        })
-        dragY.value = 0
-        lift.value = L.still
-          ? LIFT_SCALE
-          : withSequence(withTiming(1, { duration: 0 }), withTiming(LIFT_SCALE, LIFT))
-        setLiftedKey(key)
-        setDrag({ sourceKey: key, overKey: key })
-        selectionFeedback()
-        L.raf = requestAnimationFrame(tick)
-      },
-      move: (dy, fingerY) => {
-        live.current.dy = dy
-        live.current.fingerY = fingerY
-        update()
-      },
-      end: () => {
-        const L = live.current
-        const key = L.sourceKey
-        if (!key) return
-        const over = L.overKey
-        const off = offset()
-        const source = L.days.find((d) => d.key === key)
-        const target = over ? L.days.find((d) => d.key === over) : undefined
-        const goes = over ? L.targets[over] : undefined
-        stop()
-        if (source && target && goes) {
-          // It lands where it was let go; the cards settle from there. The
-          // held card stops reading the drag when it re-renders unlifted, so
-          // nothing snaps back to its old row first.
-          setLiftedKey(null)
-          selectionFeedback()
-          const s = L.layouts[key]
-          commit(source, target, goes, { fromTop: s ? s.y + off : undefined })
-          return
-        }
-        springBack()
-        const why = over ? moveRefusal(L.days, key, over) : null
-        if (why) say(why)
-      },
-      cancel: () => {
-        if (!live.current.sourceKey) return
-        stop()
-        springBack()
-      },
-      refuse: (day) => {
-        const why = fixedReason(day)
-        if (why) say(why)
-      },
+      before: all.filter((t) => t.dateISO < workout.dateISO).at(-1),
+      after: all.find((t) => t.dateISO > workout.dateISO),
     }
-    // Reads everything through `live`; built once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }
 
-  // The held workout stopped being one that can move (a refusal rolled the
-  // week back, the server's week changed): let go of it, so the list scrolls again.
-  useEffect(() => {
-    const key = live.current.sourceKey
-    if (!key) return
-    const day = days.find((d) => d.key === key)
-    if (!day || day.kind !== 'session' || day.fixed || day.canMove === false) api.cancel()
-  }, [days, api])
-
-  useEffect(
-    () => () => {
-      const L = live.current
-      if (L.raf) cancelAnimationFrame(L.raf)
-      if (L.returnTimer) clearTimeout(L.returnTimer)
+  const footer = useScheduleMoveBar({
+    picked,
+    notice,
+    onCancelMove: () => {
+      if (picked) focusRow(picked.key)
+      onCancelMove?.()
     },
-    []
-  )
-
-  /** A screen reader's Move earlier / Move later: the nearest target before or after the row. */
-  const nearestTargets = (key: string) => {
-    const all = scheduleTargets(days, key)
-    const index = days.findIndex((d) => d.key === key)
-    const before = days
-      .slice(0, index)
-      .reverse()
-      .find((d) => all[d.key])
-    const after = days.slice(index + 1).find((d) => all[d.key])
-    return { all, before, after }
-  }
-
-  /** What letting go over `overKey` would do, for the held card. Nothing over its own row. */
-  const liftNoteFor = (key: string, overKey: string | null) => {
-    if (!overKey || overKey === key) return null
-    const goes = targets[overKey]
-    if (goes) return { text: goes.label, takes: true }
-    const why = moveRefusal(days, key, overKey)
-    return why ? { text: why, takes: false } : null
-  }
-
-  const holding = drag !== null
-  const showTargets = holding || moving
+    testID,
+  })
 
   return (
     <TrainingScreen
@@ -992,18 +749,19 @@ function ProgramWeekScheduleInner({
       ground="instrument"
       activeTab="program"
       onSelectTab={onSelectTab}
+      footer={footer}
       scroll={{
         ref: scrollRef,
-        scrollEnabled: !holding,
+        scrollEnabled: !held,
         scrollEventThrottle: 16,
         onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-          if (!live.current.sourceKey) live.current.scrollY = e.nativeEvent.contentOffset.y
+          if (!held) list.current.scrollY = e.nativeEvent.contentOffset.y
         },
         onLayout: (e: LayoutChangeEvent) => {
-          live.current.viewportH = e.nativeEvent.layout.height
+          list.current.viewportH = e.nativeEvent.layout.height
         },
         onContentSizeChange: (_w: number, h: number) => {
-          live.current.contentH = h
+          list.current.contentH = h
         },
       }}
       testID={testID}
@@ -1018,54 +776,28 @@ function ProgramWeekScheduleInner({
           onNext={onNextWeek}
           testID={testID}
         />
-        <YStack gap="$1">
-          <XStack items="center" justify="space-between" gap="$3" minH={MIN_TOUCH}>
-            <Caption flex={1} testID={`${testID}-helper`}>
-              {moving ? (noTarget ? WEEK_NO_TARGET : WEEK_MOVING_HELPER) : WEEK_HELPER}
-            </Caption>
-            {moving ? (
-              <TextAction label="Cancel" onPress={onCancelMove} testID={`${testID}-cancel-move`} />
-            ) : null}
-          </XStack>
-          {notice ? (
-            <Supporting
-              testID={`${testID}-notice`}
-              accessibilityLiveRegion="polite"
-              aria-live="polite"
-            >
-              {notice}
-            </Supporting>
-          ) : null}
-        </YStack>
       </YStack>
 
       <YStack gap="$2" testID={`${testID}-days`}>
         {days.map((entry) => {
           const rowID = `${testID}-day-${entry.date}`
-          const target = showTargets ? targets[entry.key] : undefined
-          const isSource = sourceKey === entry.key
-          const lifted = liftedKey === entry.key
-          const over = drag?.overKey === entry.key
+          const dayTarget = targets[entry.dateISO]
+          const target = dayTarget?.key === entry.key ? dayTarget : undefined
+          const lifted = drag.lifted?.key === entry.key
           const isToday = entry.kind === 'session' && entry.status === 'today'
-          const canMove = entry.kind === 'session' && entry.canMove !== false && !entry.fixed
 
           let body: ReactNode
-          if (target) {
+          if (target && source) {
             body = (
               <TargetBox
                 target={target}
-                over={over}
-                meta={entry.kind === 'session' ? entry.meta : undefined}
+                over={held?.over === entry.dateISO}
+                meta={target.kind === 'swap' && entry.kind === 'session' ? entry.meta : undefined}
                 height={
                   heights[entry.key] ?? (entry.kind === 'session' ? SESSION_ROW_HEIGHT : MIN_TOUCH)
                 }
                 onPress={
-                  moving && !holding && movingKey && onMoveTo
-                    ? () => {
-                        const source = days.find((d) => d.key === movingKey)
-                        if (source) commit(source, entry, target, { focus: true })
-                      }
-                    : undefined
+                  !held && onMoveTo ? () => commit(source, target, { focus: true }) : undefined
                 }
                 testID={rowID}
               />
@@ -1073,43 +805,41 @@ function ProgramWeekScheduleInner({
           } else if (entry.kind === 'rest') {
             body = <RestRow entry={entry} rowID={rowID} />
           } else {
-            const near = canMove && onMoveTo ? nearestTargets(entry.key) : null
+            const movable = canMove(entry)
+            const near = movable && onMoveTo ? nearestTargets(entry) : null
             const actions: { name: string; label: string }[] = []
             if (near?.before) {
-              actions.push({
-                name: 'moveEarlier',
-                label: `Move earlier: ${near.all[near.before.key].label}`,
-              })
+              actions.push({ name: 'moveEarlier', label: `Move earlier: ${near.before.label}` })
             }
             if (near?.after) {
-              actions.push({
-                name: 'moveLater',
-                label: `Move later: ${near.all[near.after.key].label}`,
-              })
+              actions.push({ name: 'moveLater', label: `Move later: ${near.after.label}` })
             }
+            const why = picked && moveRefusal(days, picked, entry.dateISO)
             body = (
-              <SessionCard
+              <DraggableCard
                 entry={entry}
                 rowID={rowID}
-                draggable={canMove && !!onMoveTo}
-                showMove={canMove && !moving && !lifted}
-                selected={isSource}
-                liftNote={lifted && drag ? liftNoteFor(entry.key, drag.overKey) : null}
+                draggable={movable && !!onMoveTo}
+                showMove={movable && !picked && !lifted}
+                selected={source?.key === entry.key}
+                liftNote={lifted && held ? drag.note : null}
                 openRef={(node) => {
                   openRefs.current[entry.key] = node
                 }}
                 api={api}
-                onMove={onMoveWorkout ? () => onMoveWorkout(entry) : undefined}
-                onOpen={onOpenWorkout ? () => onOpenWorkout(entry) : undefined}
+                onMove={onPickUp ? () => onPickUp(entry) : undefined}
+                // With a workout picked up, a tap on a day that won't take it says why
+                onOpen={
+                  why
+                    ? () => sayNotice(why, onNotice)
+                    : onOpenWorkout
+                      ? () => onOpenWorkout(entry)
+                      : undefined
+                }
                 actions={actions}
                 onAction={(name) => {
-                  const to =
-                    name === 'moveEarlier'
-                      ? near?.before
-                      : name === 'moveLater'
-                        ? near?.after
-                        : undefined
-                  if (to && near) commit(entry, to, near.all[to.key], { focus: true })
+                  const to = name === 'moveEarlier' ? near?.before : near?.after
+                  if (to) commit(entry, to, { focus: true })
                 }}
               />
             )
@@ -1127,7 +857,7 @@ function ProgramWeekScheduleInner({
               }
               onLayout={(e: LayoutChangeEvent) => {
                 const { y, height } = e.nativeEvent.layout
-                live.current.layouts[entry.key] = { y, h: height }
+                list.current.rows[entry.key] = { y, h: height }
               }}
             >
               <DayLabel day={entry.day} date={entry.date} isToday={isToday} />
@@ -1151,8 +881,8 @@ function ProgramWeekScheduleInner({
                 ) : null}
                 <LiftFrame
                   lifted={lifted}
-                  dragY={dragY}
-                  lift={lift}
+                  dragY={drag.y}
+                  lift={drag.scale}
                   settle={settles[entry.key]}
                   still={still}
                 >
@@ -1167,12 +897,17 @@ function ProgramWeekScheduleInner({
   )
 }
 
+function initialDrag(days: readonly ScheduleDay[], { sourceKey, overISO, offsetY }: HeldDrag) {
+  const source = days.filter(canMove).find((day) => day.key === sourceKey)
+  return source ? { source, over: overISO, x: 0, y: offsetY } : undefined
+}
+
 /**
  * Program week schedule (Instrument). No play. The calendar week, Sunday to
  * Saturday. A workout that can move is dragged by its grip (or held, then
  * dragged) onto a free day to move it, or onto another workout to swap the
- * two; Move does the same with taps. A done, locked, past or in-progress
- * workout stays on its day.
+ * two. Move does the same with taps, and reaches any other week. A done,
+ * locked or in-progress workout stays on its day.
  */
 export function ProgramWeekScheduleScreen({
   sport = DEFAULT_SPORT,

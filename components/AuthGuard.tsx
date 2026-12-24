@@ -80,18 +80,6 @@ export function AthleteOnlyRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * ProtectedRoute - Just requires authentication, no intake check
- * Useful for settings, profile pages, etc.
- */
-export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return (
-    <AuthGuard requireAuth={true} requireIntake={false}>
-      {children}
-    </AuthGuard>
-  )
-}
-
-/**
  * PublicOnlyRoute - For signed-out screens (sign in, sign up). A signed-in
  * athlete with a program goes to the tabs; one without a program goes back
  * to the First Run through the root, and so does an account that exists in

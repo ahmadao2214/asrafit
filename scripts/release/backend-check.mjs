@@ -22,6 +22,7 @@ const SKIP_DIRS = new Set([
   'scripts',
   'landing',
   'e2e',
+  'e2e-artifacts',
   'jest',
   'dist',
   'ios',

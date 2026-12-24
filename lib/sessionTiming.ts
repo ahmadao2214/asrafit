@@ -2,7 +2,6 @@
  * Workout session clock. Exit pauses a session; the time it sits paused
  * isn't workout time, so it's kept out of the timer and the duration.
  */
-import { todayHeading } from './today'
 
 /** Why a workout won't start while another is paused. Shared by the server and the detail screen. */
 export const PAUSED_SESSION_MESSAGE =
@@ -66,14 +65,4 @@ export function abandonedPause(
   // A session from before lastActiveAt was saved: pausing now at least stops the clock
   const at = last ?? now
   return { pausedAt: Math.min(now, Math.max(clock.startedAt, at)) }
-}
-
-/** "Paused yesterday": when a paused workout was left, for the Today card. */
-export function pausedLabel(pausedAt: number, now: Date): string {
-  const paused = new Date(pausedAt)
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const days = Math.round((startOfDay(now) - startOfDay(paused)) / 86_400_000)
-  if (days <= 0) return 'Paused earlier today'
-  if (days === 1) return 'Paused yesterday'
-  return `Paused ${todayHeading(paused)}`
 }

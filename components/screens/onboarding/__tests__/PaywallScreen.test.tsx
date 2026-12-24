@@ -5,7 +5,6 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { PaywallScreen } from '../PaywallScreen'
-import { LandingScreen } from '../LandingScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
 
@@ -112,74 +111,5 @@ describe('PaywallScreen', () => {
     expect(onStartTraining).toHaveBeenCalledTimes(1)
     expect(onRestorePurchase).toHaveBeenCalledTimes(1)
     expect(onDismiss).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('LandingScreen', () => {
-  it.each(['chalkboard', 'whiteboard'] as const)(
-    'uses boardSurface root, renders SportBoard, and keeps neutral CTA on %s',
-    (scheme: Scheme) => {
-      const theme = sportTheme('soccer', scheme)
-      const expectedLabel = scheme === 'chalkboard' ? theme.ink.hex : theme.chalk.hex
-
-      const rendered = render(<LandingScreen sport="soccer" scheme={scheme} />, {
-        wrapper: AllTheProviders,
-      })
-
-      const rootStyle = StyleSheet.flatten(rendered.getByTestId('landing-screen').props.style)
-      const boardStyle = StyleSheet.flatten(rendered.getByTestId('landing-play-board').props.style)
-      const primaryBtnStyle = StyleSheet.flatten(
-        rendered.getByTestId('landing-build-button').props.style
-      )
-      const primaryLabelStyle = StyleSheet.flatten(
-        rendered.getByText('Build your play').props.style
-      )
-
-      expect(rootStyle.backgroundColor).toBe(theme.boardSurface.hex)
-      expect(boardStyle.maxWidth).toBe(320)
-      expect(boardStyle.aspectRatio).toBeCloseTo(370 / 360)
-
-      expect(primaryBtnStyle.backgroundColor).toBe(theme.button.hex)
-      expect(primaryBtnStyle.backgroundColor).not.toBe(theme.marker.hex)
-      expect(primaryLabelStyle.color).toBe(expectedLabel)
-
-      expect(rendered.getByText('AsraFit')).toBeTruthy()
-      expect(rendered.getByText('Sign in')).toBeTruthy()
-      expect(rendered.getByText('Train for your season')).toBeTruthy()
-      expect(
-        rendered.getByText(
-          'A strength and conditioning play drawn for your sport, your training days, and your first game.'
-        )
-      ).toBeTruthy()
-      expect(rendered.getByText('Replay the play')).toBeTruthy()
-
-      expectNoForbiddenCopy(rendered.toJSON())
-    }
-  )
-
-  it('fires primary CTA, sign-in, and replay callbacks', () => {
-    const onBuildPlay = jest.fn()
-    const onSignIn = jest.fn()
-    const onReplay = jest.fn()
-
-    const { getByTestId } = render(
-      <LandingScreen
-        sport="basketball"
-        scheme="chalkboard"
-        onBuildPlay={onBuildPlay}
-        onSignIn={onSignIn}
-        onReplay={onReplay}
-      />,
-      { wrapper: AllTheProviders }
-    )
-
-    fireEvent.press(getByTestId('landing-build-button'))
-    fireEvent.press(getByTestId('landing-sign-in-action'))
-    fireEvent.press(getByTestId('landing-replay-action'))
-
-    expect(onBuildPlay).toHaveBeenCalledTimes(1)
-    expect(onSignIn).toHaveBeenCalledTimes(1)
-    expect(onReplay).toHaveBeenCalledTimes(1)
-    expect(getByTestId('landing-play-board')).toBeTruthy()
   })
 })

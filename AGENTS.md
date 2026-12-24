@@ -136,7 +136,7 @@ bun run test:ci                  # CI mode: bun test --randomize, then jest --ci
 bun run typecheck                # tsgo --noEmit over the whole project, tests included (typecheck:tsc for tsc fallback)
 ```
 
-Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as `Unit tests (Bun)` plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
+Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as two `Unit tests (Bun n/2)` shards, which the required `Unit tests (Bun)` check waits for, plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
 
 ### What's new
 

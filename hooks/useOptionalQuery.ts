@@ -28,7 +28,7 @@ export function useOptionalQuery<Query extends FunctionReference<'query'>>(
   const asking = key !== null && key !== failedKey
   const requests = useMemo(
     () => (asking ? { answer: { query, args: args as FunctionArgs<Query> } } : {}),
-    // `api.x.y` and the arguments are new objects on every render; the key says whether they changed
+    // The query reference and the arguments are new objects on every render; the key says whether they changed
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [asking, key]
   )
