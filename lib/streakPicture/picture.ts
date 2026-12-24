@@ -4,6 +4,7 @@ import type { SportSlug } from '../sportTokens'
 import { athletePicture } from './athlete'
 import { ballCovers, drawBallPicture } from './ball'
 import { boundsOf, withCircles } from './bounds'
+import { campfirePicture } from './campfire'
 import type { Circle, PictureBox } from './fire'
 import type { MoveFigure, Stand } from './figure'
 import type { StreakColors } from './ink'
@@ -32,7 +33,10 @@ export interface PictureInput {
   /** Beside a line of words: only what matters, as large as it fits. */
   small: boolean
   colors: StreakColors
-  /** The athlete, for a sport that has one (`createMoveFigure`). */
+  /**
+   * The athlete (`createMoveFigure`): doing the sport's move, for a sport that has
+   * one, or `SITTING` on hold.
+   */
   figure: Pick<MoveFigure, 'pose'> | null
 }
 
@@ -40,6 +44,7 @@ export interface PictureInput {
 const SMALL_BOX: PictureBox = { width: 360, height: 240, small: true }
 
 function wholePicture({ sport, look, colors, figure }: PictureInput, box: PictureBox): Whole {
+  if (look.fire === 'held') return campfirePicture({ sport, figure, box, colors })
   const move = moveOf(sport)
   if (move && figure) return athletePicture({ move, figure, look, box, colors })
   return {
@@ -55,7 +60,8 @@ export function streakPicture(input: PictureInput): StreakPicture {
   if (!small) return { ...wholePicture(input, { width, height, small }), spare: 0 }
 
   const whole = wholePicture(input, SMALL_BOX)
-  const rest = new StreakPlay(moveOf(input.sport), false).moment
+  const { sport, look } = input
+  const rest = new StreakPlay(look.fire === 'held' ? null : moveOf(sport), false).moment
   const { left, top, right, bottom } = withCircles(
     boundsOf((pen) => {
       whole.back(pen, rest)
