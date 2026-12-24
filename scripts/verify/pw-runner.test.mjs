@@ -119,11 +119,11 @@ describe('${...} scripts', () => {
   it('runs evalScript into output, and reads env vars and maestro.copiedText', () => {
     const scope = createScope({ VERIFY_URL: 'http://127.0.0.1:4173/' })
     interpolate(
-      "${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}",
+      "${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/settings#sign-out'}",
       scope
     )
     expect(interpolate('${output.signOutUrl}', scope)).toBe(
-      'http://127.0.0.1:4173/profile#sign-out'
+      'http://127.0.0.1:4173/settings#sign-out'
     )
     scope.maestro.copiedText = 'Back Squat'
     expect(interpolate({ id: 'execute-title', text: '${maestro.copiedText}' }, scope)).toEqual({

@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router'
 
 /**
- * Training Science stack, opened from Profile (not a tab). The screen draws
+ * Training Science stack, opened from App settings or Profile (not a tab). The screen draws
  * its own Back and title (RecordShell), so the native header is off.
  */
 export default function TrainingScienceLayout() {

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render as renderNative } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { sportTheme } from '../../../lib/sportTokens'
@@ -73,9 +73,9 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-/** The sheet opened from Profile, on one of its choices. */
+/** The sheet opened from App settings. `render` below taps `kind`'s choice. */
 function Sheet({
-  kind,
+  kind: _,
   origin,
   onClose = jest.fn(),
   ...rest
@@ -85,11 +85,19 @@ function Sheet({
 }) {
   return (
     <SendFeedbackSheet
-      origin={{ screen: 'profile', control: 'profile', source: 'profile', kind, ...origin }}
+      origin={{ screen: 'settings', control: 'screen', ...origin }}
       onClose={onClose}
       {...rest}
     />
   )
+}
+
+/** Renders, then taps the choice a `<Sheet kind>` names. The sheet always opens on Bug. */
+function render(...args: Parameters<typeof renderNative>) {
+  const view = renderNative(...args)
+  const { kind } = args[0].props as { kind?: FeedbackKind }
+  if (kind) fireEvent.press(view.getByTestId(`feedback-kind-${kind}`))
+  return view
 }
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
@@ -244,6 +252,7 @@ describe('typing in a feedback field', () => {
 
       rerender(sheet(false))
       rerender(sheet(true))
+      fireEvent.press(getByTestId(`feedback-kind-${kind}`))
       await act(async () => {})
       expect(queryByDisplayValue('Old draft')).toBeNull()
       expect(fields.map((id) => getByTestId(id).props.defaultValue)).toEqual(fields.map(() => ''))
@@ -402,7 +411,7 @@ describe('Send feedback', () => {
             note: 'Super clean workout flow',
             trigger: 'profile_manual',
             context: expect.objectContaining({
-              screenRoute: 'profile',
+              screenRoute: 'settings',
               programContext: { phase: 'GPP', week: 2, day: 1, skillLevel: 'Novice' },
             }),
           },
@@ -573,7 +582,6 @@ describe('Send feedback', () => {
               screen: 'sign_in',
               control: 'screen',
               source: 'screen',
-              kind: 'rating',
               workout: { exerciseName: 'Hidden' },
             }}
             onClose={onClose}
@@ -688,14 +696,14 @@ describe('Send feedback', () => {
             category: 'equipment_gym_home',
             title: 'Home mode',
             details: 'Dumbbells only',
-            context: expect.objectContaining({ screenRoute: 'profile' }),
+            context: expect.objectContaining({ screenRoute: 'settings' }),
           },
         ],
       ])
       expect(mockTrackFeedback).toHaveBeenCalledWith({
         kind: 'feature_request',
         category: 'equipment_gym_home',
-        source: 'profile',
+        source: 'screen',
       })
       expect(mockToastShow).toHaveBeenCalledWith('Idea sent!', {
         message: expect.any(String),

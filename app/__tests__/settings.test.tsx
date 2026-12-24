@@ -7,10 +7,11 @@ import { mockAndroidBack } from '../../jest/androidBack'
 
 const mockReplace = jest.fn()
 const mockNavigate = jest.fn()
+const mockPush = jest.fn()
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     back: jest.fn(),
-    push: jest.fn(),
+    push: mockPush,
     navigate: mockNavigate,
     replace: mockReplace,
   }),
@@ -60,6 +61,7 @@ jest.mock('../../hooks/useAuth', () => ({
 
 import AthleteSettingsScreen from '../(athlete)/settings'
 import { LEGAL_URLS } from '../../lib/legal'
+import { FeedbackOpener } from '../../components/feedback/opener'
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -83,7 +85,39 @@ async function openConfirmStep(screen: Awaited<ReturnType<typeof renderScreen>>)
   })
 }
 
-describe('App Settings: Support & Legal', () => {
+describe('App settings: help, feedback and account', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('opens Send feedback about App settings', () => {
+    const open = jest.fn()
+    const screen = render(
+      <FeedbackOpener.Provider value={{ current: 'settings', isOpen: false, open }}>
+        <AthleteSettingsScreen />
+      </FeedbackOpener.Provider>,
+      { wrapper }
+    )
+    fireEvent.press(screen.getByTestId('settings-send-feedback'))
+    expect(open.mock.calls).toEqual([[{ screen: 'settings', control: 'screen' }]])
+  })
+
+  it('opens Training Science, which comes back here', async () => {
+    const screen = await renderScreen()
+    fireEvent.press(screen.getByTestId('settings-training-science'))
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/(athlete)/training-science',
+      params: { from: 'settings' },
+    })
+  })
+
+  it("shows the athlete's email and signs out", async () => {
+    const screen = await renderScreen()
+    expect(screen.getByTestId('settings-email-value')).toHaveTextContent('alex@example.com')
+    await act(async () => fireEvent.press(screen.getByTestId('settings-sign-out')))
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('App settings: help and legal', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockOpenBrowser.mockResolvedValue({ type: 'opened' })

@@ -46,7 +46,13 @@ jest.mock('../../lib/analytics', () => ({
 // takes seconds on a cold cache and runs a test past its time limit.
 jest.mock('@sentry/react-native', () => ({ Mask: jest.requireActual('react-native').View }))
 
-// The Delete account sheet signs out through Clerk.
+// Follows /settings#sign-out through window, which a test posing as web doesn't have
+jest.mock('../../components/SignOutButton', () => ({
+  useSignOut: () => jest.fn(),
+  useSignOutFollow: () => {},
+}))
+
+// The Delete account sheet signs out through Clerk
 jest.mock('@clerk/clerk-expo', () => ({
   useClerk: () => ({ signOut: jest.fn() }),
 }))
@@ -83,14 +89,13 @@ describe('SettingsScreen', () => {
     __resetSessionReplayForTests()
   })
 
-  it('renders App settings with Privacy and Connect your AI assistant sections, and routes back explicitly to Profile (S9)', () => {
+  it('renders App settings with Data & privacy, and routes back explicitly to Profile (S9)', () => {
     const { getByText, getByTestId, getByLabelText } = render(<SettingsScreen />, {
       wrapper: AllTheProviders,
     })
 
     expect(getByTestId('settings-title')).toHaveTextContent('App settings')
-    expect(getByText('Privacy')).toBeTruthy()
-    expect(getByText('Connect your AI assistant')).toBeTruthy()
+    expect(getByText('Data & privacy')).toBeTruthy()
     expect(getByText('Share usage analytics')).toBeTruthy()
     expect(getByTestId('settings-analytics-supporting').props.children).toBe(
       'App activity and workout stats.'

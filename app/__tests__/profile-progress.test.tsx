@@ -19,7 +19,6 @@ const mockSetMax = jest.fn()
 const mockSetMultiple = jest.fn()
 const mockSetGender = jest.fn()
 const mockPush = jest.fn()
-const mockSignOut = jest.fn()
 
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
@@ -82,11 +81,6 @@ jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
 
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => mockSignOut,
-  useSignOutFollow: () => {},
-}))
-
 import { useProfileScreen } from '../../hooks/useProfileScreen'
 import ProfilePage from '../(athlete)/profile'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
@@ -139,7 +133,6 @@ describe('Profile', () => {
     mockSetMax.mockResolvedValue(null)
     mockSetGender.mockReset().mockResolvedValue(null)
     mockPush.mockReset()
-    mockSignOut.mockReset()
   })
 
   it('shows the loading state until the program, intake and maxes arrive', () => {
@@ -193,15 +186,12 @@ describe('Profile', () => {
     expect(view.queryByTestId('gender-sheet-save')).toBeNull()
   })
 
-  it('leads with the name, then skill and sport, then the phase word and week', () => {
+  it('leads with the name, then skill and sport, and leaves the week to Today and Program', () => {
     const { getByTestId, queryByText } = renderProfile()
     expect(getByTestId('profile-title')).toHaveTextContent('Test Athlete')
     expect(getByTestId('profile-supporting')).toHaveTextContent('Novice · Basketball')
-    expect(getByTestId('profile-phase')).toHaveTextContent('Build')
-    expect(getByTestId('profile-week')).toHaveTextContent('Week 4')
     expect(getByTestId('profile-category-value')).toHaveTextContent('Power')
-    expect(getByTestId('profile-email-value')).toHaveTextContent('athlete@example.com')
-    expect(queryByText(/GPP|Preparedness/)).toBeNull()
+    expect(queryByText(/GPP|Preparedness|Week 4|Build/)).toBeNull()
   })
 
   it('shows no progress scoreboard, even with workouts done', () => {
@@ -221,7 +211,6 @@ describe('Profile', () => {
     const { getByTestId, queryByText } = renderProfile()
     expect(getByTestId('profile-training-days-value')).toHaveTextContent('3 a week')
     expect(getByTestId('profile-experience-value')).toHaveTextContent('New to training')
-    expect(getByTestId('profile-assessment-value')).toHaveTextContent('Nov 15')
     expect(queryByText('0')).toBeNull()
   })
 
@@ -229,7 +218,6 @@ describe('Profile', () => {
     mockProgram = null
     const { getByTestId, queryByTestId } = renderProfile()
     expect(getByTestId('profile-title')).toHaveTextContent('Test Athlete')
-    expect(queryByTestId('profile-phase-line')).toBeNull()
     expect(queryByTestId('profile-category')).toBeNull()
     expect(queryByTestId('profile-supporting')).toBeNull()
   })
@@ -254,12 +242,6 @@ describe('Profile', () => {
     expect(mockPush).toHaveBeenCalledWith('/(athlete)/settings')
   })
 
-  it('opens Training Science', () => {
-    const { getByTestId } = renderProfile()
-    fireEvent.press(getByTestId('profile-training-science'))
-    expect(mockPush).toHaveBeenCalledWith('/(athlete)/training-science')
-  })
-
   it('links a Training info explanation to its Training Science section (#384)', () => {
     const { getByTestId } = renderProfile()
     fireEvent.press(getByTestId('profile-category'))
@@ -268,12 +250,6 @@ describe('Profile', () => {
       pathname: '/(athlete)/training-science',
       params: { section: 'category' },
     })
-  })
-
-  it('signs out from the Sign out text action', () => {
-    const { getByTestId } = renderProfile()
-    fireEvent.press(getByTestId('profile-sign-out'))
-    expect(mockSignOut).toHaveBeenCalled()
   })
 
   it('edits a saved max directly and saves it with setMaxBySlug', async () => {

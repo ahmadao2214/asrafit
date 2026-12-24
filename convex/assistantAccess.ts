@@ -23,7 +23,7 @@ const ACCESS_OFF = 'assistant_access_off'
  * What the assistant is told. The same for no account, never allowed and
  * turned off.
  */
-export const ACCESS_OFF_MESSAGE = `Assistant access is off for this ${APP_NAME} account, so nothing was read or changed. Only the athlete can turn it on: in the ${APP_NAME} app, open Profile, then App settings, then Assistant access. Tell them that and stop.`
+export const ACCESS_OFF_MESSAGE = `Assistant access is off for this ${APP_NAME} account, so nothing was read or changed. Only the athlete can turn it on: in the ${APP_NAME} app, open Profile, then App settings, then MCP, and turn on Assistant access. Tell them that and stop.`
 
 export function isAccessOff(error: unknown): boolean {
   // Convex can hand error data across a function call JSON-encoded

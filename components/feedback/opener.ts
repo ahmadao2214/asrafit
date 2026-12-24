@@ -11,8 +11,6 @@ export interface FeedbackOrigin {
   control: BugControl
   source?: BugSource
   workout?: WorkoutReportContext
-  /** The choice the sheet opens on. Default `bug`. */
-  kind?: FeedbackKind
 }
 
 export const FeedbackOpener = createContext<{

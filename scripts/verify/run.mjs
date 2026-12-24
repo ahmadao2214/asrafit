@@ -881,7 +881,7 @@ export function assertSettingsEquipment(output, email) {
     setup.gear.length !== 1 ||
     setup.gear[0] !== 'dumbbell'
   ) {
-    throw new Error(`App settings did not save Home with dumbbells for ${email}.`)
+    throw new Error(`Profile did not save Home with dumbbells for ${email}.`)
   }
   return { equipmentSetup: parsed.equipmentSetup }
 }

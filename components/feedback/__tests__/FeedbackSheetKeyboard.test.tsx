@@ -34,9 +34,9 @@ import { SendFeedbackSheet } from '../SendFeedbackSheet'
 // Sheet mount + Tamagui animations take ~5s on a cold CI runner.
 jest.setTimeout(20000)
 
-const sendFeedback = (kind: 'bug' | 'idea' | 'rating') => (
+const sendFeedback = (
   <SendFeedbackSheet
-    origin={{ screen: 'profile', control: 'profile', kind }}
+    origin={{ screen: 'settings', control: 'screen' }}
     onClose={jest.fn()}
     scheme="chalkboard"
   />
@@ -48,27 +48,31 @@ const SHEETS = {
     field: 'bug-details-input',
     send: 'bug-submit-button',
     snap: 92,
-    sheet: sendFeedback('bug'),
+    kind: 'feedback-kind-bug',
+    sheet: sendFeedback,
   },
   Idea: {
     id: 'feedback',
     field: 'feature-details-input',
     send: 'feature-submit-button',
     snap: 92,
-    sheet: sendFeedback('idea'),
+    kind: 'feedback-kind-idea',
+    sheet: sendFeedback,
   },
   Rating: {
     id: 'feedback',
     field: 'rating-note-input',
     send: 'rating-submit-button',
     snap: 92,
-    sheet: sendFeedback('rating'),
+    kind: 'feedback-kind-rating',
+    sheet: sendFeedback,
   },
   'The rating prompt': {
     id: 'rating-prompt',
     field: 'rating-note-input',
     send: 'rating-submit-button',
     snap: 88,
+    kind: null,
     sheet: <RatingPromptSheet onDismiss={jest.fn()} onSent={jest.fn()} scheme="chalkboard" />,
   },
 } as const
@@ -155,7 +159,8 @@ describe('feedback sheets with the Android keyboard open', () => {
     resize(pane)
     const bar = mockInsets.bottom
     const view = render(<TamaguiProvider config={config}>{SHEETS[name].sheet}</TamaguiProvider>)
-    const { id } = SHEETS[name]
+    const { id, kind } = SHEETS[name]
+    if (kind) fireEvent.press(view.getByTestId(kind))
     const layout = (height: number) =>
       fireEvent(view.getByTestId(`${id}-sheet-overlay`), 'layout', {
         nativeEvent: { layout: { height } },
@@ -840,10 +845,11 @@ describe('feedback sheets on iPhone', () => {
 
   it.each(NAMES)('%s insets its scroll area by the keyboard and lets its note grow', (name) => {
     jest.replaceProperty(Platform, 'OS', 'ios')
-    const { id, field, sheet } = SHEETS[name]
+    const { id, field, kind, sheet } = SHEETS[name]
     const { getByTestId, queryByTestId } = render(
       <TamaguiProvider config={config}>{sheet}</TamaguiProvider>
     )
+    if (kind) fireEvent.press(getByTestId(kind))
     expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBe(true)
     expect(getByTestId(field).props.scrollEnabled).toBe(false)
     // iOS measures the field at no more than this many lines, and would cut the rest off.
@@ -853,8 +859,9 @@ describe('feedback sheets on iPhone', () => {
 
   it.each(NAMES)('%s leaves both alone on Android', (name) => {
     jest.replaceProperty(Platform, 'OS', 'android')
-    const { id, field, sheet } = SHEETS[name]
+    const { id, field, kind, sheet } = SHEETS[name]
     const { getByTestId } = render(<TamaguiProvider config={config}>{sheet}</TamaguiProvider>)
+    if (kind) fireEvent.press(getByTestId(kind))
     expect(getByTestId(`${id}-sheet-scroll`).props.automaticallyAdjustKeyboardInsets).toBeFalsy()
     expect(getByTestId(field).props.scrollEnabled).toBeUndefined()
   })

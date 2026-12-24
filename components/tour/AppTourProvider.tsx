@@ -108,7 +108,15 @@ function AthleteTour({
   eligible: boolean
 }) {
   const router = useRouter()
-  const tab = currentTab(useSegments())
+  const segments: readonly string[] = useSegments()
+  const tab = currentTab(segments)
+  // Replay app tour is in App settings, which has no tab. A tour can start there,
+  // and stays open while the first tab takes over; it can't go on there.
+  const onSettings = segments[0] === '(athlete)' && segments[1] === 'settings'
+  const [leavingSettings, setLeavingSettings] = useState(false)
+  useEffect(() => {
+    if (!onSettings) setLeavingSettings(false)
+  }, [onSettings])
   const focused = useIsFocused()
   const reporting = useContext(FeedbackOpener)?.isOpen ?? false
   const [cursor, setCursor] = useState<Cursor | null>(null)
@@ -122,7 +130,7 @@ function AthleteTour({
   const [won, setWon] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const check =
-    eligible && (tab === 'profile' || ((pending || won) && tab === 'program') || claiming || cursor)
+    eligible && (onSettings || ((pending || won) && tab === 'program') || claiming || cursor)
   // Without them there is no tour, and no message: the screens say what went wrong
   const program = useOptionalQuery(
     api.userPrograms.getCurrentProgramState,
@@ -136,8 +144,9 @@ function AthleteTour({
   )
   const claim = useMutation(api.onboarding.claimAppTour)
   const finish = useMutation(api.onboarding.finishAppTour)
-  const safe =
-    hasUsableProgram(eligible, program) === true && session === null && focused && tab !== null
+  const clear = hasUsableProgram(eligible, program) === true && session === null && focused
+  const safe = clear && (tab !== null || (onSettings && leavingSettings))
+  const canReplay = clear && (tab !== null || onSettings) && !claiming
   const [targets, setTargets] = useState<Partial<Record<Step['id'], Target>>>({})
   const register = useCallback((id: Step['id'], target: Target | null) => {
     setTargets((previous) => ({ ...previous, [id]: target ?? undefined }))
@@ -244,9 +253,10 @@ function AthleteTour({
       quietToday,
       tab: wanted,
       register,
-      canReplay: safe && !claiming,
+      canReplay,
       replay: () => {
-        if (safe && !active && !claiming) {
+        if (canReplay && !active) {
+          if (onSettings) setLeavingSettings(true)
           // Replayed before it ever opened by itself: this is the athlete's one automatic tour
           if (pending && !won) {
             replayedFirst.current = true
@@ -258,7 +268,7 @@ function AthleteTour({
         }
       },
     }),
-    [active, quietToday, wanted, register, safe, claiming, go, claim, pending, won]
+    [active, quietToday, wanted, register, canReplay, onSettings, go, claim, pending, won]
   )
   return (
     <TourContext.Provider value={context}>

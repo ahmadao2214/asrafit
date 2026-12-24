@@ -25,7 +25,7 @@ jest.mock('../../lib/sentry', () => ({
 jest.mock('../../components/AuthGuard', () => ({
   AthleteOnlyRoute: ({ children }: { children: React.ReactNode }) => children,
 }))
-// The real tour, which reads the program and the session on Profile
+// The real tour, which reads the program and the session on App settings
 const mockTourAsks = jest.fn()
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: { _id: 'a1', intakeCompletedAt: 1, appTour: 'done' } }),
@@ -154,12 +154,12 @@ describe('a screen that throws inside the athlete tabs', () => {
     await open('/history')
     fireEvent.press(screen.getByText('history content 0'))
     mockFailing.add('tour')
-    fireEvent.press(screen.getByTestId('tab-profile'))
-    expect(screen.getByText('profile content 0')).toBeTruthy()
+    act(() => router.navigate('/settings'))
+    expect(screen.getByText('settings content 0')).toBeTruthy()
     expect(mockTourAsks).toHaveBeenCalled()
     expect(mockReport).toHaveBeenCalledWith(expect.anything(), { boundary: 'app-tour' })
     // What the athlete had open is still there: the tabs were not built again
-    fireEvent.press(screen.getByTestId('tab-history'))
+    act(() => router.navigate('/history'))
     expect(screen.getByText('history content 1')).toBeTruthy()
   })
 
@@ -183,6 +183,7 @@ describe('a screen that throws inside the athlete tabs', () => {
       ['/workout/execute/s1', 'execute', 'today content 0'],
       ['/settings', 'settings', 'profile content 0'],
       ['/training-science', 'science', 'profile content 0'],
+      ['/training-science?from=settings', 'science', 'settings content 0'],
     ])('Back leaves a failed %s instead of closing the app', async (url, query, content) => {
       await fromToday(url, query)
       expect(screen.getByTestId('screen-error-leave')).toBeTruthy()

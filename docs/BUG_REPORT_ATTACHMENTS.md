@@ -6,7 +6,7 @@ Attachments need native modules (one paid build), Convex file storage and a sche
 
 ## What reports hold today
 
-- Text the athlete types, a severity, the screen and control the report was opened from, the screen picked from Profile, app version and platform. Signed-in reports can also carry the workout, exercise and set names.
+- Text the athlete types, a severity, the screen and control the report was opened from, app version and platform. Signed-in reports can also carry the workout, exercise and set names.
 - The sheet says: "Text only. Leave out names, email addresses, sign-in codes and health information."
 - Reports live only in Convex `bug_reports`. Feedback alerts by email carry counts only. The `feedback-to-issues` triage never copies athlete text to GitHub.
 - Deleting an account deletes its reports (`convex/users.ts`, `ATHLETE_TABLES`). Signed-out reports are deleted 90 days after they're sent.
@@ -16,7 +16,7 @@ Attachments need native modules (one paid build), Convex file storage and a sche
 
 Offer each attachment only with per-report consent. Follow the server rule in `convex/users.ts`. Read the self-reported age group from the athlete’s program, falling back to the latest intake. Allow only 18–35 or 36+. A missing age group or an age of 14–17 keeps reports text-only. This does not verify anyone’s age.
 
-1. **Next build: a screenshot the app takes of its own screen**, only for reports opened from the flag on an allowed screen. Reports opened from Profile stay text-only, because the screen behind the sheet is Profile, not the screen the report is about. It captures only AsraFit's view (no status bar, notifications or other apps), at the moment the report opens and before the sheet covers it. The sheet shows a thumbnail with **Attach** off by default. The athlete taps it on, can view it full size, and can remove it. Nothing is attached unless they turn it on.
+1. **Next build: a screenshot the app takes of its own screen**, only for reports opened from the flag on an allowed screen. Reports opened from App settings stay text-only, because the screen behind the sheet is App settings, not the screen the report is about. It captures only AsraFit's view (no status bar, notifications or other apps), at the moment the report opens and before the sheet covers it. The sheet shows a thumbnail with **Attach** off by default. The athlete taps it on, can view it full size, and can remove it. Nothing is attached unless they turn it on.
 2. **Later: upload a screen recording the phone made.** A video-only picker, at most 30 seconds and 25 MB, shown before sending. Uploading is far smaller than building our own recorder: in-app recording needs ReplayKit / MediaProjection, an extra system permission prompt on Android, and more native code to maintain.
 
 Hold back for now: the screenshot-taken offer (iOS only tells the app that a screenshot happened, not what's in it, and Android 14+ is similar), and picking images from the camera roll. A gallery upload can contain anything on the phone.

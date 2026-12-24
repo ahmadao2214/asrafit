@@ -90,10 +90,6 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser, isLoading: false }),
 }))
-jest.mock('../../components/SignOutButton', () => ({
-  useSignOut: () => jest.fn(),
-  useSignOutFollow: () => {},
-}))
 import ProfilePage from '../(athlete)/profile'
 import { NOT_SAVED, STILL_SAVING } from '../../lib/trainingDaysSheet'
 

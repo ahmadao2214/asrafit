@@ -100,7 +100,7 @@ Replay app tour now starts from App settings, so the tour has to be able to star
 ## Wording outside these screens
 
 - What an assistant is told when access is off: "open Profile, then App settings, then MCP, and turn on Assistant access."
-- Privacy policy: "Profile → App settings → Privacy" becomes "Data & privacy". What is collected doesn't change.
+- Privacy policy: "Profile → App settings → Privacy" becomes "Data & privacy" at its next revision, not in this work. Each revision is dated and athletes agreed to it, so it isn't edited in place, and a new one would ask them to agree again over a label.
 - `docs/BUG_REPORT_ATTACHMENTS.md`: "bug icon" becomes "flag".
 - #265: "Profile" becomes "App settings".
 

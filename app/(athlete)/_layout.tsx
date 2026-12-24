@@ -61,7 +61,7 @@ export default function AthleteLayout() {
           <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
           {/* Workout stack is nested - has its own _layout.tsx */}
           <Tabs.Screen name="workout" options={{ title: 'Workout', popToTopOnBlur: true }} />
-          {/* Training Science Stack - accessed via Profile, not a tab */}
+          {/* Training Science Stack - opened from App settings or Profile, not a tab */}
           <Tabs.Screen name="training-science" options={{ title: 'Training Science' }} />
           {/* App Settings - opened from Profile, not a tab. */}
           <Tabs.Screen name="settings" options={{ title: 'Settings' }} />

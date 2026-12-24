@@ -14,6 +14,7 @@ import { HISTORY_SESSIONS, historyData } from '../../screens/record/__tests__/fi
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../screens/record/HistoryScreen'
 import { ProfileScreen } from '../../screens/record/ProfileScreen'
+import { SettingsScreen } from '../../screens/record/SettingsScreen'
 import { TextScalePreview } from '../../system'
 import { FeedbackOpener } from '../../feedback/opener'
 import { OfflineLineSpaceContext } from '../../../hooks/useWindowInsets'
@@ -105,13 +106,14 @@ function Tabs({
         />
       )
     case 'profile':
+      return <ProfileScreen {...theme} onOpenSettings={mockAction} />
+    case 'settings':
       return (
-        <ProfileScreen
+        <SettingsScreen
           {...theme}
           onReplayTour={tour.replay}
-          replayDisabled={!tour.canReplay}
-          onOpenFeedback={mockAction}
-          onOpenSettings={mockAction}
+          replayTourDisabled={!tour.canReplay}
+          onSendFeedback={mockAction}
         />
       )
     default:
@@ -296,14 +298,14 @@ describe('app tour', () => {
   })
 
   it.each([undefined, 'offered', 'skipped', 'done'])(
-    'never auto-opens for %s, and allows replay from Profile',
+    'never auto-opens for %s, and allows replay from App settings',
     (appTour) => {
       mockUser.appTour = appTour
       render(app())
       expect(mockClaim).not.toHaveBeenCalled()
-      mockSegments = ['(athlete)', 'profile']
+      mockSegments = ['(athlete)', 'settings']
       screen.rerender(app())
-      tap('profile-replay-tour')
+      tap('settings-replay-tour')
       expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
       tap('tour-skip')
       expect(mockClaim).not.toHaveBeenCalled()
@@ -317,10 +319,12 @@ describe('app tour', () => {
       mockSession = session
       render(app())
       expect(mockClaim).not.toHaveBeenCalled()
-      mockSegments = ['(athlete)', 'profile']
+      mockSegments = ['(athlete)', 'settings']
       screen.rerender(app())
-      expect(screen.getByTestId('profile-replay-tour').props.accessibilityState.disabled).toBe(true)
-      tap('profile-replay-tour')
+      expect(screen.getByTestId('settings-replay-tour').props.accessibilityState.disabled).toBe(
+        true
+      )
+      tap('settings-replay-tour')
       expect(mockNavigate).not.toHaveBeenCalled()
       expect(screen.queryByTestId('tour-skip')).toBeNull()
     }
@@ -509,16 +513,16 @@ describe('app tour', () => {
     )
     render(app())
     await opens()
-    mockSegments = ['(athlete)', 'profile']
+    mockSegments = ['(athlete)', 'settings']
     screen.rerender(app())
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     expect(mockNavigate).not.toHaveBeenCalled()
     mockUser.appTour = 'offered'
     await act(async () => {
       complete(true)
     })
     // Won while on Profile, then replayed there: one tour, and its outcome is saved
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     screen.rerender(app())
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
     tap('tour-skip')
@@ -527,9 +531,9 @@ describe('app tour', () => {
     advance(5000)
     expect(screen.queryByTestId('tour-skip')).toBeNull()
     expect(mockClaim).toHaveBeenCalledTimes(1)
-    mockSegments = ['(athlete)', 'profile']
+    mockSegments = ['(athlete)', 'settings']
     screen.rerender(app())
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     screen.rerender(app())
     expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
   })
@@ -537,9 +541,9 @@ describe('app tour', () => {
   it('never opens again by itself after a replay, even when that claim failed', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {})
     mockClaim.mockRejectedValue(new Error('server'))
-    mockSegments = ['(athlete)', 'profile']
+    mockSegments = ['(athlete)', 'settings']
     render(app())
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     screen.rerender(app())
     await act(async () => {})
     tap('tour-skip')
@@ -564,10 +568,10 @@ describe('app tour', () => {
     expect(screen.UNSAFE_getByType(Modal).props.animationType).toBe(animation)
   })
 
-  it('counts a replay from Profile as the automatic tour when it has not opened yet', async () => {
-    mockSegments = ['(athlete)', 'profile']
+  it('counts a replay from App settings as the automatic tour when it has not opened yet', async () => {
+    mockSegments = ['(athlete)', 'settings']
     render(app())
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     expect(mockClaim).toHaveBeenCalledTimes(1)
     mockUser.appTour = 'offered'
     screen.rerender(app())
@@ -614,9 +618,9 @@ describe('app tour', () => {
         </AppTourProvider>
       </TamaguiProvider>
     )
-    mockSegments = ['(athlete)', 'profile']
+    mockSegments = ['(athlete)', 'settings']
     render(tree())
-    tap('profile-replay-tour')
+    tap('settings-replay-tour')
     next('week')
     next('workout')
     next('history')
@@ -630,16 +634,16 @@ describe('app tour', () => {
     expect(observe).toHaveBeenLastCalledWith(false)
   })
 
-  it('walks only the tabs and anchors to the existing private report action', async () => {
+  it('walks only the tabs and ends on the App settings row', async () => {
     render(app())
     await opens()
     next('week')
     next('workout')
     next('history')
-    expect(screen.getAllByTestId('profile-feedback-bug')).toHaveLength(1)
-    const report = screen.getByTestId('tour-hint-report').props.children
-    expect(report).toMatch(/Report a bug privately here/)
-    expect(report).not.toMatch(/flag/i)
+    expect(screen.getAllByTestId('profile-app-settings')).toHaveLength(1)
+    expect(screen.getByTestId('tour-hint-settings')).toHaveTextContent(
+      'Find Training Science and send feedback here.'
+    )
     tap('tour-done')
     expect(screen.queryByTestId('tour-skip')).toBeNull()
     expect(mockFinish).toHaveBeenCalledWith({ outcome: 'done' })
@@ -664,8 +668,22 @@ describe('app tour', () => {
     expect(screen.getByTestId('tour-done')).toBeTruthy()
     tap('tour-skip')
     expect(mockNavigate).toHaveBeenLastCalledWith('/(athlete)/profile')
-    expect(screen.getByTestId('profile-feedback-bug')).toBeTruthy()
+    expect(screen.getByTestId('profile-app-settings')).toBeTruthy()
     expect(mockAction).not.toHaveBeenCalled()
+  })
+
+  it('ends a replay when the athlete goes back to App settings, and lets them start another', () => {
+    mockSegments = ['(athlete)', 'settings']
+    render(app())
+    tap('settings-replay-tour')
+    screen.rerender(app())
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    mockSegments = ['(athlete)', 'settings']
+    screen.rerender(app())
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    tap('settings-replay-tour')
+    screen.rerender(app())
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
   })
 
   it('shows the next session on a rest day and skips the absent Start in both directions', async () => {
