@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
+import { useWebKeyboardInset } from '../../../hooks/useWebKeyboardInset'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
   ALL_SPORTS,
@@ -146,7 +147,7 @@ export interface FirstRunSportScreenProps {
   testID?: string
 }
 
-type TileWidth = '23.5%' | '31.5%' | '48.5%'
+type TileWidth = '23.5%' | '31.5%' | '48.5%' | '100%'
 
 interface SportTileProps {
   slug: SportSlug
@@ -301,9 +302,11 @@ const SEARCH_FIELD = 48
 /** Everything on the step besides the two rows of popular tiles: two labels, the search field and the gaps. */
 const AROUND_TILES = 16 + 12 + 8 + 12 + 16 + 12 + SEARCH_FIELD
 
-function SportGrid({ children }: { children: React.ReactNode }) {
+function SportGrid({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <RNView
+      role="radiogroup"
+      accessibilityLabel={label}
       style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}
     >
       {children}
@@ -393,7 +396,9 @@ export function FirstRunSportScreen({
   const columns = popularColumns(width, fontScale)
   const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
   const tight = tightLabels(width, fontScale)
-  const room = questionRoom(useStageWindow(), useSafeAreaInsets())
+  // A phone browser's window shrinks under its keyboard. The tiles keep their
+  // size there, so the field stays where the page scrolls to.
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets()) + useWebKeyboardInset()
   const tileHeight = shareRoom(room - AROUND_TILES, 2, POPULAR_TILE.min, POPULAR_TILE.max)
 
   const pinnedSports = useMemo(
@@ -421,24 +426,23 @@ export function FirstRunSportScreen({
     return [...pinnedSports, ...rest].filter((slug) => matchesSearch(slug, words))
   }, [availableSports, pinnedSports, searched])
 
-  const tabStopSlug = useMemo(() => {
-    const visible = [...pinnedSports, ...listedSports]
-    return visible.find((slug) => slug === selectedSlug) ?? visible[0]
-  }, [pinnedSports, listedSports, selectedSlug])
+  const results: readonly SportSlug[] = listedSports.length > 0 ? listedSports : [ANY_SPORT]
+  /** Popular and the list are a group each, and the Tab key stops once in both. */
+  const tabStop = (group: readonly SportSlug[]) =>
+    group.find((slug) => slug === selectedSlug) ?? group[0]
 
-  const listedTile = (slug: SportSlug) => {
-    // Its tile under Popular is the one the Tab key stops at.
-    const twice = PINNED.has(slug)
+  const listedTile = (slug: SportSlug, tileWidth: TileWidth = '31.5%') => {
     return (
       <SportTile
         key={slug}
-        testID={twice ? `sport-match-${slug}` : undefined}
+        // A popular sport has its own tile above.
+        testID={PINNED.has(slug) ? `sport-match-${slug}` : undefined}
         slug={slug}
         displayName={SPORT_DISPLAY_NAMES[slug]}
         selected={slug === selectedSlug}
-        isTabStop={!twice && slug === tabStopSlug}
+        isTabStop={slug === tabStop(results)}
         height={SMALL_TILE}
-        width="31.5%"
+        width={tileWidth}
         markerColor={roles.marker}
         wordsColor={roles.words}
         mutedColor={mutedColor}
@@ -467,15 +471,9 @@ export function FirstRunSportScreen({
       onScrollDrag={onScrollDrag}
       testID={testID}
     >
-      <YStack
-        gap="$3"
-        role="radiogroup"
-        accessibilityLabel="Sports"
-        testID="sport-radio-group"
-        onLayout={onGroupLayout}
-      >
+      <YStack gap="$3" testID="sport-choices" onLayout={onGroupLayout}>
         <Overline testID="sport-popular-label">Popular</Overline>
-        <SportGrid>
+        <SportGrid label="Popular sports">
           {pinnedSports.map((slug, i) => (
             <SportTile
               key={slug}
@@ -484,7 +482,7 @@ export function FirstRunSportScreen({
               label={tight ? TWO_LINE_LABELS[slug] : undefined}
               labelMinHeight={twoLineRows.has(Math.floor(i / columns)) ? twoLines : undefined}
               selected={slug === selectedSlug}
-              isTabStop={slug === tabStopSlug}
+              isTabStop={slug === tabStop(pinnedSports)}
               height={tileHeight}
               width={popularWidth}
               markerColor={roles.marker}
@@ -528,17 +526,29 @@ export function FirstRunSportScreen({
           }}
         />
         {/* A short result still leaves the page room to hold the field at the top. */}
-        <YStack minH={searched ? room - SEARCH_FIELD - SPACE[3] : undefined}>
+        <YStack
+          testID="sport-search-results"
+          minH={searched ? room - SEARCH_FIELD - SPACE[3] : undefined}
+        >
           {listedSports.length > 0 ? (
-            <SportGrid>
-              {listedSports.map(listedTile)}
+            <SportGrid label="All sports">
+              {listedSports.map((slug) => listedTile(slug))}
               <GridPad count={listedSports.length} columns={3} width="31.5%" />
             </SportGrid>
           ) : (
             <XStack gap="$3" items="center" testID="sport-search-empty">
-              {availableSports.includes(ANY_SPORT) ? listedTile(ANY_SPORT) : null}
+              {availableSports.includes(ANY_SPORT) ? (
+                <RNView
+                  role="radiogroup"
+                  accessibilityLabel="All sports"
+                  style={{ width: '31.5%' }}
+                >
+                  {listedTile(ANY_SPORT, '100%')}
+                </RNView>
+              ) : null}
               <YStack flex={1}>
-                <StatusNote testID="sport-search-empty-title">{`No match for “${searched}”.`}</StatusNote>
+                {/* Without the search in it, so it is read out once and not on every letter. */}
+                <StatusNote testID="sport-search-empty-title">No sport by that name.</StatusNote>
                 {availableSports.includes(ANY_SPORT) ? (
                   <Supporting>Not on our list? Start with General Fitness.</Supporting>
                 ) : null}

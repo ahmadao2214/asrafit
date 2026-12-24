@@ -1,5 +1,12 @@
 import React from 'react'
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, type KeyboardEvent } from 'react-native'
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  type KeyboardEvent,
+} from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -83,10 +90,15 @@ describe('Step 1, the sport', () => {
   it('offers General Fitness and the whole list when nothing matches', () => {
     render(<FirstRunSportScreen {...base} />, { wrapper })
     search(' Curling ')
-    expect(screen.getByText('No match for “Curling”.')).toBeTruthy()
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
     press('sport-match-general-fitness')
     expect(base.onSelectSport).toHaveBeenLastCalledWith('general-fitness')
+    // Without this room the page can't scroll the field up over a keyboard.
+    const room = () =>
+      StyleSheet.flatten(screen.getByTestId('sport-search-results').props.style)?.minHeight
+    expect(room()).toBeGreaterThan(300)
     press('sport-search-clear')
+    expect(room()).toBeUndefined()
     expect(screen.getByLabelText('Search sports').props.value).toBe('')
     expect(screen.queryByTestId('sport-search-empty')).toBeNull()
     expect(screen.getByTestId('sport-row-golf')).toBeTruthy()
@@ -96,7 +108,7 @@ describe('Step 1, the sport', () => {
     const availableSports = ALL_SPORTS.filter((slug) => slug !== 'general-fitness')
     render(<FirstRunSportScreen {...base} availableSports={availableSports} />, { wrapper })
     search('curling')
-    expect(screen.getByText('No match for “curling”.')).toBeTruthy()
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
     expect(screen.queryByText(/General Fitness/)).toBeNull()
   })
 
@@ -106,7 +118,7 @@ describe('Step 1, the sport', () => {
     const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
     const lay = (element: ReturnType<typeof screen.getByTestId>, y: number) =>
       fireEvent(element, 'layout', { nativeEvent: { layout: { x: 0, y, width: 361, height: 48 } } })
-    lay(screen.getByTestId('sport-radio-group'), 40)
+    lay(screen.getByTestId('sport-choices'), 40)
     lay(screen.getByLabelText('Search sports'), 330)
     expect(scrollTo).not.toHaveBeenCalled()
 
@@ -140,7 +152,7 @@ describe('Step 1, the sport', () => {
       'pickleball',
     ])
     search('pickle')
-    expect(screen.getByText('No match for “pickle”.')).toBeTruthy()
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
   })
 
   it('fits the popular names in their tiles at every text size', () => {
