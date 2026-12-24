@@ -33,6 +33,14 @@ jest.mock('../../lib/tellAthlete', () => ({
 import { AthleteOnlyRoute } from '../AuthGuard'
 import { useSignOut } from '../SignOutButton'
 
+// CI runs the tests in any order
+beforeEach(() => {
+  mockSignOut.mockClear()
+  mockGetToken.mockClear()
+  mockReplace.mockReset()
+  mockTell.mockClear()
+})
+
 afterEach(() => {
   rememberAthleteSport(null)
   mockAuth = { isAuthenticated: true, isLoading: false, user: { intakeCompletedAt: 1 } }
@@ -85,9 +93,6 @@ describe('remembered loading sport on sign-out', () => {
 
 describe('signing out without a connection', () => {
   const signOut = async () => {
-    mockSignOut.mockClear()
-    mockReplace.mockClear()
-    mockTell.mockClear()
     const { result } = renderHook(() => useSignOut())
     await act(async () => {
       await result.current()
@@ -107,10 +112,7 @@ describe('signing out without a connection', () => {
     jest.useFakeTimers()
     try {
       let answer!: (token: string) => void
-      mockGetToken.mockClear()
       mockGetToken.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-      mockSignOut.mockClear()
-      mockTell.mockClear()
       const { result } = renderHook(() => useSignOut())
       const taps = [result.current(), result.current()]
       await act(async () => {
