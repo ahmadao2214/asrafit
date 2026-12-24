@@ -26,7 +26,8 @@ export type AgeGroup = '14-17' | '18-35' | '36+'
 export type Phase = 'GPP' | 'SPP' | 'SSP'
 
 // Category-specific intensity types
-export type CategoryId = 1 | 2 | 3 | 4
+export const CATEGORY_IDS = [1, 2, 3, 4, 5, 6, 7] as const
+export type CategoryId = (typeof CATEGORY_IDS)[number]
 export type ExperienceBucket = '0-1' | '2-5' | '6+'
 export type ExerciseFocus = 'strength' | 'power' | 'bodyweight'
 export type ExercisePrescriptionProfile =
@@ -325,8 +326,11 @@ export const PHASE_INTENSITY_RANGES: Record<Phase, PhaseIntensityRange> = {
  * - 2: Power (Basketball, Volleyball)
  * - 3: Rotational (Baseball, Tennis, Golf)
  * - 4: Strength (Wrestling, Football)
+ *
+ * Speed (5) and Keeper (7) are dosed like Power, Defense (6) like Strength:
+ * the exercises set them apart, not the sets and reps.
  */
-export const CATEGORY_PHASE_CONFIG: Record<CategoryId, Record<Phase, CategoryPhaseConfig>> = {
+const BASE_PHASE_CONFIG: Record<1 | 2 | 3 | 4, Record<Phase, CategoryPhaseConfig>> = {
   // Category 1: Endurance (Soccer, Hockey, Lacrosse)
   1: {
     GPP: {
@@ -435,6 +439,13 @@ export const CATEGORY_PHASE_CONFIG: Record<CategoryId, Record<Phase, CategoryPha
       rpe: { min: 8, max: 9 },
     },
   },
+}
+
+export const CATEGORY_PHASE_CONFIG: Record<CategoryId, Record<Phase, CategoryPhaseConfig>> = {
+  ...BASE_PHASE_CONFIG,
+  5: BASE_PHASE_CONFIG[2],
+  6: BASE_PHASE_CONFIG[4],
+  7: BASE_PHASE_CONFIG[2],
 }
 
 /**
@@ -1091,7 +1102,7 @@ function getPrimaryLoadedLiftParameters(
   config: CategoryPhaseConfig
 ): ScaledCategoryParameters {
   const safetyConstraints = AGE_SAFETY_CONSTRAINTS[ageGroup]
-  const intensityTrack = categoryId === 4 ? 'max_strength' : 'general'
+  const intensityTrack = categoryId === 4 || categoryId === 6 ? 'max_strength' : 'general'
   const phaseTargetPercent = PRIMARY_LOADED_PERCENT_BY_PHASE[intensityTrack][phase]
   const targetPercent = Math.min(
     experienceBucket === '0-1' ? FIRST_YEAR_PRIMARY_PERCENT : phaseTargetPercent,
@@ -1237,7 +1248,7 @@ function getPowerConditioningParameters(
  * It calculates the appropriate sets, reps, rest, tempo, RPE, and 1RM%
  * based on the athlete's profile.
  *
- * @param categoryId - Sport category (1-4)
+ * @param categoryId - Training category (1-7)
  * @param phase - Training phase (GPP, SPP, SSP)
  * @param ageGroup - Athlete's age group
  * @param yearsOfExperience - Years of training experience
@@ -2082,6 +2093,9 @@ export function getCategoryName(categoryId: CategoryId): string {
     2: 'Power',
     3: 'Rotational',
     4: 'Strength',
+    5: 'Speed',
+    6: 'Defense',
+    7: 'Keeper',
   }
   return names[categoryId]
 }
@@ -2095,6 +2109,10 @@ export function getCategorySports(categoryId: CategoryId): string[] {
     2: ['Basketball', 'Volleyball'],
     3: ['Baseball', 'Tennis', 'Golf'],
     4: ['Wrestling', 'Football'],
+    // Reached through a position, never by a whole sport
+    5: [],
+    6: [],
+    7: [],
   }
   return sports[categoryId]
 }

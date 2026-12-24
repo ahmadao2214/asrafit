@@ -58,6 +58,7 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   db_shoulder_press: ['half_kneeling_press', 'push_up', 'wall_push_up'],
   half_kneeling_press: ['push_up', 'wall_push_up'],
   overhead_press: ['half_kneeling_press', 'pike_pushup', 'push_up'],
+  landmine_press: ['half_kneeling_press', 'pike_pushup', 'push_up'],
   push_press: ['half_kneeling_press', 'pike_pushup', 'explosive_pushup'],
 
   // Pull
@@ -95,6 +96,7 @@ export const HOME_SWAPS: Readonly<Record<string, readonly string[]>> = {
   rotational_med_ball_slam: ['skater_jump', 'skater_hops', 'bicycle_crunch'],
   med_ball_rotational_throw: ['band_woodchop', 'skater_jump', 'bicycle_crunch'],
   med_ball_chest_pass: ['push_up', 'wall_push_up'],
+  med_ball_overhead_pass: ['broad_jump', 'skater_jump'],
 
   // Carries and sleds
   trap_bar_carry: ['farmers_carry', 'suitcase_carry', ...crawls],

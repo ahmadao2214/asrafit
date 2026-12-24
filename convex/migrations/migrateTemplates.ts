@@ -1,6 +1,7 @@
 import { internalMutation } from '../_generated/server'
 import { v } from 'convex/values'
 import { generateTemplate, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
+import { CATEGORY_IDS } from '../intensityScaling'
 import type { GppCategoryId } from '../generateTemplates'
 
 /**
@@ -26,8 +27,8 @@ export const migrateTemplates = internalMutation({
   },
   handler: async (ctx, args) => {
     const categoryId = args.categoryId as GppCategoryId
-    if (![1, 2, 3, 4].includes(categoryId)) {
-      throw new Error('Invalid category ID. Must be 1, 2, 3, or 4.')
+    if (!CATEGORY_IDS.includes(categoryId)) {
+      throw new Error(`Invalid category ID. Must be one of ${CATEGORY_IDS.join(', ')}.`)
     }
 
     const results = {

@@ -326,11 +326,15 @@ export const REPLACED_INSTRUCTIONS: Record<string, string> = {
     'Hold kettlebells in front rack position (resting on forearms at shoulders). Walk while maintaining upright posture against the forward load.',
   goblet_carry:
     'Hold a dumbbell or kettlebell at chest height (goblet position). Walk with controlled steps, keeping torso upright and core engaged.',
+  hamstring_curl:
+    'Using a leg curl machine, curl heels toward glutes while keeping hips pressed down. Control the weight on the way back.',
   half_kneeling_press:
     'From half-kneeling position (one knee down), press weight overhead. The position challenges hip stability while pressing.',
   jog: 'Light jog at conversational pace. Focus on relaxed shoulders, quick turnover, and landing softly.',
   jump_squat: 'Perform a squat, then explode upward into a jump. Land softly and repeat.',
   knee_plank: 'Hold plank position with knees on the ground. Easier than standard plank.',
+  knee_side_plank:
+    'Side plank position but with bottom knee bent and on floor. Easier entry point to side plank progression.',
   lateral_single_leg_bounds:
     'Explosive lateral bounds, maximizing distance on each jump. Full power lateral plyometric movement.',
   pallof_press_march:
@@ -1805,7 +1809,7 @@ export const EXERCISES = [
     equipment: ['cable_machine'],
     difficulty: 'beginner' as const,
     instructions:
-      'Using a leg curl machine, curl heels toward glutes while keeping hips pressed down. Control the weight on the way back.',
+      'Set the leg curl machine so the pad sits just above your heels and your knees line up with its hinge. Curl your heels toward your glutes and keep your hips pressed into the pad. Lower the weight slowly until your legs are almost straight. Feel it in the back of your thighs. The common fault is the hips lifting to help: use less weight if they do.',
     progressions: {
       harder: 'band_assisted_nordic_curl',
     },
@@ -2407,7 +2411,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Side plank position but with bottom knee bent and on floor. Easier entry point to side plank progression.',
+      'Lie on your side with your elbow under your shoulder, forearm on the floor, and both knees bent. Lift your hips until your body makes one straight line from head to knees. Hold that line and keep breathing, then do the same on the other side. Feel it along the side of your waist nearest the floor. The common fault is the hips dropping or rolling forward.',
     progressions: {
       harder: 'side_plank',
     },

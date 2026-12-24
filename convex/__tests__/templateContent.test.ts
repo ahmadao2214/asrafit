@@ -24,7 +24,7 @@ import {
  * `e2e.test.ts`), so these walk every one the generator makes.
  */
 
-const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4]
+const CATEGORIES: GppCategoryId[] = [1, 2, 3, 4, 5, 6, 7]
 const bySlug = new Map(EXERCISES.map((e) => [e.slug, e]))
 
 function* everyTemplate() {
@@ -203,8 +203,9 @@ describe('instructions for existing exercise rows', () => {
             }
     }
     // Its old text timed the landing too ("stick each landing for 2 seconds"), so only a
-    // row that lost its text gains that dose back
-    expect([...changedFromBlank]).toEqual(['deceleration_skater_jump'])
+    // row that lost its text gains that dose back. The leg curl's old text asked for a
+    // controlled return too.
+    expect([...changedFromBlank]).toEqual(['deceleration_skater_jump', 'hamstring_curl'])
   })
 
   it('previews by default, fills blanks once and preserves coach edits and unrelated rows', async () => {

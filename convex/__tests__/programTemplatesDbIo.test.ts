@@ -6,7 +6,7 @@ import { convexModules } from '../../jest/convexModules'
 const modules = convexModules()
 
 describe('program_templates DB I/O optimized queries', () => {
-  it('seedStatus reports false until all 4 categories have at least one template', async () => {
+  it('seedStatus reports false until every category has at least one template', async () => {
     const t = convexTest(schema, modules)
 
     expect(await t.query(api.programTemplates.seedStatus, {})).toEqual({
@@ -54,6 +54,9 @@ describe('program_templates DB I/O optimized queries', () => {
     })
 
     await insertTemplate(4)
+    await insertTemplate(5)
+    await insertTemplate(6)
+    await insertTemplate(7)
 
     expect(await t.query(api.programTemplates.seedStatus, {})).toEqual({
       hasTemplates: true,
