@@ -896,7 +896,7 @@ describe('ProgramMonthScreen', () => {
   const label = (rendered: ReturnType<typeof render>, date: number) =>
     rendered.getByTestId(cell(date)).props.accessibilityLabel
 
-  it('shows History’s calendar with the workouts ahead on it, and today’s workout under it', () => {
+  it('shows the calendar with the workouts ahead on it, and today’s workout under it', () => {
     const theme = sportTheme('basketball', 'whiteboard')
     const onPickUp = jest.fn()
     const rendered = render(
@@ -919,7 +919,7 @@ describe('ProgramMonthScreen', () => {
     expect(label(rendered, 26)).toBe('Thursday, November 26, Rest')
 
     expect(rendered.getByTestId('program-month-selected-day')).toHaveTextContent(
-      /Wednesday, November 25.*Lower Body Foundation/
+      /Wed, Nov 25.*Lower Body Foundation/
     )
     fireEvent.press(rendered.getByTestId('program-month-workout-0-move'))
     expect(onPickUp).toHaveBeenCalledWith(expect.objectContaining({ dateISO: '2026-11-25' }))
@@ -936,6 +936,164 @@ describe('ProgramMonthScreen', () => {
     expect(on(23).queryByTestId('program-month-workout-0-move')).toBeNull()
     expect(on(30).queryByTestId('program-month-workout-0-move')).toBeNull()
     expect(on(26).getByTestId('program-month-selected-day')).toHaveTextContent(/Rest/)
+  })
+
+  describe('a day with a workout done or not finished', () => {
+    const calendar = {
+      ...MONTH_CALENDAR,
+      '2026-11-23': {
+        workouts: [
+          {
+            ...MONTH_CALENDAR['2026-11-23'].workouts[0],
+            sessionId: 's1',
+            totalDurationSeconds: 2520,
+          },
+        ],
+      },
+      // Done and planned on one day
+      '2026-11-27': {
+        workouts: [
+          {
+            ...MONTH_CALENDAR['2026-11-24'].workouts[0],
+            loggedOnly: true,
+            sessionId: 's2',
+            name: 'Upper Strength',
+          },
+          ...MONTH_CALENDAR['2026-11-27'].workouts,
+        ],
+      },
+    }
+    const started = (date: string, day: number, name: string) => ({
+      sessionId: `q-${day}`,
+      templateId: `t-4-${day}`,
+      slot: { phase: 'GPP' as const, week: 4, day },
+      name,
+      date,
+    })
+    const unfinished = [
+      // Its workout is still on that day, and one started on a rest day
+      started('2026-11-19', 6, 'Missed Mobility'),
+      started('2026-11-20', 4, 'Upper Push/Pull'),
+    ]
+    const show = (
+      date: number,
+      props: Partial<React.ComponentProps<typeof ProgramMonthScreen>> = {}
+    ) => {
+      const selectedDay = Date.UTC(2026, 10, date) / 864e5
+      const { month } = MONTH
+      const today = WEDNESDAY_9AM
+      const actions = {
+        onOpenWorkout: jest.fn(),
+        onSeeInHistory: jest.fn(),
+        onPickUp: jest.fn(),
+      }
+      const rendered = render(
+        <ProgramMonthScreen
+          {...monthScheduleFrom({ calendar, unfinished, today, month, selectedDay })}
+          {...actions}
+          {...props}
+        />,
+        wrap
+      )
+      return { ...rendered, ...actions, selectedDay }
+    }
+    const listed = (rendered: ReturnType<typeof show>) =>
+      rendered.getByTestId('program-month-selected-day')
+
+    it('lists a finished one by its name and length, to open or to see in History', () => {
+      const view = show(23)
+      expect(listed(view)).toHaveTextContent('Mon, Nov 23Power & Conditioning42 minSee in History')
+      expect(view.queryByTestId('program-month-workout-0-open')).toBeNull()
+      fireEvent.press(
+        view.getByRole('button', { name: 'Power & Conditioning, 42 min. Done. Open review.' })
+      )
+      expect(view.onOpenWorkout).toHaveBeenCalledWith(
+        expect.objectContaining({ templateId: 't-4-1', sessionId: 's1' })
+      )
+      fireEvent.press(view.getByText('See in History'))
+      expect(view.onSeeInHistory).toHaveBeenCalledWith(view.selectedDay)
+    })
+
+    it('draws and lists a started workout once, still able to move', () => {
+      const view = show(19)
+      expect(label(view, 19)).toBe('Thursday, November 19, Missed Mobility, Not finished')
+      expect(view.queryByTestId(`${cell(19)}-word`)).toBeNull()
+      expect(listed(view)).toHaveTextContent(
+        'Thu, Nov 19Missed MobilityNot finishedMoveSee in History'
+      )
+      fireEvent.press(view.getByRole('button', { name: 'Move Missed Mobility' }))
+      expect(view.onPickUp).toHaveBeenCalledWith(expect.objectContaining({ dateISO: '2026-11-19' }))
+    })
+
+    it('lists one started on a free day, with nothing to move there', () => {
+      const view = show(20)
+      expect(label(view, 20)).toBe('Friday, November 20, Upper Push/Pull, Not finished')
+      expect(view.queryByRole('button', { name: /^Move/ })).toBeNull()
+      fireEvent.press(
+        view.getByRole('button', { name: 'Upper Push/Pull. Not finished. Open workout.' })
+      )
+      expect(view.onOpenWorkout).toHaveBeenCalledWith(
+        expect.objectContaining({ templateId: 't-4-4', slot: { phase: 'GPP', week: 4, day: 4 } })
+      )
+      expect(view.onOpenWorkout.mock.calls[0][0].sessionId).toBeUndefined()
+    })
+
+    it('lists what was done, one link, then what is planned on the same day', () => {
+      const view = show(27)
+      expect(label(view, 27)).toBe('Friday, November 27, Upper Strength, Done, Upper Push/Pull')
+      expect(view.getByTestId(`${cell(27)}-word`)).toHaveTextContent('Upper')
+      expect(listed(view)).toHaveTextContent(
+        /^Fri, Nov 27Upper StrengthSee in HistoryUpper Push\/Pull.*Move$/
+      )
+      expect(view.getAllByText('See in History')).toHaveLength(1)
+    })
+
+    it('takes a tap on a cross as the move while a workout is picked up', () => {
+      const [onSelectDay, onNotice] = [jest.fn(), jest.fn()]
+      const view = show(25, { move: PICKED_WEDNESDAY, onSelectDay, onNotice })
+      fireEvent.press(view.getByTestId(cell(23)))
+      expect(onNotice).toHaveBeenLastCalledWith(
+        'Power & Conditioning is done, so it stays on its day.'
+      )
+      expect(onSelectDay).not.toHaveBeenCalled()
+    })
+
+    it('picks up the workout the tile names, not one already started that day', () => {
+      const lower = MONTH_CALENDAR['2026-11-25'].workouts[0]
+      const upper = MONTH_CALENDAR['2026-11-27'].workouts[0]
+      const day = Date.UTC(2026, 10, 25) / 864e5
+      const month = monthScheduleFrom({
+        calendar: { '2026-11-25': { workouts: [lower, upper] } },
+        unfinished: [started('2026-11-25', lower.day, lower.name)],
+        today: WEDNESDAY_9AM,
+        month: MONTH.month,
+        selectedDay: day,
+      })
+      const onMoveTo = jest.fn()
+      const view = show(25, { ...month, onMoveTo })
+      expect(view.getByTestId(`${cell(25)}-word`)).toHaveTextContent('Upper')
+      const drag = holdDate(view, 25)
+      drag.to(...middle(26))
+      drag.release()
+      expect(onMoveTo).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Upper Push/Pull' }),
+        expect.objectContaining({ dateISO: '2026-11-26' })
+      )
+    })
+
+    it('has no way to History before the first finished workout: it is empty', () => {
+      const days = { '2026-11-25': MONTH_CALENDAR['2026-11-25'] }
+      const month = monthScheduleFrom({
+        calendar: days,
+        unfinished,
+        today: WEDNESDAY_9AM,
+        month: MONTH.month,
+        selectedDay: Date.UTC(2026, 10, 20) / 864e5,
+      })
+      const view = show(20, month)
+      expect(listed(view)).toHaveTextContent('Fri, Nov 20Upper Push/PullNot finished')
+      expect(view.queryByTestId('program-month-see-in-history')).toBeNull()
+    })
   })
 
   it('outlines and speaks every day that takes the picked-up workout, and says why another won’t', () => {
@@ -1089,21 +1247,28 @@ describe('ProgramMonthScreen', () => {
     )
   })
 
-  it('springs back and says why, and says why a done workout can’t be held', () => {
+  it('springs back and says why, and lists a done workout that is held', () => {
     const onMoveTo = jest.fn()
     const onNotice = jest.fn()
+    const onSelectDay = jest.fn()
     const rendered = render(
-      <ProgramMonthScreen {...MONTH} onMoveTo={onMoveTo} onNotice={onNotice} />,
+      <ProgramMonthScreen
+        {...MONTH}
+        onMoveTo={onMoveTo}
+        onNotice={onNotice}
+        onSelectDay={onSelectDay}
+      />,
       wrap
     )
     const drag = holdDate(rendered, 25)
     drag.to(...middle(20))
     drag.release()
     expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
+    // A slow tap on a crossed-off day lists it, like a quick one
+    expect(onSelectDay).not.toHaveBeenCalled()
     fireEvent(rendered.getByTestId(cell(23)), 'longPress', fingerAt(0, 0, 4))
-    expect(onNotice).toHaveBeenLastCalledWith(
-      'Power & Conditioning is done, so it stays on its day.'
-    )
+    expect(onSelectDay).toHaveBeenCalledWith(Date.UTC(2026, 10, 23) / 864e5)
+    expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
     // A missed workout swaps with nobody, but any free day takes it
     const missed = holdDate(rendered, 19)
     missed.to(...middle(27), 5)

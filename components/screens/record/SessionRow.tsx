@@ -6,48 +6,63 @@ import type { HistorySession } from '../../../lib/historyScreen'
 import { RowMark } from '../../calendar/CalendarMarks'
 import { Body, MUTED_OPACITY, Supporting, useSystemRoles } from '../../system'
 
+/** What a row needs of a session. */
+export type RowSession = Pick<HistorySession, 'id' | 'name' | 'dateLabel' | 'minutes' | 'status'>
+
 /**
  * What VoiceOver reads for a row: a finished session opens its review; a
  * session not finished opens its workout, where Resume Workout or Start
  * Workout picks it back up.
  */
-export function sessionAccessibilityLabel(session: HistorySession): string {
-  const base = `${session.name}, ${session.dateLabel}.`
+export function sessionAccessibilityLabel(session: RowSession, dated = true): string {
+  const { name, dateLabel, minutes } = session
+  const detail = dated ? dateLabel : minutes ? `${minutes} min` : null
+  const base = detail ? `${name}, ${detail}.` : `${name}.`
   return session.status === 'not-finished'
     ? `${base} Not finished. Open workout.`
     : `${base} Done. Open review.`
 }
 
-/** `Fri, Dec 11 · 49 min`, or `Not finished · Mon, Nov 23`. */
-export function sessionMeta({ status, dateLabel, minutes }: HistorySession): string {
-  if (status === 'not-finished') return `Not finished · ${dateLabel}`
-  return minutes ? `${dateLabel} · ${minutes} min` : dateLabel
+/** `Fri, Dec 11 · 49 min`, or `Not finished · Mon, Nov 23`. Under its own date: `49 min`, or `Not finished`. */
+export function sessionMeta({ status, dateLabel, minutes }: RowSession, dated = true): string {
+  const day = dated ? [dateLabel] : []
+  if (status === 'not-finished') return ['Not finished', ...day].join(' · ')
+  return [...day, ...(minutes ? [`${minutes} min`] : [])].join(' · ')
 }
 
-/** One workout on History: its mark, its name, its day and length. */
-export function SessionRow({
+/** One workout done or not finished, on History and under Program's month: its mark, name, day and length. */
+export function SessionRow<S extends RowSession>({
   session,
+  dated = true,
   markColor,
   targetRef,
   onOpen,
+  action,
   testID,
 }: {
-  session: HistorySession
+  session: S
+  /** False under a heading that already says the day. */
+  dated?: boolean
   /** In place of the words, for the chosen week's marks. */
   markColor?: ColorTokens
   targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
-  onOpen: (session: HistorySession) => void
+  onOpen: (session: S) => void
+  /** Another button at the end of the row, in the arrow's place. */
+  action?: React.ReactNode
   testID: string
 }) {
   const roles = useSystemRoles()
-  return (
+  const meta = sessionMeta(session, dated)
+  const row = (
     <Pressable
       ref={targetRef}
       testID={testID}
       onPress={() => onOpen(session)}
       accessibilityRole="button"
-      accessibilityLabel={sessionAccessibilityLabel(session)}
+      accessibilityLabel={sessionAccessibilityLabel(session, dated)}
       style={({ pressed }) => ({
+        flexGrow: action ? 1 : undefined,
+        flexShrink: action ? 1 : undefined,
         opacity: pressed ? MUTED_OPACITY : 1,
         cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
       })}
@@ -59,22 +74,33 @@ export function SessionRow({
           <Body fontWeight="600" text="left" testID={`${testID}-name`}>
             {session.name}
           </Body>
-          <Supporting numeric text="left" testID={`${testID}-meta`}>
-            {sessionMeta(session)}
-          </Supporting>
+          {meta ? (
+            <Supporting numeric text="left" testID={`${testID}-meta`}>
+              {meta}
+            </Supporting>
+          ) : null}
         </YStack>
         {/* The same trailing mark as every row that opens something (RecordRow). */}
-        <YStack
-          testID={`${testID}-trail`}
-          opacity={MUTED_OPACITY}
-          shrink={0}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-        >
-          <ChevronRight size={16} color={roles.words} />
-        </YStack>
+        {action ? null : (
+          <YStack
+            testID={`${testID}-trail`}
+            opacity={MUTED_OPACITY}
+            shrink={0}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+          >
+            <ChevronRight size={16} color={roles.words} />
+          </YStack>
+        )}
       </XStack>
     </Pressable>
+  )
+  if (!action) return row
+  return (
+    <XStack items="center" gap="$3">
+      {row}
+      {action}
+    </XStack>
   )
 }
