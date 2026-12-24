@@ -21,6 +21,22 @@ appId: com.offseason.asrafit
     direction: DOWN
 - tapOn:
     id: sport-search-input
+# A sport that isn't offered: the way on sits above the keyboard too.
+- inputText: "curling"
+- waitForAnimationToEnd
+- assertVisible: "No sport by that name."
+- takeScreenshot: first-run-search-no-match
+- tapOn:
+    id: sport-match-general-fitness
+- extendedWaitUntil:
+    visible:
+      id: first-run-back
+      text: ".*Sport, (General )?Fitness.*"
+    timeout: 15000
+- tapOn:
+    id: sport-search-clear
+- tapOn:
+    id: sport-search-input
 - inputText: "tennis"
 - waitForAnimationToEnd
 - takeScreenshot: first-run-search-keyboard-open
