@@ -11,6 +11,7 @@ import {
   streakWords,
   type StreakLook,
 } from '../streakPicture'
+import { CHALK_GEAR_SHADER, CHALK_SHADER, clearChalkShader } from '../exerciseFigure/chalk/shader'
 import { createMoveFigure } from '../streakPicture/figure'
 import { hasBall } from '../streakPicture/ball'
 import type { SportSlug } from '../sportTokens'
@@ -159,5 +160,20 @@ describe('the picture', () => {
       streakColors(scheme, sportTheme('soccer', scheme).boardSurface.hex)
     )
     expect(dark).not.toEqual(light)
+  })
+})
+
+describe('the athlete with nothing behind them', () => {
+  it('is the same shader but for the ground it leaves out', () => {
+    const lines = (shader: string) => new Set(shader.split('\n').map((line) => line.trim()))
+    for (const [gear, whole] of [
+      [false, CHALK_SHADER],
+      [true, CHALK_GEAR_SHADER],
+    ] as const) {
+      const clear = lines(clearChalkShader(gear))
+      expect([...lines(whole)].filter((line) => !clear.has(line))).toEqual([
+        'return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);',
+      ])
+    }
   })
 })

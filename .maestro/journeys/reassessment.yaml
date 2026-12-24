@@ -16,9 +16,6 @@ url: ${VERIFY_URL}
     visible:
       id: "today-check-in-action|Start check-in"
     timeout: 90000
-# The last week of Build: plan week 4 of 12, read with the date as one heading.
-- assertVisible:
-    id: "today-heading|.*, week 4"
 - takeScreenshot: 01-today-check-in
 # Train's first week waits, locked, under the board (below the 625px web viewport).
 - swipe:
@@ -90,19 +87,17 @@ url: ${VERIFY_URL}
 - takeScreenshot: 04-next-leg
 - tapOn: "Go to Today"
 
-# Today: Train's first week, which is plan week 5 (Build ran weeks 1-4), its
-# first workout ready to start, and the check-in gone.
+# Today: Train's first workout ready to start, and the check-in gone. Program
+# names the week; the runner's inspect checks it is SPP week 1 day 1.
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
-- assertVisible:
-    id: "today-heading|.*, week 5"
 - assertNotVisible:
     id: "today-check-in-action|Start check-in"
 - assertNotVisible: "Next · Train"
 - assertVisible:
-    id: "today-status|Pre-game"
+    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
 - assertVisible: "Start Workout"
 - takeScreenshot: 05-today-train
 - runFlow: ../subflows/_evidence-stop.yaml

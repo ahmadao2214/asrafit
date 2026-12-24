@@ -170,11 +170,12 @@ export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure
     packed(frame, { center, width }) {
       const block = source.block(clamp(frame, 0, move.last))
       block.set(
+        // Three rows of four: the camera's right, up and depth, each with its shift or scale
         [
-          ...[x, y, 0, center[0]],
-          ...[y * upright, -x * upright, slope, center[1] + above],
-          ...[-y * slope, x * slope, upright, 2 / width],
-        ],
+          [x, y, 0, center[0]],
+          [y * upright, -x * upright, slope, center[1] + above],
+          [-y * slope, x * slope, upright, 2 / width],
+        ].flat(),
         BONE_FLOATS
       )
       block[LINE_WIDTH] = 0
