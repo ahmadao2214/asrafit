@@ -193,6 +193,13 @@ describe('convertLoad', () => {
     expect(convertLoad(45, SIX, TEN, loadFloor('db_bench_press'))).toBe(35)
   })
 
+  it('keeps a weight lifted on a lighter bar when the next dose is the same or harder', () => {
+    const bar = loadFloor('romanian_deadlift')
+    expect(convertLoad(40, TEN, TEN, bar)).toBe(40)
+    expect(convertLoad(40, { ...SIX, reps: '8' }, SIX, bar)).toBe(40)
+    expect(convertLoad(40, TEN, SIX, bar)).toBe(45)
+  })
+
   it('never lowers it for a harder dose, nor raises it for an easier one', () => {
     const weights = [5, 12.5, 47.5, 62.5, 100, 315]
     expect(weights.filter((weight) => convertLoad(weight, TEN, SIX) < weight)).toEqual([])

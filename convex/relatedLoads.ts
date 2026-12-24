@@ -281,16 +281,18 @@ export function carriedWeight(
 /**
  * A logged weight moved from the dose it was lifted at to the one asked for
  * now. The same dose keeps it exactly. A harder one raises it by at most 10%,
- * or 5 lb where that is more. 0 when it comes out under `floor`.
+ * or 5 lb where that is more. An easier one that comes out under `floor` is 0;
+ * a weight the athlete really lifted under it still counts.
  */
 export function convertLoad(weight: number, from: LoadDose, to: LoadDose, floor = 0): number {
   const before = shareOfMax(from)
   const after = shareOfMax(to)
   if (before === null || after === null || Math.abs(after - before) < 1e-9) return weight
   const exact = (weight * after) / before
-  const moved =
-    after < before
-      ? roundDown(exact)
-      : Math.max(weight, roundDown(Math.min(exact, weight + Math.max(weight * MAX_RAISE, STEP))))
-  return moved >= floor ? moved : 0
+  if (after > before) {
+    const most = weight + Math.max(weight * MAX_RAISE, STEP)
+    return Math.max(weight, roundDown(Math.min(exact, most)))
+  }
+  const lighter = roundDown(exact)
+  return lighter >= floor ? lighter : 0
 }
