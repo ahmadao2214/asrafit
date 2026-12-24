@@ -4,7 +4,7 @@ import { formatWorkoutClock } from '../../../hooks/useSessionClock'
 import { DISCARD_FAILED } from '../../../lib/saveMessages'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import type { PausedLift, ScorebugData, SessionClockData } from '../../../lib/trainingScreens'
+import type { PausedLift, SessionClockData } from '../../../lib/trainingScreens'
 import {
   ActionButton,
   Body,
@@ -28,7 +28,6 @@ export interface TodayPausedScreenProps {
   scheme?: Scheme
   /** "Wednesday, Nov 25" */
   dateLabel: string
-  scorebug: ScorebugData | null
   workoutName: string
   /** Lifts logged so far. */
   doneCount: number
@@ -119,7 +118,6 @@ function TodayPausedInner({
   sport,
   scheme,
   dateLabel,
-  scorebug,
   workoutName,
   doneCount,
   total,
@@ -189,7 +187,7 @@ function TodayPausedInner({
       }
       testID={testID}
     >
-      <TodayHeader dateLabel={dateLabel} scorebug={scorebug} testID={testID} />
+      <TodayHeader dateLabel={dateLabel} testID={testID} />
 
       <Scoreboard
         status={status}

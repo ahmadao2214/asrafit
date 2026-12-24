@@ -109,6 +109,31 @@ describe('streakOf', () => {
   })
 })
 
+describe('streakOf this week', () => {
+  const thisWeek = (dates: string[], today: string, input: Partial<StreakInput> = {}) =>
+    streakOf({
+      completedAt: dates.map((date) => at(date)),
+      workoutsPerWeek: 5,
+      timezoneOffsetMinutes: 0,
+      today,
+      ...input,
+    }).thisWeek
+
+  it('has the days trained since Sunday, and the days that keep it', () => {
+    expect(thisWeek([...NOV_1, NOV_8[0], NOV_8[0]], '2026-11-10')).toEqual({
+      trained: 1,
+      toKeep: 3,
+    })
+    expect(thisWeek(NOV_1, '2026-11-10')).toEqual({ trained: 0, toKeep: 3 })
+    expect(thisWeek([], '2026-11-10')).toEqual({ trained: 0, toKeep: 3 })
+  })
+
+  it('goes by what this week planned', () => {
+    const plannedInWeek = (week: number) => (week === weekOf(dateToDayNumber('2026-11-10')) ? 2 : 6)
+    expect(thisWeek([], '2026-11-10', { plannedInWeek }).toKeep).toBe(1)
+  })
+})
+
 describe('streakOf after the training days changed', () => {
   const week = (date: string) => weekOf(dateToDayNumber(date))
 

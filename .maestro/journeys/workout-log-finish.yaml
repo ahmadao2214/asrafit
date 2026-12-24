@@ -441,12 +441,15 @@ url: ${VERIFY_URL}
 - openLink: ${output.appHomeUrl}
 - extendedWaitUntil:
     visible:
-      id: "today-heading|.*, week \\d+"
+      id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
     timeout: 30000
 - assertNotVisible:
     id: "finish-picture|Workout complete"
-# The finished workout stays on Today for the rest of the day
-- assertVisible: "View Workout"
+# The finished workout stays on Today for the rest of the day, under the streak
+- assertVisible:
+    id: "today-open-workout|.*, Done\\. Open workout\\."
+- assertVisible:
+    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
 - assertNotVisible: "Start Workout"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 05-back-on-today
