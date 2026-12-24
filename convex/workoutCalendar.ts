@@ -453,8 +453,10 @@ export const getFullProgramCalendar = query({
            * template's, so it never stands for the slot there.
            */
           loggedOnly?: boolean
-          /** The session of a `loggedOnly` row, for its review. */
+          /** The session of a finished workout, for its review. */
           sessionId?: string
+          /** How long a finished workout took, when its session saved it. */
+          totalDurationSeconds?: number
         }>
       }
     > = {}
@@ -512,6 +514,8 @@ export const getFullProgramCalendar = query({
             ? isoDate(athleteDate(doneBy.completedAt, args))
             : undefined,
           plannedDate: effectiveDateISO === plannedDateISO ? undefined : plannedDateISO,
+          sessionId: doneBy?._id.toString(),
+          totalDurationSeconds: doneBy?.totalDurationSeconds,
           movedFrom:
             isCompleted || plannedDateISO === dates.own(slot) ? undefined : dates.own(slot),
         })
@@ -555,6 +559,7 @@ export const getFullProgramCalendar = query({
                 completedOnDate: completionDateISO,
                 loggedOnly: true,
                 sessionId: session._id.toString(),
+                totalDurationSeconds: session.totalDurationSeconds,
               })
             }
           }
@@ -562,9 +567,47 @@ export const getFullProgramCalendar = query({
       }
     }
 
+    // Workouts started and never finished, on the day they were started, but
+    // for the one Today offers to resume (`getCurrentSession`). Apart from
+    // `calendarData`: installed apps would draw them there as planned workouts.
+    const open = await Promise.all(
+      (['in_progress', 'abandoned'] as const).map((status) =>
+        ctx.db
+          .query('gpp_workout_sessions')
+          .withIndex('by_user_status', (q) => q.eq('userId', user._id).eq('status', status))
+          .filter((q) => q.eq(q.field('userProgramId'), program._id))
+          .collect()
+      )
+    )
+    const unfinished = (
+      await Promise.all(
+        open.flat().map(async (session) => {
+          const date = isoDate(athleteDate(session.startedAt, args))
+          if (session._id === inProgressSession?._id || date < firstDateISO) return []
+          const template = session.templateSnapshot ? null : await ctx.db.get(session.templateId)
+          return [
+            {
+              sessionId: session._id,
+              templateId: session.templateId,
+              /** The slot that opens it. Missing when none holds the workout now. */
+              slot: completion.slotForClient(completion.openSlot(session)) ?? undefined,
+              name: session.templateSnapshot?.name || template?.name || 'Workout',
+              /** The day it was started. */
+              date,
+              startedAt: session.startedAt,
+            },
+          ]
+        })
+      )
+    )
+      .flat()
+      .sort((a, b) => a.startedAt - b.startedAt)
+      .map(({ startedAt: _startedAt, ...row }) => row)
+
     const totalWorkouts = schedule.slots.length
 
     return {
+      unfinished,
       // In date order
       calendarData: Object.fromEntries(
         Object.entries(calendarData).sort(([a], [b]) => (a < b ? -1 : 1))

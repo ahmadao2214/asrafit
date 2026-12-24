@@ -342,6 +342,10 @@ export default defineSchema({
     // Missing covers both "never answered" and "prefers not to say".
     gender: v.optional(genderValidator),
 
+    // The lifts the athlete chose to see on History, in the order they picked
+    // them. Missing means never chosen; empty means none ticked.
+    historyLifts: v.optional(v.array(v.id('exercises'))),
+
     // Permission for an outside AI assistant to use the MCP connector. Missing
     // means never allowed. Only the latest answer is kept (lib/assistantAccess.ts).
     assistantAccess: v.optional(
