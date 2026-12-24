@@ -1,17 +1,16 @@
 /**
  * The two fists of the Bump, seen from the palm side: four fingers folded in and the thumb closed
  * over the first two. Azhar approved this drawing on December 24, 2026. The app still draws its
- * first version (lib/bump/art.ts); once it takes this one, import it from there and delete this.
+ * first version (lib/finish/bumpArt.ts); once it takes this one, import it from there and delete this.
  */
 import { BOARD_INK, rgba, type Pen } from '../../lib/boardInk'
-import { BUMP_COLORS } from '../../lib/bump'
 import { skinToneHexes, type SkinTone } from '../../lib/exerciseFigure/skinTone'
+import { BUMP_COLORS } from '../../lib/finish/bumpArt'
+import { FINISH_COLORS, blob, type Point } from '../../lib/finish/shapes'
 import { DEFAULT_SPORT, sportTheme, type Scheme } from '../../lib/sportTokens'
 
 /** The lines on the athlete's fist: a brown dark enough for every skin tone. */
 const SKIN_LINE = '#1b0f0a'
-
-type Point = readonly [number, number]
 
 // The forearm runs far past the screen, so a wide window never shows its end.
 const ARM: readonly Point[] = [
@@ -59,19 +58,6 @@ const FINGERS = [
   [-40, 41, 93],
   [-81, 42, 87],
 ] as const
-
-/** A closed shape that rounds every corner it is given. */
-function blob(pen: Pen, points: readonly Point[], color: string) {
-  const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  pen.fillStyle = color
-  pen.beginPath()
-  pen.moveTo(...middle(points[points.length - 1], points[0]))
-  points.forEach((point, i) =>
-    pen.quadraticCurveTo(...point, ...middle(point, points[(i + 1) % points.length]))
-  )
-  pen.closePath()
-  pen.fill()
-}
 
 interface FistPaint {
   light: string
@@ -155,6 +141,6 @@ export function drawCoachFist(pen: Pen, scheme: Scheme) {
 
 export function drawAthleteFist(pen: Pen, scheme: Scheme, tone: SkinTone) {
   const [shade, light] = skinToneHexes(tone)
-  const { ember } = BUMP_COLORS[scheme]
+  const { ember } = FINISH_COLORS[scheme]
   drawFist(pen, { light, shade, line: SKIN_LINE, wrap: [ember[1], ember[0]] })
 }
