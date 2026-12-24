@@ -82,8 +82,9 @@ jobs:
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - name: Cache Jest transforms
-        uses: actions/cache@v6
+      - name: Restore Jest transforms
+        id: jest-cache
+        uses: actions/cache/restore@v6
         with:
           path: .jest-cache
           key: jest-${{ runner.os }}-shard-${{ matrix.shard }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}
@@ -92,6 +93,13 @@ jobs:
             jest-${{ runner.os }}-
       - name: Run Jest shard (budgeted)
         run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Jest RN ${{ matrix.shard }}/4)" --max-seconds 75 -- ./node_modules/.bin/jest --ci --randomize --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/4
+      # Also after a failure: a shard too slow for its limit without the cache would never get one
+      - name: Save Jest transforms
+        if: ${{ !cancelled() && steps.jest-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .jest-cache
+          key: ${{ steps.jest-cache.outputs.cache-primary-key }}
 
   static:
     name: Typecheck, lint & format
