@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, Vibration } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import { useLiveDemo } from '../components/exercise-figure/figureSwitch'
 import type { WorkoutReportContext } from '../lib/feedbackReportContext'
+import { nextExecuteStage, type ExecuteEvent, type ExecuteStage } from '../lib/executeStage'
+import { FINISH_GUARD_MS } from '../lib/finishGuard'
 import { shouldRestAfter } from '../lib/restTimer'
 import { nextSetIndex } from '../lib/workout'
 import { PHASES } from '../lib/phase'
@@ -96,11 +99,21 @@ export function useExecuteScreen(
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
 
-  const [overlay, setOverlay] = useState<'queue' | 'pause' | 'info' | null>(null)
+  const [stage, setStage] = useState<ExecuteStage>('lift')
+  // Read by presses too, so a second one in the same frame sees the first
+  const stageRef = useRef(stage)
+  /** Move to the stage an event leads to. False when this stage doesn't take it. */
+  const send = useCallback((event: ExecuteEvent): boolean => {
+    const next = nextExecuteStage(stageRef.current, event)
+    if (next === stageRef.current) return false
+    stageRef.current = next
+    setStage(next)
+    return true
+  }, [])
+  const leaving = stage === 'leaving'
   const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
-  const [pausing, setPausing] = useState(false)
   // The finish summary: the sets and the time are frozen at the moment the
   // athlete finished; the week and the stored maxes are taken as soon as they
   // load (at that moment, or just after), then held, so completion writes
@@ -120,7 +133,7 @@ export function useExecuteScreen(
   )
   const hasWarmup = warmup.steps.length > 0
 
-  const closeOverlay = useCallback(() => setOverlay(null), [])
+  const closeOverlay = useCallback(() => void send('close'), [send])
 
   /** Rest after a set, unless it was the exercise's last. */
   const restAfter = useCallback(
@@ -202,27 +215,30 @@ export function useExecuteScreen(
 
   const { next } = execution
   const goNext = useCallback(() => {
-    if (pausing) return
+    if (stageRef.current === 'leaving') return
     endRest()
     if (queue.isLast) {
       showSummary()
       return
     }
     next()
-  }, [pausing, endRest, queue.isLast, showSummary, next])
+  }, [endRest, queue.isLast, showSummary, next])
 
   /** The filled button: log the set in hand, or move on once every set is logged. */
+  const lastLoggedAt = useRef(0)
   const onPrimary = useCallback(() => {
-    if (!exercise) return
+    if (!exercise || stageRef.current === 'leaving') return
     const entry = quickLog(sets, exercise)
     if (!entry) {
+      if (queue.isLast && Date.now() - lastLoggedAt.current < FINISH_GUARD_MS) return
       goNext()
       return
     }
     tap()
+    lastLoggedAt.current = Date.now()
     updateSet(entry.setIndex, entry.data)
     restAfter(sets.map((set, index) => (index === entry.setIndex ? entry.data : set)))
-  }, [exercise, sets, goNext, updateSet, restAfter])
+  }, [exercise, sets, queue.isLast, goNext, updateSet, restAfter])
 
   /** "+ Add set": one more set like the last, which becomes the set in hand. */
   const { addSet } = execution
@@ -306,14 +322,14 @@ export function useExecuteScreen(
   const { goTo, reorder: reorderQueue } = queue
   const onJump = useCallback(
     (id: string) => {
-      setOverlay(null)
+      closeOverlay()
       if (id === WARMUP_QUEUE_ID) return
       const position = queueData.entries.findIndex((entry) => entry.id === id) - (hasWarmup ? 1 : 0)
       if (position < 0 || position === queue.position) return
       endRest()
       goTo(position)
     },
-    [queueData, hasWarmup, queue.position, endRest, goTo]
+    [closeOverlay, queueData, hasWarmup, queue.position, endRest, goTo]
   )
 
   /** The finger drag on Execute: one lift back or on, without logging what is left. */
@@ -343,18 +359,19 @@ export function useExecuteScreen(
    * The pause didn't save, so leaving would lose the sets not yet saved. Stay
    * on the workout and say so; saving has started again.
    */
-  const stayAfterFailedPause = useCallback((outcome: 'failed' | 'conflict') => {
-    setPausing(false)
-    setOverlay(null)
-    if (outcome === 'failed') tellAthlete(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
-  }, [])
+  const stayAfterFailedPause = useCallback(
+    (outcome: 'failed' | 'conflict') => {
+      send('stay')
+      if (outcome === 'failed') tellAthlete(PAUSE_FAILED_TITLE, PAUSE_FAILED_MESSAGE)
+    },
+    [send]
+  )
   const onPauseAndExit = useCallback(async () => {
-    if (pausing) return
-    setPausing(true)
+    if (!send('leave')) return
     const outcome = await pauseAndExit()
     if (outcome !== 'paused') return stayAfterFailedPause(outcome)
     navigation.toToday()
-  }, [pausing, pauseAndExit, navigation, stayAfterFailedPause])
+  }, [send, pauseAndExit, navigation, stayAfterFailedPause])
 
   /**
    * Back before the first lift (the warm-up, or a workout with no lifts):
@@ -364,13 +381,21 @@ export function useExecuteScreen(
    */
   const templateId = session?.templateId
   const onLeaveToWorkout = useCallback(async () => {
-    if (pausing) return
-    setPausing(true)
+    if (!send('leave')) return
     const outcome = await pauseAndExit({ track: false })
     if (outcome !== 'paused') return stayAfterFailedPause(outcome)
     if (templateId) navigation.toWorkout(String(templateId))
     else navigation.toToday()
-  }, [pausing, pauseAndExit, templateId, navigation, stayAfterFailedPause])
+  }, [send, pauseAndExit, templateId, navigation, stayAfterFailedPause])
+
+  /** The warm-up can still be tapped while Back pauses: its end would be lost. */
+  const { finish: finishWarmup } = warmup
+  const onWarmupDone = useCallback<typeof finishWarmup>(
+    (result) => {
+      if (stageRef.current !== 'leaving') finishWarmup(result)
+    },
+    [finishWarmup]
+  )
 
   /**
    * Done on the summary: wait for the completion the summary started (or
@@ -408,11 +433,15 @@ export function useExecuteScreen(
   }, [completing, complete, finishInBackground, navigation, finishSlow])
 
   // The session was completed before this visit (a reload on the summary, or
-  // finished on another device): nothing is left to log here, so go to Today
+  // finished on another device): nothing is left to log here, so go to Today.
+  // Only while this screen is in front: the stack can keep one from an earlier
+  // visit under the screen the athlete is finishing on.
   const completedBefore = session?.status === 'completed' && !summary
-  useEffect(() => {
-    if (completedBefore) navigation.toToday()
-  }, [completedBefore, navigation])
+  useFocusEffect(
+    useCallback(() => {
+      if (completedBefore) navigation.toToday()
+    }, [completedBefore, navigation])
+  )
 
   // Gone, or its workout is, or discarded here or on another device: there is nothing to log
   const gone =
@@ -440,7 +469,7 @@ export function useExecuteScreen(
           ? 'warmup'
           : !exercise
             ? 'empty'
-            : overlay === 'info'
+            : stage === 'info'
               ? 'info'
               : 'execute'
 
@@ -473,8 +502,8 @@ export function useExecuteScreen(
   const hasLiftInfo = Boolean(info && (info.data.cues.length > 0 || hasLiveDemo))
   // The sheet closes if what it was opened for goes away (the figure's switch turned off)
   useEffect(() => {
-    if (overlay === 'info' && !hasLiftInfo) setOverlay(null)
-  }, [overlay, hasLiftInfo])
+    if (stage === 'info' && !hasLiftInfo) closeOverlay()
+  }, [stage, hasLiftInfo, closeOverlay])
   const blockWord = phaseWord(checkInPhase)
   // The check-in moves the athlete on by itself (no repeat), so the prompt
   // names the phase it unlocks, in Today's words; null when the phase isn't
@@ -489,16 +518,17 @@ export function useExecuteScreen(
    * route is never left with the clock running. On the summary Back does
    * what Done does (the session is already completed); with the check-in
    * offered, what "I'll do it later" does. While the loading screen shows, it
-   * pauses and goes to Today.
+   * pauses and goes to Today. While a pause is on its way, it waits with it.
    */
   const handleHardwareBack = useCallback(() => {
     if (gone) navigation.toToday()
     else if (status === 'loading' || covered) {
       pauseUnloaded()
       navigation.toToday()
-    } else if (editingSet !== null) setEditingSet(null)
-    else if (overlay !== null) setOverlay(null)
-    else if (status === 'execute') setOverlay('pause')
+    } else if (leaving) return
+    else if (editingSet !== null) setEditingSet(null)
+    else if (stage !== 'lift') closeOverlay()
+    else if (status === 'execute') send('askPause')
     else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
     else if (status === 'finished' && checkInPhase === undefined) void onDone()
     else navigation.toToday()
@@ -506,7 +536,10 @@ export function useExecuteScreen(
     gone,
     covered,
     editingSet,
-    overlay,
+    stage,
+    leaving,
+    send,
+    closeOverlay,
     status,
     onLeaveToWorkout,
     checkInPhase,
@@ -531,7 +564,7 @@ export function useExecuteScreen(
     status,
     handleHardwareBack,
     /** The warm-up before the first lift. */
-    warmup,
+    warmup: { ...warmup, finish: onWarmupDone },
     /** Back from the warm-up or the empty state: pauses, then back to the workout. */
     onLeave: () => void onLeaveToWorkout(),
     /**
@@ -565,11 +598,11 @@ export function useExecuteScreen(
             : undefined,
           // The offline line already says to keep the app open
           saveFailing: execution.saveFailing && !offline,
-          onExit: () => setOverlay('pause'),
-          onOpenQueue: () => setOverlay('queue'),
+          onExit: () => void send('askPause'),
+          onOpenQueue: () => void send('openQueue'),
           onPreviousLift: !queue.isFirst ? onPreviousLift : undefined,
           onNextLift: !queue.isLast ? onNextLift : undefined,
-          onOpenLiftInfo: hasLiftInfo ? () => setOverlay('info') : undefined,
+          onOpenLiftInfo: hasLiftInfo ? () => void send('openInfo') : undefined,
           // a lift with a demo and no cues opens a form demo, not cues
           liftInfoLabel:
             info && info.data.cues.length === 0 && hasLiveDemo ? 'Form demo' : undefined,
@@ -579,7 +612,7 @@ export function useExecuteScreen(
           onPrimary,
           onNext: goNext,
           queue:
-            overlay === 'queue'
+            stage === 'queue'
               ? {
                   data: queueData,
                   reorderable: upcomingCount > 1,
@@ -589,7 +622,9 @@ export function useExecuteScreen(
                 }
               : null,
           pause:
-            overlay === 'pause' ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing } : null,
+            stage === 'askPause' || leaving
+              ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing: leaving }
+              : null,
           setEdit: {
             open: editingSet !== null,
             data: setEditData({
@@ -617,7 +652,7 @@ export function useExecuteScreen(
           onDone,
           // The save failed: pausing keeps the sets, and Today offers Resume
           onFinishLater: saveState === 'failed' ? () => void onPauseAndExit() : undefined,
-          leaving: pausing,
+          leaving,
           // The block's time is up, which is not the same as every session
           // done; the check-in tells which it was
           prompt:

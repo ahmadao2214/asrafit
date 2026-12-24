@@ -103,8 +103,10 @@ export function useTodayScreen(): TodayScreenModel {
   const { user, isLoading: authLoading } = useAuth()
   const router = useRouter()
   const now = useCurrentDate()
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
-  const [discardFailed, setDiscardFailed] = useState(false)
+  // The sessions the dialog and its error are about: this tab outlives them, and
+  // the dialog must never come back open for the next workout
+  const [confirmingDiscard, setConfirmingDiscard] = useState<string | null>(null)
+  const [discardFailed, setDiscardFailed] = useState<string | null>(null)
   const [warmupOpen, setWarmupOpen] = useState(false)
   // Started straight from the card: no workout detail sits under Execute, so
   // its Back goes to Today rather than back()
@@ -151,7 +153,7 @@ export function useTodayScreen(): TodayScreenModel {
   const discardSlow = useSlow(ending === 'discarding')
   // Don't hold the athlete in the dialog: Today says it is still going
   useEffect(() => {
-    if (discardSlow) setConfirmingDiscard(false)
+    if (discardSlow) setConfirmingDiscard(null)
   }, [discardSlow])
   // A session left without Exit stops counting time once Today shows it
   usePauseAbandonedSession(ending ? null : activeSession)
@@ -184,24 +186,24 @@ export function useTodayScreen(): TodayScreenModel {
         workout: pausedSession?.template ?? null,
       }),
       busy: ending !== undefined,
-      confirmingDiscard,
-      discardFailed,
+      confirmingDiscard: confirmingDiscard === session._id,
+      discardFailed: discardFailed === session._id,
       note: ending === 'finishing' ? STILL_FINISHING_TODAY : discardSlow ? STILL_DISCARDING : null,
       actions: {
         onResumeWorkout: () => {
-          setDiscardFailed(false)
+          setDiscardFailed(null)
           router.push({ pathname: '/(athlete)/workout/execute/[id]', params: { id: session._id } })
         },
         onDiscardWorkout: () => {
-          setDiscardFailed(false)
-          setConfirmingDiscard(true)
+          setDiscardFailed(null)
+          setConfirmingDiscard(session._id)
         },
-        onKeepWorkout: () => setConfirmingDiscard(false),
+        onKeepWorkout: () => setConfirmingDiscard(null),
         onConfirmDiscard: async () => {
           // One request until it settles: the server refuses a second
           if (discardRequest.current) return
           discardRequest.current = true
-          setDiscardFailed(false)
+          setDiscardFailed(null)
           try {
             const period = analytics.capturePeriod
             const request = abandonSession({ sessionId: session._id })
@@ -215,10 +217,10 @@ export function useTodayScreen(): TodayScreenModel {
                 day: snapshot?.day,
               })
             }
-            setConfirmingDiscard(false)
+            setConfirmingDiscard(null)
           } catch {
             console.error('Failed to discard workout')
-            setDiscardFailed(true)
+            setDiscardFailed(session._id)
           } finally {
             discardRequest.current = false
           }

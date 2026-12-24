@@ -62,6 +62,13 @@ if (data === undefined) {
 - A button that waits: `<ActionButton loading loadingLabel="Saving…" />`. A line runs along its foot.
 - Part of a screen, such as a sheet that is saving: `SmallLoadingMark` from `components/loading`, over one line of words.
 
+## State That Moves in Steps
+
+- When a screen or a flow is in one of several steps (closed, asking, saving, failed), keep one value that names the step and one function that says which step follows. Don't spread it over several booleans: two of them can be true at once, and that is where taps and slow answers lose data. Example: `lib/executeStage.ts`.
+- Put the id of the thing in the state when the screen outlives it (`confirmingDiscard` in `hooks/useTodayScreen.ts` holds the session's id).
+- "Not known yet" and "no" are different steps. Don't store both as `null`.
+- Test the unhappy steps: a second tap, an answer that comes late or never, leaving while it saves.
+
 ## Convex Patterns
 
 - A query that needs a signed-in user passes `"skip"` until the user is loaded: `useQuery(api.module.queryName, user ? { /* args */ } : "skip")`.
@@ -137,6 +144,10 @@ bun run typecheck                # tsgo --noEmit over the whole project, tests i
 ```
 
 Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as two `Unit tests (Bun n/2)` shards, which the required `Unit tests (Bun)` check waits for, plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
+
+### What's new
+
+A pull request that changes something an athlete would notice adds one entry at the top of `WHATS_NEW` in `lib/whatsNew.ts`: the day it ships (check it again when you merge), a short title, and one line in words an athlete would use. No version numbers. Never remove an entry or change its `id`: devices remember the newest one they opened. Leave out fixes nobody would notice. The entry is part of the app, so it never names something that version doesn't have.
 
 ### EAS builds
 

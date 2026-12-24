@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { BugReportSheet } from '../../../../components/feedback'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
 import { useExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
@@ -91,7 +90,6 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     [router, from, direct, onLeave]
   )
   const screen = useExecuteScreen(sessionId, navigation, { covered: sportPending })
-  const [report, setReport] = useState<typeof screen.report | null>(null)
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(
     screen.info?.demoSlug,
@@ -146,6 +144,12 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
         minutes={screen.warmup.minutes}
         onComplete={screen.warmup.finish}
         onBack={screen.onLeave}
+        feedback={{
+          screen: 'warmup',
+          control: 'workout',
+          source: 'workout_execute',
+          workout: screen.report,
+        }}
       />
     )
   }
@@ -177,26 +181,18 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   return (
-    <>
-      <ExecuteScreen
-        sport={sport}
-        scheme={scheme}
-        testID="execute"
-        onReport={() => setReport(screen.report)}
-        {...screen.execute}
-        figure={figure}
-      />
-      {report ? (
-        <BugReportSheet
-          open
-          onOpenChange={() => setReport(null)}
-          source="workout_execute"
-          screenRoute="workout_execute"
-          workoutContext={report}
-          sport={sport}
-          scheme={scheme}
-        />
-      ) : null}
-    </>
+    <ExecuteScreen
+      sport={sport}
+      scheme={scheme}
+      testID="execute"
+      feedback={{
+        screen: 'workout_execute',
+        control: 'exercise',
+        source: 'workout_execute',
+        workout: screen.report,
+      }}
+      {...screen.execute}
+      figure={figure}
+    />
   )
 }

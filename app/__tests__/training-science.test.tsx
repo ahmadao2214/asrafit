@@ -10,7 +10,7 @@ const mockBack = jest.fn()
 const mockNavigate = jest.fn()
 const mockDismiss = jest.fn()
 let mockCanDismiss = false
-let mockParams: { section?: string } = {}
+let mockParams: { section?: string; from?: string } = {}
 let mockFocus: (() => void) | null = null
 
 // The loading screens' mark runs on reanimated, whose worklets runtime doesn't load under Jest
@@ -103,7 +103,7 @@ describe('TrainingSciencePage', () => {
     expect(page.getByTestId('training-science-factors-body')).toBeTruthy()
   })
 
-  it('arrives with nothing open from the Learn row after a linked visit', () => {
+  it('arrives with nothing open from App settings after a linked visit', () => {
     mockParams = { section: 'factors' }
     const page = renderPage()
     mockParams = {}
@@ -213,6 +213,13 @@ describe('TrainingSciencePage', () => {
     expect(getByTestId('understanding-numbers-worked')).toHaveTextContent(
       /^Say your back squat 1RM is 135 lb\./
     )
+  })
+
+  it('goes back to App settings when it was opened from there', () => {
+    mockParams = { from: 'settings' }
+    const { getByLabelText } = renderPage()
+    fireEvent.press(getByLabelText('Back'))
+    expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/settings')
   })
 
   it('Android Back closes Understanding your numbers, then goes to Profile', () => {

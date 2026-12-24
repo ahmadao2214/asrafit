@@ -1,5 +1,6 @@
 appId: com.offseason.asrafit
 ---
+# Start on App settings, with Training Science on screen.
 - assertVisible: "Training Science"
 - tapOn: "Training Science"
 - assertVisible: "The three phases"

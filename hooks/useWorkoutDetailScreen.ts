@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -24,6 +24,7 @@ import {
 } from '../lib/workoutScreens'
 import { useAuth } from './useAuth'
 import { useCurrentDate } from './useCurrentDate'
+import { useScreenFocused } from './useScreenFocused'
 import { useStartWorkout } from './useStartWorkout'
 import type { SessionExercise } from './useWorkoutExecution'
 import { warmupSheetDataOf } from './useWarmupSequence'
@@ -76,6 +77,11 @@ export function useWorkoutDetailScreen(
 
   const id = templateId as Id<'program_templates'> | undefined
   const [redoPreview, setRedoPreview] = useState<string>()
+  // The tab keeps this screen: the preview ends with the visit that asked for it
+  const focused = useScreenFocused()
+  useEffect(() => {
+    if (!focused) setRedoPreview(undefined)
+  }, [focused])
   const { workout: scaled, takesSlot } = useScaledWorkout(id, now, options.slot)
   // The copy every call names. Its session waits until the backend says it takes one
   const slot = takesSlot ? options.slot : undefined
@@ -101,12 +107,18 @@ export function useWorkoutDetailScreen(
   // A workout paused elsewhere has to be resumed or discarded first
   const currentSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
+  const sessionId = session?._id
+  const sessionStatus = session?.status
   const copy = `${id}:${slot ? slotKey(slot) : ''}`
   const isCompleted = session?.status === 'completed' && redoPreview !== copy
   // Exit pauses a session, so this workout may be waiting to be resumed
   const isPaused = session?.status === 'in_progress'
   // Finished or discarded here, with the server still to answer: Resume waits, as on Today
   const ending = useSessionEnding(isPaused ? session._id : undefined)
+  // An order dragged here is for the next start: once a workout has it, that one's own counts
+  useEffect(() => {
+    if (sessionStatus === 'in_progress' || sessionStatus === 'completed') setLocalOrder(null)
+  }, [sessionId, sessionStatus])
   const equipment = useWorkoutEquipment(id, now, isPaused, scaled, slot)
   const { template } = equipment
   // Another workout's session, or another week's copy of this one
@@ -136,7 +148,9 @@ export function useWorkoutDetailScreen(
   // The main exercises' template indices, in the athlete's saved or dragged order
   const savedOrder = savedOrderOf(template, session)
   const activeLocalOrder =
-    localOrder && template && localOrder.copy === copy ? localOrder.order : undefined
+    localOrder && template && localOrder.copy === copy && !isCompleted
+      ? localOrder.order
+      : undefined
   const order = useMemo(() => {
     const raw = activeLocalOrder ?? savedOrder
     return raw
@@ -176,6 +190,8 @@ export function useWorkoutDetailScreen(
     // Home shows what it would change first, as Today does; Gym starts right away
     if (isCompleted && template.equipmentSetup?.mode === 'home') {
       setRedoPreview(copy)
+      // Each preview opens in the workout's own order, not one dragged in an earlier preview
+      setLocalOrder(null)
       return
     }
     await startWorkout({

@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Platform, Share } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import * as WebBrowser from 'expo-web-browser'
 import { mcpAddress } from '../../lib/mcpAddress'
 import { connectorSetupPrompt } from '../../lib/connectorPrompt'
 import { useAuth } from '../../hooks/useAuth'
 import { useAndroidBack } from '../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { useHasNewChanges } from '../../hooks/useHasNewChanges'
 import { useAssistantAccess } from '../../hooks/useAssistantAccess'
 import { useTelemetryPreferences } from '../../hooks/useTelemetryPreferences'
+import { FeedbackOpener } from '../../components/feedback/opener'
+import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
+import { useAppTour } from '../../components/tour/targets'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { AssistantAccessSheet } from '../../components/settings/AssistantAccessSheet'
-import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
 import { SkinToneSheet } from '../../components/settings/SkinToneSheet'
 import { AppearanceSheet } from '../../components/settings/AppearanceSheet'
 import {
@@ -103,13 +104,12 @@ function useCopyAction(
 }
 
 /**
- * App settings: the record SettingsScreen with the live behaviours. Privacy
- * preferences, the AI assistant's access (a sheet asks before turning it on)
- * and, once allowed, its connector (its address from this build's
+ * App settings: the record SettingsScreen with the live behaviours. Display
+ * choices kept on the device, privacy preferences, MCP (a sheet asks before
+ * turning access on; once allowed, the connector's address from this build's
  * Convex URL, selectable for the manual steps, and one action: a setup prompt
- * with the address in it, to paste into any MCP-capable assistant),
- * support and legal links, the disclaimer, and delete account. Sign out is on
- * Profile.
+ * with the address in it, to paste into any MCP-capable assistant), help and
+ * feedback, legal links, and the account: email, delete and sign out.
  */
 export default function AthleteSettingsScreen() {
   const address = mcpAddress(process.env.EXPO_PUBLIC_CONVEX_URL)
@@ -118,9 +118,16 @@ export default function AthleteSettingsScreen() {
   useAndroidBack(toProfile)
   const { user, hasCompletedIntake } = useAuth()
   const { sport, scheme, program } = useAthleteTheme()
-  const equipmentSetup = user && program?.equipmentSetup
-  const saveEquipment = useMutation(api.userPrograms.setEquipmentSetup)
-  const [editingEquipmentFor, setEditingEquipmentFor] = useState<string | null>(null)
+  const feedback = useContext(FeedbackOpener)
+  const tour = useAppTour()
+  const hasNewChanges = useHasNewChanges()
+  const signOut = useSignOut()
+  // The Maestro sign-in flow opens /settings#sign-out and needs the control in view
+  useSignOutFollow(() =>
+    Platform.OS === 'web'
+      ? document.querySelector<HTMLElement>('[data-testid="settings-sign-out"]')
+      : null
+  )
   const telemetry = useTelemetryPreferences({
     analyticsOptOut: user?.analyticsOptOut === true,
     replayConsents: {
@@ -172,9 +179,11 @@ export default function AthleteSettingsScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const onOpenRow = (row: SettingsRowId) => {
-    if (row === 'equipment') setEditingEquipmentFor(user?._id ?? null)
-    else if (row === 'skin-tone') setSkinToneFor(user?._id ?? null)
+    if (row === 'skin-tone') setSkinToneFor(user?._id ?? null)
     else if (row === 'appearance') setAppearanceOpen(true)
+    else if (row === 'whats-new') router.push('/(athlete)/whats-new')
+    else if (row === 'training-science')
+      router.push({ pathname: '/(athlete)/training-science', params: { from: 'settings' } })
     else if (row === 'support') openLink(LEGAL_URLS.support)
     else if (row === 'privacy') openLink(LEGAL_URLS.privacy)
     else if (row === 'terms') openLink(LEGAL_URLS.terms)
@@ -186,7 +195,6 @@ export default function AthleteSettingsScreen() {
       <SettingsScreen
         sport={sport}
         scheme={scheme}
-        equipmentSetup={equipmentSetup ?? undefined}
         skinToneLabel={user ? skinToneLabel(skinTone) : undefined}
         // the open sheet says it itself; the row says it once the sheet is closed
         skinToneSaveFailed={skinToneSaveFailed && skinToneFor !== user?._id}
@@ -213,26 +221,21 @@ export default function AthleteSettingsScreen() {
         replay={telemetry.replay}
         privacySaving={telemetry.saving}
         privacyError={telemetry.error}
+        onSendFeedback={
+          feedback ? () => feedback.open({ screen: 'settings', control: 'screen' }) : undefined
+        }
+        hasNewChanges={hasNewChanges}
+        onReplayTour={tour.replay}
+        replayTourDisabled={!tour.canReplay}
         onOpenRow={onOpenRow}
         showAccount={Boolean(user)}
+        email={user?.email}
+        onSignOut={signOut}
         onDeleteAccount={() => setDeleteOpen(true)}
         // Explicit route: on web, back() can leave the app or land on Today
         onBack={toProfile}
         overlay={
           <>
-            {user && equipmentSetup ? (
-              <TrainingEquipmentSheet
-                key={user._id}
-                open={editingEquipmentFor === user._id}
-                value={equipmentSetup}
-                onClose={() =>
-                  setEditingEquipmentFor((current) => (current === user._id ? null : current))
-                }
-                onSave={(next) => saveEquipment({ equipmentSetup: next })}
-                sport={sport}
-                scheme={scheme}
-              />
-            ) : null}
             {user ? (
               <SkinToneSheet
                 key={`skin-${user._id}`}

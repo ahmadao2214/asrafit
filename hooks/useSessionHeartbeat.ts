@@ -4,7 +4,7 @@ import { useMutation } from 'convex/react'
 import { useFocusEffect } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { HEARTBEAT_MS } from '../lib/sessionTiming'
+import { ABANDONED_AFTER_MS, HEARTBEAT_MS } from '../lib/sessionTiming'
 import { isAppInForeground } from './appForeground'
 
 type SessionLike =
@@ -30,8 +30,10 @@ const isRunning = (session: SessionLike): session is NonNullable<SessionLike> =>
  * once with `pauseAbandonedSession`: a web reload on the workout's URL after
  * a night away lands here without passing Today, and the beat would otherwise
  * hide that the session was left. If it pauses, the usual resume
- * (`usePauseResume`) ends the pause and the gap stays out of the clock. Only
- * on mount: back from a locked phone mid-rest, the beats just start again.
+ * (`usePauseResume`) ends the pause and the gap stays out of the clock. The
+ * same check runs on a return after `ABANDONED_AFTER_MS` away, or the first
+ * beat back would count those hours as workout. Back from a phone locked
+ * mid-rest, the beats just start again.
  *
  * Everything runs on refs and timers, so it never re-renders the screen.
  */
@@ -69,6 +71,8 @@ export function useSessionHeartbeat({
   // 'waiting' until the session loads, 'checking' while the left-open check
   // is in flight, then 'ready': beats only once it's 'ready'
   const checkRef = useRef<'waiting' | 'checking' | 'ready'>('waiting')
+  /** When the athlete was last known to be here. */
+  const lastHereRef = useRef<number | undefined>(undefined)
   const focusedRef = useRef(false)
   const intervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
 
@@ -76,6 +80,7 @@ export function useSessionHeartbeat({
 
   const beat = useCallback(() => {
     if (!isLive() || endedRef.current) return
+    lastHereRef.current = Date.now()
     const current = sessionRef.current
     if (!current || current.status !== 'in_progress') return
     if (current.pausedAt !== undefined) {
@@ -90,6 +95,23 @@ export function useSessionHeartbeat({
       })
   }, [endedRef, isLive])
 
+  /** Ask the server whether the session was left, before a beat can hide it. */
+  const check = useCallback(
+    (sessionId: Id<'gpp_workout_sessions'>) => {
+      checkRef.current = 'checking'
+      Promise.resolve()
+        .then(() => pauseAbandonedRef.current({ sessionId }))
+        .catch((error: unknown) => {
+          console.error('Failed to check a workout left open:', error)
+        })
+        .then(() => {
+          checkRef.current = 'ready'
+          beat()
+        })
+    },
+    [beat]
+  )
+
   const stop = useCallback(() => {
     if (intervalRef.current !== undefined) clearInterval(intervalRef.current)
     intervalRef.current = undefined
@@ -102,9 +124,19 @@ export function useSessionHeartbeat({
     // retries a resume already claimed. It claims nothing itself: on iOS an
     // alert, a call screen or Face ID flips the app back to active with no
     // athlete there, and on the web a display waking shows the tab.
-    beat()
+    const current = sessionRef.current
+    const lastHere = lastHereRef.current
+    if (
+      checkRef.current === 'ready' &&
+      isRunning(current) &&
+      !endedRef.current &&
+      lastHere !== undefined &&
+      Date.now() - lastHere >= ABANDONED_AFTER_MS
+    )
+      check(current._id)
+    else beat()
     intervalRef.current = setInterval(beat, HEARTBEAT_MS)
-  }, [beat, stop])
+  }, [beat, check, endedRef, stop])
 
   useFocusEffect(
     useCallback(() => {
@@ -131,17 +163,8 @@ export function useSessionHeartbeat({
       checkRef.current = 'ready'
       return
     }
-    checkRef.current = 'checking'
-    Promise.resolve()
-      .then(() => pauseAbandonedRef.current({ sessionId: current._id }))
-      .catch((error: unknown) => {
-        console.error('Failed to check a workout left open:', error)
-      })
-      .then(() => {
-        checkRef.current = 'ready'
-        beat()
-      })
-  }, [loaded, endedRef, beat])
+    check(current._id)
+  }, [loaded, endedRef, check])
 
   useEffect(() => stop, [stop])
 

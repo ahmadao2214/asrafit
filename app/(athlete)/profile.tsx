@@ -1,35 +1,33 @@
 import { useState } from 'react'
-import { Platform } from 'react-native'
 import { type Href, useRouter } from 'expo-router'
-import { BugReportSheet, FeatureRequestSheet, RatingFeedbackSheet } from '../../components/feedback'
-import { useAppTour } from '../../components/tour/targets'
+import { useMutation } from 'convex/react'
+import { api } from '../../convex/_generated/api'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { ExperienceSheet } from '../../components/screens/record/ExperienceSheet'
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
 import { MaxSheet } from '../../components/screens/record/MaxSheet'
 import { NameSheet } from '../../components/screens/record/NameSheet'
-import { ProfileScreen, type ProfileFeedback } from '../../components/screens/record/ProfileScreen'
+import { ProfileScreen } from '../../components/screens/record/ProfileScreen'
 import { ProfileSkeleton } from '../../components/screens/record/ProfileSkeleton'
 import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
-import { useSignOut, useSignOutFollow } from '../../components/SignOutButton'
+import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
+import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { useAuth } from '../../hooks/useAuth'
 import { useProfileScreen } from '../../hooks/useProfileScreen'
 
 /**
- * Profile tab: the athlete's facts, the three core-lift maxes (each opens the
- * Max sheet), Training Science, Feedback & support, App settings, and Sign out.
+ * Profile tab: the athlete's name, the three core-lift maxes and their training
+ * choices, each opening its own sheet, then App settings.
  */
 export default function ProfilePage() {
   const router = useRouter()
   const screen = useProfileScreen()
-  const tour = useAppTour()
-  const signOut = useSignOut()
-  const [feedbackOpen, setFeedbackOpen] = useState<ProfileFeedback | null>(null)
-  // The Maestro sign-in flow opens /profile#sign-out and needs the control in view
-  useSignOutFollow(() =>
-    Platform.OS === 'web'
-      ? document.querySelector<HTMLElement>('[data-testid="profile-sign-out"]')
-      : null
-  )
+  const { user } = useAuth()
+  const { program } = useAthleteTheme()
+  const equipment = user && program?.equipmentSetup
+  const saveEquipment = useMutation(api.userPrograms.setEquipmentSetup)
+  // Whose sheet is open, so a change of account closes it
+  const [equipmentFor, setEquipmentFor] = useState<string | null>(null)
 
   if (!screen.profile) {
     return (
@@ -52,21 +50,14 @@ export default function ProfilePage() {
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
         onChangeDays={trainingDays.value ? trainingDays.edit : undefined}
+        onEditEquipment={() => setEquipmentFor(user?._id ?? null)}
         onEditGender={gender.edit}
         onEditExperience={experience.edit}
         onEditName={name.edit}
         onOpenTrainingScience={(section) =>
-          router.push(
-            section
-              ? { pathname: '/(athlete)/training-science', params: { section } }
-              : '/(athlete)/training-science'
-          )
+          router.push({ pathname: '/(athlete)/training-science', params: { section } })
         }
-        onOpenFeedback={(which) => setFeedbackOpen(which)}
         onOpenSettings={() => router.push('/(athlete)/settings' as Href)}
-        onReplayTour={tour.replay}
-        replayDisabled={!tour.canReplay}
-        onSignOut={signOut}
         overlay={
           <>
             {sheet ? (
@@ -111,6 +102,19 @@ export default function ProfilePage() {
                 onSave={trainingDays.save}
               />
             ) : null}
+            {user && equipment ? (
+              <TrainingEquipmentSheet
+                key={user._id}
+                open={equipmentFor === user._id}
+                value={equipment}
+                onClose={() =>
+                  setEquipmentFor((current) => (current === user._id ? null : current))
+                }
+                onSave={(next) => saveEquipment({ equipmentSetup: next })}
+                sport={screen.sport}
+                scheme={screen.scheme}
+              />
+            ) : null}
             <ExperienceSheet
               key={experience.key}
               open={experience.open}
@@ -136,48 +140,11 @@ export default function ProfilePage() {
               scheme={screen.scheme}
               saved={name.saved}
               submitted={name.submitted}
-              email={screen.profile.email}
+              email={user?.email}
               onSave={name.save}
               saving={name.saving}
               error={name.error}
             />
-            {feedbackOpen === 'rate' ? (
-              <RatingFeedbackSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                trigger="profile_manual"
-                screenRoute="/(athlete)/profile"
-                programContext={screen.programContext}
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
-            {feedbackOpen === 'bug' ? (
-              <BugReportSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                source="profile"
-                screenRoute="profile"
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
-            {feedbackOpen === 'feature' ? (
-              <FeatureRequestSheet
-                open
-                onOpenChange={(open) => {
-                  if (!open) setFeedbackOpen(null)
-                }}
-                screenRoute="/(athlete)/profile"
-                programContext={screen.programContext}
-                sport={screen.sport}
-                scheme={screen.scheme}
-              />
-            ) : null}
           </>
         }
       />

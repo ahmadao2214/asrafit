@@ -102,6 +102,7 @@ export function ExecuteDialog({
             <TextAction
               label={secondaryLabel}
               onPress={onSecondary}
+              disabled={busy}
               testID={`${testID}-keep-going`}
             />
           </YStack>

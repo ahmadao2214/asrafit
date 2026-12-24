@@ -376,7 +376,8 @@ describe('identity transition: exact trusted pairs', () => {
     expect(await applyDuringPause(t, { pairs })).toEqual(summary)
     expect(await seenBy(t, 'user_ProdA')).toEqual(beforeA)
     expect(await seenBy(t, 'user_ProdB')).toEqual(beforeB)
-    await expect(signUpAs(t, 'user_ProdA')).rejects.toThrow('User already exists')
+    expect(await signUpAs(t, 'user_ProdA')).toBe(a.userId)
+    expect(await seenBy(t, 'user_ProdA')).toEqual(beforeA)
     expect(await allUsers(t)).toHaveLength(2)
 
     const asA = t.withIdentity({ subject: 'user_ProdA', issuer: PROD_ISSUER })

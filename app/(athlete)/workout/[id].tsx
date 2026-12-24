@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { BugReportSheet } from '../../../components/feedback'
+import type { FeedbackOrigin } from '../../../components/feedback'
 import { ReplayExcludedSurface } from '../../../components/ReplayExcludedSurface'
 import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
@@ -80,10 +80,6 @@ function WorkoutDetailContent() {
     [router, origin, slotParam]
   )
   const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup', slot })
-  const [report, setReport] = useState<{
-    workout: NonNullable<typeof screen.report>
-    review: boolean
-  } | null>(null)
 
   if (screen.status === 'signed-out') {
     return (
@@ -111,8 +107,13 @@ function WorkoutDetailContent() {
   }
 
   const workout = screen.report
-  const onReport = workout
-    ? () => setReport({ workout, review: screen.status === 'review' })
+  const feedback: FeedbackOrigin | undefined = workout
+    ? {
+        screen: screen.status === 'review' ? 'workout_review' : 'workout_detail',
+        control: 'workout',
+        source: 'workout_detail',
+        workout,
+      }
     : undefined
 
   const body =
@@ -121,7 +122,7 @@ function WorkoutDetailContent() {
         sport={sport}
         scheme={scheme}
         onBack={handleBack}
-        onReport={onReport}
+        feedback={feedback}
         {...screen.review}
       />
     ) : screen.detail ? (
@@ -130,7 +131,7 @@ function WorkoutDetailContent() {
         scheme={scheme}
         athlete={athlete}
         onBack={handleBack}
-        onReport={onReport}
+        feedback={feedback}
         {...screen.detail}
       />
     ) : null
@@ -149,20 +150,5 @@ function WorkoutDetailContent() {
     )
   }
 
-  return (
-    <>
-      {body}
-      {report ? (
-        <BugReportSheet
-          open
-          onOpenChange={() => setReport(null)}
-          source="workout_detail"
-          screenRoute={report.review ? 'workout_review' : 'workout_detail'}
-          workoutContext={report.workout}
-          sport={sport}
-          scheme={scheme}
-        />
-      ) : null}
-    </>
-  )
+  return body
 }

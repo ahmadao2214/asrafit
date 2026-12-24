@@ -85,7 +85,7 @@ export const SKIN_TONE_SAVE_ERROR =
 export const SKIN_TONE_NOT_KEPT = "Skin tone couldn't be saved on this device."
 
 /**
- * Settings → Exercise figure → Skin tone. A tap applies at once and the preview redraws the
+ * App settings → Figure skin tone. A tap applies at once and the preview redraws the
  * athlete in the same pose, kit and board lighting a workout uses. B is the default and one
  * tap away ("Use default").
  */

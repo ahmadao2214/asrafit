@@ -35,8 +35,8 @@ url: ${VERIFY_URL}
 - assertVisible: "15 workouts.*"
 - assertVisible: "This week"
 - takeScreenshot: 02-history
-- assertNotVisible:
-    id: "report-bug|Report a bug"
+- assertVisible:
+    id: "send-feedback|Send feedback"
 # Tapping a day shows only that day's workouts, under the day's own title.
 - tapOn:
     id: ".*, today\\. 1 workout done\\."
@@ -60,7 +60,7 @@ url: ${VERIFY_URL}
       id: workout-review-title
     timeout: 30000
 - assertVisible:
-    id: "workout-review-report|Report a problem with this workout"
+    id: "send-feedback|Send feedback"
 - assertVisible: ".* · Done"
 - assertVisible: "45 min · .*sets? logged"
 - assertNotVisible: "Do workout again"

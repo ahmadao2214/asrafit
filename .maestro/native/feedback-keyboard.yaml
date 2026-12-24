@@ -31,14 +31,16 @@ appId: com.offseason.asrafit
     visible:
       id: today-workout-card
     timeout: 60000
-- tapOn: "Profile"
+- tapOn: "Program"
+- extendedWaitUntil:
+    visible:
+      id: send-feedback
+    timeout: 30000
 # Check the lower lines with the real keyboard visible before scrolling.
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-rate
-    direction: DOWN
 - tapOn:
-    id: profile-feedback-rate
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-rating
 - extendedWaitUntil:
     visible:
       id: rating-note-input
@@ -65,19 +67,15 @@ appId: com.offseason.asrafit
     direction: DOWN
 - hideKeyboard
 - tapOn:
-    id: rating-feedback-sheet-close
+    id: feedback-close
 - extendedWaitUntil:
     notVisible:
       id: rating-note-input
     timeout: 10000
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-bug
-    direction: DOWN
-
-# Bug: title, then details with the keyboard already open, then back.
 - tapOn:
-    id: profile-feedback-bug
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-bug
 - extendedWaitUntil:
     visible:
       id: bug-title-input
@@ -112,15 +110,13 @@ appId: com.offseason.asrafit
 - takeScreenshot: native-feedback-bug-send-reachable
 - hideKeyboard
 - tapOn:
-    id: bug-report-sheet-close
+    id: feedback-close
 
 # Idea: the same move on the feature request sheet.
-- scrollUntilVisible:
-    element:
-      id: profile-feedback-feature
-    direction: DOWN
 - tapOn:
-    id: profile-feedback-feature
+    id: send-feedback
+- tapOn:
+    id: feedback-kind-idea
 - extendedWaitUntil:
     visible:
       id: feature-title-input
@@ -145,7 +141,7 @@ appId: com.offseason.asrafit
 - takeScreenshot: native-feedback-idea-send-reachable
 - hideKeyboard
 - tapOn:
-    id: feature-request-sheet-close
+    id: feedback-close
 - extendedWaitUntil:
     notVisible:
       id: feature-title-input

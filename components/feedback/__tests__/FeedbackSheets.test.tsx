@@ -1,6 +1,6 @@
 import React from 'react'
 import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { act, fireEvent, render, within } from '@testing-library/react-native'
+import { act, fireEvent, render as renderNative } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { sportTheme } from '../../../lib/sportTokens'
@@ -29,6 +29,16 @@ jest.mock('../../../convex/_generated/api', () => ({
       submitBugReport: 'submitBugReport',
       submitFeatureRequest: 'submitFeatureRequest',
     },
+    userPrograms: { getCurrentProgramState: 'program' },
+  },
+}))
+
+let mockProgram: object | undefined
+const mockAskProgram = jest.fn()
+jest.mock('../../../hooks/useOptionalQuery', () => ({
+  useOptionalQuery: (_query: unknown, args: unknown) => {
+    mockAskProgram(args)
+    return mockProgram
   },
 }))
 
@@ -54,15 +64,41 @@ jest.mock('../../../lib/analytics', () => ({
   },
 }))
 
-import { RatingFeedbackSheet } from '../RatingFeedbackSheet'
-import { BugReporter } from '../BugAction'
-import { BugReportSheet } from '../BugReportSheet'
-import { FeatureRequestSheet } from '../FeatureRequestSheet'
 import { FeedbackChoices, FeedbackField } from '../FeedbackParts'
+import type { FeedbackKind, FeedbackOrigin } from '../opener'
+import { RatingPromptSheet } from '../RatingPromptSheet'
+import { SendFeedbackSheet, type SendFeedbackSheetProps } from '../SendFeedbackSheet'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
+
+/** The sheet opened from App settings. `render` below taps `kind`'s choice. */
+function Sheet({
+  kind: _,
+  origin,
+  onClose = jest.fn(),
+  ...rest
+}: Partial<Omit<SendFeedbackSheetProps, 'origin'>> & {
+  kind?: FeedbackKind
+  origin?: FeedbackOrigin
+}) {
+  return (
+    <SendFeedbackSheet
+      origin={{ screen: 'settings', control: 'screen', ...origin }}
+      onClose={onClose}
+      {...rest}
+    />
+  )
+}
+
+/** Renders, then taps the choice a `<Sheet kind>` names. The sheet always opens on Bug. */
+function render(...args: Parameters<typeof renderNative>) {
+  const view = renderNative(...args)
+  const { kind } = args[0].props as { kind?: FeedbackKind }
+  if (kind) fireEvent.press(view.getByTestId(`feedback-kind-${kind}`))
+  return view
+}
 
 function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
   return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
@@ -177,50 +213,32 @@ describe('typing in a feedback field', () => {
 
   const sheets = [
     {
-      name: 'bug',
       fields: ['bug-title-input', 'bug-details-input'],
       submit: 'bug-submit-button',
       sent: mockSubmitBugReport,
       expected: { title: 'Final 0', details: 'Final 1' },
-      sheet: (open: boolean) => (
-        <BugReportSheet
-          open={open}
-          onOpenChange={jest.fn()}
-          source="profile"
-          screenRoute="profile"
-        />
-      ),
+      kind: 'bug',
     },
     {
-      name: 'idea',
       fields: ['feature-title-input', 'feature-details-input'],
       submit: 'feature-submit-button',
       sent: mockSubmitFeatureRequest,
       expected: { title: 'Final 0', details: 'Final 1' },
-      sheet: (open: boolean) => (
-        <FeatureRequestSheet open={open} onOpenChange={jest.fn()} screenRoute="profile" />
-      ),
+      kind: 'idea',
     },
     {
-      name: 'rating',
       fields: ['rating-note-input'],
       submit: 'rating-submit-button',
       sent: mockSubmitRating,
       expected: { note: 'Final 0' },
-      sheet: (open: boolean) => (
-        <RatingFeedbackSheet
-          open={open}
-          onOpenChange={jest.fn()}
-          trigger="profile_manual"
-          screenRoute="profile"
-        />
-      ),
+      kind: 'rating',
     },
-  ]
+  ] as const
 
   it.each(sheets)(
-    'the $name sheet on Android leaves typed text alone, clears it on reopen and sends the last edit',
-    async ({ fields, submit, sent, expected, sheet }) => {
+    '$kind on Android leaves typed text alone, clears it on reopen and sends the last edit',
+    async ({ fields, submit, sent, expected, kind }) => {
+      const sheet = (open: boolean) => (open ? <Sheet kind={kind} /> : <></>)
       sent.mockClear()
       const { getByTestId, queryByDisplayValue, queryByTestId, rerender } = render(sheet(true), {
         wrapper: AllTheProviders,
@@ -234,6 +252,7 @@ describe('typing in a feedback field', () => {
 
       rerender(sheet(false))
       rerender(sheet(true))
+      fireEvent.press(getByTestId(`feedback-kind-${kind}`))
       await act(async () => {})
       expect(queryByDisplayValue('Old draft')).toBeNull()
       expect(fields.map((id) => getByTestId(id).props.defaultValue)).toEqual(fields.map(() => ''))
@@ -251,65 +270,153 @@ describe('typing in a feedback field', () => {
   )
 })
 
-describe('Feedback sheets', () => {
+describe('Send feedback', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockPeriod = Symbol()
+    mockProgram = undefined
   })
 
-  describe('RatingFeedbackSheet', () => {
-    it('does not track a rating submitted while opted out after a later opt-in', async () => {
-      mockPeriod = null
-      mockSubmitRating.mockImplementationOnce(async () => {
-        mockPeriod = Symbol()
+  const EXERCISE: FeedbackOrigin = {
+    screen: 'workout_execute',
+    control: 'exercise',
+    source: 'workout_execute',
+    workout: { workoutName: 'Lower Body Foundation', exerciseName: 'Goblet Squat', setNumber: 3 },
+  }
+
+  function writeBug(getByTestId: ReturnType<typeof render>['getByTestId']) {
+    fireEvent.changeText(getByTestId('bug-title-input'), 'Timer froze')
+    fireEvent.changeText(getByTestId('bug-details-input'), 'It stopped at 0:42')
+  }
+  function writeIdea(getByTestId: ReturnType<typeof render>['getByTestId']) {
+    fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
+    fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
+  }
+  async function press(node: ReturnType<ReturnType<typeof render>['getByTestId']>) {
+    await act(async () => {
+      fireEvent.press(node)
+    })
+  }
+
+  describe('Bug, Idea and Rating', () => {
+    it('opens on Bug and names the three choices', () => {
+      const { getByTestId, getByText } = render(<Sheet />, { wrapper: AllTheProviders })
+      expect(getByText('Send feedback')).toBeTruthy()
+      expect(getByText('Bug')).toBeTruthy()
+      expect(getByText('Idea')).toBeTruthy()
+      expect(getByText('Rating')).toBeTruthy()
+      expect(getByTestId('feedback-kind-bug').props.accessibilityState).toMatchObject({
+        checked: true,
       })
-      const { getByTestId } = render(
-        <RatingFeedbackSheet
-          open
-          onOpenChange={jest.fn()}
-          trigger="profile_manual"
-          screenRoute="/(athlete)/profile"
-        />,
-        { wrapper: AllTheProviders }
-      )
-      await act(async () => {})
-      fireEvent.press(getByTestId('rating-star-4'))
-      await act(async () => {
-        fireEvent.press(getByTestId('rating-submit-button'))
-      })
-      expect(mockSubmitRating).toHaveBeenCalledTimes(1)
-      expect(mockTrackFeedback).not.toHaveBeenCalled()
+      expect(getByTestId('bug-title-input')).toBeTruthy()
     })
 
-    it('submits a private 1-5 star rating + optional note, shows toast, and never prompts a store review', async () => {
-      const onOpenChange = jest.fn()
-      const { getByTestId, queryByText } = render(
-        <RatingFeedbackSheet
-          open
-          onOpenChange={onOpenChange}
-          trigger="profile_manual"
-          screenRoute="/(athlete)/profile"
-        />,
-        { wrapper: AllTheProviders }
-      )
-      await act(async () => {})
+    it.each(['ios', 'android'] as const)(
+      'keeps what was typed while the athlete moves between them, on %s',
+      (os) => {
+        jest.replaceProperty(Platform, 'OS', os)
+        try {
+          const { getByTestId, queryByTestId } = render(<Sheet />, { wrapper: AllTheProviders })
+          const shown = (id: string) => {
+            const { value, defaultValue } = getByTestId(id).props
+            return value ?? defaultValue
+          }
+          writeBug(getByTestId)
+          fireEvent.press(getByTestId('bug-severity-minor'))
+          fireEvent.press(getByTestId('feedback-kind-idea'))
+          expect(queryByTestId('bug-title-input')).toBeNull()
+          writeIdea(getByTestId)
+          fireEvent.press(getByTestId('feature-category-other'))
+          fireEvent.press(getByTestId('feedback-kind-rating'))
+          fireEvent.press(getByTestId('rating-star-4'))
+          fireEvent.changeText(getByTestId('rating-note-input'), 'Clear plan')
 
-      expect(queryByText(/App Store|Google Play/i)).toBeNull()
+          fireEvent.press(getByTestId('feedback-kind-bug'))
+          expect([shown('bug-title-input'), shown('bug-details-input')]).toEqual([
+            'Timer froze',
+            'It stopped at 0:42',
+          ])
+          const checked = (id: string) => getByTestId(id).props.accessibilityState.checked
+          expect(checked('bug-severity-minor')).toBe(true)
+          fireEvent.press(getByTestId('feedback-kind-idea'))
+          expect([shown('feature-title-input'), shown('feature-details-input')]).toEqual([
+            'Home mode',
+            'Dumbbells only',
+          ])
+          expect(checked('feature-category-other')).toBe(true)
+          fireEvent.press(getByTestId('feedback-kind-rating'))
+          expect(shown('rating-note-input')).toBe('Clear plan')
+          expect(checked('rating-star-4')).toBe(true)
+        } finally {
+          jest.restoreAllMocks()
+        }
+      }
+    )
 
-      fireEvent.press(getByTestId('rating-star-5'))
-      fireEvent.changeText(getByTestId('rating-note-input'), 'Super clean workout flow')
-
-      await act(async () => {
-        fireEvent.press(getByTestId('rating-submit-button'))
+    it('sends once for two presses in the same frame, and keeps the answer still meanwhile', async () => {
+      let resolveSubmit: (value: unknown) => void = () => {}
+      mockSubmitRating.mockReturnValueOnce(new Promise((resolve) => (resolveSubmit = resolve)))
+      const view = render(<Sheet kind="rating" />, { wrapper: AllTheProviders })
+      fireEvent.press(view.getByTestId('rating-star-3'))
+      act(() => {
+        const send = view.getByTestId('rating-submit-button')
+        fireEvent.press(send)
+        fireEvent.press(send)
       })
-
       expect(mockSubmitRating).toHaveBeenCalledTimes(1)
-      expect(mockSubmitRating.mock.calls[0][0]).toMatchObject({
-        stars: 5,
-        note: 'Super clean workout flow',
-        trigger: 'profile_manual',
-        context: expect.objectContaining({ screenRoute: '/(athlete)/profile' }),
+      fireEvent.press(view.getByTestId('rating-star-5'))
+      expect(view.getByTestId('rating-star-label')).toHaveTextContent('Okay')
+      expect(view.getByTestId('rating-star-5').props.accessibilityState.disabled).toBe(true)
+      await act(async () => resolveSubmit({ ratingId: 'rating_2' }))
+    })
+
+    it('holds the choices while one is sending, and drops its error on a switch', async () => {
+      let fail: (error: Error) => void = () => {}
+      mockSubmitBugReport.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = reject))
+      )
+      const { getByTestId, queryByTestId } = render(<Sheet />, { wrapper: AllTheProviders })
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
+      fireEvent.press(getByTestId('feedback-kind-idea'))
+      expect(getByTestId('bug-title-input')).toBeTruthy()
+      await act(async () => fail(new Error('offline')))
+      expect(getByTestId('bug-error')).toBeTruthy()
+      fireEvent.press(getByTestId('feedback-kind-idea'))
+      expect(queryByTestId('feature-error')).toBeNull()
+      fireEvent.press(getByTestId('feedback-kind-bug'))
+      expect(queryByTestId('bug-error')).toBeNull()
+    })
+  })
+
+  describe('Rating', () => {
+    it('sends the stars, the note and the program, thanks the athlete, and never asks for a store review', async () => {
+      mockProgram = { phase: 'GPP', week: 2, day: 1, skillLevel: 'Novice', sportName: 'Soccer' }
+      const onClose = jest.fn()
+      const { getByTestId, queryByText } = render(<Sheet kind="rating" onClose={onClose} />, {
+        wrapper: AllTheProviders,
       })
+      expect(queryByText(/App Store|Google Play/i)).toBeNull()
+      expect(getByTestId('rating-submit-button').props.accessibilityState).toMatchObject({
+        disabled: true,
+      })
+      fireEvent.press(getByTestId('rating-star-5'))
+      fireEvent.changeText(getByTestId('rating-note-input'), ' Super clean workout flow ')
+      await press(getByTestId('rating-submit-button'))
+
+      expect(mockSubmitRating.mock.calls).toEqual([
+        [
+          {
+            stars: 5,
+            note: 'Super clean workout flow',
+            trigger: 'profile_manual',
+            context: expect.objectContaining({
+              screenRoute: 'settings',
+              programContext: { phase: 'GPP', week: 2, day: 1, skillLevel: 'Novice' },
+            }),
+          },
+        ],
+      ])
       expect(mockTrackFeedback).toHaveBeenCalledWith({
         kind: 'rating',
         stars: 5,
@@ -321,95 +428,145 @@ describe('Feedback sheets', () => {
         message: expect.stringContaining('AsraFit team'),
         customData: { sportTheme: { sport: 'basketball', scheme: 'whiteboard' } },
       })
-      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(onClose).toHaveBeenCalledTimes(1)
     })
 
-    it('calls onDismiss when dismissing a post-workout auto-prompt', async () => {
-      const onOpenChange = jest.fn()
+    it('shows only the placeholder on the note, and still names it for a screen reader', () => {
+      const { getByTestId, queryByText } = render(<Sheet kind="rating" />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('rating-note-input').props).toMatchObject({
+        placeholder: 'Quick thoughts for the team...',
+        accessibilityLabel: 'Note (optional)',
+      })
+      expect(queryByText('Note (optional)')).toBeNull()
+    })
+
+    it('does not track a rating submitted while opted out after a later opt-in', async () => {
+      mockPeriod = null
+      mockSubmitRating.mockImplementationOnce(async () => {
+        mockPeriod = Symbol()
+      })
+      const { getByTestId } = render(<Sheet kind="rating" />, { wrapper: AllTheProviders })
+      fireEvent.press(getByTestId('rating-star-4'))
+      await press(getByTestId('rating-submit-button'))
+      expect(mockSubmitRating).toHaveBeenCalledTimes(1)
+      expect(mockTrackFeedback).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the rating the app asks for by itself', () => {
+    it('shows only the rating, and sends it as the prompt', async () => {
+      const onSent = jest.fn()
       const onDismiss = jest.fn()
-      const { getByTestId } = render(
-        <RatingFeedbackSheet
-          open
-          onOpenChange={onOpenChange}
-          trigger="post_workout_prompt"
-          screenRoute="/(athlete)"
-          onDismiss={onDismiss}
-        />,
+      const { getByTestId, getByText, queryByTestId } = render(
+        <RatingPromptSheet onSent={onSent} onDismiss={onDismiss} />,
         { wrapper: AllTheProviders }
       )
-      await act(async () => {})
-
-      fireEvent.press(getByTestId('rating-dismiss-button'))
-      expect(onDismiss).toHaveBeenCalledTimes(1)
-      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(getByText('How’s AsraFit feeling?')).toBeTruthy()
+      expect(queryByTestId('feedback-kind-bug')).toBeNull()
+      fireEvent.press(getByTestId('rating-star-4'))
+      await press(getByTestId('rating-submit-button'))
+      expect(mockSubmitRating).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stars: 4,
+          trigger: 'post_workout_prompt',
+          context: expect.objectContaining({ screenRoute: 'today' }),
+        })
+      )
+      expect(onSent).toHaveBeenCalledTimes(1)
+      expect(onDismiss).not.toHaveBeenCalled()
     })
 
-    it('records the dismissal when the athlete closes the auto-prompt while a rating is still sending', async () => {
+    it('records a dismissal from Not now', () => {
+      const onDismiss = jest.fn()
+      const { getByTestId } = render(
+        <RatingPromptSheet onSent={jest.fn()} onDismiss={onDismiss} />,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.press(getByTestId('rating-dismiss-button'))
+      expect(onDismiss).toHaveBeenCalledTimes(1)
+    })
+
+    it('records the dismissal when the athlete closes it while a rating is still sending', async () => {
       let rejectSubmit: (error: Error) => void = () => {}
       mockSubmitRating.mockImplementationOnce(
         () => new Promise((_resolve, reject) => (rejectSubmit = reject))
       )
       const onDismiss = jest.fn()
       const { getByTestId, getByLabelText } = render(
-        <RatingFeedbackSheet
-          open
-          onOpenChange={jest.fn()}
-          trigger="post_workout_prompt"
-          screenRoute="/(athlete)"
-          onDismiss={onDismiss}
-        />,
+        <RatingPromptSheet onSent={jest.fn()} onDismiss={onDismiss} />,
         { wrapper: AllTheProviders }
       )
-      await act(async () => {})
       fireEvent.press(getByTestId('rating-star-4'))
-      await act(async () => {
-        fireEvent.press(getByTestId('rating-submit-button'))
-      })
-
+      await press(getByTestId('rating-submit-button'))
       fireEvent.press(getByLabelText('Close'))
       expect(onDismiss).toHaveBeenCalledTimes(1)
 
       // The send then fails (e.g. the hourly limit); the dismissal still stands
-      await act(async () => {
-        rejectSubmit(new Error('Too many submissions'))
-      })
+      await act(async () => rejectSubmit(new Error('Too many submissions')))
       expect(onDismiss).toHaveBeenCalledTimes(1)
     })
   })
 
-  describe('BugReportSheet', () => {
-    it('defaults to the previous screen from Profile and lets the athlete change it', async () => {
+  describe('Bug', () => {
+    it('says what goes with it from an exercise, and sends exactly that', async () => {
+      const onClose = jest.fn()
       const { getByTestId, getByText } = render(
-        <BugReporter.Provider
-          value={{ current: 'profile', previous: 'program', open: jest.fn(), reporting: false }}
-        >
-          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />
-        </BugReporter.Provider>,
+        <Sheet origin={EXERCISE} onClose={onClose} sport="soccer" scheme="chalkboard" />,
         { wrapper: AllTheProviders }
       )
-      expect(getByText('About Program · Change')).toBeTruthy()
-      // The chosen screen is sent, so the preview of what's sent lists it.
-      expect(within(getByTestId('bug-preview')).getByTestId('bug-change-subject')).toBeTruthy()
-      fireEvent.press(getByTestId('bug-change-subject'))
-      expect(within(getByTestId('bug-preview')).getByTestId('bug-subject-history')).toBeTruthy()
-      fireEvent.press(getByTestId('bug-subject-history'))
-      expect(getByText('About History · Change')).toBeTruthy()
-      fireEvent.changeText(getByTestId('bug-title-input'), 'Summary')
-      fireEvent.changeText(getByTestId('bug-details-input'), 'Details')
-      await act(async () => {
-        fireEvent.press(getByTestId('bug-submit-button'))
+      expect(
+        getByText(
+          'Sent with your account, app version, Lower Body Foundation, Goblet Squat and set 3. Leave out health and personal details.'
+        )
+      ).toBeTruthy()
+      writeBug(getByTestId)
+      fireEvent.press(getByTestId('bug-severity-blocking'))
+      await press(getByTestId('bug-submit-button'))
+
+      expect(mockSubmitBugReport.mock.calls).toEqual([
+        [
+          {
+            title: 'Timer froze',
+            details: 'It stopped at 0:42',
+            severity: 'blocking',
+            source: 'workout_execute',
+            control: 'exercise',
+            context: {
+              screenRoute: 'workout_execute',
+              appVersion: expect.any(String),
+              platform: expect.any(String),
+            },
+            workoutContext: EXERCISE.workout,
+          },
+        ],
+      ])
+      // #287: only the kind, severity and source. Never the text, screen or workout.
+      expect(mockTrackFeedback.mock.calls).toEqual([
+        [{ kind: 'bug_report', severity: 'blocking', source: 'workout_execute' }],
+      ])
+      expect(mockToastShow).toHaveBeenCalledWith('Bug report sent', {
+        message: expect.any(String),
+        customData: { sportTheme: { sport: 'soccer', scheme: 'chalkboard' } },
       })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts at Blocking from an error screen', async () => {
+      const { getByTestId } = render(
+        <SendFeedbackSheet origin={{ screen: 'program', control: 'error' }} onClose={jest.fn()} />,
+        { wrapper: AllTheProviders }
+      )
+      expect(getByTestId('bug-severity-blocking').props.accessibilityState.checked).toBe(true)
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
       expect(mockSubmitBugReport).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source: 'profile',
-          subjectScreen: 'history',
-          control: 'profile',
-          context: expect.objectContaining({ screenRoute: 'profile' }),
-        })
+        expect.objectContaining({ source: 'error_boundary', severity: 'blocking' })
       )
     })
 
-    it('keeps anonymous drafts on failure and retries with only the previewed fields', async () => {
+    it('signed out: only the bug form, no program query, and only what the line says is sent', async () => {
       const previous = process.env.EXPO_PUBLIC_CONVEX_URL
       process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
       const request = jest
@@ -417,32 +574,36 @@ describe('Feedback sheets', () => {
         .mockResolvedValueOnce({ status: 429 } as Response)
         .mockResolvedValueOnce({ status: 200, json: async () => ({ ok: true }) } as Response)
       try {
-        const close = jest.fn()
-        const { getByTestId, queryByText } = render(
-          <BugReportSheet
+        const onClose = jest.fn()
+        const { getByTestId, getByText, queryByTestId } = render(
+          <Sheet
             anonymous
-            open
-            source="screen"
-            screenRoute="sign_in"
-            control="screen"
-            onOpenChange={close}
-            workoutContext={{ exerciseName: 'Hidden' }}
+            origin={{
+              screen: 'sign_in',
+              control: 'screen',
+              source: 'screen',
+              workout: { exerciseName: 'Hidden' },
+            }}
+            onClose={onClose}
           />,
           { wrapper: AllTheProviders }
         )
-        expect(queryByText('Hidden')).toBeNull()
+        expect(queryByTestId('feedback-kind-idea')).toBeNull()
+        expect(mockAskProgram).toHaveBeenCalledWith('skip')
+        expect(mockAskProgram).not.toHaveBeenCalledWith({})
+        expect(
+          getByText(
+            'Sent with your app version and the screen you’re on. Leave out sign-in codes, health and personal details.'
+          )
+        ).toBeTruthy()
         fireEvent.changeText(getByTestId('bug-title-input'), ' No code ')
         fireEvent.changeText(getByTestId('bug-details-input'), 'Waited ten minutes')
-        await act(async () => {
-          fireEvent.press(getByTestId('bug-submit-button'))
-        })
+        await press(getByTestId('bug-submit-button'))
         expect(getByTestId('bug-error')).toBeTruthy()
-        expect(close).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
         expect(getByTestId('bug-title-input').props.value).toBe(' No code ')
         expect(getByTestId('bug-details-input').props.value).toBe('Waited ten minutes')
-        await act(async () => {
-          fireEvent.press(getByTestId('bug-submit-button'))
-        })
+        await press(getByTestId('bug-submit-button'))
         expect(request).toHaveBeenCalledTimes(2)
         const firstHeaders = new Headers(request.mock.calls[0][1]?.headers)
         const nextHeaders = new Headers(request.mock.calls[1][1]?.headers)
@@ -458,8 +619,11 @@ describe('Feedback sheets', () => {
           appVersion: expect.any(String),
           platform: expect.any(String),
         })
-        expect(close).toHaveBeenCalledWith(false)
+        expect(onClose).toHaveBeenCalledTimes(1)
         expect(mockSubmitBugReport).not.toHaveBeenCalled()
+        expect(mockTrackFeedback.mock.calls).toEqual([
+          [{ kind: 'bug_report', severity: 'annoying', source: 'screen' }],
+        ])
       } finally {
         request.mockRestore()
         if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
@@ -472,327 +636,135 @@ describe('Feedback sheets', () => {
       mockSubmitBugReport.mockImplementationOnce(
         () => new Promise((resolve) => (resolveSubmit = resolve))
       )
-      const onOpenChange = jest.fn()
-      const sheet = (open: boolean) => (
-        <BugReportSheet
-          open={open}
-          onOpenChange={onOpenChange}
-          source="profile"
-          screenRoute="profile"
-        />
-      )
-      const { getByTestId, getByLabelText, rerender } = render(sheet(true), {
+      const onClose = jest.fn()
+      const { getByTestId, getByLabelText, rerender } = render(<Sheet onClose={onClose} />, {
         wrapper: AllTheProviders,
       })
-      await act(async () => {})
-      fireEvent.changeText(getByTestId('bug-title-input'), 'Timer froze')
-      fireEvent.changeText(getByTestId('bug-details-input'), 'Rest timer stopped at 0:42')
-      await act(async () => {
-        fireEvent.press(getByTestId('bug-submit-button'))
-      })
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
 
       // Offline: the send is still pending, but Close still works
       fireEvent.press(getByLabelText('Close'))
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-      rerender(sheet(false))
-      rerender(sheet(true))
-      onOpenChange.mockClear()
-
-      await act(async () => {
-        resolveSubmit({ bugReportId: 'bug_2' })
-      })
-      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(onClose).toHaveBeenCalledTimes(1)
+      rerender(<></>)
+      rerender(<Sheet onClose={onClose} />)
+      await act(async () => resolveSubmit({ bugReportId: 'bug_2' }))
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(mockToastShow).toHaveBeenCalledTimes(1)
     })
 
-    it('previews and submits only the displayed workout context and severity', async () => {
-      const onOpenChange = jest.fn()
-      const { getByTestId, getByText } = render(
-        <BugReportSheet
-          open
-          onOpenChange={onOpenChange}
-          source="workout_execute"
-          screenRoute="workout_execute"
-          workoutContext={{
-            workoutName: 'Lower Body Foundation',
-            setNumber: 3,
-            exerciseName: 'Goblet Squat',
-          }}
-          sport="soccer"
-          scheme="chalkboard"
-        />,
-        { wrapper: AllTheProviders }
-      )
-      await act(async () => {})
-
-      expect(getByText('Goblet Squat')).toBeTruthy()
-      expect(getByText('Set 3')).toBeTruthy()
-      expect(getByText('Lower Body Foundation')).toBeTruthy()
-      expect(getByText('Workout in progress · Exercise button')).toBeTruthy()
-
-      fireEvent.changeText(getByTestId('bug-title-input'), 'Too many sets')
-      fireEvent.changeText(getByTestId('bug-details-input'), 'Prescribed 6x12 on day 1')
-      fireEvent.press(getByTestId('bug-severity-blocking'))
-
-      await act(async () => {
-        fireEvent.press(getByTestId('bug-submit-button'))
-      })
-
-      expect(mockSubmitBugReport).toHaveBeenCalledTimes(1)
-      expect(mockSubmitBugReport.mock.calls[0][0]).toEqual({
-        title: 'Too many sets',
-        details: 'Prescribed 6x12 on day 1',
-        severity: 'blocking',
-        source: 'workout_execute',
-        control: 'exercise',
-        context: {
-          screenRoute: 'workout_execute',
-          appVersion: expect.any(String),
-          platform: expect.any(String),
-        },
-        workoutContext: {
-          workoutName: 'Lower Body Foundation',
-          setNumber: 3,
-          exerciseName: 'Goblet Squat',
-        },
-      })
-      expect(mockToastShow).toHaveBeenCalledWith('Bug report sent', {
-        message: expect.any(String),
-        customData: { sportTheme: { sport: 'soccer', scheme: 'chalkboard' } },
-      })
-      expect(onOpenChange).toHaveBeenCalledWith(false)
-    })
-    // #287: 819c8362 dropped this event from bug reports. It carries only
-    // the kind, severity and source, never the text, screen or workout.
-    describe('feedback_submitted', () => {
-      const fill = (getByTestId: ReturnType<typeof render>['getByTestId']) => {
-        fireEvent.changeText(getByTestId('bug-title-input'), 'Jane at jane@x.co')
-        fireEvent.changeText(getByTestId('bug-details-input'), 'Squat froze on set 3')
-      }
-
-      it('tracks a sent report with no text, screen or workout context', async () => {
-        const { getByTestId } = render(
-          <BugReportSheet
-            open
-            onOpenChange={jest.fn()}
-            source="workout_execute"
-            screenRoute="workout_execute"
-            workoutContext={{ workoutName: 'Lower Body Foundation', exerciseName: 'Goblet Squat' }}
-          />,
-          { wrapper: AllTheProviders }
-        )
-        await act(async () => {})
-        fill(getByTestId)
-        fireEvent.press(getByTestId('bug-severity-blocking'))
-        await act(async () => {
-          fireEvent.press(getByTestId('bug-submit-button'))
-        })
-        expect(mockTrackFeedback.mock.calls).toEqual([
-          [{ kind: 'bug_report', severity: 'blocking', source: 'workout_execute' }],
-        ])
-      })
-
-      it('tracks a signed-out report the same way', async () => {
-        const previous = process.env.EXPO_PUBLIC_CONVEX_URL
-        process.env.EXPO_PUBLIC_CONVEX_URL = 'https://example.convex.cloud'
-        const request = jest
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue({ status: 200, json: async () => ({ ok: true }) } as Response)
-        try {
-          const { getByTestId } = render(
-            <BugReportSheet
-              anonymous
-              open
-              onOpenChange={jest.fn()}
-              source="screen"
-              screenRoute="sign_in"
-            />,
-            { wrapper: AllTheProviders }
-          )
-          await act(async () => {})
-          fill(getByTestId)
-          await act(async () => {
-            fireEvent.press(getByTestId('bug-submit-button'))
-          })
-          expect(mockTrackFeedback.mock.calls).toEqual([
-            [{ kind: 'bug_report', severity: 'annoying', source: 'screen' }],
-          ])
-        } finally {
-          request.mockRestore()
-          if (previous === undefined) delete process.env.EXPO_PUBLIC_CONVEX_URL
-          else process.env.EXPO_PUBLIC_CONVEX_URL = previous
-        }
-      })
-
-      it('does not track a failed send', async () => {
-        mockSubmitBugReport.mockRejectedValueOnce(new Error('offline'))
-        const { getByTestId } = render(
-          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />,
-          { wrapper: AllTheProviders }
-        )
-        await act(async () => {})
-        fill(getByTestId)
-        await act(async () => {
-          fireEvent.press(getByTestId('bug-submit-button'))
-        })
-        expect(getByTestId('bug-error')).toBeTruthy()
-        expect(mockTrackFeedback).not.toHaveBeenCalled()
-      })
-
-      it('does not track a report sent across an opt-out or account switch', async () => {
-        mockSubmitBugReport.mockImplementationOnce(async () => {
-          mockPeriod = Symbol()
-          return { bugReportId: 'bug_3' }
-        })
-        const { getByTestId } = render(
-          <BugReportSheet open onOpenChange={jest.fn()} source="profile" screenRoute="profile" />,
-          { wrapper: AllTheProviders }
-        )
-        await act(async () => {})
-        fill(getByTestId)
-        await act(async () => {
-          fireEvent.press(getByTestId('bug-submit-button'))
-        })
-        expect(mockSubmitBugReport).toHaveBeenCalledTimes(1)
-        expect(mockTrackFeedback).not.toHaveBeenCalled()
-      })
-    })
-  })
-
-  describe('FeatureRequestSheet', () => {
-    it('does not attribute a feature request to another account after a switch', async () => {
-      mockSubmitFeatureRequest.mockImplementationOnce(async () => {
-        mockPeriod = Symbol()
-      })
-      const { getByTestId } = render(
-        <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
-        { wrapper: AllTheProviders }
-      )
-      await act(async () => {})
-      fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
-      fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
-      await act(async () => {
-        fireEvent.press(getByTestId('feature-submit-button'))
-      })
-      expect(mockSubmitFeatureRequest).toHaveBeenCalledTimes(1)
+    it('does not track a failed send', async () => {
+      mockSubmitBugReport.mockRejectedValueOnce(new Error('offline'))
+      const { getByTestId } = render(<Sheet />, { wrapper: AllTheProviders })
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
+      expect(getByTestId('bug-error')).toBeTruthy()
       expect(mockTrackFeedback).not.toHaveBeenCalled()
     })
 
-    it('submits selected category, title, and details with confirmation toast only', async () => {
-      const onOpenChange = jest.fn()
+    it('does not track a report sent across an opt-out or account switch', async () => {
+      mockSubmitBugReport.mockImplementationOnce(async () => {
+        mockPeriod = Symbol()
+        return { bugReportId: 'bug_3' }
+      })
+      const { getByTestId } = render(<Sheet />, { wrapper: AllTheProviders })
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
+      expect(mockSubmitBugReport).toHaveBeenCalledTimes(1)
+      expect(mockTrackFeedback).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Idea', () => {
+    it('sends the area, title and details, then thanks the athlete', async () => {
+      const onClose = jest.fn()
       const { getByTestId } = render(
-        <FeatureRequestSheet
-          open
-          onOpenChange={onOpenChange}
-          screenRoute="/(athlete)/profile"
-          sport="track"
-          scheme="whiteboard"
-        />,
+        <Sheet kind="idea" onClose={onClose} sport="track" scheme="whiteboard" />,
         { wrapper: AllTheProviders }
       )
-      await act(async () => {})
-
+      const disabled = () =>
+        getByTestId('feature-submit-button').props.accessibilityState.disabled as boolean
+      expect(disabled()).toBe(true)
       fireEvent.press(getByTestId('feature-category-equipment_gym_home'))
-      fireEvent.changeText(getByTestId('feature-title-input'), 'Home dumbbell mode')
-      fireEvent.changeText(getByTestId('feature-details-input'), 'Swap barbell moves at home')
+      writeIdea(getByTestId)
+      expect(disabled()).toBe(false)
+      await press(getByTestId('feature-submit-button'))
 
-      await act(async () => {
-        fireEvent.press(getByTestId('feature-submit-button'))
-      })
-
-      expect(mockSubmitFeatureRequest).toHaveBeenCalledTimes(1)
-      expect(mockSubmitFeatureRequest.mock.calls[0][0]).toMatchObject({
+      expect(mockSubmitFeatureRequest.mock.calls).toEqual([
+        [
+          {
+            category: 'equipment_gym_home',
+            title: 'Home mode',
+            details: 'Dumbbells only',
+            context: expect.objectContaining({ screenRoute: 'settings' }),
+          },
+        ],
+      ])
+      expect(mockTrackFeedback).toHaveBeenCalledWith({
+        kind: 'feature_request',
         category: 'equipment_gym_home',
-        title: 'Home dumbbell mode',
-        details: 'Swap barbell moves at home',
+        source: 'screen',
       })
       expect(mockToastShow).toHaveBeenCalledWith('Idea sent!', {
         message: expect.any(String),
         customData: { sportTheme: { sport: 'track-sprints-jumps', scheme: 'whiteboard' } },
       })
-      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not attribute an idea to another account after a switch', async () => {
+      mockSubmitFeatureRequest.mockImplementationOnce(async () => {
+        mockPeriod = Symbol()
+      })
+      const { getByTestId } = render(<Sheet kind="idea" />, { wrapper: AllTheProviders })
+      writeIdea(getByTestId)
+      await press(getByTestId('feature-submit-button'))
+      expect(mockSubmitFeatureRequest).toHaveBeenCalledTimes(1)
+      expect(mockTrackFeedback).not.toHaveBeenCalled()
     })
   })
+
   describe('on the design system', () => {
     it.each(['chalkboard', 'whiteboard'] as const)(
       'sits on the instrument ground with one filled button and Close as text, on %s',
-      async (scheme) => {
+      (scheme) => {
         const theme = sportTheme('soccer', scheme)
         const { getByTestId, getAllByTestId, getByLabelText } = render(
-          <FeatureRequestSheet
-            open
-            onOpenChange={jest.fn()}
-            screenRoute="/(athlete)/profile"
-            sport="soccer"
-            scheme={scheme}
-          />,
+          <Sheet kind="idea" sport="soccer" scheme={scheme} />,
           { wrapper: AllTheProviders }
         )
-        await act(async () => {})
-
-        expect(
-          flatStyle(getAllByTestId('feature-request-sheet-sheet-frame')[0]).backgroundColor
-        ).toBe(theme.instrumentBackground.hex)
-        const close = getByLabelText('Close')
-        expect(flatStyle(close).backgroundColor).toBe('transparent')
+        expect(flatStyle(getAllByTestId('feedback-sheet-frame')[0]).backgroundColor).toBe(
+          theme.instrumentBackground.hex
+        )
+        expect(flatStyle(getByLabelText('Close')).backgroundColor).toBe('transparent')
         expect(flatStyle(getByTestId('feature-submit-button')).backgroundColor).toBe(
           theme.button.hex
         )
 
-        // The chosen area takes the marker as its stroke, never a fill
-        const chosen = getByTestId('feature-category-workouts_exercises')
-        expect(chosen.props.accessibilityState).toMatchObject({ checked: true })
-        expect(flatStyle(chosen).borderColor).toBe(theme.marker.hex)
-        expect(flatStyle(chosen).backgroundColor).toBe('transparent')
-        expect(flatStyle(getByTestId('feature-category-other')).borderColor).not.toBe(
-          theme.marker.hex
-        )
+        // What is chosen takes the marker as its stroke, never a fill
+        for (const [on, off] of [
+          ['feedback-kind-idea', 'feedback-kind-bug'],
+          ['feature-category-workouts_exercises', 'feature-category-other'],
+        ]) {
+          const chosen = getByTestId(on)
+          expect(chosen.props.accessibilityState).toMatchObject({ checked: true })
+          expect(flatStyle(chosen).borderColor).toBe(theme.marker.hex)
+          expect(flatStyle(chosen).backgroundColor).toBe('transparent')
+          expect(flatStyle(getByTestId(off)).borderColor).not.toBe(theme.marker.hex)
+        }
       }
     )
 
-    it('keeps send disabled until both fields have words, and reads a failed send as an alert', async () => {
-      mockSubmitFeatureRequest.mockRejectedValueOnce(new ConvexError('Too many submissions'))
-      const { getByTestId } = render(
-        <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
-        { wrapper: AllTheProviders }
-      )
-      await act(async () => {})
-
-      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
-        disabled: true,
-      })
-      fireEvent.changeText(getByTestId('feature-title-input'), 'Home mode')
-      fireEvent.changeText(getByTestId('feature-details-input'), 'Dumbbells only')
-      expect(getByTestId('feature-submit-button').props.accessibilityState).toMatchObject({
-        disabled: false,
-      })
-
-      await act(async () => {
-        fireEvent.press(getByTestId('feature-submit-button'))
-      })
-      const error = getByTestId('feature-error')
-      expect(error.props.role).toBe('alert')
-      expect(error.props.children).toBe('Too many submissions')
-    })
-
-    it('fills chosen stars with the words colour, not the marker, and names the rating in words', async () => {
+    it('fills chosen stars with the words colour, not the marker, and names the rating in words', () => {
       const theme = sportTheme('basketball', 'whiteboard')
       const { getByTestId, UNSAFE_root } = render(
-        <RatingFeedbackSheet
-          open
-          onOpenChange={jest.fn()}
-          trigger="profile_manual"
-          screenRoute="/(athlete)/profile"
-          sport="basketball"
-          scheme="whiteboard"
-        />,
+        <Sheet kind="rating" sport="basketball" scheme="whiteboard" />,
         { wrapper: AllTheProviders }
       )
-      await act(async () => {})
       expect(getByTestId('rating-star-label').props.children).toBe('Tap a star to rate')
       fireEvent.press(getByTestId('rating-star-4'))
       expect(getByTestId('rating-star-label').props.children).toBe('Really good')
       expect(getByTestId('rating-star-4').props.accessibilityState).toMatchObject({ checked: true })
-      // Four stars filled with the words colour; the marker is never a fill
       const filledWith = (hex: string) =>
         UNSAFE_root.findAll(
           (node) =>
@@ -802,110 +774,62 @@ describe('Feedback sheets', () => {
       // Whiteboard: the words are ink
       expect(filledWith(theme.ink.hex).length).toBeGreaterThanOrEqual(4)
       expect(filledWith(theme.marker.hex)).toHaveLength(0)
-      expect(
-        UNSAFE_root.findAll((node) => String(node.props.fill ?? '').toUpperCase() === '#F59E0B')
-      ).toHaveLength(0)
     })
   })
-})
 
-describe('a refused submit', () => {
-  const LIMIT =
-    "You've sent a lot of feedback this hour. Thanks! You can send more in about 40 minutes."
-  // What a production app receives: the message hidden, the ConvexError's data kept
-  const limited = () => {
-    const error = new ConvexError(LIMIT)
-    error.message = '[CONVEX M(feedback:submitBugReport)] [Request ID: abc] Server Error'
-    return error
-  }
-  const serverError = () =>
-    new Error('[CONVEX M(feedback:submitFeatureRequest)] [Request ID: abc] Server Error')
+  describe('a refused send', () => {
+    const LIMIT =
+      "You've sent a lot of feedback this hour. Thanks! You can send more in about 40 minutes."
+    // What a production app receives: the message hidden, the ConvexError's data kept
+    const limited = () => {
+      const error = new ConvexError(LIMIT)
+      error.message = '[CONVEX M(feedback:submitBugReport)] [Request ID: abc] Server Error'
+      return error
+    }
+    const KINDS = [
+      {
+        kind: 'bug',
+        write: writeBug,
+        send: 'bug-submit-button',
+        error: 'bug-error',
+        mutation: mockSubmitBugReport,
+        words: 'Could not send your report. Try again.',
+      },
+      {
+        kind: 'idea',
+        write: writeIdea,
+        send: 'feature-submit-button',
+        error: 'feature-error',
+        mutation: mockSubmitFeatureRequest,
+        words: 'Could not send idea. Please try again.',
+      },
+      {
+        kind: 'rating',
+        write: (getByTestId: ReturnType<typeof render>['getByTestId']) =>
+          fireEvent.press(getByTestId('rating-star-4')),
+        send: 'rating-submit-button',
+        error: 'rating-error',
+        mutation: mockSubmitRating,
+        words: 'Could not send rating. Please try again.',
+      },
+    ] as const
 
-  beforeEach(() => {
-    jest.clearAllMocks()
-    mockPeriod = Symbol()
-  })
+    it.each(KINDS)(
+      '$kind: says when they can send again, and never shows raw Convex text',
+      async ({ kind, write, send, error, mutation, words }) => {
+        const { getByTestId } = render(<Sheet kind={kind} />, { wrapper: AllTheProviders })
+        write(getByTestId)
+        mutation.mockRejectedValueOnce(limited())
+        await press(getByTestId(send))
+        expect(getByTestId(error).props).toMatchObject({ role: 'alert', children: LIMIT })
 
-  async function sendBug() {
-    const screen = render(
-      <BugReportSheet
-        open
-        onOpenChange={jest.fn()}
-        source="workout_execute"
-        screenRoute="workout_execute"
-      />,
-      { wrapper: AllTheProviders }
+        mutation.mockRejectedValueOnce(
+          new Error('[CONVEX M(feedback:x)] [Request ID: abc] Server Error')
+        )
+        await press(getByTestId(send))
+        expect(getByTestId(error).props.children).toBe(words)
+        expect(mockToastShow).not.toHaveBeenCalled()
+      }
     )
-    await act(async () => {})
-    fireEvent.changeText(screen.getByTestId('bug-title-input'), 'Timer froze')
-    fireEvent.changeText(screen.getByTestId('bug-details-input'), 'It stopped at 0:42')
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('bug-submit-button'))
-    })
-    return screen
-  }
-
-  async function sendIdea() {
-    const screen = render(
-      <FeatureRequestSheet open onOpenChange={jest.fn()} screenRoute="/(athlete)/profile" />,
-      { wrapper: AllTheProviders }
-    )
-    await act(async () => {})
-    fireEvent.changeText(screen.getByTestId('feature-title-input'), 'Home mode')
-    fireEvent.changeText(screen.getByTestId('feature-details-input'), 'Dumbbells only')
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('feature-submit-button'))
-    })
-    return screen
-  }
-
-  it('tells the athlete when they can send another bug report', async () => {
-    mockSubmitBugReport.mockRejectedValueOnce(limited())
-    const { getByText, queryByText } = await sendBug()
-    expect(getByText(LIMIT)).toBeTruthy()
-    expect(queryByText(/Server Error/)).toBeNull()
-    expect(mockToastShow).not.toHaveBeenCalled()
-  })
-
-  it('tells the athlete when they can send another idea', async () => {
-    mockSubmitFeatureRequest.mockRejectedValueOnce(limited())
-    const { getByText, queryByText } = await sendIdea()
-    expect(getByText(LIMIT)).toBeTruthy()
-    expect(queryByText(/Server Error/)).toBeNull()
-    expect(mockToastShow).not.toHaveBeenCalled()
-  })
-
-  it('tells the athlete when they can send another rating', async () => {
-    mockSubmitRating.mockRejectedValueOnce(limited())
-    const { getByTestId, getByText, queryByText } = render(
-      <RatingFeedbackSheet
-        open
-        onOpenChange={jest.fn()}
-        trigger="profile_manual"
-        screenRoute="/(athlete)/profile"
-      />,
-      { wrapper: AllTheProviders }
-    )
-    await act(async () => {})
-    fireEvent.press(getByTestId('rating-star-4'))
-    await act(async () => {
-      fireEvent.press(getByTestId('rating-submit-button'))
-    })
-    expect(getByText(LIMIT)).toBeTruthy()
-    expect(queryByText(/Server Error/)).toBeNull()
-    expect(mockToastShow).not.toHaveBeenCalled()
-  })
-
-  it('shows the sheet’s own words, never raw Convex text, for any other failure', async () => {
-    mockSubmitBugReport.mockRejectedValueOnce(serverError())
-    const bug = await sendBug()
-    expect(bug.getByText('Could not send your report. Try again.')).toBeTruthy()
-    expect(bug.queryByText(/CONVEX/)).toBeNull()
-    bug.unmount()
-
-    mockSubmitFeatureRequest.mockRejectedValueOnce(serverError())
-    const idea = await sendIdea()
-    expect(idea.getByText('Could not send idea. Please try again.')).toBeTruthy()
-    expect(idea.queryByText(/CONVEX/)).toBeNull()
   })
 })

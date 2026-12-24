@@ -15,7 +15,7 @@ import { SAMPLE_MAXES, maxTilesFit, maxesCardWidth } from './maxes'
 import { RECORD_ROW_ICON_SIZE, RECORD_ROW_MIN_HEIGHT } from './RecordRow'
 import { RecordShell } from './RecordShell'
 
-function Row({ label, value, two }: { label: number; value?: number; two?: boolean }) {
+function Row({ label, value }: { label: number; value?: number }) {
   return (
     <XStack minH={RECORD_ROW_MIN_HEIGHT} items="center" gap="$3" px="$4" py="$2.5">
       <YStack width={24} items="center">
@@ -23,17 +23,16 @@ function Row({ label, value, two }: { label: number; value?: number; two?: boole
       </YStack>
       <YStack flex={1} gap="$0.5">
         <SkeletonText width={label} />
-        {two ? <SkeletonText role="supporting" width={170} /> : null}
       </YStack>
       {value ? <SkeletonText width={value} /> : null}
     </XStack>
   )
 }
 
-function Group({ label, children }: { label: number; children: ReactNode }) {
+function Group({ label, children }: { label?: number; children: ReactNode }) {
   return (
     <YStack gap="$2">
-      <SkeletonText role="caption" cap="overline" width={label} />
+      {label ? <SkeletonText role="caption" cap="overline" width={label} /> : null}
       <SkeletonCard>
         {React.Children.toArray(children).map((row, index) => (
           <React.Fragment key={index}>
@@ -115,26 +114,16 @@ export function ProfileSkeleton({
           </YStack>
           <SkeletonText role="supporting" width={150} />
         </YStack>
-        <XStack justify="space-between">
-          <SkeletonText role="supporting" width={40} />
-          <SkeletonText role="supporting" width={52} />
-        </XStack>
         <Maxes />
         <Group label={92}>
           <Row label={70} value={56} />
           <Row label={100} value={64} />
+          <Row label={140} value={36} />
           <Row label={84} value={76} />
-          <Row label={120} value={52} />
-          <Row label={42} value={130} />
           <Row label={56} value={60} />
         </Group>
-        <Group label={44}>
-          <Row label={120} two />
-        </Group>
-        <Group label={140}>
-          <Row label={90} two />
-          <Row label={100} two />
-          <Row label={130} two />
+        <Group>
+          <Row label={100} />
         </Group>
       </Skeleton>
     </RecordShell>

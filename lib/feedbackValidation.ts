@@ -51,11 +51,10 @@ export type RatingTrigger = 'post_workout_prompt' | 'profile_manual'
 export const BUG_SEVERITY_OPTIONS: ReadonlyArray<{
   value: BugSeverity
   label: string
-  hint: string
 }> = [
-  { value: 'blocking', label: 'Blocking', hint: 'Stopped me from continuing' },
-  { value: 'annoying', label: 'Annoying', hint: 'Messed up or confusing' },
-  { value: 'minor', label: 'Minor', hint: 'Small visual or text issue' },
+  { value: 'blocking', label: 'Blocking' },
+  { value: 'annoying', label: 'Annoying' },
+  { value: 'minor', label: 'Minor' },
 ]
 
 export const FEATURE_CATEGORY_OPTIONS: ReadonlyArray<{

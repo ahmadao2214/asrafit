@@ -1,8 +1,9 @@
 url: ${VERIFY_URL}
 ---
-# App settings → Support & legal rows, the in-app Health & Fitness Disclaimer,
-# and both steps of Delete account, stopping short of deleting: the runner
-# owns the persona and deletes it after the flow.
+# App settings from Help & feedback down: Training Science and its way back, the
+# legal rows, the in-app Health & Fitness Disclaimer, Send feedback, and both
+# steps of Delete account, stopping short of deleting: the runner owns the
+# persona and deletes it after the flow.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -12,24 +13,71 @@ url: ${VERIFY_URL}
     timeout: 90000
 - tapOn: 'Profile'
 - extendedWaitUntil:
-    visible: 'Training info'
+    visible:
+      id: profile-title
     timeout: 30000
-# App settings sits near Sign Out, below the viewport; open the #sign-out link
-# the other settings journeys use (.maestro/flow-layout.md).
-- evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.signOutUrl = base + '/profile#sign-out'}
-- openLink: ${output.signOutUrl}
+- runFlow: ../subflows/_open-app-settings.yaml
+# The groups under Display and Data & privacy sit below the viewport, inside
+# the ScrollView: touch swipes bring them up.
+- repeat:
+    while:
+      notVisible:
+        id: 'settings-training-science|Training Science'
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
+- tapOn:
+    id: 'settings-training-science|Training Science'
 - extendedWaitUntil:
     visible:
-      id: "profile-app-settings|App settings"
+      id: training-science-title
     timeout: 30000
+- assertVisible: 'The three phases'
+- takeScreenshot: 00b-training-science
+- repeat:
+    while:
+      notVisible:
+        text: 'Understanding your numbers'
+    times: 5
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
+- tapOn: 'Understanding your numbers'
+- extendedWaitUntil:
+    visible:
+      id: understanding-numbers-title
+    timeout: 15000
+- assertVisible: '(?i)1RM · One-rep max'
+- takeScreenshot: 00c-understanding-numbers
 - tapOn:
-    id: "profile-app-settings|App settings"
+    id: 'understanding-numbers-back|Back'
+- extendedWaitUntil:
+    visible: 'The three phases'
+    timeout: 15000
+# Opened from App settings, so Back returns there, not to Profile.
+- tapOn:
+    id: 'training-science-back|Back'
 - extendedWaitUntil:
     visible:
       id: settings-title
-    timeout: 30000
-# Support & Legal and Account sit below Connect your AI assistant, inside the
-# ScrollView: touch swipes bring them up.
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: 'Help & Support, opens in browser'
+    times: 5
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
+- assertVisible:
+    id: 'Help & Support, opens in browser'
 - repeat:
     while:
       notVisible:
@@ -38,21 +86,21 @@ url: ${VERIFY_URL}
     commands:
       - swipe:
           start: '50%, 80%'
-          end: '50%, 20%'
+          end: '50%, 40%'
           duration: 800
 - assertVisible:
     id: settings-legal
-# On web a pressable's accessibility label is its id. The three links open
-# the public pages in a new tab, so the flow checks them and doesn't follow.
-- assertVisible:
-    id: 'Help & Support, opens in browser'
+# On web a pressable's accessibility label is its id. The links open the
+# public pages in a new tab, so the flow checks them and doesn't follow.
 - assertVisible:
     id: 'Privacy Policy, opens in browser'
 - assertVisible:
     id: 'Terms of Service, opens in browser'
 - assertVisible:
     id: 'Health & Fitness Disclaimer'
-- takeScreenshot: 01-support-legal
+- assertVisible:
+    id: settings-email
+- takeScreenshot: 01-legal-account
 - tapOn:
     id: 'Health & Fitness Disclaimer'
 - extendedWaitUntil:
@@ -60,10 +108,13 @@ url: ${VERIFY_URL}
     timeout: 15000
 - assertVisible: '.*General Strength & Conditioning Guidance Only.*'
 - takeScreenshot: 02-disclaimer
+# Wait for the sheet's own Close to go. Its words can still match a wrapper that
+# holds the whole app's text on web.
 - tapOn:
-    id: 'Close'
+    id: 'health-disclaimer-sheet-close|Close'
 - extendedWaitUntil:
-    notVisible: '.*Not Medical Advice or Physical Therapy.*'
+    notVisible:
+      id: 'health-disclaimer-sheet-close|Close'
     timeout: 15000
 - tapOn:
     id: 'Delete account'
@@ -120,4 +171,66 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: 'Delete account'
 - takeScreenshot: 05-account-kept
+# A Profile row's link to Training Science still goes back to Profile. Training
+# Science stays mounted with a Back of its own, so swipe up to this title first.
+- repeat:
+    while:
+      notVisible:
+        id: settings-title
+    times: 5
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 85%
+          duration: 500
+# The title can be back while Back, above it, is still cut off.
+- swipe:
+    start: 50%, 25%
+    end: 50%, 85%
+    duration: 500
+- tapOn:
+    id: 'settings-back|Back'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-category|Category, .*'
+    timeout: 30000
+- tapOn:
+    id: 'profile-category|Category, .*'
+- tapOn: 'More in Training Science'
+- extendedWaitUntil:
+    visible:
+      id: training-science-category-body
+    timeout: 30000
+- tapOn:
+    id: 'training-science-back|Back'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-category|Category, .*'
+    timeout: 15000
+- takeScreenshot: 06-back-on-profile
+# The same sheet as the flag opens.
+- runFlow: ../subflows/_open-app-settings.yaml
+- repeat:
+    while:
+      notVisible:
+        id: 'settings-send-feedback|Send feedback'
+    times: 5
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
+- tapOn:
+    id: 'settings-send-feedback|Send feedback'
+- extendedWaitUntil:
+    visible:
+      id: feedback-kind-idea
+    timeout: 15000
+- takeScreenshot: 07-send-feedback
+- tapOn:
+    id: 'Close'
+- extendedWaitUntil:
+    notVisible:
+      id: feedback-kind-idea
+    timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
