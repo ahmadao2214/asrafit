@@ -43,15 +43,20 @@ url: ${LANDING_URL}/?preview=1
 - takeScreenshot: workout-demo-season
 # One short week burns low, a second in a row puts the streak out.
 - scrollUntilVisible:
-    element: 'Week 12, trained'
+    element:
+      id: 'weeks'
     centerElement: true
-- tapOn: 'Week 12, trained'
+- tapOn:
+    id: 'Week 12, trained'
 - assertVisible: 'Train or it goes out'
-- tapOn: 'Week 11, trained'
+- tapOn:
+    id: 'Week 11, trained'
 - assertVisible: 'Light it again'
 - takeScreenshot: workout-demo-streak-out
-- tapOn: 'Week 11, missed'
-- tapOn: 'Week 12, missed'
+- tapOn:
+    id: 'Week 11, missed'
+- tapOn:
+    id: 'Week 12, missed'
 - assertNotVisible: 'Light it again'
 - takeScreenshot: workout-demo-streak
 - stopRecording

@@ -44,7 +44,7 @@ Start from the live deployment's files, then replace them with this folder's. So
 
 Upload the public HTML with its directories, stylesheets, `contact.mjs`, `sw.js`, fonts with their licenses, referenced assets, both flyer files, `robots.txt` and `sitemap.xml`. Leave out tests, scripts, docs and dotfiles.
 
-Keep the previous release's clips and posters on the live site, because phones that saved the old page still ask for them.
+Keep the previous release's clips, posters and fonts on the live site, because phones that saved the old page still ask for them.
 
 Keep the `immutable` cache header on `/assets/exercises/(.*)`, `/assets/demo/(.*)` and on hashed fonts, with a route on `^/fonts/[^/]+\.[0-9a-f]{16}\.woff2$` before `handle: filesystem`. Never give `sw.js` or `index.html` a long cache.
 
