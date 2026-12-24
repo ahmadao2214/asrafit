@@ -546,15 +546,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
   // What the finish celebrates is asked for as the workout opens: it is about
-  // the time before it, so it doesn't change, and the end may be quick or have no
-  // signal. Once, because a live query would read the athlete's whole history
-  // again after every set. An answer that comes too late isn't waited for.
+  // the time before it, and the end may be quick or have no signal. Once, because
+  // a live query would read the athlete's whole history again after every set,
+  // and again only if the workout moves to another week's slot, which a swap in
+  // the chat assistant can do. An answer that comes too late isn't waited for.
   const convex = useConvex()
   const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
   const isOpen = isInitialized && session?.status === 'in_progress'
+  const slotKey = session?.scalingSnapshot?.slotKey
   useEffect(() => {
     if (!isOpen) return
     let live = true
+    setBeforeFinish(null)
     convex.query(api.workoutFinish.getBeforeFinish, { sessionId: sessionId as SessionId }).then(
       (before) => {
         if (live) setBeforeFinish(before)
@@ -564,7 +567,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return () => {
       live = false
     }
-  }, [convex, isOpen, sessionId])
+  }, [convex, isOpen, sessionId, slotKey])
 
   /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {

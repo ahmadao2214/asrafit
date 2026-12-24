@@ -240,6 +240,27 @@ describe('Finishing a workout', () => {
       expect(mockBeforeFinish).toHaveBeenCalledTimes(1)
     })
 
+    it('is asked for as the workout opens, and again only when it moves to another slot', async () => {
+      const at = (slotKey: string) => ({
+        exercises: [
+          { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [open, open] },
+          { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open] },
+        ],
+        scalingSnapshot: { slotKey },
+      })
+      const view = renderLastLift(at('GPP-1-2'))
+      await act(async () => {})
+      expect(view.getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+      expect(mockBeforeFinish).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        fireEvent.press(view.getByTestId('execute-primary'))
+      })
+      expect(mockBeforeFinish).toHaveBeenCalledTimes(1)
+      mockSession = { ...mockSession, ...at('GPP-2-1') }
+      await act(async () => view.rerender(<WorkoutExecutionScreen />))
+      expect(mockBeforeFinish).toHaveBeenCalledTimes(2)
+    })
+
     it('stays the bump when the answer comes after the finish opened, or never', async () => {
       let answer: (value: unknown) => void = () => {}
       mockBeforeFinish.mockReturnValue(new Promise((resolve) => (answer = resolve)))
