@@ -1,53 +1,18 @@
 /**
- * Weeks on plan: the training streak, derived from completed sessions.
+ * The athlete's weeks: Sunday to Saturday in their local time, like the
+ * schedule. A day is its number (days since 1970-01-01), and so is a week.
+ * The streak counts them (lib/streak), and History draws them.
  *
- * A streak counts weeks, not days, so it means the same thing for a 2-day and a
- * 7-day program:
- * - A week runs Sunday to Saturday in the athlete's local time, like the
- *   schedule and History's weeks.
- * - A week is on plan when the athlete completed at least as many workouts as
- *   they schedule per week, on any days. A Wednesday session done on Thursday
- *   still counts.
- * - A finished week below that count ends the streak. It isn't shown, so the
- *   number quietly drops out (callers show it only from 2 up).
- * - Some weeks never end it, even when they're short: the week in progress,
- *   the week of the first workout (a program can start midweek), and weeks
- *   while the program is paused.
- *
- * Nothing is stored. The query recomputes this from the sessions, so there is
- * no counter that can drift.
- *
- * `weeksOnPlanByDay` is the count for a caller that knows each session's own
- * day. `weeksOnPlan` is the same count for the server, which only has the
- * athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
- * positive west of UTC): a session done within an hour of midnight on the far
- * side of a DST change can land on the neighbouring day.
+ * The server only has the athlete's current UTC offset
+ * (`Date#getTimezoneOffset()`, minutes, positive west of UTC), so a session
+ * done within an hour of midnight on the far side of a DST change can land on
+ * the neighbouring day.
  */
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const MS_PER_MINUTE = 60 * 1000
 /** 1970-01-01 was a Thursday; day 3 (Jan 4) was the first Sunday */
 const FIRST_SUNDAY = 3
-
-export interface WeeksOnPlanInput {
-  /** completedAt timestamps (ms) of the program's completed sessions */
-  completedAt: readonly number[]
-  /** Workouts the athlete schedules per week (1–7) */
-  workoutsPerWeek: number
-  /**
-   * The workouts planned in one week (its number, see `weekOf`), for an
-   * athlete whose training days changed. Used in place of `workoutsPerWeek`,
-   * so a past week is judged by the days it had. A week that planned none
-   * never ends the streak.
-   */
-  plannedInWeek?: (week: number) => number
-  /** The athlete's local date today, "YYYY-MM-DD" */
-  today: string
-  /** The athlete's UTC offset, as returned by Date#getTimezoneOffset() */
-  timezoneOffsetMinutes: number
-  /** When the program was paused, if it is paused now */
-  pausedAt?: number
-}
 
 /** Days since 1970-01-01 of the local calendar day a timestamp falls on */
 export function toLocalDayNumber(timestamp: number, timezoneOffsetMinutes: number): number {
@@ -70,7 +35,7 @@ export function weekStart(week: number): number {
   return week * 7 + FIRST_SUNDAY
 }
 
-/** The workouts a week needs to be on plan: 1 to 7, and 1 when the plan doesn't say */
+/** The workouts a week plans: 1 to 7, and 1 when the plan doesn't say */
 export function weeklyTarget(workoutsPerWeek: number): number {
   return Math.min(7, Math.max(1, Math.round(workoutsPerWeek) || 1))
 }
@@ -111,86 +76,4 @@ export function localDayArgs(now: Date = new Date()): {
     today: new Date(day * MS_PER_DAY).toISOString().slice(0, 10),
     timezoneOffsetMinutes,
   }
-}
-
-/** How many workouts fall in each week. */
-function countPerWeek(days: readonly number[]): Map<number, number> {
-  const perWeek = new Map<number, number>()
-  for (const day of days) {
-    const week = weekOf(day)
-    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
-  }
-  return perWeek
-}
-
-/** `weeksOnPlanByDay` from timestamps, all read with one UTC offset. */
-export function weeksOnPlan({
-  completedAt,
-  workoutsPerWeek,
-  plannedInWeek,
-  today,
-  timezoneOffsetMinutes,
-  pausedAt,
-}: WeeksOnPlanInput): number {
-  const local = (timestamp: number) => toLocalDayNumber(timestamp, timezoneOffsetMinutes)
-  return weeksOnPlanByDay({
-    days: completedAt.map(local),
-    workoutsPerWeek,
-    plannedInWeek,
-    today: dateToDayNumber(today),
-    pausedDay: pausedAt === undefined ? undefined : local(pausedAt),
-  })
-}
-
-/** Consecutive weeks on plan, up to and including this week if it's on plan */
-export function weeksOnPlanByDay({
-  days,
-  workoutsPerWeek,
-  plannedInWeek,
-  today,
-  pausedDay,
-}: Pick<WeeksOnPlanInput, 'workoutsPerWeek' | 'plannedInWeek'> & {
-  /** The local day number of each of the program's completed sessions */
-  days: readonly number[]
-  today: number
-  /** The day the program was paused, if it is paused now */
-  pausedDay?: number
-}): number {
-  if (days.length === 0) return 0
-  const target = (week: number) => weeklyTarget(plannedInWeek?.(week) ?? workoutsPerWeek)
-  const perWeek = countPerWeek(days)
-
-  // Walk only the weeks with sessions, so the work is bounded by the session
-  // count whatever dates the caller sends
-  const weeks = [...perWeek.keys()].sort((a, b) => a - b)
-  const firstWeek = weeks[0]
-  const currentWeek = weekOf(today)
-  const pausedWeek = pausedDay === undefined ? Infinity : weekOf(pausedDay)
-  // A short week ends the run once it's over, unless the program was paused.
-  // Sessions dated after "today" (clock skew) still count.
-  const ends = (week: number) => week < currentWeek && week < pausedWeek
-  // The first week from `from` that planned a workout. Only a week where the
-  // days changed can plan none, so this looks past very few.
-  const nextPlanned = (from: number, before: number) => {
-    let week = from
-    while (week < before && plannedInWeek?.(week) === 0) week++
-    return week
-  }
-
-  let run = 0
-  let previous = firstWeek - 1
-  for (const week of weeks) {
-    // An empty week between two trained ones
-    const empty = nextPlanned(previous + 1, week)
-    if (empty < week && ends(empty)) run = 0
-    if ((perWeek.get(week) ?? 0) >= target(week)) {
-      run++
-    } else if (week !== firstWeek && ends(week)) {
-      run = 0
-    }
-    previous = week
-  }
-  // An empty week since the last trained one
-  if (ends(nextPlanned(previous + 1, currentWeek))) run = 0
-  return run
 }
