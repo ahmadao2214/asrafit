@@ -243,6 +243,8 @@ const api = {
       height: job.height,
     })
     const out: string[] = []
+    // The player counts the steps between calls, not the time it is given, so play up to `from`.
+    for (let i = 0; i < job.from; i++) player.packed(i / job.fps)
     for (let i = job.from; i < job.to; i++)
       out.push(await digest(await c.draw(player.packed(i / job.fps))))
     c.destroy()
