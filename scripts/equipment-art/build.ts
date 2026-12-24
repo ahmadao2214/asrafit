@@ -38,7 +38,7 @@ const SHOTS: Record<Still, Shot> = {
   band: tile(210, 140),
   bench: tile(250, 140),
   kettlebell: tile(210, 146),
-  pull_up_bar: tile(230, 146),
+  pull_up_bar: tile(250, 146),
   box: tile(210, 130),
   medicine_ball: tile(140),
   suspension_trainer: tile(210, 132),

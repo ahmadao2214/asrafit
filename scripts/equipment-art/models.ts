@@ -223,12 +223,12 @@ const gear: Record<Gear, (m: Geometry) => void> = {
     box(m, [0, -0.25, 0.32], [0.075, 0.002, 0.022], 0.0018, IRON)
   },
   pull_up_bar(m) {
-    const [post, over, top] = [0.42, 0.6, 1.0]
+    const [post, over, top] = [0.5, 0.76, 0.95]
     for (const s of [-post, post]) {
-      box(m, [s, 0, top / 2 + 0.03], [0.032, 0.032, top / 2], 0.008, FRAME)
-      box(m, [s, 0, 0.022], [0.042, 0.26, 0.022], 0.008, IRON)
+      box(m, [s, 0, top / 2 + 0.03], [0.042, 0.042, top / 2], 0.01, FRAME)
+      box(m, [s, 0, 0.026], [0.052, 0.28, 0.026], 0.01, IRON)
     }
-    rod(m, E, [0, 0, top], [1, 0, 0], -post, post, 0.024, 0.003, STEEL, 20)
+    rod(m, E, [0, 0, top], [1, 0, 0], -post, post, 0.034, 0.004, EMBER, 20)
     for (const s of [-1, 1]) {
       const ends = curve(
         [
@@ -252,9 +252,9 @@ const gear: Record<Gear, (m: Geometry) => void> = {
       [out, 0, up],
     ]
     const left = half.slice(1).map(([x, y, z]): Vec3 => [-x, y, z])
-    tube(m, curve([...left.reverse(), ...half]), 0.0175, EMBER, false, 20, E, [0, 1, 0])
+    tube(m, curve([...left.reverse(), ...half]), 0.022, EMBER, false, 20, E, [0, 1, 0])
     for (const s of [-1, 1])
-      place(m, () => handle(m, [0.105, 0.155, 0.027], IRON, FRAME), {
+      place(m, () => handle(m, [0.115, 0.165, 0.033], IRON, FRAME), {
         at: [s * (out + 0.045), 0, up + 0.145],
         roll: 180 - s * 16,
       })
@@ -280,10 +280,10 @@ const gear: Record<Gear, (m: Geometry) => void> = {
           [0, 0, knot],
           [s * 0.28, 0, grip + 0.17],
         ],
-        [0.03, 0.008],
+        [0.038, 0.01],
         FRAME
       )
-      place(m, () => handle(m, [0.125, 0.18, 0.034], EMBER, FRAME), {
+      place(m, () => handle(m, [0.135, 0.18, 0.042], EMBER, FRAME), {
         at: [s * 0.3, 0, grip],
         roll: s * 7,
       })
