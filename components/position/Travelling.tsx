@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { PixelRatio, StyleSheet, View } from 'react-native'
 import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg'
 import { easeOut, span } from '../../lib/motionCurves'
 import { POSITION_TOOLS, type PositionTool } from '../../lib/moveProps'
 import { traveller } from '../../lib/positionMoves'
-import { STRIKE, ropeShape, toolSwing } from '../../lib/positionPoses'
+import { ROPE_WAVE, STRIKE, ropeShape, toolSwing } from '../../lib/positionPoses'
 import type { PositionSport } from '../../lib/positions'
 import { iconMove } from '../../lib/sportIconMoves'
 import { loadedBar, type IconPose } from '../../lib/sportIconPoses'
@@ -197,7 +197,12 @@ export function BallShadow({
   )
 }
 
-/** The streak a slap shot leaves on the ice. */
+const TRAIL = 2.5
+
+/**
+ * The streak a slap shot leaves on the ice. A view the UI thread stretches:
+ * Android would draw a path the size of the rink again on every frame.
+ */
 export function PuckTrail({
   trip: { mark, flight, clock },
   width,
@@ -209,25 +214,31 @@ export function PuckTrail({
   height: number
   color: string
 }) {
-  const animatedProps = useAnimatedProps(() => {
+  // As long as any shot, so it is only ever made shorter and its ends stay round.
+  const length = Math.ceil(Math.hypot(width, height))
+  const style = useAnimatedStyle(() => {
     const { from } = flight.value.trip
     const { x, y } = mark.value
+    const [dx, dy] = [x - from.x, y - from.y]
     return {
-      d: `M${from.x} ${from.y}L${x} ${y}`,
-      strokeOpacity: clock.value > STRIKE ? 0.6 * (1 - span(clock.value, 0.7, 1)) : 0,
+      opacity: clock.value > STRIKE ? 0.6 * (1 - span(clock.value, 0.7, 1)) : 0,
+      transform: [
+        { translateX: (from.x + x - length) / 2 },
+        { translateY: (from.y + y - TRAIL) / 2 },
+        { rotate: `${Math.atan2(dy, dx)}rad` },
+        { scaleX: (Math.hypot(dx, dy) + TRAIL) / length },
+      ],
     }
   })
   return (
-    <Svg width={width} height={height} style={styles.corner} pointerEvents="none" aria-hidden>
-      <AnimatedPath
-        d="M0 0"
-        fill="none"
-        stroke={color}
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        animatedProps={animatedProps}
-      />
-    </Svg>
+    <Animated.View
+      testID="puck-trail"
+      style={[
+        styles.corner,
+        { width: length, height: TRAIL, borderRadius: TRAIL / 2, backgroundColor: color },
+        style,
+      ]}
+    />
   )
 }
 
@@ -245,14 +256,12 @@ export function SwungTool({
   tool,
   trip: { flight, clock, moves },
   size,
-  color,
-  ground,
+  colors,
 }: {
   tool: PositionTool
   trip: TripState
   size: number
-  color: string
-  ground: string
+  colors: TravelColors
 }) {
   const unit = Math.min(TOOL_MAX, (TOOL_SCALE * size) / TOOL_BALL)
   const box = TOOL_BOX * unit
@@ -274,7 +283,14 @@ export function SwungTool({
       ],
     }
   })
-  const paint = { finish: 'solid', color, ground, weights: MOVING_WEIGHTS } as const
+  // The outfield fills with the marker, so the bat over it is in the words' color.
+  const color = tool === 'bat' ? colors.words : colors.marker
+  const paint = {
+    finish: 'solid',
+    color,
+    ground: colors.board,
+    weights: MOVING_WEIGHTS,
+  } as const
   return (
     <Animated.View style={[styles.corner, { width: box, height: box }, style]}>
       <Svg
@@ -351,20 +367,31 @@ export function HitLines({
 const ROPE_EDGE = 24
 const [, , ...WATER] = SPORT_MARKS.swimming
 
-/** The lane rope, out of its icon and under the picked word. Its water fades as it goes. */
+/** Over and under the rope, the room its floats need as they tilt, as a share of the mark. */
+const FLOAT_ROOM = 0.2
+
+/**
+ * The lane rope, out of its icon and under the picked word. Its water fades as
+ * it goes. The drawing is only as tall as the wave, and a transform takes it down
+ * the page: Android draws all of it again on every frame.
+ */
 export function LaneRope({
   trip: { flight, clock, moves },
   width,
-  height,
   size,
+  type,
   colors,
 }: {
   trip: TripState
   width: number
-  height: number
   size: number
+  /** The size of the names. */
+  type: number
   colors: TravelColors
 }) {
+  const over = Math.ceil(type * ROPE_WAVE + size * FLOAT_ROOM)
+  const box = { width: width + ROPE_EDGE * 2, height: over + Math.ceil(size * FLOAT_ROOM) }
+  const pixels = PixelRatio.get()
   const shape = useDerivedValue(() => {
     const { id, trip } = flight.value
     const rope = id ? moves[id]?.rope : undefined
@@ -374,6 +401,10 @@ export function LaneRope({
     return { ...ropeShape(pose, trip, t < 0.5), out: pose.out, by: t < 0.5 ? trip.from : trip.to }
   })
   const shown = useAnimatedStyle(() => ({ opacity: shape.value ? 1 : 0 }))
+  // On whole pixels, so the drawing stays sharp.
+  const down = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.round(((shape.value?.y ?? 0) - over) * pixels) / pixels }],
+  }))
   const line = useAnimatedProps(() => ({
     d: shape.value?.line ?? 'M0 0',
     strokeWidth: shape.value?.lineWidth ?? 1,
@@ -392,22 +423,24 @@ export function LaneRope({
   const round = { strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   return (
     <Animated.View style={[StyleSheet.absoluteFill, shown]}>
-      <Svg
-        width={width + ROPE_EDGE * 2}
-        height={height + ROPE_EDGE * 2}
-        viewBox={`${-ROPE_EDGE} ${-ROPE_EDGE} ${width + ROPE_EDGE * 2} ${height + ROPE_EDGE * 2}`}
-        style={{ position: 'absolute', left: -ROPE_EDGE, top: -ROPE_EDGE }}
-        aria-hidden
-      >
-        <AnimatedPath d="M0 0" fill="none" stroke={colors.marker} {...round} animatedProps={line} />
-        <AnimatedPath
-          d="M0 0"
-          fill={colors.marker}
-          stroke={colors.marker}
-          {...round}
-          animatedProps={floats}
-        />
-      </Svg>
+      <Animated.View style={[styles.corner, { left: -ROPE_EDGE }, down]}>
+        <Svg {...box} viewBox={`${-ROPE_EDGE} ${-over} ${box.width} ${box.height}`} aria-hidden>
+          <AnimatedPath
+            d="M0 0"
+            fill="none"
+            stroke={colors.marker}
+            {...round}
+            animatedProps={line}
+          />
+          <AnimatedPath
+            d="M0 0"
+            fill={colors.marker}
+            stroke={colors.marker}
+            {...round}
+            animatedProps={floats}
+          />
+        </Svg>
+      </Animated.View>
       <Animated.View style={[styles.corner, water]}>
         <SportMark
           sport="swimming"

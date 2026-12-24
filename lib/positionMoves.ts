@@ -11,8 +11,6 @@ import { SPORT_BALLS, SPORT_MARKS, SPORT_MOVERS, type SportMarkLayer } from './s
  * positions. The motion is in positionPoses.ts, and all of it is worklets.
  */
 export interface PositionMove {
-  /** What it is in the sport. Never on the screen. */
-  name: string
   ms: number
   /** Where the mark is. Without one it has become the rope. */
   pose?: (t: number, trip: Trip) => TripPose
@@ -33,72 +31,83 @@ export interface PositionMove {
 
 type SportMoves = PositionMove | Readonly<Record<string, PositionMove>>
 
+// Off the bat.
 const offTheBat: PositionMove = {
-  name: 'Off the bat',
   ms: 1050,
   tool: 'bat',
   pose: poses.offTheBat,
 }
-const throwOnALine: PositionMove = { name: 'A throw on a line', ms: 420, pose: poses.throwOnALine }
-const riseball: PositionMove = { name: 'A riseball', ms: 480, pose: poses.riseball }
+// A throw on a line.
+const throwOnALine: PositionMove = { ms: 420, pose: poses.throwOnALine }
+// A riseball.
+const riseball: PositionMove = { ms: 480, pose: poses.riseball }
 
 const MOVES: Readonly<Record<PositionSport, SportMoves>> = {
   volleyball: {
+    // An outside hit.
     hitter: {
-      name: 'An outside hit',
       ms: 920,
       hit: { at: 0.62, under: 58 },
       pose: poses.outsideHit,
     },
-    setter: { name: 'A set', ms: 1150, pose: poses.set },
-    libero: { name: 'A dig', ms: 900, hit: { at: 0.36, under: -13 }, pose: poses.dig },
+    // A set.
+    setter: { ms: 1150, pose: poses.set },
+    // A dig.
+    libero: { ms: 900, hit: { at: 0.36, under: -13 }, pose: poses.dig },
   },
-  soccer: { name: 'A bending pass', ms: 580, pose: poses.bendingPass },
-  basketball: { name: 'A bounce pass', ms: 560, floor: 30, pose: poses.bouncePass },
-  football: { name: 'A tight spiral', ms: 720, pose: poses.footballSpiral },
+  // A bending pass.
+  soccer: { ms: 580, pose: poses.bendingPass },
+  // A bounce pass.
+  basketball: { ms: 560, floor: 30, pose: poses.bouncePass },
+  // A tight spiral.
+  football: { ms: 720, pose: poses.footballSpiral },
   baseball: { fielder: offTheBat, pitcher: throwOnALine, catcher: throwOnALine },
   softball: { fielder: offTheBat, pitcher: riseball, catcher: riseball },
-  cricket: { name: 'A ball off the pitch', ms: 500, floor: 22, pose: poses.offThePitch },
+  // A ball off the pitch.
+  cricket: { ms: 500, floor: 22, pose: poses.offThePitch },
+  // A slap shot.
   'ice-hockey': {
-    name: 'A slap shot',
     ms: 900,
     tool: 'slap',
     trail: true,
     pose: poses.slapShot,
   },
+  // A hit along the turf.
   'field-hockey': {
-    name: 'A hit along the turf',
     ms: 900,
     tool: 'stick',
     pose: poses.alongTheTurf,
   },
-  lacrosse: { name: 'Stick to stick', ms: 540, pose: poses.stickToStick },
-  rugby: { name: 'A spiral pass', ms: 760, pose: poses.rugbySpiral },
+  // Stick to stick.
+  lacrosse: { ms: 540, pose: poses.stickToStick },
+  // A spiral pass.
+  rugby: { ms: 760, pose: poses.rugbySpiral },
   'track-sprints-jumps': {
-    sprints: { name: 'A sprint', ms: 720, pose: poses.sprint },
-    jumps: { name: 'Hop, step and jump', ms: 820, pose: poses.hopStepJump },
+    sprints: { ms: 720, pose: poses.sprint },
+    // Hop, step and jump.
+    jumps: { ms: 820, pose: poses.hopStepJump },
   },
   cheerleading: {
-    base: { name: 'The base', ms: 1000, pose: poses.baseLift, word: poses.baseName },
-    flyer: { name: 'The flyer', ms: 900, pose: poses.flyer, word: poses.flyerName },
+    base: { ms: 1000, pose: poses.baseLift, word: poses.baseName },
+    flyer: { ms: 900, pose: poses.flyer, word: poses.flyerName },
     tumbler: {
-      name: 'The tumbler',
       ms: 1100,
       pose: poses.tumbler,
       letter: poses.tumblerLetter,
     },
   },
   'martial-arts': {
+    // A punch.
     striking: {
-      name: 'A punch',
       ms: 820,
       hit: { at: 0.5, under: 0, side: true },
       pose: poses.punch,
       word: poses.punchedName,
     },
-    grappling: { name: 'A throw', ms: 1150, pose: poses.flip, word: poses.flippedName },
+    // A throw.
+    grappling: { ms: 1150, pose: poses.flip, word: poses.flippedName },
+    // A punch, then a throw.
     mixed: {
-      name: 'A punch, then a throw',
       ms: 1400,
       hit: { at: 0.34, under: 0, side: true },
       pose: poses.punchThenFlip,
@@ -106,17 +115,20 @@ const MOVES: Readonly<Record<PositionSport, SportMoves>> = {
     },
   },
   swimming: {
-    sprint: { name: 'One length, flat out', ms: 1350, rope: poses.oneLength },
-    distance: { name: 'There and back', ms: 2600, rope: poses.thereAndBack },
+    // One length, flat out.
+    sprint: { ms: 1350, rope: poses.oneLength },
+    // There and back.
+    distance: { ms: 2600, rope: poses.thereAndBack },
   },
   weightlifting: {
+    // Floor to overhead.
     olympic: {
-      name: 'Floor to overhead',
       ms: 1700,
       pose: poses.floorToOverhead,
       word: poses.liftedName,
     },
-    powerlifting: { name: 'A squat', ms: 1500, pose: poses.squat, word: poses.squattingName },
+    // A squat.
+    powerlifting: { ms: 1500, pose: poses.squat, word: poses.squattingName },
   },
 }
 

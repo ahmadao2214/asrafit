@@ -5,6 +5,7 @@
 // directive for the whole file. The names and lengths are in positionMoves.ts.
 import { FLOAT_SPOTS, ROPE_Y } from './laneRope'
 import { arc, bump, easeBoth, easeOut, keyframes, short, span } from './motionCurves'
+import type { Pt } from './sportBoards'
 
 interface At {
   x: number
@@ -453,12 +454,14 @@ export function punchedThenFlippedName(t: number): NamePose {
 
 // ─── Swimming ───────────────────────────────────────────────────────────────
 
+/** The most a wave lifts the rope, as a share of the name's type. */
+export const ROPE_WAVE = 0.42
 export function oneLength(t: number): RopePose {
   return {
     out: keyframes(t, [0, 0], [0.2, 1, 'out'], [0.8, 1], [1, 0]),
     at: keyframes(t, [0.16, -0.2], [0.74, 1.25, 'steady']),
     width: 0.17,
-    height: 0.42 * arc(span(t, 0.1, 0.84)) ** 0.35,
+    height: ROPE_WAVE * arc(span(t, 0.1, 0.84)) ** 0.35,
   }
 }
 export function thereAndBack(t: number): RopePose {
@@ -578,6 +581,8 @@ export function nearestTurn(turn: number): number {
 }
 
 export interface RopeShape {
+  /** How far down the rope lies. Its paths are drawn from here. */
+  y: number
   line: string
   lineWidth: number
   floats: string
@@ -596,6 +601,15 @@ export function ropeLift(rope: RopePose, trip: Trip, x: number): number {
   return -rope.height * type * Math.exp(-off * off * 1.6) * rope.out
 }
 
+/** The middle of the rope, or of the icon it is drawn from. */
+export function ropeMiddle({ out }: RopePose, { from, to, name }: Trip, leaving: boolean): Pt {
+  const end = leaving ? from : to
+  return {
+    x: end.x + (name.left + name.width / 2 - end.x) * out,
+    y: end.y + (name.y + name.type * 0.5 - end.y) * out,
+  }
+}
+
 /** One rope: from the icon it was, out under the name, and back into the icon it becomes. */
 export function ropeShape(rope: RopePose, trip: Trip, leaving: boolean): RopeShape {
   const { from, to, size, name } = trip
@@ -607,11 +621,11 @@ export function ropeShape(rope: RopePose, trip: Trip, leaving: boolean): RopeSha
   const right = name.left + name.width + 8
   const x0 = mix(end.x - HALF * unit, left)
   const x1 = mix(end.x + HALF * unit, right)
-  const y = mix(end.y - RISE * unit, name.y + name.type * 0.5)
+  const y = ropeMiddle(rope, trip, leaving).y - RISE * unit * (1 - out)
   let line = ''
   for (let i = 0; i <= 40; i++) {
     const x = x0 + ((x1 - x0) * i) / 40
-    line += `${line ? 'L' : 'M'}${short(x)} ${short(y + ropeLift(rope, trip, x))}`
+    line += `${line ? 'L' : 'M'}${short(x)} ${short(ropeLift(rope, trip, x))}`
   }
   const scale = unit * mix(1, 1.15)
   let floats = ''
@@ -622,8 +636,8 @@ export function ropeShape(rope: RopePose, trip: Trip, leaving: boolean): RopeSha
     const tilt = Math.atan2(ropeLift(rope, trip, x + 3) - ropeLift(rope, trip, x - 3), 6)
     const [c, s] = [Math.cos(tilt) * scale, Math.sin(tilt) * scale]
     const corner = (cx: number, cy: number) =>
-      `${short(x + cx * c - cy * s)} ${short(y + lift + cx * s + cy * c)}`
+      `${short(x + cx * c - cy * s)} ${short(lift + cx * s + cy * c)}`
     floats += `M${corner(-6, -9)}L${corner(6, -9)}L${corner(6, 9)}L${corner(-6, 9)}Z`
   }
-  return { line, lineWidth: mix(4 * unit, 3), floats, floatWidth: 4 * scale }
+  return { y, line, lineWidth: mix(4 * unit, 3), floats, floatWidth: 4 * scale }
 }

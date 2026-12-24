@@ -24,11 +24,11 @@ const DEFENDER: NameStop = { id: 'defender', mark: { x: 90, y: 400 }, name }
 const GOALKEEPER: NameStop = { id: 'goalkeeper', mark: { x: 95, y: 500 }, name }
 const PASS = positionMoves('soccer').striker.ms
 
-function trip(first: NameStop | null) {
+function trip(first: NameStop | null, sport: 'soccer' | 'swimming' = 'soccer') {
   const { result, rerender } = renderHook(
     ({ stop, moves }: { stop: NameStop | null; moves: boolean }) =>
       useTrip({
-        sport: 'soccer',
+        sport,
         stop,
         origin: GOALKEEPER.mark,
         moves,
@@ -88,6 +88,24 @@ it('takes a new pick from wherever the ball is', () => {
     trip: { from: { x, y }, to: GOALKEEPER.mark },
     left: { id: 'defender', t: 0.4 },
   })
+})
+
+it.each([0.3, 0.5, 0.92])('takes a new pick from the lane rope, %s of the way through', (t) => {
+  const word = (id: string, y: number): NameStop => ({
+    id,
+    mark: { x: 300, y },
+    name: { x: 130, y, left: 10, width: 240, height: 70, type: 70 },
+  })
+  const [sprint, distance] = [word('sprint', 120), word('distance', 420)]
+  const { now, mark, pick, render } = trip(sprint, 'swimming')
+  mockClock = t
+  pick(distance)
+  render(distance)
+  const { x, y } = mark()
+  // The icon it left is 300 points up the page. By now the rope is out under the new name.
+  expect(Math.abs(y - distance.mark.y)).toBeLessThan(36)
+  pick(sprint)
+  expect(now().trip).toMatchObject({ from: { x, y }, to: sprint.mark })
 })
 
 it.each([

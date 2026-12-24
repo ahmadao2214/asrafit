@@ -11,7 +11,6 @@ import {
 } from 'react-native'
 import Animated, {
   Easing,
-  interpolate,
   interpolateColor,
   useAnimatedProps,
   useAnimatedStyle,
@@ -35,6 +34,16 @@ import {
   type PositionQuestion,
   type PositionSport,
 } from '../../lib/positions'
+import {
+  FILL_DONE,
+  FILL_MS,
+  PAD_X,
+  PAD_Y,
+  SPREAD,
+  fillReach,
+  fillTimes,
+  type FillTimes,
+} from '../../lib/markerFill'
 import { positionMoves } from '../../lib/positionMoves'
 import { STRIKE, nowhere, ropeLift, type NamePose } from '../../lib/positionPoses'
 import type { Pt } from '../../lib/sportBoards'
@@ -77,15 +86,11 @@ const UNSURE_HEIGHT = 48
 const FIELD_MIN_HEIGHT = 280
 /** Under this height a field shows its short crop, so the names keep their room. */
 const SHORT_FIELD = 400
-/** Board units around the drawing for lines that run a little past it. */
-const PAD_X = 9
-const PAD_Y = 5
 const FADE = 0.13
 
-const FILL_MS = 420
 const SETTLE_MS = 240
 const OUT = Easing.bezier(0.23, 1, 0.32, 1)
-const SPREAD = Easing.bezier(0.45, 0, 0.25, 1)
+const FILL_EASING = Easing.bezier(...SPREAD)
 
 export interface PositionPickerProps {
   sport: string
@@ -311,7 +316,7 @@ function FieldChoices({
           question={question}
           field={field}
           value={value}
-          moves={moves}
+          from={moves ? tap.at : null}
           size={size}
           k={k}
           nameSize={nameSize}
@@ -494,18 +499,14 @@ function ZoneFill({
 
 function Spread({ zone, color, from }: { zone: PositionZone; color: string; from: Pt | null }) {
   const reduced = useReducedMotion()
-  const { x0, y0, x1, y1 } = zone.bounds
   // One start for the life of this fill: a render on the way must not move it.
   const [center] = useState(from ?? { x: zone.at[0], y: zone.at[1] })
-  const reach = Math.hypot(
-    Math.max(center.x - x0, x1 - center.x) + PAD_X,
-    Math.max(center.y - y0, y1 - center.y) + PAD_Y
-  )
+  const reach = fillReach(zone.bounds, center)
   const moves = from !== null && reduced === false
   const [starts] = useState(moves)
   const spread = useSharedValue(starts ? 0 : 1)
   useEffect(() => {
-    spread.value = starts ? withTiming(1, { duration: FILL_MS, easing: SPREAD }) : 1
+    spread.value = starts ? withTiming(1, { duration: FILL_MS, easing: FILL_EASING }) : 1
   }, [starts, spread])
   const animatedProps = useAnimatedProps(() => ({ r: reach * spread.value }))
   return (
@@ -544,7 +545,7 @@ function FieldNames({
   question,
   field,
   value,
-  moves,
+  from,
   size,
   k,
   nameSize,
@@ -554,8 +555,8 @@ function FieldNames({
   question: PositionQuestion
   field: PositionField
   value: string | null | undefined
-  /** Whether the ball travels to this pick. */
-  moves: boolean
+  /** The tap that picked it, on the board. Without one the ball is just there. */
+  from: Pt | null
   /** The field on the screen. */
   size: { width: number; height: number }
   k: number
@@ -563,6 +564,7 @@ function FieldNames({
   colors: FieldColors
 }) {
   const [x, y] = field.crop
+  const moves = from !== null
   const scale = Math.max(1, useFontScale())
   const [widths, setWidths] = useState<Record<string, number>>({})
   const mark = Math.round(nameSize * 0.86)
@@ -583,7 +585,16 @@ function FieldNames({
     const markAt = zone.stack
       ? { x: at.x, y: at.y - row / 2 - 1 }
       : { x: at.x - ((width ?? 0) + MARK_GAP) / 2, y: at.y + shift.y }
-    return { choice, size: type, row, line, shift, at, width, markAt }
+    const fill =
+      from && choice.id === value
+        ? fillTimes(zone.bounds, from, {
+            x: zone.at[0] + shift.x / k,
+            y: zone.at[1] + shift.y / k,
+            width: (width ?? 0) / k,
+            height: row / k,
+          })
+        : null
+    return { choice, size: type, row, line, shift, at, width, markAt, fill }
   })
   const picked = names.find(({ choice }) => choice.id === value)
   const far = picked && farthest(names, picked)
@@ -645,22 +656,16 @@ function FieldNames({
         <>
           <BallShadow trip={trip} size={mark} color={colors.words} />
           <FieldTraveller sport={sport} trip={trip} size={mark} colors={colors} />
-          {tool ? (
-            <SwungTool
-              tool={tool}
-              trip={trip}
-              size={mark}
-              // The outfield fills with the marker, so a bat over it is drawn in the words.
-              color={tool === 'bat' ? colors.words : colors.marker}
-              ground={colors.board}
-            />
-          ) : null}
+          {tool ? <SwungTool tool={tool} trip={trip} size={mark} colors={colors} /> : null}
           <HitLines trip={trip} size={mark} color={colors.words} />
         </>
       ) : null}
     </View>
   )
 }
+
+/** For a pick with no marker on its way: everything is there from the start. */
+const AT_ONCE: FillTimes = { clear: [0, 1], ink: [0, 1], patch: [0, 1], covers: [0, 1] }
 
 /** Wider than any name with its words, so each stays centred on its zone. */
 const NAME_ROOM = 320
@@ -676,6 +681,7 @@ function FieldName({
   mark,
   textScale,
   selected,
+  fill,
   hold,
   slides,
   color,
@@ -692,6 +698,8 @@ function FieldName({
   mark: number
   textScale: number
   selected: boolean
+  /** When the marker comes past it, on a pick that moves. */
+  fill: FillTimes | null
   /** The ball is still here for this long, waiting to be hit. */
   hold: number
   /** Whether it slides over for the ball. For a ball that is just there, it already has. */
@@ -701,22 +709,21 @@ function FieldName({
   onWidth: (width: number) => void
 }) {
   const reduced = useReducedMotion()
-  const on = useSharedValue(selected ? 1 : 0)
-  const patch = useSharedValue(selected ? 1 : 0)
+  /** Ms since the marker set off for it. */
+  const since = useSharedValue(selected ? FILL_DONE : 0)
   const gap = useSharedValue(selected ? 1 : 0)
-  const under = useSharedValue(selected ? 1 : 0)
   const was = useRef(selected)
   useEffect(() => {
     if (was.current === selected) return
     was.current = selected
-    const to = selected ? 1 : 0
-    const moves = reduced === false && slides
     // The marker leaves a zone at once, so the name's patch and its dark ink do too.
-    patch.value = moves && selected ? withTiming(1, { duration: FILL_MS }) : to
-    on.value = moves && selected ? withDelay(60, withTiming(1, { duration: 120 })) : to
-    under.value =
-      moves && selected ? withDelay(160, withTiming(1, { duration: 200, easing: OUT })) : to
-  }, [selected, slides, reduced, on, patch, under])
+    since.value = 0
+    if (!selected) return
+    since.value =
+      reduced === false && slides
+        ? withTiming(FILL_DONE, { duration: FILL_DONE, easing: Easing.linear })
+        : FILL_DONE
+  }, [selected, slides, reduced, since])
   // The mark's place beside the name: open while it is picked, and until the ball has gone.
   useEffect(() => {
     if (reduced !== false || !slides) {
@@ -731,19 +738,22 @@ function FieldName({
   const place = useAnimatedStyle(() => ({
     transform: [{ translateX: shift.x * gap.value }, { translateY: shift.y * gap.value }],
   }))
-  // It clears the field's lines from behind the name. It steps aside while the marker spreads
-  // past, and comes back in the marker's color once that is under it.
-  const chip = useAnimatedStyle(() => ({
-    opacity: interpolate(patch.value, [0, 0.15, 0.6, 0.9], [1, 0, 0, 1], 'clamp'),
-    backgroundColor: patch.value < 0.5 ? colors.board : colors.marker,
-  }))
+  // It clears the field's lines from behind the name. It steps aside as the marker comes
+  // past, and is back in the marker's color once that is under it.
+  const { clear, ink, patch, covers } = fill ?? AT_ONCE
+  const chip = useAnimatedStyle(() => {
+    const now = since.value
+    const filled = now >= patch[0] && now > 0
+    return {
+      opacity: filled ? span(now, ...patch) : 1 - span(now, ...clear),
+      backgroundColor: filled ? colors.marker : colors.board,
+    }
+  })
   const word = useAnimatedStyle(() => ({
-    color: interpolateColor(on.value, [0, 1], [color, colors.ink]),
+    color: interpolateColor(span(since.value, ...ink), [0, 1], [color, colors.ink]),
   }))
-  const words = useAnimatedStyle(() => ({ opacity: under.value }))
-  const clear = useAnimatedStyle(() => ({
-    opacity: interpolate(patch.value, [0.6, 0.9], [0, 1], 'clamp'),
-  }))
+  const words = useAnimatedStyle(() => ({ opacity: span(since.value, ...covers) }))
+  const behindMark = useAnimatedStyle(() => ({ opacity: span(since.value, ...patch) }))
   const beside = shift.x > 0
 
   return (
@@ -769,7 +779,7 @@ function FieldName({
                 width: mark + MARK_GAP + 8,
                 backgroundColor: colors.marker,
               },
-              clear,
+              behindMark,
             ]}
           />
         ) : null}
@@ -922,7 +932,11 @@ function WordChoices({
           trip={trip}
           byLetter={every.some((one) => one.letter || one.rope)}
           onPart={(part, layout) =>
-            setBoxes((was) => ({ ...was, [choice.id]: { ...was[choice.id], [part]: layout } }))
+            setBoxes((was) =>
+              sameBox(was[choice.id]?.[part], layout)
+                ? was
+                : { ...was, [choice.id]: { ...was[choice.id], [part]: layout } }
+            )
           }
           onPress={(event) => {
             if (choice.id === value) return
@@ -941,17 +955,9 @@ function WordChoices({
         >
           <WordTraveller sport={sport} trip={trip} size={mark} colors={colors} />
           {every.some((one) => one.rope) ? (
-            <LaneRope trip={trip} width={width} height={room} size={mark} colors={colors} />
+            <LaneRope trip={trip} width={width} size={mark} type={size} colors={colors} />
           ) : null}
-          {tool ? (
-            <SwungTool
-              tool={tool}
-              trip={trip}
-              size={mark}
-              color={tool === 'bat' ? colors.words : colors.marker}
-              ground={board}
-            />
-          ) : null}
+          {tool ? <SwungTool tool={tool} trip={trip} size={mark} colors={colors} /> : null}
           <HitLines trip={trip} size={mark} color={colors.words} />
         </View>
       ) : null}
@@ -967,6 +973,8 @@ interface WordBox {
   /** Its last line, in the name. */
   last?: LayoutRectangle
 }
+const sameBox = (a: LayoutRectangle | undefined, b: LayoutRectangle) =>
+  !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 /** Beside a plate, so it clears the edge of the screen. */
 const BAR_ROOM = 8
 /** Where a squatting name keeps its feet, down from its middle. */

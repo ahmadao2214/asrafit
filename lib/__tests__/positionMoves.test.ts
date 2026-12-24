@@ -1,5 +1,5 @@
 import { positionMoves, traveller } from '../positionMoves'
-import { STRIKE, placed, ropeShape, type Trip } from '../positionPoses'
+import { ROPE_WAVE, STRIKE, placed, ropeMiddle, ropeShape, type Trip } from '../positionPoses'
 import { POSITION_SPORTS, positionQuestion } from '../positions'
 import { SPORT_MARKS } from '../sportMarks'
 
@@ -53,9 +53,9 @@ describe('position moves', () => {
         }
         if (move.rope) {
           expect(move.rope(t).out).toBeLessThan(0.01)
-          const [x, y] = ropeShape(move.rope(t), trip, t < 0.5)
-            .line.match(/-?[\d.]+/g)!
-            .map(Number)
+          const rope = ropeShape(move.rope(t), trip, t < 0.5)
+          const [x, up] = rope.line.match(/-?[\d.]+/g)!.map(Number)
+          const y = rope.y + up
           // Half a mark to the left of its middle, a little over it: the rope as the icon has it.
           expect(Math.hypot(x - (end.x - 11.75), y - (end.y - 1))).toBeLessThan(1)
         }
@@ -78,6 +78,30 @@ describe('position moves', () => {
     for (const { move } of struck) {
       const at = placed(TRIPS[0], move.pose!(STRIKE - 0.01, TRIPS[0]), true)
       expect(Math.hypot(at.x - FROM.x, at.y - FROM.y)).toBeLessThan(0.5)
+    }
+  })
+
+  it('keeps the lane rope in one piece, in the room its drawing has', () => {
+    for (const { id, move } of every.filter((one) => one.move.rope)) {
+      for (const trip of TRIPS) {
+        const over = trip.name.type * ROPE_WAVE + trip.size * 0.2
+        let last = ropeMiddle(move.rope!(0), trip, true)
+        expect([id, last]).toEqual([id, trip.from])
+        for (let t = 0.005; t < 1; t += 0.005) {
+          const rope = move.rope!(t)
+          const now = ropeMiddle(rope, trip, t < 0.5)
+          // Its middle never jumps, not even where it turns from one icon into the other.
+          expect(Math.hypot(now.x - last.x, now.y - last.y)).toBeLessThan(trip.distance / 5)
+          last = now
+          const shape = ropeShape(rope, trip, t < 0.5)
+          const heights = `${shape.line}${shape.floats}`
+            .match(/-?[\d.]+ -?[\d.]+/g)!
+            .map((point) => Number(point.split(' ')[1]))
+          const pen = Math.max(shape.lineWidth, shape.floatWidth) / 2
+          expect(Math.min(...heights) - pen).toBeGreaterThan(-over)
+          expect(Math.max(...heights) + pen).toBeLessThan(trip.size * 0.2 + 1)
+        }
+      }
     }
   })
 

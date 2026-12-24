@@ -179,6 +179,8 @@ interface SportTileProps {
   mutedColor: ColorTokens
   /** The surface behind the tile. The picked mark cuts its seams out in it. */
   groundColor: ColorTokens
+  /** Whether a press came from a finger. The screen asks once for all its tiles. */
+  byTouch: ReturnType<typeof useByTouch>
   onSelect: () => void
   testID?: string
 }
@@ -196,11 +198,11 @@ function SportTile({
   wordsColor,
   mutedColor,
   groundColor,
+  byTouch,
   onSelect,
   testID = `sport-row-${slug}`,
 }: SportTileProps) {
   const rowRef = useRef<unknown>(null)
-  const byTouch = useByTouch()
   // Only a finger's pick draws the mark on and moves it, and only on the tile it landed on.
   const [touched, setTouched] = useState(false)
   const borderColor: ColorTokens = selected ? markerColor : mutedColor
@@ -423,6 +425,7 @@ export function FirstRunSportScreen({
   const selectedSlug = resolveSportSlug(sport)
   const roles = systemRoles(selectedSlug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
+  const byTouch = useByTouch()
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const [editing, setEditing] = useState(false)
@@ -492,6 +495,7 @@ export function FirstRunSportScreen({
         wordsColor={roles.words}
         mutedColor={mutedColor}
         groundColor={roles.boardSurface}
+        byTouch={byTouch}
         onSelect={() => pick(slug)}
       />
     )
@@ -534,6 +538,7 @@ export function FirstRunSportScreen({
               wordsColor={roles.words}
               mutedColor={mutedColor}
               groundColor={roles.boardSurface}
+              byTouch={byTouch}
               onSelect={() => pick(slug)}
             />
           ))}

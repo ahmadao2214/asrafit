@@ -14,6 +14,7 @@ import {
   nearestTurn,
   nowhere,
   placed,
+  ropeMiddle,
   type NamePose,
   type Placed,
   type Trip,
@@ -131,8 +132,11 @@ export function useTrip({
     if (t >= 1 || !move) {
       return { x: trip.to.x, y: trip.to.y, turn: 0, scaleX: 1, scaleY: 1, pose: {}, flying: false }
     }
-    const pose = move.pose?.(t, trip) ?? { along: 0 }
-    const now = placed(trip, pose, onField)
+    const pose = move.pose?.(t, trip) ?? {}
+    // While it is the rope, it is wherever the middle of the rope is.
+    const now = move.rope
+      ? { ...ropeMiddle(move.rope(t), trip, t < 0.5), turn: 0, scaleX: 1, scaleY: 1 }
+      : placed(trip, pose, onField)
     if (!was) return { ...now, pose, flying: true }
     const left = leftOver(t, ms)
     return {
@@ -154,21 +158,24 @@ export function useTrip({
     const now = latest.current
     const was = last.current
     last.current = now.stop?.id ?? null
-    const flying = clock.get() < 1
+    // Each of these waits for the UI thread on a phone, so once is enough.
+    const t = clock.get()
+    const made = flight.get()
+    const at = was ? mark.get() : null
     const left =
-      flying && was && was !== last.current && now.reduced === false
-        ? { id: was, trip: flight.get().trip, t: clock.get() }
+      t < 1 && was && was !== last.current && now.reduced === false
+        ? { id: was, trip: made.trip, t }
         : null
     cancelAnimation(clock)
     if (!now.stop) {
-      flight.set({ ...flight.get(), id: null, was: null, left, ms: SETTLE_MS })
+      flight.set({ ...made, id: null, was: null, left, ms: SETTLE_MS })
       clock.set(left ? 0 : 1)
       if (left) clock.set(withTiming(1, { duration: SETTLE_MS, easing: Easing.linear }))
       return
     }
     const { id } = now.stop
     const move = moves[id]
-    const start = was ? { x: mark.get().x, y: mark.get().y } : now.origin
+    const start = at ? { x: at.x, y: at.y } : now.origin
     const goes = now.byTouch && now.reduced === false && was !== id && !!move && !!start
     if (!goes) {
       flight.set({
@@ -181,12 +188,11 @@ export function useTrip({
       clock.set(1)
       return
     }
-    const { x, y, turn, scaleX, scaleY } = mark.get()
     flight.set({
       id,
       trip: tripBetween(start, now.stop, size),
       ms: move.ms,
-      was: left ? { x, y, turn: nearestTurn(turn), scaleX, scaleY } : null,
+      was: left && at ? { ...at, turn: nearestTurn(at.turn) } : null,
       left,
     })
     clock.set(0)
