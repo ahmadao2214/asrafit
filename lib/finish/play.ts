@@ -42,13 +42,15 @@ export interface FinishEvents {
 }
 
 export interface FinishPlay {
-  /** Nothing has happened yet, so it can still be put off. */
+  /** Nothing has happened yet. */
   readonly waiting: boolean
   /** The chalk in it, if it has any. */
   readonly dust: ChalkDust | null
   readonly scale: number
   /** Moves on by `dt` seconds. False once nothing would look different in the next frame. */
   advance(dt: number): boolean
+  /** Not now: it waits to start again. False once it is too late, and then it plays on. */
+  putOff(): boolean
   /** Jumps to the finished picture, for Reduce Motion. No hit is felt. */
   finish(): void
   resize(room: FinishRoom): void

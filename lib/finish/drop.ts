@@ -210,6 +210,11 @@ export class DropPlay implements FinishPlay {
     )
   }
 
+  putOff() {
+    if (this.step === 'falling' && this.cracks === 0) this.go('waiting')
+    return this.waiting
+  }
+
   finish() {
     this.reroom(() => this.room.settle())
     if (this.step === 'down' && this.time >= STILL_AFTER) return

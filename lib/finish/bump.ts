@@ -155,6 +155,11 @@ export class BumpPlay implements FinishPlay {
     return dusty || this.step !== 'met' || this.time < RESTS_AFTER || this.room.moving
   }
 
+  /** A fist on its way still lands. */
+  putOff() {
+    return this.waiting
+  }
+
   finish() {
     this.reroom(() => this.room.settle())
     if (this.step === 'met' && this.time >= STILL_AFTER) return

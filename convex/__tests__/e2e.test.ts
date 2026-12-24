@@ -370,6 +370,20 @@ describe('e2e repeated-week persona', () => {
         slug: 'goblet_squat',
         tags: [],
       })
+      // A novice gets the easier one, in these sessions as in a real one
+      const pushUp = await ctx.db.insert('exercises', {
+        name: 'Push-Up',
+        slug: 'push_up',
+        tags: ['bodyweight'],
+        equipment: ['bodyweight'],
+        progressions: { easier: 'incline_push_up' },
+      })
+      await ctx.db.insert('exercises', {
+        name: 'Incline Push-Up',
+        slug: 'incline_push_up',
+        tags: ['bodyweight'],
+        equipment: ['bodyweight'],
+      })
       for (let week = 1; week <= 4; week++) {
         for (let day = 1; day <= 7; day++) {
           await ctx.db.insert('program_templates', {
@@ -380,7 +394,13 @@ describe('e2e repeated-week persona', () => {
             day,
             name: `W${week}D${day}`,
             estimatedDurationMinutes: 40,
-            exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+            exercises: [exerciseId, pushUp].map((exerciseId, orderIndex) => ({
+              exerciseId,
+              sets: 3,
+              reps: '10',
+              restSeconds: 60,
+              orderIndex,
+            })),
           })
         }
       }
@@ -436,14 +456,17 @@ describe('e2e repeated-week persona', () => {
     // What its finish knows: the week isn't over, and the weight to beat
     const before = (sessionId: Id<'gpp_workout_sessions'>) =>
       asPersona.query(api.workoutFinish.getBeforeFinish, { sessionId })
-    const squat = missed!.exercises[0].exerciseId
-    const heaviest = [{ exerciseId: squat, weight: 5 }]
+    const { exercises } = (await t.run((ctx) => ctx.db.get(started.sessionId)))!
+    expect(exercises.map((record) => record.exerciseId)).not.toEqual(
+      missed!.exercises.map((row) => row.exerciseId)
+    )
+    const heaviest = exercises.map(({ exerciseId }) => ({ exerciseId, weight: 5 }))
     expect(await before(started.sessionId)).toEqual({ week: null, heaviest })
 
     // Then week 2's own copy, the last one open in that week
     await asPersona.mutation(api.gppWorkoutSessions.completeSession, {
       sessionId: started.sessionId,
-      exercises: [{ exerciseId: squat, completed: true, skipped: false, sets: [] }],
+      exercises: exercises.map((record) => ({ ...record, completed: true, sets: [] })),
     })
     const last = await asPersona.mutation(api.gppWorkoutSessions.startSession, {
       templateId: missed!._id,

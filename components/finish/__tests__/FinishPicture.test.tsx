@@ -277,6 +277,41 @@ describe('FinishPicture', () => {
     expect(knocks()).toHaveLength(0)
   })
 
+  // Halfway down, and with the cooler tipping
+  it.each(['drop', 'pour'] as const)('puts the %s off until its hit, then starts over', (kind) => {
+    const view = render(picture('chalkboard', WORDS, false, kind))
+    layOut()
+    wait(700)
+    clearMockCanvasCalls()
+    view.rerender(picture('chalkboard', WORDS, true, kind))
+    // Nothing of it is left on screen, and nothing more comes
+    expect(mockCanvasCalls()).not.toContain('drawPicture')
+    expect(draws(5000)).toBe(false)
+    expect([knocks().length, onReady.mock.calls.length]).toEqual([0, 0])
+    view.rerender(picture('chalkboard', WORDS, false, kind))
+    wait(2000)
+    expect([knocks().length, onReady.mock.calls.length]).toEqual([1, 1])
+  })
+
+  it('fills the drink up as fast on a phone that draws nine frames a second', () => {
+    jest
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((draw) => Number(setTimeout(() => draw(Date.now()), 110)))
+    render(picture('chalkboard', WORDS, false, 'pour'))
+    layOut()
+    wait(2100)
+    expect(onReady.mock.calls).toEqual([[true]])
+  })
+
+  it('waits for room to play in', () => {
+    render(picture('chalkboard', WORDS, false, 'drop'))
+    layOut(0, 0)
+    expect(draws(3000)).toBe(false)
+    layOut()
+    wait(2000)
+    expect(knocks()).toHaveLength(1)
+  })
+
   it('takes on another color scheme while it is held', () => {
     const view = render(picture('chalkboard', WORDS))
     layOut()

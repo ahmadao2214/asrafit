@@ -211,6 +211,12 @@ export class PourPlay implements FinishPlay {
     this.water.step(dt, this.level)
   }
 
+  putOff() {
+    if (this.time >= LANDS_AT) return false
+    this.time = -WAIT
+    return true
+  }
+
   finish() {
     this.room.settle()
     this.ready = true

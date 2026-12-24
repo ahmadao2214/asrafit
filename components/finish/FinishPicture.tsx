@@ -37,6 +37,8 @@ const PLAYS: Record<FinishKind, (room: FinishRoom, events: FinishEvents) => Fini
 const LONGEST_FRAME = 0.034
 /** Waiting for it to start keeps to the clock, so a slow phone doesn't wait longer. */
 const LONGEST_WAITING_FRAME = 0.25
+/** Nor does the drink rise slower on one: it catches up, in steps no longer than a frame. */
+const LONGEST_CATCH_UP = 0.15
 /** Working out a frame should leave time to draw it. */
 const FRAME_BUDGET_MS = 9
 /** This many frames in a row over it, and there is less chalk. One pause is not a slow phone. */
@@ -66,7 +68,7 @@ export function FinishPicture({
   kind: FinishKind
   scheme: Scheme
   words: { left: number; height: number } | null
-  /** Now is not the time to celebrate: it waits to start until it is. */
+  /** Now is not the time to celebrate: unless it has hit, it waits to start until it is. */
   hold?: boolean
   /** Left out, screen readers skip the picture. */
   accessibilityLabel?: string
@@ -94,7 +96,7 @@ export function FinishPicture({
   }, [onReady, hold])
 
   useEffect(() => {
-    if (!size || !words || broken) return
+    if (!size?.width || !size.height || !words || broken) return
     const room = {
       width: size.width,
       height: Math.max(1, size.height - words.height),
@@ -131,10 +133,16 @@ export function FinishPicture({
       safely(() => {
         frame = 0
         const began = performance.now()
-        const longest = scene.waiting ? LONGEST_WAITING_FRAME : LONGEST_FRAME
+        const longest = scene.waiting
+          ? LONGEST_WAITING_FRAME
+          : scene.dust
+            ? LONGEST_FRAME
+            : LONGEST_CATCH_UP
         const dt = last ? Math.min(longest, Math.max(0, at - last) / 1000) : 0
         last = at
-        const moving = scene.advance(dt)
+        const steps = scene.dust ? 1 : Math.max(1, Math.ceil(dt / LONGEST_FRAME))
+        let moving = true
+        for (let i = 0; i < steps; i++) moving = scene.advance(dt / steps)
         drawRef.current?.(scene)
         // Only the frames with chalk in them say how the phone copes with it
         if (scene.dust?.moving) {
@@ -155,7 +163,7 @@ export function FinishPicture({
       ready.current?.(true)
     })
     if (still) return
-    if (!focused || (hold && scene.waiting)) {
+    if (!focused || (hold && scene.putOff())) {
       // In the colors of now, and without the finger it may never see lifted
       safely(() => drawRef.current?.(scene))
       scene.cancel()

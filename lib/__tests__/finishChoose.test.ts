@@ -25,6 +25,12 @@ describe('heavierLift', () => {
     expect(lift(0, 0, 25)).toBeNull()
   })
 
+  it('has to beat a heavier weight that may have been for two dumbbells', () => {
+    const known = [{ exerciseId: 'press', weight: 50, unsure: 60 }]
+    expect(heavierLift(EXERCISES, [0, 55, 0], known)).toBeNull()
+    expect(heavierLift(EXERCISES, [0, 65, 0], known)?.before).toBe(50)
+  })
+
   it('names the heaviest when several went up', () => {
     expect(lift(150, 135, 0)?.name).toBe('Back Squat')
     expect(lift(150, 155, 0)?.name).toBe('Bench Press')

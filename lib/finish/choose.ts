@@ -8,7 +8,12 @@ export interface BeforeFinish {
   /** The planned week this workout is the last open one of. */
   week: { week: number; workouts: number } | null
   /** The most weight ever logged on each of its exercises that had any. */
-  heaviest: readonly { exerciseId: string; weight: number }[]
+  heaviest: readonly {
+    exerciseId: string
+    weight: number
+    /** A heavier one, but it doesn't say if it was for one dumbbell or both. */
+    unsure?: number
+  }[]
 }
 
 /** An exercise done with more weight than ever before. */
@@ -32,9 +37,10 @@ export function heavierLift(
 ): HeavierLift | null {
   let best: HeavierLift | null = null
   exercises.forEach(({ exerciseId, name }, i) => {
-    const before = heaviest.find((lift) => lift.exerciseId === exerciseId)?.weight
+    const { weight: before, unsure = 0 } =
+      heaviest.find((lift) => lift.exerciseId === exerciseId) ?? {}
     const weight = weights[i] ?? 0
-    if (!before || weight <= before || (best && weight <= best.weight)) return
+    if (!before || weight <= Math.max(before, unsure) || (best && weight <= best.weight)) return
     best = { name, weight, before }
   })
   return best

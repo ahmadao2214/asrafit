@@ -78,7 +78,7 @@ describe('the most weight logged before', () => {
     expect(await heaviest(a, await start(a, 1))).toEqual({ goblet_squat: 50, bench_press: 135 })
   })
 
-  it('says nothing about a pair of dumbbells logged before the app said "each hand"', async () => {
+  it('never calls a pair of dumbbells heavier than one logged before the app said "each hand"', async () => {
     const a = await athlete()
     const old = await train(a, 0, { db_bench_press: [[100, 8]], goblet_squat: [[50, 8]] })
     await patch(a, old, ({ scalingSnapshot }) => ({
@@ -93,7 +93,14 @@ describe('the most weight logged before', () => {
         if (s.status === 'in_progress') await ctx.db.patch(s._id, { status: 'abandoned' })
     })
     await train(a, 1, { db_bench_press: [[45, 8]] })
-    expect(await heaviest(a, await start(a, 0))).toEqual({ goblet_squat: 50, db_bench_press: 45 })
+    // The 100 may have been two 50s: 45 is the most for sure, and 100 has to be beaten
+    const now = await start(a, 0)
+    expect(await heaviest(a, now)).toEqual({ goblet_squat: 50, db_bench_press: 45 })
+    expect((await before(a, now))!.heaviest).toContainEqual({
+      exerciseId: a.ids.exerciseIds.db_bench_press,
+      weight: 45,
+      unsure: 100,
+    })
   })
 
   it('never compares a bar with a dumbbell in each hand', async () => {

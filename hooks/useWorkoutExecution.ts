@@ -545,14 +545,15 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return attempt
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
-  // What the finish celebrates is asked for on the last exercise, once: by then
-  // it is about to be needed, and a live query would read the athlete's whole
-  // history again after every set. An answer that comes late isn't waited for.
+  // What the finish celebrates is asked for as the workout opens: it is about
+  // the time before it, so it doesn't change, and the end may be quick or have no
+  // signal. Once, because a live query would read the athlete's whole history
+  // again after every set. An answer that comes too late isn't waited for.
   const convex = useConvex()
   const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
-  const onLastExercise = isInitialized && queue.isLast && session?.status === 'in_progress'
+  const isOpen = isInitialized && session?.status === 'in_progress'
   useEffect(() => {
-    if (!onLastExercise) return
+    if (!isOpen) return
     let live = true
     convex.query(api.workoutFinish.getBeforeFinish, { sessionId: sessionId as SessionId }).then(
       (before) => {
@@ -563,7 +564,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return () => {
       live = false
     }
-  }, [convex, onLastExercise, sessionId])
+  }, [convex, isOpen, sessionId])
 
   /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {

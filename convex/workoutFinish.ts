@@ -36,7 +36,11 @@ function savedEachHand(session: Session, exercise: Doc<'exercises'>): boolean | 
   return unclear ? undefined : false
 }
 
-/** The most weight logged on each of this workout's exercises in earlier ones. */
+/**
+ * The most weight logged on each of this workout's exercises in earlier ones.
+ * `unsure` is a heavier one that may have been two dumbbells together: too
+ * unclear to say was beaten, or to call less than today's.
+ */
 async function heaviestBefore(ctx: QueryCtx, session: Session) {
   const ids = [...new Set(session.exercises.map((record) => record.exerciseId))]
   const docs = await Promise.all(ids.map((id) => ctx.db.get(id)))
@@ -49,6 +53,7 @@ async function heaviestBefore(ctx: QueryCtx, session: Session) {
     )
   )
   const heaviest = new Map<Id<'exercises'>, number>()
+  const unclear = new Map<Id<'exercises'>, number>()
   let searched = 0
   const finished = ctx.db
     .query('gpp_workout_sessions')
@@ -63,11 +68,16 @@ async function heaviestBefore(ctx: QueryCtx, session: Session) {
       const now = exercises.get(exerciseId)
       if (!now || now.eachHand === undefined) continue
       const weight = Math.max(0, ...sets.filter(isLoggedSet).map((set) => set.weight ?? 0))
-      if (weight <= (heaviest.get(exerciseId) ?? 0)) continue
-      if (savedEachHand(earlier, now.exercise) === now.eachHand) heaviest.set(exerciseId, weight)
+      const eachHand = savedEachHand(earlier, now.exercise)
+      const most = eachHand === undefined ? unclear : heaviest
+      if (eachHand !== undefined && eachHand !== now.eachHand) continue
+      if (weight > (most.get(exerciseId) ?? 0)) most.set(exerciseId, weight)
     }
   }
-  return [...heaviest].map(([exerciseId, weight]) => ({ exerciseId, weight }))
+  return [...heaviest].map(([exerciseId, weight]) => {
+    const unsure = unclear.get(exerciseId) ?? 0
+    return { exerciseId, weight, ...(unsure > weight && { unsure }) }
+  })
 }
 
 /**
