@@ -92,7 +92,8 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "Finish Workout"
 - extendedWaitUntil:
-    visible: "Session complete"
+    visible:
+      id: "finish-picture|Workout complete"
     timeout: 30000
 - takeScreenshot: 04-complete
 - tapOn:

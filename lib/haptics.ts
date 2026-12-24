@@ -11,3 +11,8 @@ export function selectionFeedback(): void {
   if (Platform.OS !== 'ios') return
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
 }
+
+/** One firm knock when two things meet, such as the fists at the end of a workout. */
+export function hitFeedback(): void {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {})
+}

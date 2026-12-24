@@ -114,8 +114,6 @@ jest.mock('convex/react', () => {
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -437,7 +435,7 @@ describe('Resume after Back', () => {
     // Finish sends the completion with every set
     await press(screen, 'execute-primary')
     await press(screen, 'execute-next')
-    expect(screen.getByTestId('finish-title')).toHaveTextContent('Session complete')
+    expect(screen.getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
     await press(screen, 'finish-primary')
     expect(mockComplete).toHaveBeenCalledTimes(1)
     const saved = mockComplete.mock.calls[0][0]

@@ -1,12 +1,7 @@
 import {
   addedSet,
-  buildFinishClapDeck,
-  compactLoad,
   countInWords,
-  detectNewPR,
   estimatedMax,
-  finishClapDeckOf,
-  finishWeekProgress,
   coachingCues,
   editedSet,
   executeData,
@@ -16,7 +11,6 @@ import {
   formatLoad,
   isTimedReps,
   countPhrase,
-  liftsWeight,
   prescribedCount,
   liftNote,
   liftRows,
@@ -238,39 +232,6 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(countPhrase(6)).toBe('6 reps')
   })
 
-  it('never counts meters, seconds or steps as lifted reps (regression)', () => {
-    // A 20 m carry at 50 lb: no 1,000 lb moved, no 83 lb estimated max
-    const carried = [
-      { exerciseId: 'farmers_carry', completed: true, skipped: false, sets: [logged(20, 50)] },
-    ]
-    expect(
-      detectNewPR({ exercises: [carry], completions: carried, maxes: { farmers_carry: 60 } })
-    ).toBeNull()
-    const data = finishData({
-      workoutName: 'W',
-      now: new Date(2026, 11, 2),
-      elapsedSeconds: 600,
-      exercises: [carry],
-      completions: carried,
-      maxes: { farmers_carry: 60 },
-    })
-    const kinds = (data.clapDeck ?? []).map((card) => card.kind)
-    expect(kinds).not.toContain('volume')
-    expect(kinds).not.toContain('pr')
-    // "8 each side" counts one side's reps, as it always has: 8 × 20 lb per set
-    const pressed = [
-      { exerciseId: 'pallof_press', completed: true, skipped: false, sets: [logged(8, 20)] },
-    ]
-    const volume = finishData({
-      workoutName: 'W',
-      now: new Date(2026, 11, 2),
-      elapsedSeconds: 600,
-      exercises: [pallof],
-      completions: pressed,
-    }).clapDeck?.find((card) => card.kind === 'volume')
-    expect(volume?.hero).toBe('160')
-  })
-
   it('shows the target effort in Exercise detail when there is no load', () => {
     const terms = (exercise: PrescribedExercise) =>
       exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).terms
@@ -305,48 +266,18 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(['8-10', '1 min', '20 m', 'AMRAP'].map(prescribedCount)).toEqual([8, 60, 20, 10])
   })
 
-  it('counts no lifted work for a carry an old session wrote as reps (regression)', () => {
-    // Version 1 prescribed the farmer's carry as 6 reps; the server takes no max from it
+  it('shows a carry an old session wrote as reps as it was (regression)', () => {
+    // Version 1 prescribed the farmer's carry as 6 reps
     const v1Carry: PrescribedExercise = {
       exerciseId: 'farmers_carry',
       sets: 3,
       reps: '10-12',
       scaledSets: 3,
       scaledReps: '6',
-      exercise: {
-        name: "Farmer's Carry",
-        slug: 'farmers_carry',
-        tags: ['full_body', 'carry', 'bilateral', 'strength', 'grip_endurance'],
-      },
+      exercise: { name: "Farmer's Carry", slug: 'farmers_carry' },
     }
-    const carried = [
-      { exerciseId: 'farmers_carry', completed: true, skipped: false, sets: [logged(6, 100)] },
-    ]
-    expect(liftsWeight(v1Carry)).toBe(false)
-    expect(
-      detectNewPR({ exercises: [v1Carry], completions: carried, maxes: { farmers_carry: 100 } })
-    ).toBeNull()
-    const deck =
-      finishData({
-        workoutName: 'W',
-        now: new Date(2026, 11, 2),
-        elapsedSeconds: 600,
-        exercises: [v1Carry],
-        completions: carried,
-        maxes: { farmers_carry: 100 },
-      }).clapDeck ?? []
-    expect(deck.map((card) => card.kind)).not.toContain('volume')
-    expect(deck.map((card) => card.kind)).not.toContain('pr')
-    // The old prescription stays as it was shown
     const rows = executeData({ exercises: [v1Carry], position: 0, sets: [open], rest: null })
     expect(rows.sets.map((row) => row.reps)).toEqual(['6 reps'])
-    // A squat still counts
-    expect(
-      liftsWeight({
-        ...squat,
-        exercise: { name: 'Back Squat', slug: 'back_squat', tags: ['strength'] },
-      })
-    ).toBe(true)
   })
 
   it('reads what the functions released before dose version 2 send', () => {
@@ -1106,82 +1037,51 @@ describe('setEditData and editedSet', () => {
 })
 
 describe('finishData', () => {
-  const exercises = [squat, plank]
-  const now = new Date(2026, 10, 25)
-
-  it('sums up a fully logged workout', () => {
-    const data = finishData({
+  const line = (elapsedSeconds: number, ...lifts: (SetData[] | undefined)[]) =>
+    finishData({
       workoutName: 'Lower Body Foundation',
-      now,
-      elapsedSeconds: 45 * 60 + 20,
-      exercises,
-      completions: [
-        {
-          exerciseId: 'back_squat',
-          completed: true,
-          skipped: false,
-          sets: [logged(6, 135), logged(6, 145)],
-        },
-        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
-      ],
-    })
-    expect(data).toEqual({
-      subtitle: 'Lower Body Foundation · Wed, Nov 25',
-      stats: [
-        { value: '45', label: 'min' },
-        { value: '3', label: 'sets' },
-        { value: '145 lb', label: 'top set' },
-      ],
-      message: 'Every planned set logged.',
-      logged: [
-        { id: 'back_squat', name: 'Back Squat', detail: '135 lb × 6, 145 lb × 6', done: true },
-        { id: 'plank', name: 'Plank', detail: '30s', done: true },
-      ],
-      clapDeck: [
-        {
-          kind: 'volume',
-          hero: '1,680',
-          eyebrow: 'TOTAL VOLUME',
-          unit: 'LB MOVED',
-          accessibilityLabel: 'Total volume, 1,680 lb moved.',
-        },
-        {
-          kind: 'sets',
-          hero: '3',
-          eyebrow: 'LOWER BODY FOUNDATION',
-          unit: 'SETS LOGGED',
-          accessibilityLabel: 'Lower Body Foundation, 3 sets logged.',
-        },
-        {
-          kind: 'topSet',
-          hero: '145',
-          eyebrow: 'TOP SET · BACK SQUAT',
-          unit: 'LB',
-          accessibilityLabel: 'Top set, Back Squat, 145 lb.',
-        },
-      ],
+      elapsedSeconds,
+      completions: lifts.map(
+        (sets, i) => sets && { exerciseId: `lift_${i}`, completed: true, skipped: false, sets }
+      ),
+    }).line
+
+  it('names the workout, then says how long, how many sets and the heaviest one', () => {
+    expect(
+      finishData({
+        workoutName: 'Lower Body Foundation',
+        elapsedSeconds: 45 * 60 + 20,
+        completions: [
+          {
+            exerciseId: 'back_squat',
+            completed: true,
+            skipped: false,
+            sets: [logged(6, 135), logged(6, 145)],
+          },
+          { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
+        ],
+      })
+    ).toEqual({
+      workoutName: 'Lower Body Foundation',
+      line: '45 min · 3 sets · 145 lb top set',
     })
   })
 
-  it('says what was left, and counts exercises when no load was logged', () => {
-    const data = finishData({
-      workoutName: 'Core',
-      now,
-      elapsedSeconds: 20,
-      exercises,
-      completions: [
-        { exerciseId: 'back_squat', completed: false, skipped: false, sets: [open, open] },
-        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
-      ],
-    })
-    expect(data.stats).toEqual([
-      // Never "0 min"
-      { value: '1', label: 'min' },
-      { value: '1', label: 'set' },
-      { value: '1/2', label: 'exercises' },
-    ])
-    expect(data.message).toBe('1 of 3 planned sets logged.')
-    expect(data.logged[0]).toMatchObject({ detail: 'Not logged', done: false })
+  it('leaves out a weight nobody lifted', () => {
+    expect(line(1200, [logged(8), logged(8, 0)])).toBe('20 min · 2 sets')
+  })
+
+  it('counts only logged sets, and only their weight', () => {
+    // A planned weight on a set left open, or skipped, was never lifted
+    const planned = { ...open, weight: 225 }
+    const skipped = { completed: true, skipped: true, weight: 315 }
+    expect(line(600, [logged(6, 135), planned, skipped], undefined)).toBe(
+      '10 min · 1 set · 135 lb top set'
+    )
+  })
+
+  it('says only the time when nothing was logged, and never 0 min', () => {
+    expect(line(20, [open, open])).toBe('1 min')
   })
 })
 
@@ -1243,8 +1143,7 @@ describe('worst-case story fixtures', () => {
     expect(fixtures.WORKOUT_DETAIL_PAUSED.primaryLabel).toBe('Resume Workout')
     expect(fixtures.WORKOUT_DETAIL_LOCKED.primaryLabel).toBeNull()
     expect(fixtures.EXERCISE_DETAIL_WORST.prescription).toBe('3 × 8-10')
-    expect(fixtures.FINISH_PARTIAL.message).toBe('4 of 6 planned sets logged.')
-    expect(fixtures.FINISH_PARTIAL.stats[2]).toEqual({ value: '50 lb', label: 'top set' })
+    expect(fixtures.FINISH_PARTIAL.line).toBe('31 min · 4 sets · 50 lb top set')
     expect(fixtures.WORKOUT_REVIEW_PARTIAL.lifts.map((lift) => lift.status)).toEqual([
       'Done',
       'Skipped',
@@ -1318,209 +1217,7 @@ describe('"+ Add set" on Execute', () => {
   })
 })
 
-describe('buildFinishClapDeck', () => {
-  const base = {
-    workoutName: 'Lower Body Foundation',
-    setsLogged: 16,
-    totalWeightMoved: 14_200,
-    topSet: { load: 135, liftName: 'Back Squat' },
-  }
-  const kinds = (deck: { kind: string }[]) => deck.map((card) => card.kind)
-  const midWeek = { completed: 2, total: 3, week: 4, phase: 'GPP' }
-  const weekDone = { completed: 3, total: 3, week: 4, phase: 'GPP' }
-
-  it('opens an everyday mid-week workout on volume, with the week last', () => {
-    const deck = buildFinishClapDeck({ ...base, weekProgress: midWeek })
-    expect(kinds(deck)).toEqual(['volume', 'sets', 'topSet', 'week'])
-    expect(deck[0]).toMatchObject({ hero: '14.2K', eyebrow: 'TOTAL VOLUME', unit: 'LB MOVED' })
-    expect(deck[3]).toMatchObject({ hero: '2 / 3', eyebrow: 'BUILD · WEEK 4', unit: 'THIS WEEK' })
-  })
-
-  it('opens on the week when the session completes it', () => {
-    const deck = buildFinishClapDeck({ ...base, weekProgress: weekDone })
-    expect(kinds(deck)).toEqual(['week', 'volume', 'sets', 'topSet'])
-    expect(deck[0]).toEqual({
-      kind: 'week',
-      hero: '3 / 3',
-      eyebrow: 'WEEK 4 COMPLETE',
-      unit: 'SESSIONS',
-      accessibilityLabel: 'Week 4 complete, 3 of 3 sessions.',
-    })
-  })
-
-  it('opens on a new best, then the completed week, and keeps a distinct top set', () => {
-    const deck = buildFinishClapDeck({
-      ...base,
-      topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
-      weekProgress: weekDone,
-      newPR: { load: 245, liftName: 'Back Squat', single: true },
-    })
-    expect(kinds(deck)).toEqual(['pr', 'week', 'volume', 'sets', 'topSet'])
-    expect(deck[0]).toEqual({
-      kind: 'pr',
-      hero: '245',
-      eyebrow: 'NEW BEST · BACK SQUAT',
-      unit: 'LB',
-      accessibilityLabel: 'New best, Back Squat, 245 lb.',
-    })
-    expect(deck[4]).toMatchObject({ hero: '185', eyebrow: 'TOP SET · TRAP BAR DEADLIFT' })
-  })
-
-  it('puts a mid-week tally last on a PR day, and drops a top set identical to the PR', () => {
-    const deck = buildFinishClapDeck({
-      ...base,
-      topSet: { load: 245, liftName: 'Back Squat' },
-      weekProgress: midWeek,
-      newPR: { load: 245, liftName: 'back squat', single: true },
-    })
-    expect(kinds(deck)).toEqual(['pr', 'volume', 'sets', 'week'])
-  })
-
-  it('names an estimated 1RM as one, in the same number it compared', () => {
-    const deck = buildFinishClapDeck({
-      ...base,
-      newPR: { load: 162, liftName: 'Back Squat', single: false },
-    })
-    expect(deck[0]).toEqual({
-      kind: 'pr',
-      hero: '162',
-      eyebrow: 'NEW EST. 1RM · BACK SQUAT',
-      unit: 'LB',
-      accessibilityLabel: 'New estimated 1RM, Back Squat, 162 lb.',
-    })
-    // The working set (135) is its own top-set card, not deduplicated against the estimate
-    expect(kinds(deck)).toEqual(['pr', 'volume', 'sets', 'topSet'])
-  })
-
-  it('opens a bodyweight session on sets and cycles through reps and exercises too', () => {
-    const deck = buildFinishClapDeck({
-      ...base,
-      totalWeightMoved: 0,
-      topSet: null,
-      totalReps: 72,
-      exercises: { completed: 5, total: 5 },
-      weekProgress: midWeek,
-    })
-    expect(kinds(deck)).toEqual(['sets', 'reps', 'exercises', 'week'])
-    expect(deck[0]).toMatchObject({
-      hero: '16',
-      eyebrow: 'LOWER BODY FOUNDATION',
-      unit: 'SETS LOGGED',
-    })
-    expect(deck[1]).toEqual({
-      kind: 'reps',
-      hero: '72',
-      eyebrow: 'TOTAL REPS',
-      unit: 'REPS LOGGED',
-      accessibilityLabel: 'Total reps, 72 reps logged.',
-    })
-    expect(deck[2]).toEqual({
-      kind: 'exercises',
-      hero: '5 / 5',
-      eyebrow: 'LOWER BODY FOUNDATION',
-      unit: 'EXERCISES',
-      accessibilityLabel: 'Lower Body Foundation, 5 of 5 exercises logged.',
-    })
-  })
-
-  it('gives a bodyweight redo with no week progress multiple cards and excludes timed holds from reps', () => {
-    const row = {
-      exerciseId: 'inverted_row',
-      sets: 3,
-      reps: '8',
-      isBodyweight: true,
-      exercise: { name: 'Inverted Row' },
-    }
-    const pushUp = {
-      exerciseId: 'push_up',
-      sets: 3,
-      reps: '8',
-      isBodyweight: true,
-      exercise: { name: 'Push-Up' },
-    }
-    const data = finishData({
-      workoutName: 'Upper Body B - Deload',
-      now: new Date(2026, 11, 2),
-      elapsedSeconds: 60,
-      exercises: [row, pushUp, plank],
-      completions: [
-        {
-          exerciseId: 'inverted_row',
-          completed: true,
-          skipped: false,
-          sets: [logged(8), logged(8), logged(8)],
-        },
-        {
-          exerciseId: 'push_up',
-          completed: true,
-          skipped: false,
-          sets: [logged(8), logged(8), logged(8)],
-        },
-        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
-      ],
-      weekProgress: null,
-    })
-    expect(kinds([...(data.clapDeck ?? [])])).toEqual(['sets', 'reps', 'exercises'])
-    expect(data.clapDeck?.[0]).toMatchObject({ hero: '7', unit: 'SETS LOGGED' })
-    // 48 reps from row + push-up; plank's 30s hold is excluded
-    expect(data.clapDeck?.[1]).toMatchObject({
-      hero: '48',
-      eyebrow: 'TOTAL REPS',
-      unit: 'REPS LOGGED',
-    })
-    expect(data.clapDeck?.[2]).toMatchObject({ hero: '3 / 3', unit: 'EXERCISES' })
-  })
-
-  it('is never empty, and a single set reads in the singular', () => {
-    expect(
-      buildFinishClapDeck({ ...base, setsLogged: 0, totalWeightMoved: 0, topSet: null })
-    ).toEqual([
-      {
-        kind: 'sets',
-        hero: '0',
-        eyebrow: 'LOWER BODY FOUNDATION',
-        unit: 'DONE',
-        accessibilityLabel: 'Lower Body Foundation, done.',
-      },
-    ])
-    const one = buildFinishClapDeck({ ...base, setsLogged: 1, totalWeightMoved: 0, topSet: null })
-    expect(one[0].unit).toBe('SET LOGGED')
-  })
-
-  it('leaves out a week with no planned sessions and a zero-load PR', () => {
-    const deck = buildFinishClapDeck({
-      ...base,
-      weekProgress: { completed: 1, total: 0, week: 1, phase: 'GPP' },
-      newPR: { load: 0, liftName: 'Back Squat', single: true },
-    })
-    expect(kinds(deck)).toEqual(['volume', 'sets', 'topSet'])
-  })
-})
-
-describe('compactLoad', () => {
-  it('compacts from 10,000 up and groups below it', () => {
-    expect(compactLoad(14_200)).toBe('14.2K')
-    expect(compactLoad(20_000)).toBe('20K')
-    expect(compactLoad(4850)).toBe('4,850')
-    expect(compactLoad(9999.6)).toBe('10K')
-  })
-})
-
-describe('detectNewPR', () => {
-  const exercises = [squat, plank]
-  const completions = [
-    {
-      exerciseId: 'back_squat',
-      completed: true,
-      skipped: false,
-      sets: [logged(5, 225), logged(3, 245)],
-    },
-    { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
-  ]
-  const squatSets = (...sets: SetData[]) => [
-    { exerciseId: 'back_squat', completed: true, skipped: false, sets },
-  ]
-
+describe('estimatedMax', () => {
   it('computes a max exactly as userMaxes.calculateAndSaveMax does', () => {
     // More reps: Epley, rounded to the pound
     expect(estimatedMax(245, 3)).toBe(270)
@@ -1529,262 +1226,6 @@ describe('detectNewPR', () => {
     expect(estimatedMax(152.5, 1)).toBe(152.5)
     expect(estimatedMax(100.25, 1)).toBe(100.25)
     expect(estimatedMax(0, 5)).toBe(0)
-  })
-
-  it('reports the estimated 1RM it compared, not the working weight', () => {
-    // 135 × 6 is an estimated 1RM of 162, over a stored 150
-    expect(
-      detectNewPR({
-        exercises: [squat],
-        completions: squatSets(logged(6, 135)),
-        maxes: { back_squat: 150 },
-      })
-    ).toEqual({ load: 162, liftName: 'Back Squat', single: false })
-    // The best estimate wins: 245 × 3 (270) over 225 × 5 (263)
-    expect(detectNewPR({ exercises, completions, maxes: { back_squat: 260 } })).toEqual({
-      load: 270,
-      liftName: 'Back Squat',
-      single: false,
-    })
-  })
-
-  it('calls a heavier single a new best', () => {
-    expect(
-      detectNewPR({
-        exercises: [squat],
-        completions: squatSets(logged(1, 255)),
-        maxes: { back_squat: 250 },
-      })
-    ).toEqual({ load: 255, liftName: 'Back Squat', single: true })
-  })
-
-  it('compares strictly against the stored max, unrounded, as Convex does', () => {
-    const pr = (set: SetData, stored: number) =>
-      detectNewPR({
-        exercises: [squat],
-        completions: squatSets(set),
-        maxes: { back_squat: stored },
-      })
-    // A fractional single keeps its load, on the card too
-    expect(pr(logged(1, 152.5), 150)).toEqual({ load: 152.5, liftName: 'Back Squat', single: true })
-    expect(pr(logged(1, 100.25), 100)).toEqual({
-      load: 100.25,
-      liftName: 'Back Squat',
-      single: true,
-    })
-    // 100 × 4 is 113, which is over a stored 112.75 and not over a stored 113
-    expect(pr(logged(4, 100), 112.75)).toEqual({ load: 113, liftName: 'Back Squat', single: false })
-    expect(pr(logged(4, 100), 113)).toBeNull()
-  })
-
-  it('shows a fractional best as it is, and a whole one without a decimal', () => {
-    const card = (load: number) =>
-      buildFinishClapDeck({
-        workoutName: 'Lower',
-        setsLogged: 1,
-        totalWeightMoved: 0,
-        topSet: null,
-        newPR: { load, liftName: 'Back Squat', single: true },
-      })[0]
-    expect(card(152.5)).toMatchObject({
-      hero: '152.5',
-      accessibilityLabel: 'New best, Back Squat, 152.5 lb.',
-    })
-    expect(card(100.25).hero).toBe('100.25')
-    expect(card(245).hero).toBe('245')
-  })
-
-  it('never invents one: no maxes loaded, no stored max, or not beaten', () => {
-    expect(detectNewPR({ exercises, completions, maxes: undefined })).toBeNull()
-    expect(detectNewPR({ exercises, completions, maxes: {} })).toBeNull()
-    expect(detectNewPR({ exercises, completions, maxes: { back_squat: 300 } })).toBeNull()
-  })
-
-  it('never reads a timed hold as reps', () => {
-    const weightedPlank = [
-      { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30, 50)] },
-    ]
-    expect(
-      detectNewPR({ exercises: [plank], completions: weightedPlank, maxes: { plank: 40 } })
-    ).toBeNull()
-  })
-})
-
-describe('finishWeekProgress', () => {
-  const T1 = 'template_w2_d1'
-  const T2 = 'template_w2_d2'
-  const T3 = 'template_w2_d3'
-  const slot = (
-    templateId: string,
-    week: number,
-    day: number,
-    isCompleted: boolean,
-    isInProgress = false
-  ) => ({
-    templateId,
-    phase: 'GPP',
-    week,
-    day,
-    isCompleted,
-    isInProgress,
-  })
-  /** A 5-week phase: weeks 2 and 3 both use template week 2. */
-  const calendar = (
-    current: { week: number; day: number },
-    workouts: ReturnType<typeof slot>[]
-  ) => ({
-    calendarData: {
-      '2026-11-02': { workouts: workouts.slice(0, 3) },
-      '2026-11-09': { workouts: workouts.slice(3) },
-    },
-    trainingDays: [1, 3, 5],
-    currentPhase: 'GPP',
-    currentWeek: current.week,
-    currentDay: current.day,
-  })
-
-  it("counts the athlete's week, not the template's: week 3, day 1 of a 5-week phase is 1 of 3", () => {
-    const progress = finishWeekProgress({
-      templateId: T1,
-      calendar: calendar({ week: 3, day: 1 }, [
-        slot(T1, 2, 1, true),
-        slot(T2, 2, 2, true),
-        slot(T3, 2, 3, true),
-        slot(T1, 3, 1, false, true),
-        slot(T2, 3, 2, false),
-        slot(T3, 3, 3, false),
-      ]),
-    })
-    expect(progress).toEqual({ completed: 1, total: 3, week: 3, phase: 'GPP' })
-  })
-
-  it('does not claim a later repeat when confirmation precedes the first calendar', () => {
-    const input = {
-      templateId: T1,
-      completionConfirmed: true,
-      calendar: calendar({ week: 4, day: 1 }, [slot(T1, 3, 3, true), slot(T1, 4, 1, false, true)]),
-    }
-    expect(finishWeekProgress(input)).toBeNull()
-    expect(finishWeekProgress({ ...input, slotKey: 'GPP-3-3' })).toEqual({
-      completed: 1,
-      total: 3,
-      week: 3,
-      phase: 'GPP',
-    })
-  })
-
-  it('completes the week on its last session', () => {
-    const progress = finishWeekProgress({
-      templateId: T3,
-      calendar: calendar({ week: 3, day: 3 }, [
-        slot(T1, 2, 1, true),
-        slot(T2, 2, 2, true),
-        slot(T3, 2, 3, true),
-        slot(T1, 3, 1, true),
-        slot(T2, 3, 2, true),
-        slot(T3, 3, 3, false),
-      ]),
-    })
-    expect(progress).toEqual({ completed: 3, total: 3, week: 3, phase: 'GPP' })
-  })
-
-  it('ignores a history row the calendar adds for a late-logged earlier workout', () => {
-    // Week 3's own slots are all still to do. An earlier workout (template
-    // week 3, day 2) logged late shows on one of week 3's days as a history
-    // row, keyed GPP-3-2 and always completed: it is not week 3's day 2.
-    const progress = finishWeekProgress({
-      templateId: T1,
-      calendar: calendar({ week: 3, day: 1 }, [
-        slot(T1, 3, 1, false, true),
-        slot(T2, 3, 2, false),
-        slot(T3, 3, 3, false),
-        slot('late_logged', 3, 2, true),
-      ]),
-    })
-    expect(progress).toEqual({ completed: 1, total: 3, week: 3, phase: 'GPP' })
-  })
-
-  it('finds an overridden workout by the slot it sits in', () => {
-    const progress = finishWeekProgress({
-      templateId: 'swapped_in',
-      calendar: calendar({ week: 2, day: 2 }, [
-        slot(T1, 2, 1, true),
-        slot('swapped_in', 2, 2, false),
-        slot(T3, 2, 3, false),
-      ]),
-    })
-    expect(progress).toEqual({ completed: 2, total: 3, week: 2, phase: 'GPP' })
-  })
-
-  it("is undefined while the calendar loads, and null when the slot can't be told", () => {
-    expect(finishWeekProgress({ templateId: T1, calendar: undefined })).toBeUndefined()
-    expect(finishWeekProgress({ templateId: T1, calendar: null })).toBeNull()
-    expect(
-      finishWeekProgress({ templateId: undefined, calendar: calendar({ week: 2, day: 1 }, []) })
-    ).toBeNull()
-    // A redo of a workout already done this week
-    expect(
-      finishWeekProgress({
-        templateId: T1,
-        calendar: calendar({ week: 2, day: 3 }, [
-          slot(T1, 2, 1, true),
-          slot(T2, 2, 2, true),
-          slot(T3, 2, 3, false),
-        ]),
-      })
-    ).toBeNull()
-  })
-})
-
-describe('finishData deck', () => {
-  const now = new Date(2026, 10, 25)
-  it('opens on a new best when stored maxes are beaten, and on the week when it completes', () => {
-    const data = finishData({
-      workoutName: 'Lower Body Foundation',
-      now,
-      elapsedSeconds: 600,
-      exercises: [squat, plank],
-      completions: [
-        { exerciseId: 'back_squat', completed: true, skipped: false, sets: [logged(1, 255)] },
-        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30)] },
-      ],
-      weekProgress: { completed: 3, total: 3, week: 4, phase: 'SPP' },
-      maxes: { back_squat: 250 },
-    })
-    // The PR is a single at the top set's load, so the top-set card is left out
-    expect(data.clapDeck?.map((card) => card.kind)).toEqual(['pr', 'week', 'volume', 'sets'])
-    expect(data.clapDeck?.[0].hero).toBe('255')
-  })
-
-  it('moves no tonnage on a weighted timed hold', () => {
-    const data = finishData({
-      workoutName: 'Core',
-      now,
-      elapsedSeconds: 600,
-      exercises: [squat, plank],
-      completions: [
-        { exerciseId: 'back_squat', completed: true, skipped: false, sets: [logged(5, 100)] },
-        // A 50 lb plank for 30s: quickLog writes the seconds as reps
-        { exerciseId: 'plank', completed: true, skipped: false, sets: [logged(30, 50)] },
-      ],
-      maxes: { plank: 10 },
-    })
-    expect(data.clapDeck?.[0]).toMatchObject({ kind: 'volume', hero: '500' })
-    expect(data.clapDeck?.some((card) => card.kind === 'pr')).toBe(false)
-  })
-
-  it('falls back to a sets card for data built without a deck', () => {
-    const { clapDeck: _deck, ...legacy } = fixtures.FINISH
-    expect(finishClapDeckOf(legacy)).toEqual([
-      {
-        kind: 'sets',
-        hero: '16',
-        eyebrow: 'LOWER BODY FOUNDATION',
-        unit: 'SETS LOGGED',
-        accessibilityLabel: 'Lower Body Foundation, 16 sets logged.',
-      },
-    ])
-    expect(finishClapDeckOf(fixtures.FINISH_PR)[0].kind).toBe('pr')
   })
 })
 
@@ -1873,12 +1314,5 @@ describe('suggested weights (docs/RELATED_LIFT_WEIGHTS.md)', () => {
 
   it('keeps the Next line and the queue short', () => {
     expect(prescriptionWithLoad(press)).toBe('3 × 8 · About 55 lb')
-  })
-
-  it('finds no new best in a lift with no max of its own', () => {
-    const completions = [{ sets: [logged(8, 200)] }] as never
-    const best = (maxes: Record<string, number>) =>
-      detectNewPR({ exercises: [press], completions, maxes })
-    expect(best({ bench_press: 180 })).toBeNull()
   })
 })

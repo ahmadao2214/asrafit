@@ -37,7 +37,7 @@ export interface SystemColorRoles {
   readonly buttonLabel: ColorTokens
   /** The sport pen: route, athlete dot, active tab, chosen item, scorebug week number. */
   readonly marker: ColorTokens
-  /** The board screen ground, play still, and finish strip surface. */
+  /** The board screen ground and play still. */
   readonly boardSurface: ColorTokens
   /** The instrument screen ground and sheet fill. */
   readonly instrumentBackground: ColorTokens
