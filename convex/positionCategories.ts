@@ -1,5 +1,6 @@
 import type { QueryCtx } from './_generated/server'
-import { CATEGORY, slugForSportName, positionChoice, positionQuestion } from '../lib/positions'
+import { CATEGORY, positionChoice, positionQuestion } from '../lib/positions'
+import { knownSportSlug } from '../lib/sportTokens'
 
 /**
  * Whether this deployment holds the workouts positions lead to. The app asks
@@ -27,7 +28,7 @@ export async function positionWorkoutsLoaded(ctx: QueryCtx): Promise<boolean> {
 
 /** The question for a sport's name in Convex, or null for a sport without one. */
 export function questionForSport(sportName: string | null | undefined) {
-  return sportName ? positionQuestion(slugForSportName(sportName)) : null
+  return positionQuestion(knownSportSlug(sportName))
 }
 
 /** What an answer gives the plan. An id this sport doesn't have counts as none. */
@@ -35,7 +36,7 @@ export function placeAthlete(
   sport: { name: string; gppCategoryId: number },
   position: string | null | undefined
 ): { gppCategoryId: number; position?: string } {
-  const choice = positionChoice(slugForSportName(sport.name), position)
+  const choice = positionChoice(knownSportSlug(sport.name), position)
   return choice
     ? { gppCategoryId: choice.category, position: choice.id }
     : { gppCategoryId: sport.gppCategoryId }

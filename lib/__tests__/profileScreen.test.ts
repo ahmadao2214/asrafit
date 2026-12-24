@@ -27,6 +27,15 @@ const INTAKE = {
 }
 
 describe('toProfileFacts', () => {
+  it('calls a sport what the app calls it now', () => {
+    const sportOf = (sportName: string | null) =>
+      toProfileFacts({ name: 'Jordan Lee', program: { ...PROGRAM, sportName }, intakes: [INTAKE] })
+        .sport
+    expect(
+      ['Cross Country', 'Running', 'Track (Sprints/Jumps)', 'Racquetball', null].map(sportOf)
+    ).toEqual(['Running', 'Running', 'Track (Sprints/Jumps)', 'Racquetball', null])
+  })
+
   it('maps the program and the latest intake to the facts Profile shows', () => {
     expect(
       toProfileFacts({

@@ -40,9 +40,7 @@ describe('drawing slots', () => {
       [
         'track-sprints-jumps',
         'swimming',
-        'diving',
-        'track-distance',
-        'cross-country',
+        'running',
         'wrestling',
         'martial-arts',
         'gymnastics',
@@ -62,8 +60,8 @@ describe('drawing slots', () => {
       'line',
     ])
     expect(ALL_SPORTS.filter((sport) => finish?.[sport] === 'flag').sort()).toEqual([
-      'cross-country',
       'golf',
+      'running',
     ])
     for (const sport of ALL_SPORTS) {
       const board = SPORT_BOARDS[sport]

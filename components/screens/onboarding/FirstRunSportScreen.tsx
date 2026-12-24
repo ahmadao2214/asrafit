@@ -87,11 +87,25 @@ const TWO_LINE_LABELS: Partial<Record<SportSlug, string>> = {
 }
 
 /** What athletes type for a sport that its name doesn't say. */
-const RUNNING = ['running', 'runner', 'jogging', 'jogger'] as const
 const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
-  'track-sprints-jumps': RUNNING,
-  'track-distance': RUNNING,
-  'cross-country': RUNNING,
+  running: [
+    'runner',
+    'jogging',
+    'jogger',
+    'cross country running',
+    'cross country runner',
+    'cross-country',
+    'crosscountry',
+    'xc',
+    'track (distance)',
+    'track distance',
+    'distance running',
+    'distance runner',
+    'long distance',
+    'marathon',
+    '5k',
+    '10k',
+  ],
 }
 
 /** `query` is trimmed and in lower case. */
@@ -122,9 +136,7 @@ export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   cricket: 'Cricket',
   'ice-hockey': 'Ice Hockey',
   swimming: 'Swimming',
-  diving: 'Diving',
-  'track-distance': 'Track (Distance)',
-  'cross-country': 'Cross Country',
+  running: 'Running',
   golf: 'Golf',
   wrestling: 'Wrestling',
   'martial-arts': 'Martial Arts',

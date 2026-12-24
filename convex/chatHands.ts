@@ -56,6 +56,7 @@ import { pendingCheckIn, sportAndSeason } from './userPrograms'
 import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
+import { currentSportName } from '../lib/sportTokens'
 
 export const readProgram = internalQuery({
   args: { ...athlete, ...athleteDayArgs },
@@ -101,7 +102,7 @@ export const readProgram = internalQuery({
       weeksPerPhase: program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE,
       day: program.currentDay,
       skillLevel: program.skillLevel,
-      sport: sportName,
+      sport: currentSportName(sportName),
       categoryId: program.gppCategoryId,
       unlockedPhases: unlockedPhasesFor(program),
       checkInDue: (await pendingCheckIn(ctx, program)) !== undefined,

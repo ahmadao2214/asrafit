@@ -126,8 +126,8 @@ export function checkSpec(spec, boards, slots) {
   if (spec.finish === 'scoring' && !spec.target) bad('scores but has no target')
   if (spec.finish !== 'scoring' && !spec.runOut)
     bad('finishes on a line or flag but has no run-out')
-  if (!/^First (game|meet)$/.test(spec.firstEvent))
-    bad(`first event "${spec.firstEvent}" is not "First game" or "First meet"`)
+  if (!/^First (game|meet|race)$/.test(spec.firstEvent))
+    bad(`first event "${spec.firstEvent}" is not "First game", "First meet" or "First race"`)
 
   // Route: three continuous legs, each long enough to read and keep stage3's seven day ticks clear.
   if (spec.route.legs.length !== 3) bad(`route has ${spec.route.legs.length} legs, not 3`)

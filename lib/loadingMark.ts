@@ -3,8 +3,7 @@
  * shows, whose sport it is, and whether it carries on from another screen's.
  * The drawing itself is in lib/loadingLanes.ts.
  */
-import { getSportSlug } from './intakeUI'
-import { isSportSlug, type SportSlug } from './sportTokens'
+import { knownSportSlug, type SportSlug } from './sportTokens'
 
 /**
  * How long a wait runs before anything shows. Measured on web (#238): opening
@@ -22,10 +21,7 @@ export const LOADING_MARK_FADE_MS = 180
  * may use basketball before the athlete chooses a sport.
  */
 export function loadingSport(input: string | null | undefined): SportSlug | null {
-  if (!input) return null
-  const slug = getSportSlug(input)
-  if (isSportSlug(slug)) return slug
-  return slug === 'track' ? 'track-sprints-jumps' : null
+  return knownSportSlug(input)
 }
 
 /**

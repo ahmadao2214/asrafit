@@ -6,8 +6,6 @@ import { baseballBoard } from './sports/baseball'
 import { basketballBoard } from './sports/basketball'
 import { cheerleadingBoard } from './sports/cheerleading'
 import { cricketBoard } from './sports/cricket'
-import { crossCountryBoard } from './sports/cross-country'
-import { divingBoard } from './sports/diving'
 import { fieldHockeyBoard } from './sports/field-hockey'
 import { footballBoard } from './sports/football'
 import { generalFitnessBoard } from './sports/general-fitness'
@@ -18,11 +16,11 @@ import { lacrosseBoard } from './sports/lacrosse'
 import { martialArtsBoard } from './sports/martial-arts'
 import { pickleballBoard } from './sports/pickleball'
 import { rugbyBoard } from './sports/rugby'
+import { runningBoard } from './sports/running'
 import { soccerBoard } from './sports/soccer'
 import { softballBoard } from './sports/softball'
 import { swimmingBoard } from './sports/swimming'
 import { tennisBoard } from './sports/tennis'
-import { trackDistanceBoard } from './sports/track-distance'
 import { trackSprintsJumpsBoard } from './sports/track-sprints-jumps'
 import { ultimateFrisbeeBoard } from './sports/ultimate-frisbee'
 import { volleyballBoard } from './sports/volleyball'
@@ -81,9 +79,7 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
   cricket: cricketBoard,
   'ice-hockey': iceHockeyBoard,
   swimming: swimmingBoard,
-  diving: divingBoard,
-  'track-distance': trackDistanceBoard,
-  'cross-country': crossCountryBoard,
+  running: runningBoard,
   golf: golfBoard,
   wrestling: wrestlingBoard,
   'martial-arts': martialArtsBoard,

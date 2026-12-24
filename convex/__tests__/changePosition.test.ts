@@ -3,7 +3,8 @@ import { ConvexError } from 'convex/values'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import schema from '../schema'
-import { CATEGORY, positionQuestion, slugForSportName } from '../../lib/positions'
+import { CATEGORY, positionQuestion } from '../../lib/positions'
+import { knownSportSlug } from '../../lib/sportTokens'
 import { convexModules } from '../../jest/convexModules'
 import { at, clock, setup as setupDays, useClock } from '../../jest/trainingDaysFixture'
 import { CATEGORY_UNAVAILABLE_MESSAGE } from '../programShape'
@@ -295,7 +296,7 @@ describe('when the app may ask', () => {
     await addWorkouts(t, { Keeper: CATEGORY.keeper })
     expect(await asking()).toEqual(
       SPORTS.map((s) => s.name)
-        .filter((name) => positionQuestion(slugForSportName(name)))
+        .filter((name) => positionQuestion(knownSportSlug(name)))
         .sort((a, b) => a.localeCompare(b))
     )
   })

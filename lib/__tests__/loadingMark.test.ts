@@ -15,6 +15,7 @@ describe('loadingSport', () => {
     expect(loadingSport('Track (Sprints/Jumps)')).toBe('track-sprints-jumps')
     expect(loadingSport('soccer')).toBe('soccer')
     expect(loadingSport('track')).toBe('track-sprints-jumps')
+    expect(loadingSport('Cross Country')).toBe('running')
   })
 
   it('leaves a missing or unknown sport unknown, never basketball', () => {

@@ -5,12 +5,12 @@ import {
   POSITION_SPORTS,
   positionChoice,
   positionQuestion,
-  slugForSportName,
 } from '../positions'
+import { knownSportSlug } from '../sportTokens'
 
 describe('positions', () => {
   it('knows every sport in the catalog', () => {
-    expect(SPORTS.filter((s) => !slugForSportName(s.name)).map((s) => s.name)).toEqual([])
+    expect(SPORTS.filter((s) => !knownSportSlug(s.name)).map((s) => s.name)).toEqual([])
   })
 
   it('asks sixteen sports, with ids and top-bar words that fit', () => {
@@ -25,7 +25,7 @@ describe('positions', () => {
   })
 
   it('leaves the other sports to their own category', () => {
-    expect(positionQuestion('track-distance')).toBeNull()
+    expect(positionQuestion('running')).toBeNull()
     expect(positionQuestion('pickleball')).toBeNull()
     expect(positionQuestion(null)).toBeNull()
   })
