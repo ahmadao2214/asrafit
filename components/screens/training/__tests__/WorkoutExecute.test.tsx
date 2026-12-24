@@ -10,7 +10,7 @@ import {
   type ViewStyle,
   Platform,
 } from 'react-native'
-import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -1277,6 +1277,10 @@ describe('Workout screens with real-shaped data', () => {
       { wrapper: AllTheProviders }
     )
     expect(view.getAllByText('each hand')).toHaveLength(1)
+    // With the load, so it can't read as "8 reps each hand"
+    expect(
+      within(view.getByTestId('execute-set-1-load-column')).getByText('each hand')
+    ).toBeTruthy()
     expect(view.getByTestId('execute-set-1-load')).toHaveTextContent('About 55 lb')
     expect(
       view.getByLabelText('Set 1, 8 reps, About 55 lb each hand, Current. Edit set.')

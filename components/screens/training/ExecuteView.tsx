@@ -194,25 +194,30 @@ function HeroSetRow({
           <Body numeric flex={1} fontWeight="600">{`Set ${set.number}`}</Body>
         </XStack>
         {/* "6 reps · 135 lb". A long load wraps whole, with its dot, under the reps. */}
-        <XStack pl={30} items="center" columnGap="$2" flexWrap="wrap" testID={`${id}-hero`}>
+        <XStack pl={30} items="flex-start" columnGap="$2" flexWrap="wrap" testID={`${id}-hero`}>
           <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-reps`}>
             {set.reps}
           </Title>
           {set.load ? (
-            <XStack items="center" gap="$2">
+            <XStack items="flex-start" gap="$2">
               <Title aria-hidden maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}>
                 ·
               </Title>
-              <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
-                {set.load}
-              </Title>
+              <YStack testID={`${id}-load-column`}>
+                <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
+                  {set.load}
+                </Title>
+                {/* Under the load, never the reps. Said once: the other sets are the same dumbbells */}
+                {set.eachHand ? (
+                  <Supporting
+                    maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}
+                    testID={`${id}-each-hand`}
+                  >
+                    each hand
+                  </Supporting>
+                ) : null}
+              </YStack>
             </XStack>
-          ) : null}
-          {/* Said once, on the set in hand: the other sets are the same dumbbells */}
-          {set.eachHand ? (
-            <Supporting maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-each-hand`}>
-              each hand
-            </Supporting>
           ) : null}
         </XStack>
       </YStack>

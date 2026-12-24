@@ -272,6 +272,10 @@ describe('LiftSheet suggested weight (docs/RELATED_LIFT_WEIGHTS.md)', () => {
     expect(view.getByTestId(`${TEST_ID}-load-explanation`)).toHaveTextContent(
       'Estimated from your 180 lb bench press. Adjust to what feels right.'
     )
+    // The weight has a line of its own, and its explanation opens under it
+    const line = within(view.getByTestId(`${TEST_ID}-load-region`))
+    expect(line.getByText(/Estimated from/)).toBeTruthy()
+    expect(view.getByTestId(`${TEST_ID}-explanation`)).toHaveTextContent('')
     // There is a weight: nothing to add
     expect(view.queryByTestId(`${TEST_ID}-add-max`)).toBeNull()
   })

@@ -113,7 +113,8 @@ export function SessionRow({
           <Body fontWeight="600">{title}</Body>
           {supporting ? (
             <Supporting numeric testID={`${testID}-supporting`}>
-              {supporting}
+              {/* A long weight pushes the needs to a second line: break before "Needs", not after */}
+              {supporting.replace(' · Needs ', ' · Needs\u00a0')}
             </Supporting>
           ) : null}
         </YStack>
