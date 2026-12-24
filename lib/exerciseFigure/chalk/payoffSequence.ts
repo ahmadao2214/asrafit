@@ -2879,6 +2879,7 @@ export function createPayoffSequencePlayer({
       ? {
           ...first(s.clip, (t) => s.time(t + chain.sharpenFrom)),
           shift: s.shift,
+          gone: s.gone,
         }
       : {
           ...s,
