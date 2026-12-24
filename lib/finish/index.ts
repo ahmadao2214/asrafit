@@ -1,0 +1,7 @@
+export { BumpPlay } from './bump'
+export { DropPlay } from './drop'
+export { ChalkDust } from './dust'
+export { PourPlay } from './pour'
+export { FINISH_COLORS } from './shapes'
+export * from './choose'
+export type { FinishEvents, FinishPaint, FinishPlay, FinishRoom, Layer } from './play'

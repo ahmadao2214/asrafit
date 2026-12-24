@@ -1,6 +1,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api, internal } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { isPrivateRatingEligible } from '../../lib/feedbackEligibility'
 import { sessionPrescription } from '../gppWorkoutSessions'
@@ -370,7 +371,7 @@ describe('e2e repeated-week persona', () => {
         tags: [],
       })
       for (let week = 1; week <= 4; week++) {
-        for (let day = 1; day <= 3; day++) {
+        for (let day = 1; day <= 7; day++) {
           await ctx.db.insert('program_templates', {
             gppCategoryId: 2,
             phase: 'GPP',
@@ -392,12 +393,12 @@ describe('e2e repeated-week persona', () => {
       3,
       1,
     ])
-    expect(inspected.found && inspected.sessions.length).toBe(5)
+    expect(inspected.found && inspected.sessions.length).toBe(13)
     const program = await t.run((ctx) => ctx.db.query('user_programs').first())
     expect(program?.weeksPerPhase).toBe(5)
     // Every finished workout belongs to this block, the first one too
     const sessions = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
-    expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(5)
+    expect(sessions.filter((session) => countsAsDone(session, program!))).toHaveLength(13)
 
     // What the repeated-week flow sees: the workout week 2 missed, not done
     const asPersona = t.withIdentity({ subject: persona.clerkId, email })
@@ -431,6 +432,24 @@ describe('e2e repeated-week persona', () => {
         slot: { phase: 'GPP', week: 2, day: 2 },
       })
     ).toBeNull()
+
+    // What its finish knows: the week isn't over, and the weight to beat
+    const before = (sessionId: Id<'gpp_workout_sessions'>) =>
+      asPersona.query(api.workoutFinish.getBeforeFinish, { sessionId })
+    const squat = missed!.exercises[0].exerciseId
+    const heaviest = [{ exerciseId: squat, weight: 5 }]
+    expect(await before(started.sessionId)).toEqual({ week: null, heaviest })
+
+    // Then week 2's own copy, the last one open in that week
+    await asPersona.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId: started.sessionId,
+      exercises: [{ exerciseId: squat, completed: true, skipped: false, sets: [] }],
+    })
+    const last = await asPersona.mutation(api.gppWorkoutSessions.startSession, {
+      templateId: missed!._id,
+      slot: { phase: 'GPP', week: 2, day: 2 },
+    })
+    expect(await before(last.sessionId)).toEqual({ week: { week: 2, workouts: 7 }, heaviest })
   })
 })
 

@@ -1037,8 +1037,10 @@ describe('setEditData and editedSet', () => {
 })
 
 describe('finishData', () => {
+  const ordinary = { kind: 'bump', before: null, exercises: [squat, plank] } as const
   const line = (elapsedSeconds: number, ...lifts: (SetData[] | undefined)[]) =>
     finishData({
+      ...ordinary,
       workoutName: 'Lower Body Foundation',
       elapsedSeconds,
       completions: lifts.map(
@@ -1049,6 +1051,7 @@ describe('finishData', () => {
   it('names the workout, then says how long, how many sets and the heaviest one', () => {
     expect(
       finishData({
+        ...ordinary,
         workoutName: 'Lower Body Foundation',
         elapsedSeconds: 45 * 60 + 20,
         completions: [
@@ -1062,6 +1065,7 @@ describe('finishData', () => {
         ],
       })
     ).toEqual({
+      kind: 'bump',
       workoutName: 'Lower Body Foundation',
       line: '45 min · 3 sets · 145 lb top set',
     })
@@ -1082,6 +1086,39 @@ describe('finishData', () => {
 
   it('says only the time when nothing was logged, and never 0 min', () => {
     expect(line(20, [open, open])).toBe('1 min')
+  })
+
+  describe('with something to celebrate', () => {
+    const celebrate = (kind: 'drop' | 'pour', weight: number, workouts = 4) =>
+      finishData({
+        kind,
+        before: {
+          week: kind === 'pour' ? { week: 3, workouts } : null,
+          heaviest: [{ exerciseId: squat.exerciseId, weight: 145 }],
+        },
+        exercises: [plank, squat],
+        workoutName: 'Lower Body Foundation',
+        elapsedSeconds: 2700,
+        completions: [
+          undefined,
+          { exerciseId: 'back_squat', completed: true, skipped: false, sets: [logged(5, weight)] },
+        ],
+      }).line
+
+    it('names the heavier lift and what it was before', () => {
+      expect(celebrate('drop', 155)).toBe('Back Squat · 155 lb, up from 145')
+      expect(celebrate('drop', 147.5)).toBe('Back Squat · 147.5 lb, up from 145')
+    })
+
+    it('names the week and its workouts, or the heavier lift in it', () => {
+      expect(celebrate('pour', 145)).toBe('Week 3 complete · 4 workouts')
+      expect(celebrate('pour', 145, 1)).toBe('Week 3 complete · 1 workout')
+      expect(celebrate('pour', 155)).toBe('Week 3 complete · Back Squat 155 lb, up from 145')
+    })
+
+    it('says the ordinary line if the saved sets turn out lighter', () => {
+      expect(celebrate('drop', 135)).toBe('45 min · 1 set · 135 lb top set')
+    })
   })
 })
 

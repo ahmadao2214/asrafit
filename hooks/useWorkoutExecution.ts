@@ -10,6 +10,7 @@ import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
+import type { BeforeFinish } from '../lib/finish/choose'
 import type { FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
@@ -544,8 +545,27 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return attempt
   }, [runCompletion, claimPause, sessionCompleted, sessionId])
 
-  /** The session's status now, for when this screen and its subscription are gone. */
+  // What the finish celebrates is asked for on the last exercise, once: by then
+  // it is about to be needed, and a live query would read the athlete's whole
+  // history again after every set. An answer that comes late isn't waited for.
   const convex = useConvex()
+  const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
+  const onLastExercise = isInitialized && queue.isLast && session?.status === 'in_progress'
+  useEffect(() => {
+    if (!onLastExercise) return
+    let live = true
+    convex.query(api.workoutFinish.getBeforeFinish, { sessionId: sessionId as SessionId }).then(
+      (before) => {
+        if (live) setBeforeFinish(before)
+      },
+      () => {}
+    )
+    return () => {
+      live = false
+    }
+  }, [convex, onLastExercise, sessionId])
+
+  /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {
     try {
       const now = await convex.query(api.gppWorkoutSessions.getById, {
@@ -668,6 +688,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     currentCompletion: completionAt(queue.position),
     previousSets,
     totals: sessionTotals(setLog.completions),
+    /** What was true before this workout, for its finish. Null while it isn't known. */
+    beforeFinish,
     updateSet,
     addSet,
     next,

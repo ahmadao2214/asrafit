@@ -53,7 +53,7 @@ const mockBack = jest.fn()
 let mockParams: { id: string; from?: string; entry?: string } = { id: 'session_1' }
 
 jest.mock('convex/react', () => ({
-  useConvex: () => ({ query: jest.fn() }),
+  useConvex: () => ({ query: async () => null }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({ pauseSession: mockPause, resumeSession: mockResume, abandonSession: mockAbandon })[name] ??
@@ -62,6 +62,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

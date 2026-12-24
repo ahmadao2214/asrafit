@@ -32,13 +32,14 @@ let mockSession: any
 const mockUpdateProgress = jest.fn().mockResolvedValue(undefined)
 
 jest.mock('convex/react', () => ({
-  useConvex: () => ({ query: jest.fn() }),
+  useConvex: () => ({ query: async () => null }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) => (name === 'updateProgress' ? mockUpdateProgress : jest.fn()),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

@@ -318,8 +318,8 @@ export const provision = internalMutation({
           completedAt,
           totalDurationSeconds: 45 * 60,
           status: 'completed',
-          // As the workout screen saves them: warm-ups completed and
-          // skipped, every main set logged
+          // As the workout screen saves them: warm-ups completed and skipped,
+          // every main set logged, at a weight the flow can beat in two taps
           exercises: template.exercises.map((exercise) => {
             const warmup = isWarmupExercise({
               ...exercise,
@@ -332,6 +332,7 @@ export const provision = internalMutation({
               sets: Array.from({ length: exercise.sets }, () => ({
                 completed: true,
                 skipped: warmup,
+                ...(warmup ? {} : { repsCompleted: 8, weight: 5 }),
               })),
             }
           }),

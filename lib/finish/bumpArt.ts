@@ -1,25 +1,20 @@
 /**
  * The Bump: the athlete's wrapped fist meets the coach's fist, drawn in chalk.
  * Flat cut shapes with hard edges. Each part is drawn once around its own zero
- * point; `lib/bump/play.ts` says where the parts are at any moment.
+ * point; `bump.ts` says where the parts are at any moment.
  */
-import { BOARD_INK, rgba, type Pen } from '../boardInk'
+import type { Pen } from '../boardInk'
 import { skinToneHexes, type SkinTone } from '../exerciseFigure/skinTone'
-import { sportTheme, DEFAULT_SPORT, type Scheme } from '../sportTokens'
-
-type Point = readonly [number, number]
+import type { Scheme } from '../sportTokens'
+import { FINISH_COLORS, TURN, blob, line, polygon, seeded, type Point } from './shapes'
 
 interface BumpColors {
-  /** Ember in three strengths, dark to light. The middle one is the wrap. */
-  ember: readonly [string, string, string]
   /** The coach's fist: its shade and its light. Chalk on both boards. */
   coach: readonly [string, string]
   /** The lines between the coach's fingers. */
   coachLine: string
   /** Chalk left on the athlete's knuckles. */
   knuckleChalk: string
-  /** Chalk in the air: the light grains and the shaded ones. */
-  dust: readonly [string, string]
 }
 
 /** The lines on the athlete's fist: a brown dark enough for every skin tone. */
@@ -27,67 +22,20 @@ const SKIN_LINE = '#1b0f0a'
 
 export const BUMP_COLORS: Readonly<Record<Scheme, BumpColors>> = {
   chalkboard: {
-    ember: ['#c5360f', rgba(BOARD_INK.chalkboard.mark), '#fca48d'],
-    coach: ['#b9b0a5', rgba(BOARD_INK.chalkboard.ink)],
-    coachLine: sportTheme(DEFAULT_SPORT, 'chalkboard').instrumentBackground.hex,
-    knuckleChalk: rgba(BOARD_INK.chalkboard.ink),
-    dust: [rgba(BOARD_INK.chalkboard.ink), '#b9b0a5'],
+    coach: [FINISH_COLORS.chalkboard.ink[1], FINISH_COLORS.chalkboard.ink[0]],
+    coachLine: FINISH_COLORS.chalkboard.ground,
+    knuckleChalk: FINISH_COLORS.chalkboard.ink[0],
   },
   // Chalk stays chalk on the whiteboard, shaded enough to show on it
   whiteboard: {
-    ember: ['#a02a0a', '#cf3d14', '#f59a78'],
     coach: ['#b3a698', '#ddd2c5'],
-    coachLine: rgba(BOARD_INK.whiteboard.ink),
+    coachLine: FINISH_COLORS.whiteboard.ink[0],
     knuckleChalk: '#ffffff',
-    dust: ['#d9cdbf', '#a89b8d'],
   },
-}
-
-/** The same numbers every time for the same seed, each from 0 up to 1. */
-export function seeded(seed: number): () => number {
-  let s = Math.imul(seed ^ 2654435769, 2654435761) >>> 0
-  const next = () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-    return s / 4294967296
-  }
-  next()
-  next()
-  return next
 }
 
 /** How the arms lie: up from the bottom left, down from the top right. */
 export const ARM_ANGLE = -0.74
-
-const TURN = Math.PI * 2
-
-function polygon(pen: Pen, points: readonly Point[], color: string) {
-  pen.fillStyle = color
-  pen.beginPath()
-  points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)))
-  pen.closePath()
-  pen.fill()
-}
-
-/** A closed shape that rounds every corner it is given. */
-function blob(pen: Pen, points: readonly Point[], color: string) {
-  const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  pen.fillStyle = color
-  pen.beginPath()
-  pen.moveTo(...middle(points[points.length - 1], points[0]))
-  points.forEach((point, i) =>
-    pen.quadraticCurveTo(...point, ...middle(point, points[(i + 1) % points.length]))
-  )
-  pen.closePath()
-  pen.fill()
-}
-
-function line(pen: Pen, points: readonly Point[], width: number, color: string) {
-  pen.strokeStyle = color
-  pen.lineWidth = width
-  pen.beginPath()
-  points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)))
-  pen.stroke()
-}
 
 /** Three ragged stars behind the fists, widest across the arms so it isn't hidden by them. */
 export function drawBurst(pen: Pen, scheme: Scheme) {
@@ -114,7 +62,7 @@ export function drawBurst(pen: Pen, scheme: Scheme) {
     }
     polygon(pen, points, color)
   }
-  const { ember } = BUMP_COLORS[scheme]
+  const { ember } = FINISH_COLORS[scheme]
   star(17, 96, 262, 3, ember[0], 0.1)
   star(15, 82, 212, 8, ember[1], 0.3)
   star(13, 66, 158, 14, ember[2], 0)
@@ -263,7 +211,7 @@ export function drawCoachFist(pen: Pen, scheme: Scheme) {
 
 export function drawAthleteFist(pen: Pen, scheme: Scheme, tone: SkinTone) {
   const [shade, light] = skinToneHexes(tone)
-  const { ember } = BUMP_COLORS[scheme]
+  const { ember } = FINISH_COLORS[scheme]
   drawFist(pen, { light, shade, line: SKIN_LINE, wrap: [ember[1], ember[0]] })
 }
 

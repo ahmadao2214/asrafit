@@ -11,51 +11,67 @@ import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanim
 import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
-import { BumpPlay } from '../../lib/bump'
+import {
+  BumpPlay,
+  DropPlay,
+  PourPlay,
+  type FinishEvents,
+  type FinishKind,
+  type FinishPlay,
+  type FinishRoom,
+} from '../../lib/finish'
 import { hitFeedback } from '../../lib/haptics'
 import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme } from '../../lib/sportTokens'
 import { ReplayMask } from '../ReplayMask'
-import { BumpCanvas } from './BumpCanvas'
+import { FinishCanvas } from './FinishCanvas'
 
-/** How much chalk one bump throws. A phone runs JavaScript slower than a browser does. */
+/** How much chalk one hit throws. A phone runs JavaScript slower than a browser does. */
 const GRAINS = Platform.OS === 'web' ? 5200 : 3600
-/** The longest step one frame takes: after a stall the fists carry on, they don't jump. */
+const PLAYS: Record<FinishKind, (room: FinishRoom, events: FinishEvents) => FinishPlay> = {
+  bump: (room, events) => new BumpPlay(room, GRAINS, events),
+  drop: (room, events) => new DropPlay(room, GRAINS, events),
+  pour: (room, events) => new PourPlay(room, events),
+}
+/** The longest step one frame takes: after a stall it carries on, it doesn't jump. */
 const LONGEST_FRAME = 0.034
-/** Waiting for the bump keeps to the clock, so a slow phone doesn't wait longer. */
+/** Waiting for it to start keeps to the clock, so a slow phone doesn't wait longer. */
 const LONGEST_WAITING_FRAME = 0.25
 /** Working out a frame should leave time to draw it. */
 const FRAME_BUDGET_MS = 9
 /** This many frames in a row over it, and there is less chalk. One pause is not a slow phone. */
 const SLOW_FRAMES = 4
 
-/** Drags here wipe chalk, so the browser must not scroll the page with them. */
+/** Drags here play with the picture, so the browser must not scroll the page with them. */
 const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : null
 
 /**
- * The finish of a workout: the athlete's fist, in their skin tone, bumps the
- * coach's. It plays once, buzzes on the hit and comes to rest. Tapping bumps
- * again and a finger wipes the chalk; nothing on screen says so.
+ * The picture at the end of a workout: two fists meet, a loaded bar breaks the
+ * floor, or a cooler of drink goes over. It plays once, buzzes on the hit and
+ * comes to rest. Tapping plays it again and a finger wipes the chalk, lifts the
+ * bar or sloshes the drink; nothing on screen says so.
  *
  * It fills its parent. `words` is where the words under it start and how much
  * of the bottom they take, or null until that is known.
  */
-export function Bump({
+export function FinishPicture({
+  kind,
   scheme,
   words,
   hold = false,
   accessibilityLabel,
-  onMet,
+  onReady,
   testID,
 }: {
+  kind: FinishKind
   scheme: Scheme
   words: { left: number; height: number } | null
-  /** Now is not the time to celebrate: the fists wait to meet until it is. */
+  /** Now is not the time to celebrate: it waits to start until it is. */
   hold?: boolean
   /** Left out, screen readers skip the picture. */
   accessibilityLabel?: string
-  /** The fists met, or the picture can't play. */
-  onMet?: () => void
+  /** The words can show. False when it can't play, and there is no picture behind them. */
+  onReady?: (drawn: boolean) => void
   testID?: string
 }) {
   // The live setting once it answers; until then the one the app started with
@@ -65,61 +81,66 @@ export function Bump({
   // Done can leave before the hit, and the workout can stay mounted under Today
   const focused = useScreenFocused()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-  const play = useRef<BumpPlay | null>(null)
-  const drawRef = useRef<((play: BumpPlay) => void) | null>(null)
+  const [broken, setBroken] = useState(false)
+  const play = useRef<FinishPlay | null>(null)
+  const drawRef = useRef<((play: FinishPlay) => void) | null>(null)
   /** Asks for frames again after a touch. Null while it isn't playing. */
   const wake = useRef<(() => void) | null>(null)
-  const met = useRef(onMet)
+  const ready = useRef(onReady)
   const held = useRef(hold)
   useEffect(() => {
-    met.current = onMet
+    ready.current = onReady
     held.current = hold
-  }, [onMet, hold])
+  }, [onReady, hold])
 
   useEffect(() => {
-    if (!size || !words) return
+    if (!size || !words || broken) return
     const room = {
       width: size.width,
       height: Math.max(1, size.height - words.height),
+      wordsHeight: words.height,
       wordsLeft: words.left,
     }
-    const bump = (play.current ??= new BumpPlay(room, GRAINS, () => {
-      // A swing already on its way when it is held still lands, but quietly
-      if (!held.current) hitFeedback()
-      met.current?.()
+    const scene = (play.current ??= PLAYS[kind](room, {
+      // One already on its way when it is held still lands, but quietly
+      onHit: () => {
+        if (!held.current) hitFeedback()
+      },
+      onReady: () => ready.current?.(true),
     }))
     let frame = 0
     let last = 0
-    let broken = false
+    let failed = false
     let slow = 0
 
-    /** The words and Done matter more than the picture, so a failed drawing only stops. */
+    /** The words and Done matter more than the picture, so a failed drawing only goes away. */
     const safely = (work: () => void) => {
-      if (broken) return
+      if (failed) return
       try {
         work()
       } catch (error) {
-        broken = true
+        failed = true
+        setBroken(true)
         captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
-          boundary: 'finish-bump',
+          boundary: 'finish-picture',
         })
-        met.current?.()
+        ready.current?.(false)
       }
     }
-    const tick = (now: number) =>
+    const tick = (at: number) =>
       safely(() => {
         frame = 0
         const began = performance.now()
-        const longest = bump.current === 'waiting' ? LONGEST_WAITING_FRAME : LONGEST_FRAME
-        const dt = last ? Math.min(longest, Math.max(0, now - last) / 1000) : 0
-        last = now
-        const moving = bump.advance(dt)
-        drawRef.current?.(bump)
+        const longest = scene.waiting ? LONGEST_WAITING_FRAME : LONGEST_FRAME
+        const dt = last ? Math.min(longest, Math.max(0, at - last) / 1000) : 0
+        last = at
+        const moving = scene.advance(dt)
+        drawRef.current?.(scene)
         // Only the frames with chalk in them say how the phone copes with it
-        if (bump.current === 'met') {
+        if (scene.dust?.moving) {
           slow = performance.now() - began > FRAME_BUDGET_MS ? slow + 1 : 0
           if (slow === SLOW_FRAMES) {
-            bump.dust.thin()
+            scene.dust.thin()
             slow = 0
           }
         }
@@ -127,21 +148,21 @@ export function Bump({
       })
 
     safely(() => {
-      bump.resize(room)
+      scene.resize(room)
       if (!still) return
-      bump.finish()
-      drawRef.current?.(bump)
-      met.current?.()
+      scene.finish()
+      drawRef.current?.(scene)
+      ready.current?.(true)
     })
     if (still) return
-    if (!focused || (hold && bump.current === 'waiting')) {
+    if (!focused || (hold && scene.waiting)) {
       // In the colors of now, and without the finger it may never see lifted
-      safely(() => drawRef.current?.(bump))
-      bump.cancel()
+      safely(() => drawRef.current?.(scene))
+      scene.cancel()
       return
     }
     const start = () => {
-      if (frame || broken) return
+      if (frame || failed) return
       last = 0
       frame = requestAnimationFrame(tick)
     }
@@ -151,22 +172,22 @@ export function Bump({
       wake.current = null
       cancelAnimationFrame(frame)
     }
-  }, [size, words, still, focused, hold, scheme, tone])
+  }, [broken, kind, size, words, still, focused, hold, scheme, tone])
 
   const touches = useCallback(
-    (event: GestureResponderEvent, use: (bump: BumpPlay, touch: NativeTouchEvent) => void) => {
-      const bump = play.current
-      if (!bump) return
-      // Chalk in the air may still settle while it is held, but nothing bumps again
-      if (!wake.current || held.current) return bump.cancel()
-      for (const touch of event.nativeEvent.changedTouches) use(bump, touch)
+    (event: GestureResponderEvent, use: (on: FinishPlay, touch: NativeTouchEvent) => void) => {
+      const on = play.current
+      if (!on) return
+      // Chalk in the air may still settle while it is held, but nothing plays again
+      if (!wake.current || held.current) return on.cancel()
+      for (const touch of event.nativeEvent.changedTouches) use(on, touch)
       wake.current()
     },
     []
   )
   const onDown = (event: GestureResponderEvent) =>
-    touches(event, (bump, t) => bump.down(t.identifier, t.locationX, t.locationY, t.timestamp))
-  const onUp = (event: GestureResponderEvent) => touches(event, (bump, t) => bump.up(t.identifier))
+    touches(event, (on, t) => on.down(t.identifier, t.locationX, t.locationY, t.timestamp))
+  const onUp = (event: GestureResponderEvent) => touches(event, (on, t) => on.up(t.identifier))
 
   return (
     <View
@@ -188,7 +209,7 @@ export function Bump({
       onResponderGrant={onDown}
       onResponderStart={onDown}
       onResponderMove={(event) =>
-        touches(event, (bump, t) => bump.move(t.identifier, t.locationX, t.locationY, t.timestamp))
+        touches(event, (on, t) => on.move(t.identifier, t.locationX, t.locationY, t.timestamp))
       }
       onResponderEnd={onUp}
       onResponderRelease={onUp}
@@ -196,7 +217,9 @@ export function Bump({
     >
       {/* The fist is in the athlete's skin tone, which a replay never shows */}
       <ReplayMask style={StyleSheet.absoluteFill} pointerEvents="none">
-        {size ? <BumpCanvas {...size} scheme={scheme} tone={tone} drawRef={drawRef} /> : null}
+        {size && !broken ? (
+          <FinishCanvas {...size} scheme={scheme} tone={tone} drawRef={drawRef} />
+        ) : null}
       </ReplayMask>
     </View>
   )

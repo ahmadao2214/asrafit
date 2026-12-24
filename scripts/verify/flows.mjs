@@ -99,7 +99,7 @@ export const FLOW_DURATION_SECONDS = {
   'signed-in-no-plan': 25,
   'screen-error': 28,
   history: 24,
-  'repeated-week': 75,
+  'repeated-week': 100,
 }
 
 export const DEFAULT_FLOW_SECONDS = 36
@@ -244,7 +244,7 @@ const ROUTE_FLOW_RULES = [
     // Workout detail and Execute: the journeys that start, log, leave and
     // finish a workout. workout-loop is nightly only.
     match:
-      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/bump\/|lib\/bump\/)/,
+      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/finish\/|lib\/finish\/)/,
     flows: EXECUTE_FLOWS,
   },
   {

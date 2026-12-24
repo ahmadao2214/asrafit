@@ -7,7 +7,9 @@ url: ${VERIFY_URL}
 # one. Today must offer week 3's first workout to start, not show it done
 # because week 2 did it. Then week 3's copy of the missed workout is opened from
 # Program, started and finished: week 3's reads Done and week 2's is still to do.
-# The runner's persona inspect checks the session filled week 3's slot.
+# One of its sets is logged heavier than ever, so it ends in the Drop. Then week
+# 2's own copy, the last workout open in that week, ends in the Pour.
+# The runner's persona inspect checks each session filled its own week's slot.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -20,13 +22,13 @@ url: ${VERIFY_URL}
 # so a wrong week can't pass on the bare today-heading id.
 - extendedWaitUntil:
     visible:
-      text: "(?i)(.*, )?week 3"
+      text: '(?i)(.*, )?week 3'
     timeout: 30000
 # Actionable: the board's status tag reads PRE-GAME, matched by its words on
 # both platforms (native: the tag's label; web: its text), never by the bare
 # today-status id, which a PREVIEW or OFF DAY tag would also carry.
 - assertVisible:
-    text: "(?i)pre-game"
+    text: '(?i)pre-game'
 # Not FINAL: a done workout drops the tag, marks the title "<name>, Done.
 # Open workout." and reads "N of M exercises done". Native exposes those
 # labels as text; web reports them as the id, so check both.
@@ -39,18 +41,18 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "\\d+ of \\d+ exercises? done"
 # The one button starts the workout, not View Workout, which a done workout shows.
-- assertVisible: "Start Workout"
-- assertNotVisible: "View Workout"
+- assertVisible: 'Start Workout'
+- assertNotVisible: 'View Workout'
 - takeScreenshot: 01-today-week-3
 
 # Program, week 3: the second row is week 3's copy of the workout missed in week
 # 2. A row is labelled "<date>, <name>, <meta>[, Done]. Open workout.", which web
 # reports as the id.
 - tapOn:
-    id: "tab-program|Program"
+    id: 'tab-program|Program'
 - extendedWaitUntil:
     visible:
-      id: "program-week-title|This week · .*"
+      id: 'program-week-title|This week · .*'
     timeout: 30000
 - takeScreenshot: 02-program-week-3
 - tapOn:
@@ -61,22 +63,114 @@ url: ${VERIFY_URL}
       id: workout-detail-title
     timeout: 30000
 # The opened copy's own week, and to do
-- assertVisible: "Build · Week 3"
+- assertVisible: 'Build · Week 3'
 - takeScreenshot: 03-week-3-copy
 - tapOn:
-    id: "workout-detail-primary|Start Workout"
+    id: 'workout-detail-primary|Start Workout'
 - extendedWaitUntil:
     visible:
-      id: "warmup-skip|Skip warm-up"
+      id: 'warmup-skip|Skip warm-up'
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: "warmup-skip|Skip warm-up"
+        id: 'warmup-skip|Skip warm-up'
     commands:
       - tapOn:
-          id: "warmup-skip|Skip warm-up"
+          id: 'warmup-skip|Skip warm-up'
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+# Every earlier set was logged at 5 lb. This one goes up, whatever load it opens at.
+- tapOn:
+    id: 'execute-set-1-edit|Set 1, .*Edit set.'
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-load-value
+    timeout: 10000
+- tapOn:
+    id: 'execute-set-edit-load-increment|More load'
+- tapOn:
+    id: 'execute-set-edit-load-increment|More load'
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
+- tapOn:
+    id: 'execute-set-edit-primary|Log Set.*'
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-load-value
+    timeout: 10000
+- repeat:
+    times: 80
+    while:
+      notVisible:
+        id: 'Finish Workout'
+    commands:
+      - tapOn:
+          id: 'execute-primary|Log Set|Next Exercise'
+- tapOn:
+    id: 'Finish Workout'
+- extendedWaitUntil:
+    visible:
+      id: 'finish-picture|Workout complete'
+    timeout: 30000
+# The Drop: its line names the lift, the weight and what it beat
+- extendedWaitUntil:
+    visible: ".+ · \\d+(\\.\\d+)? lb, up from 5"
+    timeout: 10000
+- takeScreenshot: 04-complete
+- tapOn:
+    id: 'finish-primary|Done'
+
+# Back in Program: the finished copy is in week 3, marked Done
+- extendedWaitUntil:
+    visible:
+      id: 'tab-program|Program'
+    timeout: 30000
+- tapOn:
+    id: 'tab-program|Program'
+- extendedWaitUntil:
+    visible:
+      id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*, Done\\. Open workout\\."
+    timeout: 30000
+- takeScreenshot: 05-week-3-done
+# One tick left of the slider's fixed caret: week 2, whose copy is still to do
+- tapOn:
+    point: '47%,19%'
+- extendedWaitUntil:
+    visible:
+      id: 'program-week-title|Week 2 · .*'
+    timeout: 10000
+- assertVisible:
+    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, (?!.*, Done\\.).*Open workout\\."
+- takeScreenshot: 06-week-2-still-open
+
+# Finishing that one completes week 2: the Pour
+- tapOn:
+    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, (?!.*, Done\\.).*Open workout\\."
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- assertVisible: 'Build · Week 2'
+- tapOn:
+    id: 'workout-detail-primary|Start Workout'
+- extendedWaitUntil:
+    visible:
+      id: 'warmup-skip|Skip warm-up'
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: 'warmup-skip|Skip warm-up'
+    commands:
+      - tapOn:
+          id: 'warmup-skip|Skip warm-up'
 - extendedWaitUntil:
     visible:
       id: execute-title
@@ -85,40 +179,20 @@ url: ${VERIFY_URL}
     times: 80
     while:
       notVisible:
-        id: "Finish Workout"
+        id: 'Finish Workout'
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise"
+          id: 'execute-primary|Log Set|Next Exercise'
 - tapOn:
-    id: "Finish Workout"
+    id: 'Finish Workout'
 - extendedWaitUntil:
-    visible:
-      id: "finish-picture|Workout complete"
+    visible: "Week 2 complete · \\d+ workouts"
     timeout: 30000
-- takeScreenshot: 04-complete
+- takeScreenshot: 07-week-2-complete
 - tapOn:
-    id: "finish-primary|Done"
-
-# Back in Program: the finished copy is in week 3, marked Done
+    id: 'finish-primary|Done'
 - extendedWaitUntil:
     visible:
-      id: "tab-program|Program"
+      id: 'tab-program|Program'
     timeout: 30000
-- tapOn:
-    id: "tab-program|Program"
-- extendedWaitUntil:
-    visible:
-      id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*, Done\\. Open workout\\."
-    timeout: 30000
-- takeScreenshot: 05-week-3-done
-# One tick left of the slider's fixed caret: week 2, whose copy is still to do
-- tapOn:
-    point: "47%,19%"
-- extendedWaitUntil:
-    visible:
-      id: "program-week-title|Week 2 · .*"
-    timeout: 10000
-- assertVisible:
-    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, (?!.*, Done\\.).*Open workout\\."
-- takeScreenshot: 06-week-2-still-open
 - runFlow: ../subflows/_evidence-stop.yaml

@@ -193,8 +193,23 @@ export const SET_EDIT: SetEditData = {
 
 /** The heaviest logged set: Trap Bar Deadlift at 185 lb. */
 export const FINISH: FinishData = {
+  kind: 'bump',
   workoutName: 'Lower Body Foundation',
   line: '45 min · 16 sets · 185 lb top set',
+}
+
+/** A workout with a lift heavier than ever before. */
+export const FINISH_DROP: FinishData = {
+  kind: 'drop',
+  workoutName: 'Lower Body Foundation',
+  line: 'Back Squat · 155 lb, up from 145',
+}
+
+/** The last workout of the week, with a heavier lift in it too. */
+export const FINISH_POUR: FinishData = {
+  kind: 'pour',
+  workoutName: 'Lower Body Foundation',
+  line: 'Week 3 complete · Back Squat 155 lb, up from 145',
 }
 
 /** The dialog a finished block puts over the summary. */
@@ -400,6 +415,9 @@ export const EXERCISE_DETAIL_WORST: ExerciseDetailData = exerciseDetailData({
 
 /** A finished workout where not everything was logged. */
 export const FINISH_PARTIAL: FinishData = finishData({
+  kind: 'bump',
+  before: null,
+  exercises: WORST_EXERCISES,
   workoutName: 'Power & Conditioning',
   elapsedSeconds: 31 * 60,
   completions: [

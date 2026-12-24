@@ -56,7 +56,12 @@ const mockResume = jest.fn().mockResolvedValue({ success: true })
 const mockReplace = jest.fn()
 // The session as the server has it now, read once this screen is gone
 const mockReadSession = jest.fn()
-const mockConvex = { query: () => mockReadSession() }
+// What was true before the workout, for the picture at its end
+const mockBeforeFinish = jest.fn()
+const mockConvex = {
+  query: (name: string) =>
+    name === 'getBeforeFinish' ? mockBeforeFinish() : Promise.resolve(mockReadSession()),
+}
 /** What a refused save says in production: never why. */
 const SERVER_ERROR = '[Request ID: 0a1b2c3d4e5f6071] Server Error'
 
@@ -78,6 +83,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -148,6 +154,7 @@ describe('Finishing a workout', () => {
     jest.clearAllMocks()
     mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
+    mockBeforeFinish.mockResolvedValue(null)
   })
 
   it('opens on the last lift and offers to finish once its set is logged', () => {
@@ -185,6 +192,67 @@ describe('Finishing a workout', () => {
     // Done completes nothing more
     expect(mockComplete).toHaveBeenCalledTimes(1)
     expect(mockReplace).toHaveBeenCalledWith('/(athlete)')
+  })
+
+  describe('which picture plays', () => {
+    const lighter = [{ exerciseId: 'romanian_deadlift', weight: 25 }]
+    /** Logs the last set at its planned 35 lb and finishes. */
+    const finish = async () => {
+      const view = renderLastLift({
+        exercises: [
+          { exerciseId: 'goblet_squat', completed: true, skipped: false, sets: [logged, logged] },
+          {
+            exerciseId: 'romanian_deadlift',
+            completed: false,
+            skipped: false,
+            sets: [{ ...open, weight: 35 }],
+          },
+        ],
+      })
+      await act(async () => {
+        fireEvent.press(view.getByTestId('execute-primary'))
+      })
+      await act(async () => {
+        fireEvent.press(view.getByTestId('execute-primary'))
+      })
+      return view.getByTestId('finish-line')
+    }
+
+    it.each([
+      [
+        'the drop for a lift heavier than ever',
+        { week: null, heaviest: lighter },
+        'Romanian Deadlift · 35 lb, up from 25',
+      ],
+      [
+        'the pour for the last workout of the week',
+        { week: { week: 3, workouts: 4 }, heaviest: [] },
+        'Week 3 complete · 4 workouts',
+      ],
+      [
+        'the pour for both, naming the lift too',
+        { week: { week: 3, workouts: 4 }, heaviest: lighter },
+        'Week 3 complete · Romanian Deadlift 35 lb, up from 25',
+      ],
+    ])('is %s', async (_, before, line) => {
+      mockBeforeFinish.mockResolvedValue(before)
+      expect(await finish()).toHaveTextContent(line)
+      expect(mockBeforeFinish).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays the bump when the answer comes after the finish opened, or never', async () => {
+      let answer: (value: unknown) => void = () => {}
+      mockBeforeFinish.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      const line = await finish()
+      expect(line).toHaveTextContent('30 min · 3 sets · 35 lb top set')
+      await act(async () => answer({ week: { week: 3, workouts: 4 }, heaviest: lighter }))
+      expect(line).toHaveTextContent('30 min · 3 sets · 35 lb top set')
+    })
+
+    it('is the bump when asking fails', async () => {
+      mockBeforeFinish.mockRejectedValue(new Error(SERVER_ERROR))
+      expect(await finish()).toHaveTextContent(/^30 min/)
+    })
   })
 
   it('freezes the latest correction and submits it even when an earlier autosave is pending', async () => {
