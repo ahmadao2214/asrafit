@@ -23,6 +23,7 @@ import {
   hexWithAlpha,
   systemRoles,
 } from '../system'
+import { keepFocus } from './keepFocus'
 import type { locate, Rect, Screen } from './placement'
 import { steps, type Step } from './targets'
 
@@ -37,6 +38,7 @@ interface Props {
   onBack?: () => void
   index: number
   onSkip: () => void
+  onTapOutside: () => void
   onNext: () => void
   last: boolean
 }
@@ -99,6 +101,7 @@ export function TourOverlay({
   onBack,
   index,
   onSkip,
+  onTapOutside,
   onNext,
   last,
 }: Props) {
@@ -122,7 +125,7 @@ export function TourOverlay({
 
   const shownAt = useRef(0)
   useLayoutEffect(() => {
-    if (visible) shownAt.current = Date.now()
+    if (visible) shownAt.current = performance.now()
   }, [visible, step.id])
   const closes = useRef(false)
 
@@ -157,12 +160,14 @@ export function TourOverlay({
               aria-hidden
               focusable={false}
               tabIndex={-1}
+              // An ignored tap must not leave Enter pointing at this layer
+              {...keepFocus}
               // When the tap began decides, so a slow second tap on Next is ignored too
               onPressIn={() => {
-                closes.current = Date.now() - shownAt.current >= IGNORE_OUTSIDE_TAP_MS
+                closes.current = performance.now() - shownAt.current >= IGNORE_OUTSIDE_TAP_MS
               }}
               onPress={() => {
-                if (closes.current) onSkip()
+                if (closes.current) onTapOutside()
               }}
             >
               <View style={{ height: target.top, backgroundColor: shade }} />

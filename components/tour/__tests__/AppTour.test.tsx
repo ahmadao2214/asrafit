@@ -20,6 +20,7 @@ import { FeedbackOpener } from '../../feedback/opener'
 import { OfflineLineSpaceContext } from '../../../hooks/useWindowInsets'
 import { AppTourProvider, TOUR_OPEN_DELAY_MS } from '../AppTourProvider'
 import { IGNORE_OUTSIDE_TAP_MS } from '../TourOverlay'
+import { CATCH_TAPS_MS } from '../TapCatcher'
 import { useAppTour } from '../targets'
 import * as placement from '../placement'
 const { locate } = placement
@@ -269,6 +270,74 @@ describe('app tour', () => {
       expect.objectContaining(node),
       'focus'
     )
+  })
+
+  const catcher = () => screen.queryByTestId('tour-tap-catcher', { includeHiddenElements: true })
+
+  it('catches the second tap of a double tap outside, then gets out of the way', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    expect(catcher()).toBeNull()
+    await touch('tour-highlight-week')
+    expect(catcher()?.props).toMatchObject({
+      accessible: false,
+      style: StyleSheet.absoluteFill,
+    })
+    expect(catcher()?.props.focusable).toBeUndefined()
+    // Nothing for a screen reader to find
+    expect(screen.queryByTestId('tour-tap-catcher')).toBeNull()
+    advance(80)
+    await touch('tour-tap-catcher')
+    expect(mockAction).not.toHaveBeenCalled()
+    expect(mockFinish).toHaveBeenCalledTimes(1)
+    advance(CATCH_TAPS_MS)
+    expect(catcher()).toBeNull()
+  })
+
+  it('leaves on time, but never under a finger', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    advance(CATCH_TAPS_MS - 1)
+    expect(catcher()).toBeTruthy()
+    fireEvent(catcher()!, 'responderGrant')
+    advance(1000)
+    expect(catcher()).toBeTruthy()
+    fireEvent(catcher()!, 'responderRelease')
+    advance(49)
+    expect(catcher()).toBeTruthy()
+    advance(1)
+    expect(catcher()).toBeNull()
+  })
+
+  it('catches nothing after Skip or the last stop, and goes with its athlete', async () => {
+    mockSegments = ['(athlete)', 'settings']
+    mockUser.appTour = 'done'
+    const replay = () => {
+      mockSegments = ['(athlete)', 'settings']
+      screen.rerender(app())
+      tap('settings-replay-tour')
+      screen.rerender(app())
+    }
+    render(app())
+    replay()
+    tap('tour-skip')
+    expect(catcher()).toBeNull()
+    replay()
+    next('week')
+    next('workout')
+    next('history')
+    tap('tour-done')
+    expect(catcher()).toBeNull()
+    replay()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    expect(catcher()).toBeTruthy()
+    mockUser = { _id: 'another', intakeCompletedAt: 1 }
+    screen.rerender(app())
+    expect(catcher()).toBeNull()
   })
 
   it('stays open for a tap on the card, its text or its padding', async () => {

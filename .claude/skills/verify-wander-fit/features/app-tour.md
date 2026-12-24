@@ -7,7 +7,7 @@ The tour opens by itself, once, the first time a new athlete sees their saved pl
 - `app-tour-auto` opens the first stop on Program a moment after the plan shows. Leaving before then keeps it for the next visit to Program. Once opened, it never opens by itself again on any device. Accounts from before the tour never get it.
 - `app-tour-replay` opens the saved week from Replay app tour in App settings. Going back to App settings mid-tour closes it. Back crosses from Today to Program.
 - `app-tour-targets` shows one short hint by each live target. The outline settles once per stop and stays still with Reduce Motion. Each action names the next tab. A rest day with no upcoming workout highlights the rest heading. History with only unfinished workouts highlights the summary.
-- `app-tour-tap-outside` closes the whole tour like Skip, from any stop: a tap on the shade or on the highlighted item. It stays on the current tab and opens nothing. A tap on the card never closes it. Taps that start in the first 0.6 s after a card appears, or while the next tab is loading, do nothing.
+- `app-tour-tap-outside` closes the whole tour like Skip, from any stop: a tap on the shade or on the highlighted item. It stays on the current tab and opens nothing. For 0.35 s after that, taps go nowhere, so a double tap opens nothing either. A tap on the card never closes it. Taps that start in the first 0.6 s after a card appears, or while the next tab is loading, do nothing.
 - `app-tour-done` returns to Today without opening a report or starting a workout.
 
 ## How to get to it (user POV)
