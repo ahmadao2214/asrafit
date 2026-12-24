@@ -1,0 +1,680 @@
+{
+  "back_squat": {
+    "name": "Back squat",
+    "frames": 105,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/085405e260620fdd.mp4",
+        "whiteboard": "/assets/exercises/60e920bec0f6f8f5.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/83f45def8c3d6651.mp4",
+        "whiteboard": "/assets/exercises/74345b9ddb8faaad.mp4"
+      }
+    }
+  },
+  "romanian_deadlift": {
+    "name": "Romanian deadlift",
+    "frames": 83,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/16f2b15b0ad20d1c.mp4",
+        "whiteboard": "/assets/exercises/ae97b3826446bac2.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/8fec19b2e8e30c4d.mp4",
+        "whiteboard": "/assets/exercises/82a6db25cafb8160.mp4"
+      }
+    }
+  },
+  "walking_lunge": {
+    "name": "Walking lunge",
+    "frames": 90,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/1d50ffb1ebf35aaa.mp4",
+        "whiteboard": "/assets/exercises/d9eb85496d9d9154.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/2db3e1d9d4ccb206.mp4",
+        "whiteboard": "/assets/exercises/d20530d5175bb0b7.mp4"
+      }
+    }
+  },
+  "db_bench_press": {
+    "name": "Dumbbell bench press",
+    "frames": 89,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/f6c9d9243c176c3b.mp4",
+        "whiteboard": "/assets/exercises/8b1f2e35dcc74a19.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/317e8a4213394b75.mp4",
+        "whiteboard": "/assets/exercises/7c30894187613def.mp4"
+      }
+    }
+  },
+  "inverted_row": {
+    "name": "Inverted row",
+    "frames": 80,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/b142c6887c55eeee.mp4",
+        "whiteboard": "/assets/exercises/cd6db75a2eb6e611.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/bf53b23de7850e57.mp4",
+        "whiteboard": "/assets/exercises/ae1aaf3ce1ce3edd.mp4"
+      }
+    }
+  },
+  "half_kneeling_press": {
+    "name": "Half-kneeling press",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/850eb2e61d531a5c.mp4",
+        "whiteboard": "/assets/exercises/b6b0a879143b55f4.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/da2b4a25e70f036d.mp4",
+        "whiteboard": "/assets/exercises/b427ad58f3c7d388.mp4"
+      }
+    }
+  },
+  "broad_jump": {
+    "name": "Broad jump",
+    "frames": 78,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/a6011c8e50c51936.mp4",
+        "whiteboard": "/assets/exercises/4c73089f57bef975.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/c26d30a9def30c65.mp4",
+        "whiteboard": "/assets/exercises/30231930daad93e7.mp4"
+      }
+    }
+  },
+  "skater_jump": {
+    "name": "Skater jump",
+    "frames": 107,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/7756ab063896efb6.mp4",
+        "whiteboard": "/assets/exercises/97fae8fe7ae89b17.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/d7a3075869fc9496.mp4",
+        "whiteboard": "/assets/exercises/d41a2808860c8545.mp4"
+      }
+    }
+  },
+  "med_ball_slam": {
+    "name": "Medicine ball slam",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/36c027bf8a4acc3b.mp4",
+        "whiteboard": "/assets/exercises/85ad0903c8d4cb18.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/b122cbdd88fc78eb.mp4",
+        "whiteboard": "/assets/exercises/7112cd6424e431ab.mp4"
+      }
+    }
+  },
+  "single_leg_hip_thrust": {
+    "name": "Single-leg hip thrust",
+    "frames": 72,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/33335dd60d904d9d.mp4",
+        "whiteboard": "/assets/exercises/babb891afc4a52c2.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/38f960435bd821dc.mp4",
+        "whiteboard": "/assets/exercises/679d84173e75fbaa.mp4"
+      }
+    }
+  },
+  "db_row": {
+    "name": "Dumbbell row",
+    "frames": 89,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/6e6af46386ec7cb3.mp4",
+        "whiteboard": "/assets/exercises/27bce06c6f20d21c.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/6abdbd6e703f0633.mp4",
+        "whiteboard": "/assets/exercises/ba818ee549b6d208.mp4"
+      }
+    }
+  },
+  "pull_up": {
+    "name": "Pull-up",
+    "frames": 105,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/e3fc05c686b353ef.mp4",
+        "whiteboard": "/assets/exercises/6a9a1e84f0a2d7f8.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/71730f8d83153ef6.mp4",
+        "whiteboard": "/assets/exercises/d2b6516c27307261.mp4"
+      }
+    }
+  },
+  "hip_thrust": {
+    "name": "Hip thrust",
+    "frames": 95,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/271ff75e2b3654ba.mp4",
+        "whiteboard": "/assets/exercises/ba01edfc9b203425.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/d5f55edfae2b7346.mp4",
+        "whiteboard": "/assets/exercises/3cc16c094a17d361.mp4"
+      }
+    }
+  },
+  "bulgarian_split_squat": {
+    "name": "Bulgarian split squat",
+    "frames": 97,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/7aa89d1a9270a2a8.mp4",
+        "whiteboard": "/assets/exercises/d8c7e9328dea01aa.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/20d34b7a54332935.mp4",
+        "whiteboard": "/assets/exercises/88abaf17b007adfd.mp4"
+      }
+    }
+  },
+  "lat_pulldown": {
+    "name": "Lat pulldown",
+    "frames": 89,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/2c0a7ae51ef7e3cf.mp4",
+        "whiteboard": "/assets/exercises/c4ce4aff34940e43.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/79b8892cb91a2caf.mp4",
+        "whiteboard": "/assets/exercises/bf2d414ae5fb8350.mp4"
+      }
+    }
+  },
+  "overhead_press": {
+    "name": "Overhead press",
+    "frames": 132,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/2ec570e91194ebb3.mp4",
+        "whiteboard": "/assets/exercises/bb538fa26084b0ae.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/dc9882577a050899.mp4",
+        "whiteboard": "/assets/exercises/103defd46240be72.mp4"
+      }
+    }
+  },
+  "drop_landing": {
+    "name": "Drop landing",
+    "frames": 150,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/92aaef88b1e12e5f.mp4",
+        "whiteboard": "/assets/exercises/32bcfc4170dc0aca.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/b2fbb87d8e48a413.mp4",
+        "whiteboard": "/assets/exercises/0b09546201163509.mp4"
+      }
+    }
+  },
+  "box_jump": {
+    "name": "Box jump",
+    "frames": 84,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/4ed5db8a26d36eb6.mp4",
+        "whiteboard": "/assets/exercises/3389754bebfaa0bc.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/7c4edf9e5db70fc5.mp4",
+        "whiteboard": "/assets/exercises/7552e16397c04c81.mp4"
+      }
+    }
+  },
+  "single_leg_rdl": {
+    "name": "Single-leg RDL",
+    "frames": 97,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/f0b423d12b6002f2.mp4",
+        "whiteboard": "/assets/exercises/798b7044beff9a47.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/e5e5878291a09f25.mp4",
+        "whiteboard": "/assets/exercises/164cf6acc78569de.mp4"
+      }
+    }
+  },
+  "cossack_squat": {
+    "name": "Cossack squat",
+    "frames": 173,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/83d944b885754055.mp4",
+        "whiteboard": "/assets/exercises/45a0151719aa50c1.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/10243dda6e7d0589.mp4",
+        "whiteboard": "/assets/exercises/826fbfebe20d6b85.mp4"
+      }
+    }
+  },
+  "sa_db_bench_press": {
+    "name": "Single-arm bench press",
+    "frames": 89,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/0cf29bd652f81003.mp4",
+        "whiteboard": "/assets/exercises/fd571f9e994475a9.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/fa82a1d5577d2431.mp4",
+        "whiteboard": "/assets/exercises/080b159fae275871.mp4"
+      }
+    }
+  },
+  "med_ball_rotational_throw": {
+    "name": "Rotational throw",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/9013ee5a2c91523c.mp4",
+        "whiteboard": "/assets/exercises/b149c5a13fd207ab.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/fe3aa78d0a311739.mp4",
+        "whiteboard": "/assets/exercises/8468e5d044041fac.mp4"
+      }
+    }
+  },
+  "rotational_med_ball_slam": {
+    "name": "Rotational slam",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/d22ced09a172fd32.mp4",
+        "whiteboard": "/assets/exercises/778eca5ca921e576.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/aa33735e8b3dd6ad.mp4",
+        "whiteboard": "/assets/exercises/d7d21c428ad73a8e.mp4"
+      }
+    }
+  },
+  "lateral_lunge": {
+    "name": "Lateral lunge",
+    "frames": 72,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/0c1ca7b5d2300f32.mp4",
+        "whiteboard": "/assets/exercises/6ec4e505642e87a0.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/892777554f8d37a2.mp4",
+        "whiteboard": "/assets/exercises/50a97215e28affad.mp4"
+      }
+    }
+  },
+  "trap_bar_deadlift": {
+    "name": "Trap bar deadlift",
+    "frames": 71,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/1a18871cac3fdce8.mp4",
+        "whiteboard": "/assets/exercises/97f7e378be13a52c.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/262cdbc83b0dde17.mp4",
+        "whiteboard": "/assets/exercises/9a937b0f466350de.mp4"
+      }
+    }
+  },
+  "kettlebell_swing": {
+    "name": "Kettlebell swing",
+    "frames": 47,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/72fb4d8bfd633839.mp4",
+        "whiteboard": "/assets/exercises/0b79b35de632cc44.mp4"
+      }
+    }
+  },
+  "reverse_lunge": {
+    "name": "Reverse lunge",
+    "frames": 74,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/791beaadf690ce62.mp4",
+        "whiteboard": "/assets/exercises/0c10796b146b1052.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/1899108a58c2f7c2.mp4",
+        "whiteboard": "/assets/exercises/b398b4a980b9498f.mp4"
+      }
+    }
+  },
+  "landmine_press": {
+    "name": "Landmine press",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/6238469c7802d405.mp4",
+        "whiteboard": "/assets/exercises/19d346cfa0874d30.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/2bc5e0c660dd4fd7.mp4",
+        "whiteboard": "/assets/exercises/3ebd86a66258a031.mp4"
+      }
+    }
+  },
+  "sprint": {
+    "name": "Sprint",
+    "frames": 15,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/57d40cc37cef5e8a.mp4",
+        "whiteboard": "/assets/exercises/4073d100632d6a4c.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/24bedff4e038fb49.mp4",
+        "whiteboard": "/assets/exercises/f36de86a4f6acd11.mp4"
+      }
+    }
+  },
+  "deceleration_skater_jump": {
+    "name": "Skater jump and stick",
+    "frames": 184,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/cbd28d93ebf8dec3.mp4",
+        "whiteboard": "/assets/exercises/88c556d4c4c4dbde.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/647aaacda1621393.mp4",
+        "whiteboard": "/assets/exercises/5b478860ae7af874.mp4"
+      }
+    }
+  },
+  "lateral_step_up": {
+    "name": "Lateral step-up",
+    "frames": 86,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/9c9d2a5874f543f5.mp4",
+        "whiteboard": "/assets/exercises/6caaf1a7bd98e8bf.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/6649eba9434e2262.mp4",
+        "whiteboard": "/assets/exercises/463c5af2734b92df.mp4"
+      }
+    }
+  },
+  "db_shoulder_press": {
+    "name": "Dumbbell shoulder press",
+    "frames": 104,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/4c6b244aa3653b1f.mp4",
+        "whiteboard": "/assets/exercises/eac4970b72c4a26c.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/a002c12b19a3aa1b.mp4",
+        "whiteboard": "/assets/exercises/0bf4ba0040c8e3d5.mp4"
+      }
+    }
+  },
+  "med_ball_overhead_pass": {
+    "name": "Overhead pass",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/4fd703e78e75aa1c.mp4",
+        "whiteboard": "/assets/exercises/bc77cf20dda07b30.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/5a1e89fe5b587f2c.mp4",
+        "whiteboard": "/assets/exercises/8c7c11bd003ef441.mp4"
+      }
+    }
+  },
+  "shuttle_sprint": {
+    "name": "Shuttle sprint",
+    "frames": 64,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/ce4994abfc151046.mp4",
+        "whiteboard": "/assets/exercises/88607a4707f7f1c7.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/2ad4b6d49d73bbe1.mp4",
+        "whiteboard": "/assets/exercises/f326d17289aa674a.mp4"
+      }
+    }
+  },
+  "push_press": {
+    "name": "Push press",
+    "frames": 114,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/adf0b93bd1951880.mp4",
+        "whiteboard": "/assets/exercises/2e7c23a0787d5bc3.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/c7b3f3e261f884e5.mp4",
+        "whiteboard": "/assets/exercises/0a020c390bd0037e.mp4"
+      }
+    }
+  },
+  "consecutive_broad_jumps": {
+    "name": "Back-to-back broad jumps",
+    "frames": 84,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/46e5e82daa27955c.mp4",
+        "whiteboard": "/assets/exercises/4f41e09e76cd23c1.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/32f6f1c11a53b95d.mp4",
+        "whiteboard": "/assets/exercises/142715b6a423b146.mp4"
+      }
+    }
+  },
+  "med_ball_chest_pass": {
+    "name": "Chest pass",
+    "frames": 60,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/ad63404fb7fb936b.mp4",
+        "whiteboard": "/assets/exercises/30409e44ff7e9e8c.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/5b2277638311cdfd.mp4",
+        "whiteboard": "/assets/exercises/b6c9183f7fd20c88.mp4"
+      }
+    }
+  },
+  "kroc_row": {
+    "name": "Kroc row",
+    "frames": 69,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/5137255226775225.mp4",
+        "whiteboard": "/assets/exercises/aeaaddc8a23a8992.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/bf9869d8ed8bd70d.mp4",
+        "whiteboard": "/assets/exercises/735771e24ae3dc23.mp4"
+      }
+    }
+  },
+  "bench_press": {
+    "name": "Bench press",
+    "frames": 116,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/efa26c7685fa161a.mp4",
+        "whiteboard": "/assets/exercises/fbf95c48bf15baa1.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/826e22e5c3187c66.mp4",
+        "whiteboard": "/assets/exercises/2c3b1a3f3957caef.mp4"
+      }
+    }
+  },
+  "band_assisted_nordic_curl": {
+    "name": "Band-assisted Nordic curl",
+    "frames": 96,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/f2fa8ebe8e3bb6c1.mp4",
+        "whiteboard": "/assets/exercises/9a0f55079b110149.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/a1dbb162df520651.mp4",
+        "whiteboard": "/assets/exercises/c88f02a344cd06ae.mp4"
+      }
+    }
+  },
+  "deficit_reverse_lunge": {
+    "name": "Deficit reverse lunge",
+    "frames": 79,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/d5bfede8e5b67c67.mp4",
+        "whiteboard": "/assets/exercises/2a8ba9acc170e5ac.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/048cea12bbd98131.mp4",
+        "whiteboard": "/assets/exercises/488d994e0f449e82.mp4"
+      }
+    }
+  },
+  "split_squat_jump": {
+    "name": "Split squat jump",
+    "frames": 45,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/00be7ccd08cc09c7.mp4",
+        "whiteboard": "/assets/exercises/d3286c99caf0c691.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/3b836e56381aabd9.mp4",
+        "whiteboard": "/assets/exercises/d9ddfd9c668104e1.mp4"
+      }
+    }
+  },
+  "jump_squat": {
+    "name": "Jump squat",
+    "frames": 85,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/b78d3285c4db6d43.mp4",
+        "whiteboard": "/assets/exercises/06659a3b5454400d.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/f36ddbe1188a067d.mp4",
+        "whiteboard": "/assets/exercises/1bd1b10c755a0b37.mp4"
+      }
+    }
+  },
+  "skater_hops": {
+    "name": "Skater hops",
+    "frames": 107,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/7756ab063896efb6.mp4",
+        "whiteboard": "/assets/exercises/97fae8fe7ae89b17.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/d7a3075869fc9496.mp4",
+        "whiteboard": "/assets/exercises/d41a2808860c8545.mp4"
+      }
+    }
+  },
+  "standing_long_jump": {
+    "name": "Standing long jump",
+    "frames": 78,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/a6011c8e50c51936.mp4",
+        "whiteboard": "/assets/exercises/4c73089f57bef975.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/c26d30a9def30c65.mp4",
+        "whiteboard": "/assets/exercises/30231930daad93e7.mp4"
+      }
+    }
+  },
+  "conventional_deadlift": {
+    "name": "Deadlift",
+    "frames": 133,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/321345b479024cfc.mp4",
+        "whiteboard": "/assets/exercises/38410f181e8d4d3a.mp4"
+      }
+    }
+  },
+  "step_up": {
+    "name": "Step-up",
+    "frames": 79,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/feccfb2496e29902.mp4",
+        "whiteboard": "/assets/exercises/1357dc63829cf4d3.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/83b4f538de641dfd.mp4",
+        "whiteboard": "/assets/exercises/3124d78f00aed24e.mp4"
+      }
+    }
+  },
+  "chest_supported_row": {
+    "name": "Chest-supported row",
+    "frames": 89,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/beff974b303592f6.mp4",
+        "whiteboard": "/assets/exercises/e6899f3315312b31.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/2af5f856bd3d3ae7.mp4",
+        "whiteboard": "/assets/exercises/2c955048a2a65f3c.mp4"
+      }
+    }
+  },
+  "explosive_pushup": {
+    "name": "Explosive push-up",
+    "frames": 46,
+    "files": {
+      "man": {
+        "chalkboard": "/assets/exercises/06f46f2f20e88137.mp4",
+        "whiteboard": "/assets/exercises/3f7dea876d57e1ac.mp4"
+      },
+      "woman": {
+        "chalkboard": "/assets/exercises/332202c4376cae41.mp4",
+        "whiteboard": "/assets/exercises/e0a521889a63e61d.mp4"
+      }
+    }
+  }
+}

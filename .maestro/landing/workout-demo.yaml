@@ -3,71 +3,60 @@ url: ${LANDING_URL}/?preview=1
 - launchApp
 - startRecording: workout-demo
 - repeat:
-    times: 4
+    times: 6
     while:
       notVisible:
-        id: 'openLift'
+        id: 'toWeek'
     commands:
       - swipe:
           start: '20%, 80%'
-          end: '20%, 35%'
+          end: '20%, 45%'
+- tapOn: 'Midfielder'
+- tapOn:
+    id: 'toWeek'
 - tapOn:
     id: 'openLift'
+- assertVisible: 'Midfielder.*'
 - tapOn: 'Start workout'
-- assertVisible: 'Goblet squat'
+- assertVisible: 'Back squat'
 - tapOn:
     id: 'plus'
 - tapOn: 'Add load'
-- tapOn:
-    id: 'lbs'
 - inputText: '45'
-- tapOn: 'Apply'
-- assertVisible: '45 lb'
-- tapOn: 'Log set'
-- tapOn:
-    id: 'log'
-- assertVisible: 'Box jump'
-- tapOn: 'Log set'
-- tapOn:
-    id: 'log'
-- assertVisible: 'Reverse lunge'
-- tapOn: 'Log set'
-- tapOn: 'Finish workout'
-- assertVisible: 'Session complete'
-- assertVisible: '11 reps · 45 lb'
-- assertVisible: 'Every planned set logged.'
-- takeScreenshot: workout-demo-summary
-- tapOn: 'Back to plan'
-- assertVisible:
-    id: 'openLift'
-# Try one of the newer sports through the same journey.
-- tapOn:
-    id: 'sport'
-# Options in a native menu have no tappable position. T jumps to Tennis.
-- inputText: 'T'
 - pressKey: Enter
-- assertVisible: 'Lower body'
-- tapOn:
-    id: 'openLift'
-- tapOn: 'Start workout'
-- assertVisible: '0 / 3'
-- tapOn: 'Log set'
-- tapOn:
-    id: 'log'
+- assertVisible: '45 lb'
 - tapOn: 'Log set'
 - tapOn:
     id: 'log'
 - assertVisible: 'Romanian deadlift'
 - tapOn: 'Log set'
+- tapOn:
+    id: 'log'
+- assertVisible: 'Walking lunge'
+- tapOn: 'Log set'
 - tapOn: 'Finish workout'
-- assertVisible: 'Session complete'
-- assertVisible: 'Every planned set logged.'
-- takeScreenshot: workout-demo-tennis-summary
-- tapOn: 'Back to plan'
+- assertVisible: '3 sets · 45 lb top set'
+- takeScreenshot: workout-demo-done
+- tapOn: 'Done'
 - assertVisible:
-    id: 'openLift'
-# The example below follows the planner's sport.
+    id: 'seasonChart'
+- takeScreenshot: workout-demo-season
+# One short week burns low, a second in a row puts the streak out.
 - scrollUntilVisible:
-    element: 'Forehand winner'
-- takeScreenshot: workout-demo-tennis-example
+    element:
+      id: 'weeks'
+    centerElement: true
+- tapOn:
+    id: 'Week 12, trained'
+- assertVisible: 'Train or it goes out'
+- tapOn:
+    id: 'Week 11, trained'
+- assertVisible: 'Light it again'
+- takeScreenshot: workout-demo-streak-out
+- tapOn:
+    id: 'Week 11, missed'
+- tapOn:
+    id: 'Week 12, missed'
+- assertNotVisible: 'Light it again'
+- takeScreenshot: workout-demo-streak
 - stopRecording
