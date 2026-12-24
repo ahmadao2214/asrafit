@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppState } from 'react-native'
+import { Alert, AppState } from 'react-native'
 import { retryAtFor } from '../../lib/ageCheckRestriction'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { memory, memoryStorage, testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
@@ -7,6 +7,7 @@ import { resetRouter, routeParams, router } from '../../jest/firstRunRouteMocks'
 import { checkMonth, seasonStartForWeeks } from '../../lib/firstRun'
 import { clearFirstRunGender, getFirstRunGender } from '../../lib/firstRunGender'
 import { analytics } from '../../lib/analytics'
+import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../../lib/saveMessages'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -43,6 +44,8 @@ const mockUseAuthState = () =>
     },
     () => mockAuth.clerkUser?.id ?? ''
   )
+// Null is what Clerk answers on a phone with no connection.
+const mockGetToken = jest.fn(async (): Promise<string | null> => 'token')
 const mockSignOut = jest.fn(async () => {
   mockAuth.set({ clerkUser: null })
 })
@@ -51,7 +54,7 @@ jest.mock('@clerk/clerk-expo', () => ({
     mockUseAuthState()
     return { isLoaded: true, user: mockAuth.clerkUser }
   },
-  useClerk: () => ({ signOut: mockSignOut }),
+  useClerk: () => ({ signOut: mockSignOut, session: { getToken: mockGetToken } }),
 }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -195,18 +198,26 @@ describe('First Run opening', () => {
     }
   })
 
-  it('stays put when signing out fails', async () => {
+  // On a phone Clerk would clear the session here only, and the next launch
+  // would sign the same athlete back in.
+  it.each([
+    ['there is no connection', () => mockGetToken.mockResolvedValueOnce(null), 0],
+    ['Clerk refuses', () => mockSignOut.mockRejectedValueOnce(new Error('offline')), 1],
+  ])('stays signed in and says so when %s', async (_why, fail, signOuts) => {
     mockAuth.set({ clerkUser: { id: 'user_1' } })
-    mockSignOut.mockRejectedValueOnce(new Error('offline'))
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     try {
       await show(<FirstRunOpening />)
+      fail()
       await press('first-run-switch-account')
+      expect(mockSignOut).toHaveBeenCalledTimes(signOuts)
+      expect(alert).toHaveBeenCalledWith(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
       expect(router.push).not.toHaveBeenCalled()
-      expect(error).toHaveBeenCalled()
       expect(screen.getByText('Use a different account')).toBeTruthy()
     } finally {
       error.mockRestore()
+      alert.mockRestore()
       mockAuth.set({ clerkUser: null })
       mockSignOut.mockClear()
     }
