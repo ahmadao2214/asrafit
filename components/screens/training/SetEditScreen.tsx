@@ -141,8 +141,10 @@ function Stepper({
                   padding: 0,
                   margin: 0,
                   color: String(roles.words),
-                  fontFamily: 'PlusJakartaSansBold',
-                  fontWeight: '700',
+                  // What Title draws the reps in: phones have a bold face, the web thickens the regular
+                  ...(Platform.OS === 'web'
+                    ? { fontFamily: 'PlusJakartaSans', fontWeight: '700' as const }
+                    : { fontFamily: 'PlusJakartaSansBold' }),
                   fontSize: TYPE_SCALE.title.size,
                   lineHeight: TYPE_SCALE.title.lineHeight,
                   fontVariant: ['tabular-nums'],
