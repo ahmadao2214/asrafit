@@ -57,7 +57,7 @@ export function StreakPicture({
   /** Beside a line of words: cropped to what matters. */
   small?: boolean
   grow?: boolean
-  /** The move began. */
+  /** The move began, or with Reduce Motion the final picture is up. */
   onGrow?: () => void
 }) {
   // The live setting once it answers; until then the one the app started with
@@ -137,11 +137,13 @@ export function StreakPicture({
     setMoving(play.moving)
     if (!ready) return
     safely(draw)
-    if (!focused || play.still) return
-    if (play.moving) began.current?.()
+    if (!focused) return
+    // With Reduce Motion there is no move, but this was its one showing
+    if (grow) began.current?.()
+    if (play.still) return
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [play, picture, ready, focused])
+  }, [play, picture, ready, focused, grow])
 
   const canvas = { width, height }
   const athleteOf = (moveFigure: MoveFigure, stand: NonNullable<Picture['stand']>) => {
@@ -162,7 +164,8 @@ export function StreakPicture({
     )
   }
   return (
-    <View style={canvas} pointerEvents="none">
+    // What is empty on the left takes no room, so the picture starts where its row does
+    <View style={[canvas, { marginLeft: -picture.spare }]} pointerEvents="none">
       <PenCanvas {...canvas} drawRef={back} />
       {figure && picture.stand ? athleteOf(figure, picture.stand) : null}
       {picture.front ? <PenCanvas {...canvas} drawRef={front} /> : null}

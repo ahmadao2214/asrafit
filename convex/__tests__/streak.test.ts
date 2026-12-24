@@ -41,7 +41,11 @@ describe('setHold', () => {
       clock.now = at(arrives)
       return s.me.mutation(api.streak.setHold, { held, ...dayOf(day), expectedClerkId })
     }
-    const onToday = async (day: number) => (await s.calendar(day)).streak
+    /** This week's days have a test of their own. */
+    const onToday = async (day: number) => {
+      const { weeks, fire } = (await s.calendar(day)).streak
+      return { weeks, fire }
+    }
     return { ...s, hold, onToday }
   }
 

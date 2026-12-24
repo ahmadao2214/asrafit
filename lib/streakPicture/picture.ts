@@ -18,9 +18,11 @@ export interface StreakPicture {
   front: ((pen: Pen, moment: Moment) => void) | null
   /** Which frame the athlete is in, and what the camera shows of it. Null for a ball. */
   stand: ((moment: Moment) => { frame: number; view: MoveView }) | null
+  /** Points left empty on the left of a small picture, where nothing trails. */
+  spare: number
 }
 
-type Whole = StreakPicture & { covers(moment: Moment): readonly Circle[] }
+type Whole = Omit<StreakPicture, 'spare'> & { covers(moment: Moment): readonly Circle[] }
 
 export interface PictureInput {
   sport: SportSlug
@@ -50,7 +52,7 @@ function wholePicture({ sport, look, colors, figure }: PictureInput, box: Pictur
 
 export function streakPicture(input: PictureInput): StreakPicture {
   const { width, height, small, colors } = input
-  if (!small) return wholePicture(input, { width, height, small })
+  if (!small) return { ...wholePicture(input, { width, height, small }), spare: 0 }
 
   const whole = wholePicture(input, SMALL_BOX)
   const rest = new StreakPlay(moveOf(input.sport), false).moment
@@ -74,6 +76,7 @@ export function streakPicture(input: PictureInput): StreakPicture {
   }
   const { stand } = whole
   return {
+    spare: Math.max(0, width - (right - left) * zoom),
     back: cropped(whole.back),
     front: whole.front && cropped(whole.front),
     stand:
