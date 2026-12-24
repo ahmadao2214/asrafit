@@ -6,7 +6,7 @@
 import type { Pen } from '../boardInk'
 import { skinToneHexes, type SkinTone } from '../exerciseFigure/skinTone'
 import type { Scheme } from '../sportTokens'
-import { FINISH_COLORS, TURN, blob, line, polygon, seeded, type Point } from './shapes'
+import { FINISH_COLORS, TURN, blob, polygon, seeded, type Point } from './shapes'
 
 interface BumpColors {
   /** The coach's fist: its shade and its light. Chalk on both boards. */
@@ -68,27 +68,53 @@ export function drawBurst(pen: Pen, scheme: Scheme) {
   star(13, 66, 158, 14, ember[2], 0)
 }
 
-/** The four fingers, little one last: top edge, height, and how far the knuckle reaches. */
+/** A fist from the palm side: four fingers folded in, and the thumb closed over the first two. */
+// The forearm runs far past the screen, so a wide window never shows its end.
+const ARM: readonly Point[] = [
+  [-1500, -96],
+  [-360, -78],
+  [-200, -60],
+  [-110, -46],
+  [-60, -50],
+  [-40, 0],
+  [-60, 52],
+  [-110, 46],
+  [-200, 62],
+  [-360, 82],
+  [-1500, 100],
+]
+const ARM_SHADE: readonly Point[] = [
+  [-1500, 44],
+  [-340, 36],
+  [-190, 26],
+  [-110, 20],
+  [-50, 20],
+  [-60, 50],
+  [-110, 46],
+  [-200, 62],
+  [-360, 82],
+  [-1500, 100],
+]
+const HAND =
+  'M -112 -46 C -80 -54 -56 -76 -20 -80 C 0 -82 20 -80 34 -78 L 34 74 C 10 78 -30 76 -54 66 C -76 58 -90 50 -112 46 Z'
+const HAND_SHADE = 'M -112 21 C -80 22 -50 50 40 50 L 40 90 L -112 90 Z'
+const THUMB =
+  'M -112 -46 C -84 -52 -62 -64 -40 -66 C -14 -68 6 -54 26 -40 C 46 -27 56 -10 47 5 C 38 18 20 15 6 7 C -8 0 -20 -8 -32 -8 C -50 -6 -60 14 -112 20 Z'
+const THUMB_SHADE = 'M -34 -2 C -18 -16 2 -2 18 2 C 32 5 44 0 54 -12 L 62 30 L -34 30 Z'
+/** Open at the wrist, so the thumb runs into the arm without a line across it. */
+const THUMB_EDGE =
+  'M -46 -66 C -14 -68 6 -54 26 -40 C 46 -27 56 -10 47 5 C 38 18 20 15 6 7 C -8 0 -20 -8 -32 -8 C -42 -7 -48 -2 -54 4'
+const WRAP =
+  'M -176 -66 C -140 -58 -108 -57 -82 -61 C -74 -30 -74 30 -82 62 C -108 55 -140 58 -176 68 C -168 24 -168 -24 -176 -66 Z'
+const WRAP_SHADE = 'M -190 24 C -130 20 -100 20 -60 22 L -60 90 L -190 90 Z'
+const WRAP_TURNS = [-150, -126, -102]
+/** Little finger first: top edge, height, and how far the knuckle reaches. */
 const FINGERS = [
-  [-78, 40, 84],
-  [-38, 41, 92],
-  [3, 39, 89],
-  [42, 34, 78],
+  [38, 36, 80],
+  [0, 40, 89],
+  [-40, 41, 93],
+  [-81, 42, 87],
 ] as const
-
-function fingerPath(pen: Pen, [top, height, reach]: (typeof FINGERS)[number]) {
-  const [left, bottom, r] = [-10, top + height, 17]
-  pen.moveTo(left + 4, top)
-  pen.lineTo(reach - r, top)
-  pen.quadraticCurveTo(reach, top, reach, top + r)
-  pen.lineTo(reach, bottom - r)
-  pen.quadraticCurveTo(reach, bottom, reach - r, bottom)
-  pen.lineTo(left + 4, bottom)
-  pen.quadraticCurveTo(left, bottom, left, bottom - 4)
-  pen.lineTo(left, top + 4)
-  pen.quadraticCurveTo(left, top, left + 4, top)
-  pen.closePath()
-}
 
 interface FistPaint {
   light: string
@@ -98,115 +124,79 @@ interface FistPaint {
   wrap?: readonly [string, string]
 }
 
+/** Traces a path of M, L, C and Z with a space between everything. */
+function trace(pen: Pen, d: string) {
+  const parts = d.split(' ')
+  pen.beginPath()
+  for (let i = 0; i < parts.length;) {
+    const command = parts[i++]
+    if (command === 'Z') {
+      pen.closePath()
+      continue
+    }
+    const n = parts.slice(i, (i += command === 'C' ? 6 : 2)).map(Number)
+    if (command === 'M') pen.moveTo(n[0], n[1])
+    else if (command === 'L') pen.lineTo(n[0], n[1])
+    else pen.bezierCurveTo(n[0], n[1], n[2], n[3], n[4], n[5])
+  }
+}
+
+function fill(pen: Pen, d: string, color: string) {
+  pen.fillStyle = color
+  trace(pen, d)
+  pen.fill()
+}
+
+function stroke(pen: Pen, d: string, width: number, color: string) {
+  pen.strokeStyle = color
+  pen.lineWidth = width
+  trace(pen, d)
+  pen.stroke()
+}
+
+function shadeInside(pen: Pen, shape: string, shades: readonly string[], color: string) {
+  pen.save()
+  trace(pen, shape)
+  pen.clip()
+  for (const d of shades) fill(pen, d, color)
+  pen.restore()
+}
+
 /** A fist pointing right. Its knuckles touch at x = 0. */
-function drawFist(pen: Pen, { light, shade, line: ink, wrap }: FistPaint) {
+function drawFist(pen: Pen, { light, shade, line, wrap }: FistPaint) {
   pen.save()
   pen.translate(-92, 0)
-  // The forearm runs far past the screen, so a wide window never shows its end
-  // prettier-ignore
-  blob(pen, [[-1500, -96], [-360, -78], [-200, -60], [-110, -46], [-60, -50], [-40, 0], [-60, 52], [-110, 46], [-200, 62], [-360, 82], [-1500, 100]], light)
-  // prettier-ignore
-  blob(pen, [[-1500, 44], [-340, 36], [-190, 26], [-110, 20], [-50, 20], [-60, 50], [-110, 46], [-200, 62], [-360, 82], [-1500, 100]], shade)
+  blob(pen, ARM, light)
+  blob(pen, ARM_SHADE, shade)
+  fill(pen, HAND, light)
+  shadeInside(pen, HAND, [HAND_SHADE], shade)
+  for (const [top, height, reach] of FINGERS) {
+    const [bottom, middle, r] = [top + height, top + height / 2, height * 0.3]
+    const finger = `M 10 ${top} L ${reach - r} ${top} C ${reach - 3} ${top} ${reach} ${top + 3} ${reach} ${top + r} L ${reach} ${bottom - r} C ${reach} ${bottom - 3} ${reach - 3} ${bottom} ${reach - r} ${bottom} L 10 ${bottom} C -3 ${bottom} -8 ${bottom - 6} -8 ${middle} C -8 ${top + 6} -3 ${top} 10 ${top} Z`
+    const knuckle = `M ${reach - 13} ${top - 4} C ${reach - 7} ${top + height * 0.4} ${reach - 7} ${top + height * 0.6} ${reach - 13} ${bottom + 4} L ${reach + 8} ${bottom + 4} L ${reach + 8} ${top - 4} Z`
+    const under = `M -10 ${top + height * 0.76} L ${reach + 4} ${top + height * 0.76} L ${reach + 4} ${bottom + 4} L -10 ${bottom + 4} Z`
+    fill(pen, finger, light)
+    shadeInside(pen, finger, [knuckle, under], shade)
+    stroke(pen, finger, 4, line)
+  }
+  fill(pen, THUMB, light)
+  shadeInside(pen, THUMB, [THUMB_SHADE], shade)
+  stroke(pen, THUMB_EDGE, 4.4, line)
   if (wrap) {
-    // prettier-ignore
-    blob(pen, [[-172, -60], [-120, -51], [-62, -54], [-54, 0], [-62, 55], [-120, 50], [-172, 62], [-164, 0]], wrap[0])
-    // prettier-ignore
-    blob(pen, [[-170, 24], [-120, 20], [-60, 20], [-62, 55], [-120, 50], [-172, 62]], wrap[1])
-    for (const x of [-146, -119, -92]) {
-      // prettier-ignore
-      line(pen, [[x + 5, -51], [x - 3, 0], [x + 4, 52]], 3.2, ink)
-    }
+    fill(pen, WRAP, wrap[0])
+    shadeInside(pen, WRAP, [WRAP_SHADE], wrap[1])
+    for (const x of WRAP_TURNS) stroke(pen, `M ${x + 5} -53 L ${x - 3} 0 L ${x + 4} 53`, 3.2, line)
   }
-  // The back of the hand, then the fingers, in one color so they read as one mass
-  // prettier-ignore
-  blob(pen, [[-78, -46], [-58, -66], [-20, -80], [30, -80], [50, -40], [50, 40], [34, 78], [-14, 82], [-52, 70], [-78, 48]], light)
-  for (const finger of FINGERS) {
-    const [top, height, reach] = finger
-    pen.save()
-    pen.beginPath()
-    fingerPath(pen, finger)
-    pen.clip()
-    // Lit from above, with the knuckle side turned away
-    const block = (x: number, y: number, w: number, h: number, color: string) =>
-      polygon(
-        pen,
-        // prettier-ignore
-        [[x, y], [x + w, y], [x + w, y + h], [x, y + h]],
-        color
-      )
-    block(-12, top - 2, reach + 14, height + 4, light)
-    block(6, top + height * 0.68, reach, height * 0.34, shade)
-    block(reach - 15, top - 2, 20, height + 4, shade)
-    pen.restore()
-  }
-  // prettier-ignore
-  blob(pen, [[-78, 44], [-46, 46], [-14, 62], [14, 60], [34, 78], [-14, 82], [-52, 70]], shade)
-  for (const i of [1, 2, 3]) {
-    const [y, , reach] = FINGERS[i]
-    // prettier-ignore
-    line(pen, [[4, y], [Math.min(reach, FINGERS[i - 1][2]) - 5, y]], 4.2, ink)
-  }
-  // Fingertips tucked into the palm
-  pen.strokeStyle = ink
-  pen.lineWidth = 4.2
-  for (const [y, height] of FINGERS) {
-    pen.beginPath()
-    pen.moveTo(6, y + 3)
-    pen.quadraticCurveTo(-10, y + height / 2, 6, y + height - 3)
-    pen.stroke()
-  }
-  drawThumb(pen, light, shade, ink)
   pen.restore()
 }
 
-function drawThumb(pen: Pen, light: string, shade: string, ink: string) {
-  const outline = () => {
-    pen.beginPath()
-    pen.moveTo(-14, -30)
-    pen.quadraticCurveTo(40, -34, 72, -26)
-    pen.quadraticCurveTo(98, -20, 98, -1)
-    pen.quadraticCurveTo(97, 20, 72, 22)
-    pen.quadraticCurveTo(40, 20, -6, 34)
-    pen.closePath()
-  }
-  pen.save()
-  pen.translate(-46, 52)
-  pen.rotate(-1.02)
-  pen.fillStyle = light
-  outline()
-  pen.fill()
-  pen.save()
-  outline()
-  pen.clip()
-  pen.fillStyle = shade
-  pen.beginPath()
-  pen.moveTo(-20, 14)
-  pen.quadraticCurveTo(40, 2, 110, 6)
-  pen.lineTo(110, 50)
-  pen.lineTo(-20, 50)
-  pen.closePath()
-  pen.fill()
-  pen.restore()
-  pen.strokeStyle = ink
-  pen.lineWidth = 4.2
-  pen.beginPath()
-  pen.moveTo(2, -31)
-  pen.quadraticCurveTo(44, -33, 72, -26)
-  pen.quadraticCurveTo(98, -20, 98, -1)
-  pen.quadraticCurveTo(97, 20, 72, 22)
-  pen.quadraticCurveTo(48, 21, 22, 26)
-  pen.stroke()
-  // The nail
-  pen.beginPath()
-  pen.moveTo(42, -28)
-  pen.quadraticCurveTo(49, -18, 46, -8)
-  pen.stroke()
-  pen.restore()
-}
-
+/** The same hand turned over, so the thumb is on the side it would be. */
 export function drawCoachFist(pen: Pen, scheme: Scheme) {
   const { coach, coachLine } = BUMP_COLORS[scheme]
+  pen.save()
+  pen.scale(1, -1)
   drawFist(pen, { light: coach[1], shade: coach[0], line: coachLine })
+  pen.restore()
 }
 
 export function drawAthleteFist(pen: Pen, scheme: Scheme, tone: SkinTone) {
