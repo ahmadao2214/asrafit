@@ -1,4 +1,4 @@
-import { crossInk, ringInk } from '../calendarInk'
+import { crossInk, lineInk, ringInk } from '../calendarInk'
 
 const at = { x: 24, y: 34, size: 13, done: true } as const
 
@@ -60,5 +60,28 @@ describe('ringInk', () => {
     }
     expect(width(1)).toBeGreaterThan(26)
     expect(width(1.5) / width(1)).toBeCloseTo(1.47, 1)
+  })
+})
+
+describe('lineInk', () => {
+  const line = [
+    [0, 40],
+    [30, 20],
+    [60, 30],
+  ] as const
+
+  it('is one stroke through its points, and nothing for a single one', () => {
+    const [ink, ...more] = lineInk(line, { width: 2.6, scheme: 'whiteboard' })
+    expect(more).toEqual([])
+    for (const [x, y] of line) {
+      const nearest = Math.min(...points(ink.outline).map(([px, py]) => Math.hypot(px - x, py - y)))
+      expect(nearest).toBeLessThan(6)
+    }
+    expect(lineInk(line.slice(0, 1), { width: 2.6, scheme: 'whiteboard' })).toEqual([])
+  })
+
+  it('is the same line every time', () => {
+    const draw = () => lineInk(line, { width: 2.6, scheme: 'chalkboard' })
+    expect(draw()).toEqual(draw())
   })
 })

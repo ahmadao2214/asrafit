@@ -16,7 +16,6 @@ import {
   View,
   useWindowDimensions,
   type GestureResponderEvent,
-  type HostInstance,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -47,7 +46,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../system'
-import { CrossBeingDrawn, Ink } from './CalendarMarks'
+import { Ink } from './CalendarMarks'
 
 /** One workout on the calendar. */
 export interface CalendarMark {
@@ -57,16 +56,9 @@ export interface CalendarMark {
   status: 'done' | 'not-finished'
 }
 
-/** The finished workouts whose crosses draw themselves, one at a time (hooks/useCrossOff). */
-export interface CrossOff {
-  /** Still to draw, so not shown yet. */
-  heldBack: readonly string[]
-  drawing: string | null
-}
-
 /**
  * What "Modify your schedule" adds to the calendar: the workouts ahead, and
- * moving them. History has none of it.
+ * moving them.
  */
 export interface CalendarSchedule {
   /** The last day that can be tapped; the calendar ends with its month. */
@@ -98,8 +90,6 @@ export interface MonthCalendarProps {
   /** The month shown (`monthOf`). */
   month: number
   onChangeMonth: (month: number) => void
-  /** Today's square, on its own month's page. */
-  todayRef?: React.Ref<HostInstance>
   /** The list of months is open, over the calendar. */
   choosing: boolean
   onChoosing: (open: boolean) => void
@@ -108,13 +98,12 @@ export interface MonthCalendarProps {
   /** Back to this month with no day picked. */
   onReturn: () => void
   returnLabel: string
-  /** A month's marks, days of the months beside it included. Undefined when they aren't loaded. */
-  marksOf: (month: number) => readonly CalendarMark[] | undefined
-  /** Finished workouts in a month, for the month list. Null when they aren't loaded. */
-  doneIn: (month: number) => number | null
-  /** What a screen reader hears for a day. No marks at all when they aren't loaded. */
-  labelOf: (day: number, marks: readonly CalendarMark[] | undefined) => string
-  crossOff?: CrossOff | null
+  /** A month's marks, days of the months beside it included. */
+  marksOf: (month: number) => readonly CalendarMark[]
+  /** Finished workouts in a month, for the month list. */
+  doneIn: (month: number) => number
+  /** What a screen reader hears for a day. */
+  labelOf: (day: number, marks: readonly CalendarMark[]) => string
   testID?: string
 }
 
@@ -166,10 +155,8 @@ interface MonthPageProps {
   live: boolean
   selectedDay: number | null
   onSelectDay: (day: number) => void
-  marks: readonly CalendarMark[] | undefined
+  marks: readonly CalendarMark[]
   labelOf: MonthCalendarProps['labelOf']
-  crossOff: CrossOff | null
-  todayRef: MonthCalendarProps['todayRef']
   schedule: CalendarSchedule | null
   testID: string
 }
@@ -214,8 +201,6 @@ const MonthPage = memo(function MonthPage({
   onSelectDay,
   marks,
   labelOf,
-  crossOff,
-  todayRef,
   schedule,
   testID,
 }: MonthPageProps) {
@@ -224,7 +209,7 @@ const MonthPage = memo(function MonthPage({
   const rowHeight = size.height / weeks
   const byDay = useMemo(() => {
     const map = new Map<number, CalendarMark[]>()
-    for (const mark of marks ?? []) map.set(mark.day, [...(map.get(mark.day) ?? []), mark])
+    for (const mark of marks) map.set(mark.day, [...(map.get(mark.day) ?? []), mark])
     // Finished first, so the cross leads when a day has both
     for (const list of map.values()) {
       list.sort((a, b) => Number(b.status === 'done') - Number(a.status === 'done'))
@@ -288,11 +273,6 @@ const MonthPage = memo(function MonthPage({
     })
   }, [today, top, weeks, size, rowHeight, width, roles.scheme])
 
-  const drawing = crosses.find((cross) => cross.id === crossOff?.drawing)
-  const still = crosses.filter(
-    (cross) => cross !== drawing && !crossOff?.heldBack.includes(cross.id)
-  )
-
   const moving = schedule != null && schedule.source !== null
 
   return (
@@ -311,8 +291,6 @@ const MonthPage = memo(function MonthPage({
             return (
               <DayCell
                 key={day}
-                // The page before can end with today too
-                ref={day === today && day >= first && day <= last ? todayRef : undefined}
                 day={day}
                 size={size}
                 outside={day < first || day > last}
@@ -334,7 +312,7 @@ const MonthPage = memo(function MonthPage({
                 onHold={schedule?.onHold}
                 onLetGo={schedule?.onLetGo}
                 onSelect={onSelectDay}
-                label={labelOf(day, marks ? (byDay.get(day) ?? []) : undefined)}
+                label={labelOf(day, byDay.get(day) ?? [])}
                 testID={`${testID}-day-${day}`}
               />
             )
@@ -344,35 +322,25 @@ const MonthPage = memo(function MonthPage({
       <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
         <Svg width={width} height={size.height}>
           <Ink
-            strokes={still.filter((c) => c.outside).flatMap((c) => c.strokes)}
+            strokes={crosses.filter((c) => c.outside).flatMap((c) => c.strokes)}
             color={roles.words}
             ground={roles.boardSurface}
             opacity={0.42 * (moving ? NO_MOVE_OPACITY : 1)}
           />
           <Ink
-            strokes={still.filter((c) => !c.outside).flatMap((c) => c.strokes)}
+            strokes={crosses.filter((c) => !c.outside).flatMap((c) => c.strokes)}
             color={roles.words}
             ground={roles.boardSurface}
             opacity={moving ? NO_MOVE_OPACITY : 1}
           />
           {ring ? <Ink strokes={[ring]} color={roles.words} ground={roles.boardSurface} /> : null}
         </Svg>
-        {drawing ? (
-          <CrossBeingDrawn
-            key={drawing.id}
-            strokes={drawing.strokes}
-            x={drawing.x}
-            y={drawing.y}
-            ground={roles.boardSurface}
-          />
-        ) : null}
       </View>
     </View>
   )
 })
 
 const DayCell = memo(function DayCell({
-  ref,
   day,
   size,
   outside,
@@ -389,7 +357,6 @@ const DayCell = memo(function DayCell({
   onLetGo,
   testID,
 }: {
-  ref?: React.Ref<HostInstance>
   day: number
   size: GridSize
   outside: boolean
@@ -474,7 +441,6 @@ const DayCell = memo(function DayCell({
   }
   return (
     <Pressable
-      ref={ref}
       style={({ pressed }) => [
         styles.day,
         styles.tappable,
@@ -525,7 +491,6 @@ export function MonthCalendar({
   firstDay,
   month,
   onChangeMonth,
-  todayRef,
   choosing,
   onChoosing,
   selectedDay,
@@ -535,7 +500,6 @@ export function MonthCalendar({
   marksOf,
   doneIn,
   labelOf,
-  crossOff = null,
   schedule = null,
   testID = 'calendar',
 }: MonthCalendarProps) {
@@ -595,8 +559,6 @@ export function MonthCalendar({
           onSelectDay={onSelectDay}
           marks={marksOf(shown)}
           labelOf={labelOf}
-          crossOff={crossOff}
-          todayRef={todayRef}
           schedule={schedule}
           testID={testID}
         />
@@ -901,7 +863,7 @@ function MonthList({
 }: {
   months: readonly number[]
   month: number
-  doneIn: (month: number) => number | null
+  doneIn: (month: number) => number
   plannedIn?: (month: number) => number
   onPick: (month: number) => void
   testID: string
@@ -933,7 +895,7 @@ function MonthList({
                       key={m}
                       onPress={() => onPick(m)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${monthTitle(m)}, ${count === null ? 'not loaded' : `${count} ${count === 1 ? 'workout' : 'workouts'} ${what}`}`}
+                      accessibilityLabel={`${monthTitle(m)}, ${count} ${count === 1 ? 'workout' : 'workouts'} ${what}`}
                       accessibilityState={{ selected: current }}
                       aria-pressed={current}
                       style={({ pressed }) => [
@@ -947,7 +909,7 @@ function MonthList({
                         {monthName(m, true)}
                       </Body>
                       <Caption numeric text="left" color={color} opacity={current ? 1 : undefined}>
-                        {count === null ? 'Not loaded' : count > 0 ? `${count} ${what}` : 'None'}
+                        {count > 0 ? `${count} ${what}` : 'None'}
                       </Caption>
                     </Pressable>
                   )

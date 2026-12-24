@@ -4,7 +4,7 @@
  * A streak counts weeks, not days, so it means the same thing for a 2-day and a
  * 7-day program:
  * - A week runs Sunday to Saturday in the athlete's local time, like the
- *   schedule and History's calendar.
+ *   schedule and History's weeks.
  * - A week is on plan when the athlete completed at least as many workouts as
  *   they schedule per week, on any days. A Wednesday session done on Thursday
  *   still counts.
@@ -17,9 +17,9 @@
  * Nothing is stored. The query recomputes this from the sessions, so there is
  * no counter that can drift.
  *
- * History counts on the device (`weeksOnPlanByDay`), where each session's own
- * day is known. `weeksOnPlan` is the same count for the server, which only has
- * the athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
+ * `weeksOnPlanByDay` is the count for a caller that knows each session's own
+ * day. `weeksOnPlan` is the same count for the server, which only has the
+ * athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
  * positive west of UTC): a session done within an hour of midnight on the far
  * side of a DST change can land on the neighbouring day.
  */

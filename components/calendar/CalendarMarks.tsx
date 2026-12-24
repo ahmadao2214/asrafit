@@ -44,7 +44,16 @@ export function Ink({
 export const ROW_MARK = 28
 
 /** The same mark beside a workout in a list. Decoration: the row's label says it. */
-export const RowMark = memo(function RowMark({ id, done }: { id: string; done: boolean }) {
+export const RowMark = memo(function RowMark({
+  id,
+  done,
+  color,
+}: {
+  id: string
+  done: boolean
+  /** In place of the words, for the week the athlete chose on History. */
+  color?: ColorTokens
+}) {
   const roles = useSystemRoles()
   const strokes = useMemo(
     () =>
@@ -66,7 +75,7 @@ export const RowMark = memo(function RowMark({ id, done }: { id: string; done: b
       aria-hidden
     >
       <Svg width={ROW_MARK} height={ROW_MARK} viewBox={`0 0 ${ROW_MARK} ${ROW_MARK}`}>
-        <Ink strokes={strokes} color={roles.words} ground={roles.instrumentBackground} />
+        <Ink strokes={strokes} color={color ?? roles.words} ground={roles.instrumentBackground} />
       </Svg>
     </View>
   )
@@ -83,25 +92,27 @@ export const CROSS_MS = PULLS[1].delay + PULLS[1].duration + 50
 const REACH = 20
 
 /**
- * Today's cross, drawing itself: each stroke is uncovered from its top to its
+ * A new cross, drawing itself: each stroke is uncovered from its top to its
  * end. It lands exactly on the still mark that replaces it.
  */
 export function CrossBeingDrawn({
   strokes,
   x,
   y,
+  color,
   ground,
 }: {
   strokes: readonly InkStroke[]
   x: number
   y: number
+  color: ColorTokens
   ground: ColorTokens
 }) {
   return (
     <View
       style={[styles.reach, { left: x - REACH, top: y - REACH }]}
       pointerEvents="none"
-      testID="calendar-cross-drawing"
+      testID="cross-drawing"
     >
       {strokes.map((stroke, index) => (
         <Pull
@@ -109,6 +120,7 @@ export function CrossBeingDrawn({
           stroke={stroke}
           x={x}
           y={y}
+          color={color}
           ground={ground}
           delay={PULLS[index].delay}
           duration={PULLS[index].duration}
@@ -122,6 +134,7 @@ function Pull({
   stroke,
   x,
   y,
+  color,
   ground,
   delay,
   duration,
@@ -129,11 +142,11 @@ function Pull({
   stroke: InkStroke
   x: number
   y: number
+  color: ColorTokens
   ground: ColorTokens
   delay: number
   duration: number
 }) {
-  const roles = useSystemRoles()
   const shown = useSharedValue(0)
   useEffect(() => {
     shown.value = withDelay(
@@ -152,7 +165,7 @@ function Pull({
         height={REACH * 2}
         viewBox={`${x - REACH} ${y - REACH} ${REACH * 2} ${REACH * 2}`}
       >
-        <Ink strokes={[stroke]} color={roles.words} ground={ground} />
+        <Ink strokes={[stroke]} color={color} ground={ground} />
       </Svg>
     </Animated.View>
   )
