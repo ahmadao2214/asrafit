@@ -167,6 +167,31 @@ describe('Today on hold', () => {
     expect(burning.getByText('Rating sheet')).toBeTruthy()
   })
 
+  it('closes a warm-up left open, and it stays closed when they’re back', () => {
+    const [main] = workout().exercises
+    const warm = { ...main, exerciseId: 'warm', orderIndex: 1, section: 'warmup' }
+    const burning = {
+      getTodayWorkout: { ...workout(), exercises: [main, warm] },
+      getFullProgramCalendar: calendar(6, 'burning'),
+    }
+    const view = today(burning)
+    const turn = (more: Record<string, unknown>) => {
+      mockQueries = { ...mockQueries, ...more }
+      view.rerender(<Today />)
+    }
+    fireEvent.press(view.getByTestId('today-warmup'))
+    expect(view.getByTestId('today-warmup-sheet-close')).toBeTruthy()
+    turn({
+      getCurrentProgramState: program(true),
+      getFullProgramCalendar: calendar(6, 'held'),
+    })
+    expect(view.getByTestId('today-back')).toBeTruthy()
+    expect(view.queryByTestId('today-warmup-sheet-close')).toBeNull()
+    turn({ getCurrentProgramState: program(false), ...burning })
+    expect(view.getByTestId('today-warmup')).toBeTruthy()
+    expect(view.queryByTestId('today-warmup-sheet-close')).toBeNull()
+  })
+
   it('doesn’t show the workout first while the streak loads', () => {
     const view = held({ getFullProgramCalendar: undefined })
     expect(view.getByTestId('today-loading')).toBeTruthy()

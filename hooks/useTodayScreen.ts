@@ -154,6 +154,9 @@ export function useTodayScreen(): TodayScreenModel {
     api.gppWorkoutSessions.getById,
     activeSession ? { sessionId: activeSession._id } : 'skip'
   )
+  // A hold turned on from another device closes the warm-up, so nothing covers
+  // the campfire or comes back when the hold ends
+  if (warmupOpen && programState?.streakHeld) setWarmupOpen(false)
   // The order a discarded try left, and once the workout is done, what it took
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
