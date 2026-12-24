@@ -69,7 +69,6 @@ export interface RopePose {
 }
 
 const PI = Math.PI
-const { sin, cos, abs, min, max } = Math
 
 /** When a bat, a club or a stick meets the ball. */
 export const STRIKE = 0.27
@@ -131,14 +130,14 @@ export function dig(t: number, trip: Trip): TripPose {
 
 /** As far as a ball turns over a distance, in whole turns, so it stops as it is drawn. */
 function rolled(degrees: number): number {
-  return 360 * max(1, Math.round(degrees / 360))
+  return 360 * Math.max(1, Math.round(degrees / 360))
 }
 
 export function bendingPass(t: number, { distance, side }: Trip): TripPose {
   const along = easeOut(t, 2.4)
   return {
     along,
-    aside: min(44, distance * 0.26) * sin(PI * along),
+    aside: Math.min(44, distance * 0.26) * Math.sin(PI * along),
     turn: side * rolled(distance * 2.6) * along,
   }
 }
@@ -172,7 +171,7 @@ function spiralThrow(
   wobble: number
 ): TripPose {
   const along = easeBoth(t) * 0.3 + t * 0.7
-  const held = min(1, t / 0.12) * (1 - span(t, 0.86, 1))
+  const held = Math.min(1, t / 0.12) * (1 - span(t, 0.86, 1))
   const near = 1 + 0.35 * arc(along)
   return {
     along,
@@ -183,17 +182,17 @@ function spiralThrow(
   }
 }
 export function footballSpiral(t: number, trip: Trip): TripPose {
-  return { ...spiralThrow(t, trip, -36, 30, 2.5 * sin(t * 30)), spiral: 3 * easeOut(t, 1.3) }
+  return { ...spiralThrow(t, trip, -36, 30, 2.5 * Math.sin(t * 30)), spiral: 3 * easeOut(t, 1.3) }
 }
 export function rugbySpiral(t: number, trip: Trip): TripPose {
-  return { ...spiralThrow(t, trip, -30, 26, 2 * sin(t * 26)), spiral: 2 * easeOut(t, 1.3) }
+  return { ...spiralThrow(t, trip, -30, 26, 2 * Math.sin(t * 26)), spiral: 2 * easeOut(t, 1.3) }
 }
 
 /** On a line, with a pop in the glove. */
 export function throwOnALine(t: number): TripPose {
   const along = span(t, 0, 0.66)
   const caught = span(t, 0.66, 1)
-  const pop = sin(PI * caught) * (1 - caught)
+  const pop = Math.sin(PI * caught) * (1 - caught)
   return {
     along,
     up: 6 * arc(along),
@@ -205,14 +204,14 @@ export function throwOnALine(t: number): TripPose {
 }
 
 export function riseball(t: number): TripPose {
-  return { along: t, up: -18 * sin(2 * PI * t) * (1 - 0.2 * t), turn: -720 * t }
+  return { along: t, up: -18 * Math.sin(2 * PI * t) * (1 - 0.2 * t), turn: -720 * t }
 }
 
 /** Waits for the bat, then goes high and deep. */
 export function offTheBat(t: number, { distance }: Trip): TripPose {
   if (t < STRIKE) return { along: 0 }
   const u = span(t, STRIKE, 1)
-  const flown = min(1, u / 0.9)
+  const flown = Math.min(1, u / 0.9)
   return {
     along: flown,
     up: (46 + distance * 0.12) * arc(flown) + (u > 0.9 ? 5 * arc((u - 0.9) / 0.1) : 0),
@@ -226,7 +225,7 @@ export function alongTheTurf(t: number, { distance, side }: Trip): TripPose {
   const along = easeOut(span(t, STRIKE, 1), 2.2)
   return {
     along,
-    up: 7 * abs(sin(3 * PI * along)) * (1 - along),
+    up: 7 * Math.abs(Math.sin(3 * PI * along)) * (1 - along),
     turn: side * rolled(distance * 2) * along,
   }
 }
@@ -234,7 +233,7 @@ export function alongTheTurf(t: number, { distance, side }: Trip): TripPose {
 export function slapShot(t: number): TripPose {
   if (t < STRIKE) return { along: 0 }
   const along = easeOut(span(t, STRIKE, 1))
-  return { along, turn: 18 * sin(PI * along) }
+  return { along, turn: 18 * Math.sin(PI * along) }
 }
 
 /** Pitches late, then stays low. */
@@ -284,7 +283,7 @@ export function sprint(t: number): TripPose {
   return {
     along: easeBoth(t) * 0.4 + t * 0.6,
     up: 9 * arc(step),
-    turn: -20 * cos(step * 2 * PI) * min(1, arc(t) * 4),
+    turn: -20 * Math.cos(step * 2 * PI) * Math.min(1, arc(t) * 4),
   }
 }
 
@@ -297,8 +296,9 @@ export function hopStepJump(t: number): TripPose {
   return {
     along: t,
     up,
-    turn: t < 0.5 ? -12 * sin((t / 0.25) * PI) : -24 * sin(((t - 0.5) / 0.5) * 2 * PI),
-    scaleY: 1 - 0.14 * max(0, 1 - up / 2) * min(1, span(t, 0, 0.02), 1 - span(t, 0.98, 1)),
+    turn: t < 0.5 ? -12 * Math.sin((t / 0.25) * PI) : -24 * Math.sin(((t - 0.5) / 0.5) * 2 * PI),
+    scaleY:
+      1 - 0.14 * Math.max(0, 1 - up / 2) * Math.min(1, span(t, 0, 0.02), 1 - span(t, 0.98, 1)),
   }
 }
 
@@ -356,7 +356,9 @@ export function tumbler(t: number, { from, to, name, size }: Trip): TripPose {
 }
 /** Each letter gives as the pom-poms land on it. `place` is how far along the name it is. */
 export function tumblerLetter(t: number, place: number): number {
-  return 5 * max(0, 1 - abs(span(t, TUMBLE, 1) * 1.18 - place) * 9)
+  const near = Math.max(0, 1 - Math.abs(span(t, TUMBLE, 1) * 1.18 - place) * 9)
+  // The first letter waits for them to land on it.
+  return 5 * near * span(t, TUMBLE - 0.05, TUMBLE)
 }
 
 // ─── Martial arts ───────────────────────────────────────────────────────────
@@ -373,7 +375,7 @@ export function punchedName(t: number): NamePose {
   return {
     x:
       -22 * easeOut(span(t, 0.5, 0.56)) * (1 - easeBoth(span(t, 0.6, 0.92))) +
-      2.5 * sin(t * 90) * (1 - span(t, 0.5, 0.72)),
+      2.5 * Math.sin(t * 90) * (1 - span(t, 0.5, 0.72)),
     turn: -3 * (1 - span(t, 0.5, 0.9)),
     scaleX: 1 - 0.07 * (1 - span(t, 0.5, 0.7)),
   }
@@ -547,7 +549,7 @@ export function placed(trip: Trip, pose: TripPose, onField: boolean): Placed {
   const along = (pose.along ?? 1) + (pose.push ?? 0) / distance
   const up = pose.up ?? 0
   const aside = (pose.aside ?? 0) / distance
-  const near = onField ? min(1.4, max(0.66, 1 + up * 0.011)) : 1
+  const near = onField ? Math.min(1.4, Math.max(0.66, 1 + up * 0.011)) : 1
   const x = pose.at ? pose.at.x : from.x + dx * along - dy * aside + (pose.x ?? 0)
   const y = pose.at ? pose.at.y : from.y + dy * along + dx * aside + (pose.y ?? 0)
   return {
@@ -618,7 +620,7 @@ export function ropeShape(rope: RopePose, trip: Trip, leaving: boolean): RopeSha
     const x = mix(end.x + (spot - 50) * unit, left + ((right - left) * (i + 0.5)) / FLOATS)
     const lift = ropeLift(rope, trip, x)
     const tilt = Math.atan2(ropeLift(rope, trip, x + 3) - ropeLift(rope, trip, x - 3), 6)
-    const [c, s] = [cos(tilt) * scale, sin(tilt) * scale]
+    const [c, s] = [Math.cos(tilt) * scale, Math.sin(tilt) * scale]
     const corner = (cx: number, cy: number) =>
       `${short(x + cx * c - cy * s)} ${short(y + lift + cx * s + cy * c)}`
     floats += `M${corner(-6, -9)}L${corner(6, -9)}L${corner(6, 9)}L${corner(-6, 9)}Z`

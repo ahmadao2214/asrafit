@@ -40,13 +40,13 @@ const AT_REST: IconPose = {}
 
 /** The parts of the mark as the move turns, shakes or loads them. */
 function useMarkPose(sport: PositionSport, { mark }: TripState) {
-  const { pose: iconPose } = iconMove(sport)
+  const move = iconMove(sport)
   return useDerivedValue((): IconPose => {
     const { flying, pose } = mark.value
     if (!flying) return AT_REST
     if (pose.apart !== undefined) return loadedBar(pose.apart)
     if (pose.icon !== undefined) {
-      return pose.icon > 0 && pose.icon < 1 ? iconPose(pose.icon) : AT_REST
+      return pose.icon > 0 && pose.icon < 1 ? move.pose(pose.icon) : AT_REST
     }
     if (pose.spiral !== undefined) {
       const seam = { spiral: pose.spiral }

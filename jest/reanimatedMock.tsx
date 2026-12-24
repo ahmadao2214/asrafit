@@ -44,8 +44,9 @@ export function useAnimatedProps<T>(fn: () => T): T {
   return fn()
 }
 export function useDerivedValue<T>(fn: () => T) {
-  const value = fn()
-  return { value, get: () => value }
+  const derived = useSharedValue<T | undefined>(undefined) as ReturnType<typeof useSharedValue<T>>
+  derived.set(fn())
+  return derived
 }
 /** The event reaches the handler as it does on the UI thread: without its wrapper. */
 export function useAnimatedScrollHandler<T>(onScroll: (event: T) => void) {

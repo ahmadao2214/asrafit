@@ -16,7 +16,7 @@ import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../../lib/sportMarks'
 import { iconMove } from '../../lib/sportIconMoves'
 import type { IconPose } from '../../lib/sportIconPoses'
-import { resolveSportSlug } from '../../lib/sportTokens'
+import { resolveSportSlug, type SportSlug } from '../../lib/sportTokens'
 import { MOVING_WEIGHTS } from './markPaint'
 import { MovingMark } from './MovingMark'
 import { SportMark } from './SportMark'
@@ -76,6 +76,30 @@ function TraceStroke({
   )
 }
 
+/** The picked mark, filled in, as its move takes its parts. */
+function SolidMark({
+  sport,
+  moved,
+  ...paint
+}: {
+  sport: SportSlug
+  /** 0 to 1 through the move. */
+  moved: SharedValue<number>
+  size: number
+  color: string
+  ground: string
+  words: string
+}) {
+  const move = iconMove(sport)
+  const pose = useDerivedValue(() => {
+    const t = moved.value
+    return t > 0 && t < 1 ? move.pose(t) : AT_REST
+  })
+  return (
+    <MovingMark parts={move.parts} pose={pose} finish="solid" weights={MOVING_WEIGHTS} {...paint} />
+  )
+}
+
 export interface PickableSportMarkProps {
   sport: string
   size: number
@@ -108,7 +132,7 @@ export function PickableSportMark({
   const reduced = useReducedMotion() !== false
   const still = reduced || quiet
   const slug = resolveSportSlug(sport)
-  const { ms, parts, pose } = iconMove(slug)
+  const { ms } = iconMove(slug)
   const moved = useSharedValue(0)
   const draw = useSharedValue(picked ? 1 : 0)
   const shown = useSharedValue(picked ? 1 : 0)
@@ -139,10 +163,6 @@ export function PickableSportMark({
       ? 0
       : withTiming(0, { duration: LEAVE_MS, easing: Easing.out(Easing.quad) })
   }, [picked, still, reduced, ms, draw, shown, moved])
-  const now = useDerivedValue(() => {
-    const t = moved.value
-    return t > 0 && t < 1 ? pose(t) : AT_REST
-  })
   useEffect(() => {
     if (picked || !marked) return
     const timer = setTimeout(() => setMarked(false), LEAVE_MS)
@@ -192,15 +212,13 @@ export function PickableSportMark({
             </Animated.View>
           )}
           <Animated.View style={[StyleSheet.absoluteFill, solid]}>
-            <MovingMark
-              parts={parts}
-              pose={now}
+            <SolidMark
+              sport={slug}
+              moved={moved}
               size={size}
-              finish="solid"
               color={color}
               ground={ground}
               words={restColor}
-              weights={MOVING_WEIGHTS}
             />
           </Animated.View>
         </Animated.View>

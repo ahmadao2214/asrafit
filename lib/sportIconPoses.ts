@@ -31,7 +31,6 @@ export interface PartPose {
 export type IconPose = Readonly<Record<string, PartPose>>
 
 const PI = Math.PI
-const { sin, cos, abs, min, max } = Math
 
 function roll(t: number, turn: number, height = 0): IconPose {
   return { all: { turn: turn * easeBoth(t), y: -height * arc(t) } }
@@ -73,12 +72,12 @@ export function tennis(t: number): IconPose {
 
 /** Drifts forward along its nose, with the small wobble a thrown ball has. */
 function thrown(t: number, tilt: number): PartPose {
-  const forward = 7 * sin(t * PI)
+  const forward = 7 * Math.sin(t * PI)
   const angle = (tilt * PI) / 180
   return {
-    x: forward * cos(angle),
-    y: forward * sin(angle),
-    turn: 2.5 * sin(t * PI * 6) * (1 - t),
+    x: forward * Math.cos(angle),
+    y: forward * Math.sin(angle),
+    turn: 2.5 * Math.sin(t * PI * 6) * (1 - t),
   }
 }
 export function football(t: number): IconPose {
@@ -94,13 +93,13 @@ export function rugby(t: number): IconPose {
 
 export function ultimate(t: number): IconPose {
   const disc = {
-    x: 3 * sin(t * 2 * PI),
+    x: 3 * Math.sin(t * 2 * PI),
     y: -9 * arc(t),
-    turn: -7 * sin(t * 2 * PI) * (1 - t * 0.5),
+    turn: -7 * Math.sin(t * 2 * PI) * (1 - t * 0.5),
   }
   return {
     disc,
-    ring: { ...disc, gap: 0.17 * min(1, arc(t) * 2.4), round: 2.33 * easeOut(t, 2) },
+    ring: { ...disc, gap: 0.17 * Math.min(1, arc(t) * 2.4), round: 2.33 * easeOut(t, 2) },
     middle: disc,
   }
 }
@@ -114,16 +113,16 @@ export function track(t: number): IconPose {
   let y = 78
   if (run < straight / 2) x = 50 + run
   else if ((run -= straight / 2) < bend) {
-    x = 62.1 + radius * sin(run / radius)
-    y = 50 + radius * cos(run / radius)
+    x = 62.1 + radius * Math.sin(run / radius)
+    y = 50 + radius * Math.cos(run / radius)
   } else if ((run -= bend) < straight) {
     x = 62.1 - run
     y = 22
   } else if ((run -= straight) < bend) {
-    x = 37.9 - radius * sin(run / radius)
-    y = 50 - radius * cos(run / radius)
+    x = 37.9 - radius * Math.sin(run / radius)
+    y = 50 - radius * Math.cos(run / radius)
   } else x = 37.9 + (run - bend)
-  return { runner: { x: x - 50, y, opacity: min(1, arc(t) * 8) } }
+  return { runner: { x: x - 50, y, opacity: Math.min(1, arc(t) * 8) } }
 }
 
 /** A clean: the bar levels off, goes up with the plates lagging, and comes down. */
@@ -138,7 +137,7 @@ export function weightlifting(t: number): IconPose {
     [0.92, -2],
     [1, 0]
   )
-  const turn = 12 * min(1, span(t, 0.02, 0.16), 1 - span(t, 0.86, 1))
+  const turn = 12 * Math.min(1, span(t, 0.02, 0.16), 1 - span(t, 0.86, 1))
   const lag = keyframes(t, [0, 0], [0.12, 0], [0.24, 4], [0.42, -4, 'out'], [0.52, 1.5], [0.6, 0])
   const plates = { turn, y: y + lag }
   return { bar: { turn, y }, left: plates, right: plates }
@@ -252,7 +251,7 @@ export function iceHockey(t: number): IconPose {
     stick,
     puck: {
       x: keyframes(t, [0.52, -125], [1, 0, 'out']),
-      turn: 14 * sin(back * PI * 3) * (1 - back),
+      turn: 14 * Math.sin(back * PI * 3) * (1 - back),
     },
   }
 }
@@ -266,7 +265,7 @@ export function golf(t: number): IconPose {
   }
   if (t < hit) return { club }
   const rock = span(t, hit, 0.7)
-  const tee = { turn: 16 * sin(rock * PI * 4) * (1 - rock) }
+  const tee = { turn: 16 * Math.sin(rock * PI * 4) * (1 - rock) }
   if (t < 0.56) {
     const away = span(t, hit, 0.46)
     return { club, tee, ball: { x: 150 * away, y: -95 * away, turn: 300 * away } }
@@ -291,7 +290,7 @@ export function lacrosse(t: number): IconPose {
   if (t < shot) {
     // The net's middle, from the end of the handle that the stick turns about.
     const a = (turn * PI) / 180
-    const net = [16 + 36 * cos(a) + 50 * sin(a), 86 + 36 * sin(a) - 50 * cos(a)]
+    const net = [16 + 36 * Math.cos(a) + 50 * Math.sin(a), 86 + 36 * Math.sin(a) - 50 * Math.cos(a)]
     const caught = span(t, 0, 0.2)
     const into = easeBoth(caught)
     return { stick, ball: { x: (net[0] - 82) * into, y: (net[1] - 26) * into - 14 * arc(caught) } }
@@ -306,23 +305,23 @@ export function lacrosse(t: number): IconPose {
 
 /** Both rings swing on their straps, the right one a moment behind. */
 export function gymnastics(t: number): IconPose {
-  const swing = (u: number) => 13 * sin(u * PI * 4) * (1 - u) ** 1.2
+  const swing = (u: number) => 13 * Math.sin(u * PI * 4) * (1 - u) ** 1.2
   return { left: { turn: swing(span(t, 0, 0.94)) }, right: { turn: swing(span(t, 0.045, 1)) } }
 }
 
 /** Two pom-poms, shaken. */
 export function cheerleading(t: number): IconPose {
   const left = 1 - t
-  const ripple = 0.09 * sin(t * PI * 8) * left
+  const ripple = 0.09 * Math.sin(t * PI * 8) * left
   return {
     left: {
-      turn: 30 * sin(t * PI * 8) * left,
-      y: -9 * abs(sin(t * PI * 3)) * left,
+      turn: 30 * Math.sin(t * PI * 8) * left,
+      y: -9 * Math.abs(Math.sin(t * PI * 3)) * left,
       scaleX: 1 + ripple,
     },
     right: {
-      turn: -30 * sin(t * PI * 8 + 2) * left * min(1, t * 8),
-      y: -9 * abs(cos(t * PI * 3)) * left * min(1, t * 8),
+      turn: -30 * Math.sin(t * PI * 8 + 2) * left * Math.min(1, t * 8),
+      y: -9 * Math.abs(Math.cos(t * PI * 3)) * left * Math.min(1, t * 8),
       scaleY: 1 + ripple,
     },
   }
@@ -375,7 +374,7 @@ export function running(t: number): IconPose {
 
 /** A swell runs down the lane rope and through the water under it. */
 export function swimming(t: number): IconPose {
-  const height = 7 * min(1, arc(t) * 1.6)
+  const height = 7 * Math.min(1, arc(t) * 1.6)
   const phase = -4 * PI * easeBoth(t)
   return {
     rope: { d: ropeLine(phase, height) },
@@ -398,7 +397,7 @@ export function wrestling(t: number): IconPose {
       [lands + 0.1, -3],
       [lands + 0.2, 0]
     ),
-    turn: t > lands ? 3 * sin(after * PI * 6) * (1 - after) : 0,
+    turn: t > lands ? 3 * Math.sin(after * PI * 6) * (1 - after) : 0,
     scaleY: 1 - 0.1 * bump(t, lands, 0.06),
   }
   return {
@@ -408,17 +407,12 @@ export function wrestling(t: number): IconPose {
   }
 }
 
-/** The springboard's free end dips and springs. */
-export function diving(t: number): IconPose {
-  return { board: { turn: 7 * sin(t * PI * 5) * (1 - t) ** 2 } }
-}
-
 /** A barbell with its plates `apart` from where they are drawn, along its own tilt. */
 export function loadedBar(apart: number): IconPose {
-  const x = apart * cos((12 * PI) / 180)
-  const y = -apart * sin((12 * PI) / 180)
+  const x = apart * Math.cos((12 * PI) / 180)
+  const y = -apart * Math.sin((12 * PI) / 180)
   return {
-    bar: { stretch: 1 + max(0, apart) / 45, tilt: -12 },
+    bar: { stretch: 1 + Math.max(0, apart) / 45, tilt: -12 },
     left: { x: -x, y: -y },
     right: { x, y },
   }

@@ -2,7 +2,7 @@ import { spiralSeam, type SpiralSeam } from './ballSpiral'
 import { GOLF_CLUB, HOCKEY_STICK, PUNCH_LINES, RACKET, RUNNER, type MoveLayer } from './moveProps'
 import * as poses from './sportIconPoses'
 import type { IconPose } from './sportIconPoses'
-import { RUNNING_MARK, SPORT_MARKS, type SportMarkLayer } from './sportMarks'
+import { SPORT_MARKS, type SportMarkLayer } from './sportMarks'
 import type { SportSlug } from './sportTokens'
 
 /**
@@ -28,9 +28,6 @@ export interface IconMove {
   pose: (t: number) => IconPose
 }
 
-/** Running comes with #562. Its icon is ready for it. */
-export type IconSport = SportSlug | 'running'
-
 const pick = (mark: readonly SportMarkLayer[], ...layers: number[]) => layers.map((i) => mark[i])
 const whole = (mark: readonly SportMarkLayer[]): IconPart[] => [{ id: 'all', layers: mark }]
 
@@ -47,7 +44,7 @@ const { football, rugby } = SPORT_MARKS
 const disc = SPORT_MARKS['ultimate-frisbee']
 const GRIP = [72, 9] as const
 
-const MOVES: Readonly<Record<IconSport, IconMove>> = {
+const MOVES: Readonly<Record<SportSlug, IconMove>> = {
   basketball: { ms: 520, parts: whole(SPORT_MARKS.basketball), pose: poses.basketball },
   soccer: { ms: 520, parts: whole(SPORT_MARKS.soccer), pose: poses.rollForward },
   baseball: { ms: 520, parts: whole(SPORT_MARKS.baseball), pose: poses.rollForward },
@@ -212,24 +209,9 @@ const MOVES: Readonly<Record<IconSport, IconMove>> = {
     ],
     pose: poses.wrestling,
   },
-  running: { ms: 1050, parts: whole(RUNNING_MARK), pose: poses.running },
-  // These three leave with #562, so they borrow Running's stride and a plain spring.
-  'track-distance': {
-    ms: 1050,
-    parts: whole(SPORT_MARKS['track-distance']),
-    pose: poses.running,
-  },
-  'cross-country': { ms: 1050, parts: whole(SPORT_MARKS['cross-country']), pose: poses.running },
-  diving: {
-    ms: 700,
-    parts: [
-      { id: 'water', layers: pick(SPORT_MARKS.diving, 0, 2, 3) },
-      { id: 'board', layers: pick(SPORT_MARKS.diving, 1), pivot: [26, 33] },
-    ],
-    pose: poses.diving,
-  },
+  running: { ms: 1050, parts: whole(SPORT_MARKS.running), pose: poses.running },
 }
 
-export function iconMove(sport: IconSport): IconMove {
+export function iconMove(sport: SportSlug): IconMove {
   return MOVES[sport]
 }

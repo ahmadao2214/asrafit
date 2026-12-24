@@ -630,6 +630,7 @@ function FieldNames({
           textScale={scale}
           selected={name === picked}
           hold={name.choice.id === seen.from ? hold : 0}
+          slides={moves || !picked}
           color={picked && name !== picked ? colors.muted : colors.words}
           colors={colors}
           onWidth={(width) =>
@@ -675,6 +676,7 @@ function FieldName({
   textScale,
   selected,
   hold,
+  slides,
   color,
   colors,
   onWidth,
@@ -691,6 +693,8 @@ function FieldName({
   selected: boolean
   /** The ball is still here for this long, waiting to be hit. */
   hold: number
+  /** Whether it slides over for the ball. For a ball that is just there, it already has. */
+  slides: boolean
   color: string
   colors: FieldColors
   onWidth: (width: number) => void
@@ -711,14 +715,14 @@ function FieldName({
   }, [selected, reduced, on, under])
   // The mark's place beside the name: open while it is picked, and until the ball has gone.
   useEffect(() => {
-    if (reduced !== false) {
+    if (reduced !== false || !slides) {
       gap.value = selected ? 1 : 0
       return
     }
     if (hold && !selected) gap.value = 1
     const settle = withTiming(selected ? 1 : 0, { duration: SETTLE_MS, easing: OUT })
     gap.value = hold && !selected ? withDelay(hold, settle) : settle
-  }, [selected, hold, reduced, gap])
+  }, [selected, hold, slides, reduced, gap])
 
   const place = useAnimatedStyle(() => ({
     transform: [{ translateX: shift.x * gap.value }, { translateY: shift.y * gap.value }],

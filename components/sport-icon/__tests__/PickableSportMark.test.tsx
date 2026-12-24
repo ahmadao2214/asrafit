@@ -4,11 +4,20 @@ import { StyleSheet } from 'react-native'
 import { Path } from 'react-native-svg'
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { ALL_SPORTS } from '../../../lib/sportTokens'
-import { LEAVE_MS, PickableSportMark } from '../PickableSportMark'
+import { LEAVE_MS, MOVE_DELAY_MS, PickableSportMark } from '../PickableSportMark'
 
 const mockReduced = { current: false as boolean | null }
 jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReduced.current,
+}))
+const mockDelay = jest.fn()
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../../jest/reanimatedMock'),
+  withDelay: (after: number, to: number) => {
+    mockDelay(after)
+    return to
+  },
 }))
 
 const base = {
@@ -29,6 +38,7 @@ const traced = () =>
 beforeEach(() => {
   jest.useFakeTimers()
   mockReduced.current = false
+  mockDelay.mockClear()
 })
 afterEach(() => jest.useRealTimers())
 
@@ -61,6 +71,28 @@ it('changes at once with Reduce Motion', () => {
   expect([picked() !== null, traced()]).toEqual([true, []])
   rerender(<PickableSportMark {...base} picked={false} />)
   expect(picked()).toBeNull()
+})
+
+it('makes its move once, after it is drawn on', () => {
+  const { rerender } = render(<PickableSportMark {...base} picked={false} />)
+  rerender(<PickableSportMark {...base} picked />)
+  rerender(<PickableSportMark {...base} picked size={61} />)
+  expect(mockDelay.mock.calls).toEqual([[MOVE_DELAY_MS]])
+})
+
+it.each([
+  ['with Reduce Motion', true, false],
+  ['for a pick by key or screen reader', false, true],
+] as const)('draws and moves nothing %s', (_, reduced, quiet) => {
+  mockReduced.current = reduced
+  const { rerender } = render(<PickableSportMark {...base} quiet={quiet} picked={false} />)
+  rerender(<PickableSportMark {...base} quiet={quiet} picked />)
+  expect([picked() !== null, traced(), mockDelay.mock.calls]).toEqual([true, [], []])
+})
+
+it('is just there when it arrives picked', () => {
+  render(<PickableSportMark {...base} picked />)
+  expect([picked() !== null, mockDelay.mock.calls]).toEqual([true, []])
 })
 
 it('has a stroke to draw for every sport', () => {
