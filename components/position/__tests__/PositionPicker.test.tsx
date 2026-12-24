@@ -145,7 +145,7 @@ describe('PositionPicker', () => {
   })
 
   it('turns a tapped name dark as the marker reaches it, not before', () => {
-    const colorAt = (ms: number) => {
+    const colorAt = (ms: number, cutShort = false) => {
       mockFilled = ms
       showAnswering()
       fireEvent.press(screen.getByTestId('position-picker-goalkeeper'), {
@@ -153,6 +153,11 @@ describe('PositionPicker', () => {
       })
       // The mock works styles out as it renders, so the fill needs one more.
       layOut(91)
+      if (cutShort) {
+        mockReduced.current = true
+        layOut(92)
+        layOut(93)
+      }
       const { color } = StyleSheet.flatten(screen.getByText('Goalkeeper', HIDDEN).props.style)
       screen.unmount()
       return color
@@ -160,6 +165,8 @@ describe('PositionPicker', () => {
     const [start, done] = [colorAt(1), colorAt(FILL_DONE)]
     expect(start).toBeTruthy()
     expect(start).not.toBe(done)
+    // Reduce Motion, turned on as it fills, doesn't wait for the marker.
+    expect(colorAt(1, true)).toBe(done)
   })
 
   it('gives way to words at a large text size, with nothing cut', () => {

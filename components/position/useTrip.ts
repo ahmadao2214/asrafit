@@ -198,6 +198,10 @@ export function useTrip({
     clock.set(0)
     clock.set(withTiming(1, { duration: move.ms, easing: Easing.linear }))
   }, [place, size, moves, clock, flight, mark])
+  // Turned on during a move, it ends there and then.
+  useEffect(() => {
+    if (reduced) clock.set(1)
+  }, [reduced, clock])
 
   return { flight, clock, mark, moves }
 }

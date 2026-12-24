@@ -163,6 +163,12 @@ export function PickableSportMark({
       ? 0
       : withTiming(0, { duration: LEAVE_MS, easing: Easing.out(Easing.quad) })
   }, [picked, still, reduced, ms, draw, shown, moved])
+  // Turned on while it is drawn or moves, Reduce Motion ends it there and then.
+  useEffect(() => {
+    if (!reduced || !picked) return
+    draw.value = 1
+    moved.value = 1
+  }, [reduced, picked, draw, moved])
   useEffect(() => {
     if (picked || !marked) return
     const timer = setTimeout(() => setMarked(false), LEAVE_MS)

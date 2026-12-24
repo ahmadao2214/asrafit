@@ -111,6 +111,18 @@ it.each([0.3, 0.5, 0.92])('takes a new pick from the lane rope, %s of the way th
   expect(now().trip).toMatchObject({ from: { x, y }, to: sprint.mark })
 })
 
+it('ends a move at once when Reduce Motion is turned on', () => {
+  const { now, mark, pick, render } = trip(STRIKER)
+  mockClock = 0.4
+  pick(DEFENDER)
+  render(DEFENDER)
+  expect(mark().flying).toBe(true)
+  mockReduced.current = true
+  render(DEFENDER)
+  render(DEFENDER)
+  expect([now().clock, mark()]).toMatchObject([1, { ...DEFENDER.mark, flying: false }])
+})
+
 it.each([
   ['a key or a screen reader', false, false],
   ['Reduce Motion', true, true],

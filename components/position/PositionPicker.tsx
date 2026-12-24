@@ -506,8 +506,9 @@ function Spread({ zone, color, from }: { zone: PositionZone; color: string; from
   const [starts] = useState(moves)
   const spread = useSharedValue(starts ? 0 : 1)
   useEffect(() => {
-    spread.value = starts ? withTiming(1, { duration: FILL_MS, easing: FILL_EASING }) : 1
-  }, [starts, spread])
+    spread.value =
+      starts && !reduced ? withTiming(1, { duration: FILL_MS, easing: FILL_EASING }) : 1
+  }, [starts, reduced, spread])
   const animatedProps = useAnimatedProps(() => ({ r: reach * spread.value }))
   return (
     <AnimatedCircle
@@ -724,6 +725,9 @@ function FieldName({
         ? withTiming(FILL_DONE, { duration: FILL_DONE, easing: Easing.linear })
         : FILL_DONE
   }, [selected, slides, reduced, since])
+  useEffect(() => {
+    if (reduced && selected) since.value = FILL_DONE
+  }, [reduced, selected, since])
   // The mark's place beside the name: open while it is picked, and until the ball has gone.
   useEffect(() => {
     if (reduced !== false || !slides) {
