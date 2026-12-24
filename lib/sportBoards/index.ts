@@ -1,6 +1,5 @@
 import { SPORT_BOARDS } from '../drawingSlots'
-import { getSportSlug } from '../intakeUI'
-import { knownSportSlug, resolveSportSlug, type Sport, type SportSlug } from '../sportTokens'
+import { resolveSportSlug, type Sport, type SportSlug } from '../sportTokens'
 import { buildBoard, type BuildOptions } from './build'
 import { badmintonBoard } from './sports/badminton'
 import { baseballBoard } from './sports/baseball'
@@ -93,13 +92,6 @@ export const BOARD_SPECS: Readonly<Record<SportSlug, SportBoardSpec>> = {
 /** The bespoke board spec for a sport (aliases and unknowns resolve via resolveSportSlug). */
 export function boardSpecFor(sport: Sport | string | null | undefined): SportBoardSpec {
   return BOARD_SPECS[resolveSportSlug(sport)]
-}
-
-/** A stored sport's name as the app says it now: an athlete who picked Cross Country trains for Running. */
-export function currentSportName(name: string | null | undefined): string | null {
-  if (!name) return null
-  const slug = knownSportSlug(name)
-  return slug && slug !== getSportSlug(name) ? BOARD_SPECS[slug].name : name
 }
 
 const cache = new Map<string, BoardGeometry>()

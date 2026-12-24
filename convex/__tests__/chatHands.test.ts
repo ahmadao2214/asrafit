@@ -414,6 +414,17 @@ describe('chat hands', () => {
     })
   })
 
+  it('says Running for an athlete who picked Cross Country before the rename', async () => {
+    const { t } = await fixture()
+    await t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      const sportId = await ctx.db.insert('sports', { name: 'Cross Country', gppCategoryId: 1 })
+      await ctx.db.patch(program.intakeResponseId, { sportId })
+    })
+    const read = await t.query(internal.chatHands.readProgram, { clerkId: 'clerk_athlete' })
+    expect(read?.sport).toBe('Running')
+  })
+
   it('reads the sets and status of the exact week when a phase repeats a workout', async () => {
     const { t, sessionId, dayOne } = await fixture()
     await t.run(async (ctx) => {

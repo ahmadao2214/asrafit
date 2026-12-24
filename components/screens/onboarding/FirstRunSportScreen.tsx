@@ -79,14 +79,19 @@ const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
     'runner',
     'jogging',
     'jogger',
-    'cross country',
+    'cross country running',
+    'cross country runner',
     'cross-country',
+    'crosscountry',
     'xc',
     'track (distance)',
     'track distance',
-    'long distance',
     'distance running',
+    'distance runner',
+    'long distance',
     'marathon',
+    '5k',
+    '10k',
   ],
 }
 
@@ -95,7 +100,7 @@ function matchesSearch(slug: SportSlug, query: string): boolean {
   return (
     SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) ||
     slug.includes(query) ||
-    !!SEARCH_ALIASES[slug]?.some((alias) => alias.includes(query))
+    !!SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
   )
 }
 

@@ -77,6 +77,12 @@ export function knownSportSlug(input: string | null | undefined): SportSlug | nu
   return isSportSlug(slug) ? slug : (LEGACY_ALIASES.get(slug) ?? null)
 }
 
+/** A stored sport's name as the app says it now: an athlete who picked Cross Country trains for Running. */
+export function currentSportName(name: string | null | undefined): string | null {
+  if (!name) return null
+  return LEGACY_ALIASES.get(getSportSlug(name)) === 'running' ? 'Running' : name
+}
+
 /** `knownSportSlug`, with basketball for anything unknown. */
 export function resolveSportSlug(input: string | null | undefined): SportSlug {
   return knownSportSlug(input) ?? DEFAULT_SPORT

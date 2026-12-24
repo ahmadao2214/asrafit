@@ -79,6 +79,9 @@ describe('Step 1, the sport', () => {
 
   it.each([
     'distance',
+    'distance runner',
+    'long distance',
+    '5k',
     'Track (Distance)',
     'track distance',
     'cross country',
