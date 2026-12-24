@@ -366,7 +366,7 @@ describe('paths named in AGENTS.md', () => {
 
   it('reports a path that does not exist and skips placeholders', () => {
     const text = [
-      'Reference: `/components/workout/SetEditSheet.tsx` and `lib/__tests__/calculations.test.ts`.',
+      'Reference: `/components/workout/SetEditSheet.tsx` and `lib/__tests__/weeksOnPlan.test.ts`.',
       'Put it in `components/<area>/__tests__/<ComponentName>.test.tsx` or `app/**/__tests__/`.',
     ].join('\n')
     expect(findMissingDocPaths(text, exists)).toEqual(['components/workout/SetEditSheet.tsx'])

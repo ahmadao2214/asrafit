@@ -668,7 +668,7 @@ export function coachingCues(instructions: string | undefined, limit = 6): strin
 export const RPE_EXPLANATION =
   'RPE is how hard the set feels, out of 10. At 10 you could not do one more rep.'
 
-/** Work a tempo means nothing for (DECISIONS.md, 2026-12-15). */
+/** Work a tempo means nothing for. */
 const KINDS_WITHOUT_TEMPO: ReadonlySet<DoseKind> = new Set([
   'hold',
   'carry',

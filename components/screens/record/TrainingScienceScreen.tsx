@@ -165,7 +165,7 @@ function Specs({
 }
 
 /**
- * Training Science, in the arrangement the app already ships. The three phases
+ * Training Science. The three phases
  * are open. The other sections open in place. Phases have no fill. No play.
  */
 export function TrainingScienceScreen({

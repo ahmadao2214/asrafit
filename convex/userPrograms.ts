@@ -57,39 +57,6 @@ import {
  * - Handles intake completion and initial assignment
  * - Tracks progression through phases and weeks
  * - Provides workout lookup parameters
- *
- * ARCHITECTURE DECISIONS (Confirmed by Co-founder):
- *
- * 1. Workout Access Model: HYBRID
- *    - Athletes see ALL workouts for their training block (can browse/plan)
- *    - Can ONLY input data (sets, reps, weight, RPE) on SCHEDULED workout of day
- *    - Exception: injury reported → coach approval to modify (future feature)
- *
- * 2. Phase Accessibility: SEQUENTIAL (Linear Progression)
- *    - Athletes access programming based on intake assignment
- *    - Must complete GPP before unlocking SPP
- *    - Must complete SPP before unlocking SSP
- *
- * 3. Skill Level: AUTO-CALCULATED + MANUAL OVERRIDE + PROGRESSION
- *    - Initially calculated from intake assessment (yearsOfExperience)
- *    - Can be manually changed by athlete
- *    - Advances upon training block completion via re-assessment
- *
- * 4. Rest Days: Clearly indicated with no structured exercise
- *    - Recommendations based on recent training: caloric surplus, foam rolling, 8+ sleep
- *
- * 5. Program Reset: After 2+ weeks absence, restart from beginning
- *    - Pause/freeze feature available with coach approval (future)
- *
- * 6. Progress Metrics:
- *    - Completion: individual days → weeks → training blocks (~4 weeks)
- *    - Coverage: unique exercises performed / total available
- *    - Consistency: average workouts per week, streaks
- *
- * FUTURE: Re-assessment Intake
- * - After completing a training block, trigger re-assessment
- * - Example: "In intake you said you can hold plank for 2 min,
- *   now try around-the-worlds" → skill level advances
  */
 
 // Shared validators
@@ -275,7 +242,7 @@ export function weeksOnPlanOf(
 /**
  * Get user's progress summary with all metrics
  *
- * HYBRID MODEL: Shows scheduled workout + unlocked phases for browsing
+ * Shows the scheduled workout and the unlocked phases
  * PROGRESS METRICS: Completion (days/weeks/blocks), coverage, consistency
  */
 export const getProgressSummary = query({
@@ -332,7 +299,7 @@ export const getProgressSummary = query({
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
 
     return {
-      // Scheduled workout pointer (HYBRID MODEL)
+      // Scheduled workout pointer
       scheduledPhase: program.currentPhase,
       scheduledWeek: program.currentWeek,
       scheduledDay: program.currentDay,
@@ -364,9 +331,7 @@ export const getProgressSummary = query({
 })
 
 /**
- * Get unlocked phases for browse functionality (HYBRID MODEL)
- * Athletes can VIEW any workout within unlocked phases
- * Athletes can only INPUT data on scheduled workout
+ * The phases the athlete has unlocked. They can open and start workouts in these.
  */
 export const getUnlockedPhases = query({
   args: {},

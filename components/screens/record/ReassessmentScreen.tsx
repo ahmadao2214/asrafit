@@ -47,7 +47,7 @@ export interface ReassessmentScreenProps {
   /** The save is slow: the button goes to Today while it carries on. */
   canLeave?: boolean
   /**
-   * The choice that was saved. The finished play stays still until then; once
+   * Set once the check-in is saved. The finished play stays still until then; once
    * set, its leg draws on (`SportBoard` variant `nextLeg`) and the one button
    * goes to Today.
    */
@@ -61,7 +61,7 @@ export interface ReassessmentScreenProps {
 
 /**
  * Reassessment, step 3 of 3 (DESIGN.md: Instrument). The result in words.
- * The finished play stays still while they choose. A saved choice draws its
+ * The finished play stays still until the check-in is saved. Saving draws its
  * leg on this same screen (`SportBoard` variant `nextLeg`). That moment is
  * not a second route.
  * Phases are words; no phase fill.

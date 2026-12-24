@@ -3,9 +3,8 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import { ReplayMask } from './ReplayMask'
 
 /**
- * Keeps a whole screen, or with `style` a part of one, out of session replays
- * (ADR 0005 / S4). The route gate
- * already stops recording here (lib/analyticsRoutes.ts). This covers the frames
+ * Keeps a whole screen, or with `style` a part of one, out of session replays.
+ * The route gate already stops recording here (lib/analyticsRoutes.ts). This covers the frames
  * around the switch, while a screen slides in or a stop is on its way.
  *
  * Web renders `data-ph-no-capture="true"`. PostHog ignores that attribute by

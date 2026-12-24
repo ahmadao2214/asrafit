@@ -62,7 +62,7 @@ Before this PR, step 4 never fired for a new email, Google or Apple sign-up. `se
 
 It isn't added here because there's no evidence yet that the path happens, and Convex's unfinished-account count gives an upper bound. Only this event would count (a) exactly, which is the reason to add it if that number starts to matter. A new event also widens what PostHog receives, which is Azhar's call. Two more items left out on purpose:
 
-- **An `error_boundary_shown` event.** It would add nothing for (b2): the root boundary unmounts telemetry, so the event would be dropped. Sentry owns errors (DECISIONS.md, 2026-12-18).
+- **An `error_boundary_shown` event.** It would add nothing for (b2): the root boundary unmounts telemetry, so the event would be dropped. Sentry owns errors.
 - **A `$screen` for the error screen.** Same reason.
 
 ## Web: one anonymous ID per page load

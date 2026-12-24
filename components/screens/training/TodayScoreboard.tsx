@@ -3,8 +3,7 @@
  * instrument ground that follows the day like a broadcast graphic.
  *
  *   status strip   PRE-GAME · LIVE · PAUSED · OFF DAY · PREVIEW · NO PLAN YET (none once done)
- *   title row      the workout's name (Display); a button into the workout detail;
- *                  Done beside it once logged
+ *   title row      the workout's name (Display); a button into the workout detail
  *   readouts       two tabular numbers, each digit in a fixed cell
  *   ticker         one key and one line ("TIP-OFF  Back Squat first")
  *   warm-up row    PRE-GAME only: opens the warm-up sheet over Today
