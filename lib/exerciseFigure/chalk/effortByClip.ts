@@ -150,7 +150,7 @@ export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {
   high_knees: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
   a_skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 4 },
   b_skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
-  skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
+  skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
   power_skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
   carioca: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
   lateral_shuffle: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 1 },
