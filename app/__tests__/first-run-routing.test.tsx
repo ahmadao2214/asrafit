@@ -18,6 +18,9 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 jest.mock('../../hooks/useAuth', () => ({ useAuth: () => mockAuth }))
+jest.mock('@clerk/clerk-expo', () => ({
+  useUser: () => ({ isLoaded: true, user: mockAuth.isAuthenticated ? { id: 'user_1' } : null }),
+}))
 
 let mockProgramState: { hasLinkedIntake?: boolean } | null | undefined
 jest.mock('convex/react', () => ({ useQuery: () => mockProgramState }))

@@ -537,7 +537,12 @@ export function Scoreboard({
 // THE SCHEDULE UNDER THE BOARD
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The next sessions after today, at most two: "Up next", then the one after. */
+/** "Friday 27", or "Friday, Jan 15" a week or more away. */
+export function spokenDay({ dayName, month, date }: UpNextData): string {
+  return month ? `${dayName}, ${month} ${date}` : `${dayName} ${date}`
+}
+
+/** The next sessions to do, at most two: "Up next", then the one after. */
 export function ScheduleRows({
   upcoming: all,
   onOpen,
@@ -564,11 +569,11 @@ export function ScheduleRows({
         const i = at + shownOnBoard
         return (
           <Pressable
-            key={`${u.dayShort}-${u.date}`}
+            key={`${u.dateISO}-${u.templateId}`}
             onPress={() => onOpen?.(u.templateId, u.slot)}
             testID={i === 0 ? `${idPrefix}-up-next` : `${idPrefix}-up-next-${i + 1}`}
             accessibilityRole="button"
-            accessibilityLabel={`${i === 0 ? 'Up next' : 'Then'}: ${u.dayName} ${u.date}, ${u.name}${u.meta ? `, ${u.meta}` : ''}`}
+            accessibilityLabel={`${i === 0 ? 'Up next' : 'Then'}: ${spokenDay(u)}, ${u.name}${u.meta ? `, ${u.meta}` : ''}`}
             style={{ ...ROW_PRESS, minHeight: 64, justifyContent: 'center' }}
           >
             <XStack
@@ -584,6 +589,7 @@ export function ScheduleRows({
                 <SectionTitle numeric accessibilityRole="text">
                   {String(u.date)}
                 </SectionTitle>
+                {u.month ? <Caption>{u.month}</Caption> : null}
               </YStack>
               <YStack flex={1} gap="$0.5">
                 <Body fontWeight="600">{u.name}</Body>

@@ -9,6 +9,7 @@
 //   node scripts/ci/run-bun-tests.mjs [bun test flags] [path patterns]
 //   node scripts/ci/run-bun-tests.mjs --randomize
 //   node scripts/ci/run-bun-tests.mjs --processes 4   (CI: share the files between processes)
+//   node scripts/ci/run-bun-tests.mjs --shard 1/2     (CI: run one share of the files)
 //   node scripts/ci/run-bun-tests.mjs convex/__tests__/userPrograms
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -136,6 +137,20 @@ export function takeProcesses(argv) {
   return { processes, rest: [...argv.slice(0, at), ...argv.slice(at + 2)] }
 }
 
+// Takes our own `--shard <i>/<n>` out of the args, as Jest writes it.
+export function takeShard(argv) {
+  if (argv.some((arg) => arg.startsWith('--shard='))) {
+    throw new Error('Write --shard <i>/<n>, with a space.')
+  }
+  const at = argv.indexOf('--shard')
+  if (at === -1) return { shard: 1, shards: 1, rest: argv }
+  const [, shard, shards] = (/^(\d+)\/(\d+)$/.exec(argv[at + 1] ?? '') ?? []).map(Number)
+  if (!(shard >= 1 && shard <= shards)) {
+    throw new Error(`--shard needs <i>/<n>, such as 1/2 (got ${argv[at + 1]}).`)
+  }
+  return { shard, shards, rest: [...argv.slice(0, at), ...argv.slice(at + 2)] }
+}
+
 // Deals the files out in turn. The slowest files sit next to each other by name
 // (exerciseFigurePonytail*, trainingDays*), so this also spreads them out.
 export function splitFiles(files, count) {
@@ -192,9 +207,15 @@ async function runInParallel(flags, files, processes) {
 }
 
 async function main() {
-  const { processes, rest } = takeProcesses(process.argv.slice(2))
+  const { shard, shards, rest: unsharded } = takeShard(process.argv.slice(2))
+  const { processes, rest } = takeProcesses(unsharded)
   const { flags, patterns } = parseArgs(rest)
-  const files = selectFiles(bunTestFiles(), patterns)
+  const selected = selectFiles(bunTestFiles(), patterns)
+  const files = splitFiles(selected, shards)[shard - 1] ?? []
+  if (selected.length && !files.length) {
+    console.log(`[bun test] no file falls to shard ${shard}/${shards}; nothing to run.`)
+    return 0
+  }
   if (!files.length) {
     console.log(`[bun test] no Node test file matches ${patterns.join(', ')}; nothing to run.`)
     return patterns.length > 0 ? 1 : 0

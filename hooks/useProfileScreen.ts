@@ -208,7 +208,7 @@ export function useProfileScreen() {
     [editing, sheetLifts, setMaxBySlug, setMultipleMaxes, user?._id]
   )
 
-  const gender = useGenderSheet(user?._id, user?.gender ?? null)
+  const gender = useGenderSheet(user, user?.gender ?? null)
   const experience = useExperienceSheet(
     user?._id,
     program && intakeHistory?.[0]
@@ -255,7 +255,11 @@ export function useProfileScreen() {
  * The gender sheet: what it opened on, and the save. It can be closed mid-save,
  * and belongs to one account, like the Experience sheet below.
  */
-function useGenderSheet(userId: string | undefined, current: Gender | null) {
+function useGenderSheet(
+  user: { _id: string; clerkId: string } | null | undefined,
+  current: Gender | null
+) {
+  const userId = user?._id
   const setGender = useMutation(api.users.setGender)
   const [open, setOpen] = useState(false)
   // The value as the sheet opened, kept through the exit animation.
@@ -295,14 +299,15 @@ function useGenderSheet(userId: string | undefined, current: Gender | null) {
       }
     },
     save: async (answer: GenderAnswer) => {
-      if (inFlight.current) return
+      if (inFlight.current || !user) return
       const token = {}
       inFlight.current = token
       setSubmitted(answer)
       setSaving(true)
       setError(null)
       try {
-        await setGender({ gender: genderToSave(answer) })
+        // A save queued offline must not land on whoever signs in next.
+        await setGender({ gender: genderToSave(answer), expectedClerkId: user.clerkId })
         if (inFlight.current === token) {
           setSubmitted(undefined)
           setOpen(false)

@@ -35,7 +35,8 @@ import { ExerciseUnavailable } from './exerciseSelection'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import { focusRefusal, saveTodayFocus, todayWorkoutFor } from './scheduleOverrides'
-import { trainingSchedule, type WorkoutSlot } from './trainingDays'
+import { slotDates } from './slotDates'
+import type { WorkoutSlot } from './trainingDays'
 import {
   answersValidator,
   areTrainingDays,
@@ -47,7 +48,7 @@ import {
   type TrainingDaysPreview,
 } from './trainingDaysChange'
 import { saveEquipmentSetup } from './userPrograms'
-import { planMove, saveMove, slotDates } from './workoutCalendar'
+import { planMove, saveMove } from './workoutCalendar'
 import {
   BODYWEIGHT_SETUP,
   GYM_SETUP,
@@ -259,13 +260,11 @@ async function nextWorkoutWith(ctx: QueryCtx, who: Athlete, equipmentSetup: Equi
     openSession(ctx, user),
   ])
   const running = open && completion.openSlot(open)
-  const schedule = trainingSchedule(program, completion.intake)
-  const { planned } = slotDates(program, schedule, completion, {})
+  const { schedule, planned } = slotDates(program, completion, {})
   const next = schedule.slots
     .filter(
       (slot) =>
         slot.phase === program.currentPhase &&
-        slot.week >= program.currentWeek &&
         !completion.isSlotDone(slot) &&
         !(running && slotKey(running) === slotKey(slot)) &&
         completion.workoutAt(slot)

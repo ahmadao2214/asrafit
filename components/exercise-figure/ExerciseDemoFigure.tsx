@@ -21,6 +21,8 @@ export interface ExerciseDemoFigureProps {
   skinTone?: SkinTone
   /** Hold the opening pose for comparing colours in Settings. */
   holdOpeningPose?: boolean
+  /** Rest on the teaching pose, for a figure behind a sheet or in the background. Default false. */
+  paused?: boolean
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -53,6 +55,7 @@ export function ExerciseDemoFigure({
   athlete = 'standard',
   skinTone,
   holdOpeningPose = false,
+  paused = false,
   width,
   maxHeight,
   fallback,
@@ -74,6 +77,7 @@ export function ExerciseDemoFigure({
       athlete={athlete}
       skinTone={skinTone}
       holdOpeningPose={holdOpeningPose}
+      paused={paused}
       width={width}
       maxHeight={maxHeight}
       fallback={fallback}

@@ -1,204 +1,380 @@
-import React from 'react'
-import { Pressable } from 'react-native'
-import { Check, ChevronRight } from '@tamagui/lucide-icons'
-import { View, XStack, YStack } from 'tamagui'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Platform,
+  View,
+  useWindowDimensions,
+  type HostInstance,
+  type ViewStyle,
+} from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import { YStack } from 'tamagui'
+import {
+  MonthCalendar,
+  SCREEN_GUTTER,
+  dayAtPoint,
+  pointOfDay,
+  useGridSize,
+  type CalendarMark,
+  type CalendarSchedule,
+} from '../../calendar/MonthCalendar'
+import { dayTitle, isoOf, monthOf } from '../../../lib/monthCalendar'
+import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import {
+  canMove,
+  monthCellLabel,
+  moveRefusal,
+  type MonthScheduleData,
+  type ScheduleDay,
+  type ScheduleMoveState,
+  type ScheduleSession,
+  type ScheduleTarget,
+} from '../../../lib/trainingScreens'
+import { dateToDayNumber } from '../../../lib/weeksOnPlan'
 import {
   Body,
   Caption,
-  Divider,
+  DIVIDER_OPACITY,
   SectionTitle,
   Supporting,
   SystemThemeProvider,
-  TextAction,
+  hexWithAlpha,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
-import { ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
-import { MONTH_MOVE_HINT, type MonthScheduleData } from '../../../lib/trainingScreens'
-import { PeriodNavigator, ScheduleTopBar, type ScheduleView } from './ProgramWeekScheduleScreen'
+import {
+  NO_MOVE,
+  ScheduleTopBar,
+  SessionCard,
+  type ScheduleView,
+} from './ProgramWeekScheduleScreen'
+import { focusOn, sayNotice, useScheduleMoveBar } from './ScheduleMoveBar'
+import { TrainingScreen } from './TrainingParts'
+import { useHoldResponder, useScheduleDrag, type DragSurface } from './useScheduleDrag'
 
-const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
-const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+/** Dragging is the one thing here that nothing on the screen shows. */
+export const MONTH_HELPER = 'Hold a workout to drag it to another day.'
 
-/** The move line's action when the week's free days fall in another month. */
-export const MONTH_WEEK_VIEW_ACTION = 'Use the Week view'
+/** Resting this close to the side of the screen turns the page: once, then steadily. */
+const SIDE = 22
+const TURN_AFTER_MS = 500
+const TURN_AGAIN_MS = 900
 
-const CELL_HEIGHT = 60
-const CELL_WIDTH = `${100 / 7}%` as const
-const TODAY_RING = 36
+const CARD_WIDTH = 224
+/** The held card rides above the finger, which would cover it. */
+const CARD_LIFT = 24
 
-type Cell = { date: number; weekday: number } | null
+const NO_SELECT =
+  Platform.OS === 'web'
+    ? ({ userSelect: 'none', WebkitTouchCallout: 'none' } as unknown as ViewStyle)
+    : null
 
-function monthWeeks(month: Pick<MonthScheduleData, 'firstWeekday' | 'days'>): Cell[][] {
-  const cells: Cell[] = []
-  for (let i = 0; i < month.firstWeekday; i++) cells.push(null)
-  for (let date = 1; date <= month.days; date++) {
-    cells.push({ date, weekday: (month.firstWeekday + date - 1) % 7 })
+/** What a screen reader hears after a workout's name. */
+function stateOf(workout: ScheduleSession): string {
+  switch (workout.fixed) {
+    case 'done':
+      return ', Done'
+    case 'locked':
+      return ', Locked'
+    case 'in-progress':
+      return ', In progress'
+    default:
+      return ''
   }
-  while (cells.length % 7 !== 0) cells.push(null)
-  const weeks: Cell[][] = []
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
-  return weeks
-}
-
-function DayCell({
-  cell,
-  month,
-  onSelectDate,
-  onDropOnDate,
-  testID,
-}: {
-  cell: Cell
-  month: MonthScheduleData
-  onSelectDate?: (date: number) => void
-  onDropOnDate?: (date: number) => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  if (!cell) return <YStack width={CELL_WIDTH} minH={CELL_HEIGHT} />
-
-  const { date, weekday } = cell
-  const isToday = date === month.today
-  const isDone = month.done.includes(date)
-  const upcoming = month.upcoming[date]
-  const hasSession = isToday || isDone || Boolean(upcoming)
-  const isSelected = month.selectedDate === date
-  // While a workout is picked up, a free date from today on is where it can go.
-  const isDrop = Boolean(month.moving && month.dropDates?.[date] && onDropOnDate)
-  const status = isToday ? 'Today' : isDone ? 'Done' : upcoming ? upcoming : null
-  const label = `${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}${status ? `, ${status}` : ''}`
-
-  if (isDrop) {
-    const movingName = month.selected?.name ?? 'workout'
-    return (
-      <Pressable
-        onPress={() => onDropOnDate?.(date)}
-        testID={`${testID}-drop-${date}`}
-        accessibilityRole="button"
-        accessibilityLabel={`Move ${movingName} to ${WEEKDAY_NAMES[weekday]}, ${month.monthShort} ${date}`}
-        style={{ width: CELL_WIDTH, minHeight: CELL_HEIGHT }}
-      >
-        <YStack width="100%" minH={CELL_HEIGHT} items="center" pt="$1" pointerEvents="none">
-          <YStack
-            width={TODAY_RING}
-            height={TODAY_RING}
-            rounded={TODAY_RING / 2}
-            borderWidth={1.5}
-            borderStyle="dashed"
-            borderColor={roles.marker}
-            items="center"
-            justify="center"
-          >
-            <Body numeric>{String(date)}</Body>
-          </YStack>
-        </YStack>
-      </Pressable>
-    )
-  }
-
-  const inner = (
-    <YStack
-      width="100%"
-      minH={CELL_HEIGHT}
-      items="center"
-      pt="$1"
-      gap="$0.5"
-      pointerEvents={hasSession && onSelectDate ? 'none' : 'auto'}
-    >
-      <YStack
-        width={TODAY_RING}
-        height={TODAY_RING}
-        rounded={TODAY_RING / 2}
-        borderWidth={isToday || isSelected ? 2 : 0}
-        borderColor={isToday || isSelected ? roles.marker : 'transparent'}
-        items="center"
-        justify="center"
-      >
-        <Body numeric fontWeight={isToday || isSelected || upcoming ? '700' : '400'}>
-          {String(date)}
-        </Body>
-      </YStack>
-      {isToday ? (
-        <View aria-hidden width={5} height={5} rounded={3} bg={roles.marker} />
-      ) : isDone ? (
-        <YStack aria-hidden>
-          <Check size={12} color={roles.words} />
-        </YStack>
-      ) : upcoming ? (
-        <Caption text="center" testID={`${testID}-upcoming-${date}`}>
-          {upcoming}
-        </Caption>
-      ) : null}
-    </YStack>
-  )
-
-  if (hasSession && onSelectDate) {
-    return (
-      <Pressable
-        onPress={() => onSelectDate(date)}
-        testID={`${testID}-date-${date}`}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ selected: isSelected }}
-        style={{ width: CELL_WIDTH, minHeight: CELL_HEIGHT }}
-      >
-        {inner}
-      </Pressable>
-    )
-  }
-
-  return (
-    <YStack
-      width={CELL_WIDTH}
-      minH={CELL_HEIGHT}
-      testID={`${testID}-date-${date}`}
-      accessible
-      accessibilityLabel={label}
-    >
-      {inner}
-    </YStack>
-  )
 }
 
 export interface ProgramMonthScreenProps extends MonthScheduleData {
+  /** The move under way, shared with the Week view. */
+  move?: ScheduleMoveState
   sport?: Sport | string
   scheme?: Scheme
   onBack?: () => void
   onChangeView?: (view: ScheduleView) => void
-  onPreviousMonth?: () => void
-  onNextMonth?: () => void
-  onSelectDate?: (date: number) => void
-  onOpenWorkout?: () => void
-  /** Picks the selected workout up; the free dates then take a tap. */
-  onReschedule?: () => void
-  /** While moving: a free date was tapped. */
-  onDropOnDate?: (date: number) => void
+  onChangeMonth?: (month: number) => void
+  onSelectDay?: (day: number) => void
+  onReturnToToday?: () => void
+  /** Move on the day's workout: pick it up, so the days that take it show themselves. */
+  onPickUp?: (workout: ScheduleSession) => void
+  /** Dropped on a day that takes it, or that day tapped while picked up. */
+  onMoveTo?: (source: ScheduleSession, target: ScheduleTarget) => void
+  onNotice?: (notice: string | null) => void
   onCancelMove?: () => void
+  onOpenWorkout?: (workout: ScheduleSession) => void
   onSelectTab?: (tab: SystemTabId) => void
+  /** Tests hold a drag still: the workout on one date, over another. */
+  heldDrag?: { sourceISO: string; overISO: string | null; x: number; y: number }
   testID?: string
 }
 
 function ProgramMonthInner({
   sport,
   scheme,
+  today,
+  firstDay,
+  lastDay,
+  month,
+  selectedDay,
+  days,
+  move = NO_MOVE,
   onBack,
   onChangeView,
-  onPreviousMonth,
-  onNextMonth,
-  onSelectDate,
-  onOpenWorkout,
-  onReschedule,
-  onDropOnDate,
+  onChangeMonth,
+  onSelectDay,
+  onReturnToToday,
+  onPickUp,
+  onMoveTo,
+  onNotice,
   onCancelMove,
+  onOpenWorkout,
   onSelectTab,
+  heldDrag,
   testID,
-  ...month
 }: Required<Pick<ProgramMonthScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<ProgramMonthScreenProps, 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
-  const weeks = monthWeeks(month)
-  const selected = month.selected
+  const { picked, notice, saving } = move
+  const { width } = useWindowDimensions()
+  const { height } = useGridSize()
+  const [choosing, setChoosing] = useState(false)
+  const gridRef = useRef<HostInstance>(null)
+
+  const byDay = useMemo(() => {
+    const map = new Map<number, ScheduleSession[]>()
+    for (const row of days) {
+      if (row.kind !== 'session') continue
+      const day = dateToDayNumber(row.dateISO)
+      map.set(day, [...(map.get(day) ?? []), row])
+    }
+    return map
+  }, [days])
+  const marks = useMemo(
+    () =>
+      [...byDay].flatMap(([day, workouts]) =>
+        workouts
+          .filter((w) => w.fixed === 'done')
+          .map((w): CalendarMark => ({ id: w.sessionId ?? w.key, day, status: 'done' }))
+      ),
+    [byDay]
+  )
+
+  /** Where the pages are, and what the finger rests on, read between renders. */
+  const grid = useRef({
+    month,
+    size: { width, height },
+    first: monthOf(firstDay),
+    last: monthOf(lastDay),
+    onChangeMonth,
+    at: null as { x: number; y: number } | null,
+    source: null as number | null,
+    /** The month the held card was last placed over. */
+    seen: month,
+    side: 0 as -1 | 0 | 1,
+    turnAt: 0,
+  })
+  Object.assign(grid.current, {
+    month,
+    first: monthOf(firstDay),
+    last: monthOf(lastDay),
+    onChangeMonth,
+  })
+  const measure = useCallback(() => {
+    gridRef.current?.measureInWindow((x, y, w, h) => {
+      if (w <= 0) return
+      grid.current.at = { x, y }
+      grid.current.size = { width: w, height: h }
+    })
+  }, [])
+
+  const surface = useMemo((): DragSurface => {
+    const G = grid.current
+    const cardAt = (x: number, y: number) => ({
+      x: Math.max(8, Math.min(G.size.width - CARD_WIDTH - 8, x - CARD_WIDTH / 2)),
+      y: y - CARD_LIFT,
+    })
+    return {
+      begin: (workout) => {
+        measure()
+        G.source = dateToDayNumber(workout.dateISO)
+        G.seen = G.month
+        G.side = 0
+      },
+      place: ({ x, y }) => cardAt(x - (G.at?.x ?? 0), y - (G.at?.y ?? 0)),
+      home: () => {
+        const point = G.source === null ? null : pointOfDay(G.month, G.size, G.source)
+        return point && cardAt(point.x, point.y)
+      },
+      dateAt: ({ x, y }) => {
+        if (!G.at) return undefined
+        const day = dayAtPoint(G.month, G.size, x - G.at.x, y - G.at.y)
+        return day === null ? null : isoOf(day)
+      },
+      frame: ({ x }) => {
+        const now = Date.now()
+        const left = G.at?.x ?? 0
+        const side = x < left + SIDE ? -1 : x > left + G.size.width - SIDE ? 1 : 0
+        if (side !== G.side) {
+          G.side = side
+          G.turnAt = now + TURN_AFTER_MS
+        } else if (side !== 0 && now >= G.turnAt) {
+          const to = G.month + side
+          G.turnAt = now + TURN_AGAIN_MS
+          if (to >= G.first && to <= G.last) G.onChangeMonth?.(to)
+        }
+        const turned = G.seen !== G.month
+        G.seen = G.month
+        return turned
+      },
+    }
+  }, [measure])
+
+  const heldSource = heldDrag && byDay.get(dateToDayNumber(heldDrag.sourceISO))?.find(canMove)
+  const { api, held, lifted, note, source, targets, x, y, scale } = useScheduleDrag({
+    days,
+    picked,
+    saving,
+    surface,
+    onDrop: (from, target) => onMoveTo?.(from, target),
+    onNotice,
+    onCancelMove,
+    initial:
+      heldDrag && heldSource
+        ? { source: heldSource, over: heldDrag.overISO, x: heldDrag.x, y: heldDrag.y }
+        : undefined,
+  })
+  const hold = useHoldResponder(api, measure)
+
+  const selectDay = (day: number) => {
+    if (!picked) {
+      onSelectDay?.(day)
+      return
+    }
+    const iso = isoOf(day)
+    const target = targets[iso]
+    if (target) onMoveTo?.(picked, target)
+    else if (iso === picked.dateISO) onCancelMove?.()
+    else sayNotice(moveRefusal(days, picked, iso) ?? 'That day has passed.', onNotice)
+  }
+  const labelOf = (day: number) => {
+    const iso = isoOf(day)
+    const target = targets[iso]
+    if (target) return target.spoken
+    const workouts = byDay.get(day) ?? []
+    const what = workouts.map((w) => `${w.name}${stateOf(w)}`).join(', ') || 'Rest'
+    return `${day === today ? 'Today, ' : ''}${dayTitle(day)}, ${what}`
+  }
+
+  const lift = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
+  }))
+  const { panHandlers, onLongPress, onPressOut } = hold
+  const schedule = useMemo((): CalendarSchedule => {
+    const open = (day: number) => byDay.get(day)?.filter((w) => w.fixed !== 'done') ?? []
+    return {
+      lastDay,
+      wordOf: (day) => {
+        const [workout] = open(day)
+        return workout ? { word: monthCellLabel(workout.name), faded: !canMove(workout) } : null
+      },
+      plannedIn: (of) =>
+        [...byDay.keys()].reduce((n, day) => n + (monthOf(day) === of ? open(day).length : 0), 0),
+      source: source ? dateToDayNumber(source.dateISO) : null,
+      takes: (day) => isoOf(day) in targets,
+      over: held?.over && targets[held.over] ? dateToDayNumber(held.over) : null,
+      held: held !== null,
+      // With a workout picked up, every press on a day answers it, slow ones too
+      onHold: picked
+        ? undefined
+        : (day, event) => {
+            const workouts = byDay.get(day)
+            const workout = workouts?.find(canMove) ?? workouts?.[0]
+            if (workout) onLongPress(workout, event)
+          },
+      onLetGo: onPressOut,
+      frame: (pages) => (
+        <View
+          ref={gridRef}
+          {...panHandlers}
+          testID={`${testID}-grid`}
+          style={[NO_SELECT, lifted ? { zIndex: 10 } : null]}
+        >
+          {pages}
+          {lifted ? (
+            <Animated.View
+              pointerEvents="none"
+              aria-hidden
+              // No height of its own: the card grows up from the finger
+              style={[{ position: 'absolute', top: 0, left: 0, width: CARD_WIDTH }, lift]}
+              testID={`${testID}-held`}
+            >
+              <YStack
+                position="absolute"
+                b={0}
+                l={0}
+                r={0}
+                px="$3"
+                py="$2"
+                rounded={RADIUS_ROLES.container}
+                bg={roles.instrumentBackground}
+                borderWidth={note?.takes ? 2 : 1}
+                borderColor={
+                  note?.takes ? roles.marker : hexWithAlpha(roles.words, DIVIDER_OPACITY)
+                }
+              >
+                <Body fontWeight="600" numberOfLines={1}>
+                  {lifted.name}
+                </Body>
+                <Supporting
+                  numberOfLines={2}
+                  color={note?.takes ? 'marker' : undefined}
+                  opacity={note?.takes ? 1 : undefined}
+                  fontWeight={note?.takes ? '700' : '400'}
+                  testID={`${testID}-held-note`}
+                >
+                  {note?.text ?? lifted.dateLabel}
+                </Supporting>
+              </YStack>
+            </Animated.View>
+          ) : null}
+        </View>
+      ),
+    }
+  }, [
+    byDay,
+    lastDay,
+    picked,
+    source,
+    targets,
+    held,
+    lifted,
+    note,
+    lift,
+    roles,
+    panHandlers,
+    onLongPress,
+    onPressOut,
+    testID,
+  ])
+
+  // Cancel leaves the screen when it is pressed: focus goes to the listed workout
+  const listedRef = useRef<unknown>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    if (cancelled.current && !picked) focusOn(listedRef.current)
+    cancelled.current = false
+  }, [picked])
+  const footer = useScheduleMoveBar({
+    picked,
+    notice,
+    onCancelMove: () => {
+      cancelled.current = true
+      onCancelMove?.()
+    },
+    testID,
+  })
+  const listed = selectedDay === null ? [] : (byDay.get(selectedDay) ?? [])
+  const canDrag = days.some(
+    (d) => canMove(d) && monthOf(dateToDayNumber(d.dateISO)) === month && !picked
+  )
 
   return (
     <TrainingScreen
@@ -207,120 +383,59 @@ function ProgramMonthInner({
       ground="instrument"
       activeTab="program"
       onSelectTab={onSelectTab}
+      footer={footer}
+      scroll={{ scrollEnabled: !held }}
       testID={testID}
     >
-      <YStack gap="$3">
-        <ScheduleTopBar view="month" onChangeView={onChangeView} onBack={onBack} testID={testID} />
-        <PeriodNavigator
-          title={month.label}
-          supporting={month.phaseLabel}
-          unit="month"
-          onPrevious={onPreviousMonth}
-          onNext={onNextMonth}
-          testID={testID}
+      <ScheduleTopBar view="month" onChangeView={onChangeView} onBack={onBack} testID={testID} />
+      <YStack gap="$2">
+        <MonthCalendar
+          today={today}
+          firstDay={firstDay}
+          month={month}
+          onChangeMonth={(to) => onChangeMonth?.(to)}
+          choosing={choosing}
+          onChoosing={setChoosing}
+          selectedDay={selectedDay}
+          onSelectDay={selectDay}
+          onReturn={() => onReturnToToday?.()}
+          returnLabel="Today"
+          marksOf={() => marks}
+          doneIn={(of) => marks.filter((mark) => monthOf(mark.day) === of).length}
+          labelOf={labelOf}
+          schedule={schedule}
+          testID={`${testID}-calendar`}
         />
+        {canDrag && !choosing ? (
+          <Caption testID={`${testID}-helper`}>{MONTH_HELPER}</Caption>
+        ) : null}
       </YStack>
 
-      <YStack testID={`${testID}-grid`}>
-        <XStack pb="$2" aria-hidden>
-          {WEEKDAY_LETTERS.map((letter, index) => (
-            <Caption
-              key={`${letter}-${index}`}
-              width={CELL_WIDTH}
-              text="center"
-              testID={`${testID}-weekday-${index}`}
-            >
-              {letter}
-            </Caption>
+      {selectedDay !== null && !picked && !choosing ? (
+        <YStack gap="$2" testID={`${testID}-selected-day`}>
+          <SectionTitle numeric>{dayTitle(selectedDay)}</SectionTitle>
+          {listed.length === 0 ? <Supporting>Rest</Supporting> : null}
+          {listed.map((workout, index) => (
+            <SessionCard
+              key={workout.key}
+              entry={workout}
+              rowID={`${testID}-workout-${index}`}
+              openRef={index === 0 ? (node) => void (listedRef.current = node) : undefined}
+              showMove={canMove(workout)}
+              onMove={onPickUp ? () => onPickUp(workout) : undefined}
+              onOpen={onOpenWorkout ? () => onOpenWorkout(workout) : undefined}
+            />
           ))}
-        </XStack>
-        {weeks.map((week, row) => (
-          <YStack key={row}>
-            {row > 0 ? <Divider sport={sport} scheme={scheme} /> : null}
-            <XStack pt="$1.5">
-              {week.map((cell, column) => (
-                <DayCell
-                  key={cell ? cell.date : `empty-${row}-${column}`}
-                  cell={cell}
-                  month={month}
-                  onSelectDate={month.moving ? undefined : onSelectDate}
-                  onDropOnDate={onDropOnDate}
-                  testID={testID}
-                />
-              ))}
-            </XStack>
-          </YStack>
-        ))}
-      </YStack>
-
-      {selected ? (
-        <ListCard testID={`${testID}-selected-day`}>
-          <YStack px="$4" pt="$3" pb="$1" gap="$1">
-            <Caption numeric>{selected.label}</Caption>
-            <Pressable
-              onPress={onOpenWorkout}
-              accessibilityRole="button"
-              accessibilityLabel={`${selected.name}${selected.meta ? `, ${selected.meta.replace(' · ', ', ')}` : ''}. Open workout.`}
-              style={{ ...ROW_PRESS, minHeight: MIN_TOUCH }}
-            >
-              <XStack items="center" gap="$3" pointerEvents="none">
-                <YStack flex={1} gap="$0.5">
-                  <SectionTitle accessibilityRole="text">{selected.name}</SectionTitle>
-                  {selected.meta ? <Supporting numeric>{selected.meta}</Supporting> : null}
-                </YStack>
-                <YStack aria-hidden>
-                  <ChevronRight size={18} color={roles.words} />
-                </YStack>
-              </XStack>
-            </Pressable>
-            <Divider sport={sport} scheme={scheme} />
-            {month.moving && month.moveInWeekView ? (
-              // The week's free days are in the month before or after: the
-              // Week view opens on that week with the workout still picked up.
-              <YStack gap="$1">
-                <Supporting testID={`${testID}-move-hint`}>{month.moveHint}</Supporting>
-                <XStack items="center" justify="space-between" gap="$3">
-                  <TextAction
-                    label={MONTH_WEEK_VIEW_ACTION}
-                    accessibilityLabel={`Move ${selected.name} in the Week view`}
-                    onPress={() => onChangeView?.('week')}
-                    testID={`${testID}-move-in-week`}
-                  />
-                  <TextAction
-                    label="Cancel"
-                    onPress={onCancelMove}
-                    testID={`${testID}-cancel-move`}
-                  />
-                </XStack>
-              </YStack>
-            ) : month.moving ? (
-              <XStack items="center" justify="space-between" gap="$3">
-                <Supporting flex={1} testID={`${testID}-move-hint`}>
-                  {month.moveHint ?? MONTH_MOVE_HINT}
-                </Supporting>
-                <TextAction
-                  label="Cancel"
-                  onPress={onCancelMove}
-                  testID={`${testID}-cancel-move`}
-                />
-              </XStack>
-            ) : selected.canMove !== false ? (
-              <TextAction
-                label="Reschedule"
-                onPress={onReschedule}
-                testID={`${testID}-reschedule`}
-              />
-            ) : null}
-          </YStack>
-        </ListCard>
+        </YStack>
       ) : null}
     </TrainingScreen>
   )
 }
 
 /**
- * Program month view (Instrument). No play. The month with done days in the
- * words, today ringed in `marker`, and the selected day's workout.
+ * Program's month (Instrument). No play. History's calendar with the workouts
+ * ahead on it: tap a day for its workout, hold one to drag it to another day,
+ * or tap Move and then a day. Any day of any month from today on.
  */
 export function ProgramMonthScreen({
   sport = DEFAULT_SPORT,

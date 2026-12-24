@@ -14,7 +14,11 @@ export const router = {
   canGoBack: jest.fn(() => true),
 }
 
+/** The route's own params, e.g. `{ edit: '1' }` for a question opened from the finish. */
+export const routeParams: { current: Record<string, string> } = { current: {} }
+
 export function resetRouter() {
+  routeParams.current = {}
   for (const fn of Object.values(router)) fn.mockClear()
   router.canGoBack.mockImplementation(() => true)
 }
@@ -24,8 +28,16 @@ export function expoRouterMock() {
   const ReactActual = jest.requireActual('react') as typeof React
   return {
     useFocusEffect: (cb: () => void) => ReactActual.useEffect(cb, [cb]),
+    useNavigation: () => ({ getState: () => undefined }),
     useRouter: () => router,
-    Redirect: ({ href }: { href: string }) => <Text testID="redirect">{href}</Text>,
+    useLocalSearchParams: () => routeParams.current,
+    Redirect: ({ href }: { href: string | { pathname: string; params?: object } }) => (
+      <Text testID="redirect">
+        {typeof href === 'string'
+          ? href
+          : `${href.pathname}?${new URLSearchParams({ ...href.params })}`}
+      </Text>
+    ),
   }
 }
 

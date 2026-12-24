@@ -1,10 +1,11 @@
 import React from 'react'
-import { Text } from 'react-native'
-import { render, within } from '@testing-library/react-native'
+import { Platform, Text } from 'react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { buildFinishClapDeck } from '../../lib/workoutScreens'
 import { CoachSealBoard } from '../board/CoachSealBoard'
+import { FirstRunAboutScreen } from '../screens/onboarding/FirstRunAboutScreen'
 import { SystemSheet } from '../system/SystemSheet'
 import {
   __resetSessionReplayForTests,
@@ -28,6 +29,7 @@ jest.mock('react-native-reanimated', () => ({
   ...jest.requireActual('../../jest/reanimatedMock'),
   useReducedMotion: () => true,
 }))
+jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
 const FLAG = 'EXPO_PUBLIC_SENTRY_MOBILE_REPLAY'
@@ -72,6 +74,28 @@ function seal() {
   )
 }
 
+function about() {
+  const ignore = () => {}
+  return render(
+    <FirstRunAboutScreen
+      sport="basketball"
+      scheme="chalkboard"
+      birthMonth=""
+      birthYear=""
+      ageAnswered={false}
+      onChangeBirthMonth={ignore}
+      onChangeBirthYear={ignore}
+      onContactSupport={ignore}
+      onSelectYears={ignore}
+      onSelectStrengthTrainingExperience={ignore}
+      gender="female"
+      onSelectGender={ignore}
+      onContinue={ignore}
+    />,
+    { wrapper: Providers }
+  )
+}
+
 afterEach(() => {
   __resetSessionReplayForTests()
   delete process.env[FLAG]
@@ -81,6 +105,7 @@ describe('Replay masks on screens that may be recorded', () => {
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
     ['the workout seal', seal, 'seal-static'],
+    ['the First Run gender question', about, 'about-gender'],
   ])('cover %s in a build with the switch', (_name, draw, content) => {
     process.env[FLAG] = '1'
     const mask = draw().getByTestId('replay-mask', HIDDEN)
@@ -90,10 +115,42 @@ describe('Replay masks on screens that may be recorded', () => {
   it.each([
     ['a sheet', sheet, 'sheet-dialog'],
     ['the workout seal', seal, 'seal-static'],
+    ['the First Run gender question', about, 'about-gender'],
   ])('add nothing to %s in every other build', (_name, draw, content) => {
     const { getByTestId, queryByTestId } = draw()
     expect(getByTestId(content, HIDDEN)).toBeTruthy()
     expect(queryByTestId('replay-mask', HIDDEN)).toBeNull()
+  })
+})
+
+describe('The birth month and year sheets', () => {
+  const PICKS = [
+    ['birth-month-3', 'birth-month-field'],
+    ['birth-year-2001', 'birth-year-field'],
+  ]
+
+  it.each(PICKS)('keep %s behind the native mask', (pick, field) => {
+    process.env[FLAG] = '1'
+    const view = about()
+    fireEvent.press(view.getByTestId(field, HIDDEN))
+    const masks = view.getAllByTestId('replay-mask', HIDDEN)
+    expect(masks.some((mask) => within(mask).queryByTestId(pick, HIDDEN))).toBe(true)
+  })
+
+  it.each(PICKS)('leave %s out of the web recorder’s page', (pick, field) => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    const dom = globalThis as { HTMLElement?: unknown }
+    dom.HTMLElement = class {}
+    try {
+      const view = about()
+      fireEvent.press(view.getByTestId(field, HIDDEN))
+      let node = view.getByTestId(pick, HIDDEN).parent
+      while (node && node.props.dataSet?.phNoCapture !== 'true') node = node.parent
+      expect(node).not.toBeNull()
+    } finally {
+      os.restore()
+      delete dom.HTMLElement
+    }
   })
 })
 

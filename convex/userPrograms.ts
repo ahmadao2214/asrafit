@@ -42,7 +42,13 @@ import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator } from './equipmentValidators'
-import { getActiveIdentity, getContinuityUser, requireCurrentUser } from './authHelpers'
+import { strengthTrainingExperienceValidator } from './intakeValidators'
+import {
+  getActiveIdentity,
+  getContinuityUser,
+  requireCurrentUser,
+  requireExpectedAccount,
+} from './authHelpers'
 
 /**
  * User Programs - Active State Management
@@ -483,6 +489,27 @@ function firstLaunchPatch(
 }
 
 /**
+ * Records how long the athlete has done strength training on the intake they
+ * just saved. A mutation of its own, not a `completeIntake` argument: a server
+ * without it still saves the plan, where an unknown argument would refuse the
+ * whole intake. Nothing in the plan reads it.
+ */
+export const saveStrengthTrainingExperience = mutation({
+  args: {
+    intakeResponseId: v.id('intake_responses'),
+    strengthTrainingExperience: strengthTrainingExperienceValidator,
+  },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const intake = await ctx.db.get(args.intakeResponseId)
+    if (!intake || intake.userId !== user._id) throw new Error('Intake not found')
+    await ctx.db.patch(intake._id, {
+      strengthTrainingExperience: args.strengthTrainingExperience,
+    })
+  },
+})
+
+/**
  * Complete intake and create user program
  *
  * Creates:
@@ -509,12 +536,15 @@ export const completeIntake = mutation({
     // The athlete's local date and UTC offset (lib/weeksOnPlan localDayArgs),
     // so a new plan's calendar starts on the athlete's day, not the UTC day.
     ...athleteDayArgs,
+    // The account the app is saving to. Builds from before the check don't send it.
+    expectedClerkId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
     }
+    requireExpectedAccount(identity, args.expectedClerkId)
 
     const user = await ctx.db
       .query('users')

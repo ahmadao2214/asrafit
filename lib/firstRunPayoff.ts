@@ -1,0 +1,376 @@
+/**
+ * What the First Run shows of a plan before it is saved: the week on the days
+ * step, and the size, phases and first week on the finish. Pure functions only.
+ * Every number comes from `programShape`, the function `completeIntake` saves
+ * with, so the screens can't promise a different plan.
+ */
+import { programShape, type ProgramShape, type SkillLevel } from '../convex/programShape'
+import {
+  dayLabel,
+  firstTrainingDate,
+  normalizeTrainingDays,
+  seasonWeeksArg,
+  yearsForChoice,
+  type YearsChoice,
+} from './firstRun'
+import { countdownTo } from './firstRunScorebug'
+import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName, type CategoryId } from './firstRunStory'
+import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
+import { boardSpecFor } from './sportBoards'
+import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
+
+export type { CategoryId } from './firstRunStory'
+
+export const DEFAULT_CATEGORY: CategoryId = 2
+
+export const CATEGORY_LABELS: Readonly<Record<CategoryId, string>> = {
+  1: 'ENDURANCE',
+  2: 'POWER',
+  3: 'ROTATION',
+  4: 'STRENGTH',
+}
+
+/** A sport row's `gppCategoryId`, or the default for one that has none. */
+export function categoryFor(gppCategoryId: number | null | undefined): CategoryId {
+  return gppCategoryId === 1 || gppCategoryId === 3 || gppCategoryId === 4
+    ? gppCategoryId
+    : DEFAULT_CATEGORY
+}
+
+/** "POWER · NOVICE", over the finish's headline. */
+export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): string {
+  return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
+}
+
+/** What the athlete on the stage is about to do, for the sports whose payoff is their own move. */
+const SHARPEN_LINES: Partial<Record<Sport, string>> = {
+  badminton: 'Smash it down.',
+  baseball: 'Send it over the fence.',
+  basketball: 'Take it to the rim.',
+  'cross-country': 'Kick past the last flag.',
+  'ultimate-frisbee': 'Lay out and grab it.',
+  rugby: 'Dive and ground it.',
+  swimming: 'Push long off the block.',
+  diving: 'Jump high, then fold.',
+  cheerleading: 'Jump and hit your toe touch.',
+  gymnastics: 'Swing, jump and tuck.',
+  wrestling: 'Shoot, then drive up.',
+  cricket: 'Drive it through the covers.',
+  'field-hockey': 'Rattle the backboard.',
+  'ice-hockey': 'Rip the slap shot.',
+  lacrosse: 'Fire it top corner.',
+  football: 'Haul in the touchdown.',
+  'general-fitness': 'Explode onto the box.',
+  golf: 'Split the fairway.',
+  pickleball: 'Drop it in the kitchen.',
+  soccer: 'Put it in the upper 90.',
+  softball: 'Send it over the fence.',
+  tennis: 'Hit the winner.',
+  'track-distance': 'Finish through the line.',
+  'track-sprints-jumps': 'Explode out of the blocks.',
+  volleyball: 'Rise above the net.',
+  weightlifting: 'Lock it overhead.',
+  'martial-arts': 'Break the board.',
+}
+
+/** An unknown sport resolves to basketball, but it doesn't dunk (`payoffChainFor`), so it has no line. */
+function ownSharpenLine(sport: Sport | string): string | undefined {
+  const slug = resolveSportSlug(sport)
+  if (slug === 'basketball' && !/^basketball$/i.test(sport.trim())) return undefined
+  return SHARPEN_LINES[slug]
+}
+
+/**
+ * The finish's one quiet line, about what the athlete on the stage is doing.
+ * A sport with its own move names it; every other is told where its plan leads: its first
+ * event, but only when the plan ends before it (`RunwaySummary.endsInTime`).
+ */
+export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime = true): string {
+  switch (cue) {
+    case 'build':
+      return 'Master the base.'
+    case 'train':
+      return 'Add speed.'
+    case 'sharpen':
+      return (
+        ownSharpenLine(sport) ??
+        (endsInTime
+          ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
+          : 'Bring it to game speed.')
+      )
+    case 'ready':
+      return 'Week 1 starts here.'
+  }
+}
+
+// ─── Runway ─────────────────────────────────────────────────────────────────
+
+export interface RunwaySummary extends ProgramShape {
+  /** The last workout lands before the first event. False with no set season. */
+  endsInTime: boolean
+  /** "12 weeks to first game", counted as the scorebug counts it, or "12-week plan". */
+  headline: string
+}
+
+export function buildRunwaySummary({
+  sport,
+  seasonStart,
+  trainingDays,
+  years,
+  now,
+}: {
+  sport: Sport | string
+  seasonStart: string | null
+  /** An empty list is no days, not the default week. */
+  trainingDays: readonly number[]
+  years?: YearsChoice
+  now: Date
+}): RunwaySummary {
+  const daysPerWeek = WEEK_ORDER.filter((day) => trainingDays.includes(day)).length
+  const weeksLeft = seasonWeeksArg(seasonStart, now)
+  const shape = programShape({
+    yearsOfExperience: yearsForChoice(years ?? 'new'),
+    weeksUntilSeason: weeksLeft,
+    trainingDaysPerWeek: daysPerWeek,
+  })
+  // By date, not by week: the weeks left are rounded up, so a plan that fills
+  // them can still end after the first game.
+  const lastSession = lastSessionDate(trainingDays, shape.sessionCount, now)
+  const endsInTime =
+    seasonStart !== null && lastSession !== null && lastSession < parseLocalDate(seasonStart)
+  return {
+    ...shape,
+    endsInTime,
+    headline: endsInTime
+      ? `${countdownWords(seasonStart, now)} to ${boardSpecFor(sport).firstEvent.toLowerCase()}`
+      : `${shape.programWeeks}-week plan`,
+  }
+}
+
+function countdownWords(date: string, now: Date): string {
+  const { count, unit } = countdownTo(date, now)
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
+function parseLocalDate(isoDate: string): Date {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+function shortDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+/** The training days in the seven days that open on the first one, in date order. */
+function firstWeekDates(trainingDays: readonly number[], now: Date): Date[] {
+  const days = normalizeTrainingDays(trainingDays)
+  const start = firstTrainingDate(days, now)
+  return Array.from(
+    { length: 7 },
+    (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+  ).filter((date) => days.includes(date.getDay()))
+}
+
+/** The day of the plan's last workout, one on each training day from the first. Null with none. */
+function lastSessionDate(
+  trainingDays: readonly number[],
+  sessionCount: number,
+  now: Date
+): Date | null {
+  if (sessionCount < 1) return null
+  const week = firstWeekDates(trainingDays, now)
+  const last = week[(sessionCount - 1) % week.length]
+  const weeksOn = Math.floor((sessionCount - 1) / week.length)
+  return new Date(last.getFullYear(), last.getMonth(), last.getDate() + weeksOn * 7)
+}
+
+// ─── Phases ─────────────────────────────────────────────────────────────────
+
+const PHASE_NAMES = ['Build', 'Train', 'Sharpen'] as const satisfies readonly PhaseKey[]
+
+export interface PhaseSpec {
+  name: (typeof PHASE_NAMES)[number]
+  /** "Wks 1–4", or "Wk 1" for a one-week phase. */
+  weeks: string
+  /**
+   * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Build and Train span whole weeks from the
+   * first training day; Sharpen ends on the final workout so it can't pass the first game.
+   */
+  dateRange: string
+}
+
+/** "Dec 23–Jan 19", "Dec 23–29" inside one month, or "Mar 22" for a single day. */
+function shortDateRange(from: Date, to: Date): string {
+  if (
+    from.getFullYear() === to.getFullYear() &&
+    from.getMonth() === to.getMonth() &&
+    from.getDate() === to.getDate()
+  ) {
+    return shortDate(from)
+  }
+  const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear()
+  return `${shortDate(from)}–${sameMonth ? to.getDate() : shortDate(to)}`
+}
+
+export function buildPhaseSpecs({
+  weeksPerPhase,
+  sessionCount,
+  trainingDays,
+  now = new Date(),
+}: {
+  weeksPerPhase: number
+  sessionCount: number
+  /** Week 1 opens on the first of these from `now`. Defaults to the default week. */
+  trainingDays?: readonly number[]
+  now?: Date
+}): PhaseSpec[] {
+  const days = normalizeTrainingDays(trainingDays)
+  const start = firstTrainingDate(days, now)
+  // By calendar day, so a clock change can't move a date.
+  const dayOfPlan = (offset: number) =>
+    new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
+  const lastWorkout = lastSessionDate(days, sessionCount, now)
+  return PHASE_NAMES.map((name, i) => {
+    const from = i * weeksPerPhase + 1
+    const to = (i + 1) * weeksPerPhase
+    const phaseStart = dayOfPlan((from - 1) * 7)
+    const weekEnd = dayOfPlan(to * 7 - 1)
+    const isFinalPhase = i === PHASE_NAMES.length - 1
+    const phaseEnd =
+      isFinalPhase && lastWorkout && lastWorkout >= phaseStart && lastWorkout < weekEnd
+        ? lastWorkout
+        : weekEnd
+    return {
+      name,
+      weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
+      dateRange: shortDateRange(phaseStart, phaseEnd),
+    }
+  })
+}
+
+// ─── Week 1 ─────────────────────────────────────────────────────────────────
+
+/** A row of `api.programTemplates.getWeekOverview`, as far as the First Run needs it. */
+export interface WeekTemplate {
+  /** 1 for the week's first workout. */
+  day: number
+  name: string
+}
+
+/** The week's workouts while the real ones are loading, or can't be. */
+const SLOTS = [
+  'Lower Body A',
+  'Upper Body A',
+  'Power & Conditioning',
+  'Lower Body B',
+  'Upper Body B',
+  'Full Body Athletic',
+  'Active Recovery',
+] as const
+
+export interface Week1Session {
+  /** 0 = Sunday. */
+  day: number
+  /** 0 for the week's first workout. */
+  slotIndex: number
+  name: string
+  date: Date
+  /** "Wed, Dec 23". */
+  dateLabel: string
+  /** "Today", "Tomorrow", or the date again. */
+  whenWord: string
+  /** Today or tomorrow. */
+  isSoon: boolean
+}
+
+interface WeekInput {
+  trainingDays: readonly number[]
+  templates?: readonly WeekTemplate[] | null
+  now: Date
+}
+
+function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekTemplate {
+  return (
+    !!row && Number.isInteger(row.day) && typeof row.name === 'string' && row.name.trim() !== ''
+  )
+}
+
+/**
+ * The first week in the order it is trained. The first workout goes on the
+ * first training day from today, as the saved plan's does, so a week begun on
+ * a Thursday opens with Lower Body A on that day and not on the Monday after.
+ */
+export function buildWeek1Sessions({ trainingDays, templates, now }: WeekInput): Week1Session[] {
+  const rows = (templates ?? []).filter(isTemplate)
+  return firstWeekDates(trainingDays, now).map((date, slotIndex) => {
+    const real = rows.find((row) => row.day === slotIndex + 1)
+    const whenWord = dayLabel(date, now)
+    return {
+      day: date.getDay(),
+      slotIndex,
+      name: real ? workoutShortName(real.name) : SLOTS[slotIndex],
+      date,
+      dateLabel: date.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      }),
+      whenWord,
+      isSoon: whenWord === 'Today' || whenWord === 'Tomorrow',
+    }
+  })
+}
+
+export interface WeekdayRow {
+  /** 0 = Sunday. */
+  day: number
+  short: string
+  full: string
+  /** Null on a rest day. */
+  session: Week1Session | null
+}
+
+/** Monday to Sunday, each with its workout or none. No days chosen is a week of rest. */
+export function buildWeekdaySchedule(input: WeekInput): WeekdayRow[] {
+  const sessions = input.trainingDays.length === 0 ? [] : buildWeek1Sessions(input)
+  return WEEK_ORDER.map((day) => ({
+    day,
+    short: DAY_SHORT[day],
+    full: DAY_FULL[day],
+    session: sessions.find((session) => session.day === day) ?? null,
+  }))
+}
+
+export interface WeekChanges {
+  /**
+   * What happened to each workout that isn't where it was, by `slotIndex`:
+   * `change` is "was Wed" or "added to your week", `caption` puts its date first.
+   */
+  notes: Readonly<Record<number, { change: string; caption: string }>>
+  /** The names of the workouts that no longer fit, in the order they were trained. */
+  dropped: readonly string[]
+}
+
+/**
+ * The week against the one the athlete came with. A workout keeps its place in
+ * the order, so taking a day off moves the ones after it and drops the last.
+ */
+export function weekChanges(
+  before: readonly Week1Session[],
+  after: readonly Week1Session[]
+): WeekChanges {
+  const notes: Record<number, { change: string; caption: string }> = {}
+  for (const session of after) {
+    const was = before.find((one) => one.slotIndex === session.slotIndex)
+    if (was?.day === session.day) continue
+    const change = was ? `was ${DAY_SHORT[was.day]}` : 'added to your week'
+    notes[session.slotIndex] = { change, caption: `${shortDate(session.date)}, ${change}` }
+  }
+  return {
+    notes,
+    dropped: before
+      .filter((one) => !after.some((session) => session.slotIndex === one.slotIndex))
+      .sort((a, b) => a.slotIndex - b.slotIndex)
+      .map((one) => one.name),
+  }
+}

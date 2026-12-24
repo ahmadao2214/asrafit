@@ -27,24 +27,36 @@ appId: com.offseason.asrafit
     timeout: 30000
 - tapOn: "Continue"
 - extendedWaitUntil:
+    visible: "What can you train with?"
+    timeout: 30000
+- tapOn: "Continue"
+- extendedWaitUntil:
     visible: "Tell us about your training"
     timeout: 30000
 - tapOn:
-    id: birth-month-input
-- inputText: "1"
+    id: years-choice-new
 - tapOn:
-    id: birth-year-input
-- inputText: "1995"
-# A number pad has no return key: a tap on the title closes it.
-- tapOn: "Tell us about your training"
+    id: strength-years-choice-new
 - scrollUntilVisible:
     element:
-      id: years-choice-new
+      id: birth-month-field
     direction: DOWN
-    centerElement: true
 - tapOn:
-    id: years-choice-new
-- tapOn: "See your play"
+    id: birth-month-field
+- tapOn:
+    id: birth-month-1
+- waitForAnimationToEnd
+- tapOn:
+    id: birth-year-field
+- scrollUntilVisible:
+    element:
+      id: birth-year-2001
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: birth-year-2001
+- waitForAnimationToEnd
+- tapOn: "Continue"
 - scrollUntilVisible:
     element:
       id: first-run-reveal-save-plan

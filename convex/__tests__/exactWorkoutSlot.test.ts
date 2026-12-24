@@ -6,6 +6,7 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api } from '../_generated/api'
+import { isoDate } from '../athleteClock'
 import { SLOT_MOVED_MESSAGE } from '../blockCompletion'
 import { PHASE_LOCKED_MESSAGE } from '../phaseUnlocks'
 import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
@@ -297,13 +298,13 @@ describe('starting either copy of a repeated workout', () => {
     expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2', 'W2D1', 'W3D1'])
   })
 
-  it("in week 3 with week 2's copy missed, Today means week 3's and starting it does week 3's", async () => {
+  it("in week 3 with week 2's copy missed, Today means week 2's and starting it does week 2's", async () => {
     const athlete = await setup({ currentWeek: 3, done: ['W1D1', 'W1D2', 'W2D2'] })
     const { W2D1 } = athlete.ids.templates
     const today = await athlete.asAthlete.query(api.scheduleOverrides.getTodayWorkout, {})
-    expect([today?._id, today?.slot]).toEqual([W2D1, gpp(3, 1)])
+    expect([today?._id, today?.slot]).toEqual([W2D1, gpp(2, 1)])
     await finish(athlete, (await start(athlete, W2D1, today!.slot!)).sessionId)
-    expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2', 'W2D2', 'W3D1'])
+    expect(await doneSlots(athlete)).toEqual(['W1D1', 'W1D2', 'W2D1', 'W2D2'])
   })
 })
 
@@ -522,6 +523,11 @@ describe('a start the slot does not allow writes nothing', () => {
       done: ['W1D1', 'W1D2', 'W2D1', 'W2D2'],
       catalogDays: 3,
     })
+    // Week 2's two workouts are done and week 3's are not due yet
+    expect(await today(athlete, true)).toBeNull()
+    await athlete.asAthlete.mutation(api.scheduleOverrides.setTodayFocus, {
+      templateId: athlete.ids.templates.W2D3,
+    })
     const offered = (await today(athlete, true))!
     expect([offered._id, offered.slot]).toEqual([athlete.ids.templates.W2D3, null])
     const { sessionId } = await start(athlete, offered._id)
@@ -601,7 +607,7 @@ describe("another athlete's session linked to this program by mistake", () => {
     ['with its slot', { slotKey: 'GPP-2-1' }],
     ['without one', {}],
   ])('fills no slot of theirs, saved %s, when they have none', async (_saved, saved) => {
-    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
+    const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'], trainsToday: true })
     const { W2D1 } = athlete.ids.templates
     await linkAnothers(athlete, W2D1, saved)
     expect(await idsRead(athlete, gpp(2, 1))).toEqual([undefined, undefined])
@@ -820,6 +826,12 @@ describe('an installed build, which names no slot', () => {
       { ...gpp(3, 1), templateId: W3D1 },
       { ...gpp(4, 1), templateId: W2D1 },
     ])
+    // Moved onto today, so Today means week 4's copy
+    await athlete.t.run(async (ctx) => {
+      const saved = (await ctx.db.query('user_schedule_overrides').first())!
+      const dateOverrides = [{ ...gpp(4, 1), dateISO: isoDate(new Date()) }]
+      await ctx.db.patch(saved._id, { dateOverrides })
+    })
     // Week 2's sets with no slot named, as on main
     const old = (await today(athlete))!
     expect([old._id, setsOf(old)]).toEqual([W2D1, [5]])

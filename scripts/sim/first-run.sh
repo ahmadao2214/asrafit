@@ -14,6 +14,15 @@ ad() { "$A" "$@" --platform ios >/dev/null 2>&1; }
 shot() { "$A" screenshot "$SHOTS/$1.png" --platform ios >/dev/null 2>&1 && ts "screenshot $SHOTS/$1.png"; }
 fail() { ts "FAIL: $*"; shot fail; exit 1; }
 tap() { ad press "$1" || fail "tap $1"; ad wait "${2:-1200}"; }
+# The year sheet opens on this year: scroll it down to an adult one.
+pick_adult_year() {
+  tap 'id=birth-year-field' 1500
+  for _ in 1 2 3 4 5 6 7 8; do
+    ad press 'id=birth-year-2001' && ad wait 'role=button label="Birth year, 2001"' 3000 && return 0
+    ad swipe 201 700 201 400; ad wait 1000
+  done
+  fail "birth year"
+}
 
 # Attach without relaunching: open relaunches only with --relaunch. The state path must be under /Users/expo (the remote VM), not your Mac.
 "$A" open "$APP_ID" --no-snapshot --platform ios 2>&1 | grep -o 'Session state: /Users/[a-z]*'
@@ -40,7 +49,8 @@ if ad wait 'id=sign-in-email-input' 1500; then
 fi
 # On the promise that first tap lands on "Choose your sport" instead; go back.
 if ad wait 'id=first-run-back' 1500; then
-  ad press 'id=first-run-back' || fail "back to the promise"
+  # By position: agent-device takes the bar for covered, since it floats over the pages.
+  ad press 40 97 || fail "back to the promise"
 fi
 ad wait 'id=first-run-start' 10000 || fail "promise screen"
 ad wait 1000
@@ -56,17 +66,23 @@ ad wait 'id=season-choice-none' 5000 || fail "season"
 tap 'id=season-choice-none'
 shot 03-season
 tap 'id=first-run-primary-cta'
-ad wait 'id=training-days-summary' 5000 || fail "days"   # Mon/Wed/Fri come preselected
+ad wait 'id=day-toggle-1' 5000 || fail "days"   # Mon/Wed/Fri come preselected
 shot 04-days
 tap 'id=first-run-primary-cta'
-ad wait 'id=birth-month-input' 5000 || fail "about"
-ad fill 'id=birth-month-input' "1" || fail "birth month"   # the birth month and year stay on the device
-ad fill 'id=birth-year-input' "1995" || fail "birth year"
-tap 'id=years-choice-new'
+ad wait 'id=first-run-equipment-gym' 5000 || fail "equipment"
+tap 'id=first-run-equipment-gym'
+shot 04b-equipment
+tap 'id=first-run-primary-cta'
+ad wait 'id=years-choice-new' 5000 || fail "about"
+tap 'id=years-choice-new' 500
+tap 'id=strength-years-choice-new'
+tap 'id=birth-month-field' 1500
+tap 'id=birth-month-1' 1500   # January. Month and year stay on device.
+pick_adult_year
 shot 05-about
-tap 'id=first-run-primary-cta'    # See your play
-ad wait 'id=first-run-reveal-title' 20000 || fail "reveal never appeared"
-ad wait 3000                      # the play draws itself
+tap 'id=first-run-primary-cta'
+ad wait 'id=first-run-reveal-save-plan' 20000 || fail "the finish never appeared"
+ad wait 5000                      # the athlete lands back in the base
 shot 06-reveal
 tap 'id=first-run-reveal-save-plan' 2000
 tap 'id=save-plan-accept' 500

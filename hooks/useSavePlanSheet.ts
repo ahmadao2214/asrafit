@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useClerk, useSignUp, useSSO, useUser } from '@clerk/clerk-expo'
@@ -15,14 +15,18 @@ import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { analytics, type AuthMethod } from '../lib/analytics'
 import { isComplete } from '../lib/firstRun'
-import type { GenderAnswer } from '../lib/gender'
+import { clearFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
-import { useSavePlan } from './useSavePlan'
+import { AccountChangedError, useSavePlan } from './useSavePlan'
 
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
-export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
+export type SavePlanSheetState = Omit<
+  SavePlanSheetProps,
+  // The About step has already asked for the gender, so the sheet doesn't.
+  'sport' | 'scheme' | 'testID' | 'gender' | 'onSelectGender'
+>
 
 /**
  * "Save your plan": the account is created and the program saved in one
@@ -41,7 +45,7 @@ export function useSavePlanSheet({
   const { startSSOFlow } = useSSO()
   const { user: clerkUser } = useUser()
   const clerk = useClerk()
-  const { clear, draft, ageCheckMatches } = useFirstRunDraft()
+  const { account, clear, draft, ageCheckMatches } = useFirstRunDraft()
   const savePlan = useSavePlan()
 
   const [open, setOpen] = useState(false)
@@ -49,8 +53,8 @@ export function useSavePlanSheet({
   const [email, setEmail] = useState('')
   const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
-  // In memory only: never in the saved draft or analytics.
-  const [gender, setGender] = useState<GenderAnswer>()
+  // From the About step. In memory only: never in the saved draft or analytics.
+  const gender = useFirstRunGender()
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
@@ -59,13 +63,42 @@ export function useSavePlanSheet({
   const completedFor = useRef<string | null>(null)
   const wasOpen = useRef(false)
   const hasDraft = !!draft
-  // The answer belongs to whoever was signed in, so it goes when they do, even
-  // from another tab. One picked signed out stays for the account made here.
-  const accountId = clerkUser?.id
-  const lastAccount = useRef(accountId)
-  useEffect(() => {
-    if (lastAccount.current && lastAccount.current !== accountId) setGender(undefined)
-    lastAccount.current = accountId
+  const reset = () => {
+    setError('')
+    setFieldErrors({})
+    setAccountExists(false)
+  }
+
+  // What was typed, picked and agreed to belongs to one person: the account
+  // signed in, or whoever is making one here. It goes when anyone else is
+  // signed in or they sign out, even from another tab. So does the plan draft
+  // (`useFirstRunDraft`), which sends them to the opening screen.
+  const accountId = account ?? undefined
+  const owner = useRef(accountId)
+  const sessionMadeHere = useRef<string | null>(null)
+  const [person, setPerson] = useState(0)
+  const forgetPerson = () => {
+    owner.current = clerk.user?.id
+    sessionMadeHere.current = null
+    setPerson((n) => n + 1)
+    setEmail('')
+    setCodeSentTo('')
+    setName('')
+    // A save under way still ends by itself.
+    setStep((now) => (now === 'saving' ? now : 'choose'))
+    reset()
+  }
+  // Before anything can be pressed: no render shows the next account with the
+  // last one's fields.
+  useLayoutEffect(() => {
+    if (owner.current === accountId) return
+    const madeHere = !owner.current && !!accountId && clerk.session?.id === sessionMadeHere.current
+    if (!madeHere) {
+      forgetPerson()
+      clearFirstRunGender()
+    }
+    owner.current = accountId
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new account matters
   }, [accountId])
   useEffect(() => {
     if (open && !wasOpen.current) analytics.trackFirstRunSaveSheetOpened({ has_draft: hasDraft })
@@ -96,27 +129,30 @@ export function useSavePlanSheet({
     return !allowed
   }
 
-  const reset = () => {
-    setError('')
-    setFieldErrors({})
-    setAccountExists(false)
-  }
-
-  const finish = async (method: AuthMethod, account: { email?: string; name?: string }) => {
+  /**
+   * `clerkId` is the account being saved to, read by the caller before it
+   * awaits anything else: a switch in another tab must not redirect the save.
+   */
+  const finish = async (
+    method: AuthMethod,
+    clerkId: string | undefined,
+    account: { email?: string; name?: string }
+  ) => {
     reset()
     if (await enrollmentBlocked()) return
     setStep('saving')
-    const accountId = clerk.user?.id
     // Not capturePeriod: a new sign-up reaches here while capture waits for
     // the account to load, which would drop every new athlete's completion.
     const period = analytics.consentPeriod
     try {
-      const { keptExistingProgram } = await savePlan({ ...account, gender })
+      if (!clerkId) throw new AccountChangedError()
+      const { keptExistingProgram } = await savePlan({ ...account, clerkId, gender })
       // A failed redirect leaves this sheet available for retry. The save
       // already succeeded, so count it only once for this account.
-      if (completedFor.current !== accountId) {
-        completedFor.current = accountId ?? null
-        if (accountId === clerk.user?.id) {
+      const sameAccount = clerk.user?.id === clerkId
+      if (completedFor.current !== clerkId) {
+        completedFor.current = clerkId
+        if (sameAccount) {
           analytics.trackFirstRunCompleted(
             {
               auth_method: method,
@@ -127,18 +163,47 @@ export function useSavePlanSheet({
           )
         }
       }
+      // Someone else is signed in now: their Program tab isn't this plan.
+      if (!sameAccount) throw new AccountChangedError()
       // Land on the Program tab. Nothing starts by itself; Day 1 waits there.
       router.replace({
         pathname: '/(athlete)/program',
         params: programWelcomeParams(keptExistingProgram, nextLabel),
       } as Href)
-      await clear()
+      await clear(clerkId)
     } catch (err) {
       console.error('Saving the plan failed')
+      if (err instanceof AccountChangedError) return accountChanged(clerkId)
       setError(savePlanErrorMessage(err))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
     }
+  }
+
+  /**
+   * Makes a session this one, and says whose it is. Another tab can make a
+   * different session active meanwhile: that account didn't ask for this plan.
+   */
+  const activate = async (
+    makeActive: (params: { session: string | null }) => Promise<void>,
+    session: string | null
+  ): Promise<string> => {
+    sessionMadeHere.current = session
+    await makeActive({ session })
+    const id = session && clerk.session?.id === session ? clerk.user?.id : undefined
+    if (!id) throw new AccountChangedError()
+    return id
+  }
+
+  /**
+   * The account is somebody else's now, or the server says so. This can come
+   * late, so it leaves a gender the next account has already given.
+   */
+  const accountChanged = (savingTo: string | null = null) => {
+    forgetPerson()
+    clearFirstRunGender(savingTo)
+    setError(SAVE_PLAN_FAILED)
+    setStep('choose')
   }
 
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
@@ -155,13 +220,17 @@ export function useSavePlanSheet({
         setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
         return
       }
-      await result.setActive!({ session: sessionId })
+      const clerkId = await activate(result.setActive!, sessionId)
       const su = result.signUp
-      await finish(strategy === 'oauth_google' ? 'google' : 'apple', {
+      const ssoName = `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim()
+      // Also for a retry, in place of a name typed for an email sign-up before.
+      setName(ssoName)
+      await finish(strategy === 'oauth_google' ? 'google' : 'apple', clerkId, {
         email: su?.emailAddress ?? undefined,
-        name: `${su?.firstName ?? ''} ${su?.lastName ?? ''}`.trim() || undefined,
+        name: ssoName || undefined,
       })
-    } catch {
+    } catch (err) {
+      if (err instanceof AccountChangedError) return accountChanged()
       console.error(`${label} sign-in failed`)
       setError(`${label} sign-in didn't finish. Try again, or continue with email.`)
     }
@@ -252,9 +321,10 @@ export function useSavePlanSheet({
         setError('Verification could not be completed. Try again.')
         return
       }
-      await setActive({ session: attempt.createdSessionId })
-      await finish('email', { email, name })
+      const clerkId = await activate(setActive, attempt.createdSessionId)
+      await finish('email', clerkId, { email, name })
     } catch (err) {
+      if (err instanceof AccountChangedError) return accountChanged()
       setError(getVerificationErrorMessage(err))
     }
   }
@@ -271,8 +341,7 @@ export function useSavePlanSheet({
 
   return {
     open,
-    gender,
-    onSelectGender: setGender,
+    person,
     ageGroup: draft?.answers.ageGroup,
     show: () => setOpen(true),
     // Saving can't be cancelled halfway.
@@ -280,7 +349,8 @@ export function useSavePlanSheet({
       if (step === 'saving') return
       setOpen(next)
     },
-    step,
+    // The sign-up steps are for someone without an account.
+    step: clerkUser && !busy && step !== 'saving' ? 'choose' : step,
     initialEmail: email,
     codeSentTo: codeSentTo || email,
     initialError: error,
@@ -302,7 +372,7 @@ export function useSavePlanSheet({
       setStep('choose')
     },
     onSaveSignedIn: () =>
-      void submit(() => finish('existing_session', { name: name || undefined })),
+      void submit(() => finish('existing_session', clerkUser?.id, { name: name || undefined })),
     onSwitchAccount: () => void submit(() => clerk.signOut()),
     onSignInInstead: () => {
       if (inFlight.current) return

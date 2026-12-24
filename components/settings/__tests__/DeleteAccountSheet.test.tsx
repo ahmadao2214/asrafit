@@ -10,12 +10,16 @@ const mockForget = jest.fn()
 const mockClear = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('convex/react', () => ({ useAction: () => mockDelete }))
-jest.mock('@clerk/clerk-expo', () => ({ useClerk: () => ({ signOut: mockSignOut }) }))
+jest.mock('@clerk/clerk-expo', () => ({
+  useClerk: () => ({ signOut: mockSignOut, user: { id: 'user_1' } }),
+}))
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace }) }))
 jest.mock('../../../lib/analytics', () => ({
   analytics: { forgetDeletedAccount: () => mockForget() },
 }))
-jest.mock('../../../lib/firstRunStorage', () => ({ firstRunDraft: { clear: () => mockClear() } }))
+jest.mock('../../../lib/firstRunStorage', () => ({
+  firstRunDraft: { clear: (id?: string) => mockClear(id) },
+}))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -60,7 +64,7 @@ describe('DeleteAccountSheet', () => {
     })
     expect(mockDelete).toHaveBeenCalledTimes(2)
     expect(mockForget).toHaveBeenCalledTimes(1)
-    expect(mockClear).toHaveBeenCalledTimes(1)
+    expect(mockClear.mock.calls).toEqual([['user_1']])
     expect(mockForget.mock.invocationCallOrder[0]).toBeLessThan(
       mockSignOut.mock.invocationCallOrder[0]
     )

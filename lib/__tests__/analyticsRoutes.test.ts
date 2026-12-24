@@ -75,6 +75,7 @@ describe('analyticsRoutes', () => {
         '/(auth)/sign-up',
         '/(first-run)',
         '/(first-run)/sport',
+        '/(first-run)/equipment',
         '/(first-run)/about',
         '/(first-run)/reveal',
         '/(reassessment)',

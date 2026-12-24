@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   AccessibilityInfo,
   Dimensions,
@@ -24,14 +24,16 @@ import {
 } from '../../../board/SeasonSlider'
 import { edgePull, ProgramWeekScheduleScreen } from '../ProgramWeekScheduleScreen'
 import {
+  applyScheduleMove,
+  monthScheduleFrom,
   WEEK_SAVING,
-  type ScheduleDay,
-  type WeekScheduleData,
+  weekScheduleFrom,
+  type ScheduleMoveState,
 } from '../../../../lib/trainingScreens'
 import {
   MONTH,
-  MONTH_MOVING,
-  MONTH_MOVING_NO_FREE_DAY,
+  MONTH_CALENDAR,
+  PICKED_WEDNESDAY,
   PROGRAM,
   PROGRAM_FIRST_WEEK,
   PROGRAM_LOCKED_WEEK,
@@ -39,8 +41,7 @@ import {
   WEEK_SCHEDULE,
   WEEK_SCHEDULE_HELD_SWAP,
   WEEK_SCHEDULE_IN_PROGRESS,
-  WEEK_SCHEDULE_MOVING,
-  weekAfterMove,
+  WEDNESDAY,
 } from './fixtures/todayProgram'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -192,6 +193,10 @@ beforeEach(() => {
   mockReduced.value = false
 })
 
+// React Native's Jest setup already mocks sendAccessibilityEvent. Restoring a
+// spy on it keeps its calls, so another test's move would count as this one's.
+beforeEach(() => jest.clearAllMocks())
+
 describe('ProgramScreen', () => {
   it.each(SCHEMES)(
     'draws the scorebug, the season slider and this week on boardSurface on %s',
@@ -278,14 +283,14 @@ describe('ProgramScreen', () => {
 describe('ProgramWeekScheduleScreen', () => {
   it('lists Nov 22–28 with today lifted, a grip on each workout that can move, and Done in words', () => {
     const theme = sportTheme('basketball', 'chalkboard')
-    const onMoveWorkout = jest.fn()
+    const onPickUp = jest.fn()
     const onChangeView = jest.fn()
     const rendered = render(
       <ProgramWeekScheduleScreen
         sport="basketball"
         scheme="chalkboard"
         {...WEEK_SCHEDULE}
-        onMoveWorkout={onMoveWorkout}
+        onPickUp={onPickUp}
         onMoveTo={jest.fn()}
         onChangeView={onChangeView}
       />,
@@ -297,7 +302,9 @@ describe('ProgramWeekScheduleScreen', () => {
     )
     expect(rendered.getByText('Nov 22 – 28, 2026')).toBeTruthy()
     expect(rendered.getByText('Week 4 of 4')).toBeTruthy()
-    expect(rendered.getByText('Drag a workout to another day, or tap Move.')).toBeTruthy()
+    // The grip and Move say it: no line repeats them, and nothing is docked
+    expect(screenText(rendered)).not.toMatch(/tap Move|Drag a workout/)
+    expect(rendered.queryByTestId('program-week-footer')).toBeNull()
     expect(rendered.getAllByText('Rest')).toHaveLength(2)
     expect(screenText(rendered)).not.toMatch(/drop/i)
     // A grip on the workouts that can move; none on the done ones
@@ -322,9 +329,7 @@ describe('ProgramWeekScheduleScreen', () => {
     )
 
     fireEvent.press(rendered.getByTestId('program-week-day-25-move'))
-    expect(onMoveWorkout).toHaveBeenCalledWith(
-      expect.objectContaining({ date: 25, status: 'today' })
-    )
+    expect(onPickUp).toHaveBeenCalledWith(expect.objectContaining({ date: 25, status: 'today' }))
     fireEvent.press(rendered.getByTestId('program-week-view-month'))
     expect(onChangeView).toHaveBeenCalledWith('month')
     expect(rendered.getByTestId('program-week-view-week').props.accessibilityState).toMatchObject({
@@ -409,13 +414,14 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     const onCancelMove = jest.fn()
     const rendered = render(
       <ProgramWeekScheduleScreen
-        {...WEEK_SCHEDULE_MOVING}
+        {...WEEK_SCHEDULE}
+        move={PICKED_WEDNESDAY}
         onMoveTo={onMoveTo}
         onCancelMove={onCancelMove}
       />,
       wrap
     )
-    expect(rendered.getByText('Drag it, or tap a day to move or swap.')).toBeTruthy()
+    expect(rendered.getByText('Pick a day for Lower Body Foundation')).toBeTruthy()
     expect(rendered.getByTestId('program-week-day-26-target-label')).toHaveTextContent(
       'Move to Thu, Nov 26'
     )
@@ -429,12 +435,8 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
     expect(rendered.queryByTestId('program-week-day-23-target')).toBeNull()
     expect(rendered.queryByTestId('program-week-day-22-target')).toBeNull()
     expect(screenText(rendered)).not.toMatch(/drop/i)
-    // Spoken: which workout goes where
-    expect(
-      rendered.getByLabelText(
-        'Swap Lower Body Foundation with Power & Conditioning, on Sat, Nov 28'
-      )
-    ).toBeTruthy()
+    // Spoken: a swap says its day too
+    expect(rendered.getByLabelText('Swap with Power & Conditioning, Sat, Nov 28')).toBeTruthy()
 
     fireEvent.press(rendered.getByTestId('program-week-day-28-target'))
     expect(onMoveTo).toHaveBeenCalledWith(
@@ -442,15 +444,12 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
         key: '2026-11-25',
         name: 'Lower Body Foundation',
       }),
-      expect.objectContaining({
-        key: '2026-11-28',
-        name: 'Power & Conditioning',
-      })
+      expect.objectContaining({ dateISO: '2026-11-28', kind: 'swap' })
     )
     fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
     expect(onMoveTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ key: '2026-11-25' }),
-      expect.objectContaining({ key: '2026-11-26', kind: 'rest' })
+      expect.objectContaining({ dateISO: '2026-11-26', kind: 'move' })
     )
     fireEvent.press(rendered.getByTestId('program-week-cancel-move'))
     expect(onCancelMove).toHaveBeenCalledTimes(1)
@@ -596,17 +595,32 @@ describe('ProgramWeekScheduleScreen: moving and swapping', () => {
   })
 })
 
-/** The week as the route draws it: moves land, the mode ends, and focus can follow. */
-function LiveWeek({ onMoveTo }: { onMoveTo?: jest.Mock }) {
-  const [week, setWeek] = React.useState<WeekScheduleData>(WEEK_SCHEDULE)
+const WEDNESDAY_9AM = new Date(2026, 10, 25, 9)
+
+/** The week as the route draws it: moves land, the workout is put down, and focus can follow. */
+function LiveWeek() {
+  const [calendar, setCalendar] = React.useState(MONTH_CALENDAR)
+  const [picked, setPicked] = React.useState<ScheduleMoveState['picked']>(null)
   return (
     <ProgramWeekScheduleScreen
-      {...week}
-      onMoveWorkout={(day) => setWeek((w) => ({ ...w, moving: true, movingKey: day.key }))}
-      onCancelMove={() => setWeek((w) => ({ ...w, moving: false, movingKey: null }))}
-      onMoveTo={(source: ScheduleDay, target: ScheduleDay) => {
-        onMoveTo?.(source, target)
-        setWeek((w) => weekAfterMove(w, source, target))
+      {...weekScheduleFrom({
+        calendar,
+        anchor: WEDNESDAY_9AM,
+        today: WEDNESDAY_9AM,
+        weeksPerPhase: 4,
+      })}
+      move={{ picked, notice: null, saving: false }}
+      onPickUp={setPicked}
+      onCancelMove={() => setPicked(null)}
+      onMoveTo={(source, target) => {
+        setPicked(null)
+        setCalendar((now) =>
+          applyScheduleMove(now, {
+            slot: source.slot!,
+            toISO: target.dateISO,
+            swap: target.swap?.slot,
+          })
+        )
       }}
       onOpenWorkout={jest.fn()}
     />
@@ -707,7 +721,7 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     const rendered = render(
       <ProgramWeekScheduleScreen
         {...WEEK_SCHEDULE}
-        saving
+        move={{ picked: null, notice: null, saving: true }}
         onMoveTo={onMoveTo}
         onNotice={onNotice}
         onOpenWorkout={jest.fn()}
@@ -728,8 +742,8 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
     // Tap, while picked up with Move
     rendered.rerender(
       <ProgramWeekScheduleScreen
-        {...WEEK_SCHEDULE_MOVING}
-        saving
+        {...WEEK_SCHEDULE}
+        move={{ ...PICKED_WEDNESDAY, saving: true }}
         onMoveTo={onMoveTo}
         onNotice={onNotice}
       />
@@ -742,11 +756,13 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
 
   it('does not wait on a move the route declined to save', () => {
     const onMoveTo = jest.fn()
-    const props = { ...WEEK_SCHEDULE_MOVING, onMoveTo }
-    const rendered = render(<ProgramWeekScheduleScreen {...props} saving={false} />, wrap)
+    const props = { ...WEEK_SCHEDULE, onMoveTo }
+    const rendered = render(<ProgramWeekScheduleScreen {...props} move={PICKED_WEDNESDAY} />, wrap)
     fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
     // The route never started saving it (the next render still says not saving)
-    rendered.rerender(<ProgramWeekScheduleScreen {...props} saving={false} notice="Why not." />)
+    rendered.rerender(
+      <ProgramWeekScheduleScreen {...props} move={{ ...PICKED_WEDNESDAY, notice: 'Why not.' }} />
+    )
     fireEvent.press(rendered.getByTestId('program-week-day-27-target'))
     expect(onMoveTo).toHaveBeenCalledTimes(2)
   })
@@ -773,7 +789,6 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
             ? {
                 ...d,
                 status: 'done' as const,
-                canMove: false,
                 fixed: 'done' as const,
               }
             : d
@@ -790,15 +805,62 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
       jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
     )
     const rendered = render(<LiveWeek />, wrap)
+    const focused = () =>
+      (focus.mock.lastCall?.[0] as unknown as { props?: { testID?: string } })?.props?.testID
+    // Move leaves when it is pressed: focus goes to Cancel, and back to the workout from there
+    fireEvent.press(rendered.getByTestId('program-week-day-25-move'))
+    expect(focused()).toBe('program-week-cancel-move')
+    fireEvent.press(rendered.getByTestId('program-week-cancel-move'))
+    expect(focused()).toBe('program-week-day-25-open')
     fireEvent.press(rendered.getByTestId('program-week-day-25-move'))
     fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
     expect(rendered.getByTestId('program-week-day-26')).toHaveTextContent(/Lower Body Foundation/)
     // On the moved workout's own button
-    expect(focus).toHaveBeenCalledTimes(1)
-    expect(focus.mock.calls[0][1]).toBe('focus')
-    expect(
-      (focus.mock.calls[0][0] as unknown as { props?: { testID?: string } }).props?.testID
-    ).toBe('program-week-day-26-open')
+    expect(focused()).toBe('program-week-day-26-open')
+    expect(focus.mock.lastCall?.[1]).toBe('focus')
+  })
+
+  it('says why a day won’t take the picked-up workout when that day is tapped, and opens nothing', () => {
+    const onNotice = jest.fn()
+    const onOpenWorkout = jest.fn()
+    const rendered = render(
+      <ProgramWeekScheduleScreen
+        {...WEEK_SCHEDULE}
+        move={PICKED_WEDNESDAY}
+        onMoveTo={jest.fn()}
+        onNotice={onNotice}
+        onOpenWorkout={onOpenWorkout}
+      />,
+      wrap
+    )
+    fireEvent.press(rendered.getByTestId('program-week-day-24-open'))
+    expect(onNotice).toHaveBeenCalledWith('Upper Push/Pull is done, so it stays on its day.')
+    expect(onOpenWorkout).not.toHaveBeenCalled()
+  })
+
+  it('takes a workout picked up in another week', () => {
+    const onMoveTo = jest.fn()
+    const picked = {
+      ...WEDNESDAY,
+      key: '2026-12-02',
+      dateISO: '2026-12-02',
+      dateLabel: 'Wed, Dec 2',
+    }
+    const rendered = render(
+      <ProgramWeekScheduleScreen
+        {...WEEK_SCHEDULE}
+        move={{ ...PICKED_WEDNESDAY, picked }}
+        onMoveTo={onMoveTo}
+      />,
+      wrap
+    )
+    // This week's Wednesday is another day to it
+    expect(rendered.getByTestId('program-week-day-25-target')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('program-week-day-26-target'))
+    expect(onMoveTo).toHaveBeenCalledWith(
+      picked,
+      expect.objectContaining({ dateISO: '2026-11-26' })
+    )
   })
 
   it('speaks a refused drop and a workout that stays put, not only shows them', () => {
@@ -827,40 +889,270 @@ describe('ProgramWeekScheduleScreen: review fixes', () => {
 })
 
 describe('ProgramMonthScreen', () => {
-  it('draws November 2026 with weekday letters, every date, and today ringed in marker', () => {
-    const theme = sportTheme('basketball', 'whiteboard')
-    const rendered = render(
-      <ProgramMonthScreen sport="basketball" scheme="whiteboard" {...MONTH} />,
-      {
-        wrapper: AllTheProviders,
-      }
-    )
+  const wrap = { wrapper: AllTheProviders }
+  const hidden = { includeHiddenElements: true }
+  /** A date in November 2026 on the calendar. */
+  const cell = (date: number) => `program-month-calendar-day-${Date.UTC(2026, 10, date) / 864e5}`
+  const label = (rendered: ReturnType<typeof render>, date: number) =>
+    rendered.getByTestId(cell(date)).props.accessibilityLabel
 
+  it('shows History’s calendar with the workouts ahead on it, and today’s workout under it', () => {
+    const theme = sportTheme('basketball', 'whiteboard')
+    const onPickUp = jest.fn()
+    const rendered = render(
+      <ProgramMonthScreen sport="basketball" scheme="whiteboard" {...MONTH} onPickUp={onPickUp} />,
+      wrap
+    )
     expect(flatStyle(rendered.getByTestId('program-month')).backgroundColor).toBe(
       theme.instrumentBackground.hex
     )
-    expect(rendered.getByText('November 2026')).toBeTruthy()
-    for (let date = 1; date <= 30; date++) {
-      expect(rendered.getByTestId(`program-month-date-${date}`)).toBeTruthy()
-    }
-    expect(rendered.getByTestId('program-month-date-25').props.accessibilityLabel).toBe(
-      'Wed, Nov 25, Today'
+    expect(rendered.getByTestId('program-month-calendar-title')).toHaveTextContent('November 2026')
+    // The workout's first word, bold when it can move; a locked one is muted
+    expect(rendered.getByTestId(`${cell(27)}-word`)).toHaveTextContent('Upper')
+    expect(flatStyle(rendered.getByTestId(`${cell(27)}-word`)).opacity).toBe(1)
+    expect(flatStyle(rendered.getByTestId(`${cell(30)}-word`)).opacity).toBe(MUTED_ALPHA)
+    // A finished one is a cross, not a word
+    expect(rendered.queryByTestId(`${cell(23)}-word`)).toBeNull()
+    expect(label(rendered, 25)).toBe('Today, Wednesday, November 25, Lower Body Foundation')
+    expect(label(rendered, 23)).toBe('Monday, November 23, Power & Conditioning, Done')
+    expect(label(rendered, 30)).toBe('Monday, November 30, Lower Body Strength, Locked')
+    expect(label(rendered, 26)).toBe('Thursday, November 26, Rest')
+
+    expect(rendered.getByTestId('program-month-selected-day')).toHaveTextContent(
+      /Wednesday, November 25.*Lower Body Foundation/
     )
-    expect(rendered.getByTestId('program-month-date-2').props.accessibilityLabel).toBe(
-      'Mon, Nov 2, Done'
-    )
-    // The letter row is hidden from screen readers; each date reads its weekday instead.
-    const hidden = { includeHiddenElements: true }
-    expect(rendered.getByTestId('program-month-weekday-0', hidden)).toHaveTextContent('S')
-    expect(rendered.getByTestId('program-month-weekday-6', hidden)).toHaveTextContent('S')
-    expect(rendered.getByText('Week')).toBeTruthy()
-    expect(rendered.getByText('Month')).toBeTruthy()
+    fireEvent.press(rendered.getByTestId('program-month-workout-0-move'))
+    expect(onPickUp).toHaveBeenCalledWith(expect.objectContaining({ dateISO: '2026-11-25' }))
     expect(rendered.getByTestId('program-month-view-month').props.accessibilityState).toMatchObject(
-      {
-        selected: true,
-      }
+      { selected: true }
     )
+    expect(screenText(rendered)).not.toMatch(/streak/i)
     expectNoForbiddenCopy(rendered)
+  })
+
+  it('offers no Move for a workout that is done or locked, and says Rest on a free day', () => {
+    const on = (date: number) =>
+      render(<ProgramMonthScreen {...MONTH} selectedDay={Date.UTC(2026, 10, date) / 864e5} />, wrap)
+    expect(on(23).queryByTestId('program-month-workout-0-move')).toBeNull()
+    expect(on(30).queryByTestId('program-month-workout-0-move')).toBeNull()
+    expect(on(26).getByTestId('program-month-selected-day')).toHaveTextContent(/Rest/)
+  })
+
+  it('outlines and speaks every day that takes the picked-up workout, and says why another won’t', () => {
+    const onMoveTo = jest.fn()
+    const onNotice = jest.fn()
+    const onCancelMove = jest.fn()
+    const onSelectDay = jest.fn()
+    const rendered = render(
+      <ProgramMonthScreen
+        {...MONTH}
+        move={PICKED_WEDNESDAY}
+        onMoveTo={onMoveTo}
+        onNotice={onNotice}
+        onCancelMove={onCancelMove}
+        onSelectDay={onSelectDay}
+      />,
+      wrap
+    )
+    expect(rendered.getByTestId('program-month-moving')).toHaveTextContent(
+      'Pick a day for Lower Body Foundation'
+    )
+    // The list and its Move make room for the calendar
+    expect(rendered.queryByTestId('program-month-selected-day')).toBeNull()
+    expect(rendered.queryByTestId('program-month-helper')).toBeNull()
+    expect(rendered.getByTestId(`${cell(25)}-marked`)).toBeTruthy()
+    for (const date of [26, 27, 28, 29, 30]) {
+      expect(rendered.getByTestId(`${cell(date)}-takes`)).toBeTruthy()
+    }
+    for (const date of [19, 20, 23, 24]) {
+      expect(rendered.queryByTestId(`${cell(date)}-takes`)).toBeNull()
+    }
+    expect(label(rendered, 26)).toBe('Move to Thu, Nov 26')
+    expect(label(rendered, 27)).toBe('Swap with Upper Push/Pull, Fri, Nov 27')
+    // A locked phase's day takes a move, not a swap
+    expect(label(rendered, 30)).toBe('Move to Mon, Nov 30')
+
+    fireEvent.press(rendered.getByTestId(cell(27)))
+    expect(onMoveTo).toHaveBeenCalledWith(
+      PICKED_WEDNESDAY.picked,
+      expect.objectContaining({ dateISO: '2026-11-27', kind: 'swap' })
+    )
+    fireEvent.press(rendered.getByTestId(cell(24)))
+    expect(onNotice).toHaveBeenLastCalledWith('Upper Push/Pull is done, so it stays on its day.')
+    fireEvent.press(rendered.getByTestId(cell(20)))
+    expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
+    expect(onMoveTo).toHaveBeenCalledTimes(1)
+    // Its own day puts it down, and so does Cancel
+    fireEvent.press(rendered.getByTestId(cell(25)))
+    fireEvent.press(rendered.getByTestId('program-month-cancel-move'))
+    expect(onCancelMove).toHaveBeenCalledTimes(2)
+    expect(onSelectDay).not.toHaveBeenCalled()
+  })
+
+  /** Holds a date, with the calendar 402 wide at (0, 100) in the window, and drags from there. */
+  function holdDate(rendered: ReturnType<typeof render>, date: number) {
+    const grid = rendered.getByTestId('program-month-grid')
+    const host = rendered.UNSAFE_getAllByProps({ testID: 'program-month-grid' })
+    for (const { instance } of host) {
+      if (instance) {
+        instance.measureInWindow = (cb: (x: number, y: number, w: number, h: number) => void) =>
+          cb(0, 100, 402, 280)
+      }
+    }
+    act(() => {
+      grid.props.onStartShouldSetResponderCapture(fingerAt(200, 300, 1))
+    })
+    fireEvent(rendered.getByTestId(cell(date)), 'longPress', fingerAt(200, 300, 1))
+    return {
+      to: (x: number, y: number, t = 2) =>
+        act(() => {
+          grid.props.onResponderMove(fingerAt(x, y, t))
+        }),
+      release: () => act(() => grid.props.onResponderRelease(fingerAt(0, 0, 99))),
+    }
+  }
+  /** The middle of a November date: the 1st is a Sunday, and the month has five weeks. */
+  const middle = (date: number) =>
+    [19 + (((date - 1) % 7) + 0.5) * 52, 100 + (Math.floor((date - 1) / 7) + 0.5) * 56] as const
+
+  it('answers a slow press like a tap while a workout is picked up', () => {
+    const [onMoveTo, onCancelMove] = [jest.fn(), jest.fn()]
+    const month = (move?: typeof PICKED_WEDNESDAY) => (
+      <ProgramMonthScreen {...MONTH} move={move} onMoveTo={onMoveTo} onCancelMove={onCancelMove} />
+    )
+    // Pressable swallows the tap after a hold only when a day listens for one
+    const holds = (rendered: ReturnType<typeof render>, date: number) =>
+      rendered
+        .UNSAFE_getAllByProps({ testID: cell(date) })
+        .some((node) => typeof node.props.onLongPress === 'function')
+    const rendered = render(month(), wrap)
+    expect(holds(rendered, 27)).toBe(true)
+    rendered.rerender(month(PICKED_WEDNESDAY))
+    expect([26, 27].map((date) => holds(rendered, date))).toEqual([false, false])
+    fireEvent.press(rendered.getByTestId(cell(27)))
+    expect(onCancelMove).not.toHaveBeenCalled()
+    expect(onMoveTo).toHaveBeenCalledWith(
+      PICKED_WEDNESDAY.picked,
+      expect.objectContaining({ dateISO: '2026-11-27', kind: 'swap' })
+    )
+  })
+
+  it('puts focus back on the listed workout after Cancel', () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+      .mockImplementation(() => {})
+    function LiveMonth() {
+      const [picked, setPicked] = useState<typeof PICKED_WEDNESDAY.picked>(null)
+      return (
+        <ProgramMonthScreen
+          {...MONTH}
+          move={{ ...PICKED_WEDNESDAY, picked }}
+          onPickUp={setPicked}
+          onCancelMove={() => setPicked(null)}
+        />
+      )
+    }
+    try {
+      const rendered = render(<LiveMonth />, wrap)
+      const focused = () =>
+        (focus.mock.lastCall?.[0] as unknown as { props?: { testID?: string } })?.props?.testID
+      fireEvent.press(rendered.getByTestId('program-month-workout-0-move'))
+      expect(focused()).toBe('program-month-cancel-move')
+      fireEvent.press(rendered.getByTestId('program-month-cancel-move'))
+      expect(focused()).toBe('program-month-workout-0-open')
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
+  it('drags a held workout onto another to swap, and onto a free day to move', () => {
+    const onMoveTo = jest.fn()
+    const rendered = render(<ProgramMonthScreen {...MONTH} onMoveTo={onMoveTo} />, wrap)
+    const drag = holdDate(rendered, 25)
+    drag.to(...middle(27))
+    expect(rendered.getByTestId('program-month-held-note', hidden)).toHaveTextContent(
+      'Swap with Upper Push/Pull'
+    )
+    expect(rendered.getByTestId(`${cell(27)}-marked`)).toBeTruthy()
+    expect(rendered.UNSAFE_getAllByType(ScrollView)[0].props.scrollEnabled).toBe(false)
+    drag.release()
+    expect(onMoveTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dateISO: '2026-11-25' }),
+      expect.objectContaining({ dateISO: '2026-11-27', kind: 'swap' })
+    )
+    const again = holdDate(rendered, 28)
+    again.to(...middle(26), 3)
+    again.release()
+    expect(onMoveTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dateISO: '2026-11-28' }),
+      expect.objectContaining({ dateISO: '2026-11-26', kind: 'move' })
+    )
+  })
+
+  it('springs back and says why, and says why a done workout can’t be held', () => {
+    const onMoveTo = jest.fn()
+    const onNotice = jest.fn()
+    const rendered = render(
+      <ProgramMonthScreen {...MONTH} onMoveTo={onMoveTo} onNotice={onNotice} />,
+      wrap
+    )
+    const drag = holdDate(rendered, 25)
+    drag.to(...middle(20))
+    drag.release()
+    expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
+    fireEvent(rendered.getByTestId(cell(23)), 'longPress', fingerAt(0, 0, 4))
+    expect(onNotice).toHaveBeenLastCalledWith(
+      'Power & Conditioning is done, so it stays on its day.'
+    )
+    // A missed workout swaps with nobody, but any free day takes it
+    const missed = holdDate(rendered, 19)
+    missed.to(...middle(27), 5)
+    missed.release()
+    expect(onNotice).toHaveBeenLastCalledWith('A missed workout can only go to a free day.')
+    expect(onMoveTo).not.toHaveBeenCalled()
+    const free = holdDate(rendered, 19)
+    free.to(...middle(26), 6)
+    free.release()
+    expect(onMoveTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns the page when the held workout rests at the side, and drops it in the next month', () => {
+    jest.useFakeTimers()
+    try {
+      const onMoveTo = jest.fn()
+      const Live = () => {
+        const [month, setMonth] = React.useState(MONTH.month)
+        return (
+          <ProgramMonthScreen
+            {...monthScheduleFrom({
+              calendar: MONTH_CALENDAR,
+              today: WEDNESDAY_9AM,
+              month,
+              selectedDay: null,
+            })}
+            onChangeMonth={setMonth}
+            onMoveTo={onMoveTo}
+          />
+        )
+      }
+      const rendered = render(<Live />, wrap)
+      const title = () => rendered.getByTestId('program-month-calendar-title')
+      const drag = holdDate(rendered, 25)
+      drag.to(395, 300)
+      act(() => jest.advanceTimersByTime(400))
+      expect(title()).toHaveTextContent('November 2026')
+      act(() => jest.advanceTimersByTime(200))
+      expect(title()).toHaveTextContent('December 2026')
+      // December's second row, on Wednesday the 9th
+      drag.to(19 + 3.5 * 52, 100 + 1.5 * 56, 7)
+      drag.release()
+      expect(onMoveTo).toHaveBeenCalledWith(
+        expect.objectContaining({ dateISO: '2026-11-25' }),
+        expect.objectContaining({ dateISO: '2026-12-09', kind: 'move' })
+      )
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })
 
@@ -1623,90 +1915,5 @@ describe('Program worst cases', () => {
       })
     ).toBeNull()
     expect(rendered.queryByTestId('program-week-locked')).toBeNull()
-  })
-
-  it('points to the Week view when the week has no free day on this month', () => {
-    const onChangeView = jest.fn()
-    const onCancelMove = jest.fn()
-    const rendered = render(
-      <ProgramMonthScreen
-        {...MONTH_MOVING_NO_FREE_DAY}
-        onChangeView={onChangeView}
-        onCancelMove={onCancelMove}
-      />,
-      wrap
-    )
-    expect(rendered.getByTestId('program-month-move-hint')).toHaveTextContent(
-      'No free day this week in November.'
-    )
-    const action = rendered.getByTestId('program-month-move-in-week')
-    expect(action).toHaveTextContent('Use the Week view')
-    expect(action.props.accessibilityLabel).toBe('Move Power & Conditioning in the Week view')
-    fireEvent.press(action)
-    expect(onChangeView).toHaveBeenCalledWith('week')
-    fireEvent.press(rendered.getByTestId('program-month-cancel-move'))
-    expect(onCancelMove).toHaveBeenCalledTimes(1)
-  })
-
-  it('reschedules on the month: Reschedule picks the workout up, a free date takes it', () => {
-    const onReschedule = jest.fn()
-    const idle = render(
-      <ProgramMonthScreen
-        {...MONTH}
-        selected={{ ...MONTH.selected!, canMove: true }}
-        onReschedule={onReschedule}
-      />,
-      wrap
-    )
-    fireEvent.press(idle.getByTestId('program-month-reschedule'))
-    expect(onReschedule).toHaveBeenCalledTimes(1)
-    expect(idle.queryByTestId('program-month-drop-26')).toBeNull()
-    idle.unmount()
-
-    const onDropOnDate = jest.fn()
-    const onCancelMove = jest.fn()
-    const onSelectDate = jest.fn()
-    const moving = render(
-      <ProgramMonthScreen
-        {...MONTH_MOVING}
-        onDropOnDate={onDropOnDate}
-        onCancelMove={onCancelMove}
-        onSelectDate={onSelectDate}
-      />,
-      wrap
-    )
-    expect(moving.getByTestId('program-month-move-hint')).toHaveTextContent(
-      'Tap a free day this week (Sun–Sat) to move it.'
-    )
-    expect(moving.queryByTestId('program-month-reschedule')).toBeNull()
-    expect(moving.getByTestId('program-month-drop-26').props.accessibilityLabel).toBe(
-      'Move Lower Body Foundation to Thu, Nov 26'
-    )
-    fireEvent.press(moving.getByTestId('program-month-drop-26'))
-    expect(onDropOnDate).toHaveBeenCalledWith(26)
-    // A date with a session can't be picked while moving, and a past date isn't a drop
-    fireEvent.press(moving.getByTestId('program-month-date-27'))
-    expect(onSelectDate).not.toHaveBeenCalled()
-    expect(moving.queryByTestId('program-month-drop-19')).toBeNull()
-    // A free day in the next week isn't a drop: a workout only moves within its week
-    expect(moving.queryByTestId('program-month-drop-29')).toBeNull()
-    fireEvent.press(moving.getByTestId('program-month-cancel-move'))
-    expect(onCancelMove).toHaveBeenCalledTimes(1)
-  })
-
-  it('offers no Reschedule for a workout that cannot move', () => {
-    const rendered = render(
-      <ProgramMonthScreen {...MONTH} selected={{ ...MONTH.selected!, canMove: false }} />,
-      wrap
-    )
-    expect(rendered.queryByTestId('program-month-reschedule')).toBeNull()
-  })
-
-  it('shows no selected-day card in a month with nothing left to do', () => {
-    const rendered = render(<ProgramMonthScreen {...MONTH} today={null} selected={null} />, wrap)
-    expect(rendered.queryByTestId('program-month-selected-day')).toBeNull()
-    expect(rendered.getByTestId('program-month-date-25').props.accessibilityLabel).toBe(
-      'Wed, Nov 25'
-    )
   })
 })

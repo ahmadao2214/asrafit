@@ -35,8 +35,8 @@ export const testDraft = {
     return createDraftStore(memoryStorage).load()
   },
   /** Writes a draft as if an earlier session had. */
-  seed(patch: Parameters<DraftStore['save']>[0]) {
-    return createDraftStore(memoryStorage, () => 1000).save(patch)
+  seed(...args: Parameters<DraftStore['save']>) {
+    return createDraftStore(memoryStorage, () => 1000).save(...args)
   },
 }
 
@@ -44,6 +44,7 @@ export const SPORTS = [
   { _id: 'basketball', name: 'Basketball', gppCategoryId: 2 },
   { _id: 'baseball', name: 'Baseball', gppCategoryId: 3 },
   { _id: 'soccer', name: 'Soccer', gppCategoryId: 1 },
+  { _id: 'lacrosse', name: 'Lacrosse', gppCategoryId: 1 },
   { _id: 'fitness', name: 'General Fitness', gppCategoryId: 4 },
 ]
 

@@ -59,6 +59,11 @@ jest.mock('../../components/ReplayExcludedSurface', () => {
   }
 })
 
+// Another account's draft: `first-run-account-change.test.tsx`.
+jest.mock('../../hooks/useFirstRunDraft', () => ({
+  useFirstRunDraft: () => ({ anothers: false }),
+}))
+
 // eslint-disable-next-line import/first
 import FirstRunLayout from '../(first-run)/_layout'
 // eslint-disable-next-line import/first

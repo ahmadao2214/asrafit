@@ -1,263 +1,725 @@
-import React, { useMemo, useState } from 'react'
-import { ScrollView } from 'react-native'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { XStack, YStack } from 'tamagui'
+import { useFocusEffect } from 'expo-router'
+import { ChevronLeft, ChevronRight, RotateCcw } from '@tamagui/lucide-icons'
+import { XStack, YStack, type GetProps } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import {
-  DEFAULT_TRAINING_DAYS,
-  dayLabel,
-  firstTrainingDate,
+  PAYOFF_PHASES,
+  type PayoffCue,
+  type PayoffPhase,
+  type PayoffPhaseInfo,
+} from '../../../lib/exerciseFigure/chalk/payoffSequence'
+import {
+  AGE_GROUP_CHOICES,
   formatSeasonDate,
-  intakeRings,
-  normalizeTrainingDays,
+  YEARS_CHOICES,
   type YearsChoice,
 } from '../../../lib/firstRun'
-import { DAY_SHORT, WEEK_ORDER } from '../../../lib/firstRunStory'
+import {
+  buildPhaseSpecs,
+  buildRunwaySummary,
+  buildWeek1Sessions,
+  DEFAULT_CATEGORY,
+  identityLine,
+  payoffCueLine,
+  type CategoryId,
+  type PhaseSpec,
+  type Week1Session,
+  type WeekTemplate,
+} from '../../../lib/firstRunPayoff'
+import { EQUIPMENT_CHOICES, type EquipmentAnswer } from '../../../lib/firstRunScreens'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
+import { daysSummary } from '../../../lib/firstRunStory'
+import { genderLabel, type GenderAnswer } from '../../../lib/gender'
 import { boardSpecFor } from '../../../lib/sportBoards'
-import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { phaseMarker, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
+import {
+  FirstRunPayoffFigure,
+  isPayoffFigureSupported,
+  type FirstRunPayoffFigureHandle,
+} from '../../exercise-figure/FirstRunPayoffFigure'
 import type { AgeGroup } from '../../../types'
-import { SportBoard } from '../../board/SportBoard'
+import { GEAR_LABELS } from '../../TrainingEquipment'
 import {
   ActionButton,
   Body,
+  Caption,
   Display,
-  Divider,
-  Title,
-  FactRow,
-  Overline,
+  DIVIDER_OPACITY,
+  MAX_FONT_SCALE,
+  MUTED_OPACITY,
+  SectionTitle,
   Supporting,
+  SystemSheet,
   SystemThemeProvider,
   TextAction,
+  hexWithAlpha,
+  useFontScale,
   useSystemRoles,
 } from '../../system'
-import { FirstRunScorebug } from './FirstRunScorebug'
-
-const PHASE_WORDS = ['Build', 'Train', 'Sharpen'] as const
+import { ACTION_BUTTON_HEIGHT, TEXT_ACTION_MIN_HEIGHT } from '../../system/Button'
+import { ChoicePressable } from './FirstRunChoice'
+import { ClearFirstRunStage } from './FirstRunStage'
 
 export interface FirstRunRevealScreenProps {
-  sport?: Sport | string
-  scheme?: Scheme
-  /** Selected training days (0 = Sun .. 6 = Sat). Defaults to Mon/Wed/Fri. */
-  trainingDays?: readonly number[]
-  /** Local YYYY-MM-DD first game date, or null for open season. */
-  seasonStart?: string | null
-  /** Reference date used to derive the first session label when `firstSessionLabel` is omitted. */
+  sport: Sport | string
+  scheme: Scheme
+  /** Local ISO date of the first game, or null for no set season. */
+  seasonStart: string | null
+  /** Selected training days (0 = Sun … 6 = Sat). */
+  trainingDays: readonly number[]
+  equipment: EquipmentAnswer
+  years?: YearsChoice
+  ageGroup?: AgeGroup
+  /** The optional answer, for the About you row. Held in memory only. */
+  gender?: GenderAnswer
+  /** Who performs the plan: `athleteForGender` of the answer. */
+  athlete?: Athlete
+  /** The sport's training category. */
+  categoryId?: CategoryId
+  /** The plan's real first week, once loaded. The list stands on its own without it. */
+  templates?: readonly WeekTemplate[] | null
   now?: Date
-  /** Explicit override for the first session value (defaults to derived `dayLabel` or `"Tomorrow"`). */
-  firstSessionLabel?: string
-  /** Explicit override for the target readout (defaults to formatted `seasonStart` or `"Open season"`). */
-  targetLabel?: string
-  ageGroup?: AgeGroup | null
-  years?: YearsChoice | null
+  /** The Save sheet is over the page, so the figure rests. */
+  saveSheetOpen?: boolean
+  onSavePlan: () => void
+  onEditSport: () => void
+  onEditSeason: () => void
+  onEditDays: () => void
+  onEditEquipment: () => void
+  onEditAbout: () => void
   onBack?: () => void
-  onSavePlan?: () => void
-  onAdjustAnswers?: () => void
   testID?: string
 }
 
-function FirstRunRevealInner({
-  sport,
-  scheme,
-  trainingDays,
-  seasonStart,
-  now,
-  firstSessionLabel,
-  targetLabel,
+/** "Dumbbells, Bands", or the choice's own name. */
+export function equipmentSummary({ preset, gear }: EquipmentAnswer): string {
+  if (preset === 'home' && gear.length > 0) {
+    return gear.map((item) => GEAR_LABELS[item as keyof typeof GEAR_LABELS] ?? item).join(', ')
+  }
+  return EQUIPMENT_CHOICES.find((choice) => choice.value === preset)?.label ?? ''
+}
+
+/** "18–35 · 1–2 years · Female", with only what was answered. */
+function aboutSummary({
   ageGroup,
   years,
-  onBack,
-  onSavePlan,
-  onAdjustAnswers,
+  gender,
+}: Pick<FirstRunRevealScreenProps, 'ageGroup' | 'years' | 'gender'>): string {
+  return [
+    AGE_GROUP_CHOICES.find((choice) => choice.value === ageGroup)?.range,
+    YEARS_CHOICES.find((choice) => choice.value === years)?.label,
+    gender && genderLabel(gender),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+const OUT = Easing.out(Easing.quad)
+const CUE_FADE_MS = 140
+const BAR_FADE_MS = 240
+const LINE = 2
+const TOUCH = 44
+const PHASE_PAD = 4
+const PHASE_GAP = 6
+/** A phase's line over its name, no shorter than a finger needs. */
+const PHASE_HEIGHT = TOUCH
+const BAR_TOP = 8
+/** Back's row, with the same gap under it as over it. */
+const BAR_ROOM = BAR_TOP + TEXT_ACTION_MIN_HEIGHT + BAR_TOP
+
+/** The athlete's share of the safe screen: as much as the words leave, inside these. */
+const STAGE_MIN = 0.5
+const STAGE_MAX = 0.56
+const HEADLINE = { fontSize: 36, lineHeight: 38 } as const
+/** The words under the athlete at standard text, with a headline on two lines. */
+const WORDS_HEIGHT = 16 + 4 + HEADLINE.lineHeight * 2 + 4 + 20 + 8 + PHASE_HEIGHT + 16
+
+// ─── The three phases ───────────────────────────────────────────────────────
+
+/** How much of a phase's line is drawn, and how strongly. */
+interface PhaseBar {
+  fill: SharedValue<number>
+  ink: SharedValue<number>
+}
+
+function usePhaseBar(): PhaseBar {
+  return { fill: useSharedValue(0), ink: useSharedValue(1) }
+}
+
+function PhaseSegment({
+  phase,
+  bar,
+  color,
+  selected,
+  onPress,
   testID,
-}: Required<Pick<FirstRunRevealScreenProps, 'sport' | 'scheme' | 'testID'>> &
-  Omit<FirstRunRevealScreenProps, 'sport' | 'scheme' | 'testID'>) {
+}: {
+  phase: PhaseSpec
+  bar: PhaseBar
+  color: string
+  selected: boolean
+  onPress: () => void
+  testID: string
+}) {
+  const drawn = useAnimatedStyle(() => ({
+    width: `${bar.fill.value * 100}%`,
+    opacity: bar.ink.value,
+  }))
+  const weeks = phase.weeks.replace(/^Wks /, 'weeks ').replace(/^Wk /, 'week ').replace('–', ' to ')
+  return (
+    <ChoicePressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`${phase.name}, ${weeks}`}
+      accessibilityState={{ selected }}
+      aria-pressed={selected}
+      onPress={onPress}
+      style={{ flex: 1, minHeight: TOUCH, paddingVertical: PHASE_PAD }}
+    >
+      <YStack gap={PHASE_GAP} pointerEvents="none">
+        <View style={{ height: LINE }}>
+          <View
+            style={{
+              position: 'absolute',
+              width: '100%',
+              height: LINE,
+              borderRadius: LINE / 2,
+              backgroundColor: color,
+              opacity: 0.3,
+            }}
+          />
+          <Animated.View
+            testID={`${testID}-fill`}
+            style={[{ height: LINE, borderRadius: LINE / 2, backgroundColor: color }, drawn]}
+          />
+        </View>
+        <Caption
+          text="center"
+          // One weight: the words must not move as the phases take turns.
+          fontWeight="600"
+          opacity={selected ? 1 : MUTED_OPACITY}
+          numberOfLines={1}
+        >
+          {phase.name}
+        </Caption>
+      </YStack>
+    </ChoicePressable>
+  )
+}
+
+/** The words for what the athlete is doing. New ones fade in, on the same line. */
+function CueLine({ children, testID }: { children: string; testID: string }) {
+  const reduced = useReducedMotion()
+  const shown = useSharedValue(1)
+  const last = useRef(children)
+  useEffect(() => {
+    if (last.current === children) return
+    last.current = children
+    if (reduced !== false) {
+      shown.value = 1
+      return
+    }
+    shown.value = 0
+    shown.value = withTiming(1, { duration: CUE_FADE_MS, easing: OUT })
+  }, [children, reduced, shown])
+  const style = useAnimatedStyle(() => ({ opacity: shown.value }))
+  return (
+    <Animated.View style={style}>
+      <Supporting testID={testID} text="center">
+        {children}
+      </Supporting>
+    </Animated.View>
+  )
+}
+
+// ─── The sheets ─────────────────────────────────────────────────────────────
+
+const ROW_HEIGHT = 56
+/** The handle, the title row and the padding under the last row. */
+const SHEET_CHROME = 96
+
+/** A sheet as tall as its rows, so the athlete stays in sight behind it. */
+function useSheetSnap(content: number): number[] {
+  const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const scale = Math.min(Math.max(useFontScale(), 1), MAX_FONT_SCALE.running)
+  const wanted = SHEET_CHROME + insets.bottom + content * scale
+  return [Math.round(Math.min(90, Math.max(35, (wanted / height) * 100)))]
+}
+
+/** A row under a hairline, except the first. */
+function RuledRow({ first, ...rest }: { first: boolean } & GetProps<typeof YStack>) {
+  const roles = useSystemRoles()
+  return (
+    <YStack
+      borderTopWidth={first ? 0 : 1}
+      borderTopColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+      {...rest}
+    />
+  )
+}
+
+function PreviewRow({
+  title,
+  detail,
+  dot,
+  first,
+  testID,
+}: {
+  title: string
+  detail: string
+  dot?: string
+  first: boolean
+  testID: string
+}) {
+  return (
+    <RuledRow first={first} testID={testID} accessible>
+      <XStack items="center" gap="$3" py="$2" minH={ROW_HEIGHT}>
+        {dot ? (
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+        ) : null}
+        <YStack flex={1}>
+          <Body fontWeight="600">{title}</Body>
+          <Supporting numeric>{detail}</Supporting>
+        </YStack>
+      </XStack>
+    </RuledRow>
+  )
+}
+
+/** The first week's workouts, and the three phases they open. */
+function WeekPreview({
+  sessions,
+  phases,
+  colors,
+  testID,
+}: {
+  sessions: readonly Week1Session[]
+  phases: readonly PhaseSpec[]
+  colors: readonly string[]
+  testID: string
+}) {
+  return (
+    <>
+      <YStack testID={`${testID}-week`}>
+        {sessions.map(({ slotIndex, name, isSoon, whenWord, dateLabel }, i) => (
+          <PreviewRow
+            key={slotIndex}
+            testID={`${testID}-workout-${i}`}
+            first={i === 0}
+            title={name}
+            detail={isSoon ? `${whenWord} · ${dateLabel}` : dateLabel}
+          />
+        ))}
+      </YStack>
+      <YStack>
+        <SectionTitle>Your phases</SectionTitle>
+        {phases.map((phase, i) => (
+          <PreviewRow
+            key={phase.name}
+            testID={`${testID}-phase-row-${i}`}
+            first={i === 0}
+            dot={colors[i]}
+            title={phase.name}
+            detail={`${phase.weeks} · ${phase.dateRange}`}
+          />
+        ))}
+      </YStack>
+    </>
+  )
+}
+
+/** One answer. It opens its question and comes straight back. */
+function AnswerRow({
+  label,
+  value,
+  first,
+  onPress,
+  testID,
+}: {
+  label: string
+  value: string
+  first: boolean
+  onPress: () => void
+  testID: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <RuledRow first={first}>
+      <ChoicePressable
+        testID={testID}
+        role="button"
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}. Edit`}
+        onPress={onPress}
+        style={{ minHeight: ROW_HEIGHT, justifyContent: 'center' }}
+      >
+        <XStack items="center" gap="$3" py="$2" pointerEvents="none">
+          <YStack flex={1}>
+            <Supporting>{label}</Supporting>
+            <Body numeric fontWeight="600" testID={`${testID}-value`}>
+              {value}
+            </Body>
+          </YStack>
+          <ChevronRight size={20} color={roles.words} opacity={MUTED_OPACITY} />
+        </XStack>
+      </ChoicePressable>
+    </RuledRow>
+  )
+}
+
+// ─── The screen ─────────────────────────────────────────────────────────────
+
+function FirstRunReveal({
+  sport,
+  scheme,
+  seasonStart,
+  trainingDays,
+  equipment,
+  years,
+  ageGroup,
+  gender,
+  athlete = 'standard',
+  categoryId = DEFAULT_CATEGORY,
+  templates,
+  now,
+  saveSheetOpen = false,
+  onSavePlan,
+  onEditSport,
+  onEditSeason,
+  onEditDays,
+  onEditEquipment,
+  onEditAbout,
+  onBack,
+  testID = 'first-run-reveal',
+}: FirstRunRevealScreenProps) {
+  const slug = resolveSportSlug(sport)
+  const { name, firstEvent } = boardSpecFor(slug)
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
-  const reducedMotion = useReducedMotion()
-  const [replayKey, setReplayKey] = useState(0)
+  const reduced = useReducedMotion()
+  const window = useWindowDimensions()
+  const fontScale = useFontScale()
+  const [mountedAt] = useState(() => new Date())
+  const today = now ?? mountedAt
 
-  const normalizedDays = useMemo(
-    () => normalizeTrainingDays(trainingDays ?? DEFAULT_TRAINING_DAYS),
-    [trainingDays]
+  // ── The plan ──
+  const { skillLevel, sessionCount, weeksPerPhase, headline, endsInTime } = buildRunwaySummary({
+    sport: slug,
+    seasonStart,
+    trainingDays,
+    years,
+    now: today,
+  })
+  const phases = buildPhaseSpecs({
+    weeksPerPhase,
+    sessionCount,
+    trainingDays,
+    now: today,
+  })
+  const sessions = buildWeek1Sessions({ trainingDays, templates, now: today })
+  const phaseColors = phases.map((phase) => phaseMarker(slug, scheme, phase.name).hex)
+
+  // ── The performance ──
+  const figure = useRef<FirstRunPayoffFigureHandle>(null)
+  // Without a GPU the figure draws nothing and takes no room, and the words stand alone.
+  const [figureUnavailable, setFigureUnavailable] = useState(() => !isPayoffFigureSupported())
+  const [phase, setPhase] = useState<PayoffPhase>('build')
+  const [cue, setCue] = useState<PayoffCue>('build')
+  const [sheet, setSheet] = useState<'week' | 'answers' | null>(null)
+  const paused = saveSheetOpen || sheet !== null
+
+  const build = usePhaseBar()
+  const train = usePhaseBar()
+  const sharpen = usePhaseBar()
+  const bars = [build, train, sharpen]
+  const drawn = useRef([0, 0, 0])
+  const draw = ({ progress }: PayoffPhaseInfo) => {
+    progress.forEach((next, i) => {
+      if (next === drawn.current[i]) return
+      drawn.current[i] = next
+      const { fill, ink } = bars[i]
+      cancelAnimation(ink)
+      if (next > 0) {
+        fill.value = next
+        ink.value = 1
+      } else {
+        // A line going out keeps its length and fades.
+        ink.value = reduced === false ? withTiming(0, { duration: BAR_FADE_MS, easing: OUT }) : 0
+      }
+    })
+  }
+  const drawLatest = useRef(draw)
+  useEffect(() => {
+    drawLatest.current = draw
+  })
+
+  const [focused, setFocused] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
+  // The lines follow the athlete's own clock, frame by frame, while it runs.
+  const running = focused && !paused && !figureUnavailable && reduced === false
+  useEffect(() => {
+    if (!running) return
+    let frame = 0
+    const tick = () => {
+      const info = figure.current?.getPhaseInfo()
+      if (info) drawLatest.current(info)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [running])
+
+  // Coming back from an edit with a different plan plays it again.
+  const planKey = [slug, seasonStart, trainingDays.join('.'), years].join('|')
+  const playedPlan = useRef(planKey)
+  useFocusEffect(
+    useCallback(() => {
+      if (playedPlan.current === planKey) return
+      playedPlan.current = planKey
+      figure.current?.replay()
+    }, [planKey])
   )
 
-  const resolvedFirstSession = useMemo(() => {
-    if (firstSessionLabel) return firstSessionLabel
-    if (now) return dayLabel(firstTrainingDate(normalizedDays, now), now)
-    return 'Tomorrow'
-  }, [firstSessionLabel, now, normalizedDays])
-
-  const resolvedRhythm = useMemo(() => {
-    const count = normalizedDays.length
-    return `${count} ${count === 1 ? 'day' : 'days'} / week`
-  }, [normalizedDays])
-
-  const resolvedTarget = useMemo(() => {
-    if (targetLabel) return targetLabel
-    if (seasonStart) return formatSeasonDate(seasonStart)
-    return 'Open season'
-  }, [targetLabel, seasonStart])
-
-  const sportName = boardSpecFor(sport).name
-  const rings = intakeRings(ageGroup, years)
-  const hasDate = Boolean(seasonStart)
-
-  const handleReplay = () => {
-    if (reducedMotion === false) {
-      setReplayKey((prev) => prev + 1)
-    }
+  const edit = (then: () => void) => () => {
+    setSheet(null)
+    then()
   }
+  const answers = [
+    { id: 'sport', label: 'Sport', value: name, onPress: onEditSport },
+    {
+      id: 'season',
+      label: firstEvent,
+      value: seasonStart === null ? 'No set season' : formatSeasonDate(seasonStart),
+      onPress: onEditSeason,
+    },
+    {
+      id: 'days',
+      label: 'Training days',
+      value: daysSummary(trainingDays).list,
+      onPress: onEditDays,
+    },
+    {
+      id: 'equipment',
+      label: 'Equipment',
+      value: equipmentSummary(equipment),
+      onPress: onEditEquipment,
+    },
+    {
+      id: 'about',
+      label: 'About you',
+      value: aboutSummary({ ageGroup, years, gender }),
+      onPress: onEditAbout,
+    },
+  ]
+
+  // ── Sizes ──
+  const page = { width: '100%', maxW: STAGE_MAX_WIDTH, self: 'center', px: STAGE_GUTTER } as const
+  const safeHeight = window.height - insets.top - insets.bottom
+  const footerHeight = ACTION_BUTTON_HEIGHT + TEXT_ACTION_MIN_HEIGHT + 24
+  const wordsHeight = WORDS_HEIGHT * Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE.running)
+  const stageHeight = Math.round(
+    Math.min(
+      safeHeight * STAGE_MAX,
+      Math.max(safeHeight * STAGE_MIN, safeHeight - footerHeight - wordsHeight)
+    )
+  )
+  const weekSnap = useSheetSnap((sessions.length + phases.length) * ROW_HEIGHT + 40)
+  const answersSnap = useSheetSnap(answers.length * (ROW_HEIGHT + 4))
+  const sheetProps = (which: 'week' | 'answers') => ({
+    open: sheet === which,
+    onOpenChange: (open: boolean) => setSheet(open ? which : null),
+    sport: slug,
+    scheme,
+    testID: `${testID}-${which}-sheet`,
+    headerAction: (
+      <TextAction
+        label="Done"
+        onPress={() => setSheet(null)}
+        sport={slug}
+        scheme={scheme}
+        testID={`${testID}-${which}-done`}
+      />
+    ),
+  })
 
   return (
-    <YStack testID={testID} flex={1} bg={roles.boardSurface}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-        <YStack
-          flex={1}
-          pt={insets.top + 12}
-          pb={insets.bottom + 16}
-          px="$4"
-          gap="$3"
-          justify="space-between"
+    <YStack flex={1} bg={roles.instrumentBackground} testID={testID}>
+      <ClearFirstRunStage />
+      <ScrollView
+        testID="first-run-reveal-scroll"
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          flexGrow: 1,
+          // With no athlete, the words start under the bar instead of the stage.
+          paddingTop: insets.top + (figureUnavailable ? BAR_ROOM : 0),
+          justifyContent: 'center',
+        }}
+      >
+        {/* Over the stage, at the corners the athlete leaves empty. It scrolls with the page, so
+            large text never runs under it. */}
+        <XStack
+          testID={`${testID}-bar`}
+          position="absolute"
+          t={insets.top + BAR_TOP}
+          l={0}
+          r={0}
+          z={1}
+          justify="center"
+          pointerEvents="box-none"
         >
-          <YStack gap="$3">
-            {/* Persistent 44pt Broadcast Scorebug (FINAL) + Back action */}
-            <YStack gap="$2">
-              <FirstRunScorebug
-                sport={sport}
-                scheme={scheme}
-                step={5}
-                seasonStart={seasonStart ?? null}
-                trainingDays={normalizedDays}
-                ageGroup={ageGroup ?? null}
-                now={now}
-                testID={`${testID}-progress`}
-                stepTestID={`${testID}-step`}
+          <XStack {...page} justify="space-between" pointerEvents="box-none">
+            {onBack ? (
+              <TextAction
+                label="Back"
+                icon={ChevronLeft}
+                onPress={onBack}
+                testID="first-run-back"
               />
-              {onBack ? (
-                <XStack items="center" justify="flex-start">
-                  <TextAction
-                    testID={`${testID}-back`}
-                    label="Back"
-                    onPress={onBack}
-                    accessibilityLabel="Back to previous step"
-                  />
-                </XStack>
-              ) : null}
-            </YStack>
-
-            <YStack gap="$1">
-              <Overline testID={`${testID}-sport`}>{sportName}</Overline>
-              <Title testID={`${testID}-title`}>{`${sportName} plan`}</Title>
-              <Display testID={`${testID}-payoff`} color="marker" numeric>
-                {resolvedTarget}
-              </Display>
-            </YStack>
-
-            <YStack gap="$1" items="center" width="100%">
-              <SportBoard
-                key={`${replayKey}-${rings}-${hasDate ? 1 : 0}`}
-                sport={sport}
-                scheme={scheme}
-                variant="reveal"
-                dayMarks={normalizedDays}
-                rings={rings}
-                shot={hasDate}
-                testID={`${testID}-board`}
-                style={{ width: '100%', maxHeight: 280 }}
+            ) : (
+              <View />
+            )}
+            {reduced || figureUnavailable ? null : (
+              <TextAction
+                label="Replay"
+                icon={RotateCcw}
+                onPress={() => figure.current?.replay()}
+                accessibilityLabel="Replay the moves"
+                testID={`${testID}-replay`}
               />
-              <XStack width="100%" justify="flex-start">
-                <TextAction
-                  testID={`${testID}-replay`}
-                  label="Replay play"
-                  onPress={handleReplay}
-                  accessibilityLabel="Replay training play animation"
-                />
-              </XStack>
-            </YStack>
+            )}
+          </XStack>
+        </XStack>
 
-            <XStack testID={`${testID}-days`} gap="$2" flexWrap="wrap">
-              {WEEK_ORDER.map((dow) => {
-                const on = normalizedDays.includes(dow)
-                return (
-                  <Body key={dow} color={on ? 'marker' : 'words'} opacity={on ? 1 : 0.72}>
-                    {DAY_SHORT[dow]}
-                  </Body>
-                )
-              })}
-            </XStack>
+        <YStack items="center">
+          <FirstRunPayoffFigure
+            ref={figure}
+            sport={slug}
+            categoryId={categoryId}
+            scheme={scheme}
+            athlete={athlete}
+            paused={paused}
+            onPhaseChange={(next, info) => {
+              setPhase(next)
+              draw(info)
+            }}
+            onBeatChange={(_beat, info) => {
+              setCue(info.cue)
+              draw(info)
+            }}
+            width={Math.min(window.width, STAGE_MAX_WIDTH)}
+            height={stageHeight}
+            onUnavailable={() => setFigureUnavailable(true)}
+          />
+        </YStack>
 
-            <YStack gap="$2" testID={`${testID}-summary`}>
-              <XStack testID={`${testID}-phases`} items="center" gap="$2" flexWrap="wrap">
-                {PHASE_WORDS.map((phase, index) => (
-                  <React.Fragment key={phase}>
-                    {index > 0 ? (
-                      <Supporting accessible={false} importantForAccessibility="no" aria-hidden>
-                        ·
-                      </Supporting>
-                    ) : null}
-                    <Body testID={`${testID}-phase-${phase.toLowerCase()}`} fontWeight="600">
-                      {phase}
-                    </Body>
-                  </React.Fragment>
-                ))}
-              </XStack>
-
-              <Divider sport={sport} scheme={scheme} />
-
-              <YStack>
-                <FactRow
-                  sport={sport}
-                  scheme={scheme}
-                  label="First session"
-                  value={resolvedFirstSession}
-                  testID={`${testID}-first-session`}
-                />
-                <Divider sport={sport} scheme={scheme} />
-                <FactRow
-                  sport={sport}
-                  scheme={scheme}
-                  label="Training rhythm"
-                  value={resolvedRhythm}
-                  numericValue
-                  testID={`${testID}-rhythm`}
-                />
-              </YStack>
-            </YStack>
-          </YStack>
-
-          {/* Primary neutral CTA + flush-left secondary text action */}
-          <YStack gap="$1" pt="$2">
-            <ActionButton
-              testID={`${testID}-save-plan`}
-              label="Save my plan"
-              onPress={onSavePlan}
-            />
-            <TextAction
-              testID={`${testID}-adjust-answers`}
-              label="Adjust answers"
-              onPress={onAdjustAnswers}
-            />
-          </YStack>
+        <YStack {...page} gap="$1" pb="$2" testID={`${testID}-identity`}>
+          <Caption
+            testID={`${testID}-category`}
+            text="center"
+            fontWeight="700"
+            letterSpacing={0.96}
+            opacity={1}
+          >
+            {identityLine(categoryId, skillLevel)}
+          </Caption>
+          <Display {...HEADLINE} numeric text="center" testID={`${testID}-headline`}>
+            {headline}
+          </Display>
+          <CueLine testID={`${testID}-cue`}>{payoffCueLine(slug, cue, endsInTime)}</CueLine>
+          <XStack gap="$2" pt="$1" testID={`${testID}-phases`}>
+            {phases.map((spec, i) => (
+              <PhaseSegment
+                key={spec.name}
+                testID={`${testID}-phase-${i}`}
+                phase={spec}
+                bar={bars[i]}
+                color={phaseColors[i]}
+                selected={PAYOFF_PHASES[i] === phase}
+                onPress={() => {
+                  setPhase(PAYOFF_PHASES[i])
+                  figure.current?.selectPhase(PAYOFF_PHASES[i])
+                }}
+              />
+            ))}
+          </XStack>
         </YStack>
       </ScrollView>
+
+      <YStack {...page} pt="$2" pb={insets.bottom + 16} testID="first-run-footer">
+        <ActionButton
+          label="Save my plan"
+          onPress={onSavePlan}
+          sport={slug}
+          scheme={scheme}
+          testID={`${testID}-save-plan`}
+        />
+        <XStack justify="center" items="center" flexWrap="wrap" columnGap="$3">
+          <TextAction
+            label="Preview Week 1"
+            onPress={() => setSheet('week')}
+            testID={`${testID}-preview-week`}
+          />
+          <Supporting aria-hidden accessible={false}>
+            ·
+          </Supporting>
+          <TextAction
+            label="Edit answers"
+            onPress={() => setSheet('answers')}
+            testID={`${testID}-edit-answers`}
+          />
+        </XStack>
+      </YStack>
+
+      <SystemSheet {...sheetProps('week')} title="Week 1" snapPoints={weekSnap}>
+        <WeekPreview sessions={sessions} phases={phases} colors={phaseColors} testID={testID} />
+      </SystemSheet>
+      <SystemSheet {...sheetProps('answers')} title="Your answers" snapPoints={answersSnap}>
+        <YStack testID={`${testID}-answers`}>
+          {answers.map(({ id, label, value, onPress }, i) => (
+            <AnswerRow
+              key={id}
+              testID={`${testID}-${id}`}
+              first={i === 0}
+              label={label}
+              value={value}
+              onPress={edit(onPress)}
+            />
+          ))}
+        </YStack>
+      </SystemSheet>
     </YStack>
   )
 }
 
 /**
- * First Run Step 5/5 Reveal screen (Board class — ground is `boardSurface`).
- * Shows the full `<SportBoard variant="reveal" />`, plain-word phases
- * (`Build`, `Train`, `Sharpen`), schedule facts, and the neutral save CTA.
+ * The First Run's finish: one athlete performs the plan's three phases as one
+ * move, over the plan's size, a line for each phase that fills with it, and Save
+ * my plan. A tap on a phase shows it. The first week and the answers wait in
+ * sheets, and each answer opens its question and comes straight back.
  */
-export function FirstRunRevealScreen({
-  sport = DEFAULT_SPORT,
-  scheme = 'chalkboard',
-  testID = 'first-run-reveal',
-  ...rest
-}: FirstRunRevealScreenProps) {
+export function FirstRunRevealScreen(props: FirstRunRevealScreenProps) {
   return (
-    <SystemThemeProvider sport={sport} scheme={scheme}>
-      <FirstRunRevealInner sport={sport} scheme={scheme} testID={testID} {...rest} />
+    <SystemThemeProvider sport={resolveSportSlug(props.sport)} scheme={props.scheme}>
+      <FirstRunReveal {...props} />
     </SystemThemeProvider>
   )
 }
