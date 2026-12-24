@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Lift more than ever or finish your week, and your workout ends bigger.',
   },
   {
+    id: 'program-opens-on-week',
+    date: '2026-12-24',
+    title: 'Program opens on your week',
+    line: 'See this week’s workouts at once, or switch to Month.',
+  },
+  {
     id: 'finish-fist-bump',
     date: '2026-12-23',
     title: 'Finish with a fist bump',
@@ -60,7 +66,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     id: 'move-any-workout',
     date: '2026-12-23',
     title: 'Move a workout to any day',
-    line: 'In Program, tap Modify your schedule and drag it.',
+    line: 'In Program, hold it, then drag it to its new day.',
   },
   {
     id: 'training-days',

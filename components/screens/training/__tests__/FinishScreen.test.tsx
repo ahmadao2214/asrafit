@@ -9,7 +9,8 @@ import {
   STILL_FINISHING,
   STILL_FINISHING_OFFLINE,
 } from '../../../../lib/saveMessages'
-import { SCHEMES, sportTheme } from '../../../../lib/sportTokens'
+import { SCHEMES, sportTheme, type Scheme } from '../../../../lib/sportTokens'
+import { systemRoles } from '../../../system'
 import { FinishScreen, type FinishScreenProps } from '../FinishScreen'
 import * as workout from './fixtures/workout'
 
@@ -85,6 +86,30 @@ describe('FinishScreen', () => {
     wait(400)
     expect(wordsOpacity()).toBe(1)
   })
+
+  it.each(SCHEMES)(
+    'turns the words and Done over once the drink is behind them on the %s',
+    (scheme) => {
+      const other = scheme === 'chalkboard' ? 'whiteboard' : 'chalkboard'
+      const ink = (board: Scheme) => systemRoles('basketball', board).words
+      const title = () => screen.getByTestId('finish-title', HIDDEN)
+      const props = { scheme, data: workout.FINISH_POUR }
+      const view = render(finish(props))
+      layOut()
+      expect(title()).toHaveStyle({ color: ink(scheme) })
+      wait(2500)
+      expect(title()).toHaveStyle({ color: ink(other) })
+      expect(screen.getByTestId('finish-line')).toHaveTextContent(
+        'Week 3 complete · Back Squat 155 lb, up from 145'
+      )
+      view.unmount()
+      // Nothing rises behind them in the other pictures
+      render(finish({ scheme, data: workout.FINISH_DROP }))
+      layOut()
+      wait(2500)
+      expect(title()).toHaveStyle({ color: ink(scheme) })
+    }
+  )
 
   it.each([
     [false, STILL_FINISHING],

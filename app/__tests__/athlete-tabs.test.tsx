@@ -4,6 +4,11 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import AthleteLayout, { AthleteTabBar } from '../(athlete)/_layout'
 import { sportTheme } from '../../lib/sportTokens'
+import {
+  isProgramTripOpen,
+  openWorkoutFromProgram,
+  resetProgramReturn,
+} from '../../lib/programReturn'
 
 jest.mock('expo-router', () => ({
   Tabs: Object.assign(
@@ -81,6 +86,18 @@ describe('athlete tab layout', () => {
     const props = Tabs.mock.calls[0][0]
     expect(props.screenOptions.headerShown).toBe(false)
     expect(typeof props.tabBar).toBe('function')
+  })
+
+  it('ends a trip out of Program when another tab shows, not at the workout', () => {
+    render(<AthleteLayout />)
+    const { screenListeners } = jest.requireMock('expo-router').Tabs.mock.calls[0][0]
+    const show = (name: string) => screenListeners({ route: { name } }).focus()
+    openWorkoutFromProgram()
+    show('workout')
+    expect(isProgramTripOpen()).toBe(true)
+    show('index')
+    expect(isProgramTripOpen()).toBe(false)
+    resetProgramReturn()
   })
 
   it.each(['index', 'program', 'workout', 'training-science', 'settings', 'whats-new'])(

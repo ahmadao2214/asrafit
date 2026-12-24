@@ -12,6 +12,7 @@ import {
   MonthCalendar,
   SCREEN_GUTTER,
   dayAtPoint,
+  monthRows,
   pointOfDay,
   useGridSize,
   type CalendarSchedule,
@@ -68,7 +69,10 @@ const CARD_LIFT = 24
 
 const NO_SELECT =
   Platform.OS === 'web'
-    ? ({ userSelect: 'none', WebkitTouchCallout: 'none' } as unknown as ViewStyle)
+    ? ({
+        userSelect: 'none',
+        WebkitTouchCallout: 'none',
+      } as unknown as ViewStyle)
     : null
 
 /** What a screen reader hears after the name of a workout still to do. */
@@ -88,7 +92,6 @@ export interface ProgramMonthScreenProps extends MonthScheduleData {
   move?: ScheduleMoveState
   sport?: Sport | string
   scheme?: Scheme
-  onBack?: () => void
   onChangeView?: (view: ScheduleView) => void
   onChangeMonth?: (month: number) => void
   onSelectDay?: (day: number) => void
@@ -105,7 +108,12 @@ export interface ProgramMonthScreenProps extends MonthScheduleData {
   onSeeInHistory?: (day: number) => void
   onSelectTab?: (tab: SystemTabId) => void
   /** Tests hold a drag still: the workout on one date, over another. */
-  heldDrag?: { sourceISO: string; overISO: string | null; x: number; y: number }
+  heldDrag?: {
+    sourceISO: string
+    overISO: string | null
+    x: number
+    y: number
+  }
   testID?: string
 }
 
@@ -120,7 +128,7 @@ function ProgramMonthInner({
   days,
   log,
   move = NO_MOVE,
-  onBack,
+  phaseStarts,
   onChangeView,
   onChangeMonth,
   onSelectDay,
@@ -139,7 +147,7 @@ function ProgramMonthInner({
   const roles = useSystemRoles()
   const { picked, notice, saving } = move
   const { width } = useWindowDimensions()
-  const { height } = useGridSize()
+  const size = useGridSize()
   const [choosing, setChoosing] = useState(false)
   const gridRef = useRef<HostInstance>(null)
 
@@ -167,7 +175,8 @@ function ProgramMonthInner({
   /** Where the pages are, and what the finger rests on, read between renders. */
   const grid = useRef({
     month,
-    size: { width, height },
+    width,
+    rows: monthRows(month, size, phaseStarts),
     first: monthOf(firstDay),
     last: monthOf(lastDay),
     onChangeMonth,
@@ -181,23 +190,24 @@ function ProgramMonthInner({
   })
   Object.assign(grid.current, {
     month,
+    rows: monthRows(month, size, phaseStarts),
     first: monthOf(firstDay),
     last: monthOf(lastDay),
     onChangeMonth,
     onSelectDay,
   })
   const measure = useCallback(() => {
-    gridRef.current?.measureInWindow((x, y, w, h) => {
+    gridRef.current?.measureInWindow((x, y, w) => {
       if (w <= 0) return
       grid.current.at = { x, y }
-      grid.current.size = { width: w, height: h }
+      grid.current.width = w
     })
   }, [])
 
   const surface = useMemo((): DragSurface => {
     const G = grid.current
     const cardAt = (x: number, y: number) => ({
-      x: Math.max(8, Math.min(G.size.width - CARD_WIDTH - 8, x - CARD_WIDTH / 2)),
+      x: Math.max(8, Math.min(G.width - CARD_WIDTH - 8, x - CARD_WIDTH / 2)),
       y: y - CARD_LIFT,
     })
     return {
@@ -209,18 +219,18 @@ function ProgramMonthInner({
       },
       place: ({ x, y }) => cardAt(x - (G.at?.x ?? 0), y - (G.at?.y ?? 0)),
       home: () => {
-        const point = G.source === null ? null : pointOfDay(G.month, G.size, G.source)
+        const point = G.source === null ? null : pointOfDay(G.rows, G.width, G.source)
         return point && cardAt(point.x, point.y)
       },
       dateAt: ({ x, y }) => {
         if (!G.at) return undefined
-        const day = dayAtPoint(G.month, G.size, x - G.at.x, y - G.at.y)
+        const day = dayAtPoint(G.rows, G.width, x - G.at.x, y - G.at.y)
         return day === null ? null : isoOf(day)
       },
       frame: ({ x }) => {
         const now = Date.now()
         const left = G.at?.x ?? 0
-        const side = x < left + SIDE ? -1 : x > left + G.size.width - SIDE ? 1 : 0
+        const side = x < left + SIDE ? -1 : x > left + G.width - SIDE ? 1 : 0
         if (side !== G.side) {
           G.side = side
           G.turnAt = now + TURN_AFTER_MS
@@ -247,7 +257,12 @@ function ProgramMonthInner({
     onCancelMove,
     initial:
       heldDrag && heldSource
-        ? { source: heldSource, over: heldDrag.overISO, x: heldDrag.x, y: heldDrag.y }
+        ? {
+            source: heldSource,
+            over: heldDrag.overISO,
+            x: heldDrag.x,
+            y: heldDrag.y,
+          }
         : undefined,
   })
   const hold = useHoldResponder(api, measure)
@@ -274,7 +289,11 @@ function ProgramMonthInner({
           .map((w) => `${w.name}, ${w.status === 'done' ? 'Done' : 'Not finished'}`),
         ...aheadOn(day).map((w) => `${w.name}${stateOf(w)}`),
       ].join(', ') || 'Rest'
-    return `${day === today ? 'Today, ' : ''}${dayTitle(day)}, ${what}`
+    const start = phaseStarts.find((phase) => phase.day === day)
+    // The workouts of a locked phase already say so
+    const lock = start?.locked && !what.endsWith(', Locked') ? ', locked' : ''
+    const starts = start ? `, ${start.word} starts${lock}` : ''
+    return `${day === today ? 'Today, ' : ''}${dayTitle(day)}, ${what}${starts}`
   }
 
   const lift = useAnimatedStyle(() => ({
@@ -294,6 +313,7 @@ function ProgramMonthInner({
             n + (monthOf(day) === of ? workouts.filter((w) => w.fixed !== 'done').length : 0),
           0
         ),
+      phaseStarts,
       source: source ? dateToDayNumber(source.dateISO) : null,
       takes: (day) => isoOf(day) in targets,
       over: held?.over && targets[held.over] ? dateToDayNumber(held.over) : null,
@@ -364,6 +384,7 @@ function ProgramMonthInner({
     aheadOn,
     movableOn,
     lastDay,
+    phaseStarts,
     picked,
     source,
     targets,
@@ -417,7 +438,7 @@ function ProgramMonthInner({
       scroll={{ scrollEnabled: !held }}
       testID={testID}
     >
-      <ScheduleTopBar view="month" onChangeView={onChangeView} onBack={onBack} testID={testID} />
+      <ScheduleTopBar view="month" onChangeView={onChangeView} testID={testID} />
       <YStack gap="$2">
         <MonthCalendar
           today={today}

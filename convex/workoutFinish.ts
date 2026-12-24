@@ -7,7 +7,7 @@
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { query, type QueryCtx } from './_generated/server'
-import { getContinuityUser } from './authHelpers'
+import { getCurrentUser } from './authHelpers'
 import { ASSISTANCE_LIFTS, isLoggedSet } from './gppWorkoutSessions'
 import { loadProgramCompletion } from './programCompletion'
 import { canSwapBarForPair, weightIsEachHand } from './relatedLoads'
@@ -99,7 +99,7 @@ async function weekCompleted(ctx: QueryCtx, session: Session) {
 export const getBeforeFinish = query({
   args: { sessionId: v.id('gpp_workout_sessions') },
   handler: async (ctx, { sessionId }) => {
-    const user = await getContinuityUser(ctx)
+    const user = await getCurrentUser(ctx)
     const session = user && (await ctx.db.get(sessionId))
     if (!session || session.userId !== user._id || session.status !== 'in_progress') return null
     const [week, heaviest] = await Promise.all([

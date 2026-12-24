@@ -28,7 +28,7 @@ import {
 } from '../../../lib/historyProgress'
 import type { HistorySession } from '../../../lib/historyScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { pressX } from '../../board/SeasonSlider'
+import { pressX } from '../../../lib/pressX'
 import {
   Caption,
   Display,
