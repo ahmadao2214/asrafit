@@ -1,23 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { HostInstance, ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useQueries, useQuery } from 'convex/react'
+import { useMutation, useQueries, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
+import type { Id } from '../convex/_generated/dataModel'
 import type { HistoryScreenProps } from '../components/screens/record/HistoryScreen'
+import type { TapeJump } from '../components/screens/record/HistoryTape'
+import {
+  canPick,
+  chosenWeek,
+  historyProgress,
+  inPhase,
+  phaseById,
+  shownLifts,
+  toggleLift,
+  weekIn,
+} from '../lib/historyProgress'
 import {
   blockRange,
   daysNeedBlock,
   historyBlocks,
-  historyList,
-  historyOverview,
   historySessionTarget,
-  monthNeedsBlock,
-  toHistorySessions,
   type HistorySession,
   type HistorySessionRow,
 } from '../lib/historyScreen'
-import { MARKS_A_DAY, dayOf, monthGrid, monthOf } from '../lib/monthCalendar'
-import { weekOf, weekStart } from '../lib/weeksOnPlan'
+import { dayOf } from '../lib/monthCalendar'
+import { dateToDayNumber, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { useAppInForeground } from './appForeground'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
@@ -29,7 +37,7 @@ export type HistoryScreenState =
   | { kind: 'loading' }
   | { kind: 'empty' }
   | {
-      kind: 'calendar'
+      kind: 'progress'
       props: Omit<HistoryScreenProps, 'sport' | 'scheme' | 'hostTabBar' | 'onSelectTab' | 'testID'>
     }
 
@@ -41,17 +49,47 @@ export interface HistoryNavigation {
   toWorkout: (templateId: string) => void
 }
 
+/** The week another screen asked for. */
+export interface AskedWeek {
+  /** Any day in it, "YYYY-MM-DD". */
+  day: string | undefined
+  /** It is on the screen, or there is no such week. Forget it, so it can be asked for again. */
+  onTaken: () => void
+}
+
 const NONE: readonly string[] = []
+const NOT_SAVED = 'That didn’t save. Try again.'
 
 type Block = HistorySessionRow[] | Error | undefined
 
 /**
- * Every session the athlete has, a block at a time (`historyBlocks`). Null
- * until each block has answered. One that failed is listed, not thrown: the
- * rest of History still stands.
+ * The last answer, while a query is skipped or asked again. `owner` is the
+ * account it is for: another one never sees it.
  */
-function useSessions(firstAt: number | null | undefined, now: Date) {
-  const key = firstAt == null ? '' : historyBlocks(firstAt, now.getTime()).join(',')
+function useLast<T>(answer: T | undefined, owner: string | undefined): T | undefined {
+  const [last, setLast] = useState<{ owner: string | undefined; answer: T }>()
+  if (answer !== undefined && (last?.answer !== answer || last.owner !== owner)) {
+    setLast({ owner, answer })
+  }
+  if (answer !== undefined) return answer
+  return last?.owner === owner ? last?.answer : undefined
+}
+
+/**
+ * Every session the athlete has, a block at a time (`historyBlocks`).
+ * Undefined until each block has answered. One that failed is listed, not
+ * thrown: the rest of History still stands.
+ */
+function useSessions(firstAt: number | null | undefined, now: Date, live: boolean) {
+  // Leaving the queries out for a moment is how Convex asks again
+  const [asking, setAsking] = useState(true)
+  useEffect(() => setAsking(true), [asking])
+  const key =
+    live && asking && firstAt !== undefined
+      ? firstAt === null
+        ? ''
+        : historyBlocks(firstAt, now.getTime()).join(',')
+      : null
   const queries = useMemo(
     () =>
       Object.fromEntries(
@@ -63,9 +101,10 @@ function useSessions(firstAt: number | null | undefined, now: Date) {
     [key]
   )
   const results = useQueries(queries) as Record<string, Block>
-  return useMemo(() => {
+  const loaded = useMemo(() => {
+    if (key === null) return undefined
     const blocks = key ? key.split(',') : []
-    if (blocks.some((block) => results[block] === undefined)) return null
+    if (blocks.some((block) => results[block] === undefined)) return undefined
     const failed = blocks.filter((block) => results[block] instanceof Error)
     return {
       rows: blocks.flatMap((block) => {
@@ -76,34 +115,36 @@ function useSessions(firstAt: number | null | undefined, now: Date) {
       error: failed.length > 0 ? (results[failed[failed.length - 1]] as Error) : null,
     }
   }, [key, results])
+  const retry = useCallback(() => setAsking(false), [])
+  return { loaded, retry }
 }
 
-/** Where today's square is, for the cross to wait until the athlete sees it lie still. */
-function useTodayAt() {
+/** Where this week's column is, for its cross to wait until the athlete sees it lie still. */
+function useNowAt() {
   const { top: covered } = useSafeAreaInsets()
-  const todayRef = useRef<HostInstance>(null)
+  const nowRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollViewInstance>(null)
-  const todayAt = useCallback(() => {
-    if (!todayRef.current || !scrollRef.current) return null
-    const square = todayRef.current.getBoundingClientRect?.()
+  const nowAt = useCallback(() => {
+    if (!nowRef.current || !scrollRef.current) return null
+    const column = nowRef.current.getBoundingClientRect?.()
     const frame = scrollRef.current.getBoundingClientRect?.()
     // No boxes to go by (tests): take it as seen
-    if (!square || !frame) return ''
+    if (!column || !frame) return ''
     const seen =
-      square.top >= frame.top + covered - 1 &&
-      square.bottom <= frame.bottom + 1 &&
-      square.left >= frame.left - 1 &&
-      square.right <= frame.right + 1
-    return seen ? `${Math.round(square.left)} ${Math.round(square.top)}` : null
+      column.top >= frame.top + covered - 1 &&
+      column.bottom <= frame.bottom + 1 &&
+      column.left >= frame.left - 1 &&
+      column.right <= frame.right + 1
+    return seen ? `${Math.round(column.left)} ${Math.round(column.top)}` : null
   }, [covered])
-  return { todayRef, scrollRef, todayAt }
+  return { nowRef, scrollRef, nowAt }
 }
 
 /**
- * History's adapter: the calendar's months, the words above it, the workouts
- * under it, and where a row opens.
+ * History's adapter: what the athlete has done, week by week, what they have
+ * picked on the screen, and where a row opens.
  */
-export function useHistoryScreen(navigation: HistoryNavigation) {
+export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek) {
   const { user, isLoading: authLoading } = useAuth()
   const { sport, scheme, sportPending } = useAthleteTheme()
   const focused = useScreenFocused()
@@ -111,78 +152,43 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   // The athlete's local day, so weeks follow their calendar
   const now = useCurrentDate()
   const today = dayOf(now.getTime())
-  const thisMonth = monthOf(today)
 
-  const outline = useQuery(
+  // Asked for only while History is in front: every logged set changes them.
+  // Until they answer again it keeps what it showed.
+  const timezoneOffsetMinutes = now.getTimezoneOffset()
+  const latest = useQuery(
     api.gppWorkoutSessions.getHistoryOutline,
-    user ? { timezoneOffsetMinutes: now.getTimezoneOffset() } : 'skip'
+    user && focused ? { timezoneOffsetMinutes } : 'skip'
   )
+  const outline = useLast(latest, user?._id)
   // The one session Today offers to resume; every other unfinished one is listed here
   const resumable = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
   const resumableId = resumable?._id ?? null
-  const loaded = useSessions(outline?.firstAt, now)
+  const sessions = useSessions(outline ? outline.firstAt : undefined, now, focused)
+  const loaded = useLast(sessions.loaded, user?._id)
 
-  // Null while on this month, so a screen left open past midnight on the last
-  // day of a month moves on with the calendar
-  const [chosenMonth, setChosenMonth] = useState<number | null>(null)
-  const month = chosenMonth ?? thisMonth
-  const [selectedDay, setSelectedDay] = useState<number | null>(null)
-  // Midnight can move the calendar on from under a picked day: let go of it
-  const grid = monthGrid(month)
-  if (
-    selectedDay !== null &&
-    (selectedDay < grid.top || selectedDay >= grid.top + grid.weeks * 7)
-  ) {
-    setSelectedDay(null)
+  // This week is what History is for, so without it there is no screen. As
+  // useQuery does: the screen's error boundary takes it.
+  if (loaded?.error && daysNeedBlock(weekStart(weekOf(today)), today, loaded.failed)) {
+    throw loaded.error
   }
-  const [choosing, setChoosing] = useState(false)
-
-  // This month and this week are what History is for, so without them there is
-  // no screen. As useQuery does: the screen's error boundary takes it.
-  const needed = Math.min(monthGrid(thisMonth).first, weekStart(weekOf(today)))
-  if (loaded?.error && daysNeedBlock(needed, today, loaded.failed)) throw loaded.error
 
   // `now` changes when the app comes back to the front, so every workout is
-  // put on its day again where the athlete is now
-  const history = useMemo(() => {
-    if (!outline || !loaded) return null
-    const { rows, failed } = loaded
-    const overview = historyOverview({
-      rows,
-      plan: outline,
-      now,
-      resumableId,
-      firstAt: failed.length > 0 ? (outline.firstAt ?? undefined) : undefined,
-    })
-    if (!overview) return null
-    const all = toHistorySessions(rows, resumableId)
-    const months = new Map<number, HistorySession[] | undefined>()
-    return {
-      overview,
-      /** A month's grid of sessions, the same array each time. Undefined when it didn't load. */
-      sessionsOf: (m: number) => {
-        if (!months.has(m)) {
-          const { top, weeks } = monthGrid(m)
-          months.set(
-            m,
-            monthNeedsBlock(m, today, failed)
-              ? undefined
-              : all.filter(({ day }) => day >= top && day < top + weeks * 7)
-          )
-        }
-        return months.get(m)
-      },
-      doneIn: (m: number) =>
-        monthNeedsBlock(m, today, failed) ? null : (overview.doneByMonth.get(m) ?? 0),
-      /** A day of the month beside it can be missing where the month itself isn't. */
-      isLoaded: (day: number) => !daysNeedBlock(day, day, failed),
-      /** Those with a cross on the calendar. */
-      finishedToday: all
-        .filter((s) => s.status === 'done' && s.day === today)
-        .slice(0, MARKS_A_DAY)
-        .map((s) => s.id),
-    }
-  }, [outline, loaded, now, resumableId, today])
+  // put in its week again where the athlete is now
+  const progress = useMemo(
+    () =>
+      outline && loaded
+        ? historyProgress({
+            rows: loaded.rows,
+            plan: outline,
+            now,
+            resumableId,
+            firstAt: outline.firstAt,
+            failed: loaded.failed,
+          })
+        : null,
+    [outline, loaded, now, resumableId]
+  )
 
   const loading =
     authLoading ||
@@ -190,41 +196,116 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
     outline === undefined ||
     resumable === undefined ||
     (outline !== null && !loaded)
-  const { todayRef, scrollRef, todayAt } = useTodayAt()
+
+  // ── What the athlete picked ──
+  const [weekPicked, setWeekPicked] = useState<number | null>(null)
+  const [phasePicked, setPhasePicked] = useState<number | null>(null)
+  const [liftOpen, setLiftOpen] = useState<string | null>(null)
+  /** The Choose sheet, and whether the ticks in it were still the app's when it opened. */
+  const [choosing, setChoosing] = useState({ open: false, fresh: false })
+  const [jump, setJump] = useState<TapeJump>({ week: null })
+  const phase = progress && phaseById(progress, phasePicked)
+  const week = progress && chosenWeek(progress, weekPicked, phase)
+
+  const { nowRef, scrollRef, nowAt } = useNowAt()
+  /** Everything back as on arrival, at one week or at this one. */
+  const showWeek = useCallback(
+    (to: number | null) => {
+      setWeekPicked(to)
+      setPhasePicked(null)
+      setLiftOpen(null)
+      setChoosing({ open: false, fresh: false })
+      setJump({ week: to })
+      scrollRef.current?.scrollTo({ y: 0, animated: false })
+    },
+    [scrollRef]
+  )
+
+  const finishedToday = useMemo(() => {
+    const here = progress && weekIn(progress, progress.thisWeek)
+    return here ? here.done.filter(({ day }) => day === today).map(({ id }) => id) : NONE
+  }, [progress, today])
   const crossOff = useCrossOff({
     athleteId: user?._id,
-    sessionIds: history?.finishedToday ?? NONE,
-    visible: focused && inFront && !loading && month === thisMonth && !choosing,
-    todayAt,
+    sessionIds: finishedToday,
+    visible: focused && inFront && !loading && liftOpen === null && !choosing.open,
+    nowAt,
   })
-  // It is still to come and the athlete left another month, or the list of
-  // months, open: turn to it on arrival
-  const waiting = crossOff !== null && crossOff.heldBack.length > 0
-  useEffect(() => {
-    if (!focused || !waiting) return
-    setChosenMonth(null)
-    setSelectedDay(null)
-    setChoosing(false)
-  }, [focused, waiting])
 
-  const onChangeMonth = useCallback(
-    (next: number) => {
-      setChosenMonth(next === thisMonth ? null : next)
-      setSelectedDay((day) => {
-        const { first, last } = monthGrid(next)
-        return day !== null && day >= first && day <= last ? day : null
-      })
+  const { day: askedDay, onTaken } = asked
+  const current = latest !== undefined && sessions.loaded !== undefined
+  useEffect(() => {
+    if (!focused || !progress || askedDay === undefined) return
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? weekOf(dateToDayNumber(askedDay)) : null
+    const there = to === null ? undefined : weekIn(progress, to)
+    if (there && canPick(there)) showWeek(there.week)
+    // It can be in what hasn't been asked for since the last visit
+    else if (!current) return
+    onTaken()
+  }, [focused, progress, current, askedDay, onTaken, showWeek])
+  const waiting = crossOff !== null && crossOff.heldBack.length > 0
+  // A cross is still to come and the athlete left another week, a phase or a
+  // lift open: turn to it on arrival, unless they came for another week
+  const cameFor = useRef(askedDay)
+  cameFor.current = askedDay
+  useEffect(() => {
+    if (focused && waiting && cameFor.current === undefined) showWeek(null)
+  }, [focused, waiting, showWeek])
+
+  const onWeek = useCallback(
+    (to: number) => {
+      setWeekPicked(to)
+      // One outside the picked phase lets go of it
+      setPhasePicked((id) => (progress && !inPhase(phaseById(progress, id), to) ? null : id))
     },
-    [thisMonth]
+    [progress]
   )
-  const onSelectDay = useCallback(
-    (day: number) => setSelectedDay((was) => (was === day ? null : day)),
-    []
-  )
-  const onReturn = useCallback(() => {
-    setChosenMonth(null)
-    setSelectedDay(null)
+  const onPhase = useCallback((id: number | null) => {
+    setPhasePicked(id)
+    // On its latest week, or on the latest of all
+    setWeekPicked(null)
   }, [])
+
+  // ── The lifts ──
+  const saveLifts = useMutation(api.users.setHistoryLifts).withOptimisticUpdate(
+    (store, { exerciseIds }) => {
+      const args = { timezoneOffsetMinutes }
+      const shown = store.getQuery(api.gppWorkoutSessions.getHistoryOutline, args)
+      if (shown) {
+        store.setQuery(api.gppWorkoutSessions.getHistoryOutline, args, {
+          ...shown,
+          chosenLifts: exerciseIds,
+        })
+      }
+    }
+  )
+  const [choiceNote, setChoiceNote] = useState<string | null>(null)
+  const chosenLifts = outline?.chosenLifts ?? null
+  const clerkId = user?.clerkId
+  const onToggleLift = async (exerciseId: string) => {
+    if (!progress || !clerkId) return
+    setChoiceNote(null)
+    try {
+      await saveLifts({
+        exerciseIds: toggleLift(
+          chosenLifts ?? progress.defaultLifts,
+          exerciseId
+        ) as Id<'exercises'>[],
+        expectedClerkId: clerkId,
+      })
+    } catch {
+      setChoiceNote(NOT_SAVED)
+    }
+  }
+  const onChoosing = (open: boolean) => {
+    setChoiceNote(null)
+    // The line about the first three stays until the sheet closes, so the list doesn't jump
+    setChoosing((was) => ({
+      open,
+      fresh: open ? chosenLifts === null && (progress?.lifts.length ?? 0) > 3 : was.fresh,
+    }))
+  }
+
   const rows = loaded?.rows
   const onOpenSession = useCallback(
     (session: HistorySession) => {
@@ -238,37 +319,30 @@ export function useHistoryScreen(navigation: HistoryNavigation) {
   let state: HistoryScreenState
   if (loading) {
     state = { kind: 'loading' }
-  } else if (!history) {
+  } else if (!progress) {
     state = { kind: 'empty' }
   } else {
-    const { overview, sessionsOf, doneIn, isLoaded } = history
     state = {
-      kind: 'calendar',
+      kind: 'progress',
       props: {
-        heading: overview.heading,
-        streak: overview.streak,
-        total: overview.total,
-        today,
-        firstDay: overview.firstDay,
-        month,
-        onChangeMonth,
-        todayRef,
+        progress,
+        phase,
+        onPhase,
+        week,
+        onWeek,
+        jump,
+        lifts: shownLifts(progress, chosenLifts),
+        choosing: choosing.open,
+        onChoosing,
+        chosenLifts: chosenLifts ?? progress.defaultLifts,
+        freshChoice: choosing.fresh,
+        onToggleLift,
+        choiceNote,
+        lift: progress.lifts.find(({ exerciseId }) => exerciseId === liftOpen) ?? null,
+        onLift: setLiftOpen,
+        onRetry: sessions.retry,
         scrollRef,
-        choosing,
-        onChoosing: setChoosing,
-        selectedDay,
-        onSelectDay,
-        onReturn,
-        sessionsOf,
-        isLoaded,
-        doneIn,
-        list: historyList({
-          month,
-          today,
-          selectedDay,
-          sessions: selectedDay === null || isLoaded(selectedDay) ? sessionsOf(month) : undefined,
-          done: doneIn(month),
-        }),
+        nowRef,
         crossOff,
         onOpenSession,
       },

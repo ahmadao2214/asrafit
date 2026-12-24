@@ -4,7 +4,7 @@
  * A streak counts weeks, not days, so it means the same thing for a 2-day and a
  * 7-day program:
  * - A week runs Sunday to Saturday in the athlete's local time, like the
- *   schedule and History's calendar.
+ *   schedule and History's weeks.
  * - A week is on plan when the athlete completed at least as many workouts as
  *   they schedule per week, on any days. A Wednesday session done on Thursday
  *   still counts.

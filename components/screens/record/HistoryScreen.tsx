@@ -1,82 +1,65 @@
-import React from 'react'
-import { Platform, Pressable, View } from 'react-native'
-import { ChevronRight } from '@tamagui/lucide-icons'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Platform, StyleSheet, View, type HostInstance, type ScrollViewInstance } from 'react-native'
+import { useSharedValue } from 'react-native-reanimated'
 import { XStack, YStack } from 'tamagui'
+import type { CrossOff } from '../../../hooks/useCrossOff'
+import {
+  historyHeading,
+  weekTitle,
+  workoutsIn,
+  type HistoryLift,
+  type HistoryPhase,
+  type HistoryProgress,
+  type HistoryWeek,
+} from '../../../lib/historyProgress'
+import type { HistorySession } from '../../../lib/historyScreen'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
-  NOT_LOADED,
-  historyDayLabel,
-  type HistoryList,
-  type HistorySession,
-} from '../../../lib/historyScreen'
-import { RowMark } from '../../calendar/CalendarMarks'
-import { MonthCalendar, type CrossOff, type MonthCalendarProps } from '../../calendar/MonthCalendar'
-import {
-  Body,
   Display,
-  MUTED_OPACITY,
   SectionTitle,
   Supporting,
+  SystemThemeProvider,
+  TextAction,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
 import { useTourTarget } from '../../tour/targets'
+import { focusOn } from '../training/ScheduleMoveBar'
+import { ChooseLiftsSheet } from './ChooseLiftsSheet'
+import { HistoryLiftScreen } from './HistoryLiftScreen'
+import { HistoryLifts } from './HistoryLifts'
+import { HistoryTape, useTapeSize, type TapeJump } from './HistoryTape'
 import { RecordShell, type RecordShellProps } from './RecordShell'
-
-export type { HistorySession } from '../../../lib/historyScreen'
-
-/**
- * What VoiceOver reads for a row: a finished session opens its review; a
- * session not finished opens its workout, where Resume Workout or Start
- * Workout picks it back up.
- */
-export function sessionAccessibilityLabel(session: HistorySession): string {
-  const base = `${session.name}, ${session.dateLabel}.`
-  return session.status === 'not-finished'
-    ? `${base} Not finished. Open workout.`
-    : `${base} Done. Open review.`
-}
-
-/** `Wed, Nov 25 · 45 min · Build`. The date is left off under a day's own title. */
-export function sessionMeta(session: HistorySession, dated = true): string {
-  return [
-    session.status === 'not-finished' ? 'Not finished' : null,
-    dated ? session.dateLabel : null,
-    session.minutes ? `${session.minutes} min` : null,
-    session.phase,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
+import { SessionRow } from './SessionRow'
 
 export interface HistoryScreenProps {
   sport: Sport | string
   scheme: Scheme
-  /** `2 of 3 this week` */
-  heading: string
-  /** `3 weeks on plan`, or null when there is no streak to show. */
-  streak: string | null
-  /** `43 workouts, 2.5 a week over the last 4 full weeks`, or null when some workouts didn't load. */
-  total: string | null
-  /** Day numbers and months: lib/monthCalendar. */
-  today: number
-  firstDay: number
-  month: number
-  onChangeMonth: (month: number) => void
-  scrollRef?: RecordShellProps['scrollRef']
-  todayRef?: MonthCalendarProps['todayRef']
-  /** The list of months is open. */
+  progress: HistoryProgress
+  /** The phase the athlete picked. */
+  phase: HistoryPhase | null
+  onPhase: (id: number | null) => void
+  /** The week whose workouts are listed. Null when the picked phase has none. */
+  week: HistoryWeek | null
+  onWeek: (week: number) => void
+  jump: TapeJump
+  /** The lifts shown, in the athlete's order. */
+  lifts: readonly HistoryLift[]
+  /** The Choose lifts sheet. */
   choosing: boolean
   onChoosing: (open: boolean) => void
-  selectedDay: number | null
-  onSelectDay: (day: number) => void
-  onReturn: () => void
-  /** The sessions in a month's grid. Undefined when they didn't load. */
-  sessionsOf: (month: number) => readonly HistorySession[] | undefined
-  /** Whether a day's workouts loaded. */
-  isLoaded: (day: number) => boolean
-  doneIn: (month: number) => number | null
-  list: HistoryList
+  chosenLifts: readonly string[]
+  freshChoice: boolean
+  onToggleLift: (exerciseId: string) => void
+  choiceNote: string | null
+  /** The lift shown large, over this screen. */
+  lift: HistoryLift | null
+  onLift: (exerciseId: string | null) => void
+  /** Asks again for the workouts that didn't load. */
+  onRetry: () => void
+  scrollRef?: RecordShellProps['scrollRef']
+  /** This week's column, for its cross to wait until it is in view. */
+  nowRef?: React.Ref<HostInstance>
   crossOff?: CrossOff | null
   /**
    * A row was tapped: a finished session opens its review, one not finished
@@ -89,166 +72,214 @@ export interface HistoryScreenProps {
   testID?: string
 }
 
-function SessionRow({
-  session,
-  dated,
-  targetRef,
-  onOpen,
-  testID,
-}: {
-  session: HistorySession
-  dated: boolean
-  targetRef?: React.Ref<React.ComponentRef<typeof Pressable>>
-  onOpen: (session: HistorySession) => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
+/**
+ * History (DESIGN.md: Instrument): the athlete's progress on one screen. One
+ * line on top, a cross for each finished workout by week over the phases, the
+ * chosen week's workouts, and the lifts the athlete follows on the same weeks.
+ */
+export function HistoryScreen(props: HistoryScreenProps) {
   return (
-    <Pressable
-      ref={targetRef}
-      testID={testID}
-      onPress={() => onOpen(session)}
-      accessibilityRole="button"
-      accessibilityLabel={sessionAccessibilityLabel(session)}
-      style={({ pressed }) => ({
-        opacity: pressed ? MUTED_OPACITY : 1,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-      })}
-    >
-      <XStack minH={64} py="$2" items="center" gap="$3" pointerEvents="none">
-        <RowMark id={session.id} done={session.status === 'done'} />
-        <YStack flex={1} shrink={1} gap="$0.5">
-          {/* Browsers center the text in a button */}
-          <Body fontWeight="600" text="left" testID={`${testID}-name`}>
-            {session.name}
-          </Body>
-          <Supporting numeric text="left" testID={`${testID}-meta`}>
-            {sessionMeta(session, dated)}
-          </Supporting>
-        </YStack>
-        {/* The same trailing mark as every row that opens something (RecordRow). */}
-        <YStack
-          testID={`${testID}-trail`}
-          opacity={MUTED_OPACITY}
-          shrink={0}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-        >
-          <ChevronRight size={16} color={roles.words} />
-        </YStack>
-      </XStack>
-    </Pressable>
+    <SystemThemeProvider sport={props.sport} scheme={props.scheme}>
+      <Progress {...props} />
+    </SystemThemeProvider>
   )
 }
 
-/**
- * History (DESIGN.md: Instrument). A month calendar the athlete crosses off,
- * the week and the streak above it, and the workouts of the week, day or
- * month under it. Each row opens its review, or its workout when it isn't
- * finished.
- */
-export function HistoryScreen({
+function Progress({
   sport,
   scheme,
-  heading,
-  streak,
-  total,
-  today,
-  firstDay,
-  month,
-  onChangeMonth,
-  scrollRef,
-  todayRef,
+  progress,
+  phase,
+  onPhase,
+  week,
+  onWeek,
+  jump,
+  lifts,
   choosing,
   onChoosing,
-  selectedDay,
-  onSelectDay,
-  onReturn,
-  sessionsOf,
-  isLoaded,
-  doneIn,
-  list,
+  chosenLifts,
+  freshChoice,
+  onToggleLift,
+  choiceNote,
+  lift,
+  onLift,
+  onRetry,
+  scrollRef,
+  nowRef,
   crossOff = null,
   onOpenSession,
   onSelectTab,
   hostTabBar = false,
   testID = 'history',
 }: HistoryScreenProps) {
-  const completed = list.sessions?.find((session) => session.status === 'done')
-  const historyRef = useTourTarget(
+  const roles = useSystemRoles()
+  const size = useTapeSize(progress.weeks.length)
+  const tapeRef = useRef<ScrollViewInstance>(null)
+  /** How far the weeks are scrolled. The lifts' lines follow it. */
+  const offset = useSharedValue(0)
+
+  const workouts = week ? workoutsIn(week) : []
+  const finished = workouts.find(({ status }) => status === 'done')
+  const tourRef = useTourTarget(
     'history',
-    completed ? undefined : 'History keeps unfinished workouts too.'
+    finished ? undefined : 'History keeps unfinished workouts too.'
   )
+
+  // The large lift covers this screen, which keeps its place underneath
+  const [liftFrom, setLiftFrom] = useState(0)
+  const opener = useRef<unknown>(null)
+  const openLift = useCallback(
+    (exerciseId: string, from: unknown) => {
+      opener.current = from
+      setLiftFrom(offset.get())
+      onLift(exerciseId)
+    },
+    [offset, onLift]
+  )
+  const large = lift !== null
+  useEffect(() => {
+    if (large || !opener.current) return
+    focusOn(opener.current)
+    opener.current = null
+  }, [large])
 
   return (
-    <RecordShell
-      sport={sport}
-      scheme={scheme}
-      activeTab="history"
-      hostTabBar={hostTabBar}
-      scrollRef={scrollRef}
-      onSelectTab={onSelectTab}
-      testID={testID}
-    >
-      <YStack gap="$0.5">
-        <Display numeric testID={`${testID}-heading`}>
-          {heading}
-        </Display>
-        {streak ? (
-          <SectionTitle numeric color="marker" accessibilityRole="text" testID={`${testID}-streak`}>
-            {streak}
-          </SectionTitle>
-        ) : null}
-        <View ref={completed ? undefined : historyRef} collapsable={false}>
-          {total ? (
-            <Supporting numeric testID={`${testID}-supporting`}>
-              {total}
-            </Supporting>
-          ) : null}
-        </View>
-      </YStack>
-
-      <MonthCalendar
-        today={today}
-        firstDay={firstDay}
-        month={month}
-        onChangeMonth={onChangeMonth}
-        todayRef={todayRef}
-        choosing={choosing}
-        onChoosing={onChoosing}
-        selectedDay={selectedDay}
-        onSelectDay={onSelectDay}
-        onReturn={onReturn}
-        returnLabel="This week"
-        marksOf={sessionsOf}
-        doneIn={doneIn}
-        labelOf={(day, marks) => historyDayLabel(day, today, isLoaded(day) ? marks : undefined)}
-        crossOff={crossOff}
-        testID={`${testID}-calendar`}
-      />
-
-      <YStack pt="$2" testID={`${testID}-list`}>
-        <SectionTitle numeric accessibilityLiveRegion="polite" testID={`${testID}-list-title`}>
-          {list.title}
-        </SectionTitle>
-        {list.sessions === undefined ? (
-          <Supporting pt="$2">{NOT_LOADED}</Supporting>
-        ) : list.sessions.length === 0 ? (
-          <Supporting pt="$2">{list.empty}</Supporting>
-        ) : (
-          list.sessions.map((session) => (
-            <SessionRow
-              key={session.id}
-              session={session}
-              dated={list.dated}
-              targetRef={session === completed ? historyRef : undefined}
-              onOpen={onOpenSession}
-              testID={`${testID}-session-${session.id}`}
+    <View style={styles.fill}>
+      <View
+        style={[styles.fill, large ? styles.covered : null]}
+        pointerEvents={large ? 'none' : 'auto'}
+        accessibilityElementsHidden={large}
+        importantForAccessibility={large ? 'no-hide-descendants' : 'auto'}
+        aria-hidden={large}
+      >
+        <RecordShell
+          sport={sport}
+          scheme={scheme}
+          activeTab="history"
+          hostTabBar={hostTabBar}
+          scrollRef={scrollRef}
+          onSelectTab={onSelectTab}
+          testID={testID}
+          overlay={
+            <ChooseLiftsSheet
+              open={choosing}
+              onOpenChange={onChoosing}
+              sport={sport}
+              scheme={scheme}
+              lifts={progress.lifts}
+              chosen={chosenLifts}
+              fresh={freshChoice}
+              counted={!progress.missing}
+              onToggle={onToggleLift}
+              note={choiceNote}
             />
-          ))
-        )}
-      </YStack>
-    </RecordShell>
+          }
+        >
+          <XStack minH={44} items="center" justify="space-between" gap="$3">
+            <Display
+              numeric
+              shrink={1}
+              accessibilityLiveRegion="polite"
+              testID={`${testID}-heading`}
+            >
+              {historyHeading(progress, phase)}
+            </Display>
+            {phase ? (
+              <TextAction
+                label="Show all"
+                color={roles.marker}
+                onPress={() => onPhase(null)}
+                testID={`${testID}-show-all`}
+              />
+            ) : null}
+          </XStack>
+
+          <HistoryTape
+            progress={progress}
+            size={size}
+            phase={phase}
+            onPhase={onPhase}
+            chosen={week?.week ?? null}
+            onWeek={onWeek}
+            jump={jump}
+            offset={offset}
+            tapeRef={tapeRef}
+            nowRef={nowRef}
+            crossOff={crossOff}
+            testID={testID}
+          />
+
+          {progress.missing ? (
+            <XStack items="center" justify="space-between" gap="$3" testID={`${testID}-missing`}>
+              <Supporting shrink={1}>Some older workouts didn’t load.</Supporting>
+              <TextAction label="Try again" onPress={onRetry} testID={`${testID}-retry`} />
+            </XStack>
+          ) : null}
+
+          {week ? (
+            <YStack testID={`${testID}-list`}>
+              <View ref={finished ? undefined : tourRef} collapsable={false}>
+                <SectionTitle
+                  numeric
+                  accessibilityLiveRegion="polite"
+                  testID={`${testID}-list-title`}
+                >
+                  {weekTitle(week.week, progress.thisWeek)}
+                </SectionTitle>
+              </View>
+              {workouts.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  markColor={roles.marker}
+                  targetRef={session === finished ? tourRef : undefined}
+                  onOpen={onOpenSession}
+                  testID={`${testID}-session-${session.id}`}
+                />
+              ))}
+            </YStack>
+          ) : null}
+
+          <HistoryLifts
+            progress={progress}
+            lifts={lifts}
+            phase={phase}
+            size={size}
+            offset={offset}
+            tapeRef={tapeRef}
+            onOpen={openLift}
+            onChoose={() => onChoosing(true)}
+            testID={`${testID}-lifts`}
+          />
+        </RecordShell>
+      </View>
+
+      {lift ? (
+        <View style={StyleSheet.absoluteFill}>
+          <HistoryLiftScreen
+            key={lift.exerciseId}
+            sport={sport}
+            scheme={scheme}
+            progress={progress}
+            lift={lift}
+            phase={phase}
+            onPhase={onPhase}
+            startAt={liftFrom}
+            sessionOf={(id) =>
+              progress.weeks.flatMap(({ done }) => done).find((session) => session.id === id)
+            }
+            onOpenSession={onOpenSession}
+            onBack={() => onLift(null)}
+          />
+        </View>
+      ) : null}
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // Out of sight and out of reach, with its scroll kept. The browser only leaves
+  // out of the tab order what is hidden this way.
+  covered: Platform.OS === 'web' ? ({ visibility: 'hidden' } as object) : { opacity: 0 },
+})

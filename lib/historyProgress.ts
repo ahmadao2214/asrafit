@@ -7,6 +7,7 @@
  * own calendar, so it stays the same week whatever the clocks do.
  */
 import type { DoseUnit } from '../convex/doseUnits'
+import type { Phase } from '../types'
 import {
   daysNeedBlock,
   toHistorySessions,
@@ -16,7 +17,6 @@ import {
 import { dateOf, dayLabel, dayOf, monthName } from './monthCalendar'
 import { CORE_LIFT_ORDER } from './reassessmentFlow'
 import { phaseWord } from './sportScreen'
-import type { Phase } from './sportTokens'
 import { dateToDayNumber, plannedIn, weekOf, weekStart, type PlannedWeeks } from './weeksOnPlan'
 
 /** The fields of `getHistoryOutline` History reads. */

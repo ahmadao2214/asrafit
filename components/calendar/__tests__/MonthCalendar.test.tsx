@@ -289,15 +289,6 @@ describe('MonthCalendar', () => {
     })
   })
 
-  it('never calls a day empty when its month did not load', () => {
-    const view = render(<Calendar marksOf={() => undefined} doneIn={() => null} />)
-    expect(view.getByTestId(day('2026-12-17')).props.accessibilityLabel).toBe(
-      `day ${TODAY}, unknown marks`
-    )
-    fireEvent.press(view.getByTestId('calendar-choose-month'))
-    expect(view.getByRole('button', { name: 'December 2026, not loaded' })).toBeTruthy()
-  })
-
   it('says which month is shown in the list, on the web too', () => {
     const view = render(<Calendar />)
     fireEvent.press(view.getByTestId('calendar-choose-month'))
@@ -313,19 +304,6 @@ describe('MonthCalendar', () => {
       [true, { selected: true }],
       [false, { selected: false }],
     ])
-  })
-
-  it('draws one cross at a time', () => {
-    const marks: CalendarMark[] = ['a', 'b', 'c'].map((id) => ({ id, day: TODAY, status: 'done' }))
-    const drawing = (crossOff: MonthCalendarProps['crossOff']) => {
-      const view = render(<Calendar marksOf={() => marks} crossOff={crossOff} />)
-      const hidden = { includeHiddenElements: true }
-      const count = view.queryAllByTestId('calendar-cross-drawing', hidden).length
-      view.unmount()
-      return count
-    }
-    expect(drawing({ heldBack: ['a', 'b'], drawing: null })).toBe(0)
-    expect(drawing({ heldBack: ['b'], drawing: 'a' })).toBe(1)
   })
 
   it('lists every month, newest year first, with what each finished', () => {

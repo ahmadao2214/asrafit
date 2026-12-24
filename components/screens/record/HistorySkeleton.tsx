@@ -1,61 +1,91 @@
 import React from 'react'
+import { View } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { ROW_MARK } from '../../calendar/CalendarMarks'
-import { CALENDAR_SIDE, DATE_TOP, SCREEN_GUTTER, useGridSize } from '../../calendar/MonthCalendar'
 import { Skeleton, SkeletonBlock, SkeletonText } from '../../loading'
-import { useSystemRoles } from '../../system'
+import { RULER_HEIGHT, useTapeSize } from './HistoryTape'
 import { RecordShell } from './RecordShell'
 
-const WEEKS = [0, 1, 2, 3, 4]
-const DAYS = [0, 1, 2, 3, 4, 5, 6]
+/** One plan: twelve weeks, three workouts in each, and its three phases. */
+const WEEKS = Array.from({ length: 12 }, (_, i) => i)
+const WORKOUTS = [0, 1, 2]
+const PHASES = [44, 40, 64]
 
-function CalendarShapes() {
-  const roles = useSystemRoles()
-  const { date, height, scale } = useGridSize()
+function SessionShape({ width }: { width: number }) {
   return (
-    <YStack gap="$1">
-      <XStack minH={44} items="center">
-        <SkeletonText role="section" width={150} />
-      </XStack>
-      <YStack mx={-SCREEN_GUTTER} bg={roles.boardSurface} pb="$3">
-        <XStack pt="$2" pb="$0.5" px={CALENDAR_SIDE}>
-          {DAYS.map((day) => (
-            <YStack key={day} flex={1} items="center">
-              <SkeletonText role="caption" width={10} />
-            </YStack>
-          ))}
-        </XStack>
-        {WEEKS.map((week) => (
-          <XStack key={week} height={height / WEEKS.length} pt={DATE_TOP} px={CALENDAR_SIDE}>
-            {DAYS.map((day) => (
-              <YStack key={day} flex={1} height={date} items="center" justify="center">
-                <SkeletonBlock width={18 * scale} height={12 * scale} />
-              </YStack>
-            ))}
-          </XStack>
-        ))}
-      </YStack>
-    </YStack>
-  )
-}
-
-function SessionRow({ width }: { width: number }) {
-  return (
-    <XStack minH={64} py="$2" items="center" gap="$3">
+    <XStack minH={60} py="$2" items="center" gap="$3">
       <SkeletonBlock width={ROW_MARK} height={ROW_MARK} />
-      <YStack flex={1} gap="$0.5">
+      <YStack flex={1}>
         <SkeletonText width={width} />
-        <SkeletonText role="supporting" width={190} />
+        <SkeletonText role="supporting" width={140} />
       </YStack>
     </XStack>
   )
 }
 
+function LiftShape({ width }: { width: number }) {
+  return (
+    <YStack height={78}>
+      <XStack justify="space-between">
+        <SkeletonText width={width} />
+        <SkeletonText width={64} />
+      </XStack>
+      <View style={{ height: 54, justifyContent: 'center' }}>
+        <SkeletonBlock width="80%" height={4} />
+      </View>
+    </YStack>
+  )
+}
+
+function Shapes() {
+  const { pitch } = useTapeSize(WEEKS.length)
+  return (
+    <>
+      <XStack minH={44} items="center">
+        <SkeletonText role="display" width="56%" />
+      </XStack>
+      <YStack>
+        <SkeletonText role="caption" width={30} />
+        <XStack height={84} pt="$2">
+          {WEEKS.map((week) => (
+            <YStack key={week} width={pitch} items="center" gap="$2">
+              {WORKOUTS.map((workout) => (
+                <SkeletonBlock key={workout} width={14} height={14} />
+              ))}
+            </YStack>
+          ))}
+        </XStack>
+        <XStack height={RULER_HEIGHT}>
+          {PHASES.map((width) => (
+            <YStack key={width} width={pitch * 4} gap="$1" pr="$1">
+              <SkeletonBlock width="100%" height={6} />
+              <SkeletonText role="supporting" width={width} />
+            </YStack>
+          ))}
+        </XStack>
+      </YStack>
+      <YStack>
+        <SkeletonText role="section" width={96} />
+        <SessionShape width={150} />
+        <SessionShape width={170} />
+      </YStack>
+      <YStack>
+        <XStack minH={44} items="center">
+          <SkeletonText role="section" width={48} />
+        </XStack>
+        <LiftShape width={96} />
+        <LiftShape width={110} />
+      </YStack>
+    </>
+  )
+}
+
 /**
- * History while its workouts load: the week and streak, the month, the list.
- * An athlete with no finished workout gets the empty board after it instead;
- * that isn't known until the first answer arrives.
+ * History while its workouts load: the line on top, the weeks over their
+ * phases, the week's workouts and the lifts. An athlete with no finished
+ * workout gets the empty board after it instead; that isn't known until the
+ * first answer arrives.
  */
 export function HistorySkeleton({
   sport,
@@ -69,17 +99,7 @@ export function HistorySkeleton({
   return (
     <RecordShell sport={sport} scheme={scheme} testID={testID}>
       <Skeleton message="Loading your history…">
-        <YStack gap="$0.5">
-          <SkeletonText role="display" width="62%" />
-          <SkeletonText role="section" width={140} />
-          <SkeletonText role="supporting" width="80%" />
-        </YStack>
-        <CalendarShapes />
-        <YStack pt="$2">
-          <SkeletonText role="section" width={96} />
-          <SessionRow width={130} />
-          <SessionRow width={160} />
-        </YStack>
+        <Shapes />
       </Skeleton>
     </RecordShell>
   )
