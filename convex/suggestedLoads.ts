@@ -176,7 +176,8 @@ export async function suggestLoads<R extends Row>(
   ])
 
   return rows.map((row): R & LoadFields => {
-    const hand = !isWarmupRow(row) && eachHand(row) ? { eachHand: true as const } : {}
+    const weighted = !isWarmupRow(row) && !row.isBodyweight
+    const hand = weighted && eachHand(row) ? { eachHand: true as const } : {}
     const slug = row.exercise?.slug
     if (!open(row) || !slug) return { ...row, ...hand }
     const lift = RELATED_LIFTS[slug]

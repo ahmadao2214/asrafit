@@ -36,11 +36,15 @@ export interface RelatedLift {
   oneSided?: true
 }
 
+/**
+ * Where a study measured the lift, the ratio is the low end of what it found.
+ * The rest are judgment, marked so in docs/RELATED_LIFT_WEIGHTS.md.
+ */
 export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   // Bench press
   db_bench_press: { parent: 'bench_press', ratio: 0.415, gear: 'pair' },
-  incline_bench_press: { parent: 'bench_press', ratio: 0.8, gear: 'barbell' },
-  incline_db_press: { parent: 'bench_press', ratio: 0.33, gear: 'pair' },
+  incline_bench_press: { parent: 'bench_press', ratio: 0.78, gear: 'barbell' },
+  incline_db_press: { parent: 'bench_press', ratio: 0.32, gear: 'pair' },
   close_grip_bench_press: {
     parent: 'bench_press',
     ratio: 0.9,
@@ -48,13 +52,13 @@ export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   },
   sa_db_bench_press: {
     parent: 'bench_press',
-    ratio: 0.35,
+    ratio: 0.38,
     gear: 'single',
     oneSided: true,
   },
   sa_db_floor_press: {
     parent: 'bench_press',
-    ratio: 0.35,
+    ratio: 0.38,
     gear: 'single',
     oneSided: true,
   },
@@ -66,29 +70,29 @@ export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   },
 
   // Back squat
-  front_squat: { parent: 'back_squat', ratio: 0.8, gear: 'barbell' },
+  front_squat: { parent: 'back_squat', ratio: 0.71, gear: 'barbell' },
   goblet_squat: { parent: 'back_squat', ratio: 0.3, gear: 'single' },
   bulgarian_split_squat: {
     parent: 'back_squat',
-    ratio: 0.2,
+    ratio: 0.25,
     gear: 'pair',
     oneSided: true,
   },
   reverse_lunge: {
     parent: 'back_squat',
-    ratio: 0.2,
+    ratio: 0.25,
     gear: 'pair',
     oneSided: true,
   },
   walking_lunge: {
     parent: 'back_squat',
-    ratio: 0.2,
+    ratio: 0.25,
     gear: 'pair',
     oneSided: true,
   },
   deficit_reverse_lunge: {
     parent: 'back_squat',
-    ratio: 0.17,
+    ratio: 0.2,
     gear: 'pair',
     oneSided: true,
   },
@@ -98,7 +102,7 @@ export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
     gear: 'single',
     oneSided: true,
   },
-  step_up: { parent: 'back_squat', ratio: 0.18, gear: 'pair', oneSided: true },
+  step_up: { parent: 'back_squat', ratio: 0.25, gear: 'pair', oneSided: true },
   lateral_step_up: {
     parent: 'back_squat',
     ratio: 0.12,
@@ -109,7 +113,7 @@ export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   // Trap bar deadlift
   conventional_deadlift: {
     parent: 'trap_bar_deadlift',
-    ratio: 0.9,
+    ratio: 0.87,
     gear: 'barbell',
   },
   romanian_deadlift: {
@@ -126,7 +130,7 @@ export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   },
   kickstand_rdl: {
     parent: 'trap_bar_deadlift',
-    ratio: 0.18,
+    ratio: 0.17,
     gear: 'pair',
     oneSided: true,
   },
