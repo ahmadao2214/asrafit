@@ -231,10 +231,22 @@ url: ${VERIFY_URL}
       id: "program-month-see-in-history|See in History"
     timeout: 30000
 - takeScreenshot: 06-back-on-the-day
+# History was left on an older week, so today's cross proves the link picks its week.
+- swipe:
+    start: 50%, 25%
+    end: 50%, 80%
+    duration: 800
+- tapOn:
+    id: "Today, .*, Done.*"
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
 - tapOn:
     id: "program-month-see-in-history|See in History"
 - extendedWaitUntil:
-    visible: "1 of 7 this week"
+    visible: "This week"
     timeout: 30000
+- assertVisible: "1 of 7 this week"
 - takeScreenshot: 07-see-in-history
 - runFlow: ../subflows/_evidence-stop.yaml

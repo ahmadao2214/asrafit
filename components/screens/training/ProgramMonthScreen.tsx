@@ -158,6 +158,11 @@ function ProgramMonthInner({
     return (day: number) =>
       byDay.get(day)?.filter((w) => w.fixed !== 'done' && !started.has(w.key)) ?? []
   }, [byDay, log])
+  /** The workout Move or a hold picks up on a day: the one its tile names, before one already started. */
+  const movableOn = useCallback(
+    (day: number) => aheadOn(day).find(canMove) ?? byDay.get(day)?.find(canMove),
+    [aheadOn, byDay]
+  )
 
   /** Where the pages are, and what the finger rests on, read between renders. */
   const grid = useRef({
@@ -166,6 +171,7 @@ function ProgramMonthInner({
     first: monthOf(firstDay),
     last: monthOf(lastDay),
     onChangeMonth,
+    onSelectDay,
     at: null as { x: number; y: number } | null,
     source: null as number | null,
     /** The month the held card was last placed over. */
@@ -178,6 +184,7 @@ function ProgramMonthInner({
     first: monthOf(firstDay),
     last: monthOf(lastDay),
     onChangeMonth,
+    onSelectDay,
   })
   const measure = useCallback(() => {
     gridRef.current?.measureInWindow((x, y, w, h) => {
@@ -295,9 +302,12 @@ function ProgramMonthInner({
       onHold: picked
         ? undefined
         : (day, event) => {
-            const workouts = byDay.get(day)
-            const workout = workouts?.find(canMove) ?? workouts?.[0]
+            const workout = movableOn(day)
+            const fixed = byDay.get(day)?.[0]
             if (workout) onLongPress(workout, event)
+            // Nothing to pick up on a crossed-off day: a slow tap lists it, like a quick one
+            else if (log.some((w) => w.day === day)) grid.current.onSelectDay?.(day)
+            else if (fixed) onLongPress(fixed, event)
           },
       onLetGo: onPressOut,
       frame: (pages) => (
@@ -350,7 +360,9 @@ function ProgramMonthInner({
     }
   }, [
     byDay,
+    log,
     aheadOn,
+    movableOn,
     lastDay,
     picked,
     source,
@@ -385,11 +397,10 @@ function ProgramMonthInner({
   const logged = log.filter((w) => w.day === selectedDay)
   const ahead = selectedDay === null ? [] : aheadOn(selectedDay)
   // Move puts one of these down again, so focus goes back to it
-  const listedKey = (
-    selectedDay === null ? undefined : (byDay.get(selectedDay)?.find(canMove) ?? ahead[0])
-  )?.key
+  const listedKey = (selectedDay === null ? undefined : (movableOn(selectedDay) ?? ahead[0]))?.key
   const setListed = (node: unknown) => void (listedRef.current = node)
-  // History has nothing to show before the first finished workout
+  // Before the first finished workout History is empty. The calendar only knows this
+  // program's, so a day left unfinished at the start of a new one has no link yet
   const inHistory = logged.length > 0 && log.some((w) => w.status === 'done')
   const canDrag = days.some(
     (d) => canMove(d) && monthOf(dateToDayNumber(d.dateISO)) === month && !picked

@@ -1058,6 +1058,29 @@ describe('ProgramMonthScreen', () => {
       expect(onSelectDay).not.toHaveBeenCalled()
     })
 
+    it('picks up the workout the tile names, not one already started that day', () => {
+      const lower = MONTH_CALENDAR['2026-11-25'].workouts[0]
+      const upper = MONTH_CALENDAR['2026-11-27'].workouts[0]
+      const day = Date.UTC(2026, 10, 25) / 864e5
+      const month = monthScheduleFrom({
+        calendar: { '2026-11-25': { workouts: [lower, upper] } },
+        unfinished: [started('2026-11-25', lower.day, lower.name)],
+        today: WEDNESDAY_9AM,
+        month: MONTH.month,
+        selectedDay: day,
+      })
+      const onMoveTo = jest.fn()
+      const view = show(25, { ...month, onMoveTo })
+      expect(view.getByTestId(`${cell(25)}-word`)).toHaveTextContent('Upper')
+      const drag = holdDate(view, 25)
+      drag.to(...middle(26))
+      drag.release()
+      expect(onMoveTo).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Upper Push/Pull' }),
+        expect.objectContaining({ dateISO: '2026-11-26' })
+      )
+    })
+
     it('has no way to History before the first finished workout: it is empty', () => {
       const days = { '2026-11-25': MONTH_CALENDAR['2026-11-25'] }
       const month = monthScheduleFrom({
@@ -1069,6 +1092,7 @@ describe('ProgramMonthScreen', () => {
       })
       const view = show(20, month)
       expect(listed(view)).toHaveTextContent('Fri, Nov 20Upper Push/PullNot finished')
+      expect(view.queryByTestId('program-month-see-in-history')).toBeNull()
     })
   })
 
@@ -1223,21 +1247,28 @@ describe('ProgramMonthScreen', () => {
     )
   })
 
-  it('springs back and says why, and says why a done workout can’t be held', () => {
+  it('springs back and says why, and lists a done workout that is held', () => {
     const onMoveTo = jest.fn()
     const onNotice = jest.fn()
+    const onSelectDay = jest.fn()
     const rendered = render(
-      <ProgramMonthScreen {...MONTH} onMoveTo={onMoveTo} onNotice={onNotice} />,
+      <ProgramMonthScreen
+        {...MONTH}
+        onMoveTo={onMoveTo}
+        onNotice={onNotice}
+        onSelectDay={onSelectDay}
+      />,
       wrap
     )
     const drag = holdDate(rendered, 25)
     drag.to(...middle(20))
     drag.release()
     expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
+    // A slow tap on a crossed-off day lists it, like a quick one
+    expect(onSelectDay).not.toHaveBeenCalled()
     fireEvent(rendered.getByTestId(cell(23)), 'longPress', fingerAt(0, 0, 4))
-    expect(onNotice).toHaveBeenLastCalledWith(
-      'Power & Conditioning is done, so it stays on its day.'
-    )
+    expect(onSelectDay).toHaveBeenCalledWith(Date.UTC(2026, 10, 23) / 864e5)
+    expect(onNotice).toHaveBeenLastCalledWith('Fri, Nov 20 has passed.')
     // A missed workout swaps with nobody, but any free day takes it
     const missed = holdDate(rendered, 19)
     missed.to(...middle(27), 5)
