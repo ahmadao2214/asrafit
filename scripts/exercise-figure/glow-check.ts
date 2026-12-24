@@ -77,9 +77,9 @@ const poses = (clip: string) => {
   const key = FIGURE_KEY_PHASE[clip] ?? 0
   return [key, (key + 1 / 3) % 1, (key + 2 / 3) % 1]
 }
-/** One sport and category for each of Step 6's chains. */
+/** One sport and category for each of Step 6's chains. No sport ('') plays the category's own. */
 const chains = new Map<string, { sport: string; categoryId: number }>()
-for (const sport of ALL_SPORTS)
+for (const sport of [...ALL_SPORTS, ''])
   for (const categoryId of [1, 2, 3, 4]) {
     const chain = payoffChainFor(sport, categoryId)
     if (!chains.has(chain)) chains.set(chain, { sport, categoryId })

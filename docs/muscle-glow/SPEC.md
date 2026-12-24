@@ -76,7 +76,7 @@ Lowering and stretches were approved on 2026-12-23 on a phone page with every cl
 
 **The shader needs four changes** in `shader.ts`:
 
-1. The supporting-muscle stripes ignore the glow today. They fade with the main muscles. 149 clips draw stripes, and Step 6 never does, so its outline test did not cover them.
+1. The supporting-muscle stripes ignore the glow today. They fade with the main muscles. 152 clips draw stripes, and Step 6 never does, so its outline test did not cover them.
 2. A side that isn't working is drawn as if it had no working muscle. That is already how unlit muscle looks, so it adds no new outline.
 3. Core and lower back ignore the side and follow the brighter one. Main and supporting muscles are each summed into one value today, so this needs the core kept apart from the rest. With no fade, the shader uses today's summed value unchanged, so rounding can't move a pixel.
 4. The outline pass uses the brighter side's glow. This is safe because **the two sides never fade separately at the same time**: either both follow the same curve, or one reaches zero before the other starts.
