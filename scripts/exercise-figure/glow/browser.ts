@@ -23,27 +23,33 @@ interface Resolver {
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../../..')
 
-async function bundle(root: string): Promise<string> {
+interface Plugin {
+  name: string
+  setup(build: Resolver): void
+}
+
+/** One script for the browser from `entry`, a file that runs there. */
+export async function bundle(entry: string, plugin: Plugin): Promise<string> {
   const built = await Bun.build({
-    entrypoints: [resolve(HERE, 'page.ts')],
+    entrypoints: [entry],
     target: 'browser',
     define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false' },
-    plugins: [
-      {
-        name: 'figure-root',
-        setup(build: Resolver) {
-          // Another checkout's figure behind the same page, to compare the two.
-          build.onResolve({ filter: /^\.\.\/\.\.\/\.\.\// }, ({ path, importer }) => {
-            if (!importer.endsWith('glow/page.ts')) return undefined
-            return { path: Bun.resolveSync(resolve(root, path.slice(9)), root) }
-          })
-        },
-      },
-    ],
+    plugins: [plugin],
   })
   if (!built.success) throw new AggregateError(built.logs, 'The page did not build')
   return built.outputs[0].text()
 }
+
+/** Another checkout's figure behind the same page, to compare the two. */
+const figureOf = (root: string): Plugin => ({
+  name: 'figure-root',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/\.\.\/\.\.\// }, ({ path, importer }) => {
+      if (!importer.endsWith('glow/page.ts')) return undefined
+      return { path: Bun.resolveSync(resolve(root, path.slice(9)), root) }
+    })
+  },
+})
 
 /** The longest one step may take. A browser that dies without a word would hang the check. */
 const PATIENCE = 180_000
@@ -56,13 +62,16 @@ function within<T>(work: Promise<T>, what: string): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
-export interface Figure {
-  run<K extends keyof FigureApi>(
+/** A page's own functions, each taking one job. */
+type Steps<Api> = { [K in keyof Api]: (job: never) => unknown }
+export interface Runner<Api extends Steps<Api>> {
+  run<K extends keyof Api & string>(
     name: K,
-    job: Parameters<FigureApi[K]>[0]
-  ): Promise<Awaited<ReturnType<FigureApi[K]>>>
+    job: Parameters<Api[K]>[0]
+  ): Promise<Awaited<ReturnType<Api[K]>>>
   close(): Promise<void>
 }
+export type Figure = Runner<FigureApi>
 
 async function openPage(code: string) {
   const browser = await chromium.launch({
@@ -90,7 +99,11 @@ async function openPage(code: string) {
 
 /** `root` is the checkout whose figure is drawn. Default: this one. */
 export async function openFigure(root = ROOT): Promise<Figure> {
-  const code = await bundle(root)
+  return openRunner<FigureApi>(await bundle(resolve(HERE, 'page.ts'), figureOf(root)))
+}
+
+/** Runs `code` in a new browser. It sets `globalThis.figure` to its functions. */
+export async function openRunner<Api extends Steps<Api>>(code: string): Promise<Runner<Api>> {
   let chrome = await openPage(code)
   // Not worth failing for: a browser that will not close dies with this process.
   const close = () => within(chrome.browser.close(), 'closing').catch(() => {})
