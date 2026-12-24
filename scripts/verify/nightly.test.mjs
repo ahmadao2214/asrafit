@@ -87,6 +87,7 @@ describe('nightly E2E workflow', () => {
     expect(gallery.permissions).toEqual({ contents: 'read', actions: 'read' })
     expect(JSON.stringify(gallery)).not.toContain('secrets.')
     expect(runs.some((run) => run.includes('bun install'))).toBe(false)
+    expect(JSON.stringify(gallery.steps)).not.toContain('actions/install')
     const deploy = nightly.jobs.deploy
     expect(deploy.environment.name).toBe('github-pages')
     expect(deploy.permissions).toEqual({ pages: 'write', 'id-token': 'write' })
@@ -125,8 +126,8 @@ describe('nightly persona sweep', () => {
 
   it('installs dependencies before the sweep and gives secrets to the sweep alone', () => {
     const runs = sweep.steps.map((step) => step.run || step.uses || '')
-    expect(runs.indexOf('bun install --frozen-lockfile')).toBeGreaterThan(-1)
-    expect(runs.indexOf('bun install --frozen-lockfile')).toBeLessThan(runs.indexOf(sweepStep.run))
+    expect(runs.indexOf('./.github/actions/install')).toBeGreaterThan(-1)
+    expect(runs.indexOf('./.github/actions/install')).toBeLessThan(runs.indexOf(sweepStep.run))
     expect(JSON.stringify(sweep.env || {})).not.toContain('secrets.')
     expect(JSON.stringify(nightly.env || {})).not.toContain('secrets.')
     // The whole step counts, so a secret in an action's `with` is caught too.
