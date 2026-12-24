@@ -39,7 +39,7 @@ export interface HistoryWeek {
   /** The phase it belongs to: `HistoryPhase.id`. Null with no ruler. */
   phase: number | null
   locked: boolean
-  /** False when its workouts didn't load, so it can't be drawn or picked. */
+  /** False when some of its days didn't load: what did is drawn and listed, and nothing is counted. */
   loaded: boolean
 }
 
@@ -390,8 +390,7 @@ export function historyHeading(progress: HistoryProgress, phase: HistoryPhase | 
   return done.length > 0 ? `${done.length} of ${target} this week` : `${target} to go this week`
 }
 
-export const canPick = ({ done, open, loaded }: HistoryWeek): boolean =>
-  loaded && done.length + open.length > 0
+export const canPick = ({ done, open }: HistoryWeek): boolean => done.length + open.length > 0
 
 /**
  * The week whose workouts are listed: the athlete's, or the latest with a
@@ -442,10 +441,11 @@ export function weekLabel(progress: HistoryProgress, week: HistoryWeek): string 
     week.week === progress.thisWeek
       ? 'This week'
       : spokenDates(from, from + DAYS - 1, progress.thisWeek),
-    count > week.target
+    count > week.target || !week.loaded
       ? plural(count, 'workout')
       : `${count} of ${plural(week.target, 'workout')}`,
     week.open.length > 0 ? `${week.open.length} not finished` : null,
+    week.loaded ? null : 'some didn’t load',
     phaseById(progress, week.phase)?.word,
   ]
     .filter(Boolean)
