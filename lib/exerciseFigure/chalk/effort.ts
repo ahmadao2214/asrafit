@@ -15,6 +15,8 @@ export interface Effort {
   readonly left: GlowCurve
   /** The athlete's right side, where it differs from the left. The two are never lit together then. */
   readonly right?: GlowCurve
+  /** Loops of the clip that the curves last. Default 1. A fast drill builds over several. */
+  readonly loops?: number
 }
 
 /** Brightness of the athlete's left and right side. */
@@ -26,11 +28,11 @@ export type SideGlow = readonly [left: number, right: number]
  */
 export const MOVING_GLOW_MAX = 0.998
 /** Seconds the glow takes from a still frame to the curve when playback starts. */
-export const RESUME_SECONDS = 0.15
+export const RESUME_SECONDS = 0.5
 /** How finely the curves are searched, in seconds and in phase. */
 const SEARCH_STEP = 1 / 240
 
-export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {}
+export { EFFORT_BY_CLIP } from './effortByClip'
 
 function at(curve: GlowCurve, phase: number): number {
   if (curve.length === 1) return curve[0][1]
@@ -46,10 +48,11 @@ function at(curve: GlowCurve, phase: number): number {
 
 const steady = ({ left, right }: Effort) => left.length === 1 && (right?.length ?? 1) === 1
 
-/** The glow while the figure moves. */
+/** The glow while the figure moves. `phase` counts loops of the clip, and may pass 1. */
 export function movingGlow(effort: Effort, phase: number): SideGlow {
-  const left = at(effort.left, phase)
-  const right = effort.right ? at(effort.right, phase) : left
+  const round = phase / (effort.loops ?? 1)
+  const left = at(effort.left, round)
+  const right = effort.right ? at(effort.right, round) : left
   // A steady glow never crosses the line, so it can be lit in full.
   if (steady(effort)) return [left, right]
   return [Math.min(left, MOVING_GLOW_MAX), Math.min(right, MOVING_GLOW_MAX)]
@@ -63,7 +66,7 @@ export function stillGlow(effort: Effort, phase: number): SideGlow {
   const peak = Math.max(...[...effort.left, ...(effort.right ?? [])].map(([, glow]) => glow))
   const lit = effort.kind === 'stretch' ? peak : 1
   if (!effort.right) return [lit, lit]
-  for (let ahead = 0; ahead < 1; ahead += SEARCH_STEP) {
+  for (let ahead = 0; ahead < (effort.loops ?? 1); ahead += SEARCH_STEP) {
     const [left, right] = movingGlow(effort, phase + ahead)
     if (left !== right) return left > right ? [lit, 0] : [0, lit]
   }

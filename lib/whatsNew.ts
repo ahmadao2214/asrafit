@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'muscle-glow',
+    date: '2026-12-23',
+    title: 'See when each muscle works',
+    line: 'In the demos, muscles glow as they work and fade as they rest.',
+  },
+  {
     id: 'send-feedback-flag',
     date: '2026-12-23',
     title: 'Send feedback from any workout',
