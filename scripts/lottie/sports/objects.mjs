@@ -191,112 +191,59 @@ function shoeGroups({
 }
 
 function shoe(nm, colors) {
-  const { spikes = false } = colors
   const groups = shoeGroups(colors)
 
   // Genuine running stride: lifts off, pitches heel-down for strike, rolls
   // midfoot onto toe-off with cushioned compression + streaming ground dashes.
-  const strideKs = spikes
-    ? transform({
-        a: [16, 36, 0],
-        p: posTrack({
-          x: 16,
-          y: 36,
-          xKeys: [
-            { t: 8, v: 16, ease: EASE.inOut },
-            { t: 16, v: 26, ease: EASE.inOut },
-            { t: 26, v: 8, ease: EASE.inOut },
-            { t: 36, v: 26, ease: EASE.inOut },
-            { t: 46, v: 8, ease: EASE.inOut },
-            { t: 56, v: 24, ease: EASE.inOut },
-            { t: 68, v: 16 },
-          ],
-          yKeys: [
-            { t: 8, v: 36, ease: EASE.rise },
-            { t: 15, v: 14, ease: EASE.fall },
-            { t: 23, v: 36, ease: EASE.rise },
-            { t: 34, v: 14, ease: EASE.fall },
-            { t: 43, v: 36, ease: EASE.rise },
-            { t: 54, v: 18, ease: EASE.fall },
-            { t: 65, v: 36 },
-          ],
-        }),
-        r: track([
-          { t: 8, v: 0, ease: EASE.inOut },
-          { t: 14, v: 18, ease: EASE.inOut },
-          { t: 22, v: -12, ease: EASE.inOut },
-          { t: 33, v: 20, ease: EASE.inOut },
-          { t: 42, v: -12, ease: EASE.inOut },
-          { t: 53, v: 16, ease: EASE.inOut },
-          { t: 65, v: 0 },
-        ]),
-      })
-    : transform({
-        a: [0, 36, 0],
-        p: posTrack({
-          x: 0,
-          y: 36,
-          xKeys: [
-            { t: 8, v: 0, ease: EASE.inOut },
-            { t: 20, v: 14, ease: EASE.inOut },
-            { t: 34, v: -12, ease: EASE.inOut },
-            { t: 48, v: 14, ease: EASE.inOut },
-            { t: 62, v: -8, ease: EASE.inOut },
-            { t: 74, v: 0 },
-          ],
-          yKeys: [
-            { t: 8, v: 36, ease: EASE.rise },
-            { t: 18, v: 16, ease: EASE.fall },
-            { t: 28, v: 36, ease: EASE.inOut },
-            { t: 34, v: 36, ease: EASE.rise },
-            { t: 46, v: 16, ease: EASE.fall },
-            { t: 58, v: 36, ease: EASE.inOut },
-            { t: 70, v: 36 },
-          ],
-        }),
-        r: track([
-          { t: 8, v: 0, ease: EASE.inOut },
-          { t: 16, v: -16, ease: EASE.inOut },
-          { t: 28, v: 18, ease: EASE.inOut },
-          { t: 44, v: -16, ease: EASE.inOut },
-          { t: 58, v: 18, ease: EASE.inOut },
-          { t: 72, v: 0 },
-        ]),
-      })
+  const strideKs = transform({
+    a: [0, 36, 0],
+    p: posTrack({
+      x: 0,
+      y: 36,
+      xKeys: [
+        { t: 8, v: 0, ease: EASE.inOut },
+        { t: 20, v: 14, ease: EASE.inOut },
+        { t: 34, v: -12, ease: EASE.inOut },
+        { t: 48, v: 14, ease: EASE.inOut },
+        { t: 62, v: -8, ease: EASE.inOut },
+        { t: 74, v: 0 },
+      ],
+      yKeys: [
+        { t: 8, v: 36, ease: EASE.rise },
+        { t: 18, v: 16, ease: EASE.fall },
+        { t: 28, v: 36, ease: EASE.inOut },
+        { t: 34, v: 36, ease: EASE.rise },
+        { t: 46, v: 16, ease: EASE.fall },
+        { t: 58, v: 36, ease: EASE.inOut },
+        { t: 70, v: 36 },
+      ],
+    }),
+    r: track([
+      { t: 8, v: 0, ease: EASE.inOut },
+      { t: 16, v: -16, ease: EASE.inOut },
+      { t: 28, v: 18, ease: EASE.inOut },
+      { t: 44, v: -16, ease: EASE.inOut },
+      { t: 58, v: 18, ease: EASE.inOut },
+      { t: 72, v: 0 },
+    ]),
+  })
 
-  const streakShapes = spikes
-    ? [
-        poly(
-          [
-            [-44, 58],
-            [-4, 58],
-          ],
-          false
-        ),
-        poly(
-          [
-            [14, 58],
-            [46, 58],
-          ],
-          false
-        ),
-      ]
-    : [
-        poly(
-          [
-            [-48, 59],
-            [-20, 59],
-          ],
-          false
-        ),
-        poly(
-          [
-            [4, 59],
-            [30, 59],
-          ],
-          false
-        ),
-      ]
+  const streakShapes = [
+    poly(
+      [
+        [-48, 59],
+        [-20, 59],
+      ],
+      false
+    ),
+    poly(
+      [
+        [4, 59],
+        [30, 59],
+      ],
+      false
+    ),
+  ]
 
   const groundStreaks = {
     nm: 'ground',
@@ -321,7 +268,7 @@ function shoe(nm, colors) {
       ]),
     }),
     groups: [
-      line('ticks', streakShapes, spikes ? '#F8FAFC' : '#4ADE80', { width: 4.5 }),
+      line('ticks', streakShapes, '#4ADE80', { width: 4.5 }),
       line('ticks outline', streakShapes, INK, { width: 9 }),
     ],
   }
@@ -334,8 +281,8 @@ function shoe(nm, colors) {
   })
 }
 
-export const crossCountry = () =>
-  shoe('cross-country', {
+export const running = () =>
+  shoe('running', {
     upper: '#16A34A',
     heelColor: '#15803D',
     accent: '#FACC15',
@@ -343,7 +290,6 @@ export const crossCountry = () =>
     lugs: true,
   })
 
-// Track (Distance)'s spike, reused by Track (Sprints/Jumps) so the two read as a pair.
 const SPIKE = {
   upper: '#2563EB',
   heelColor: '#1D4ED8',
@@ -352,8 +298,6 @@ const SPIKE = {
   sole: '#64748B',
   spikes: true,
 }
-
-export const trackDistance = () => shoe('track-distance', SPIKE)
 
 // ── track sprints/jumps: a spike shoe clears the hurdle toward us and lands ─
 
@@ -616,135 +560,6 @@ export const cheerleading = () => {
     ],
   })
 }
-
-// ── diving: springboard flexes & bounces on its fulcrum while stand stays bolted
-
-export const diving = () =>
-  buildSport({
-    nm: 'diving',
-    family: 'still',
-    bottom: 79,
-    layers: [
-      {
-        nm: 'board',
-        ks: transform({
-          // Pivot directly on the blue fulcrum wheel at [-24, 10].
-          a: [-24, 10, 0],
-          p: [-24, 10, 0],
-          r: track([
-            { t: 8, v: 0, ease: EASE.inOut },
-            { t: 20, v: 12, ease: EASE.inOut },
-            { t: 28, v: -11, ease: EASE.inOut },
-            { t: 37, v: 7.5, ease: EASE.inOut },
-            { t: 46, v: -5, ease: EASE.inOut },
-            { t: 55, v: 3, ease: EASE.inOut },
-            { t: 64, v: -1.5, ease: EASE.inOut },
-            { t: 72, v: 0 },
-          ]),
-        }),
-        groups: [
-          paint(
-            'tip stripe',
-            [
-              poly([
-                [56, -33],
-                [80, -39],
-                [83, -24],
-                [59, -18],
-              ]),
-            ],
-            '#EF4444'
-          ),
-          solid(
-            'board',
-            [
-              poly([
-                [-84, 2],
-                [82, -39],
-                [85, -24],
-                [-80, 17],
-              ]),
-            ],
-            '#F8FAFC'
-          ),
-        ],
-      },
-      {
-        nm: 'stand',
-        groups: [
-          solid('fulcrum', [circle(-24, 10, 11)], '#2563EB'),
-          solid('fulcrum post', [rect(-24, 34, 12, 34, 2)], '#94A3B8'),
-          solid(
-            'stand',
-            [
-              poly([
-                [-78, 12],
-                [-58, 12],
-                [-48, 54],
-                [-84, 54],
-              ]),
-            ],
-            '#94A3B8'
-          ),
-          solid('base', [rect(-52, 56, 70, 12, 4)], '#CBD5E1'),
-        ],
-      },
-      {
-        nm: 'waves',
-        ks: transform({
-          p: posTrack({
-            xKeys: [
-              { t: 20, v: 0, ease: EASE.inOut },
-              { t: 32, v: 8, ease: EASE.inOut },
-              { t: 48, v: -6, ease: EASE.inOut },
-              { t: 62, v: 3, ease: EASE.inOut },
-              { t: 74, v: 0 },
-            ],
-            yKeys: [
-              { t: 20, v: 0, ease: EASE.inOut },
-              { t: 30, v: -4, ease: EASE.inOut },
-              { t: 44, v: 3, ease: EASE.inOut },
-              { t: 58, v: -2, ease: EASE.inOut },
-              { t: 72, v: 0 },
-            ],
-          }),
-        }),
-        groups: [
-          ...strap(
-            'wave top',
-            [
-              curve(
-                [
-                  [-2, 54, 0, 0, 14, -12],
-                  [28, 54, -12, -12, 12, 12],
-                  [58, 54, -12, 12, 12, -12],
-                  [86, 54, -10, -12, 0, 0],
-                ],
-                false
-              ),
-            ],
-            '#38BDF8',
-            7
-          ),
-          ...strap(
-            'wave bottom',
-            [
-              curve(
-                [
-                  [10, 74, 0, 0, 14, -10],
-                  [42, 74, -12, -10, 12, 10],
-                  [74, 74, -12, 10, 0, 0],
-                ],
-                false
-              ),
-            ],
-            '#60A5FA',
-            6
-          ),
-        ],
-      },
-    ],
-  })
 
 // ── combat sports ───────────────────────────────────────────────────────────
 

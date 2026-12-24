@@ -222,8 +222,8 @@ describe('payoff muscle glow', () => {
     expect(CHALK_SHADER).toContain('.5+.125*dot(p,scene.dir.xyz)')
   })
 
-  it('climbs with the distance runner, so the run-up stays level in the frame', () => {
-    const player = createPayoffSequencePlayer({ sport: 'track-distance' })
+  it('climbs with the runner, so the run-up stays level in the frame', () => {
+    const player = createPayoffSequencePlayer({ sport: 'running' })
     const heights: number[] = []
     play(player, 0, 3.9, (b, at) => {
       if (at < 2.6) return

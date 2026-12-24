@@ -223,7 +223,7 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 ## Slots
 
-A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`: surface, marker, finish and the athlete dot, plus a ball where the sport has one. Every seeded sport has its own playing surface. A sport that scores finishes by scoring (hoop, goal, endzone, home plate, net). Any other finishes on a line (track, pool, mat) or a flag (cross country, golf), and carries no ball (except golf).
+A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`: surface, marker, finish and the athlete dot, plus a ball where the sport has one. Every seeded sport has its own playing surface. A sport that scores finishes by scoring (hoop, goal, endzone, home plate, net). Any other finishes on a line (track, pool, mat) or a flag (running, golf), and carries no ball (except golf).
 
 The ball and the sport mark are the sport's own drawing, in one colour: the ball is filled with the words, with its seams cut out in `boardSurface`.
 

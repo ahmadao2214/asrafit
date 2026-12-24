@@ -9,7 +9,7 @@ import { CASES, FIELD, FRAME, RUNS, faded, play, playTo, slot, waterAt } from '.
 const BODY = CASES.slice(-9)
 /** When the opening starts the sport's own move. */
 const MOVE = 2.1
-const OVER_WATER = ['diving', 'swimming']
+const OVER_WATER = ['swimming']
 const PARTS = ['head', 'calf_l', 'calf_r', 'ball_l', 'ball_r', 'hand_l', 'hand_r'] as const
 /**
  * The most a part may move against the hips in one frame, metres. The kick's own foot does 0.35, and a

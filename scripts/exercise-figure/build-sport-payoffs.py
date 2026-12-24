@@ -80,10 +80,6 @@ def dump(name):
             for f in range(m.N):
                 p, g, d = m.swing25(f)
                 add(p, (g, d, m.axis(m.capture(f))[1]))
-    elif name == 'track':
-        for joints in json.load(open('shots/final.json')):
-            f = joints[0]
-            out.append(dict(joints=f['joints'], footUpL=f['footUpL'], footUpR=f['footUpR'], headR=f['headR'], prop=None, ball=None))
     else:
         m = __import__(name)
         if name == 'volley':
@@ -1038,10 +1034,6 @@ REELS = {
         pose=overhand_shot, base='lunge', into=2.02, land=2.25, hit=1.35, clock=((0, 0), (2.4, 144)),
         stay=('l', 1.9), settle=(1.74, 2.25), arms=(1.88, 2.25), feet=dict(l=(1.74, 2.1, 0), r=(1.8, 2.25, 0)),
         ball=pocketed(.63, -.015, .07)),
-    # The recorded run, straight through the line and out of the picture.
-    'track_finish': dict(
-        source='track', turn=QUARTER, base='lunge', exit=AWAY, move=(.034, 10.07, 0), hit=1.32,
-        clock=((0, 14), (2.6, 170))),
 }
 
 
@@ -1639,57 +1631,6 @@ def through_one_hole(s, before, k, way):
     return {**s, 'joints': {name: q + along for name, q in s['joints'].items()}}
 
 
-def platform_dive(rig, base):
-    """Diving: a forward dive in pike. Off both feet, the hands go to the toes at the top, the body opens
-    out and goes in hands first."""
-    WATER, off, on = -1.7, .74, 1.56
-    toes = dict(l=V(.075, .045, 0), r=V(-.075, .045, 0))
-
-    def ground(t):
-        back = key(t, (.40, .20), (.57, .50), (.66, .30), (off, .10))
-        root = flow(t, (.40, V(0, .16, .88)), (.57, V(0, .20, .70)), (.66, V(0, .13, .86)), (off, V(0, -.02, 1.07)))
-        p = Figure(rig, root, back, arch=-.03 - .19 * smooth((t - .60) / .12))
-        p.gaze(0, .15)
-        a = key(t, (.40, .9), (.57, -.35), (.66, .7), (off, 1.40))
-        for side, s in SIDES:
-            p.stand(side, toes[side], .95 * smooth((t - (off - .12)) / .12), .08 * s)
-            p.hand(side, p.j['upperarm_' + side] + V(.16 * s, -math.cos(a), math.sin(a)).unit() * .515, V(.6 * s, .5, -.3), None,
-                   V(-s, 0, 0), .15)
-        return p.frame()
-
-    pike = Figure(rig, V(0, 0, 0), 2.05, arch=.10)
-    pike.gaze(0, 1.75)
-    for side, s in SIDES:
-        down = V(-.06 * s, -.02, -1)
-        pike.limb(side, down, down, V(0, -.35, -.94), V(0, -1, .3))
-        pike.hand(side, pike.j['upperarm_' + side] + V(-.06 * s, .42, -.80).unit() * .52, V(.5 * s, -.6, .2), None, V(0, 1, 0), .1)
-    # The arms open out wide on their way from the toes to overhead, or they would pass through the chest.
-    wide = Figure(rig, V(0, 0, 0), 1.0, arch=-.05)
-    wide.gaze(0, .8)
-    for side, s in SIDES:
-        down = V(-.06 * s, .02, -1)
-        wide.limb(side, down, down, V(0, -.28, -.95), V(0, -1, .25))
-        wide.hand(side, wide.j['upperarm_' + side] + V(.72 * s, -.62, -.22).unit() * .515, V(.3 * s, .8, .3), None, V(0, .3, -1), .1)
-    straight = streamlined(rig)
-    reach = max(q.z for q in straight['joints'].values()) - mass(straight['joints']).z
-    entry = tipped(straight, m.rx(0), mass(straight['joints']), V(0, -1.35, WATER + reach))
-    T = on - off
-
-    def frame(t):
-        if t > on:
-            s = through_one_hole(frame(on), frame(on - 1 / FPS), t - on, V(0, 0, -1))
-        elif t < off:
-            s = ground(t)
-        else:
-            u = (t - off) / T
-            turn = key(u, (0, 0), (.22, .04), (.42, .28), (.60, 1.05), (.78, 2.25), (.92, 3.04), (1, math.pi))
-            s = airborne(rig, t, off, on, ground(off), entry, [(off + .02, off + .42 * T, pike.frame()), (off + .46 * T, off + .74 * T, wide.frame()), (off + .62 * T, off + .92 * T, straight)], m.rx(turn))
-        return s
-
-    frame.floor = over_water
-    return frame, AWAY
-
-
 def block_dive(rig, base):
     """Swimming: a track start. Hands on the block's edge, both legs drive, and the body stretches out flat
     over the water and slides in behind the hands."""
@@ -2026,7 +1967,7 @@ HEAD, BEHIND = .35, .13
 
 
 def course_run(rig, base):
-    """Cross country: a strong, relaxed stride over level grass, past the last flag and out of the picture."""
+    """Running: a strong, relaxed stride over level grass, past the last flag and out of the picture."""
     run = Runner()
     level(run.rig, base)
     RATE, PACE, START = .82, 4.35, 4.72
@@ -2040,7 +1981,6 @@ POSED = {
     'roundhouse': (roundhouse, 'bodyweight_squat'),
     'back_tuck': (back_tuck, 'bodyweight_squat'),
     'toe_touch': (toe_touch, 'bodyweight_squat'),
-    'platform_dive': (platform_dive, 'bodyweight_squat'),
     'block_dive': (block_dive, 'bodyweight_squat'),
     'double_leg': (double_leg, 'bodyweight_squat'),
     'try_dive': (try_dive, 'lunge'),

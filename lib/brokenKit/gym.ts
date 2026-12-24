@@ -1,4 +1,4 @@
-/** Gym and pool-deck gear: the diving board, the rings, a pom, a barbell, a kettlebell. */
+/** Gym gear: the rings, a pom, a barbell, a kettlebell. */
 import type { Point } from '../boardInk/geometry'
 import { TAU, clamp, easeInOut, easeOut, lerp, lineThrough } from '../boardInk/geometry'
 import type { Pen } from '../boardInk/pen'
@@ -18,60 +18,6 @@ import type { KitMoment } from './kit'
 import { sceneKit } from './kit'
 import { brokenShare, easeOutBack, falling, rattle, shareOf, sway } from './motion'
 import { bodyPoints, drawProp, reachBelow } from './prop'
-
-/** Two legs with a brace between them, and a foot under each. */
-const DIVING_STAND = 'M-112 0V-116M-44 0V-116M-112 -58H-44M-122 0H-102M-54 0H-34'
-/** The board is this many short pieces, stiff up to the stand's front leg. */
-const BOARD_PIECES = 46
-const BOARD_PIECE = 5.7
-const BOARD_STIFF = 16
-
-function boardDroop(moment: KitMoment): number {
-  const { ms, fixing, still } = moment
-  const droop = brokenShare(moment, {
-    breakMs: 900,
-    breakEase: easeInOut,
-    fixMs: 420,
-    fixEase: easeOut,
-  })
-  const since = ms - (fixing ? 380 : 950)
-  if (still || since <= 0) return droop
-  return fixing
-    ? droop - Math.exp(-since / 480) * Math.sin(since / 62) * 0.2
-    : droop + Math.exp(-since / 300) * Math.sin(since / 80) * 0.04
-}
-
-/** Diving: no spring left in the board. Try again snaps it straight. */
-export const limpBoardKit = sceneKit(300, 160, ({ pen, moment, colors, ink, mark, ground }) => {
-  const droop = boardDroop(moment)
-  const points: Point[] = [[-134, -124]]
-  for (let i = 0; i < BOARD_PIECES; i++) {
-    const [x, y] = points[i]
-    const angle = droop * 1.5 * clamp((i - BOARD_STIFF) / 30) ** 0.8
-    points.push([x + BOARD_PIECE * Math.cos(angle), y + BOARD_PIECE * Math.sin(angle)])
-  }
-  drawPath(pen, DIVING_STAND, ink, 3.4)
-  drawDivingWater(pen, colors.ink, moment)
-  drawStrip(pen, lineThrough(points), { width: 12, color: mark, ground, outline: 3.4 })
-  // the roller it bends over
-  drawCircle(pen, -44, -111, 7, ink, 3, ground)
-})
-
-function drawDivingWater(pen: Pen, ink: string, { clock, still }: KitMoment): void {
-  for (const [i, alpha] of [0.55, 0.28].entries()) {
-    const drift = still ? 0 : (clock / 900) * (i ? 1 : -1)
-    const start = -8 + i * 14
-    pen.beginPath()
-    for (let x = start; x <= 144; x += 5) {
-      const y = -24 + i * 13 + Math.sin(x / 11 + drift) * 3
-      if (x === start) pen.moveTo(x, y)
-      else pen.lineTo(x, y)
-    }
-    pen.strokeStyle = rgba(ink, alpha)
-    pen.lineWidth = 2
-    pen.stroke()
-  }
-}
 
 /** The frame the rings hang from. */
 const RINGS_FRAME = 'M-124 0V-206H124V0M-136 0H-112M112 0H136'

@@ -13,10 +13,9 @@ import {
   seasonScreenState,
   shownSport,
   shownTrainingDays,
-  slugForSportName,
   sportIdForSlug,
 } from '../firstRunScreens'
-import { ALL_SPORTS } from '../sportTokens'
+import { ALL_SPORTS, knownSportSlug } from '../sportTokens'
 
 /** What `api.sports.list` returns in a seeded deployment, ids aside. */
 const SEEDED_NAMES = SEEDED.map((sport) => sport.name)
@@ -29,14 +28,15 @@ const SPORTS = [
 
 describe('sport mapping', () => {
   it('maps every seeded sport name onto its own board slug', () => {
-    const slugs = SEEDED_NAMES.map(slugForSportName)
+    const slugs = SEEDED_NAMES.map(knownSportSlug)
     expect(slugs.filter((s) => s === null)).toEqual([])
     expect([...slugs].sort()).toEqual([...ALL_SPORTS].sort())
   })
 
   it('knows the legacy track name and nothing it has no board for', () => {
-    expect(slugForSportName('Track')).toBe('track-sprints-jumps')
-    expect(slugForSportName('Curling')).toBeNull()
+    expect(knownSportSlug('Track')).toBe('track-sprints-jumps')
+    expect(knownSportSlug('Diving')).toBeNull()
+    expect(knownSportSlug('Curling')).toBeNull()
   })
 
   it('reads the draft sport as a slug, or null when unchosen, unseeded or still loading', () => {
@@ -51,6 +51,24 @@ describe('sport mapping', () => {
     expect(sportIdForSlug(SPORTS, 'general-fitness')).toBe('id-fitness')
     expect(sportIdForSlug(SPORTS, 'soccer')).toBeNull()
     expect(sportIdForSlug(undefined, 'basketball')).toBeNull()
+  })
+
+  it('offers Running once, over the rows a deployment kept from before it', () => {
+    const before = [
+      { _id: 'id-xc', name: 'Cross Country' },
+      { _id: 'id-distance', name: 'Track (Distance)' },
+      { _id: 'id-diving', name: 'Diving' },
+    ]
+    const now = [...before, { _id: 'id-running', name: 'Running' }]
+    expect([availableSportSlugs(before), availableSportSlugs(now)]).toEqual([
+      ['running'],
+      ['running'],
+    ])
+    expect(sportIdForSlug(now, 'running')).toBe('id-running')
+    // Before the deployment has the new row, the old one saves the same plan.
+    expect(sportIdForSlug(before, 'running')).toBe('id-xc')
+    expect(draftSportSlug(now, 'id-xc')).toBe('running')
+    expect(draftSportSlug(now, 'id-diving')).toBeNull()
   })
 
   it('offers only sports both the app and the deployment know', () => {
