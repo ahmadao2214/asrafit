@@ -982,7 +982,7 @@ export function phaseStartsFrom(input: {
   weekStarts: readonly string[]
   weeksPerPhase: number
   unlockedPhases: readonly (Phase | string)[]
-  currentPhase?: Phase | string
+  currentPhase: Phase | string | undefined
 }): PhaseStart[] {
   return PHASES.flatMap((phase, index) => {
     const start = input.weekStarts[index * input.weeksPerPhase]
