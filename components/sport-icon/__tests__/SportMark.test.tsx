@@ -5,7 +5,7 @@ import { ALL_SPORTS } from '../../../lib/sportTokens'
 import { SPORT_MARKS } from '../../../lib/sportMarks'
 import { SportMark, sportMarkWeights } from '../SportMark'
 
-const INK = '#d8875b'
+const INK = '#fb5d35'
 const GROUND = '#1b1511'
 
 type PathProps = {

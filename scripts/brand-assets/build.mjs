@@ -4,11 +4,12 @@
 //   node scripts/brand-assets/build.mjs            write assets/images/*
 //   node scripts/brand-assets/build.mjs --check    fail if any file is out of date
 //
-// The approved identity: the R01 "Starting line" AF. Its colours are fixed here,
-// not read from the theme: the F stays copper until a native build redraws it
-// (DESIGN.md, "App icon and launch"). The icon is the filled mark. The splash is
-// the chalk outline only, drawn by a seeded generator, so the grain is the same
-// on every run.
+// The approved identity: the R01 "Starting line" AF (DESIGN.md, "App icon and
+// launch"). Its colours are fixed here, because changing the icon or the launch
+// art needs a native build. The F is the app's accent, Ember, and build.test.mjs
+// keeps the two the same. The icon is the filled mark. The splash is the chalk
+// outline only, drawn by a seeded generator, so the grain is the same on every
+// run.
 //
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,9 +23,12 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 export const COLORS = {
   board: '#1b1511', // icon tile (boardSurface)
   chalk: '#ede7df', // the A
-  copper: '#d8875b', // the F (marker)
+  marker: '#fb5d35', // the F
   splash: '#110c08', // splash background (instrumentBackground)
 }
+
+/** The launch outline on the light ground: ink and the light accent. */
+export const WHITEBOARD_OUTLINE = { chalk: '#25211d', marker: '#a92f0d' }
 
 // The approved mark on its 100-unit grid.
 export const MARK_SVG_PATHS = {
@@ -35,7 +39,7 @@ export const MARK_SVG_PATHS = {
 const outline = JSON.parse(readFileSync(ROOT + 'assets/images/brand/outline.json', 'utf8'))
 const OUTLINES = outline.map(({ color, width, points }) => [color, width, points])
 // The same closed paths supply both the solid silhouette and the outline.
-export const MARK = ['chalk', 'copper'].map((color) => ({
+export const MARK = ['chalk', 'marker'].map((color) => ({
   color,
   rings: OUTLINES.filter(([ink]) => ink === color).map(([, , points]) => points.slice(0, -1)),
 }))
@@ -285,7 +289,7 @@ const iconSvg = () =>
   <title>AsraFit app icon: Starting line AF, Basketball Chalkboard</title>
   <rect width="100" height="100" fill="${COLORS.board}"/>
   <path fill="${COLORS.chalk}" fill-rule="evenodd" d="${MARK_SVG_PATHS.a}"/>
-  <path fill="${COLORS.copper}" fill-rule="evenodd" d="${MARK_SVG_PATHS.f}"/>
+  <path fill="${COLORS.marker}" fill-rule="evenodd" d="${MARK_SVG_PATHS.f}"/>
 </svg>
 `
 const outlineSvg = () =>
@@ -308,9 +312,7 @@ export function outputs() {
     // Without an image Expo SDK 58 leaves the iOS storyboard on systemBackgroundColor.
     'assets/images/launch-ground.png': encodePNG(canvas(1, 1, COLORS.splash), { opaque: true }),
     'assets/images/splash-icon.png': encodePNG(outline),
-    'assets/images/splash-whiteboard.png': encodePNG(
-      splashOutline({ chalk: '#25211d', copper: '#884b28' })
-    ),
+    'assets/images/splash-whiteboard.png': encodePNG(splashOutline(WHITEBOARD_OUTLINE)),
     'assets/images/brand/asrafit-icon.svg': Buffer.from(iconSvg()),
     'assets/images/brand/asrafit-splash-outline.svg': Buffer.from(outlineSvg()),
   }
