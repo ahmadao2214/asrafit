@@ -572,134 +572,19 @@ function ultimate() {
   ]
 }
 
+/** A lane rope on the water. `lib/laneRope.ts` moves these same lines. */
 function swimming() {
-  const turn = spinner(-8)
-  const lens = (cx) => toD(ellipse(cx, 50, 17, 13).map(turn), true)
+  const water = (y, x0, x1) => {
+    const pts = []
+    for (let x = x0; x <= x1; x += 3) pts.push([x, y - 4 * Math.sin(((x - x0) / 16) * Math.PI)])
+    return toD(pts)
+  }
+  const float = (x) => `M${x - 6} 37H${x + 6}V55H${x - 6}Z`
   return [
-    ink(
-      toD(
-        curve([
-          [45, 47],
-          [50, 43],
-          [55, 47],
-        ]).map(turn)
-      ) +
-        toD(
-          [
-            [12, 46],
-            [3, 40],
-          ].map(turn)
-        ) +
-        toD(
-          [
-            [88, 46],
-            [97, 40],
-          ].map(turn)
-        )
-    ),
-    body(lens(29)),
-    body(lens(71)),
-    seam(
-      toD(
-        curve([
-          [20, 47],
-          [23, 41],
-          [31, 41],
-        ]).map(turn)
-      ) +
-        toD(
-          curve([
-            [62, 47],
-            [65, 41],
-            [73, 41],
-          ]).map(turn)
-        ),
-      { fine: true }
-    ),
-  ]
-}
-
-function shoe() {
-  const turn = spinner(-3)
-  const upper = [
-    [10, 66],
-    [12, 44],
-    ...curve([
-      [12, 44],
-      [14, 37],
-      [21, 38],
-    ]),
-    [30, 41],
-    ...curve([
-      [30, 41],
-      [36, 51],
-      [46, 48],
-    ]),
-    [58, 39],
-    ...curve([
-      [58, 39],
-      [65, 44],
-      [70, 52],
-    ]),
-    ...curve([
-      [70, 52],
-      [86, 54],
-      [90, 63],
-    ]),
-    ...curve([
-      [90, 63],
-      [92, 70],
-      [88, 70],
-    ]),
-    [13, 70],
-    ...curve(
-      [
-        [13, 70],
-        [10, 70],
-        [10, 66],
-      ],
-      4
-    ),
-  ]
-  return [
-    body(toD(upper.map(turn), true)),
-    seam(
-      toD(
-        curve([
-          [10.5, 62],
-          [50, 66],
-          [90, 63],
-        ]).map(turn)
-      )
-    ),
-    seam(
-      toD(
-        curve([
-          [22, 57],
-          [40, 60],
-          [53, 49],
-        ]).map(turn)
-      )
-    ),
-    seam(
-      [
-        [
-          [48, 47],
-          [54, 53],
-        ],
-        [
-          [53, 43.5],
-          [59, 49.5],
-        ],
-        [
-          [58, 40],
-          [64, 46],
-        ],
-      ]
-        .map((l) => toD(l.map(turn)))
-        .join(''),
-      { fine: true }
-    ),
+    ink('M3 46H95'),
+    body([18, 38, 62, 82].map(float).join('')),
+    ink(water(68, 4, 97)),
+    ink(water(82, 12, 90)),
   ]
 }
 
@@ -722,110 +607,46 @@ function trackOval() {
   ]
 }
 
+/** The rings, each on a strap of its own so it can swing alone. */
 function gymnastics() {
-  const rings = (cx) => ring(cx, 68, 15) + ring(cx, 68, 10.5)
-  return [ink('M33 53V10M67 53V10M22 10H78'), body(rings(33), true), body(rings(67), true)]
+  const hung = (cx) => [
+    ink(`M${cx} 4V48`),
+    body(ring(cx, 68, 19) + ring(cx, 68, 12), true),
+    body(`M${cx - 5.5} 38H${cx + 5.5}V54H${cx - 5.5}Z`),
+  ]
+  return [...hung(28), ...hung(72)]
 }
 
+/** Two pom-poms, shaken. Azhar picked these outlines, so they are kept as drawn. */
 function cheerleading() {
-  const puffs = 11
-  let d = ''
-  for (let i = 0; i < puffs; i++) {
-    const a = (i / puffs) * Math.PI * 2,
-      b = ((i + 1) / puffs) * Math.PI * 2
-    const p = [50 + 30 * Math.cos(a), 48 + 30 * Math.sin(a)],
-      q = [50 + 30 * Math.cos(b), 48 + 30 * Math.sin(b)]
-    d += `${i ? '' : `M${f(p[0])} ${f(p[1])}`}A9.5 9.5 0 0 1 ${f(q[0])} ${f(q[1])}`
-  }
-  const strands = Array.from({ length: 9 }, (_, i) => {
-    const a = ((i + 0.4) / 9) * Math.PI * 2,
-      bend = a + 0.35
-    return toD(
-      curve(
-        [
-          [50 + 7 * Math.cos(a), 48 + 7 * Math.sin(a)],
-          [50 + 16 * Math.cos(bend), 48 + 16 * Math.sin(bend)],
-          [50 + 25 * Math.cos(a), 48 + 25 * Math.sin(a)],
-        ],
-        8
-      )
-    )
-  }).join('')
-  return [body(d + 'Z'), seam(strands, { fine: true })]
-}
-
-function wrestling() {
   return [
-    ink('M27 44.6A24 24 0 0 1 73 44.6M32 47A19.5 19.5 0 0 1 68 47M31 70Q50 84 69 70'),
-    body(ring(26, 58, 14)),
-    body(ring(74, 58, 14)),
-    seam(ring(26, 58, 6.5) + ring(74, 58, 6.5), { fine: true }),
+    body(
+      'M47.3 28Q53.4 27.4 60.1 28.5L58.7 34.6Q52.1 36.8 47.3 36Q48.6 37.1 53.4 38.8L50.4 42.9Q44.2 43.2 43.6 43.1Q47.2 47.5 50.6 53L45 55.4Q38.9 51.7 37 47.7Q36.9 49.7 35.1 55.5L30.1 54.6Q29.2 49.6 29 48.7Q27.5 53.8 25.9 59.8L20.6 56.8Q19.5 49.4 21.5 45.8Q20.3 46.3 16.2 49.5L13.8 45.3Q16.1 40.2 16.1 39.8Q10.8 41.6 4 41.5L4 35.4Q9.8 32.4 14.2 32Q12.4 31.3 7.4 28.1L9.9 23.6Q15.2 24.1 16.1 24.2Q11.3 20.6 6.7 15.8L11.7 12.1Q18.4 14.4 21.5 18.2Q21.6 17.2 20.5 12.2L25.2 11.5Q28.7 15.5 29 15.3Q29.1 9 31.2 2.4L37.1 4.5Q38.4 11.4 37 16.3Q38.2 15.2 42.2 11.4L45.5 15.1Q43.8 20.2 43.6 20.9Q48.8 17.4 56.2 16.5L57.5 22.7Q52.1 26.3 47.3 28Z'
+    ),
+    seam(
+      'M36 31.1Q41.8 31.2 49 31.9M34.4 35.8Q37.5 40.6 41.7 46.5M29.9 37Q27.7 42.3 25.7 49.2M26.1 33.4Q20.4 33.9 13.4 36M26.8 29.2Q22.6 25.2 17.3 20.4M31.1 26.9Q32.4 21.3 33.2 14.1M35.1 29Q40.3 26.5 47.3 24.4'
+    ),
+    body(
+      'M84.9 61.8Q91.4 61.2 98.4 63L96.9 69.3Q90.1 71 84.9 70.2Q85.9 71.2 90.5 73.9L87.3 77.9Q81.4 77.4 81 77.5Q85.1 82.4 87.2 89.5L81.1 91.7Q76.4 86.8 74.2 82.2Q73.8 83.2 75.8 87.9L70.8 87.9Q66.3 83.1 65.9 83.2Q64.4 88.2 61.7 94.1L56.5 90.9Q56.2 83.8 58.1 80.3Q56.8 80.9 52.8 84.4L50.2 80.1Q52.5 74.5 52.6 74.1Q46.3 76.3 40.2 79.5L39.5 72.9Q45.2 66.5 50.6 66Q49.9 65.3 45.7 59.4L48.7 55.4Q52.6 58.3 52.6 57.9Q48.1 54.5 44.8 47.8L50.1 44.5Q55.3 48.3 58.1 51.7Q58.3 50.7 58.7 44.8L63.6 44.4Q65.6 49 65.9 48.8Q66.2 43.4 68.9 37L74.7 39.2Q75.2 45.7 74.2 49.8Q75.2 49 79.3 45.2L82.7 48.9Q80.9 54.1 81 54.5Q86.6 50.8 94.2 49.6L95.6 56Q90.1 60.1 84.9 61.8Z'
+    ),
+    seam(
+      'M73.2 65.1Q79.1 65.2 86.6 66.3M71.5 69.9Q74.5 75.1 78 81.7M66.9 71.2Q64.7 76.6 61.9 83.6M63.1 68Q57.3 69.3 50.4 72.1M63.7 62.9Q59.7 58.6 54.8 52.9M68 60.7Q69.2 54.9 70.7 47.6M72.3 63Q77.8 60.6 84.8 58'
+    ),
   ]
 }
 
+/** The mat from above: its circle and the starting ring. */
+function wrestling() {
+  return [body('M10 10H90V90H10Z'), seam(ring(50, 50, 30)), seam(ring(50, 50, 11))]
+}
+
+/** A boxing glove from the side: the glove, its cuff, the thumb and the cuff's stitching. */
 function martialArts() {
-  const turn = spinner(-7)
-  const box = (x0, y0, x1, y1) =>
-    toD(
-      [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ].map(turn),
-      true
-    )
   return [
-    body(box(7, 40, 93, 53)),
-    seam(
-      toD(
-        [
-          [10, 46.5],
-          [39, 46.5],
-        ].map(turn)
-      ) +
-        toD(
-          [
-            [61, 46.5],
-            [90, 46.5],
-          ].map(turn)
-        ),
-      { fine: true, dash: [2.2, 2] }
-    ),
-    body(
-      toD(
-        [
-          [44, 55],
-          [52, 56],
-          [35, 88],
-          [25, 83],
-        ].map(turn),
-        true
-      )
-    ),
-    body(
-      toD(
-        [
-          [48, 56],
-          [56, 55],
-          [75, 83],
-          [65, 88],
-        ].map(turn),
-        true
-      )
-    ),
-    patch(
-      toD(
-        [
-          [29.5, 75],
-          [39, 80],
-          [35, 88],
-          [25, 83],
-        ].map(turn),
-        true
-      )
-    ),
-    body(box(41, 37, 59, 56)),
+    body('M31 40Q28 13 48 11Q62 10 66 21Q93 20 95 46Q96 73 68 76Q47 79 31 71Z'),
+    body('M7 36Q6 33 10 33H25V74H10Q6 74 7 71Z'),
+    seam('M66 21Q68 37 54 43Q44 47 40 56'),
+    seam('M16 34V73'),
   ]
 }
 
@@ -927,6 +748,130 @@ function generalFitness() {
   ]
 }
 
+/** A running shoe pushing off, heel up. */
+function runningShoe() {
+  return [
+    body(
+      'M14.8 43.1L15.5 41L16.3 39L17.2 37.2L18.2 35.6L19.3 34L20.4 32.4L21.5 30.8L22.5 29.1L23.3 27.2L24.1 25.2L24.6 23L24.9 20.4L25.5 19L26.1 17.9L26.9 17L27.7 16.4L28.6 16L29.5 15.9L30.3 16L31.1 16.4L31.9 17L32.5 17.8L32.9 18.8L33.2 20.1L33.6 22.1L34.4 24L35.4 25.7L36.6 27.2L38.1 28.5L39.7 29.5L41.4 30.3L43.3 30.7L45.2 30.8L47.2 30.6L49.3 30.1L51.3 29.1L56.4 24.4L57.2 24L57.9 23.8L58.7 23.7L59.5 23.8L60.3 24L61 24.3L61.7 24.7L62.3 25.3L62.8 26L63.2 26.7L63.5 27.6L63.6 28.6L63.9 31.6L64.4 34.5L65.2 37.3L66.2 40L67.4 42.5L68.8 45L70.4 47.4L72.1 49.7L74 51.9L76.1 54.1L78.3 56.2L80.6 58.3L82.3 59.8L83.8 61.3L85.1 62.8L86.1 64.2L86.9 65.6L87.6 67L88 68.3L88.2 69.7L88.2 71.1L88.1 72.4L87.7 73.9L87.1 75.3Z'
+    ),
+    body(
+      'M13.5 41.5L87.5 74.5L88.2 75.1L88.6 75.7L88.9 76.4L89.1 77L89.1 77.7L88.9 78.4L88.6 79L88.2 79.6L87.6 80.2L87 80.7L86.2 81.2L85.3 81.6L83.4 82.4L81.4 82.9L79.3 83.3L77.2 83.4L75.1 83.3L72.9 83.1L70.6 82.6L68.3 82L66 81.2L63.6 80.2L61.2 79.1L58.8 77.8L55.8 76L52.9 74.4L50.3 72.9L47.8 71.6L45.4 70.5L43.2 69.5L41 68.6L38.8 67.9L36.6 67.2L34.4 66.7L32.2 66.3L29.9 65.9L27.6 65.4L25.4 64.8L23.2 64.1L21.1 63.3L19.1 62.5L17.2 61.7L15.4 60.7L13.7 59.8L12.1 58.7L10.7 57.7L9.5 56.5L8.4 55.4L7.8 54L7.5 52.6L7.3 51.1L7.3 49.6L7.6 48.1L8 46.7L8.5 45.4L9.2 44.3L10.1 43.2L11.1 42.4L12.3 41.9L13.5 41.5Z'
+    ),
+    seam(
+      'M29.5 48.7L31.5 48.7L33.5 48.5L35.5 48.2L37.5 47.6L39.5 46.9L41.5 46.1L43.4 45L45.2 43.8L47 42.4L48.7 40.9L50.2 39.2L51.7 37.4M60.6 62.5L61.7 61.8L63 61.1L64.3 60.6L65.7 60.1L67.2 59.7L68.8 59.4L70.5 59.1L72.3 59L74.1 58.9L76.1 58.9L78.1 59L80.2 59.2'
+    ),
+    seam('M58.7 37.5L66.6 35.5M61.6 44.3L69.6 42.3M65.4 50.5L72.9 48.4'),
+    seam(
+      'M16.1 51.7L20.1 52.9L24 54.2L27.9 55.7L31.6 57.3L35.4 58.9L39.1 60.6L42.7 62.3L46.3 63.9L49.9 65.5L53.4 67L57 68.3L60.5 69.5L62.3 70.1L64 70.6L65.7 71.3L67.4 71.9L69.1 72.5L70.7 73.2L72.3 73.8L73.8 74.5L75.3 75.1L76.7 75.7L78.1 76.3L79.4 76.9'
+    ),
+  ]
+}
+
+/** A running shoe side-on with its laces, for the broken kit to undo. */
+function lacedShoe() {
+  const turn = spinner(-3)
+  const upper = [
+    [10, 66],
+    [12, 44],
+    ...curve([
+      [12, 44],
+      [14, 37],
+      [21, 38],
+    ]),
+    [30, 41],
+    ...curve([
+      [30, 41],
+      [36, 51],
+      [46, 48],
+    ]),
+    [58, 39],
+    ...curve([
+      [58, 39],
+      [65, 44],
+      [70, 52],
+    ]),
+    ...curve([
+      [70, 52],
+      [86, 54],
+      [90, 63],
+    ]),
+    ...curve([
+      [90, 63],
+      [92, 70],
+      [88, 70],
+    ]),
+    [13, 70],
+    ...curve(
+      [
+        [13, 70],
+        [10, 70],
+        [10, 66],
+      ],
+      4
+    ),
+  ]
+  return [
+    body(toD(upper.map(turn), true)),
+    seam(
+      toD(
+        curve([
+          [10.5, 62],
+          [50, 66],
+          [90, 63],
+        ]).map(turn)
+      )
+    ),
+    seam(
+      toD(
+        curve([
+          [22, 57],
+          [40, 60],
+          [53, 49],
+        ]).map(turn)
+      )
+    ),
+    seam(
+      [
+        [
+          [48, 47],
+          [54, 53],
+        ],
+        [
+          [53, 43.5],
+          [59, 49.5],
+        ],
+        [
+          [58, 40],
+          [64, 46],
+        ],
+      ]
+        .map((l) => toD(l.map(turn)))
+        .join(''),
+      { fine: true }
+    ),
+  ]
+}
+
+/** A sprint shoe, spikes down. */
+function spikedShoe() {
+  return [
+    body(
+      'M11.5 58.4L11.1 56.1L11.1 54L11.2 51.9L11.5 49.9L11.8 48L12.2 46.1L12.5 44.1L12.7 42.1L12.8 40L12.6 37.8L12.2 35.5L11.5 33L11.4 31.5L11.5 30.1L11.8 29L12.4 28.1L13 27.4L13.8 26.9L14.7 26.7L15.6 26.7L16.5 26.9L17.4 27.4L18.2 28.2L19 29.3L20.3 31L21.8 32.5L23.4 33.6L25.2 34.5L27 35.1L29 35.4L30.9 35.3L32.8 35L34.7 34.3L36.5 33.3L38.2 31.9L39.7 30.2L42.5 23.6L43 23L43.6 22.4L44.3 22L45.1 21.8L45.9 21.6L46.7 21.6L47.5 21.8L48.3 22L49.1 22.4L49.8 23L50.4 23.7L50.9 24.6L52.4 27.3L54.1 29.7L56 32L58 34.1L60.2 36L62.6 37.7L65 39.3L67.7 40.7L70.4 42L73.2 43.2L76.1 44.3L79.1 45.2L81.4 46L83.4 46.7L85.2 47.6L86.7 48.4L88.1 49.4L89.2 50.4L90.2 51.5L91 52.7L91.6 54L92 55.3L92.2 56.8L92.3 58.4Z'
+    ),
+    body(
+      'M9.6 57.5L92.3 57.5L93.2 57.8L93.9 58.1L94.4 58.6L94.8 59.2L95.1 59.8L95.2 60.5L95.2 61.2L95.1 62L94.8 62.7L94.4 63.5L93.9 64.3L93.2 65L91.8 66.5L90.1 67.9L88.3 69.1L86.4 70.1L84.4 70.9L82.2 71.6L79.9 72.1L77.5 72.4L75 72.6L72.4 72.7L69.7 72.7L66.9 72.5L63.3 72.1L60 71.7L56.9 71.5L54 71.3L51.4 71.2L48.8 71.2L46.4 71.3L44.1 71.5L41.8 71.8L39.5 72.3L37.3 72.8L35 73.4L32.6 73.9L30.3 74.2L28 74.5L25.7 74.7L23.5 74.7L21.3 74.7L19.3 74.6L17.3 74.4L15.4 74.1L13.6 73.7L12 73.1L10.5 72.5L9.4 71.5L8.5 70.3L7.7 69L7.1 67.6L6.7 66.1L6.5 64.6L6.5 63.2L6.7 61.8L7.1 60.5L7.7 59.3L8.5 58.3L9.6 57.5Z'
+    ),
+    seam(
+      'M27.4 57.5L29.3 56.7L31.1 55.7L32.8 54.5L34.5 53.2L36.1 51.7L37.5 50.1L38.9 48.3L40.1 46.4L41.2 44.4L42.1 42.3L42.9 40L43.4 37.7M62.2 57.5L63 56.3L63.9 55.2L64.9 54.1L66 53.1L67.2 52.1L68.6 51.1L70 50.2L71.6 49.3L73.3 48.5L75.1 47.7L77.1 46.9L79.1 46.2'
+    ),
+    seam('M50 34.9L56.6 29.7M55.6 40.1L62.2 34.9M61.8 44.3L67.9 39.1'),
+    seam(
+      'M16.2 65.9L20.4 65.3L24.6 64.9L28.8 64.7L33 64.6L37.2 64.6L41.3 64.6L45.4 64.7L49.4 64.7L53.4 64.7L57.4 64.6L61.2 64.4L65 64L66.9 63.8L68.8 63.6L70.7 63.5L72.5 63.4L74.3 63.3L76.1 63.2L77.8 63.2L79.5 63.1L81.2 63.1L82.8 63.1L84.3 63.1L85.7 63.1'
+    ),
+    ink('M59.4 74.4L58.5 80M68.8 74.9L68.8 80.5M78.2 73.4L79.1 79.1'),
+  ]
+}
+
 export const MARKS = {
   basketball: basketball(),
   soccer: soccer(),
@@ -953,7 +898,7 @@ export const MARKS = {
   cricket: cricket(),
   'ice-hockey': iceHockey(),
   swimming: swimming(),
-  running: shoe(),
+  running: runningShoe(),
   golf: golf(),
   wrestling: wrestling(),
   'martial-arts': martialArts(),
@@ -962,6 +907,12 @@ export const MARKS = {
   weightlifting: weightlifting(),
   'general-fitness': generalFitness(),
 }
+
+/**
+ * What travels between the positions of a sport whose own mark can't: the
+ * track is an oval, so a sprint shoe runs for it.
+ */
+export const MOVERS = { 'track-sprints-jumps': spikedShoe() }
 
 /** A plain ball: nothing on it but a short shine line. */
 function plainBall() {
@@ -1050,15 +1001,16 @@ export function strokeLength(d) {
 const withLength = (l) => (l.kind === 'patch' || l.dash ? l : { ...l, len: strokeLength(l.d) })
 
 export function source() {
+  const rows = (layers, indent) =>
+    layers
+      .filter((l) => l.d)
+      .map((l) => `${indent}${JSON.stringify(l)},`)
+      .join('\n')
   const table = (marks, drawn = (l) => l) =>
     Object.entries(marks)
-      .map(([slug, layers]) => {
-        const rows = layers
-          .filter((l) => l.d)
-          .map((l) => `    ${JSON.stringify(drawn(l))},`)
-          .join('\n')
-        return `  ${JSON.stringify(slug)}: [\n${rows}\n  ],`
-      })
+      .map(
+        ([slug, layers]) => `  ${JSON.stringify(slug)}: [\n${rows(layers.map(drawn), '    ')}\n  ],`
+      )
       .join('\n')
   const entries = table(MARKS, withLength)
   return `// Generated by scripts/sport-marks/build.mjs. Do not edit by hand.
@@ -1099,6 +1051,16 @@ export const SPORT_BALL_RADIUS = 38
 export const SPORT_BALLS: Readonly<Partial<Record<SportSlug, readonly SportMarkLayer[]>>> = {
 ${table(BALLS)}
 }
+
+/** What travels between a sport's positions, where that isn't its mark. */
+export const SPORT_MOVERS: Readonly<Partial<Record<SportSlug, readonly SportMarkLayer[]>>> = {
+${table(MOVERS)}
+}
+
+/** Running's shoe flat on the ground, laces up, for the broken kit. */
+export const LACED_SHOE: readonly SportMarkLayer[] = [
+${rows(lacedShoe(), '  ')}
+]
 `
 }
 
