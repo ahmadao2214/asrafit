@@ -14,7 +14,9 @@ const PROGRAM = {
   week: 3,
   skillLevel: 'Intermediate',
   sportName: 'Soccer',
-  categoryName: 'Endurance',
+  gppCategoryId: 5,
+  position: 'striker',
+  asksPosition: true,
   equipmentSetup: { mode: 'home' as const, gear: ['bench' as const] },
 }
 const INTAKE = {
@@ -38,12 +40,22 @@ describe('toProfileFacts', () => {
       gender: 'Female',
       sport: 'Soccer',
       skillLevel: 'Intermediate',
-      category: 'Endurance',
+      category: 'Speed',
+      position: { label: 'Position', name: 'Striker' },
       daysPerWeek: 4,
       trainingDays: null,
       equipment: 'Home',
       experience: '1–2 years',
     })
+  })
+
+  it('has a position to show only where the app asks for one', () => {
+    const position = (more: object) =>
+      toProfileFacts({ name: 'Jordan Lee', program: { ...PROGRAM, ...more }, intakes: [] }).position
+    expect(position({ position: null })).toEqual({ label: 'Position', name: null })
+    expect(position({ asksPosition: false })).toBeNull()
+    expect(position({ sportName: 'Pickleball' })).toBeNull()
+    expect(position({ sportName: 'Swimming', position: 'sprint' })?.label).toBe('Event')
   })
 
   it('shows a corrected experience', () => {

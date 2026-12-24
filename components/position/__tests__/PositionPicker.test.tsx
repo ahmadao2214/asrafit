@@ -1,0 +1,91 @@
+import React from 'react'
+import { fireEvent, render, screen } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../tamagui.config'
+import { positionField } from '../../../lib/positionFields'
+import { POSITION_SPORTS, positionQuestion } from '../../../lib/positions'
+import { SystemThemeProvider, TextScalePreview } from '../../system'
+import { PositionPicker, type PositionPickerProps } from '../PositionPicker'
+
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+
+const onChange = jest.fn()
+// The test phone's own text size is double, so each test says its size
+const show = (props: Partial<PositionPickerProps> = {}, fontScale = 1) =>
+  render(
+    <TamaguiProvider config={config}>
+      <SystemThemeProvider sport="soccer" scheme="chalkboard">
+        <TextScalePreview scale={fontScale}>
+          <PositionPicker
+            sport="soccer"
+            value={undefined}
+            onChange={onChange}
+            width={358}
+            height={600}
+            {...props}
+          />
+        </TextScalePreview>
+      </SystemThemeProvider>
+    </TamaguiProvider>
+  )
+const HIDDEN = { includeHiddenElements: true }
+const spoken = () => screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)
+
+beforeEach(() => jest.clearAllMocks())
+
+describe('PositionPicker', () => {
+  it.each(POSITION_SPORTS)('%s: every choice is a radio that answers with its own id', (sport) => {
+    show({ sport })
+    const { choices, unsure } = positionQuestion(sport)!
+    expect(spoken().map((label) => label.split('.')[0])).toEqual([
+      ...choices.map(({ name }) => name),
+      unsure,
+    ])
+    for (const { id } of choices) fireEvent.press(screen.getByTestId(`position-picker-${id}`))
+    fireEvent.press(screen.getByTestId('position-picker-unsure'))
+    expect(onChange.mock.calls.flat()).toEqual([...choices.map(({ id }) => id), null])
+  })
+
+  it('reads out what a position covers, and shows it only once picked', () => {
+    const { rerender } = show()
+    expect(spoken()[0]).toBe('Striker. Center forward, winger')
+    expect(screen.queryByText('Center forward, winger', HIDDEN)).toBeNull()
+    rerender(<></>)
+    show({ value: 'striker' })
+    expect(screen.getByText('Center forward, winger', HIDDEN)).toBeTruthy()
+    expect(screen.queryByText('Center back, fullback, sweeper', HIDDEN)).toBeNull()
+  })
+
+  it('takes a tap anywhere on the field for the part it landed in', () => {
+    show()
+    const field = positionField('soccer', false)!
+    const [x, y, w, h] = field.crop
+    const k = Math.min(358 / w, (600 - 48) / h)
+    const tap = (bx: number, by: number) => {
+      const [target] = screen
+        .getByTestId('position-picker-field')
+        .findAll((node) => node.props.focusable === false && node.props.onPress)
+      fireEvent.press(target, {
+        nativeEvent: { locationX: (bx - x) * k, locationY: (by - y) * k },
+      })
+    }
+    // Inside the goal area, and beside it
+    tap(170, 540)
+    tap(40, 540)
+    expect(onChange.mock.calls.flat()).toEqual(['goalkeeper', 'defender'])
+  })
+
+  it('leaves the picked one alone when it is tapped again', () => {
+    show({ value: 'striker' })
+    fireEvent.press(screen.getByTestId('position-picker-striker'))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('gives way to words at a large text size, with nothing cut', () => {
+    show({ value: 'striker' }, 2)
+    expect(screen.queryByTestId('position-picker-field')).toBeNull()
+    expect(screen.getByText('GOALKEEPER')).toBeTruthy()
+    expect(spoken()).toHaveLength(5)
+  })
+})

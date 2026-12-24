@@ -61,6 +61,12 @@ ad wait 'id=sport-row-basketball' 15000 || fail "sport picker"
 tap 'id=sport-row-basketball' 2000
 shot 02-sport
 tap 'id=first-run-primary-cta'
+# Once the backend has the workouts for positions, basketball asks for one.
+if ad wait 'id=position-picker-guard' 3000; then
+  tap 'id=position-picker-guard' 1500
+  shot 02a-position
+  tap 'id=first-run-primary-cta'
+fi
 # No set season keeps the plan the same whatever the date.
 ad wait 'id=season-choice-none' 5000 || fail "season"
 tap 'id=season-choice-none'

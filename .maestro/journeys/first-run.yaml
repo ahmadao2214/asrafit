@@ -21,12 +21,36 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "What sport are you training for?"
     timeout: 30000
-- assertVisible: "1/6"
+# Basketball comes picked, and it asks a position too: seven steps.
+- assertVisible: "1/7"
 - assertVisible:
     id: "Basketball"
+# Basketball asks what they play (#499): one more step, a tap on the drawn court.
+- tapOn:
+    id: "Basketball"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "What do you play most?"
+    timeout: 15000
+- assertVisible: "2/7"
+- tapOn:
+    id: "position-picker-guard|Guard\\. Point, shooting"
+- extendedWaitUntil:
+    visible: "GUARD"
+    timeout: 15000
+- takeScreenshot: 02a-position
+- tapOn:
+    id: "first-run-back|Back\\. Step 2 of 7.*"
+- extendedWaitUntil:
+    visible: "What sport are you training for?"
+    timeout: 15000
 # Pickleball closes the first row of popular tiles, in view on the 625px web viewport.
+# It asks nothing, so the position goes with the old sport and the count is six again.
 - tapOn:
     id: "Pickleball"
+- extendedWaitUntil:
+    visible: "1/6"
+    timeout: 15000
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
 - takeScreenshot: 02-sport
