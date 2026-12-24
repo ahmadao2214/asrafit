@@ -3,7 +3,7 @@
  * it lists. What the screen makes of them is in lib/historyProgress.ts.
  */
 import type { DoseUnit } from '../convex/doseUnits'
-import { dayLabel, dayOf, daysRange } from './monthCalendar'
+import { dayLabel, dayOf, daysRange, pastYear } from './monthCalendar'
 import { phaseWord } from './sportScreen'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -43,7 +43,7 @@ export interface HistorySession {
   /** When it finished, or when it started if it never did, and the day that was. */
   at: number
   day: number
-  /** e.g. `Wed, Nov 25` */
+  /** `Wed, Nov 25`, or `Wed, Nov 26, 2025` for an earlier year */
   dateLabel: string
   /** Whole minutes. Null when the session has no duration; the row leaves it off. */
   minutes: number | null
@@ -99,9 +99,10 @@ export function historySessionTarget(
   return row.templateId ? { kind: 'workout', templateId: row.templateId } : null
 }
 
-/** `Wed, Nov 25`, in the athlete's local time. */
-export function sessionDateLabel(timestamp: number): string {
-  return dayLabel(dayOf(timestamp))
+/** `Wed, Nov 25`, in the athlete's local time. With `today`, an earlier year is said. */
+export function sessionDateLabel(timestamp: number, today?: number): string {
+  const day = dayOf(timestamp)
+  return `${dayLabel(day)}${today === undefined ? '' : pastYear(day, today)}`
 }
 
 /** Nearest minute, at least 1. No duration, or a zero one, is left off the row. */
@@ -127,7 +128,8 @@ function placedAt(row: HistorySessionRow): number {
  */
 export function toHistorySessions(
   rows: readonly HistorySessionRow[],
-  resumableId?: string | null
+  resumableId?: string | null,
+  today?: number
 ): HistorySession[] {
   return rows
     .filter((row) => !(row.status === 'in_progress' && row._id === resumableId))
@@ -137,7 +139,7 @@ export function toHistorySessions(
       name: row.name,
       at: placedAt(row),
       day: dayOf(placedAt(row)),
-      dateLabel: sessionDateLabel(placedAt(row)),
+      dateLabel: sessionDateLabel(placedAt(row), today),
       minutes: sessionMinutes(row.totalDurationSeconds),
       phase: row.phase ? phaseWord(row.phase) : null,
       status: row.status === 'completed' ? 'done' : 'not-finished',

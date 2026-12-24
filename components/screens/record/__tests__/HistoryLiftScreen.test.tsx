@@ -106,6 +106,13 @@ describe('a lift, large', () => {
     )
     expect(scale()).toMatchObject({ right: 0 })
     expect(scale().left).toBeUndefined()
+    // And back as the weeks scroll the marker away from it
+    act(() =>
+      view.getByTestId('history-lift-tape').props.onScroll({
+        nativeEvent: { contentOffset: { x: -60 } },
+      })
+    )
+    expect(scale()).toMatchObject({ left: 0 })
   })
 
   it('keeps to a picked phase, and says when it has none', () => {
@@ -129,6 +136,29 @@ describe('a lift, large', () => {
     expect(view.getByTestId('history-lift-line')).toHaveTextContent(
       '5 reps. The line starts with your next one.'
     )
+    // One workout makes no line to draw or slide along
+    expect(view.queryByTestId('history-lift-chart')).toBeNull()
+    expect(view.getByTestId('history-lift-session')).toBeTruthy()
+  })
+
+  const touch = (view: ReturnType<typeof renderIt>, locationX: number) =>
+    fireEvent.press(view.getByTestId('history-lift-touch', { includeHiddenElements: true }), {
+      nativeEvent: { locationX },
+    })
+  const weight = (view: ReturnType<typeof renderIt>) =>
+    view.getByTestId('history-lift-weight').props.children
+
+  it('goes round two workouts on one day, a tap at a time', () => {
+    const extra = { ...HISTORY_ROWS[5], _id: 'early', completedAt: HISTORY_ROWS[5].startedAt }
+    const lifts = extra.lifts.map((lift) => ({ ...lift, weight: 95 }))
+    const props = propsFor('bench', [...HISTORY_ROWS, { ...extra, lifts }])
+    const view = renderIt(props)
+    const x = dayX(dateToDayNumber('2026-11-10'), props.progress.weeks[0].week, 44)
+    const read = [0, 1, 2].map(() => {
+      touch(view, x)
+      return weight(view)
+    })
+    expect(read).toEqual(['130 lb', '95 lb', '130 lb'])
   })
 
   it('goes back by its own button and by Android Back', () => {

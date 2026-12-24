@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef } from 'react'
+import React, { memo, useCallback, useMemo, useRef } from 'react'
 import {
   PanResponder,
   Platform,
@@ -76,17 +76,19 @@ export const LiftLine = memo(function LiftLine({
 }) {
   const roles = useSystemRoles()
   const { pitch, width } = size
-  const { whole, part } = useMemo(() => {
-    const ink = (list: readonly LiftPoint[]) =>
+  const inkOf = useCallback(
+    (list: readonly LiftPoint[]) =>
       lineInk(
         list.map(({ day, weight }) => [dayX(day, first, pitch), yOf(weight)] as const),
         { width: stroke, scheme: roles.scheme }
-      )
-    return {
-      whole: ink(points),
-      part: phase ? ink(points.filter(({ day }) => inPhase(phase, weekOf(day)))) : [],
-    }
-  }, [points, yOf, first, pitch, phase, stroke, roles.scheme])
+      ),
+    [yOf, first, pitch, stroke, roles.scheme]
+  )
+  const whole = useMemo(() => inkOf(points), [inkOf, points])
+  const part = useMemo(
+    () => (phase ? inkOf(points.filter(({ day }) => inPhase(phase, weekOf(day)))) : []),
+    [inkOf, points, phase]
+  )
 
   const drawing = (children: React.ReactNode) => (
     <XStack>

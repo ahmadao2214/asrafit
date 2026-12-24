@@ -76,6 +76,12 @@ describe('toHistorySessions', () => {
     ])
   })
 
+  it('says the year of a workout from another one', () => {
+    const label = (today: number) => toHistorySessions([row({})], null, today)[0].dateLabel
+    expect(label(day(12, 9))).toBe('Wed, Nov 25')
+    expect(label(day(12, 9) + 365)).toBe('Wed, Nov 25, 2026')
+  })
+
   it('dates a finished session by when it finished, and any other by when it started', () => {
     const times = {
       startedAt: time(11, 24, 23, 40),

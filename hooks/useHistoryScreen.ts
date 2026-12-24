@@ -173,21 +173,29 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
     throw loaded.error
   }
 
+  // What the weeks are drawn from. A tick in Choose changes only `chosenLifts`,
+  // and must not draw every cross and line again.
+  const planKey = outline ? JSON.stringify({ ...outline, chosenLifts: null }) : null
+  const plan = useMemo(
+    () => (planKey === null ? null : (JSON.parse(planKey) as NonNullable<typeof outline>)),
+    [planKey]
+  )
+
   // `now` changes when the app comes back to the front, so every workout is
   // put in its week again where the athlete is now
   const progress = useMemo(
     () =>
-      outline && loaded
+      plan && loaded
         ? historyProgress({
             rows: loaded.rows,
-            plan: outline,
+            plan,
             now,
             resumableId,
-            firstAt: outline.firstAt,
+            firstAt: plan.firstAt,
             failed: loaded.failed,
           })
         : null,
-    [outline, loaded, now, resumableId]
+    [plan, loaded, now, resumableId]
   )
 
   const loading =
@@ -232,28 +240,37 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
     nowAt,
   })
 
+  /** The athlete has tapped, or was sent to a week, since they came to History. */
+  const settled = useRef(false)
   const { day: askedDay, onTaken } = asked
   const current = latest !== undefined && sessions.loaded !== undefined
   useEffect(() => {
     if (!focused || !progress || askedDay === undefined) return
     const to = /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? weekOf(dateToDayNumber(askedDay)) : null
     const there = to === null ? undefined : weekIn(progress, to)
-    if (there && canPick(there)) showWeek(there.week)
+    const found = there !== undefined && canPick(there)
     // It can be in what hasn't been asked for since the last visit
-    else if (!current) return
+    if (!found && !current) return
+    showWeek(found ? there.week : null)
     onTaken()
   }, [focused, progress, current, askedDay, onTaken, showWeek])
   const waiting = crossOff !== null && crossOff.heldBack.length > 0
   // A cross is still to come and the athlete left another week, a phase or a
-  // lift open: turn to it on arrival, unless they came for another week
+  // lift open: turn to it, once a visit. The answer can be late, so not when
+  // they came for a week or have tapped something: the cross waits for them.
   const cameFor = useRef(askedDay)
   cameFor.current = askedDay
   useEffect(() => {
-    if (focused && waiting && cameFor.current === undefined) showWeek(null)
+    if (!focused) settled.current = false
+    else if (cameFor.current !== undefined) settled.current = true
+    if (!focused || !waiting || settled.current) return
+    settled.current = true
+    showWeek(null)
   }, [focused, waiting, showWeek])
 
   const onWeek = useCallback(
     (to: number) => {
+      settled.current = true
       setWeekPicked(to)
       // One outside the picked phase lets go of it
       setPhasePicked((id) => (progress && !inPhase(phaseById(progress, id), to) ? null : id))
@@ -261,9 +278,14 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
     [progress]
   )
   const onPhase = useCallback((id: number | null) => {
+    settled.current = true
     setPhasePicked(id)
     // On its latest week, or on the latest of all
     setWeekPicked(null)
+  }, [])
+  const onLift = useCallback((exerciseId: string | null) => {
+    settled.current = true
+    setLiftOpen(exerciseId)
   }, [])
 
   // ── The lifts ──
@@ -298,6 +320,7 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
     }
   }
   const onChoosing = (open: boolean) => {
+    settled.current = true
     setChoiceNote(null)
     // The line about the first three stays until the sheet closes, so the list doesn't jump
     setChoosing((was) => ({
@@ -339,7 +362,7 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
         onToggleLift,
         choiceNote,
         lift: progress.lifts.find(({ exerciseId }) => exerciseId === liftOpen) ?? null,
-        onLift: setLiftOpen,
+        onLift,
         onRetry: sessions.retry,
         scrollRef,
         nowRef,

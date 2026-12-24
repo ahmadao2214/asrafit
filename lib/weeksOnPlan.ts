@@ -17,9 +17,9 @@
  * Nothing is stored. The query recomputes this from the sessions, so there is
  * no counter that can drift.
  *
- * History counts on the device (`weeksOnPlanByDay`), where each session's own
- * day is known. `weeksOnPlan` is the same count for the server, which only has
- * the athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
+ * `weeksOnPlanByDay` is the count for a caller that knows each session's own
+ * day. `weeksOnPlan` is the same count for the server, which only has the
+ * athlete's current UTC offset (`Date#getTimezoneOffset()`, minutes,
  * positive west of UTC): a session done within an hour of midnight on the far
  * side of a DST change can land on the neighbouring day.
  */

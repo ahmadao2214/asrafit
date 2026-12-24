@@ -117,6 +117,12 @@ export function dayTitle(day: number): string {
   return `${WEEKDAYS[day - weekStart(weekOf(day))]}, ${MONTHS[month]} ${date}`
 }
 
+/** `, 2025` after a day in a year before this week's. Nothing for one in it. */
+export function pastYear(day: number, today: number): string {
+  const { year } = dateOf(day)
+  return year < dateOf(weekStart(weekOf(today))).year ? `, ${year}` : ''
+}
+
 /** `Thu, Dec 17` */
 export function dayLabel(day: number): string {
   const { month, date } = dateOf(day)

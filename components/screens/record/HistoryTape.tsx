@@ -46,7 +46,10 @@ import {
 
 /** The screen's own gutter. The tape runs past it to both edges. */
 export const GUTTER = 16
-/** Twelve weeks, one plan, fit a 360pt phone. A wide window doesn't pull them apart. */
+/**
+ * Twelve weeks, one plan, fit a 360pt phone. One that starts midweek has a
+ * thirteenth, which fits from 383pt. A wide window doesn't pull them apart.
+ */
 const MIN_PITCH = 27
 const MAX_PITCH = 44
 /** A mark's own row. More than seven workouts in a week share the height of seven. */
@@ -74,9 +77,15 @@ export interface TapeSize {
 
 export function useTapeSize(weeks: number): TapeSize {
   const window = useWindowDimensions()
-  const pitch = Math.min(MAX_PITCH, Math.max(MIN_PITCH, (window.width - GUTTER * 2) / 12))
-  const width = weeks * pitch
-  return { pitch, width, end: Math.max(0, Math.round(width + GUTTER * 2 - window.width)) }
+  const pitch = Math.min(
+    MAX_PITCH,
+    Math.max(MIN_PITCH, (window.width - GUTTER * 2) / (weeks === 13 ? 13 : 12))
+  )
+  // The same object while it is the same size: every line on the screen is drawn to it
+  return useMemo(() => {
+    const width = weeks * pitch
+    return { pitch, width, end: Math.max(0, Math.round(width + GUTTER * 2 - window.width)) }
+  }, [weeks, pitch, window.width])
 }
 
 /** Fades its children to an opacity, at once under Reduce Motion. */
