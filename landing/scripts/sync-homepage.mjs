@@ -61,7 +61,7 @@ for (const [target, sourcePath] of Object.entries({
 }
 
 // The A inherits the text color so the same mark works on light and dark pages.
-const mark = `<path fill="currentColor" fill-rule="evenodd" d="${MARK_SVG_PATHS.a}"/><path fill="${COLORS.copper}" d="${MARK_SVG_PATHS.f}"/>`
+const mark = `<path fill="currentColor" fill-rule="evenodd" d="${MARK_SVG_PATHS.a}"/><path fill="${COLORS.marker}" d="${MARK_SVG_PATHS.f}"/>`
 function metadata(html) {
   return html.replace(
     /((?:rel="canonical" href|property="og:(?:url|image)" content)=")https:\/\/[^/"]+/g,
