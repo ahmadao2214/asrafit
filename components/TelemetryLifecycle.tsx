@@ -25,11 +25,11 @@ function currentPlatform(): TelemetryPlatform {
 }
 
 /**
- * Headless root lifecycle bridge for PostHog telemetry (ADR 0005).
+ * Headless root lifecycle bridge for PostHog telemetry.
  *
  * Responsibilities:
  * 1. Defers SDK initialization and holds capture off until auth + persisted
- *    consent (`users.analyticsOptOut`) resolve on cold launch (S3).
+ *    consent (`users.analyticsOptOut`) resolve on cold launch.
  * 2. Applies persisted Convex `analyticsOptOut` BEFORE `identify(user._id)`.
  * 3. Resets PostHog on sign-out while preserving opt-out state.
  * 4. Tracks normalized route-pattern screen views via `useSegments()` (never raw IDs).

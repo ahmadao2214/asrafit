@@ -53,7 +53,7 @@ import {
  * GPP Workout Sessions - Execution Tracking
  *
  * Tracks workout execution against program templates.
- * Athletes create sessions for their scheduled workout of the day.
+ * Athletes can start any workout in an unlocked phase that isn't above their level.
  *
  * UX Model: "Start = Swap" with Cascade
  * When starting a workout scheduled for a future date:

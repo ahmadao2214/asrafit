@@ -63,7 +63,7 @@ const REVEAL_DELAY_MS = 80
 const LINE_GAP = 12
 /** The tallest Android navigation bar. */
 const MAX_NAVIGATION_BAR = 48
-/** DESIGN.md's phone width. The sheet stays this wide, and centred, in a wider window. */
+/** The design's phone width. The sheet stays this wide, and centred, in a wider window. */
 const MAX_SHEET_WIDTH = 402
 
 /** A vertical span, in dp from the top of the focused field. */

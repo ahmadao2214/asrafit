@@ -1,7 +1,7 @@
 import type { SportBoard, SurfaceArchetype } from '../drawingSlots'
 import type { SportSlug } from '../sportTokens'
 
-/** Every board shares this portrait coordinate system (DESIGN.md). */
+/** Every board shares this portrait coordinate system. */
 export const BOARD_VIEWBOX = { x: 0, y: 0, w: 340, h: 700 } as const
 /**
  * The nine places a board is drawn, all from one spec per sport.

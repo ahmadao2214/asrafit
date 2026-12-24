@@ -616,7 +616,7 @@ describe('Node test split between bun test and Jest', () => {
   })
 
   it('runs every file in one shard or the other', () => {
-    const files = ['lib/__tests__/calculations.test.ts', 'convex/__tests__/userMaxes.test.ts']
+    const files = ['lib/__tests__/weeksOnPlan.test.ts', 'convex/__tests__/userMaxes.test.ts']
     const ran = (...args) => {
       const { status, stdout, stderr } = spawnSync(
         'node',
@@ -652,7 +652,7 @@ describe('Node test split between bun test and Jest', () => {
         cwd: root,
         encoding: 'utf8',
       })
-    const files = ['lib/__tests__/calculations.test.ts', 'convex/__tests__/userMaxes.test.ts']
+    const files = ['lib/__tests__/weeksOnPlan.test.ts', 'convex/__tests__/userMaxes.test.ts']
     const good = run('--processes', '2', ...files)
     expect(good.stdout).toContain('all 2 files passed in 2 processes')
     expect(good.status).toBe(0)

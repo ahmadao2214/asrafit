@@ -23,8 +23,10 @@ type Level = (typeof SKILL_LEVELS)[number]
  * Training years an athlete on each plan can have. Intake starts 0 years at
  * Novice, 1 at Moderate and 3 at Advanced; a check-in moves Novice to
  * Moderate on attendance alone and Moderate to Advanced from 2 years. 6 stands
- * for the 6+ dose bucket. A Novice past two anniversaries is left out: see
- * DECISIONS.md (2026-12-15, three-day balance).
+ * for the 6+ dose bucket. A Novice past two anniversaries is left
+ * out: their back squat moves to 4 sets, which makes knee:hip 7:3 in three
+ * plans (C1 SSP, C3 SPP, C3 SSP). Accepted, rather than making Lower A
+ * hinge-dominant for everyone.
  */
 const LEVEL_YEARS: Record<Level, number[]> = {
   Novice: [0, 1],

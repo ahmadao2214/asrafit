@@ -75,7 +75,7 @@ export const JOINT_NAMES = [...JOINT_ORDER].sort()
 export const fingerJoints = (s) => FINGERS.flatMap((f) => [1, 2, 3].map((i) => `${f}_0${i}_${s}`))
 
 // ---------------------------------------------------------------------------
-// Format constants (keep in sync with lib/exerciseFigure/motion/format.ts).
+// Format constants (keep in sync with lib/exerciseFigure/motion/decode.ts).
 
 export const MAGIC = [0x57, 0x46, 0x4d] // "WFM"
 export const VERSION = 2
