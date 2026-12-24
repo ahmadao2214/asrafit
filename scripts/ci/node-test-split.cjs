@@ -62,4 +62,52 @@ const SLOW_BUN_FILES = {
   'convex/__tests__/e2e.test.ts': 3,
 }
 
-module.exports = { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES, SLOW_BUN_FILES }
+// The same for Jest: seconds its slowest files take in CI (the middle of ten runs
+// on 2026-12-24). jest/timedSequencer.mjs deals the files out by these, so no one
+// shard gets most of the slow ones.
+const SLOW_JEST_FILES = {
+  'components/finish/__tests__/FinishPicture.test.tsx': 48,
+  'landing/workout.test.mjs': 32,
+  'app/__tests__/first-run-account-change.test.tsx': 28,
+  'app/__tests__/first-run-save.test.tsx': 22,
+  'app/__tests__/first-run-edit.test.tsx': 20,
+  'components/screens/training/__tests__/FinishScreen.test.tsx': 18,
+  'components/tour/__tests__/AppTour.test.tsx': 17,
+  'app/__tests__/profile-position.test.tsx': 14,
+  'app/__tests__/athlete-screen-error.test.tsx': 14,
+  'components/screens/record/__tests__/HistoryLiftScreen.test.tsx': 13,
+  'app/__tests__/program-route.test.tsx': 12,
+  'app/__tests__/workout-queue-reorder.test.tsx': 11,
+  'scripts/verify/pw-runner.test.mjs': 10,
+  'components/streak/__tests__/StreakPicture.test.tsx': 10,
+  'app/__tests__/history-sessions.test.tsx': 10,
+  'components/screens/training/__tests__/TodayStreak.test.tsx': 9,
+  'app/__tests__/profile-training-days.test.tsx': 9,
+  'components/feedback/__tests__/FeedbackSheetKeyboard.test.tsx': 9,
+  'components/screens/record/__tests__/HistoryTape.test.tsx': 9,
+  'components/screens/onboarding/__tests__/EquipmentArt.test.tsx': 9,
+  'components/feedback/__tests__/FeedbackProvider.test.tsx': 8,
+  'app/__tests__/settings-telemetry.test.tsx': 8,
+  'app/__tests__/settings-assistant.test.tsx': 8,
+  'components/screens/training/__tests__/TodayProgram.test.tsx': 8,
+  'app/__tests__/workout-detail-start.test.tsx': 7,
+  'app/__tests__/workout-execution-order.test.tsx': 7,
+  'components/calendar/__tests__/MonthCalendar.test.tsx': 7,
+  'components/position/__tests__/PositionPicker.test.tsx': 7,
+  'components/failed/__tests__/FailedScreen.test.tsx': 7,
+  'components/failed/__tests__/BrokenKit.test.tsx': 7,
+  'app/__tests__/first-run-intake.test.tsx': 7,
+  'app/__tests__/today-card.test.tsx': 7,
+  'app/__tests__/profile-progress.test.tsx': 6,
+  'components/screens/onboarding/__tests__/FirstRunIntake.test.tsx': 6,
+  'components/feedback/__tests__/FeedbackSheets.test.tsx': 6,
+  'app/__tests__/workout-finish.test.tsx': 6,
+}
+
+module.exports = {
+  NODE_TEST_ROOTS,
+  JEST_RN_ROOTS,
+  JEST_NODE_FILES,
+  SLOW_BUN_FILES,
+  SLOW_JEST_FILES,
+}

@@ -22,6 +22,7 @@ const moduleNameMapper = {
 }
 
 module.exports = {
+  testSequencer: '<rootDir>/jest/timedSequencer.mjs',
   projects: [
     {
       displayName: 'node',

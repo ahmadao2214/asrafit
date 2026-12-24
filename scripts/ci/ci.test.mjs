@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parse } from 'yaml'
+import TimedSequencer from '../../jest/timedSequencer.mjs'
 import {
   formatDiffArgs,
   isFormattableFile,
@@ -20,6 +21,7 @@ import {
   parseArgs,
   splitFiles,
   SLOW_BUN_FILES,
+  SLOW_JEST_FILES,
   takeProcesses,
   takeShard,
   selectFiles,
@@ -643,6 +645,44 @@ describe('Node test split between bun test and Jest', () => {
     // A renamed or deleted file would leave its time behind
     const files = bunTestFiles()
     expect(Object.keys(SLOW_BUN_FILES).filter((file) => !files.includes(file))).toEqual([])
+  })
+
+  it('starts what failed last time, then the slowest Jest files', () => {
+    const [slowest, second] = Object.entries(SLOW_JEST_FILES)
+      .sort(([, a], [, b]) => b - a)
+      .map(([file]) => file)
+    const names = ['no-time.test.ts', second, 'failed.test.ts', slowest]
+    // The bigger file has no time, so going by size would put it before the slow ones
+    const hasteFS = { getSize: (file) => (file.endsWith('no-time.test.ts') ? 9 : 1) }
+    const context = { config: { cache: false }, hasteFS }
+    const sequencer = new TimedSequencer()
+    sequencer.hasFailed = (test) => test.path.endsWith('failed.test.ts')
+    const sorted = sequencer.sort(names.map((file) => ({ path: path.join(root, file), context })))
+    expect(sorted.map((test) => path.relative(root, test.path))).toEqual([
+      'failed.test.ts',
+      slowest,
+      second,
+      'no-time.test.ts',
+    ])
+  })
+
+  it('shares the slow Jest files between the four shards', () => {
+    expect(jestConfig.testSequencer).toBe('<rootDir>/jest/timedSequencer.mjs')
+    const files = discoverJestTests()
+    expect(Object.keys(SLOW_JEST_FILES).filter((file) => !files.includes(file))).toEqual([])
+    // Each shard is a process of its own, and may find the files in another order
+    const shards = [1, 2, 3, 4].map((shardIndex) => {
+      const found = files.map((file) => ({ path: path.join(root, file) }))
+      if (shardIndex % 2) found.reverse()
+      return new TimedSequencer()
+        .shard(found, { shardIndex, shardCount: 4 })
+        .map((test) => path.relative(root, test.path).split(path.sep).join('/'))
+    })
+    expect(shards.flat().sort()).toEqual(files)
+    const seconds = shards.map((shard) =>
+      shard.reduce((sum, file) => sum + (SLOW_JEST_FILES[file] ?? 1), 0)
+    )
+    expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(2)
   })
 
   it('reads --shard and passes the other args on', () => {
