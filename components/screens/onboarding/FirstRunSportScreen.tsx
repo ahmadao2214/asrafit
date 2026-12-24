@@ -10,7 +10,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
-import { useWebKeyboardInset } from '../../../hooks/useWebKeyboardInset'
+import { useWebKeyboardHeight } from '../../../hooks/useWebKeyboardInset'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
   ALL_SPORTS,
@@ -330,7 +330,11 @@ function hasSoftKeyboard(): boolean {
  * Holds the search field at the top while a phone's keyboard is up. Its
  * matches are listed under it, and would otherwise sit behind the footer.
  */
-function useSearchOnTop(editing: boolean, query: string) {
+function useSearchOnTop(
+  editing: boolean,
+  query: string,
+  searchRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>
+) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const group = useRef(0)
   const field = useRef(0)
@@ -338,8 +342,17 @@ function useSearchOnTop(editing: boolean, query: string) {
   const dragged = useRef(false)
   const toTop = useCallback(() => {
     if (!editing || dragged.current || !hasSoftKeyboard()) return
-    scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
-  }, [editing])
+    // A browser may have slid the page to show the field where it was before, so
+    // bring it back. That would cut a smooth scroll short, so the web jumps.
+    scrollRef.current?.scrollTo({
+      y: group.current + field.current - SPACE[2],
+      animated: Platform.OS !== 'web',
+    })
+    const input: unknown = searchRef.current
+    if (Platform.OS === 'web' && input instanceof HTMLElement) {
+      input.scrollIntoView({ block: 'nearest' })
+    }
+  }, [editing, searchRef])
   useEffect(() => {
     dragged.current = false
     if (!editing) return
@@ -386,7 +399,8 @@ export function FirstRunSportScreen({
   const [editing, setEditing] = useState(false)
   const { scrollRef, onScrollLayout, onScrollDrag, onGroupLayout, onFieldLayout } = useSearchOnTop(
     editing,
-    query
+    query,
+    searchRef
   )
   const pick = (next: SportSlug) => {
     searchRef.current?.blur()
@@ -398,7 +412,7 @@ export function FirstRunSportScreen({
   const tight = tightLabels(width, fontScale)
   // A phone browser's window shrinks under its keyboard. The tiles keep their
   // size there, so the field stays where the page scrolls to.
-  const room = questionRoom(useStageWindow(), useSafeAreaInsets()) + useWebKeyboardInset()
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets()) + useWebKeyboardHeight()
   const tileHeight = shareRoom(room - AROUND_TILES, 2, POPULAR_TILE.min, POPULAR_TILE.max)
 
   const pinnedSports = useMemo(

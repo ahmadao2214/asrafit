@@ -10,6 +10,7 @@ import {
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import * as webKeyboard from '../../../../hooks/useWebKeyboardInset'
 import { ALL_SPORTS } from '../../../../lib/sportTokens'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
@@ -112,6 +113,33 @@ describe('Step 1, the sport', () => {
     expect(screen.queryByText(/General Fitness/)).toBeNull()
   })
 
+  it('keeps the room a phone browser’s keyboard takes, so the field still reaches the top', () => {
+    const keyboard = jest.spyOn(webKeyboard, 'useWebKeyboardHeight')
+    const room = (height: number) => {
+      keyboard.mockReturnValue(height)
+      const view = render(<FirstRunSportScreen {...base} />, { wrapper })
+      search('curling')
+      const results = screen.getByTestId('sport-search-results')
+      const { minHeight } = StyleSheet.flatten(results.props.style)
+      view.unmount()
+      return minHeight
+    }
+    expect(room(300) - room(0)).toBe(300)
+    keyboard.mockRestore()
+  })
+
+  it('makes Popular and the matches a group each, with one picked sport at most', () => {
+    render(<FirstRunSportScreen {...base} sport="soccer" />, { wrapper })
+    search('soc')
+    const picked = ['Popular sports', 'All sports'].map((name) =>
+      within(screen.getByLabelText(name))
+        .getAllByRole('radio')
+        .filter((radio) => radio.props.accessibilityState?.selected)
+        .map((radio) => radio.props.accessibilityLabel)
+    )
+    expect(picked).toEqual([['Soccer'], ['Soccer']])
+  })
+
   it('keeps the search field at the top while the keyboard is up, so its matches show', () => {
     const listen = jest.spyOn(Keyboard, 'addListener')
     render(<FirstRunSportScreen {...base} />, { wrapper })
@@ -125,7 +153,7 @@ describe('Step 1, the sport', () => {
     fireEvent(screen.getByLabelText('Search sports'), 'focus')
     scrollTo.mockClear()
     listen.mock.calls.find(([event]) => event === 'keyboardDidShow')?.[1]({} as KeyboardEvent)
-    expect(scrollTo.mock.calls).toEqual([[{ y: 362 }]])
+    expect(scrollTo.mock.calls).toEqual([[{ y: 362, animated: true }]])
     // Fewer matches make a shorter page.
     search('tennis')
     expect(scrollTo).toHaveBeenCalledTimes(2)

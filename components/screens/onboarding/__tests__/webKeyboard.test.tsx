@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native'
 import { Platform } from 'react-native'
-import { useWebKeyboardInset } from '../../../../hooks/useWebKeyboardInset'
+import { useWebKeyboardHeight, useWebKeyboardInset } from '../../../../hooks/useWebKeyboardInset'
 
 const page = global.window as unknown as { innerHeight?: number; visualViewport?: unknown }
 const before = { ...page, os: Platform.OS }
@@ -23,7 +23,7 @@ it('gives the height a phone browser’s keyboard covers, and nothing for its ba
   Platform.OS = 'web'
   page.innerHeight = 800
   page.visualViewport = visible
-  const { result } = renderHook(() => useWebKeyboardInset())
+  const { result } = renderHook(() => [useWebKeyboardInset(), useWebKeyboardHeight()])
   const at = (next: Partial<typeof visible>) => {
     Object.assign(visible, { height: 800, offsetTop: 0, scale: 1 }, next)
     act(() => listeners.forEach((listener) => listener()))
@@ -35,9 +35,17 @@ it('gives the height a phone browser’s keyboard covers, and nothing for its ba
     at({ height: 744 }),
     at({ height: 400, scale: 2 }),
     at({}),
-  ]).toEqual([320, 200, 0, 0, 0])
+  ]).toEqual([
+    [320, 320],
+    // The browser slid the page up: less of its bottom is covered, by the same keyboard.
+    [200, 320],
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ])
 })
 
 it('is 0 on native, where there is no visual viewport', () => {
   expect(renderHook(() => useWebKeyboardInset()).result.current).toBe(0)
+  expect(renderHook(() => useWebKeyboardHeight()).result.current).toBe(0)
 })
