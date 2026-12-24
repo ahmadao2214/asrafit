@@ -10,6 +10,8 @@ export const BUG_SCREENS = {
   profile: 'Profile',
   settings: 'App settings',
   training_science: 'Training science',
+  // Here before its screen, so one backend deploy covers both
+  whats_new: 'What’s new',
   numbers: 'Understanding your numbers',
   workout_detail: 'Workout details',
   workout_review: 'Completed workout',
