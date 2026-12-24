@@ -64,6 +64,8 @@ Today, Program and the calendar therefore pass the slot (phase, week, day) to th
 
 ### Program's week card
 
+Superseded 2026-12-23: Program opens on the calendar week, and the card and its season slider are gone. Kept for the record.
+
 - A plan week keeps its own seven dates when one of its workouts moves away. Today the range would stretch to the new date.
 - The moved workout stays listed in its plan week with its new date, and the month when it falls outside the range.
 - "Modify your schedule" opens on the first unfinished workout inside the card's dates, or on the card's first date.
@@ -89,6 +91,8 @@ Superseded: History is now one screen of progress by week, not a calendar (#236)
 - With no workouts yet, the current empty screen stays.
 
 ### Modify your schedule
+
+Since 2026-12-23 this is the Program tab itself: no board before it, no Back.
 
 - **Week stays the first view**, with Month beside it.
 - **Drag:** hold a workout first on a phone; the grip in Week lifts it at once. Resting at the side of the month turns the page.
@@ -122,7 +126,7 @@ Five PRs, each with its own tests, recording and Astra review.
 - **Moves:** the rules are in `planMove` in `convex/workoutCalendar.ts`. It refuses dates that aren't real and swaps for a missed workout, and has no week limit.
 - **Today:** `todayWorkoutFor` in `convex/scheduleOverrides.ts`. It returns the slot and whether it is `done`, or null for a rest day. Every date comes from `slotDates` in `convex/slotDates.ts`, so Today and the calendar can't disagree.
 - **Locked phases:** `slotDates` draws them with `daysAfterCheckIn`, as the check-in does.
-- **Client rules:** `scheduleTargets`, `moveRefusal`, `fixedReason`, `monthScheduleFrom`, `weekOffsetFor` and `seasonFrom` in `lib/trainingScreens.ts`. Hold the picked-up workout by slot, not by its row in the shown week.
+- **Client rules:** `scheduleTargets`, `moveRefusal`, `fixedReason`, `monthScheduleFrom` and `weekScheduleFrom` in `lib/trainingScreens.ts`. Hold the picked-up workout by slot, not by its row in the shown week.
 - **Program's welcome line** reads `getTodayWorkout`, and the calendar's next workout on a rest day or once today's is done.
 - **Chat connector:** `readToday` in `convex/chatHands.ts` shares Today's logic. A rest day, or a workout already finished today, reads as no workout to do.
 - **Start's reshuffle** (`cascadeFor` in `convex/startPlan.ts`) already refuses to run across a moved workout. Keep that.

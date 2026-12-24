@@ -167,7 +167,7 @@ function useRoleType(
 
 /**
  * Display — Barlow Condensed (`$display`), 28/34, Bold, full opacity.
- * Used for the one screen title and the scorebug week number.
+ * Used for the one screen title.
  */
 export function Display({
   numeric: isNumeric,

@@ -256,9 +256,9 @@ const PHASE_STEP: Readonly<Record<PhaseKey, 0 | 1 | 2>> = {
 }
 
 /**
- * Program's one phase allowance (DESIGN.md): the accent at three strengths, one
- * per phase. Used only by the season ruler and the scorebug's numeral; never a
- * phase fill. Each reads at 4.5:1 on the board and the same for every sport.
+ * The one phase allowance (DESIGN.md): the accent at three strengths, one per
+ * phase. Used by History's strip, the line where a phase starts on Program's
+ * month, and Your plan; never a phase fill. Each reads at 4.5:1 on the board and the same for every sport.
  */
 export function phaseMarker(_sport: Sport | string, scheme: Scheme, phase: PhaseKey): Token {
   return PALETTE[scheme].phases[PHASE_STEP[phase] ?? 1]

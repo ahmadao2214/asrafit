@@ -39,7 +39,7 @@ export interface LoadingScreenProps {
   children?: ReactNode
 }
 
-// The design system's strong ease-out (the same curve as Program's Week Ruler)
+// The design system's strong ease-out
 const FADE_EASE = Easing.bezier(0.23, 1, 0.32, 1)
 
 /** The mark takes most of the width, a little above the middle; the words stand clear of its chalk. */

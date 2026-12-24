@@ -1,49 +1,64 @@
 import {
+  athleteRouteShown,
   consumeProgramReturn,
-  isProgramWorkoutOpen,
-  leaveProgramWorkout,
-  onProgramWorkoutLeft,
+  endProgramTrip,
+  isProgramTripOpen,
+  onProgramTripEnded,
+  openHistoryFromProgram,
   openWorkoutFromProgram,
   resetProgramReturn,
-  returnToProgram,
 } from '../programReturn'
 
 describe('programReturn', () => {
   beforeEach(() => resetProgramReturn())
 
-  it('keeps the week for the direct Back from the workout Program opened, once', () => {
+  it('keeps its place on the way back from the workout Program opened, once', () => {
     openWorkoutFromProgram()
-    expect(isProgramWorkoutOpen()).toBe(true)
-    returnToProgram()
+    athleteRouteShown('workout')
+    expect(isProgramTripOpen()).toBe(true)
+    athleteRouteShown('program')
     expect(consumeProgramReturn()).toBe(true)
-    expect(isProgramWorkoutOpen()).toBe(false)
+    expect(isProgramTripOpen()).toBe(false)
     expect(consumeProgramReturn()).toBe(false)
   })
 
-  it('lets the week go when Program is reached any other way', () => {
+  it('keeps its place after See in History, and a workout looked at there, once', () => {
+    openHistoryFromProgram()
+    for (const route of ['history', 'workout', 'history', 'program']) athleteRouteShown(route)
+    expect(consumeProgramReturn()).toBe(true)
+    expect(consumeProgramReturn()).toBe(false)
+  })
+
+  it('ends the trip at another tab, telling Program at once', () => {
+    const ended = jest.fn()
+    onProgramTripEnded(ended)
     openWorkoutFromProgram()
+    athleteRouteShown('history')
+    expect(ended).toHaveBeenCalledTimes(1)
+    openHistoryFromProgram()
+    athleteRouteShown('history')
+    expect(ended).toHaveBeenCalledTimes(1)
+    athleteRouteShown('index')
+    expect(ended).toHaveBeenCalledTimes(2)
     expect(consumeProgramReturn()).toBe(false)
-    // A Back with no workout opened from Program keeps nothing
-    returnToProgram()
-    expect(consumeProgramReturn()).toBe(false)
+    // No trip, nothing to tell
+    athleteRouteShown('profile')
+    expect(ended).toHaveBeenCalledTimes(2)
   })
 
   it('ends the trip when the workout starts, telling Program at once', () => {
-    const left = jest.fn()
-    const unsubscribe = onProgramWorkoutLeft(left)
+    const ended = jest.fn()
+    const unsubscribe = onProgramTripEnded(ended)
     openWorkoutFromProgram()
-    leaveProgramWorkout()
-    expect(left).toHaveBeenCalledTimes(1)
-    expect(isProgramWorkoutOpen()).toBe(false)
-    // Execute's Back to the detail, then Back to Program: not a direct return
-    returnToProgram()
+    endProgramTrip()
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(isProgramTripOpen()).toBe(false)
+    // Execute's Back to the detail, then Back to Program: a fresh visit
+    athleteRouteShown('program')
     expect(consumeProgramReturn()).toBe(false)
-    // No trip, nothing to tell
-    leaveProgramWorkout()
-    expect(left).toHaveBeenCalledTimes(1)
     unsubscribe()
     openWorkoutFromProgram()
-    leaveProgramWorkout()
-    expect(left).toHaveBeenCalledTimes(1)
+    endProgramTrip()
+    expect(ended).toHaveBeenCalledTimes(1)
   })
 })
