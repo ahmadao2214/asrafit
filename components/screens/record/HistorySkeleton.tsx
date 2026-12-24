@@ -65,13 +65,11 @@ function Shapes() {
           ))}
         </XStack>
       </YStack>
-      <YStack>
+      <YStack mt="$-2">
         <SkeletonText role="section" width={96} />
         <SessionShape width={150} />
         <SessionShape width={170} />
-      </YStack>
-      <YStack>
-        <XStack minH={44} items="center">
+        <XStack minH={44} mb="$3" items="center">
           <SkeletonText role="section" width={48} />
         </XStack>
         <LiftShape width={96} />

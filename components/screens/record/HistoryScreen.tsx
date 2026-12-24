@@ -219,41 +219,48 @@ function Progress({
             </XStack>
           ) : null}
 
-          {week ? (
-            <YStack testID={`${testID}-list`}>
-              <View ref={finished ? undefined : tourRef} collapsable={false}>
-                <SectionTitle
-                  numeric
-                  accessibilityLiveRegion="polite"
-                  testID={`${testID}-list-title`}
+          {/* A row carries its own space, so the lifts need none above them */}
+          <YStack>
+            {week ? (
+              <YStack mt="$-2" testID={`${testID}-list`}>
+                <View
+                  ref={finished ? undefined : tourRef}
+                  collapsable={false}
+                  style={{ marginBottom: 4 }}
                 >
-                  {weekTitle(week.week, progress.thisWeek)}
-                </SectionTitle>
-              </View>
-              {workouts.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  markColor={roles.marker}
-                  targetRef={session === finished ? tourRef : undefined}
-                  onOpen={onOpenSession}
-                  testID={`${testID}-session-${session.id}`}
-                />
-              ))}
-            </YStack>
-          ) : null}
+                  <SectionTitle
+                    numeric
+                    accessibilityLiveRegion="polite"
+                    testID={`${testID}-list-title`}
+                  >
+                    {weekTitle(week.week, progress.thisWeek)}
+                  </SectionTitle>
+                </View>
+                {workouts.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    markColor={roles.marker}
+                    targetRef={session === finished ? tourRef : undefined}
+                    onOpen={onOpenSession}
+                    testID={`${testID}-session-${session.id}`}
+                  />
+                ))}
+              </YStack>
+            ) : null}
 
-          <HistoryLifts
-            progress={progress}
-            lifts={lifts}
-            phase={phase}
-            size={size}
-            offset={offset}
-            tapeRef={tapeRef}
-            onOpen={openLift}
-            onChoose={() => onChoosing(true)}
-            testID={`${testID}-lifts`}
-          />
+            <HistoryLifts
+              progress={progress}
+              lifts={lifts}
+              phase={phase}
+              size={size}
+              offset={offset}
+              tapeRef={tapeRef}
+              onOpen={openLift}
+              onChoose={() => onChoosing(true)}
+              testID={`${testID}-lifts`}
+            />
+          </YStack>
         </RecordShell>
       </View>
 

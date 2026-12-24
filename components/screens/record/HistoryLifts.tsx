@@ -181,7 +181,7 @@ const LiftRow = memo(function LiftRow({
             {lift.name}
           </Body>
           {latest ? (
-            <XStack items="baseline" gap="$1.5">
+            <XStack items="baseline" gap="$1">
               <Body numeric fontWeight="600">{`${latest.weight} lb`}</Body>
               {up === null ? null : <Supporting numeric>{`up ${up}`}</Supporting>}
             </XStack>
@@ -300,7 +300,7 @@ export function HistoryLifts({
             : null
         }
       >
-        <YStack gap="$3" pt="$2">
+        <YStack gap="$3" pt="$3">
           {lifts.map((lift) => (
             <LiftRow
               key={lift.exerciseId}

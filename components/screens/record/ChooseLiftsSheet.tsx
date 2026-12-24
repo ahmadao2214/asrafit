@@ -134,7 +134,7 @@ export function ChooseLiftsSheet({
   const insets = useSafeAreaInsets()
   const scale = Math.min(Math.max(1, useFontScale()), MAX_FONT_SCALE.running)
   // As tall as its rows, up to most of the screen
-  const content = 130 + (28 + lifts.length * ROW_HEIGHT) * scale + insets.bottom
+  const content = 130 + (36 + lifts.length * ROW_HEIGHT) * scale + insets.bottom
   const snap = Math.max(35, Math.min(85, Math.ceil((100 * content) / height)))
 
   // iOS has no live regions, so it is told; Android and web hear the alert
@@ -165,7 +165,9 @@ export function ChooseLiftsSheet({
           {note ? (
             <FeedbackError testID={`${testID}-note`}>{note}</FeedbackError>
           ) : fresh ? (
-            <Supporting testID={`${testID}-fresh`}>Starts with the three you log most.</Supporting>
+            <Supporting mb="$2" testID={`${testID}-fresh`}>
+              Starts with the three you log most.
+            </Supporting>
           ) : null}
           {lifts.map((lift) => (
             <LiftChoice

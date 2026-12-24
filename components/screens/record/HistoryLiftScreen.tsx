@@ -46,6 +46,8 @@ import { RecordShell } from './RecordShell'
 
 const CHART_HEIGHT = 220
 const DRAG_SLOP = 6
+/** Room for a weight such as 1000 beside the chart's edge. */
+const SCALE_WIDTH = 44
 
 /** Round weights a little outside the lift's own, for the three gridlines. */
 export function weightScale(
@@ -160,6 +162,9 @@ function LiftScreen({
     reveal(next)
   }
   const now = point ? points.indexOf(point) : -1
+  // The scale changes sides where the marker line would run through its numbers
+  const scaleRight =
+    point !== null && dayX(point.day, first, size.pitch) - scrolled.current < SCALE_WIDTH
 
   // Weeks that all fit have nothing to scroll, so a finger can slide along the line
   const chart = useRef<HostInstance>(null)
@@ -352,7 +357,7 @@ function LiftScreen({
         </ScrollView>
         {/* The weights hold still while the weeks scroll */}
         <View
-          style={{ position: 'absolute', left: GUTTER, top: 0 }}
+          style={{ position: 'absolute', left: GUTTER, right: GUTTER, top: 0 }}
           pointerEvents="none"
           aria-hidden
           accessibilityElementsHidden
@@ -364,6 +369,7 @@ function LiftScreen({
               numeric
               position="absolute"
               t={yOf(weight) - 18}
+              {...(scaleRight ? { r: 0 } : { l: 0 })}
               maxFontSizeMultiplier={1.25}
             >
               {String(weight)}

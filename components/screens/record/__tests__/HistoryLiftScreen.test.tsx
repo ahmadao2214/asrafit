@@ -1,5 +1,6 @@
 import React from 'react'
 import { act, fireEvent, render } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { phaseById } from '../../../../lib/historyProgress'
@@ -91,6 +92,20 @@ describe('a lift, large', () => {
     expect(said()).toBe('115 pounds, 5 reps, Sun, Oct 25')
     key('End')
     expect(said()).toBe('140 pounds, 5 reps, Wed, Nov 25')
+  })
+
+  it('moves the scale off the marker line', () => {
+    const view = renderIt(propsFor('bench'))
+    const scale = () =>
+      StyleSheet.flatten(view.getByText('100', { includeHiddenElements: true }).props.style)
+    expect(scale()).toMatchObject({ left: 0 })
+    act(() =>
+      view
+        .getByLabelText('Bench Press, 10 workouts')
+        .props.onKeyDown({ key: 'Home', preventDefault: () => {} })
+    )
+    expect(scale()).toMatchObject({ right: 0 })
+    expect(scale().left).toBeUndefined()
   })
 
   it('keeps to a picked phase, and says when it has none', () => {
