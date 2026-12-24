@@ -18,6 +18,7 @@ import {
   normalizeAgeGroup,
   estimateSessionMinutes,
 } from './intensityScaling'
+import { suggestLoads } from './suggestedLoads'
 import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
@@ -612,7 +613,14 @@ export const getWorkoutWithScaling = query({
     // Every screen's dose comes from prescribeTemplateExercise
     const scaledExercises = saved
       ? sessionDosedRows(saved, template.exercises, exerciseMap, maxes)
-      : dosedRows(template, exerciseMap, fresh, maxes, equipment)
+      : await suggestLoads(
+          ctx,
+          user._id,
+          dosedRows(template, exerciseMap, fresh, maxes, equipment),
+          fresh,
+          maxes,
+          equipment.setup
+        )
 
     // Category name mapping for display
     const categoryNames: Record<number, string> = {

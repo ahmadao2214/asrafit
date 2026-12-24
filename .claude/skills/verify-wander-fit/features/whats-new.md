@@ -21,7 +21,7 @@ Preconditions:
 
 - **Whole journey.** Run `node scripts/verify/run.mjs all whats-new`. It exits `0` with `- whats-new: passed`, and the persona is deleted.
 - **The row.** It opens App settings, swipes to `id: "settings-whats-new|What’s new"` and checks there is no `settings-whats-new-dot` (`01-whats-new-row`).
-- **The list.** It taps the row, waits for `whats-new-title` and checks one entry's title and line (`02-whats-new`).
+- **The list.** It taps the row, waits for `whats-new-title`, scrolls to one older entry, checks its title and line (`02-whats-new`), and scrolls back up.
 - **Back.** It taps `id: "whats-new-back|Back"`, then Training Science, which can only be tapped with App settings on top (`03-back-in-settings`). On the web a covered screen still counts as visible, so waiting for `settings-title` would prove nothing.
 - **Proof.** `e2e-artifacts/whats-new/web/` holds the screenshots under `takeScreenshot/` and `startRecording/recording.mp4`; `all` adds `result.json` with `"status": "passed"`.
 

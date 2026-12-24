@@ -118,7 +118,7 @@ async function minutesOf(
   ...[ctx, who, template, at]: Parameters<typeof resolvedRows>
 ): Promise<number> {
   try {
-    return estimateSessionMinutes(await resolvedRows(ctx, who, template, at))
+    return estimateSessionMinutes(await resolvedRows(ctx, who, template, { ...at, weights: false }))
   } catch (error) {
     if (error instanceof ExerciseUnavailable) return template.estimatedDurationMinutes
     throw error

@@ -5,54 +5,21 @@ import { ConvexError } from 'convex/values'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import type { CoreMax } from '../components/screens/record/maxes'
-import { isSavableMax } from '../components/screens/record/maxes'
-import type { MaxEntry } from '../components/screens/record/MaxSheet'
-import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
-import {
-  shortDateLabel,
-  toProfileFacts,
-  toProfileMaxes,
-  type ProfileMaxWithDate,
-} from '../lib/profileScreen'
+import type { ProfileFacts } from '../components/screens/record/ProfileScreen'
+import { toProfileFacts, toProfileMaxes, type ProfileMaxWithDate } from '../lib/profileScreen'
 import { yearsChoiceFor, type YearsChoice } from '../lib/firstRun'
 import { genderToSave, type Gender, type GenderAnswer } from '../lib/gender'
-import {
-  SHEET_SAVE_FAILED,
-  STILL_SAVING_SHEET,
-  STILL_SAVING_SHEET_OFFLINE,
-  TRY_FROM_PROFILE,
-  notSavedTitle,
-} from '../lib/saveMessages'
+import { SHEET_SAVE_FAILED, TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
 import { useAthleteTheme } from './useAthleteTheme'
 import { useAuth } from './useAuth'
-import { useOfflineLine } from './useOffline'
-import { useSlow } from './useSlow'
+import { useMaxSheet } from './useMaxSheet'
+import { useStillSaving } from './useStillSaving'
 import { useTrainingDays } from './useTrainingDays'
-
-export interface MaxSheetState {
-  open: boolean
-  /** One lift to edit, or every unset lift for "Add your maxes". */
-  lifts: ProfileMax[]
-  lastTestedLabel: string | null
-  /** What a save in flight, or one that failed, sent: for a sheet opened again. */
-  submitted: MaxEntry[] | undefined
-  saving: boolean
-  /** Why the last save failed, or that this one is slow. */
-  error: string | null
-}
-
-/** What a sheet says while its save is slow. */
-function useStillSaving(saving: boolean): string | null {
-  const slow = useSlow(saving)
-  const offline = useOfflineLine()
-  if (!slow) return null
-  return offline ? STILL_SAVING_SHEET_OFFLINE : STILL_SAVING_SHEET
-}
 
 /**
  * Profile's adapter: the athlete's facts and core-lift maxes from the queries
- * the old route made. Multiple lifts share one Convex transaction.
+ * the old route made.
  */
 export function useProfileScreen() {
   const { user, isLoading: authLoading } = useAuth()
@@ -60,30 +27,6 @@ export function useProfileScreen() {
   const intakeHistory = useQuery(api.userPrograms.getIntakeHistory, user ? {} : 'skip')
   const coreLifts = useQuery(api.userMaxes.getCoreLiftExercises, user ? {} : 'skip')
   const trainingDays = useTrainingDays(user?._id)
-  const setMaxBySlug = useMutation(api.userMaxes.setMaxBySlug)
-
-  const setMultipleMaxes = useMutation(api.userMaxes.setMultipleMaxes)
-  // Capture the opening values for comparison and keep them through the exit animation.
-  const [sheetLifts, setSheetLifts] = useState<ProfileMaxWithDate[]>([])
-  const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [submitted, setSubmitted] = useState<MaxEntry[]>()
-  const [error, setError] = useState<string | null>(null)
-  // The save in flight, if any. Only that save may finish the sheet: another
-  // lift, or another account, can open its own before it lands.
-  const inFlight = useRef<object | null>(null)
-  const showing = useRef(false)
-  showing.current = editing
-  const stillSaving = useStillSaving(saving)
-  const account = useRef(user?._id)
-  account.current = user?._id
-  useEffect(() => {
-    inFlight.current = null
-    setEditing(false)
-    setSaving(false)
-    setSubmitted(undefined)
-    setError(null)
-  }, [user?._id])
 
   const loading =
     authLoading ||
@@ -111,6 +54,15 @@ export function useProfileScreen() {
   // The first save replaces the sheet opener with individual lift buttons.
   // Wait for both the close and the matching Convex subscription update.
   const focusAfterSave = useRef<CoreMax['slug'] | null>(null)
+  const {
+    sheet,
+    open,
+    close: closeSheet,
+    save: saveMaxes,
+  } = useMaxSheet(user?._id, (entries, lifts) => {
+    if (lifts.length > 1 && Platform.OS === 'web') focusAfterSave.current = entries[0].slug
+  })
+  const editing = sheet?.open ?? false
   useEffect(() => {
     const slug = focusAfterSave.current
     if (!slug || editing || loading || !maxes.some((m) => m.slug === slug && m.value !== null))
@@ -119,92 +71,17 @@ export function useProfileScreen() {
     document.querySelector<HTMLElement>(`[data-testid="profile-max-${slug}"]`)?.focus()
   }, [editing, loading, maxes])
 
-  const open = useCallback(
-    (lifts: ProfileMaxWithDate[]) => {
-      if (!lifts.length) return
-      focusAfterSave.current = null
-      const same = lifts.map((l) => l.slug).join() === sheetLifts.map((l) => l.slug).join()
-      // A save under way, or one that failed unseen, opens as it was left
-      if (!(same && (inFlight.current || error))) {
-        inFlight.current = null
-        setSaving(false)
-        setSubmitted(undefined)
-        setError(null)
-        setSheetLifts(lifts)
-      }
-      setEditing(true)
-    },
-    [sheetLifts, error]
-  )
-
   const editMax = useCallback(
-    (slug: CoreMax['slug']) => open(maxes.filter((m) => m.slug === slug)),
+    (slug: CoreMax['slug']) => {
+      focusAfterSave.current = null
+      open(maxes.filter((m) => m.slug === slug))
+    },
     [maxes, open]
   )
-  const addMaxes = useCallback(() => open(maxes.filter((m) => m.value === null)), [maxes, open])
-
-  const closeSheet = useCallback(() => {
-    setEditing(false)
-    if (!inFlight.current) {
-      setError(null)
-      setSubmitted(undefined)
-    }
-  }, [])
-
-  const saveMaxes = useCallback(
-    async (entries: MaxEntry[]) => {
-      if (!editing || inFlight.current || !entries.length) return
-      if (
-        !entries.every(
-          (entry) =>
-            sheetLifts.some((lift) => lift.slug === entry.slug) && isSavableMax(entry.oneRepMax)
-        )
-      )
-        return
-      const token = {}
-      const owner = user?._id
-      inFlight.current = token
-      setSubmitted(entries)
-      setSaving(true)
-      setError(null)
-      const fail = (message: string) => {
-        if (account.current !== owner) return
-        const mine = inFlight.current === token
-        if (mine) setError(message)
-        if (!mine || !showing.current) {
-          const what = sheetLifts.length > 1 ? 'Your maxes' : `Your ${sheetLifts[0].name} max`
-          tellAthlete(notSavedTitle(what), TRY_FROM_PROFILE)
-        }
-      }
-      try {
-        if (entries.length === 1) {
-          const [{ slug, oneRepMax }] = entries
-          await setMaxBySlug({ exerciseSlug: slug, oneRepMax, source: 'user_input' })
-        } else {
-          const { summary } = await setMultipleMaxes({
-            maxes: entries.map(({ slug, oneRepMax }) => ({ exerciseSlug: slug, oneRepMax })),
-          })
-          if (summary.created + summary.updated !== entries.length) {
-            fail('Some lifts could not be saved. Check the values and try again.')
-            return
-          }
-        }
-        if (inFlight.current !== token) return
-        if (showing.current && sheetLifts.length > 1 && Platform.OS === 'web')
-          focusAfterSave.current = entries[0].slug
-        setSubmitted(undefined)
-        setEditing(false)
-      } catch {
-        fail(SHEET_SAVE_FAILED)
-      } finally {
-        if (inFlight.current === token) {
-          inFlight.current = null
-          setSaving(false)
-        }
-      }
-    },
-    [editing, sheetLifts, setMaxBySlug, setMultipleMaxes, user?._id]
-  )
+  const addMaxes = useCallback(() => {
+    focusAfterSave.current = null
+    open(maxes.filter((m) => m.value === null))
+  }, [maxes, open])
 
   const gender = useGenderSheet(user, user?.gender ?? null)
   const experience = useExperienceSheet(
@@ -214,21 +91,6 @@ export function useProfileScreen() {
       : null
   )
   const name = useNameSheet(user?._id, user?.name ?? '')
-
-  const single = sheetLifts.length === 1 ? sheetLifts[0] : null
-  const sheet: MaxSheetState | null = sheetLifts.length
-    ? {
-        open: editing,
-        lifts: sheetLifts,
-        lastTestedLabel:
-          single && single.value !== null && single.lastUpdated
-            ? shortDateLabel(single.lastUpdated)
-            : null,
-        submitted,
-        saving,
-        error: error ?? stillSaving,
-      }
-    : null
 
   return {
     sport,

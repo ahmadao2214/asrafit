@@ -10,7 +10,7 @@ import {
   type ViewStyle,
   Platform,
 } from 'react-native'
-import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
 import * as Haptics from 'expo-haptics'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -469,6 +469,27 @@ describe('SetEditScreen', () => {
       }
     }
   )
+
+  it('says the load is each hand, and how to choose it, on screen and read aloud', () => {
+    const hint = 'Estimated from your 180 lb bench press. Adjust to what feels right.'
+    const view = render(
+      <SetEditScreen
+        execute={workout.EXECUTE}
+        data={{ ...workout.SET_EDIT, load: 55, loadEachHand: true, loadHint: hint }}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(view.getByTestId('set-edit-load-label')).toHaveTextContent('load · each hand')
+    expect(view.getByTestId('set-edit-load-hint')).toHaveTextContent(hint)
+    expect(view.getByLabelText('load in lb, each hand')).toBeTruthy()
+    view.unmount()
+
+    const plain = render(<SetEditScreen execute={workout.EXECUTE} data={workout.SET_EDIT} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(plain.getByTestId('set-edit-load-label')).toHaveTextContent('load')
+    expect(plain.queryByTestId('set-edit-load-hint')).toBeNull()
+  })
 
   it('stops reps at 1', () => {
     const rendered = render(
@@ -1238,6 +1259,33 @@ describe('Workout screens with real-shaped data', () => {
 
     const none = renderIn(<ExecuteScreen data={workout.EXECUTE} />)
     expect(none.queryByTestId('execute-queue-tab')).toBeNull()
+  })
+
+  it('says each hand once, on the set in hand, and reads it aloud on every set', () => {
+    const set = { reps: '8 reps', eachHand: true }
+    const view = render(
+      <ExecuteScreen
+        data={{
+          ...workout.EXECUTE,
+          sets: [
+            { ...set, number: 1, load: 'About 55 lb', state: 'current' },
+            { ...set, number: 2, load: '55 lb', state: 'upcoming' },
+          ],
+        }}
+        onEditSet={() => {}}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(view.getAllByText('each hand')).toHaveLength(1)
+    // With the load, so it can't read as "8 reps each hand"
+    expect(
+      within(view.getByTestId('execute-set-1-load-column')).getByText('each hand')
+    ).toBeTruthy()
+    expect(view.getByTestId('execute-set-1-load')).toHaveTextContent('About 55 lb')
+    expect(
+      view.getByLabelText('Set 1, 8 reps, About 55 lb each hand, Current. Edit set.')
+    ).toBeTruthy()
+    expect(view.getByLabelText('Set 2, 8 reps, 55 lb each hand, Up next. Edit set.')).toBeTruthy()
   })
 
   it('marks the current set as editable and tells assistive tech what a set opens', () => {

@@ -53,6 +53,7 @@ const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisti
 const mockPause = jest.fn().mockResolvedValue({ success: true })
 const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
+const mockSetMax = jest.fn().mockResolvedValue(undefined)
 const mockPush = jest.fn()
 const mockNavigate = jest.fn()
 const mockSetParams = jest.fn()
@@ -73,13 +74,18 @@ jest.mock('convex/react', () => ({
     return mockQueries[name] ?? null
   },
   useMutation: (name: string) =>
-    ({ startSession: mockStart, pauseSession: mockPause, setTodayFocus: mockSetFocus })[name] ??
-    jest.fn(),
+    ({
+      startSession: mockStart,
+      pauseSession: mockPause,
+      setTodayFocus: mockSetFocus,
+      setMaxBySlug: mockSetMax,
+    })[name] ?? jest.fn(),
 }))
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
+    userMaxes: { setMaxBySlug: 'setMaxBySlug', setMultipleMaxes: 'setMultipleMaxes' },
     gppWorkoutSessions: {
       getSessionForTemplate: 'getSessionForTemplate',
       getLastCompletedSessionForTemplate: 'getLastCompletedSessionForTemplate',
@@ -230,6 +236,59 @@ describe('Workout detail', () => {
         previewExerciseIds: ['cat_cow', 'goblet_squat', 'romanian_deadlift'],
       })
     )
+  })
+
+  describe('Add your max (docs/RELATED_LIFT_WEIGHTS.md)', () => {
+    const pressNeedsMax = exercise('db_bench_press', 'Dumbbell Bench Press', {
+      rpeTarget: { min: 7, max: 8 },
+      maxNeeded: { slug: 'bench_press', name: 'Bench Press' },
+    })
+    const openMax = () => {
+      mockQueries.getWorkoutWithScaling = {
+        ...template,
+        exercises: [template.exercises[0], pressNeedsMax],
+      }
+      const view = renderRoute()
+      fireEvent.press(view.getByRole('button', { name: /^Dumbbell Bench Press, / }))
+      fireEvent.press(view.getByTestId('workout-detail-lift-sheet-add-max'))
+      return view
+    }
+
+    it("opens the max sheet in the lift's place, saves the max and closes", async () => {
+      const view = openMax()
+      expect(view.queryByTestId('workout-detail-lift-sheet')).toBeNull()
+      expect(view.getByText('Bench press 1RM')).toBeTruthy()
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '180')
+      fireEvent.changeText(view.getByTestId('max-sheet-reps'), '1')
+      await act(async () => {
+        fireEvent.press(view.getByTestId('max-sheet-save'))
+      })
+      expect(mockSetMax).toHaveBeenCalledTimes(1)
+      expect(mockSetMax).toHaveBeenCalledWith({
+        exerciseSlug: 'bench_press',
+        oneRepMax: 180,
+        source: 'user_input',
+      })
+      expect(view.queryByTestId('max-sheet-save')).toBeNull()
+      expect(mockStart).not.toHaveBeenCalled()
+    })
+
+    it('keeps the sheet and what was typed when the save fails, ready to try again', async () => {
+      mockSetMax.mockRejectedValueOnce(new Error('offline'))
+      const view = openMax()
+      fireEvent.changeText(view.getByTestId('max-sheet-weight'), '180')
+      fireEvent.changeText(view.getByTestId('max-sheet-reps'), '1')
+      await act(async () => {
+        fireEvent.press(view.getByTestId('max-sheet-save'))
+      })
+      expect(view.getByTestId('max-sheet-error')).toBeTruthy()
+      expect(view.getByTestId('max-sheet-weight').props.value).toBe('180')
+      await act(async () => {
+        fireEvent.press(view.getByTestId('max-sheet-save'))
+      })
+      expect(mockSetMax).toHaveBeenCalledTimes(2)
+      expect(view.queryByTestId('max-sheet-save')).toBeNull()
+    })
   })
 
   describe('keeps Restores and Skips per setup within one visit (#376)', () => {

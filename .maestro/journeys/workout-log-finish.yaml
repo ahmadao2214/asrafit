@@ -147,6 +147,44 @@ url: ${VERIFY_URL}
     id: "workout-detail-lift-sheet-tempo-term|Tempo .+ What tempo means"
 - assertVisible: "Lower for \\d+ seconds?.+"
 - takeScreenshot: 01c-lift-sheet
+# A suggested weight (docs/RELATED_LIFT_WEIGHTS.md). The persona has no maxes, so the lift
+# shows its effort and asks for the max that would give it a weight. Adding it here opens
+# the max sheet in the lift sheet's place, and the lift's row then says "About".
+- assertVisible:
+    id: "workout-detail-lift-sheet-rpe-term|RPE .+ What RPE means"
+- tapOn:
+    id: "workout-detail-lift-sheet-add-max|Add your .+ max"
+- extendedWaitUntil:
+    visible:
+      id: "max-sheet-weight|Weight lifted in pounds"
+    timeout: 15000
+- tapOn:
+    id: "max-sheet-weight|Weight lifted in pounds"
+- inputText: "300"
+- tapOn:
+    id: "max-sheet-reps|Reps, 1 to 10"
+- inputText: "1"
+- takeScreenshot: 01e-add-max
+- tapOn:
+    id: "max-sheet-save|Save max"
+- extendedWaitUntil:
+    visible:
+      text: "About \\d+ lb.*"
+    timeout: 20000
+- takeScreenshot: 01f-suggested-weight
+- tapOn:
+    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|.+, \\d+ sets? of .+"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "workout-detail-lift-sheet-load-term|About .+ Where this weight comes from"
+    timeout: 15000
+- tapOn:
+    id: "workout-detail-lift-sheet-load-term|About .+ Where this weight comes from"
+- assertVisible: "Estimated from your 300 lb .+\\. Adjust to what feels right\\."
+- assertNotVisible:
+    id: "workout-detail-lift-sheet-add-max|Add your .+ max"
+- takeScreenshot: 01g-estimate-explained
 # A swipe up inside the sheet must not leave it lifted, with a pale strip showing below it
 # at the left of a wide window (#464). Compare the two screenshots: the sheet's top edge
 # stays where it was.
@@ -191,10 +229,13 @@ url: ${VERIFY_URL}
 # Capture the teaching pose before logging moves the active row, drawn in the
 # Dark skin tone chosen above. GPU availability varies.
 - takeScreenshot: 01c-execute-demo
+# The set in hand says the weight is an estimate, until one set is logged at it
+- assertVisible: "About \\d+ lb"
 - tapOn:
     id: "execute-primary|Log Set"
 - assertVisible:
     id: execute-set-1-done
+- assertNotVisible: "About \\d+ lb"
 # No reps or load cards: set 2, the set in hand, is the large row
 - assertVisible:
     id: execute-set-2-hero

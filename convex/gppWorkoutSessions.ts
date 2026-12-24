@@ -48,6 +48,8 @@ import {
   sessionDosedRows,
   sessionIntensity,
 } from './doses'
+import { suggestLoads } from './suggestedLoads'
+import { canSwapBarForPair } from './relatedLoads'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -1191,7 +1193,14 @@ export const startSession = mutation({
       loadTemplateExercises(ctx, [template], [], equipment),
       loadMaxes(ctx, user._id),
     ])
-    const rows = dosedRows(template, exerciseMap, profile, maxes, equipment)
+    const rows = await suggestLoads(
+      ctx,
+      user._id,
+      dosedRows(template, exerciseMap, profile, maxes, equipment),
+      profile,
+      maxes,
+      equipment.setup
+    )
     const preview = args.previewExerciseIds
     const skipped = new Set(args.skipEquipmentIndices)
     if (
@@ -1241,6 +1250,18 @@ export const startSession = mutation({
               {
                 ...prescriptions[i],
                 oneRepMax: row.hasOneRepMax ? maxes[row.exerciseId] : undefined,
+                ...(row.loadSource &&
+                  row.targetWeight !== undefined && {
+                    suggested: {
+                      weight: row.targetWeight,
+                      source: row.loadSource,
+                      from: row.estimatedFrom,
+                    },
+                  }),
+                // A lift done with a bar or dumbbells says which, even when it is the
+                // bar: one that doesn't is from before the app asked
+                eachHand:
+                  row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),
               },
             ]
       ),

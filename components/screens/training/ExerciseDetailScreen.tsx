@@ -11,6 +11,7 @@ import {
   Overline,
   Supporting,
   SystemThemeProvider,
+  TextAction,
   Title,
 } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
@@ -38,10 +39,19 @@ export interface ExerciseDetailScreenProps {
   testID?: string
 }
 
+/** What opening a term tells you, read aloud after it. */
+const TERM_HINTS: Record<PrescriptionTerm['id'], string> = {
+  load: 'Where this weight comes from',
+  rpe: 'What RPE means',
+  tempo: 'What tempo means',
+  rest: 'What rest means',
+}
+
 /**
- * How to do the sets, under the prescription: "RPE 7", "Tempo 2-1-2", "Rest 2:00".
+ * How to do the sets, under the prescription: an estimated load on a line of
+ * its own ("About 55 lb each hand"), then "RPE 7", "Tempo 2-1-2", "Rest 2:00".
  * A term with an explanation is a button: one tap, or one screen reader
- * activation, opens the line under the row; another closes it. One is open at a time.
+ * activation, opens the line under its row; another closes it. One is open at a time.
  */
 function PrescriptionTerms({
   terms,
@@ -51,7 +61,6 @@ function PrescriptionTerms({
   testID: string
 }) {
   const [openId, setOpenId] = useState<PrescriptionTerm['id'] | null>(null)
-  const explanation = terms.find((term) => term.id === openId)?.explanation
   const toggle = (term: PrescriptionTerm) => {
     const opening = openId !== term.id
     setOpenId(opening ? term.id : null)
@@ -60,6 +69,37 @@ function PrescriptionTerms({
       AccessibilityInfo.announceForAccessibility(term.explanation)
     }
   }
+  const load = terms.filter((term) => term.id === 'load')
+  const method = terms.filter((term) => term.id !== 'load')
+  return (
+    <YStack>
+      {load.length > 0 ? (
+        <TermRow terms={load} openId={openId} onToggle={toggle} testID={testID} leading />
+      ) : null}
+      {method.length > 0 ? (
+        <TermRow terms={method} openId={openId} onToggle={toggle} testID={testID} />
+      ) : null}
+    </YStack>
+  )
+}
+
+/** One line of terms, with the open one's explanation under it. */
+function TermRow({
+  terms,
+  openId,
+  onToggle,
+  testID,
+  leading = false,
+}: {
+  terms: readonly PrescriptionTerm[]
+  openId: PrescriptionTerm['id'] | null
+  onToggle: (term: PrescriptionTerm) => void
+  testID: string
+  /** The weight to pick up: read before how to lift it, so it is a step larger. */
+  leading?: boolean
+}) {
+  const Term = leading ? Body : Supporting
+  const explanation = terms.find((term) => term.id === openId)?.explanation
   return (
     <YStack>
       <XStack columnGap="$4" items="center" flexWrap="wrap">
@@ -67,29 +107,29 @@ function PrescriptionTerms({
           term.explanation ? (
             <Pressable
               key={term.id}
-              onPress={() => toggle(term)}
+              onPress={() => onToggle(term)}
               accessibilityRole="button"
-              accessibilityLabel={`${term.label ?? term.text}. What ${term.id === 'rpe' ? 'RPE' : term.id} means`}
+              accessibilityLabel={`${term.label ?? term.text}. ${TERM_HINTS[term.id]}`}
               accessibilityState={{ expanded: openId === term.id }}
               aria-expanded={openId === term.id}
               style={{ minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, justifyContent: 'center' }}
               testID={`${testID}-${term.id}-term`}
             >
-              <Supporting numeric textDecorationLine="underline" textDecorationStyle="dotted">
+              <Term numeric textDecorationLine="underline" textDecorationStyle="dotted">
                 {term.text}
-              </Supporting>
+              </Term>
             </Pressable>
           ) : (
-            <Supporting key={term.id} numeric testID={`${testID}-${term.id}-term`}>
+            <Term key={term.id} numeric testID={`${testID}-${term.id}-term`}>
               {term.text}
-            </Supporting>
+            </Term>
           )
         )}
       </XStack>
       <YStack
         accessibilityLiveRegion="polite"
         pt={explanation ? '$1' : 0}
-        testID={`${testID}-explanation`}
+        testID={`${testID}-${leading ? 'load-region' : 'explanation'}`}
       >
         {explanation ? (
           <Supporting testID={`${testID}-${openId}-explanation`}>{explanation}</Supporting>
@@ -108,6 +148,7 @@ export function ExerciseDetailCards({
   data,
   showPrescription = true,
   prescriptionInWords = false,
+  onAddMax,
   testID,
   children,
 }: {
@@ -115,6 +156,8 @@ export function ExerciseDetailCards({
   showPrescription?: boolean
   /** Show "4 sets of 6 reps at 135 lb" in place of "4 × 6 @ 135 lb" (the lift sheet, #343). */
   prescriptionInWords?: boolean
+  /** "Add your bench press max", where one would give the lift a weight. Left out, no action. */
+  onAddMax?: () => void
   testID: string
   children?: React.ReactNode
 }) {
@@ -133,6 +176,15 @@ export function ExerciseDetailCards({
             </Title>
             {data.terms.length > 0 ? (
               <PrescriptionTerms terms={data.terms} testID={testID} />
+            ) : null}
+            {data.addMax && onAddMax ? (
+              <XStack>
+                <TextAction
+                  label={data.addMax.label}
+                  onPress={onAddMax}
+                  testID={`${testID}-add-max`}
+                />
+              </XStack>
             ) : null}
           </YStack>
         </ListCard>

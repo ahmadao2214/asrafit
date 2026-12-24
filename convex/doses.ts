@@ -27,6 +27,7 @@ import { equipmentChoices, type WorkoutEquipment } from './workoutEquipment'
 import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
 import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
+import type { LoadFields } from './suggestedLoads'
 export { loadTemplateExercises } from './exerciseSelection'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
@@ -209,6 +210,18 @@ export function legacyIntensityConfig(intensity: Intensity) {
   return { percentOf1RM: Math.round(avgPercent * 100), rpeTarget: config.rpeTarget }
 }
 
+/** The suggested weight a session started with, as `suggestLoads` gave it. */
+function savedLoad(saved: NonNullable<Snapshot['prescriptions']>[number] | undefined): LoadFields {
+  return {
+    ...(saved?.suggested && {
+      targetWeight: saved.suggested.weight,
+      loadSource: saved.suggested.source,
+      ...(saved.suggested.from && { estimatedFrom: saved.suggested.from }),
+    }),
+    ...(saved?.eachHand && { eachHand: true as const }),
+  }
+}
+
 /**
  * A session's rows at the dose it started with: its scaling snapshot's dose
  * version, or the old intensity scaling for a session from before snapshots.
@@ -231,6 +244,7 @@ export function sessionDosedRows<Row extends TemplateRow>(
     const max = snapshot.prescriptions ? saved?.oneRepMax : maxes[row.exerciseId]
     return {
       ...prescribedRow(row, exercise, snapshot, max, saved?.exerciseId),
+      ...savedLoad(saved),
       ...(saved?.equipmentSkipped && { equipmentSkipped: true }),
       // The label the preview showed stays through Start, pause and review
       ...(exercise &&

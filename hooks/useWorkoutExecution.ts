@@ -4,6 +4,7 @@ import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
+import type { LoadFields } from '../convex/suggestedLoads'
 import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
@@ -34,7 +35,7 @@ type SetTap = { period: symbol | null; order: number }
 type SessionId = Id<'gpp_workout_sessions'>
 
 /** A template exercise as `gppWorkoutSessions.getById` returns it, scaled for this athlete. */
-export interface SessionExercise {
+export interface SessionExercise extends LoadFields {
   exerciseId: ExerciseId
   sets: number
   reps: string
@@ -48,8 +49,8 @@ export interface SessionExercise {
   scaledSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
-  targetWeight?: number
   percentOf1RM?: number
+  rpeTarget?: { min: number; max: number }
   isBodyweight?: boolean
   exercise?: {
     name: string
