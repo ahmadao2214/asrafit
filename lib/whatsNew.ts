@@ -16,9 +16,15 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     id: 'program-opens-on-week',
-    date: '2026-12-23',
+    date: '2026-12-24',
     title: 'Program opens on your week',
     line: 'See this week’s workouts at once, or switch to Month.',
+  },
+  {
+    id: 'finish-fist-bump',
+    date: '2026-12-23',
+    title: 'Finish with a fist bump',
+    line: 'Your last set now ends with a bump and a cloud of chalk.',
   },
   {
     id: 'suggested-weights',

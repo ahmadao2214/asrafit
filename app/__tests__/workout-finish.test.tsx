@@ -47,8 +47,6 @@ const logged = { completed: true, skipped: false, repsCompleted: 10, weight: 35 
 const open = { completed: false, skipped: false }
 
 let mockSession: any
-// The program calendar: `undefined` while loading, null with no program
-let mockCalendar: any = null
 const mockComplete = jest.fn().mockResolvedValue({ success: true })
 const mockAdvance = jest.fn().mockResolvedValue({})
 const mockUpdateProgress = jest.fn().mockResolvedValue({ success: true })
@@ -67,8 +65,7 @@ jest.mock('../../lib/finishGuard', () => ({ FINISH_GUARD_MS: 0 }))
 
 jest.mock('convex/react', () => ({
   useConvex: () => mockConvex,
-  useQuery: (name: string) =>
-    name === 'getById' ? mockSession : name === 'getFullProgramCalendar' ? mockCalendar : null,
+  useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({
       completeSession: mockComplete,
@@ -81,8 +78,6 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -151,7 +146,6 @@ function renderLastLift(overrides: Record<string, unknown> = {}) {
 describe('Finishing a workout', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    mockCalendar = null
     mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
   })
@@ -167,8 +161,8 @@ describe('Finishing a workout', () => {
     expect(mockComplete).not.toHaveBeenCalled()
   })
 
-  it('shows the summary with the strip, and Done goes to Today', async () => {
-    const { getByTestId, getByText, queryAllByRole, findByTestId } = renderLastLift()
+  it('shows the bump, the workout and its line, and Done goes to Today', async () => {
+    const { getByTestId, findByTestId } = renderLastLift()
     fireEvent.press(getByTestId('execute-primary'))
     fireEvent.press(getByTestId('execute-set-1-edit'))
     fireEvent.press(getByTestId('execute-set-edit-reps-decrement'))
@@ -177,15 +171,9 @@ describe('Finishing a workout', () => {
       fireEvent.press(getByTestId('execute-primary'))
     })
 
-    expect(await findByTestId('finish-title')).toHaveTextContent('Session complete')
-    expect(getByText('Every planned set logged.')).toBeTruthy()
-    expect(getByText('35 lb')).toBeTruthy()
-    // The strip is a Pure Board, named for the deck's opening card: the day's volume
-    expect(queryAllByRole('image')).toHaveLength(0)
-    expect(getByTestId('finish-strip').props.accessibilityRole).toBe('button')
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
-      /^Total volume, [\d,]+ lb moved\.$/
-    )
+    expect(await findByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
+    expect(getByTestId('finish-line')).toHaveTextContent('30 min · 3 sets · 35 lb top set')
+    expect(getByTestId('finish-picture').props.accessibilityLabel).toBe('Workout complete')
     expect(mockComplete).toHaveBeenCalledTimes(1)
     const saved = mockComplete.mock.calls[0][0]
     expect(saved.sessionId).toBe('session_1')
@@ -221,26 +209,23 @@ describe('Finishing a workout', () => {
       // No second progress round-trip with the set editor still available.
       expect(queryByTestId('execute-set-1-edit')).toBeNull()
       expect(mockUpdateProgress).toHaveBeenCalledTimes(1)
-      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
+      expect(getByTestId('finish-line')).toHaveTextContent(/3 sets/)
       expect(mockComplete).not.toHaveBeenCalled()
       await act(async () => acknowledge({ success: true }))
       expect(mockComplete.mock.calls[0][0].exercises[1].sets[0].repsCompleted).toBe(9)
       expect(mockComplete.mock.calls[0][0].baseExercises[1].sets[0].repsCompleted).toBe(10)
-      expect(getByTestId('finish-logged')).toHaveTextContent(/Romanian Deadlift\s*9/)
       expect(mockComplete).toHaveBeenCalledTimes(1)
     } finally {
       jest.useRealTimers()
     }
   })
 
-  it('can finish with sets left, and the summary says so', async () => {
-    const { getByTestId, getByText, findByTestId } = renderLastLift()
+  it('can finish with sets left, and counts only the ones logged', async () => {
+    const { getByTestId, findByTestId } = renderLastLift()
     await act(async () => {
       fireEvent.press(getByTestId('execute-next'))
     })
-    expect(await findByTestId('finish-title')).toBeTruthy()
-    expect(getByText('2 of 3 planned sets logged.')).toBeTruthy()
-    expect(getByText('Not logged')).toBeTruthy()
+    expect(await findByTestId('finish-line')).toHaveTextContent('30 min · 2 sets · 35 lb top set')
   })
 
   it('offers the check-in when the phase is over, and says the check-in moves the athlete on', async () => {
@@ -292,7 +277,7 @@ describe('Finishing a workout', () => {
     await act(async () => {
       fireEvent.press(getByTestId('execute-next'))
     })
-    expect(await findByTestId('finish-title')).toHaveTextContent('Session complete')
+    expect(await findByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
 
     expect(mockComplete).toHaveBeenCalledTimes(1)
     expect(mockComplete.mock.calls[0][0]).toMatchObject({ sessionId: 'session_1' })
@@ -310,7 +295,7 @@ describe('Finishing a workout', () => {
     })
     // The summary started the save; it hasn't landed yet
     expect(mockComplete).toHaveBeenCalledTimes(1)
-    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    expect(getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
     const done = await findByTestId('finish-primary')
     await act(async () => {
       fireEvent.press(done)
@@ -416,7 +401,7 @@ describe('Finishing a workout', () => {
     await act(async () => {
       rerender(<WorkoutExecutionScreen />)
     })
-    expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+    expect(getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
     expect(mockReplace).not.toHaveBeenCalled()
     expect(mockComplete).toHaveBeenCalledTimes(1)
   })
@@ -439,8 +424,9 @@ describe('Finishing a workout', () => {
 
         expect(getByTestId('finish-title')).toHaveTextContent('Workout already complete')
         expect(getByText(/Check History/)).toBeOnTheScreen()
-        expect(queryByTestId('finish-logged')).not.toBeOnTheScreen()
-        expect(queryByTestId('finish-strip')).not.toBeOnTheScreen()
+        // This device can't vouch for the numbers, so it celebrates nothing
+        expect(queryByTestId('finish-line')).not.toBeOnTheScreen()
+        expect(queryByTestId('finish-picture')).not.toBeOnTheScreen()
         expect(getByTestId('finish-primary')).toHaveTextContent('Done')
         await act(async () => {
           if (action === 'Done') fireEvent.press(getByTestId('finish-primary'))
@@ -466,7 +452,7 @@ describe('Finishing a workout', () => {
     fireEvent.press(getByTestId('execute-next'))
     mockSession = { ...mockSession, status: 'completed' }
     rerender(<WorkoutExecutionScreen />)
-    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    expect(getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
     })
@@ -493,7 +479,7 @@ describe('Finishing a workout', () => {
     fireEvent.press(getByTestId('finish-primary'))
     mockSession = { ...mockSession, status: 'completed' }
     rerender(<WorkoutExecutionScreen />)
-    expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
+    expect(getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
     await act(async () => settle({ success: false }))
     expect(getByTestId('finish-primary')).toHaveTextContent('Done')
     await act(async () => {
@@ -530,7 +516,7 @@ describe('Finishing a workout', () => {
   })
 
   it('shows the sets already saved from another device in the finish summary', async () => {
-    const { getByTestId, getByText } = renderLastLift()
+    const { getByTestId } = renderLastLift()
     mockComplete.mockResolvedValueOnce({
       success: true,
       exercises: [
@@ -539,7 +525,7 @@ describe('Finishing a workout', () => {
       ],
     })
     await act(async () => fireEvent.press(getByTestId('execute-next')))
-    expect(getByText('Every planned set logged.')).toBeOnTheScreen()
+    expect(getByTestId('finish-line')).toHaveTextContent(/3 sets/)
   })
 
   it('a session completed before this visit (a reload on the summary) goes to Today', () => {
@@ -629,131 +615,6 @@ describe('Finishing a workout', () => {
     expect(getByText('Loading workout…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
   })
 
-  it('uses the just-completed slot when a late calendar also has a later repeat', async () => {
-    mockCalendar = undefined
-    const { getByTestId, rerender } = renderLastLift({
-      templateId: 'template_1',
-      scalingSnapshot: { slotKey: 'GPP-3-3' },
-    })
-    fireEvent.press(getByTestId('execute-primary'))
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-primary'))
-    })
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(/^Total volume/)
-    mockSession = { ...mockSession, status: 'completed', completedAt: Date.now() }
-    const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
-    mockCalendar = {
-      calendarData: {
-        '2026-11-23': {
-          workouts: [
-            { ...slot, day: 1, templateId: 'a' },
-            { ...slot, day: 2, templateId: 'b' },
-          ],
-        },
-        '2026-11-27': { workouts: [slot] },
-        '2026-11-30': { workouts: [{ ...slot, week: 4, day: 1, isCompleted: false }] },
-      },
-      trainingDays: [1, 3, 5],
-      currentPhase: 'GPP',
-      currentWeek: 4,
-      currentDay: 1,
-    }
-    rerender(<WorkoutExecutionScreen />)
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
-      'Week 3 complete, 3 of 3 sessions.'
-    )
-    expect(mockComplete).toHaveBeenCalledTimes(1)
-    mockCalendar = null
-  })
-
-  it.each(['late', 'known', 'during finish'])(
-    'does not credit week 4 for a legacy session (calendar %s)',
-    async (timing) => {
-      const slot = { templateId: 'template_1', phase: 'GPP', week: 3, day: 3, isCompleted: true }
-      const calendar = (advanced: boolean) => ({
-        calendarData: {
-          '2026-11-23': {
-            workouts: [
-              { ...slot, day: 1, templateId: 'a' },
-              { ...slot, day: 2, templateId: 'b' },
-              { ...slot, isCompleted: advanced },
-            ],
-          },
-          '2026-11-30': {
-            workouts: [
-              { ...slot, week: 4, day: 1, isCompleted: false },
-              { ...slot, week: 4, day: 2, templateId: 'c' },
-              { ...slot, week: 4, day: 3, templateId: 'd' },
-            ],
-          },
-        },
-        trainingDays: [1, 3, 5],
-        currentPhase: 'GPP',
-        currentWeek: advanced ? 4 : 3,
-        currentDay: advanced ? 1 : 3,
-      })
-      mockCalendar = timing === 'known' ? calendar(false) : undefined
-      let finish!: (value: unknown) => void
-      if (timing === 'during finish') {
-        mockComplete.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
-      }
-      const { getByTestId, rerender } = renderLastLift({ templateId: 'template_1' })
-      await act(async () => {
-        fireEvent.press(getByTestId('execute-next'))
-      })
-      if (timing !== 'during finish') mockSession = { ...mockSession, status: 'completed' }
-      mockCalendar = calendar(true)
-      rerender(<WorkoutExecutionScreen />)
-      if (timing === 'during finish') {
-        expect(getByTestId('finish-title')).toHaveTextContent('Saving session…')
-        await act(async () => finish({ success: true }))
-      }
-      expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(
-        timing === 'known' ? /^Week 3 complete/ : /^Total volume/
-      )
-    }
-  )
-
-  it('fills in the week when the calendar lands just after the summary froze', async () => {
-    mockCalendar = undefined
-    const slot = (templateId: string, day: number, isCompleted: boolean) => ({
-      templateId,
-      phase: 'GPP',
-      week: 3,
-      day,
-      isCompleted,
-    })
-    const { getByTestId, findByTestId, rerender } = renderLastLift({ templateId: 'template_1' })
-    fireEvent.press(getByTestId('execute-primary'))
-    await act(async () => {
-      fireEvent.press(getByTestId('execute-primary'))
-    })
-    await findByTestId('finish-title')
-    // Still loading: no week card is made up, the deck opens on the day's volume
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toMatch(/^Total volume/)
-
-    mockCalendar = {
-      calendarData: {
-        '2026-11-23': { workouts: [slot('template_a', 1, true), slot('template_b', 2, true)] },
-        '2026-11-27': { workouts: [slot('template_1', 3, false)] },
-      },
-      trainingDays: [1, 3, 5],
-      currentPhase: 'GPP',
-      currentWeek: 3,
-      currentDay: 3,
-    }
-    await act(async () => {
-      rerender(<WorkoutExecutionScreen />)
-    })
-    // The week this session closes opens the deck now
-    expect(getByTestId('finish-strip').props.accessibilityLabel).toBe(
-      'Week 3 complete, 3 of 3 sessions.'
-    )
-    // The logged sets stayed as they were frozen
-    expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
-    mockCalendar = null
-  })
-
   it('moves to the next lift without waiting for a save that hangs or fails', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -828,7 +689,7 @@ describe('Finishing a workout', () => {
       const { getByTestId, queryByTestId, settle } = await slowFinish()
       await slow()
       await act(async () => settle({ success: true }))
-      expect(getByTestId('finish-title')).toHaveTextContent('Session complete')
+      expect(getByTestId('finish-title')).toHaveTextContent('Lower Body Foundation')
       expect(queryByTestId('finish-note')).toBeNull()
       expect(mockReplace).not.toHaveBeenCalled()
     })

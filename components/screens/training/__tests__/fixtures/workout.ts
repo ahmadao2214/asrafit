@@ -1,7 +1,7 @@
 /**
  * Test fixtures for the workout screens (Workout detail, Exercise
  * detail, Execute and its overlays, Set edit, the completed review, and the
- * finish strip).
+ * finish).
  *
  * The first half is the approved picture: the basketball sample session,
  * Lower Body Foundation, week 4 of Build. The second half is worst cases,
@@ -9,7 +9,6 @@
  * test sees what real data does to the screen.
  */
 import {
-  buildFinishClapDeck,
   executeData,
   executeQueueData,
   exerciseDetailData,
@@ -192,74 +191,10 @@ export const SET_EDIT: SetEditData = {
   canSaveWithoutLogging: true,
 }
 
-/** The logged lifts' tonnage (sets × reps × load); the plank is a timed hold and moves none. */
-const FINISH_TONNAGE = 4 * 6 * 135 + 3 * 5 * 185 + 3 * 8 * 30 + 3 * 10 * 25
-
+/** The heaviest logged set: Trap Bar Deadlift at 185 lb. */
 export const FINISH: FinishData = {
-  subtitle: 'Lower Body Foundation · Wed, Nov 25',
-  stats: [
-    { value: '45', label: 'min' },
-    // The heaviest logged set: Trap Bar Deadlift at 185 lb
-    { value: '16', label: 'sets' },
-    { value: '185 lb', label: 'top set' },
-  ],
-  message: 'Every planned set logged. Next up: Power & Conditioning on Fri.',
-  logged: [
-    { id: 'back-squat', name: 'Back Squat', detail: '4 × 6 · 135 lb', done: true },
-    { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', detail: '3 × 5 · 185 lb', done: true },
-    {
-      id: 'single-leg-rdl',
-      name: 'Single-Leg Romanian Deadlift',
-      detail: '3 × 8 · 30 lb',
-      done: true,
-    },
-    { id: 'walking-lunge', name: 'Walking Lunge', detail: '3 × 10 · 25 lb', done: true },
-    { id: 'plank', name: 'Plank', detail: '3 × 30s', done: true },
-  ],
-  // An everyday mid-week session: opens on volume, week last
-  clapDeck: buildFinishClapDeck({
-    workoutName: 'Lower Body Foundation',
-    setsLogged: 16,
-    totalWeightMoved: FINISH_TONNAGE,
-    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
-    weekProgress: { completed: 2, total: 3, week: 4, phase: 'GPP' },
-  }),
-}
-
-/** The same session closing out the week: opens on the week tally. */
-export const FINISH_WEEK_COMPLETE: FinishData = {
-  ...FINISH,
-  message: 'Week 4 locked in. Every planned session complete.',
-  clapDeck: buildFinishClapDeck({
-    workoutName: 'Lower Body Foundation',
-    setsLogged: 16,
-    totalWeightMoved: FINISH_TONNAGE,
-    topSet: { load: 185, liftName: 'Trap Bar Deadlift' },
-    weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
-  }),
-}
-
-/** A new Back Squat best, with a distinct Trap Bar Deadlift top set: opens on the PR. */
-export const FINISH_PR: FinishData = {
-  ...FINISH,
-  stats: [
-    { value: '45', label: 'min' },
-    { value: '16', label: 'sets' },
-    { value: '200 lb', label: 'top set' },
-  ],
-  message: 'New Back Squat best. Next up: Power & Conditioning on Fri.',
-  logged: FINISH.logged.map((lift) =>
-    lift.id === 'back-squat' ? { ...lift, detail: '4 × 6 · 200 lb' } : lift
-  ),
-  // 4 × 6 at 200 lb is an estimated 1RM of 240 (Epley, rounded), over a stored 230
-  clapDeck: buildFinishClapDeck({
-    workoutName: 'Lower Body Foundation',
-    setsLogged: 16,
-    totalWeightMoved: 4 * 6 * 200 + 3 * 5 * 185 + 3 * 8 * 30 + 3 * 10 * 25,
-    topSet: { load: 200, liftName: 'Back Squat' },
-    weekProgress: { completed: 3, total: 3, week: 4, phase: 'GPP' },
-    newPR: { load: 240, liftName: 'Back Squat', single: false },
-  }),
+  workoutName: 'Lower Body Foundation',
+  line: '45 min · 16 sets · 185 lb top set',
 }
 
 /** The dialog a finished block puts over the summary. */
@@ -466,9 +401,7 @@ export const EXERCISE_DETAIL_WORST: ExerciseDetailData = exerciseDetailData({
 /** A finished workout where not everything was logged. */
 export const FINISH_PARTIAL: FinishData = finishData({
   workoutName: 'Power & Conditioning',
-  now: new Date(2026, 10, 25),
   elapsedSeconds: 31 * 60,
-  exercises: WORST_EXERCISES,
   completions: [
     {
       ...WORST_COMPLETIONS[0],

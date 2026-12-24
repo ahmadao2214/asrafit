@@ -48,8 +48,6 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -163,7 +161,7 @@ describe('A partly done workout logs every set the athlete entered', () => {
     fireEvent.press(getByTestId('execute-primary'))
     expect(getByTestId('execute-set-2-done')).toBeOnTheScreen()
     fireEvent.press(getByTestId('execute-primary'))
-    expect(await findByTestId('finish-logged')).toHaveTextContent(/Box Jump\s*5, 6/)
+    expect(await findByTestId('finish-line')).toHaveTextContent(/· 2 sets$/)
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
     })
@@ -210,10 +208,7 @@ describe('A partly done workout logs every set the athlete entered', () => {
     })
 
     expect(await findByTestId('finish-title')).toBeTruthy()
-    expect(getByText('2 of 8 planned sets logged.')).toBeTruthy()
-    expect(getByText('20 lb × 8')).toBeTruthy()
-    // Only the lift with nothing logged reads "Not logged"
-    expect(getByTestId('finish-logged')).toHaveTextContent(/Split Squat\s*Not logged/)
+    expect(getByTestId('finish-line')).toHaveTextContent(/· 2 sets · 20 lb top set$/)
 
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
