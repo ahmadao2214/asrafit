@@ -2,7 +2,8 @@
  * Today's scoreboard (DESIGN.md, "The Today scoreboard"): one board on the
  * instrument ground that follows the day like a broadcast graphic.
  *
- *   status strip   PRE-GAME · LIVE · PAUSED · OFF DAY · PREVIEW · NO PLAN YET (none once done)
+ *   status strip   the streak before a workout; else LIVE · PAUSED · PREVIEW · NO PLAN YET
+ *                  (PRE-GAME and OFF DAY, or none once done, when there is no streak to show)
  *   title row      the workout's name (Display); a button into the workout detail
  *   readouts       two tabular numbers, each digit in a fixed cell
  *   ticker         one key and one line ("TIP-OFF  Back Squat first")
@@ -25,7 +26,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated'
-import { ChevronRight } from '@tamagui/lucide-icons'
+import { Check, ChevronRight } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { formatWorkoutClock, useSessionClock } from '../../../hooks/useSessionClock'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
@@ -283,6 +284,8 @@ export interface ReadoutCell {
 
 export interface ScoreboardProps {
   status: BoardStatus
+  /** In place of the status tag: the streak, before a workout. */
+  strip?: ReactNode
   title: string
   /** The title row opens the workout detail. */
   onOpenTitle?: () => void
@@ -322,6 +325,7 @@ function useInitialBoardWidth(): number {
 
 export function Scoreboard({
   status,
+  strip,
   title,
   onOpenTitle,
   titleRef,
@@ -376,7 +380,11 @@ export function Scoreboard({
         onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       >
         {/* A finished workout needs no tag: the readouts already say what it took */}
-        {status !== 'final' ? (
+        {strip ? (
+          <YStack borderBottomWidth={1} borderColor={hairline}>
+            {strip}
+          </YStack>
+        ) : status !== 'final' ? (
           <XStack
             px="$4"
             minH={MIN_TOUCH}
@@ -541,12 +549,55 @@ export function spokenDay({ dayName, month, date }: UpNextData): string {
   return month ? `${dayName}, ${month} ${date}` : `${dayName} ${date}`
 }
 
+/**
+ * Today's finished workout, over the next one: a tick, its name, and the way
+ * into its detail. The screen reader hears Done; the tick says it to everyone else.
+ */
+export function DoneRow({
+  name,
+  onOpen,
+  openRef,
+  idPrefix,
+}: {
+  name: string
+  onOpen?: () => void
+  openRef?: React.Ref<HostInstance>
+  idPrefix: string
+}) {
+  const roles = useSystemRoles()
+  return (
+    <Pressable
+      ref={openRef}
+      onPress={onOpen}
+      testID={`${idPrefix}-open-workout`}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, Done. Open workout.`}
+      style={{ ...ROW_PRESS, minHeight: 52, justifyContent: 'center' }}
+    >
+      <XStack py="$2.5" gap="$4" items="center" pointerEvents="none">
+        <YStack items="center" minW={36} aria-hidden>
+          <Check size={20} color={roles.words} strokeWidth={2.5} />
+        </YStack>
+        <Body flex={1} fontWeight="600" testID={`${idPrefix}-workout-name`}>
+          {name}
+        </Body>
+        <YStack aria-hidden>
+          <ChevronRight size={20} color={roles.words} />
+        </YStack>
+      </XStack>
+    </Pressable>
+  )
+}
+
 /** The next sessions to do, at most two: "Up next", then the one after. */
 export function ScheduleRows({
   upcoming: all,
   onOpen,
   idPrefix,
   shownOnBoard = 0,
+  heading = shownOnBoard > 0 ? 'After that' : 'Up next',
+  limit,
+  firstRef,
 }: {
   upcoming: readonly UpNextData[]
   onOpen?: (templateId?: string, slot?: WorkoutSlot) => void
@@ -556,19 +607,24 @@ export function ScheduleRows({
    * carries the next session, so the list starts at the one after it.
    */
   shownOnBoard?: number
+  /** Null for none: the row follows today's finished workout. */
+  heading?: string | null
+  limit?: number
+  firstRef?: React.Ref<HostInstance>
 }) {
   const roles = useSystemRoles()
   const hairline = hexWithAlpha(roles.words, DIVIDER_OPACITY)
-  const upcoming = all.slice(shownOnBoard)
+  const upcoming = all.slice(shownOnBoard, limit === undefined ? undefined : shownOnBoard + limit)
   if (upcoming.length === 0) return null
   return (
     <YStack testID={`${idPrefix}-schedule`}>
-      <Overline pb="$1">{shownOnBoard > 0 ? 'After that' : 'Up next'}</Overline>
+      {heading ? <Overline pb="$1">{heading}</Overline> : null}
       {upcoming.map((u, at) => {
         const i = at + shownOnBoard
         return (
           <Pressable
             key={`${u.dateISO}-${u.templateId}`}
+            ref={at === 0 ? firstRef : undefined}
             onPress={() => onOpen?.(u.templateId, u.slot)}
             testID={i === 0 ? `${idPrefix}-up-next` : `${idPrefix}-up-next-${i + 1}`}
             accessibilityRole="button"

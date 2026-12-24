@@ -2302,7 +2302,7 @@ const MAX_GAP = 0.25
  * through the blends too. `player.ts` samples its single motion at each tick instead; a blend of
  * two motions has nothing to sample, so ticks between frames are interpolated.
  */
-function createTailClock() {
+export function createTailClock() {
   const tail = createPonytail({
     env: null,
     envDims: null,
@@ -2772,6 +2772,8 @@ export interface PayoffSequenceOptions {
   reduceMotion?: boolean
   /** Told whenever the phase, the beat or the cue changes. */
   onChange?: (info: PayoffPhaseInfo) => void
+  /** False leaves the female athlete's ponytail to the caller, which must write it itself. */
+  tail?: boolean
 }
 
 export type PayoffSequencePlayer = ReturnType<typeof createPayoffSequencePlayer>
@@ -2782,6 +2784,7 @@ export function createPayoffSequencePlayer({
   athlete = 'standard',
   reduceMotion = false,
   onChange,
+  tail: hasTail = true,
 }: PayoffSequenceOptions) {
   const chainId = payoffChainFor(sport, categoryId)
   const chain = CHAINS[chainId]
@@ -2846,7 +2849,7 @@ export function createPayoffSequencePlayer({
   const poseB = createFrameInputs(loadClip('bodyweight_squat').motion)
   const blended = createFrameInputs(loadClip('bodyweight_squat').motion)
   const block = new Float32Array(BONE_FLOATS + SCENE_FLOATS)
-  const tail = female ? createTailClock() : null
+  const tail = female && hasTail ? createTailClock() : null
   let aspect = 1
 
   let isStill = reduceMotion
@@ -3289,6 +3292,20 @@ export function createPayoffSequencePlayer({
       if (from?.out && clock >= CLEAR && clock - dt < CLEAR) cut = true
       tell()
       return draw(s, dt)
+    },
+    /**
+     * The sport's own move alone, at a moment of the opening's clock, whatever is playing. Ask for
+     * moments in order: a jump back, or of more than a tenth of a second, settles the ponytail again.
+     */
+    moveAt(tSeconds: number): Float32Array {
+      const at = tSeconds - chain.sharpenFrom
+      const dt = mode === 'sharpen' && !from ? at - clock : NaN
+      mode = 'sharpen'
+      from = null
+      pending = null
+      clock = at
+      if (!(dt >= 0 && dt <= 0.1)) cut = true
+      return draw(now(), dt)
     },
     /** The muscles of the last frame, and how brightly they glow. */
     getInk: () => ({ ...ink, glow }),

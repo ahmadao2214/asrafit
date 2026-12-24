@@ -73,6 +73,8 @@ export const TODAY: TodayData = {
   upNext: UP_NEXT_FRIDAY,
   upcoming: [UP_NEXT_FRIDAY, THEN_SATURDAY],
   checkIn: null,
+  // A server without the streak: the boards on their own. TodayStreak.test.tsx has the rest.
+  streak: null,
 }
 
 /** The real template names, as long as they run ("Lower Body A - Build"). */
@@ -166,7 +168,6 @@ const PAUSED_CLOCK = {
 
 export const TODAY_PAUSED: TodayPausedData = {
   dateLabel: 'Wednesday, Nov 25',
-  scorebug: SCOREBUG,
   workoutName: 'Lower Body Foundation',
   doneCount: 2,
   total: 5,

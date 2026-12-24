@@ -86,14 +86,13 @@ describe('Today scoreboard: PRE-GAME', () => {
       />,
       { wrapper }
     )
-    // The instrument ground, the date row with the week, and the board on its own face.
+    // The instrument ground, the date, and the board on its own face.
     expect(flatStyle(rendered.getByTestId('today')).backgroundColor).toBe(
       theme.instrumentBackground.hex
     )
     const heading = rendered.getByTestId('today-heading')
     expect(heading.props.accessibilityRole).toBe('header')
-    expect(heading.props.accessibilityLabel).toBe('Wednesday, Nov 25, week 4')
-    expect(rendered.getByTestId('today-week')).toHaveTextContent('Week 4')
+    expect(heading.props.accessibilityLabel).toBe('Wednesday, Nov 25')
     const board = rendered.getByTestId('today-workout-card')
     expect(flatStyle(board).backgroundColor).toBe(theme.boardSurface.hex)
     // One heading: the board's title is not a second one.
@@ -404,12 +403,11 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.queryByTestId('today-next-phase')).toBeNull()
   })
 
-  it('has no week and one Get Started before there is a program', () => {
+  it('has one Get Started before there is a program', () => {
     const onGetStarted = jest.fn()
     const rendered = render(<TodayScreen {...TODAY_NO_PROGRAM} onGetStarted={onGetStarted} />, {
       wrapper,
     })
-    expect(rendered.queryByTestId('today-week')).toBeNull()
     expect(rendered.getByTestId('today-heading').props.accessibilityLabel).toBe('Wednesday, Nov 25')
     expect(rendered.getByText('No plan yet')).toBeTruthy()
     expect(rendered.getByText('Complete your setup')).toBeTruthy()

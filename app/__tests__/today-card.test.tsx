@@ -220,6 +220,19 @@ jest.mock('../../hooks/useFeedbackPrompts', () => ({
   useFeedbackPrompts: (options: MockPromptOptions) => mockUseFeedbackPrompts(options),
 }))
 const mockRatingSheet = jest.fn((_props: Record<string, unknown>) => null)
+const mockStreakPicture = jest.fn((_props: Record<string, unknown>) => null)
+jest.mock('../../components/streak/StreakPicture', () => ({
+  StreakPicture: (props: Record<string, unknown>) => mockStreakPicture(props),
+}))
+jest.mock('../../lib/streakGrownStorage', () => {
+  const kept = new Map<string, string>()
+  return {
+    streakGrownStore: jest.requireActual('../../lib/streakGrown').createStreakGrownStore({
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+    }),
+  }
+})
 jest.mock('../../components/feedback', () => ({
   ...jest.requireActual('../../components/feedback'),
   RatingPromptSheet: (props: Record<string, unknown>) => mockRatingSheet(props),
@@ -299,9 +312,8 @@ describe('Today route', () => {
       expect(getByTestId('today-heading')).toBeTruthy()
       expect(getByTestId('today-workout-card')).toBeTruthy()
       expect(getByTestId('today-workout-name')).toHaveTextContent('Upper Push/Pull')
-      // The plan week is on the date row; the card has no week line and no week bars.
-      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
-      expect(queryByText('Week 2 of 2')).toBeNull()
+      // Program has the plan week; Today has the date alone.
+      expect(queryByText(/week 2/i)).toBeNull()
       expect(getByTestId('today-minutes')).toHaveTextContent('35')
       expect(getByTestId('today-exercises')).toHaveTextContent('2')
       // The board lists no lifts; the ticker names the first, the rest are one tap away on the title row
@@ -447,8 +459,13 @@ describe('Today route', () => {
       expect(queryByText('Start Workout')).toBeNull()
       expect(getByTestId('today-loading')).toBeTruthy()
 
-      // Its numbers are in, the calendar isn't: done, with nothing to wait for
+      // The calendar has the streak: without it a finished day isn't known yet
       mockSessionForTemplate = { status: 'completed', totalDurationSeconds: 1800 }
+      rerender(<AthleteDashboard />)
+      expect(getByTestId('today-loading')).toBeTruthy()
+
+      // A server without the streak: the board says what it took
+      mockCalendarValue = mockCalendar
       rerender(<AthleteDashboard />)
       expect(queryByText('Start Workout')).toBeNull()
       expect(queryByTestId('today-loading')).toBeNull()
@@ -818,15 +835,13 @@ describe('Today route', () => {
       expect(painted.filter((c) => [...fills, '#2563EB'].includes(c.toUpperCase()))).toEqual([])
     })
 
-    it('reads the plan week on the date row, with no scorebug, no phase and no season slot', () => {
+    it('shows the date alone at the top: no week, no scorebug, no phase and no season slot', () => {
       const { getByTestId, queryByTestId, queryByText } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
       const heading = getByTestId('today-heading')
-      // Phase week 2 of GPP, two weeks a phase: plan week 2
-      expect(getByTestId('today-week')).toHaveTextContent('Week 2')
       expect(heading.props.accessibilityRole).toBe('header')
-      expect(heading.props.accessibilityLabel).toMatch(/^\w+day, \w{3} \d+, week 2$/)
+      expect(heading.props.accessibilityLabel).toMatch(/^\w+day, \w{3} \d+$/)
       expect(queryByTestId('today-scorebug')).toBeNull()
       // The phase lives on Program's slider
       expect(queryByText(/Build \d|Train \d|Sharpen \d|PHASE/)).toBeNull()
@@ -847,12 +862,11 @@ describe('Today route', () => {
       }
     })
 
-    it('opens Program from the tab bar; the week on the date row is not a button', () => {
+    it('opens Program from the tab bar', () => {
       const { getByTestId, queryByRole } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
       expect(queryByRole('button', { name: /Open Program/ })).toBeNull()
-      expect(getByTestId('today-week').props.onPress).toBeUndefined()
       fireEvent.press(getByTestId('tab-program'))
       expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
     })
@@ -1214,6 +1228,46 @@ describe('Today route', () => {
       mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
       render(<AthleteDashboard />, { wrapper: AllTheProviders })
       expect(lastPromptOptions().suppressPrompts).toBe(true)
+    })
+
+    it('shows the streak on a finished day, grows it once, and holds prompts for that visit', () => {
+      mockDone = true
+      mockSessionForTemplate = { _id: 'session_9', status: 'completed', totalDurationSeconds: 1800 }
+      mockCalendarValue = {
+        ...mockCalendar,
+        streak: { weeks: 3, fire: 'burning', thisWeek: { trained: 2, toKeep: 2 } },
+      }
+      const first = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(first.getByTestId('today-streak').props.accessibilityLabel).toBe('Streak: 3 weeks')
+      expect(mockStreakPicture.mock.lastCall?.[0]).toMatchObject({
+        grow: true,
+        athlete: 'standard',
+      })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+
+      const { onGrow } = mockStreakPicture.mock.lastCall![0] as { onGrow: () => void }
+      act(() => onGrow())
+      // Still this visit: the move isn't cut short, and nothing is asked over it
+      expect(mockStreakPicture.mock.lastCall?.[0]).toMatchObject({ grow: true })
+      expect(lastPromptOptions().suppressPrompts).toBe(true)
+      first.unmount()
+
+      render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(mockStreakPicture.mock.lastCall?.[0]).toMatchObject({ grow: false })
+      expect(lastPromptOptions().suppressPrompts).toBe(false)
+    })
+
+    it('leaves the streak still while a check-in comes first', () => {
+      mockDone = true
+      mockSessionForTemplate = { _id: 'session_10', status: 'completed' }
+      mockReassessment = { reassessmentPending: true, pendingForPhase: 'GPP' }
+      mockCalendarValue = {
+        ...mockCalendar,
+        streak: { weeks: 3, fire: 'burning', thisWeek: { trained: 2, toKeep: 2 } },
+      }
+      const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+      expect(getByTestId('today-check-in-action')).toBeTruthy()
+      expect(mockStreakPicture.mock.lastCall?.[0]).toMatchObject({ grow: false })
     })
 
     it('holds prompts while a workout is paused', () => {

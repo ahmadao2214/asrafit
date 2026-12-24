@@ -30,6 +30,8 @@ export interface Streak {
   /** Weeks kept in a row */
   weeks: number
   fire: Fire
+  /** Days trained this week, and the days that keep it */
+  thisWeek: { trained: number; toKeep: number }
 }
 
 /** Local dates, "YYYY-MM-DD". `until` is the day the athlete was back; missing while on hold. */
@@ -123,5 +125,12 @@ export function streakOf({
     if (weeks === 0) return 'out'
     return short > 0 ? 'low' : 'burning'
   }
-  return { weeks, fire: fire() }
+  return {
+    weeks,
+    fire: fire(),
+    thisWeek: {
+      trained: daysInWeek.get(currentWeek) ?? 0,
+      toKeep: daysToKeep(plannedInWeek?.(currentWeek) ?? workoutsPerWeek),
+    },
+  }
 }
