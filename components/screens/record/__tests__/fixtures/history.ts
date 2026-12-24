@@ -1,59 +1,116 @@
-import { monthOf } from '../../../../../lib/monthCalendar'
-import { dateToDayNumber } from '../../../../../lib/weeksOnPlan'
-import type { HistoryScreenProps, HistorySession } from '../../HistoryScreen'
+import {
+  chosenWeek,
+  historyProgress,
+  shownLifts,
+  type HistoryPlan,
+  type HistoryProgress,
+} from '../../../../../lib/historyProgress'
+import type { HistorySessionRow } from '../../../../../lib/historyScreen'
+import type { HistoryScreenProps } from '../../HistoryScreen'
 
-const session = (
+/** Wednesday, November 25, 2026, at noon where the test runs. */
+export const NOW = new Date(2026, 10, 25, 12)
+
+export const LIFTS = {
+  bench: { exerciseId: 'bench', slug: 'bench_press', name: 'Bench Press' },
+  squat: { exerciseId: 'squat', slug: 'back_squat', name: 'Back Squat' },
+  deadlift: { exerciseId: 'deadlift', slug: 'trap_bar_deadlift', name: 'Trap Bar Deadlift' },
+  row: { exerciseId: 'row', slug: 'dumbbell_row', name: 'Dumbbell Row' },
+} as const
+
+/** A finished 45-minute workout, on a day of 2026 at nine in the morning. */
+export const historyRow = (
   id: string,
-  date: string,
-  dateLabel: string,
-  rest: Partial<HistorySession> = {}
-): HistorySession => ({
-  id,
-  name: 'Lower Body Foundation',
-  day: dateToDayNumber(date),
-  dateLabel,
-  minutes: 45,
-  phase: 'Build',
-  status: 'done',
-  ...rest,
-})
+  month: number,
+  date: number,
+  rest: Partial<HistorySessionRow> = {}
+): HistorySessionRow => {
+  const startedAt = new Date(2026, month - 1, date, 9).getTime()
+  const status = rest.status ?? 'completed'
+  return {
+    _id: id,
+    userProgramId: 'program_1',
+    templateId: `template_${id}`,
+    startedAt,
+    ...(status === 'completed'
+      ? { completedAt: startedAt + 45 * 60_000, totalDurationSeconds: 45 * 60 }
+      : {}),
+    status,
+    name: 'Lower Body Foundation',
+    phase: 'GPP',
+    lifts: [],
+    ...rest,
+  }
+}
 
-/** Wednesday, November 25, 2026. */
-export const TODAY_NUMBER = dateToDayNumber('2026-11-25')
+const lifted = (id: string, month: number, date: number, bench: number, squat?: number) =>
+  historyRow(id, month, date, {
+    phase: month === 11 && date >= 22 ? 'SPP' : 'GPP',
+    lifts: [
+      { ...LIFTS.bench, weight: bench, reps: 5 },
+      ...(squat ? [{ ...LIFTS.squat, weight: squat, reps: 3 }] : []),
+    ],
+  })
 
-/** One finished and one not, this week. */
-export const HISTORY_SESSIONS: readonly HistorySession[] = [
-  session('done', '2026-11-25', 'Wed, Nov 25'),
-  session('quit', '2026-11-23', 'Mon, Nov 23', {
-    name: 'Power & Conditioning',
-    minutes: null,
-    status: 'not-finished',
-  }),
+/** Four weeks of Build and the first days of Train. */
+export const HISTORY_ROWS: readonly HistorySessionRow[] = [
+  lifted('oct25', 10, 25, 115, 155),
+  lifted('oct27', 10, 27, 115),
+  lifted('oct29', 10, 29, 120, 160),
+  lifted('nov3', 11, 3, 125, 165),
+  lifted('nov5', 11, 5, 125),
+  lifted('nov10', 11, 10, 130, 175),
+  lifted('nov12', 11, 12, 130),
+  lifted('nov14', 11, 14, 135, 180),
+  lifted('nov17', 11, 17, 135),
+  historyRow('quit', 11, 23, { name: 'Power & Conditioning', phase: 'SPP', status: 'abandoned' }),
+  lifted('done', 11, 25, 140, 185),
 ]
+
+/** Three a week: Build until November 21, Train until December 19, then Sharpen, still locked. */
+export const HISTORY_PLAN: HistoryPlan = {
+  userProgramId: 'program_1',
+  workoutsPerWeek: 3,
+  phases: [
+    { phase: 'GPP', from: '2026-10-25', to: '2026-11-21', locked: false },
+    { phase: 'SPP', from: '2026-11-22', to: '2026-12-19', locked: false },
+    { phase: 'SSP', from: '2026-12-20', to: '2027-01-16', locked: true },
+  ],
+}
+
+export const progressOf = (
+  rows: readonly HistorySessionRow[] = HISTORY_ROWS,
+  plan: HistoryPlan = HISTORY_PLAN,
+  rest: Partial<Parameters<typeof historyProgress>[0]> = {}
+): HistoryProgress => historyProgress({ rows, plan, now: NOW, ...rest })!
 
 type HistoryData = Omit<HistoryScreenProps, 'sport' | 'scheme'>
 
 /** Everything History needs but the sport and the ground. */
 export function historyData(overrides: Partial<HistoryData> = {}): HistoryData {
-  const month = monthOf(TODAY_NUMBER)
+  const progress = overrides.progress ?? progressOf()
+  const phase = overrides.phase ?? null
   return {
-    heading: '1 of 3 this week',
-    streak: '3 weeks on plan',
-    total: '43 workouts, 2.5 a week over the last 4 full weeks',
-    today: TODAY_NUMBER,
-    firstDay: dateToDayNumber('2026-09-08'),
-    month,
-    onChangeMonth: () => {},
+    progress,
+    phase,
+    onPhase: () => {},
+    week: chosenWeek(progress, null, phase),
+    onWeek: () => {},
+    jump: { week: null },
+    lifts: shownLifts(progress, null),
     choosing: false,
     onChoosing: () => {},
-    selectedDay: null,
-    onSelectDay: () => {},
-    onReturn: () => {},
-    sessionsOf: (shown) => (shown === month ? HISTORY_SESSIONS : []),
-    isLoaded: () => true,
-    doneIn: (shown) => (shown === month ? 1 : 14),
-    list: { title: 'This week', sessions: HISTORY_SESSIONS, empty: '', dated: true },
+    chosenLifts: progress.defaultLifts,
+    freshChoice: false,
+    onToggleLift: () => {},
+    choiceNote: null,
+    lift: null,
+    onLift: () => {},
+    onRetry: () => {},
     onOpenSession: () => {},
     ...overrides,
   }
 }
+
+/** This week with only the workout that wasn't finished. */
+export const UNFINISHED_WEEK = { ...historyData().week!, done: [] }

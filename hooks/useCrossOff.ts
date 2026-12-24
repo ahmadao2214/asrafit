@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { CrossOff } from '../components/calendar/MonthCalendar'
 import { CROSS_MS } from '../components/calendar/CalendarMarks'
 import { crossedOffStore } from '../lib/crossedOffStorage'
 import { useReducedMotion } from './useReducedMotion'
 
-/** A beat before each cross, for the athlete to find the day. Longer than a cross takes. */
+/** The finished workouts whose crosses draw themselves, one at a time. */
+export interface CrossOff {
+  /** Still to draw, so not shown yet. */
+  heldBack: readonly string[]
+  drawing: string | null
+}
+
+/** A beat before each cross, for the athlete to find the week. Longer than a cross takes. */
 const BEAT_MS = 400
 /**
  * How many the device remembers. Yesterday's stay on it, because travel can
@@ -15,8 +21,8 @@ const REMEMBERED = 20
 /**
  * The one moment on History (#260): the first time the athlete sees a workout
  * they finished today, its cross draws itself. `sessionIds` are the workouts
- * finished today that have a cross on the calendar. Each plays once on this
- * device, only while the calendar is in front of the athlete, and never under
+ * finished today. Each plays once on this
+ * device, only while the weeks are in front of the athlete, and never under
  * Reduce Motion. Two finished since the last visit are drawn one after the
  * other.
  *
@@ -28,14 +34,14 @@ export function useCrossOff({
   athleteId,
   sessionIds,
   visible,
-  todayAt,
+  nowAt,
 }: {
   athleteId: string | undefined
   sessionIds: readonly string[]
-  /** The calendar itself is in front of the athlete, on today's month. */
+  /** The weeks are in front of the athlete, with nothing over them. */
   visible: boolean
-  /** Where today's square is on the screen. Null while any of it is out of view. Keep the same function. */
-  todayAt: () => string | null
+  /** Where this week's column is on the screen. Null while any of it is out of view. Keep the same function. */
+  nowAt: () => string | null
 }): CrossOff | null {
   const reduced = useReducedMotion()
   // What this device has crossed off, once it has been read for this athlete.
@@ -77,10 +83,10 @@ export function useCrossOff({
       remember(due)
       return
     }
-    let was = todayAt()
+    let was = nowAt()
     const play = () => {
       // Scrolled away, or still moving under a swipe: look again in a beat
-      const at = todayAt()
+      const at = nowAt()
       if (at === null || at !== was) {
         was = at
         timer = setTimeout(play, BEAT_MS)
@@ -91,7 +97,7 @@ export function useCrossOff({
     }
     let timer = setTimeout(play, BEAT_MS)
     return () => clearTimeout(timer)
-  }, [athleteId, known, due, visible, reduced, todayAt])
+  }, [athleteId, known, due, visible, reduced, nowAt])
 
   useEffect(() => {
     if (drawing === null) return

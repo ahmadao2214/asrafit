@@ -1,8 +1,9 @@
 import type { Doc } from './_generated/dataModel'
+import type { QueryCtx } from './_generated/server'
 import { athleteDate, isoDate, type AthleteDay } from './athleteClock'
 import { calendarStart, slotKey, type ScheduleProgram } from './blockCompletion'
 import { isPhaseUnlocked } from './phaseUnlocks'
-import type { ProgramCompletion } from './programCompletion'
+import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import {
   addDays,
   daysAfterCheckIn,
@@ -10,6 +11,7 @@ import {
   PHASES,
   trainingSchedule,
   weekStartDate,
+  type Phase,
   type ProgramWeek,
   type WorkoutSlot,
 } from './trainingDays'
@@ -35,7 +37,7 @@ function calendarBeganAt(program: ScheduleProgram): number {
  */
 export function slotDates(
   program: Doc<'user_programs'>,
-  completion: ProgramCompletion,
+  completion: Pick<ProgramCompletion, 'intake' | 'override' | 'sessionFor'>,
   day: AthleteDay
 ) {
   const { intake, override } = completion
@@ -98,4 +100,60 @@ export function slotDates(
     /** The first of a program week's seven dates, whatever moved in or out of it. */
     weekStart: (week: ProgramWeek) => weekStartDate(of(week).program, of(week).schedule, week),
   }
+}
+
+export type PhaseDates = { phase: Phase; from: string; to: string; locked: boolean }
+
+/**
+ * The first and last day of each phase, in order: its weeks as Program's ruler
+ * draws them, seven days from each week's start. Read through `slotDates`, so
+ * History and Program can't disagree. Phases can overlap by some days after an
+ * early check-in, and leave a gap after a late one. Empty without the athlete's
+ * own intake, when there is no calendar either.
+ *
+ * What is done only matters once the open phases run into the first locked
+ * one (see `drawn`), so what the program holds is read only then.
+ */
+export async function phaseDates(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  linkedIntake: Doc<'intake_responses'> | null,
+  day: AthleteDay
+): Promise<PhaseDates[]> {
+  if (linkedIntake?.userId !== program.userId) return []
+  const override = await ctx.db
+    .query('user_schedule_overrides')
+    .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
+    .first()
+  let dates = slotDates(
+    program,
+    { intake: linkedIntake, override, sessionFor: () => undefined },
+    day
+  )
+
+  const locked = PHASES.find((phase) => !isPhaseUnlocked(program, phase))
+  if (locked) {
+    const opens = isoDate(dates.schedule.dateOf({ phase: locked, week: 1, day: 1 }))
+    const lastDone = await ctx.db
+      .query('gpp_workout_sessions')
+      .withIndex('by_user_completedAt_startedAt', (q) =>
+        q.eq('userId', program.userId).gte('completedAt', 0)
+      )
+      .order('desc')
+      .first()
+    const runsInto =
+      (lastDone?.completedAt && isoDate(athleteDate(lastDone.completedAt, day)) >= opens) ||
+      dates.schedule.slots.some(
+        (slot) => isPhaseUnlocked(program, slot.phase) && dates.planned(slot) >= opens
+      )
+    if (runsInto) dates = slotDates(program, await loadProgramCompletion(ctx, program), day)
+  }
+
+  const lastWeek = dates.schedule.weeksPerPhase
+  return PHASES.map((phase) => ({
+    phase,
+    from: dates.weekStart({ phase, week: 1 }),
+    to: isoDate(addDays(parseDate(dates.weekStart({ phase, week: lastWeek })), 6)),
+    locked: !isPhaseUnlocked(program, phase),
+  }))
 }

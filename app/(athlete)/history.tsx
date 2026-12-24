@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { useRouter } from 'expo-router'
+import { useCallback, useMemo } from 'react'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { HistoryEmptyScreen } from '../../components/screens/record/HistoryEmptyScreen'
 import { HistoryScreen } from '../../components/screens/record/HistoryScreen'
 import { HistorySkeleton } from '../../components/screens/record/HistorySkeleton'
@@ -7,9 +7,12 @@ import { useHistoryScreen } from '../../hooks/useHistoryScreen'
 
 /**
  * History tab. Before the first finished session it is the board screen with
- * the play already drawn (History empty); after, an instrument screen with a
- * month calendar crossed off by hand, the week and the streak above it, and
- * the workouts under it.
+ * the play already drawn (History empty); after, the athlete's progress on one
+ * screen: a cross for each finished workout by week, the chosen week's
+ * workouts, and the lifts they follow.
+ *
+ * `week` ("YYYY-MM-DD", any day in it) opens it on that week. It is dropped
+ * once shown, so asking for the same week again works.
  *
  * A finished session opens its review; one not finished opens its workout's
  * detail, where Resume Workout or Start Workout picks it back up. Both carry
@@ -19,6 +22,8 @@ import { useHistoryScreen } from '../../hooks/useHistoryScreen'
  */
 export default function HistoryPage() {
   const router = useRouter()
+  const { week } = useLocalSearchParams<{ week?: string }>()
+  const forgetWeek = useCallback(() => router.setParams({ week: undefined }), [router])
   const navigation = useMemo(
     () => ({
       toReview: (sessionId: string) =>
@@ -34,7 +39,7 @@ export default function HistoryPage() {
     }),
     [router]
   )
-  const { sport, scheme, state } = useHistoryScreen(navigation)
+  const { sport, scheme, state } = useHistoryScreen(navigation, { day: week, onTaken: forgetWeek })
 
   if (state.kind === 'loading') {
     return <HistorySkeleton sport={sport} scheme={scheme} />

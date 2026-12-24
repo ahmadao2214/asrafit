@@ -1,6 +1,7 @@
 /**
- * The hand that marks the calendar: a cross for a finished workout, its first
- * stroke alone for one not finished, and a ring on today.
+ * The hand that marks History's weeks and Program's month: a cross for a
+ * finished workout, its first stroke alone for one not finished, a ring on
+ * today, and the line of a lift.
  *
  * Each stroke is a filled outline, so its width can change along the way.
  * Chalk presses unevenly, tapers at the ends and skips; the whiteboard's pen
@@ -196,4 +197,23 @@ export function ringInk({
     startWidth: chalk ? 0.34 : 0.72,
     endWidth: chalk ? 0.2 : 0.62,
   })
+}
+
+/**
+ * A lift over the weeks: one line through its workouts, by the same hand.
+ * Empty until there are two to join.
+ */
+export function lineInk(
+  points: readonly Point[],
+  { width, scheme }: { width: number; scheme: Scheme }
+): InkStroke[] {
+  if (points.length < 2) return []
+  return [
+    stroke(points, width, hand(41), scheme === 'chalkboard', {
+      start: 3,
+      end: 5,
+      startWidth: 0.5,
+      endWidth: 0.6,
+    }),
+  ]
 }

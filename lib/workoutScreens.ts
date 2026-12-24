@@ -600,7 +600,7 @@ export function workoutReviewData(input: {
     0
   )
   const minutes = sessionMinutes(input.totalDurationSeconds)
-  // The day it finished, the day History's calendar puts it on
+  // The day it finished, the day History puts it on
   const reviewDate = input.completedAt ?? input.startedAt
   const meta = [
     minutes !== null ? `${minutes} min` : null,

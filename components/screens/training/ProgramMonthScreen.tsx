@@ -433,7 +433,7 @@ function ProgramMonthInner({
 }
 
 /**
- * Program's month (Instrument). No play. History's calendar with the workouts
+ * Program's month (Instrument). No play. The app's one calendar, with the workouts
  * ahead on it: tap a day for its workout, hold one to drag it to another day,
  * or tap Move and then a day. Any day of any month from today on.
  */

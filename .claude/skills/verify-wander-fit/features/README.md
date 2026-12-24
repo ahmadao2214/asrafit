@@ -35,7 +35,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Feedback](./feedback.md) covers sending a bug, an idea or a rating from the flag and from App settings.
 - [First Run](./first-run.md) covers a signed-out athlete answering the intake with the persistent Broadcast Scorebug, seeing the reveal, creating the account with the program, and landing on the Program tab, checked with `persona inspect`.
 - [Save your plan on iPad](./save-plan-keyboard.md) covers the keyboard, validation and code entry.
-- [History](./history.md) covers a persona with completed GPP sessions seeing them crossed off on the History calendar, with this week, weeks on plan and the total.
+- [History](./history.md) covers a persona with completed GPP sessions seeing a cross for each by week over the phases, a chosen week's workouts, a picked phase and the lifts they follow.
 - [Native launch](./native-launch.md) covers the iOS 27 Release launch/relaunch regression on a dedicated simulator, and the Android sign-in return link (`oauth-return`).
 - [Native Workout detail scroll](./workout-detail-scroll.md) covers scrolling Workout detail from a lift row on Android, without opening a lift or starting the workout (#407).
 - [Native workout reorder](./workout-reorder.md) covers drag-to-reorder on Workout detail and the Execute queue drawer, plus persistence across pause/resume.

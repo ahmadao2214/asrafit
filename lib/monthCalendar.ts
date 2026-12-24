@@ -1,5 +1,5 @@
 /**
- * Month arithmetic for the calendar on History.
+ * Month arithmetic for the calendar on Program, and the days History counts in.
  *
  * A day is a day number: days since 1970-01-01, read off the athlete's own
  * calendar date, so a day is a day whatever the clocks do. A month is
@@ -115,6 +115,12 @@ export function monthName(month: number, short = false): string {
 export function dayTitle(day: number): string {
   const { month, date } = dateOf(day)
   return `${WEEKDAYS[day - weekStart(weekOf(day))]}, ${MONTHS[month]} ${date}`
+}
+
+/** `, 2025` after a day in a year before this week's. Nothing for one in it. */
+export function pastYear(day: number, today: number): string {
+  const { year } = dateOf(day)
+  return year < dateOf(weekStart(weekOf(today))).year ? `, ${year}` : ''
 }
 
 /** `Thu, Dec 17` */

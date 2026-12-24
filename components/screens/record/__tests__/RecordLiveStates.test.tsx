@@ -4,7 +4,7 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme } from '../../../../lib/sportTokens'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { HistoryScreen, sessionMeta } from '../HistoryScreen'
+import { HistoryScreen } from '../HistoryScreen'
 import { MaxSheet } from '../MaxSheet'
 import { SAMPLE_MAXES } from '../maxes'
 import {
@@ -16,7 +16,7 @@ import {
 import { RecordLoadingScreen } from '../RecordLoadingScreen'
 import { TrainingScienceScreen } from '../TrainingScienceScreen'
 import { UnderstandingNumbersScreen } from '../UnderstandingNumbersScreen'
-import { HISTORY_SESSIONS, historyData } from './fixtures/history'
+import { historyData } from './fixtures/history'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -38,15 +38,6 @@ function renderIt(ui: React.ReactElement) {
 }
 
 describe('History, with real-data states', () => {
-  it('leaves a missing duration or phase off the meta line', () => {
-    const [done] = HISTORY_SESSIONS
-    expect([
-      sessionMeta({ ...done, minutes: null, phase: 'Train' }),
-      sessionMeta({ ...done, minutes: 40, phase: null }),
-      sessionMeta({ ...done, minutes: null, phase: null }),
-    ]).toEqual(['Wed, Nov 25 · Train', 'Wed, Nov 25 · 40 min', 'Wed, Nov 25'])
-  })
-
   it('draws no tab bar of its own when the host navigator draws one', () => {
     const own = renderIt(
       <HistoryScreen {...historyData()} sport="basketball" scheme="chalkboard" />

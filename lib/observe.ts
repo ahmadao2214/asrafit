@@ -69,6 +69,7 @@ export const OBSERVE_SAFE_PARAMS = [
  *
  * - `id`: raw record ids. PostHog keeps the same rule (lib/analyticsRoutes.ts).
  * - `slot`: where the athlete's workout sits in their program (lib/workoutSlot.ts).
+ * - `week`: the date of the week History opens on, so when the athlete trained.
  * - The reassessment check-in answers, including the athlete's own notes
  *   (lib/reassessmentFlow.ts). Athlete text is never published (ADR 0003).
  * - Sign-in callback and deep-link keys that can carry a code, token or email.
@@ -76,6 +77,7 @@ export const OBSERVE_SAFE_PARAMS = [
 export const OBSERVE_FILTERED_PARAMS = [
   'id',
   'slot',
+  'week',
   'section',
   'difficulty',
   'energy',
