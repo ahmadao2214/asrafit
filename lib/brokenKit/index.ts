@@ -7,7 +7,7 @@ import type { Pen } from '../boardInk/pen'
 import { rgba } from '../boardInk/pen'
 import type { SportSlug } from '../sportTokens'
 import { DEFAULT_SPORT } from '../sportTokens'
-import { crackedBallKit, offTheTeeKit, openSeamKit, splitBallKit } from './balls'
+import { crackedBallKit, offTheTeeKit, openSeamKit } from './balls'
 import { rolledMatKit, untiedBeltKit, untiedLaceKit } from './cloth'
 import { drawPoints } from './drawing'
 import {
@@ -43,7 +43,6 @@ const KITS: Readonly<Record<SportSlug, Kit>> = {
   softball: openSeamKit,
   tennis: poppedStringsKit,
   badminton: lostFeathersKit,
-  racquetball: splitBallKit,
   pickleball: crackedBallKit,
   lacrosse: headOffKit,
   'field-hockey': looseGripKit,

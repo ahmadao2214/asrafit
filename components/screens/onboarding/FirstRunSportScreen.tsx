@@ -48,7 +48,6 @@ export const SPORT_DISPLAY_NAMES: Readonly<Record<SportSlug, string>> = {
   volleyball: 'Volleyball',
   tennis: 'Tennis',
   badminton: 'Badminton',
-  racquetball: 'Racquetball',
   pickleball: 'Pickleball',
   lacrosse: 'Lacrosse',
   'field-hockey': 'Field Hockey',
