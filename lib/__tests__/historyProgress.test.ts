@@ -20,7 +20,7 @@ import {
   type HistoryPlan,
   type HistoryProgress,
 } from '../historyProgress'
-import { historyBlocks, type HistorySessionRow } from '../historyScreen'
+import { HISTORY_BLOCK_MS, historyBlocks, type HistorySessionRow } from '../historyScreen'
 import { dayOf, isoOf } from '../monthCalendar'
 import { dateToDayNumber, weekOf, weekStart } from '../weeksOnPlan'
 
@@ -201,6 +201,21 @@ describe('the weeks', () => {
     expect(weekIn(progress, progress.thisWeek)?.loaded).toBe(true)
     // Not the empty screen: the first workout is among them
     expect(progressOf([], {}, TODAY, { failed: [failed], firstAt })).not.toBeNull()
+  })
+
+  it('still open on what did load, where a week is split between two blocks', () => {
+    const firstAt = at('2026-05-05')
+    const [failed] = historyBlocks(firstAt, at(TODAY))
+    // Blocks turn on a Thursday: the Friday after it is in the next one
+    const friday = isoOf(((failed + 1) * HISTORY_BLOCK_MS) / 864e5 + 1)
+    const progress = progressOf([done(friday), done('2026-12-08')], {}, TODAY, {
+      failed: [failed],
+      firstAt,
+    })
+    const week = weekIn(progress, weekOn(friday))!
+    expect([week.loaded, canPick(week)]).toEqual([false, true])
+    expect(workoutsIn(chosenWeek(progress, week.week, null)!)).toHaveLength(1)
+    expect(weekLabel(progress, week)).toMatch(/, 1 workout, some didn’t load(,|$)/)
   })
 })
 
