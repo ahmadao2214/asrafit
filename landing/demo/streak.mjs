@@ -2490,11 +2490,24 @@ export function makeStreak(root, { canvas, sports, pictures }) {
     return Math.abs(x - c[0]) < rx * z + 8 && Math.abs(y - c[1]) < ry * z + 8
   }
   let shown = false
+  let picTries = 0
+  let picRetry = 0
   const draw = () => {
     C = S.light ? LITE : DARK
     if (!shown || !canvas.clientWidth) return
     if (!ready()) {
-      Promise.all(wanted().map(pic)).then(draw, () => {})
+      Promise.all(wanted().map(pic)).then(
+        () => {
+          picTries = 0
+          draw()
+        },
+        () => {
+          if (!shown) return
+          clearTimeout(picRetry)
+          // Stay on the streak after a drop: show(true) will not run again.
+          picRetry = setTimeout(draw, picTries++ < 5 ? 3000 : 60000)
+        }
+      )
       return
     }
     const m = me()
@@ -2525,6 +2538,7 @@ export function makeStreak(root, { canvas, sports, pictures }) {
       shown = on
       if (on) draw()
       else {
+        clearTimeout(picRetry)
         toy.stop()
         cancelAnimationFrame(raf)
       }
