@@ -17,7 +17,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import split from './node-test-split.cjs'
 
-export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES, SLOW_BUN_FILES } = split
+export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES, SLOW_BUN_FILES, SLOW_JEST_FILES } =
+  split
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 const IGNORED_DIRS = new Set(['node_modules', '.claude', '.git'])
@@ -155,8 +156,8 @@ export function takeShard(argv) {
 const FILE_SECONDS = 0.2
 
 // Deals the files out, slowest first, each to the group with the least to do.
-export function splitFiles(files, count, slow = SLOW_BUN_FILES) {
-  const seconds = (file) => slow[file] ?? FILE_SECONDS
+export function splitFiles(files, count, slow = SLOW_BUN_FILES, usual = FILE_SECONDS) {
+  const seconds = (file) => slow[file] ?? usual
   const groups = Array.from({ length: Math.min(count, files.length) }, () => ({
     files: [],
     seconds: 0,
