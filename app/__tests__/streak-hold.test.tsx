@@ -11,6 +11,11 @@ const mockSetHold = jest.fn()
 const mockAnswerAway = jest.fn()
 const mockTell = jest.fn()
 const mockPrompts = jest.fn()
+let mockRatingOpen = false
+jest.mock('../../components/feedback/RatingPromptSheet', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native')
+  return { RatingPromptSheet: () => <Text>Rating sheet</Text> }
+})
 
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: jest.fn() }),
@@ -36,7 +41,7 @@ jest.mock('../../hooks/useSportScheme', () => ({ useSportScheme: () => 'chalkboa
 jest.mock('../../hooks/useFeedbackPrompts', () => ({
   useFeedbackPrompts: (args: { suppressPrompts: boolean }) => {
     mockPrompts(args.suppressPrompts)
-    return { ratingSheetOpen: false }
+    return { ratingSheetOpen: mockRatingOpen }
   },
 }))
 jest.mock('../../components/SignOutButton', () => ({ SignOutButton: () => null }))
@@ -84,7 +89,7 @@ const workout = (done = false) => ({
     },
   ],
 })
-const calendar = (weeks: number, fire: Fire, askAway = false) => ({
+const calendar = (weeks: number, fire: Fire, askAway: string | null = null) => ({
   calendarData: {},
   unlockedPhases: ['GPP'],
   streak: { weeks, fire, thisWeek: { trained: 0, toKeep: 2 } },
@@ -115,6 +120,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 11, 24, 9) })
   jest.clearAllMocks()
   mockUser = { _id: 'user_1', clerkId: 'clerk_1', name: 'Test Athlete' }
+  mockRatingOpen = false
   mockSetHold.mockResolvedValue(null)
   mockAnswerAway.mockResolvedValue(null)
 })
@@ -150,11 +156,15 @@ describe('Today on hold', () => {
     }
   })
 
-  it('keeps the rating sheet away', () => {
-    held().unmount()
+  it('keeps the rating sheet away, one already open too', () => {
+    mockRatingOpen = true
+    const view = held()
     expect(mockPrompts).toHaveBeenLastCalledWith(true)
-    today({ getFullProgramCalendar: calendar(6, 'burning') })
+    expect(view.queryByText('Rating sheet')).toBeNull()
+    view.unmount()
+    const burning = today({ getFullProgramCalendar: calendar(6, 'burning') })
     expect(mockPrompts).toHaveBeenLastCalledWith(false)
+    expect(burning.getByText('Rating sheet')).toBeTruthy()
   })
 
   it('doesn’t show the workout first while the streak loads', () => {
@@ -200,18 +210,20 @@ describe('Today on hold', () => {
 
 describe('“Were you hurt or away?”', () => {
   it('is asked over the board once the fire is out', async () => {
-    const view = today({ getFullProgramCalendar: calendar(0, 'out', true) })
+    const view = today({ getFullProgramCalendar: calendar(0, 'out', '2026-12-06') })
     expect(view.getByText('Were you hurt or away?')).toBeTruthy()
     expect(view.getByTestId('today-primary')).toHaveTextContent('Start Workout')
     await act(async () => fireEvent.press(view.getByTestId('today-away-yes')))
-    expect(mockAnswerAway).toHaveBeenCalledWith(expect.objectContaining({ away: true, ...DAY }))
+    expect(mockAnswerAway).toHaveBeenCalledWith(
+      expect.objectContaining({ away: true, about: '2026-12-06', ...DAY })
+    )
   })
 
   it('takes one answer', async () => {
     const save = waiting(mockAnswerAway)
     const view = today({
       getTodayWorkout: null,
-      getFullProgramCalendar: calendar(0, 'out', true),
+      getFullProgramCalendar: calendar(0, 'out', '2026-12-06'),
     })
     fireEvent.press(view.getByTestId('today-away-no'))
     fireEvent.press(view.getByTestId('today-away-yes'))
@@ -223,11 +235,17 @@ describe('“Were you hurt or away?”', () => {
   it('waits for a check-in, and isn’t asked when the server doesn’t', () => {
     const due = { reassessmentPending: true, pendingForPhase: 'GPP' }
     const checkIn = today({
-      getFullProgramCalendar: calendar(0, 'out', true),
+      getFullProgramCalendar: calendar(0, 'out', '2026-12-06'),
       getReassessmentStatus: due,
     })
     expect(checkIn.queryByTestId('today-away')).toBeNull()
     checkIn.unmount()
+    const loading = today({
+      getFullProgramCalendar: calendar(0, 'out', '2026-12-06'),
+      getReassessmentStatus: undefined,
+    })
+    expect(loading.queryByTestId('today-away')).toBeNull()
+    loading.unmount()
     const answered = today({ getFullProgramCalendar: calendar(0, 'out') })
     expect(answered.queryByTestId('today-away')).toBeNull()
   })

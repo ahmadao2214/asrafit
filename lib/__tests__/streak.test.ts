@@ -1,4 +1,6 @@
-import { daysToKeep, streakOf, wentOut, type StreakInput } from '../streak'
+import { daysToKeep, readStreak, streakOf, type StreakInput } from '../streak'
+
+const wentOut = (input: StreakInput) => readStreak(input).wentOut
 import { dateToDayNumber, weekOf } from '../weeksOnPlan'
 
 // Weeks start on Sunday: 2026-11-01, 11-08, 11-15, 11-22, 11-29, 12-06

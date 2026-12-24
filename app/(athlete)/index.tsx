@@ -71,7 +71,8 @@ function TodayFeedbackPrompts({ scheme, wait }: { scheme: Scheme; wait: boolean 
       Boolean(reassessment?.reassessmentPending || activeSession || programState?.streakHeld),
   })
 
-  if (!ratingSheetOpen || deferFeedback || !isFocused) return null
+  // One already open leaves the campfire too, if the hold came from another phone
+  if (!ratingSheetOpen || deferFeedback || !isFocused || programState?.streakHeld) return null
   return (
     <RatingPromptSheet
       onDismiss={() => {

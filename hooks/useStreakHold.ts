@@ -31,8 +31,9 @@ export function useStreakHold(user: { _id: string; clerkId: string } | null | un
   // A save still going for the last account isn't this one's
   const saving = save && save.user === user?._id ? save.what : null
 
+  /** An answer is `about` the fire that was asked about: the calendar's `askAway`. */
   const send = useCallback(
-    async (what: HoldSave) => {
+    async (what: HoldSave, about = '') => {
       if (!user || inFlight.current === user._id) return
       inFlight.current = user._id
       setSave({ user: user._id, what })
@@ -40,7 +41,7 @@ export function useStreakHold(user: { _id: string; clerkId: string } | null | un
       try {
         await (what === 'hold' || what === 'back'
           ? setHold({ held: what === 'hold', ...day })
-          : answerAway({ away: what === 'yes', ...day }))
+          : answerAway({ away: what === 'yes', about, ...day }))
       } catch {
         if (signedIn.current === user._id) {
           tellAthlete(notSavedTitle('Your change'), SHEET_SAVE_FAILED)

@@ -311,7 +311,7 @@ export function useTodayScreen(): TodayScreenModel {
       todayWorkout?.done && streak && streak.fire !== 'held' && !checkInDue
         ? (todaySession?._id ?? null)
         : null,
-    askAway: calendar?.askAway === true && !checkInDue,
+    askAway: !!calendar?.askAway && reassessment !== undefined && !checkInDue,
     holdSaving: hold.saving,
     holdSlow: hold.slow,
     warmupSheet: {
@@ -346,7 +346,7 @@ export function useTodayScreen(): TodayScreenModel {
       },
       onOpenCheckIn: () => router.push('/(reassessment)/celebration' as never),
       onBack: () => void hold.send('back'),
-      onAnswerAway: (away) => void hold.send(away ? 'yes' : 'no'),
+      onAnswerAway: (away) => void hold.send(away ? 'yes' : 'no', calendar?.askAway ?? ''),
       onGetStarted: () => router.replace('/'),
       onSelectTab,
     },

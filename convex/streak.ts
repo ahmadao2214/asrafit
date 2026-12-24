@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { mutation } from './_generated/server'
-import { streakOf, wentOut, type Streak, type StreakHold, type StreakInput } from '../lib/streak'
+import { readStreak, streakOf, type Streak, type StreakHold, type StreakInput } from '../lib/streak'
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { athleteToday, isoDate, isRealDate, possibleDay, type AthleteDay } from './athleteClock'
 import { requireCurrentUser } from './authHelpers'
@@ -46,14 +46,18 @@ export function programStreak(...args: ProgramStreakArgs): Streak {
 }
 
 /**
- * The day the athlete stopped, when the fire is out and they haven't said yet
- * whether they were hurt or away. An answer from before it went out was about
- * another fire.
+ * The streak, and what to ask about it: the first day of the weeks that put the
+ * fire out, until the athlete says whether they were hurt or away. An answer from
+ * before it went out was about another fire.
  */
-export function awayToAskAbout(...args: ProgramStreakArgs): string | null {
-  const out = wentOut(streakInput(...args))
+export function programFire(...args: ProgramStreakArgs): {
+  streak: Streak
+  askAway: string | null
+} {
+  const { streak, wentOut } = readStreak(streakInput(...args))
   const answered = args[0].streakAwayAnsweredOn
-  return out && !(answered && answered >= out.on) ? out.from : null
+  const asked = !!wentOut && !!answered && answered >= wentOut.on
+  return { streak, askAway: wentOut && !asked ? wentOut.from : null }
 }
 
 /** On hold now: the last hold has no day back yet. */
@@ -133,12 +137,14 @@ export const setHold = mutation({
 export const answerAway = mutation({
   args: {
     away: v.boolean(),
+    /** The fire they were asked about: the calendar's `askAway`. */
+    about: v.string(),
     today: v.string(),
     timezoneOffsetMinutes: v.number(),
     expectedClerkId: v.string(),
   },
   returns: v.null(),
-  handler: async (ctx, { away, today, timezoneOffsetMinutes, expectedClerkId }) => {
+  handler: async (ctx, { away, about, today, timezoneOffsetMinutes, expectedClerkId }) => {
     const user = await requireCurrentUser(ctx, expectedClerkId)
     const program = await ctx.db
       .query('user_programs')
@@ -150,17 +156,19 @@ export const answerAway = mutation({
       ctx.db.get(program.intakeResponseId),
       loadProgramCompletion(ctx, program),
     ])
-    const from = awayToAskAbout(
+    const { askAway } = programFire(
       program,
       intake?.userId === user._id ? intake : null,
       everFinished,
       localDayOf({ today: tapped, timezoneOffsetMinutes })
     )
-    // Answered already, or lit again since: nothing to give back
-    if (!from) return null
+    // Answered already, lit again since, or an old answer about another fire
+    if (askAway !== about) return null
     await ctx.db.patch(program._id, {
       streakAwayAnsweredOn: tapped,
-      ...(away && { streakHolds: [...(program.streakHolds ?? []), { from, until: tapped }] }),
+      ...(away && {
+        streakHolds: [...(program.streakHolds ?? []), { from: about, until: tapped }],
+      }),
       updatedAt: Date.now(),
     })
     return null

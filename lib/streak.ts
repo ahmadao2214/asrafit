@@ -74,13 +74,13 @@ export interface WentOut {
 }
 
 export function streakOf(input: StreakInput): Streak {
-  return countStreak(input).streak
+  return readStreak(input).streak
 }
 
-/** Null unless the fire is out now. */
-export function wentOut(input: StreakInput): WentOut | null {
+/** The streak, and how its fire went out when it is out now. */
+export function readStreak(input: StreakInput): { streak: Streak; wentOut: WentOut | null } {
   const { streak, out } = countStreak(input)
-  return streak.fire === 'out' ? out : null
+  return { streak, wentOut: streak.fire === 'out' ? out : null }
 }
 
 const dateOfDay = (dayNumber: number) => new Date(dayNumber * 86_400_000).toISOString().slice(0, 10)
