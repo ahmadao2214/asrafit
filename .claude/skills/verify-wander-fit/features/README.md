@@ -43,7 +43,7 @@ This directory is the maintained source for verifying AsraFit on the web export.
 - [Profile](./profile.md) covers the name, core maxes, Max sheet, the answers that shape training, and the App settings row.
 - [Profile experience](./profile-experience.md) covers correcting the training experience answer from Profile: what it changes, the save, and the finished workouts it keeps (#385).
 - [Reassessment](./reassessment.md) covers the three-step check-in, max updates, and automatic advancement to the next phase on Today.
-- [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open.
+- [Repeated week](./repeated-week.md) covers a multi-week block showing completed prior weeks and the active current week, and starting one week's copy of a repeated workout while the other stays open. It ends in the Drop, and the last workout of week 2 in the Pour.
 - [Screen errors](./screen-error.md) covers a screen that fails to load saying so in its own place, trying again, and the way out, with the other tabs still working (#396).
 - [What's new](./whats-new.md) covers the list of recent changes, opened from App settings, and the way back.
 - [Settings legal](./settings-legal.md) covers Send feedback, Training Science, legal documents and account deletion in App settings.

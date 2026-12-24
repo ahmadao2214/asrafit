@@ -13,7 +13,7 @@ import { MOTION } from '../../../lib/motion'
 import { FINISH_FAILED, STILL_FINISHING, STILL_FINISHING_OFFLINE } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { FinishData, FinishSaveState } from '../../../lib/workoutScreens'
-import { Bump } from '../../bump/Bump'
+import { FinishPicture } from '../../finish/FinishPicture'
 import {
   ActionButton,
   Body,
@@ -73,7 +73,10 @@ function FinishInner({
   const failed = saveState === 'failed'
   const offline = useOfflineLine()
   const stillFinishing = offline ? STILL_FINISHING_OFFLINE : STILL_FINISHING
-  const [met, setMet] = useState(false)
+  const [ready, setReady] = useState(false)
+  // The drink rises under the words, which turn to the other board's colors on it
+  const [onDrink, setOnDrink] = useState(false)
+  const wordsScheme = onDrink ? (scheme === 'chalkboard' ? 'whiteboard' : 'chalkboard') : scheme
   // Where the words start and how much room they take. The picture waits to know.
   const [height, setHeight] = useState<number | null>(null)
   const [left, setLeft] = useState<number | null>(null)
@@ -82,7 +85,7 @@ function FinishInner({
     [height, left]
   )
   useEffect(() => {
-    const wait = setTimeout(() => setMet(true), WORDS_WAIT_MS)
+    const wait = setTimeout(() => setReady(true), WORDS_WAIT_MS)
     return () => clearTimeout(wait)
   }, [])
 
@@ -94,7 +97,7 @@ function FinishInner({
         loading={finishing}
         disabled={leaving}
         sport={sport}
-        scheme={scheme}
+        scheme={wordsScheme}
         testID={`${testID}-primary`}
       />
       {failed && onFinishLater ? (
@@ -103,7 +106,7 @@ function FinishInner({
           onPress={onFinishLater}
           disabled={finishing || leaving}
           sport={sport}
-          scheme={scheme}
+          scheme={wordsScheme}
           testID={`${testID}-later`}
         />
       ) : null}
@@ -129,15 +132,19 @@ function FinishInner({
   return (
     <YStack testID={testID} flex={1} bg={roles.instrumentBackground}>
       <YStack {...layer} flex={1} overflow="hidden">
-        <Bump
+        <FinishPicture
+          kind={data.kind}
           scheme={scheme}
           words={words}
           hold={hidden || failed}
           accessibilityLabel={failed ? undefined : 'Workout complete'}
-          onMet={() => setMet(true)}
+          onReady={(drawn) => {
+            setReady(true)
+            setOnDrink(drawn && data.kind === 'pour')
+          }}
           testID={`${testID}-picture`}
         />
-        {/* Fingers wipe the chalk behind the words too: only the buttons take a press */}
+        {/* Fingers play with the picture behind the words too: only the buttons take a press */}
         <YStack
           position="absolute"
           l={0}
@@ -156,23 +163,25 @@ function FinishInner({
             pointerEvents="box-none"
             onLayout={(event) => setLeft(event.nativeEvent.layout.x)}
           >
-            <Words shown={met || failed || slow}>
-              <Display testID={`${testID}-title`}>
-                {failed ? 'Session not saved' : data.workoutName}
-              </Display>
-              {failed ? (
-                <StatusNote testID={`${testID}-note`}>{FINISH_FAILED}</StatusNote>
-              ) : (
-                <Supporting numeric testID={`${testID}-line`}>
-                  {data.line}
-                </Supporting>
-              )}
-              {slow && saveState === 'saving' ? (
-                <YStack pt="$1.5">
-                  <StatusNote testID={`${testID}-note`}>{stillFinishing}</StatusNote>
-                </YStack>
-              ) : null}
-            </Words>
+            <SystemThemeProvider sport={sport} scheme={wordsScheme}>
+              <Words shown={ready || failed || slow}>
+                <Display testID={`${testID}-title`}>
+                  {failed ? 'Session not saved' : data.workoutName}
+                </Display>
+                {failed ? (
+                  <StatusNote testID={`${testID}-note`}>{FINISH_FAILED}</StatusNote>
+                ) : (
+                  <Supporting numeric opacity={onDrink ? 1 : undefined} testID={`${testID}-line`}>
+                    {data.line}
+                  </Supporting>
+                )}
+                {slow && saveState === 'saving' ? (
+                  <YStack pt="$1.5">
+                    <StatusNote testID={`${testID}-note`}>{stillFinishing}</StatusNote>
+                  </YStack>
+                ) : null}
+              </Words>
+            </SystemThemeProvider>
             {actions}
           </YStack>
         </YStack>
@@ -182,7 +191,7 @@ function FinishInner({
   )
 }
 
-/** The words rise in once the fists have met. Reduce Motion shows them in place at once. */
+/** The words rise in once the picture is ready for them. Reduce Motion shows them in place at once. */
 function Words({ shown, children }: { shown: boolean; children: React.ReactNode }) {
   const seen = useSharedValue(0)
   useEffect(() => {
@@ -208,8 +217,8 @@ function Words({ shown, children }: { shown: boolean; children: React.ReactNode 
 const styles = StyleSheet.create({ words: { gap: 2 } })
 
 /**
- * The end of a workout: the athlete's fist bumps the coach's across the whole
- * screen, then the workout's name, one line and Done. Not its own route.
+ * The end of a workout: a picture across the whole screen (`data.kind` says
+ * which), then the workout's name, one line and Done. Not its own route.
  */
 export function FinishScreen({
   sport = DEFAULT_SPORT,

@@ -1,6 +1,6 @@
 /** The nine sports with no ball: the app's athlete, the ground they are on and the fire behind them. */
 import { TAU, clamp, lerp, rgba, smooth, type Pen, type Point } from '../boardInk'
-import { seeded } from '../bump'
+import { seeded } from '../finish/shapes'
 import {
   drawAsh,
   drawFire,

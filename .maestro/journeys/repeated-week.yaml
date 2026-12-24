@@ -7,7 +7,9 @@ url: ${VERIFY_URL}
 # one. Today must offer week 3's first workout to start, not show it done
 # because week 2 did it. Then week 3's copy of the missed workout is opened from
 # Program, started and finished: week 3's reads Done and week 2's is still to do.
-# The runner's persona inspect checks the session filled week 3's slot.
+# One of its sets is heavier than ever, so it ends in the Drop. Week 2's own copy
+# is the last one open in that week, so it ends in the Pour. The runner's persona
+# inspect checks that each filled its own week's slot.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -89,6 +91,27 @@ url: ${VERIFY_URL}
     visible:
       id: execute-title
     timeout: 30000
+# Every earlier set was logged at 5 lb. This one goes up.
+- tapOn:
+    id: "execute-set-1-edit|Set 1, .*Edit set."
+- extendedWaitUntil:
+    visible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
+- tapOn:
+    id: "execute-set-edit-load-increment|More load"
+- tapOn:
+    id: "execute-set-edit-load-increment|More load"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 57%
+    duration: 500
+- tapOn:
+    id: "execute-set-edit-primary|Log Set.*"
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 10000
 - repeat:
     times: 80
     while:
@@ -103,6 +126,10 @@ url: ${VERIFY_URL}
     visible:
       id: "finish-picture|Workout complete"
     timeout: 30000
+# The Drop: its line names the lift, the weight and what it beat
+- extendedWaitUntil:
+    visible: ".+ · 10 lb, up from 5"
+    timeout: 10000
 - takeScreenshot: 04-complete
 - tapOn:
     id: "finish-primary|Done"
@@ -149,4 +176,51 @@ url: ${VERIFY_URL}
       id: "${output.missed}, (?!.*, Done).* min.*"
     timeout: 10000
 - takeScreenshot: 06-week-2-still-open
+
+# It is the last one open in week 2, so it ends in the Pour
+- tapOn:
+    id: "${output.missed}, .* min.*"
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+- assertVisible: "Build · Week 2"
+- tapOn:
+    id: "workout-detail-primary|Start Workout"
+- extendedWaitUntil:
+    visible:
+      id: "warmup-skip|Skip warm-up"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "warmup-skip|Skip warm-up"
+    commands:
+      - tapOn:
+          id: "warmup-skip|Skip warm-up"
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+    timeout: 30000
+- repeat:
+    times: 80
+    while:
+      notVisible:
+        id: "Finish Workout"
+    commands:
+      - tapOn:
+          id: "execute-primary|Log Set|Next Exercise"
+- tapOn:
+    id: "Finish Workout"
+- extendedWaitUntil:
+    visible: "Week 2 complete · 7 workouts"
+    timeout: 30000
+- takeScreenshot: 07-week-2-complete
+- tapOn:
+    id: "finish-primary|Done"
+- extendedWaitUntil:
+    visible:
+      id: "tab-program|Program"
+    timeout: 30000
 - runFlow: ../subflows/_evidence-stop.yaml

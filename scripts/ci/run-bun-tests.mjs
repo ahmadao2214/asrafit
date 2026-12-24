@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import split from './node-test-split.cjs'
 
-export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES } = split
+export const { NODE_TEST_ROOTS, JEST_RN_ROOTS, JEST_NODE_FILES, SLOW_BUN_FILES } = split
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 const IGNORED_DIRS = new Set(['node_modules', '.claude', '.git'])
@@ -151,12 +151,22 @@ export function takeShard(argv) {
   return { shard, shards, rest: [...argv.slice(0, at), ...argv.slice(at + 2)] }
 }
 
-// Deals the files out in turn. The slowest files sit next to each other by name
-// (exerciseFigurePonytail*, trainingDays*), so this also spreads them out.
-export function splitFiles(files, count) {
-  const groups = Array.from({ length: Math.min(count, files.length) }, () => [])
-  files.forEach((file, i) => groups[i % groups.length].push(file))
-  return groups
+// Every file takes about this long, except the ones in SLOW_BUN_FILES.
+const FILE_SECONDS = 0.2
+
+// Deals the files out, slowest first, each to the group with the least to do.
+export function splitFiles(files, count, slow = SLOW_BUN_FILES) {
+  const seconds = (file) => slow[file] ?? FILE_SECONDS
+  const groups = Array.from({ length: Math.min(count, files.length) }, () => ({
+    files: [],
+    seconds: 0,
+  }))
+  for (const file of files.toSorted((a, b) => seconds(b) - seconds(a))) {
+    const group = groups.reduce((least, next) => (next.seconds < least.seconds ? next : least))
+    group.files.push(file)
+    group.seconds += seconds(file)
+  }
+  return groups.map((group) => group.files)
 }
 
 // Holds a process's output until it ends, so the logs don't mix. A hung process is

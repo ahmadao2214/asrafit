@@ -41,7 +41,7 @@ const mockComplete = jest.fn().mockResolvedValue({ success: true })
 let mockFocused = true
 
 jest.mock('convex/react', () => ({
-  useConvex: () => ({ query: jest.fn() }),
+  useConvex: () => ({ query: async () => null }),
   useQuery: (name: string) => (name === 'getById' ? mockSession : null),
   useMutation: (name: string) =>
     ({
@@ -55,6 +55,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

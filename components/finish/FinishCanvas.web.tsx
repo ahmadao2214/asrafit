@@ -1,21 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
-import {
-  BUMP_COLORS,
-  drawAthleteFist,
-  drawBurst,
-  drawCoachFist,
-  drawKnuckleChalk,
-  type BumpPlay,
-} from '../../lib/bump'
+import { FINISH_COLORS, type ChalkDust } from '../../lib/finish'
 import { sizeCanvas } from '../boardInk/webInk'
 import { webPen } from '../boardInk/webPen'
-import type { BumpCanvasProps } from './bumpCanvasProps'
+import type { FinishCanvasProps } from './finishCanvasProps'
 
-function paintDust(
-  context: CanvasRenderingContext2D,
-  { dust }: BumpPlay,
-  colors: readonly string[]
-) {
+function paintDust(context: CanvasRenderingContext2D, dust: ChalkDust, colors: readonly string[]) {
   for (const shaded of [1, 0]) {
     context.fillStyle = colors[shaded]
     dust.eachCore((x, y, radius) => {
@@ -33,8 +22,8 @@ function paintDust(
   }
 }
 
-/** The Bump on the browser's canvas. Native's is BumpCanvas.tsx. */
-export function BumpCanvas({ width, height, scheme, tone, drawRef }: BumpCanvasProps) {
+/** A finish on the browser's canvas. Native's is FinishCanvas.tsx. */
+export function FinishCanvas({ width, height, scheme, tone, drawRef }: FinishCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     drawRef.current = (play) => {
@@ -47,21 +36,16 @@ export function BumpCanvas({ width, height, scheme, tone, drawRef }: BumpCanvasP
         detail: 1,
         extra: 0,
       })
-      const parts = {
-        burst: () => drawBurst(pen, scheme),
-        coach: () => drawCoachFist(pen, scheme),
-        athlete: () => drawAthleteFist(pen, scheme, tone),
-        knuckles: () => drawKnuckleChalk(pen, scheme, play.knuckleChalk),
-      }
-      for (const { part, x, y, angle, scaleX, scaleY } of play.placements()) {
+      for (const layer of play.layers()) {
+        const { x = 0, y = 0, angle = 0, scaleX = 1, scaleY = 1 } = layer
         context.save()
         context.translate(x, y)
         context.rotate(angle)
         context.scale(scaleX, scaleY)
-        parts[part]()
+        layer.draw(pen, { scheme, tone })
         context.restore()
       }
-      paintDust(context, play, BUMP_COLORS[scheme].dust)
+      if (play.dust) paintDust(context, play.dust, FINISH_COLORS[scheme].dust)
     }
     return () => {
       drawRef.current = null

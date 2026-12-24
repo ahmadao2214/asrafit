@@ -995,22 +995,23 @@ export function assertWorkoutLoop(output, email) {
 }
 
 // The repeated-week persona has a week-2 workout open that week 3 repeats. The
-// flow opens week 3's copy and finishes it, in week 3's slot for today or its own.
-// A session in week 2's slot, or saved as a redo, is the wrong copy.
+// flow finishes week 3's copy, in week 3's slot for today or its own, and then
+// week 2's. One saved in the other week, or as a redo, is the wrong copy.
 export function assertRepeatedWeek(output, email) {
   const parsed = parseInspect(output)
-  const last = Array.isArray(parsed?.sessions) ? parsed.sessions.at(-1) : null
+  const [first, last] = Array.isArray(parsed?.sessions) ? parsed.sessions.slice(-2) : []
+  const weekOf = (session) => session?.slotKey?.split('-').slice(0, 2).join('-') ?? null
+  const saw = {
+    statuses: `${first?.status}, ${last?.status}`,
+    weeks: `${weekOf(first)}, ${weekOf(last)}`,
+    redo: Boolean(first?.redo || last?.redo),
+  }
   assertInspected(
-    parsed && {
-      ...parsed,
-      lastStatus: last?.status ?? null,
-      lastWeek: last?.slotKey?.split('-').slice(0, 2).join('-') ?? null,
-      lastRedo: last?.redo ?? null,
-    },
-    { found: true, lastStatus: 'completed', lastWeek: 'GPP-3', lastRedo: false },
-    `the repeated-week flow left ${email} without week 3's own copy finished`
+    parsed && { ...parsed, ...saw },
+    { found: true, statuses: 'completed, completed', weeks: 'GPP-3, GPP-2', redo: false },
+    `the repeated-week flow left ${email} without each week's own copy finished`
   )
-  return { lastStatus: last.status, lastSlot: last.slotKey, lastRedo: last.redo }
+  return saw
 }
 
 // The reassessment flow starts the phase-end persona at the end of GPP with

@@ -1,10 +1,19 @@
 /**
  * How the Bump plays: the coach's fist waits, the athlete's comes up and hits
- * it, and chalk flies. A tap bumps again, a finger wipes the chalk. Knows
- * nothing about how it is drawn.
+ * it, and chalk flies. A tap bumps again, a finger wipes the chalk.
  */
-import { ARM_ANGLE } from './art'
+import { ARM_ANGLE, drawAthleteFist, drawBurst, drawCoachFist, drawKnuckleChalk } from './bumpArt'
 import { ChalkDust } from './dust'
+import {
+  EasedRoom,
+  Finger,
+  finishScale,
+  type FinishEvents,
+  type FinishPlay,
+  type FinishRoom,
+  type Layer,
+} from './play'
+import { easeIn, easeOut } from './shapes'
 
 /**
  * - `waiting`: the coach holds a fist out.
@@ -29,9 +38,7 @@ const RESTS_AFTER = 2
 /** The moment Reduce Motion shows: everything landed, chalk still in the air. */
 const STILL_AFTER = 1.6
 
-/** The room the drawing was made in: a phone's width, and its height above the words. */
-const DESIGN = { width: 390, height: 610 }
-/** Where the fists meet, down that room. */
+/** Where the fists meet, down the room. */
 const MEET_AT = 0.455
 /** How far left of the fists the athlete's arm is once it is as low as the words. */
 const ARM_CLEARS = 236
@@ -40,59 +47,33 @@ const ATHLETE_AWAY = 420
 const COACH_HOVERS = 0.2
 /** A finger clears chalk this far around it, in the drawing's units. */
 const WIPE_RADIUS = 52
-/** A finger that moved less than this tapped. */
-const TAP_SLOP = 9
 
-export type BumpPart = 'burst' | 'coach' | 'athlete' | 'knuckles'
-
-/** Where a part's zero point goes on screen, how it is turned, then stretched. */
-export interface Placement {
-  part: BumpPart
-  x: number
-  y: number
-  angle: number
-  scaleX: number
-  scaleY: number
-}
-
-const unit = (t: number) => Math.max(0, Math.min(1, t))
-const easeOut = (t: number) => 1 - (1 - unit(t)) ** 3
-const easeIn = (t: number) => unit(t) ** 2
-
-/** The screen's width, the height above the words, and where the words start. */
-export interface BumpRoom {
-  width: number
-  height: number
-  wordsLeft: number
-}
-
-/** How big the drawing is: it fills a phone's width and never outgrows a short window. */
-export function bumpScale({ width, height }: BumpRoom): number {
-  return Math.min(width / DESIGN.width, height / DESIGN.height)
-}
+type BumpPart = 'burst' | 'coach' | 'athlete' | 'knuckles'
 
 /**
  * Where the fists meet. The middle, unless the window is so wide or short that
  * the athlete's arm would run behind the words: then left, until it clears them.
  */
-export function bumpCenter(room: BumpRoom): { x: number; y: number } {
+export function bumpCenter(room: FinishRoom): { x: number; y: number } {
   return {
-    x: Math.min(room.width / 2, room.wordsLeft + ARM_CLEARS * bumpScale(room)),
+    x: Math.min(room.width / 2, room.wordsLeft + ARM_CLEARS * finishScale(room)),
     y: room.height * MEET_AT,
   }
 }
 
-interface Touch {
-  id: number
-  x: number
-  y: number
-  startX: number
-  startY: number
-  at: number
-  moved: number
+/** Every part is drawn once and then only moved. */
+const PARTS: Readonly<Record<BumpPart, Layer>> = {
+  burst: { name: 'burst', key: 0, draw: (pen, { scheme }) => drawBurst(pen, scheme) },
+  coach: { name: 'coach', key: 0, draw: (pen, { scheme }) => drawCoachFist(pen, scheme) },
+  athlete: {
+    name: 'athlete',
+    key: 0,
+    draw: (pen, { scheme, tone }) => drawAthleteFist(pen, scheme, tone),
+  },
+  knuckles: { name: 'knuckles', draw: () => {} },
 }
 
-export class BumpPlay {
+export class BumpPlay implements FinishPlay {
   readonly dust: ChalkDust
   private step: BumpStep = 'waiting'
   /** Seconds into the step. */
@@ -102,22 +83,24 @@ export class BumpPlay {
   /** Where the coach's fist was when it did. */
   private hover = COACH_HOVERS
   private hits = 0
-  private touch: Touch | null = null
-  /** The room it is drawn in, on its way to `target` when words appear below. */
-  private room: BumpRoom
-  private target: BumpRoom
+  private readonly finger = new Finger()
+  private readonly room: EasedRoom
 
   constructor(
-    room: BumpRoom,
+    room: FinishRoom,
     grains: number,
-    private readonly onHit: () => void = () => {}
+    private readonly events: FinishEvents = {}
   ) {
-    this.room = this.target = room
+    this.room = new EasedRoom(room)
     this.dust = new ChalkDust(grains)
   }
 
   get current(): BumpStep {
     return this.step
+  }
+
+  get waiting() {
+    return this.step === 'waiting'
   }
 
   /** Chalk on the athlete's knuckles builds up over the first two bumps. */
@@ -126,11 +109,11 @@ export class BumpPlay {
   }
 
   get scale() {
-    return bumpScale(this.room)
+    return finishScale(this.room.now)
   }
 
   private get center() {
-    return bumpCenter(this.room)
+    return bumpCenter(this.room.now)
   }
 
   private go(step: BumpStep, time = 0) {
@@ -156,34 +139,29 @@ export class BumpPlay {
     this.dust.burst(x, y, ARM_ANGLE + Math.PI / 2, this.scale)
   }
 
-  /** Moves on by `dt` seconds. False once nothing would look different in the next frame. */
   advance(dt: number): boolean {
     this.time += dt
     if (this.step === 'waiting' && this.time >= WAIT) this.swing()
     else if (this.step === 'swinging' && this.time >= SWING) {
       this.go('met')
       this.land()
-      this.onHit()
+      this.events.onHit?.()
+      this.events.onReady?.()
     } else if (this.step === 'pulling' && this.time >= PULL) {
       this.swing(SHORT_SWING_FROM)
     }
-    const gap = this.target.height - this.room.height
-    if (gap) {
-      const height = Math.abs(gap) < 0.5 ? gap : gap * (1 - Math.exp(-dt * 14))
-      this.fit({ ...this.room, height: this.room.height + height })
-    }
+    if (this.room.moving) this.reroom(() => this.room.step(dt))
     const dusty = this.dust.step(dt)
-    return (
-      dusty ||
-      this.step !== 'met' ||
-      this.time < RESTS_AFTER ||
-      this.room.height !== this.target.height
-    )
+    return dusty || this.step !== 'met' || this.time < RESTS_AFTER || this.room.moving
   }
 
-  /** Jumps to the finished picture, for Reduce Motion. No hit is felt. */
+  /** A fist on its way still lands. */
+  putOff() {
+    return this.waiting
+  }
+
   finish() {
-    this.fit(this.target)
+    this.reroom(() => this.room.settle())
     if (this.step === 'met' && this.time >= STILL_AFTER) return
     if (this.step !== 'met') {
       this.go('met')
@@ -195,39 +173,28 @@ export class BumpPlay {
     }
   }
 
-  /** Words that appear below make it move up a little; a turned phone starts from its new size. */
-  resize(room: BumpRoom) {
-    this.target = room
-    if (room.width !== this.room.width || room.wordsLeft !== this.room.wordsLeft) this.fit(room)
+  resize(room: FinishRoom) {
+    this.reroom(() => this.room.resize(room))
   }
 
-  private fit(room: BumpRoom) {
+  /** The chalk stays with the fists when they move. */
+  private reroom(change: () => void) {
     const before = this.center
-    this.room = room.height === this.target.height ? this.target : room
+    change()
     this.dust.shift(this.center.x - before.x, this.center.y - before.y)
   }
 
   down(id: number, x: number, y: number, at: number) {
-    this.touch ??= { id, x, y, startX: x, startY: y, at, moved: 0 }
+    this.finger.down(id, x, y, at)
   }
 
-  /** `at` is the time of the touch, in milliseconds. */
   move(id: number, x: number, y: number, at: number) {
-    const { touch } = this
-    if (touch?.id !== id) return
-    const dt = (at - touch.at) / 1000
-    touch.moved = Math.max(touch.moved, Math.hypot(x - touch.startX, y - touch.startY))
-    this.dust.sweep(x, y, x - touch.x, y - touch.y, WIPE_RADIUS * this.scale, dt)
-    touch.x = x
-    touch.y = y
-    touch.at = at
+    const moved = this.finger.move(id, x, y, at)
+    if (moved) this.dust.sweep(x, y, moved.dx, moved.dy, WIPE_RADIUS * this.scale, moved.dt)
   }
 
   up(id: number) {
-    const { touch } = this
-    if (touch?.id !== id) return
-    this.touch = null
-    if (touch.moved > TAP_SLOP) return
+    if (this.finger.up(id) !== 'tap') return
     // The athlete doesn't have to wait to be bumped
     if (this.step === 'waiting') this.swing()
     else if (this.step === 'met' && this.time >= TAP_AGAIN_AFTER) {
@@ -237,13 +204,11 @@ export class BumpPlay {
     }
   }
 
-  /** The system took the finger away: not a tap. */
   cancel() {
-    this.touch = null
+    this.finger.cancel()
   }
 
-  /** The parts of the picture right now, back to front. */
-  placements(): Placement[] {
+  layers(): Layer[] {
     const { step, time, scale } = this
     // 1 is as far apart as each fist gets, 0 is touching
     let coach = 0
@@ -273,8 +238,8 @@ export class BumpPlay {
     const y = this.center.y - shake
     const [cos, sin] = [Math.cos(ARM_ANGLE), Math.sin(ARM_ANGLE)]
     /** A fist this far along the arms, and a little to the side of their middle. */
-    const fist = (part: BumpPart, along: number, aside: number, turned: boolean): Placement => ({
-      part,
+    const fist = (part: BumpPart, along: number, aside: number, turned: boolean): Layer => ({
+      ...PARTS[part],
       x: x + (along * cos - aside * sin) * scale,
       y: y + (along * sin + aside * cos) * scale,
       angle: ARM_ANGLE + (turned ? Math.PI : 0),
@@ -282,10 +247,10 @@ export class BumpPlay {
       scaleY: scale * (1 + squash * 0.08),
     })
     const mine = -ATHLETE_AWAY * athlete - 1.5 - recoil
-    const parts: Placement[] = []
+    const parts: Layer[] = []
     if (burst > 0) {
       parts.push({
-        part: 'burst',
+        ...PARTS.burst,
         x,
         y,
         angle: 0,
@@ -295,7 +260,14 @@ export class BumpPlay {
     }
     parts.push(fist('coach', COACH_AWAY * coach + 1.5 + recoil / 2, 2, true))
     parts.push(fist('athlete', mine, -2, false))
-    if (this.hits > 0) parts.push(fist('knuckles', mine, -2, false))
+    if (this.hits > 0) {
+      const { knuckleChalk } = this
+      parts.push({
+        ...fist('knuckles', mine, -2, false),
+        key: knuckleChalk,
+        draw: (pen, { scheme }) => drawKnuckleChalk(pen, scheme, knuckleChalk),
+      })
+    }
     return parts
   }
 }
