@@ -238,6 +238,8 @@ export interface PhaseStart {
   /** Day number (lib/monthCalendar). */
   readonly day: number
   readonly locked: boolean
+  /** The phase the program is in, which begins at the check-in, days before `day`. */
+  readonly current: boolean
 }
 
 /** One month of the schedule, in day and month numbers (lib/monthCalendar). */
@@ -983,6 +985,7 @@ export function phaseStartsFrom(input: {
   weekStarts: readonly string[]
   weeksPerPhase: number
   unlockedPhases: readonly (Phase | string)[]
+  currentPhase: Phase | string | undefined
 }): PhaseStart[] {
   return PHASES.flatMap((phase, index) => {
     const start = input.weekStarts[index * input.weeksPerPhase]
@@ -993,6 +996,7 @@ export function phaseStartsFrom(input: {
         word: phaseWord(phase),
         day: dateToDayNumber(start),
         locked: !input.unlockedPhases.includes(phase),
+        current: phase === input.currentPhase,
       },
     ]
   })

@@ -739,11 +739,48 @@ describe('what a calendar week is called', () => {
 describe('phaseStartsFrom', () => {
   it('takes each phase from the first date of its first week, and says which are locked', () => {
     const weekStarts = Array.from({ length: 9 }, (_, i) => isoDate(new Date(2026, 10, 25 + i * 7)))
-    expect(phaseStartsFrom({ weekStarts, weeksPerPhase: 3, unlockedPhases: ['GPP'] })).toEqual([
-      { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-25'), locked: false },
-      { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-12-16'), locked: true },
-      { phase: 'SSP', word: 'Sharpen', day: dateToDayNumber('2027-01-06'), locked: true },
+    expect(
+      phaseStartsFrom({
+        weekStarts,
+        weeksPerPhase: 3,
+        unlockedPhases: ['GPP'],
+        currentPhase: 'GPP',
+      })
+    ).toEqual([
+      {
+        phase: 'GPP',
+        word: 'Build',
+        day: dateToDayNumber('2026-11-25'),
+        locked: false,
+        current: true,
+      },
+      {
+        phase: 'SPP',
+        word: 'Train',
+        day: dateToDayNumber('2026-12-16'),
+        locked: true,
+        current: false,
+      },
+      {
+        phase: 'SSP',
+        word: 'Sharpen',
+        day: dateToDayNumber('2027-01-06'),
+        locked: true,
+        current: false,
+      },
     ])
+  })
+
+  it('takes the current phase from the program, not from its first date', () => {
+    // The check-in on Dec 12 opened Train, whose first workout is on the 16th
+    const weekStarts = ['2026-11-25', '2026-12-16', '2027-01-06']
+    const starts = phaseStartsFrom({
+      weekStarts,
+      weeksPerPhase: 1,
+      unlockedPhases: ['GPP', 'SPP'],
+      currentPhase: 'SPP',
+    })
+    expect(starts.filter(({ current }) => current).map(({ word }) => word)).toEqual(['Train'])
   })
 })
 
