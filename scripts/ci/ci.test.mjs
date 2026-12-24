@@ -275,7 +275,8 @@ describe('CI workflow speed and budgets', () => {
     expect(runInstall('1 0')).toEqual([0, 2])
     expect(runInstall('1 1')).toEqual([1, 2])
 
-    for (const file of ['checks', 'web-e2e-run', 'nightly-e2e', 'android-e2e']) {
+    // android-e2e.yml is left alone: gallery-android.mjs trusts one exact version of it
+    for (const file of ['checks', 'web-e2e-run', 'nightly-e2e']) {
       const text = fs.readFileSync(path.join(root, `.github/workflows/${file}.yml`), 'utf8')
       expect(text).toContain('uses: ./.github/actions/install')
       expect(text).not.toMatch(/bun install|setup-bun|\.bun\/install/)
