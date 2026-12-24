@@ -9,11 +9,7 @@ import {
   SystemThemeProvider,
   useSystemRoles,
 } from '../../components/system'
-import {
-  ProgramMonthScreen,
-  ProgramScreen,
-  ProgramWeekScheduleScreen,
-} from '../../components/screens/training'
+import { ProgramMonthScreen, ProgramWeekScheduleScreen } from '../../components/screens/training'
 import { useAppTour } from '../../components/tour/targets'
 import { useProgramScreen } from '../../hooks/useProgramScreen'
 import { useSportScheme } from '../../hooks/useSportScheme'
@@ -57,11 +53,7 @@ function ProgramStatus({ status }: { status: 'signed-out' | 'no-program' }) {
   )
 }
 
-/**
- * Program tab. The scorebug, the season slider and its week card
- * (ProgramScreen), and from it the week schedule and the month, all fed by
- * useProgramScreen.
- */
+/** Program tab: the week, or the month, both fed by useProgramScreen. */
 export default function ProgramRoute() {
   const scheme = useSportScheme()
   const router = useRouter()
@@ -76,21 +68,30 @@ export default function ProgramRoute() {
   useFocusEffect(
     useCallback(() => {
       if (!welcome) return
-      return () => router.setParams({ welcome: undefined, kept: undefined, next: undefined })
+      return () =>
+        router.setParams({
+          welcome: undefined,
+          kept: undefined,
+          next: undefined,
+        })
     }, [welcome, router])
   )
-  const model = useProgramScreen({ welcome: welcome === '1', kept: kept === '1', next })
+  const model = useProgramScreen({
+    welcome: welcome === '1',
+    kept: kept === '1',
+    next,
+  })
 
-  // The tab stays mounted when someone leaves the schedule or month open.
-  // A manual replay returns to the board without moving any workout.
+  // The tour's stop is on this week. Replayed over a month or another week, it
+  // comes back here first, without moving any workout.
   const tour = useAppTour()
-  const closeSchedule =
-    tour.active && tour.tab === 'program' && model.status === 'ready' && model.view !== 'board'
-      ? model.actions.onBack
+  const goHome =
+    tour.active && tour.tab === 'program' && model.status === 'ready' && !model.home
+      ? model.actions.onHome
       : undefined
   useEffect(() => {
-    closeSchedule?.()
-  }, [closeSchedule])
+    goHome?.()
+  }, [goHome])
 
   if (model.status === 'loading') return <ProgramSkeleton scheme={scheme} />
   if (model.status !== 'ready') {
@@ -102,26 +103,6 @@ export default function ProgramRoute() {
   }
 
   const { sport, actions } = model
-  if (model.view === 'week') {
-    return (
-      <ProgramWeekScheduleScreen
-        sport={sport}
-        scheme={scheme}
-        {...model.week}
-        move={model.move}
-        onBack={actions.onBack}
-        onChangeView={actions.onChangeView}
-        onPreviousWeek={actions.onPreviousWeek}
-        onNextWeek={actions.onNextWeek}
-        onPickUp={actions.onPickUp}
-        onMoveTo={actions.onMoveTo}
-        onNotice={actions.onNotice}
-        onCancelMove={actions.onCancelMove}
-        onOpenWorkout={actions.onOpenWorkout}
-        onSelectTab={actions.onSelectTab}
-      />
-    )
-  }
   if (model.view === 'month') {
     return (
       <ProgramMonthScreen
@@ -129,7 +110,6 @@ export default function ProgramRoute() {
         scheme={scheme}
         {...model.month}
         move={model.move}
-        onBack={actions.onBack}
         onChangeView={actions.onChangeView}
         onChangeMonth={actions.onChangeMonth}
         onSelectDay={actions.onSelectDay}
@@ -145,14 +125,23 @@ export default function ProgramRoute() {
     )
   }
   return (
-    <ProgramScreen
+    <ProgramWeekScheduleScreen
+      // A fresh visit starts at the top, however far down the last one was
+      key={model.visit}
       sport={sport}
       scheme={scheme}
-      {...model.board}
-      week={model.shownWeek}
-      onShowWeek={actions.onShowWeek}
-      onOpenWeekSchedule={actions.onOpenWeekSchedule}
-      onOpenSession={actions.onOpenSession}
+      {...model.week}
+      welcome={model.welcome}
+      move={model.move}
+      onChangeView={actions.onChangeView}
+      onPreviousWeek={actions.onPreviousWeek}
+      onNextWeek={actions.onNextWeek}
+      onReturnToThisWeek={actions.onReturnToThisWeek}
+      onPickUp={actions.onPickUp}
+      onMoveTo={actions.onMoveTo}
+      onNotice={actions.onNotice}
+      onCancelMove={actions.onCancelMove}
+      onOpenWorkout={actions.onOpenWorkout}
       onSelectTab={actions.onSelectTab}
     />
   )

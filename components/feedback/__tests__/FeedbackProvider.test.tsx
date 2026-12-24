@@ -14,7 +14,6 @@ import { SystemSheet } from '../../system/SystemSheet'
 import { TrainingScreen } from '../../screens/training/TrainingParts'
 import { SignInScreen } from '../../screens/onboarding/SignInScreen'
 import GoogleSaveCallback from '../../../app/(auth)/google-save-callback'
-import { ScheduleTopBar } from '../../screens/training/ProgramWeekScheduleScreen'
 import { RecordLoadingScreen } from '../../screens/record/RecordLoadingScreen'
 import { ReassessmentLoading } from '../../screens/record/ReassessmentScreen'
 import { RecordShell } from '../../screens/record/RecordShell'
@@ -210,14 +209,6 @@ describe('Feedback entry points and privacy', () => {
         <Text>Update maxes</Text>
       </RecordShell>
     )
-    expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
-  })
-
-  it.each(['week', 'month'] as const)('keeps the %s schedule free of feedback', (view) => {
-    mockSegments = ['(athlete)', 'program']
-    const { queryByRole } = render(<ScheduleTopBar view={view} testID="schedule" />, {
-      wrapper: Providers,
-    })
     expect(queryByRole('button', { name: /report|feedback/i })).toBeNull()
   })
 

@@ -37,7 +37,7 @@ url: ${VERIFY_URL}
       id: tour-hint-week
     timeout: 15000
 - assertVisible:
-    id: "program-session-.*|.*Open workout."
+    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min.*"
 - assertVisible: "Skip"
 - takeScreenshot: 02-week
 - tapOn: "See Today"
@@ -85,7 +85,7 @@ url: ${VERIFY_URL}
 - tapOn: "Program"
 - extendedWaitUntil:
     visible:
-      id: "program-session-.*|.*Open workout."
+      id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min.*"
     timeout: 15000
 - assertNotVisible:
     id: tour-hint-week

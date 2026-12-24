@@ -9,7 +9,7 @@ import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../hooks/useAthleteTheme'
 import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
-import { leaveProgramWorkout, returnToProgram } from '../../../lib/programReturn'
+import { endProgramTrip } from '../../../lib/programReturn'
 import { slotFromParam, type WorkoutSlot } from '../../../lib/workoutSlot'
 import { slotKey } from '../../../convex/blockCompletion'
 
@@ -54,8 +54,6 @@ function WorkoutDetailContent() {
   // tabs keep no history (app/(athlete)/_layout.tsx), and a plain back could
   // land on whatever older screen the workout stack still holds.
   const handleBack = useCallback(() => {
-    // Program keeps its scrubbed week for this return only
-    if (origin === 'program') returnToProgram()
     router.navigate(ATHLETE_TAB_ROUTES[origin] as never)
   }, [router, origin])
   useAndroidBack(handleBack)
@@ -68,8 +66,8 @@ function WorkoutDetailContent() {
         if (startedIn && slotKey(startedIn) !== slotParam) {
           router.setParams({ slot: slotKey(startedIn) })
         }
-        // Started: Program's next visit opens on the athlete's own week
-        leaveProgramWorkout()
+        // Started: Program's next visit opens on this week
+        endProgramTrip()
         router.push({
           pathname: '/(athlete)/workout/execute/[id]',
           params: { id: sessionId, from: origin },

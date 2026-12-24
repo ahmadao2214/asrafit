@@ -5,7 +5,6 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { ActionButton, TextAction } from '../Button'
-import { Scorebug } from '../Scorebug'
 import { SystemSheet } from '../SystemSheet'
 import { TabBar } from '../TabBar'
 import { TextScalePreview } from '../textScale'
@@ -142,10 +141,9 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
     }
   })
 
-  it('caps the scorebug label and number, and a sheet title', () => {
+  it('caps a sheet title', () => {
     const rendered = render(
       <>
-        <Scorebug sport="basketball" scheme="chalkboard" week={4} testID="bug" />
         <SystemSheet
           open
           onOpenChange={() => {}}
@@ -158,10 +156,6 @@ describe('text size policy (MAX_FONT_SCALE)', () => {
         </SystemSheet>
       </>,
       { wrapper: AllTheProviders }
-    )
-    expect(rendered.getByText('WEEK').props.maxFontSizeMultiplier).toBe(MAX_FONT_SCALE.overline)
-    expect(rendered.getByTestId('bug-week-value').props.maxFontSizeMultiplier).toBe(
-      MAX_FONT_SCALE.display
     )
     expect(rendered.getByTestId('sheet-title').props.maxFontSizeMultiplier).toBe(
       MAX_FONT_SCALE.heading

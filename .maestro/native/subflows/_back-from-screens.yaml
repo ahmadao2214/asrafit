@@ -39,10 +39,11 @@ appId: com.offseason.asrafit
 # Opened from Program, it goes back to Program
 - tapOn: "Program"
 - extendedWaitUntil:
-    visible: ".*Open workout\\."
+    visible:
+      id: "program-week-day-.*-open"
     timeout: 30000
 - tapOn:
-    text: ".*Open workout\\."
+    id: "program-week-day-.*-open"
     index: 0
 - extendedWaitUntil:
     visible:
@@ -51,7 +52,7 @@ appId: com.offseason.asrafit
 - back
 - extendedWaitUntil:
     visible:
-      id: program-sessions
+      id: program-week-days
     timeout: 15000
 - takeScreenshot: 04-program-after-back
 # Training Science goes back to App settings, and App settings to Profile

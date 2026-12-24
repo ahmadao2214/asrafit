@@ -125,6 +125,6 @@ ad wait 'id=tour-skip' 40000 || fail "the app tour never opened on the Program t
 ad wait 800
 shot 09-tour
 tap 'id=tour-skip' 1500
-ad wait 'id=program-notice' 10000 || fail "Program tab never appeared"
+ad wait 'id=program-week-welcome' 10000 || fail "Program tab never appeared"
 shot 09-program
 ts "reached the Program tab"
