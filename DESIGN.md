@@ -21,13 +21,13 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 - `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
 - `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
 
-One allowance on Program's season slider, week scorebug, and its "Back to this week" action: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` gives the accent three strengths, one each for Build, Train, and Sharpen (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. On a chalkboard the three are `#e74416`, `#fb5d35` and `#fca48d`; on a whiteboard, `#c53911`, `#a92f0d` and `#6e1c05`. `lib/__tests__/sportTokens.test.ts` checks them. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. "Back to this week" is in the athlete's own (unlocked) phase marker, so the way home stands out. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh. History draws the same ruler under its weeks in the same three strengths; no other screen uses it.
+One allowance on Program's season slider, week scorebug, and its "Back to this week" action: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` gives the accent three strengths, one each for Build, Train, and Sharpen (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. On a chalkboard the three are `#e74416`, `#fb5d35` and `#fca48d`; on a whiteboard, `#c53911`, `#a92f0d` and `#6e1c05`. `lib/__tests__/sportTokens.test.ts` checks them. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. "Back to this week" is in the athlete's own (unlocked) phase marker, so the way home stands out. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh. History draws the same ruler under its weeks in the same three strengths, and Your plan colours each phase’s line with them. No other screen uses it.
 
 Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
 
 ## Type roles
 
-Two faces: Barlow Condensed (`$display`) for the Display title and the big numbers (the scorebug week, Today's readouts, the seal, a load being edited), and Plus Jakarta Sans (`$body`) for everything else. Do not add another, and don't use `$heading`: it is Bebas Neue, the old face. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
+Two faces: Barlow Condensed (`$display`) for the Display title and the big numbers (the scorebug week, Today's readouts, the seal, a load being edited, a lift’s weight in History), and Plus Jakarta Sans (`$body`) for everything else. Do not add another, and don't use `$heading`: it is Bebas Neue, the old face. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
 
 | Role       | Face                       | When to use                                                   |
 | ---------- | -------------------------- | ------------------------------------------------------------- |
@@ -135,7 +135,7 @@ The sport's word for starting (Tip-off, Kickoff, First pitch) lives in the ticke
 
 Two allowances, on Today's board only:
 
-- **Readout numerals above the Display size**, sized to fit their cell at the phone's width. The title stays Display, and no other screen sets numbers that large.
+- **Readout numerals above the Display size**, sized to fit their cell at the phone's width. The title stays Display.
 - **The filled LIVE tag.** `marker` fill, with its label and dot in the filled-button label colour, only while a session is running. Every other tag is an outline. Nothing else on Today is filled with `marker`.
 
 The date row is the screen's one heading; the board's title is read as text. The readouts read aloud as words (“Exercise 3 of 5”, “Clock, 18 minutes 42 seconds”). A running clock's label holds minutes only, so it changes once a minute.

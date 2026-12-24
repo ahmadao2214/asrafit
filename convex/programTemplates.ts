@@ -173,7 +173,7 @@ export const getWeekOverview = query({
  * Get all templates for a phase (phase overview)
  *
  * Athletes can browse the entire phase to plan ahead.
- * Only unlocked phases are accessible (GPP always, then SPP, then SSP).
+ * It does not check which phases are unlocked.
  */
 export const getPhaseOverview = query({
   args: {
