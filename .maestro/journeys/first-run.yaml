@@ -64,27 +64,32 @@ url: ${VERIFY_URL}
     timeout: 15000
 - takeScreenshot: 02b-sport-search
 - tapOn: "Continue"
-# No set season keeps the plan the same whatever the date. The calendar
-# pushes the row below the 625px viewport, so swipe the page first.
+# Nothing comes picked. The scorebug's summary says what is.
 - extendedWaitUntil:
-    visible: "When is your first game?"
+    visible: "What date are you training for?"
     timeout: 30000
+- assertVisible: "Your next game, a tryout or another big day"
+- assertVisible:
+    id: "Back. Step 2 of 6.*Target date, not answered.*"
+- takeScreenshot: 03a-date-unanswered
+# The 15th of next month is always there to pick.
+- tapOn:
+    id: "season-next-month|Next month"
+- tapOn: "15"
+- extendedWaitUntil:
+    visible:
+      id: "Back. Step 2 of 6.*Target date, in .*"
+    timeout: 15000
+# No date yet keeps the plan the same whatever the date. The calendar
+# pushes the row below the 625px viewport, so swipe the page first.
 - swipe:
     start: 50%, 80%
     end: 50%, 20%
     duration: 800
-- tapOn: "No set season"
-# Keyboard (#181): the tap left focus on the row. Space picks a date, and Space
-# again goes back to no set season. The scorebug's summary says which.
-- inputText: " "
+- tapOn: "No date yet"
 - extendedWaitUntil:
     visible:
-      id: "Back. Step 2 of 6.*First game, in .*"
-    timeout: 15000
-- inputText: " "
-- extendedWaitUntil:
-    visible:
-      id: "Back. Step 2 of 6.*First game, No set season.*"
+      id: "Back. Step 2 of 6.*Target date, No date yet.*"
     timeout: 15000
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
@@ -106,7 +111,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     notVisible: ".*, added to your week"
     timeout: 15000
-- assertNotVisible: ".* before your first game"
+- assertNotVisible: ".* to your big day"
 - assertNotVisible: ".* sessions a week"
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
@@ -265,7 +270,7 @@ url: ${VERIFY_URL}
       id: "first-run-reveal-about|About you: .*Female. Edit"
     timeout: 15000
 - assertVisible:
-    id: "first-run-reveal-season|First game: No set season. Edit"
+    id: "first-run-reveal-season|Target date: No date yet. Edit"
 - assertVisible: "Mon / Wed / Fri"
 - assertVisible: "Bodyweight"
 - takeScreenshot: 06b-reveal-answers
@@ -284,11 +289,11 @@ url: ${VERIFY_URL}
     visible:
       id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"
     timeout: 15000
-# The first game is edited the same way.
+# The date is edited the same way.
 - tapOn:
-    id: "first-run-reveal-season|First game: .*"
+    id: "first-run-reveal-season|Target date: .*"
 - extendedWaitUntil:
-    visible: "When is your first game?"
+    visible: "What date are you training for?"
     timeout: 30000
 - tapOn: "Done"
 - extendedWaitUntil:

@@ -239,51 +239,71 @@ describe('Step 1, the sport', () => {
   })
 })
 
-it('Step 2 circles the date in marker, and lightly while it is our suggestion', () => {
+describe('Step 2, the date', () => {
   const base = {
     sport: 'basketball',
     scheme: 'chalkboard' as const,
     onChangeSeasonStart: jest.fn(),
     onContinue: jest.fn(),
-    seasonStart: '2027-05-15',
   }
-  const marks = () =>
-    ['suggestion', 'circle'].filter((mark) =>
-      screen.queryByTestId(`season-day-2027-05-15-${mark}`, { includeHiddenElements: true })
-    )
-  const { rerender } = render(<FirstRunSeasonScreen {...base} dateChosen={false} />, { wrapper })
-  expect(marks()).toEqual(['suggestion'])
-  rerender(<FirstRunSeasonScreen {...base} dateChosen />)
-  expect(marks()).toEqual(['circle'])
-  rerender(<FirstRunSeasonScreen {...base} seasonStart={null} />)
-  expect(marks()).toEqual([])
-})
+  const circles = () =>
+    screen
+      .queryAllByTestId(/^season-day-.*-circle$/, { includeHiddenElements: true })
+      .map(({ props }) => props.testID)
+  const canContinue = () =>
+    !screen.getByTestId('first-run-primary-cta').props.accessibilityState.disabled
 
-it('Step 2 asks for the sport’s first event, and takes a day or no season', () => {
-  const onChangeSeasonStart = jest.fn()
-  const base = { scheme: 'chalkboard' as const, onChangeSeasonStart, onContinue: jest.fn() }
-  const { rerender } = render(
-    <FirstRunSeasonScreen {...base} sport="basketball" seasonStart="2027-05-15" />,
-    { wrapper }
-  )
-  expect(screen.getByText('When is your first game?')).toBeTruthy()
-  press('season-day-2027-05-16')
-  expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
-  press('season-next-month')
-  expect(screen.getByText('June 2027')).toBeTruthy()
-  press('season-choice-none')
-  expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
+  it('opens with nothing picked, and Continue waits', () => {
+    render(<FirstRunSeasonScreen {...base} seasonStart={undefined} />, { wrapper })
+    expect(screen.getByText('What date are you training for?')).toBeTruthy()
+    expect(circles()).toEqual([])
+    expect(checked('season-choice-none')).toBe(false)
+    expect(canContinue()).toBe(false)
+  })
 
-  rerender(
-    <FirstRunSeasonScreen
-      {...base}
-      sport="track-sprints-jumps"
-      seasonStart={null}
-      defaultDate="2027-05-15"
-    />
-  )
-  expect(screen.getByText('When is your first meet?')).toBeTruthy()
-  expect(checked('season-choice-none')).toBe(true)
+  it('opens on a month with a day to pick, even on the last of one', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 9) })
+    try {
+      render(<FirstRunSeasonScreen {...base} seasonStart={undefined} />, { wrapper })
+      expect(screen.getByText('January 2027')).toBeTruthy()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('takes a day, circled in marker, or No date yet', () => {
+    const onChangeSeasonStart = jest.fn()
+    const props = { ...base, onChangeSeasonStart }
+    const { rerender } = render(<FirstRunSeasonScreen {...props} seasonStart="2027-05-15" />, {
+      wrapper,
+    })
+    expect(circles()).toEqual(['season-day-2027-05-15-circle'])
+    expect(canContinue()).toBe(true)
+    press('season-day-2027-05-16')
+    expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
+    press('season-next-month')
+    expect(screen.getByText('June 2027')).toBeTruthy()
+    press('season-choice-none')
+    expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
+
+    rerender(<FirstRunSeasonScreen {...props} seasonStart={null} />)
+    expect(screen.getByLabelText('No date yet')).toBeTruthy()
+    expect(checked('season-choice-none')).toBe(true)
+    expect(circles()).toEqual([])
+    expect(canContinue()).toBe(true)
+  })
+
+  it.each([
+    ['basketball', 'Your next game, a tryout or another big day'],
+    ['gymnastics', 'Your next meet, a tryout or another big day'],
+    ['running', 'Your next race, a tryout or another big day'],
+    ['general-fitness', undefined],
+  ])('names the event in the words of %s', (sport, hint) => {
+    render(<FirstRunSeasonScreen {...base} sport={sport} seasonStart={undefined} />, { wrapper })
+    expect(screen.getByText('What date are you training for?')).toBeTruthy()
+    expect(screen.queryByTestId('first-run-supporting')?.props.children).toBe(hint)
+    if (!hint) expect(screen.queryByText(/meet|game|race|tryout/i)).toBeNull()
+  })
 })
 
 describe('Step 3, the days', () => {

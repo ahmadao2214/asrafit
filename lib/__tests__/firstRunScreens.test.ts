@@ -3,6 +3,7 @@ import { seasonStartForWeeks } from '../firstRun'
 import {
   FIRST_RUN_SCHEME,
   availableSportSlugs,
+  dateHint,
   draftSportSlug,
   equipmentAnswer,
   equipmentPatch,
@@ -10,7 +11,6 @@ import {
   equipmentSetupFor,
   firstUnanswered,
   programWelcomeParams,
-  seasonScreenState,
   shownSport,
   shownTrainingDays,
   sportIdForSlug,
@@ -92,31 +92,12 @@ describe('sport mapping', () => {
   })
 })
 
-describe('seasonScreenState', () => {
-  const now = new Date(2026, 10, 29, 9)
-  const fallback = seasonStartForWeeks(12, now)
-
-  it('starts an unanswered calendar on the default date, picked', () => {
-    expect(seasonScreenState(undefined, now, null)).toEqual({
-      seasonStart: fallback,
-      defaultDate: fallback,
-    })
-  })
-
-  it('shows a stored date', () => {
-    expect(seasonScreenState('2027-03-06', now, '2027-03-06')).toEqual({
-      seasonStart: '2027-03-06',
-      defaultDate: '2027-03-06',
-    })
-  })
-
-  it('remembers the last date under No set season, so a tap brings it back', () => {
-    expect(seasonScreenState(null, now, '2027-03-06')).toEqual({
-      seasonStart: null,
-      defaultDate: '2027-03-06',
-    })
-    expect(seasonScreenState(null, now, null)).toEqual({ seasonStart: null, defaultDate: fallback })
-  })
+it('gives every sport but General Fitness its own word for an event', () => {
+  const said = ALL_SPORTS.filter((sport) =>
+    /^Your next (game|meet|race), a tryout or another big day$/.test(dateHint(sport) ?? '')
+  )
+  expect(said).toEqual(ALL_SPORTS.filter((sport) => sport !== 'general-fitness'))
+  expect(dateHint('general-fitness')).toBeUndefined()
 })
 
 describe('shownTrainingDays', () => {

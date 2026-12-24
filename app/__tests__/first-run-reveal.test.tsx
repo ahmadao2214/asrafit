@@ -213,7 +213,7 @@ describe('First Run reveal', () => {
     await testDraft.seed({ answers })
     await show()
     expect(at('category').props.children).toBe('POWER · NOVICE')
-    expect(at('headline').props.children).toBe('15 weeks to first game')
+    expect(at('headline').props.children).toBe('15 weeks to your big day')
     // The dates wait in Preview Week 1.
     expect([0, 1, 2].map((i) => at(`phase-${i}`).props.accessibilityLabel)).toEqual([
       'Build, weeks 1 to 5',

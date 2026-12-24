@@ -25,7 +25,7 @@ const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 const DAY_SETS = [[2], [1], MWF, [0, 6], EVERY_DAY]
 
 describe('buildRunwaySummary', () => {
-  const plan = { sport: 'basketball', trainingDays: MWF, now: NOW }
+  const plan = { trainingDays: MWF, now: NOW }
 
   it('always agrees with the program that is saved', () => {
     for (const years of ['new', '1-2', '3+'] as YearsChoice[])
@@ -43,18 +43,17 @@ describe('buildRunwaySummary', () => {
   })
 
   it.each([
-    ['basketball', '2027-03-16', '12 weeks to first game'],
-    ['swimming', '2027-03-16', '12 weeks to first meet'],
-    // More weeks away than the plan is long: the headline counts to the game.
-    ['basketball', '2027-07-20', '30 weeks to first game'],
+    ['2027-03-16', '12 weeks to your big day'],
+    // More weeks away than the plan is long: the headline counts to the date.
+    ['2027-07-20', '30 weeks to your big day'],
     // The plan can't be done in time, so it promises only its own length.
-    ['basketball', '2027-01-12', '6-week plan'],
-    ['basketball', null, '12-week plan'],
-  ])('%s with a first event on %s is "%s"', (sport, seasonStart, headline) => {
-    expect(buildRunwaySummary({ ...plan, sport, seasonStart }).headline).toBe(headline)
+    ['2027-01-12', '6-week plan'],
+    [null, '12-week plan'],
+  ])('training for %s is "%s"', (seasonStart, headline) => {
+    expect(buildRunwaySummary({ ...plan, seasonStart }).headline).toBe(headline)
   })
 
-  it('ends in time only when the last workout is before the first game', () => {
+  it('ends in time only when the last workout is before the date', () => {
     const wrong: string[] = []
     for (let out = 1; out <= 200; out += 1)
       for (const trainingDays of DAY_SETS) {
@@ -110,15 +109,15 @@ it('names the move of every sport that has its own, with a season or not', () =>
 
 it('has a line of its own for exactly the sports with a move of their own', () => {
   for (const slug of ALL_SPORTS) {
-    const own = !/^(Take it to your first|Bring it to game)/.test(payoffCueLine(slug, 'sharpen'))
+    const own = !/^(Take it to your big day|Bring it to game)/.test(payoffCueLine(slug, 'sharpen'))
     const chain = payoffChainFor(slug, 1)
     expect({ slug, own }).toEqual({ slug, own: chain !== 'endurance' })
   }
 })
 
-it('names the first event under Sharpen only when the plan ends before it', () => {
+it('names the big day under Sharpen only when the plan ends before it', () => {
   expect(payoffCueLine('basketball', 'sharpen', false)).toBe('Take it to the rim.')
-  expect(payoffCueLine('new-sport', 'sharpen', true)).toBe('Take it to your first game.')
+  expect(payoffCueLine('new-sport', 'sharpen', true)).toBe('Take it to your big day.')
   expect(payoffCueLine('new-sport', 'sharpen', false)).toBe('Bring it to game speed.')
 })
 

@@ -75,8 +75,9 @@ export interface FirstRunAnswers {
    */
   position?: string | null
   /**
-   * First game as a local date, `YYYY-MM-DD`. `null` means the athlete chose
-   * "No set season"; `undefined` means the question isn't answered yet.
+   * The date they train for, as a local `YYYY-MM-DD`: a game, a tryout, any big
+   * day. `null` means "No date yet"; `undefined` means the question isn't
+   * answered yet.
    */
   seasonStart?: string | null
   /** Days of the week, 0 = Sunday. Defaults to Mon/Wed/Fri. */
@@ -169,7 +170,7 @@ function startOfLocalDay(date: Date): Date {
 }
 
 /**
- * Whole weeks from today until the first game, rounded up, between 1 and
+ * Whole weeks from today until the athlete's date, rounded up, between 1 and
  * `MAX_SEASON_WEEKS`. Counts calendar days so daylight saving can't shift it.
  */
 export function weeksUntilSeason(seasonStart: string, now: Date): number {
@@ -186,7 +187,7 @@ export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${mm}-${dd}`
 }
 
-/** The first-game date `weeks` whole weeks from today. */
+/** The date `weeks` whole weeks from today. */
 export function seasonStartForWeeks(weeks: number, now: Date): string {
   const w = Math.min(MAX_SEASON_WEEKS, Math.max(1, Math.round(weeks)))
   return toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + w * 7))
@@ -222,10 +223,10 @@ export function dayLabel(date: Date, now: Date): string {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-/** Default slider position: the existing 12-week program. */
+/** What analytics counts for No date yet: the 12-week plan it gets. */
 export const DEFAULT_SEASON_WEEKS = 12
 
-/** `weeksUntilSeason` as `completeIntake` takes it: undefined for no season. */
+/** `weeksUntilSeason` as `completeIntake` takes it: undefined for no date. */
 export function seasonWeeksArg(seasonStart: string | null, now: Date): number | undefined {
   return seasonStart === null ? undefined : weeksUntilSeason(seasonStart, now)
 }

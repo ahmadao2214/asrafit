@@ -173,7 +173,7 @@ describe('FirstRunRevealScreen', () => {
     expect(rendered.queryByTestId('reveal-answers')).toBeNull()
     const rows = [
       ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
-      ['season', 'First game: Sat, May 15. Edit', handlers.onEditSeason],
+      ['season', 'Target date: Sat, May 15. Edit', handlers.onEditSeason],
       ['days', 'Training days: Mon / Wed / Fri. Edit', handlers.onEditDays],
       ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
       ['about', 'About you: 18–35 · 3+ years · Female. Edit', handlers.onEditAbout],
