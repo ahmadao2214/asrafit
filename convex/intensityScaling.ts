@@ -2111,8 +2111,8 @@ export function getCategorySports(categoryId: CategoryId): string[] {
     2: ['Basketball', 'Volleyball'],
     3: ['Baseball', 'Tennis', 'Golf'],
     4: ['Wrestling', 'Football'],
-    // Reached through a position, never by a whole sport
-    5: [],
+    5: ['Badminton', 'Ultimate Frisbee'],
+    // Only positions lead here, never a whole sport
     6: [],
     7: [],
   }

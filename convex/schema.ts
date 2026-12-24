@@ -186,8 +186,8 @@ export default defineSchema({
    *   2: Explosive/Vertical (Basketball, Volleyball)
    *   3: Rotational/Unilateral (Baseball, Tennis, Golf)
    *   4: General Strength (Wrestling, Football, General)
-   *
-   *   5: Speed, 6: Defense, 7: Keeper (reached through a position)
+   *   5: Speed (Badminton, Ultimate Frisbee)
+   *   6: Defense, 7: Keeper (only through a position)
    *
    * A sport's category is the one it trains in without a position. The athlete's
    * position can lead to another: lib/positions.ts has the map.
