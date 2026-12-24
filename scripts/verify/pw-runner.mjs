@@ -915,6 +915,21 @@ export class FlowRunner {
     return true
   }
 
+  // A loop that only swipes ends once two looks in a row find its target.
+  // condition() would first give the target 7 s to go away. A loop that taps
+  // keeps that wait: the app ignores a tap right after the last set
+  // (lib/finishGuard.ts).
+  async keepsLooping(condition, onlySwipes) {
+    if (onlySwipes && condition?.notVisible !== undefined) {
+      const selector = normalizeSelector(condition.notVisible)
+      if ((await this.find(selector)).match) {
+        await sleep(POLL_MS)
+        if ((await this.find(selector)).match) return false
+      }
+    }
+    return this.condition(condition)
+  }
+
   async runFile(file, inherited = {}) {
     const flow = loadFlow(file)
     const env = { ...inherited, ...flow.config?.env }
@@ -1017,8 +1032,13 @@ export class FlowRunner {
           rawArgs?.times !== undefined ? Number(interpolate(rawArgs.times, this.scope)) : Infinity
         if (!Number.isFinite(times) && !rawArgs?.while)
           throw new Error('repeat needs times or while')
+        const names = (rawArgs.commands || []).map((command) => commandParts(command).name)
+        const onlySwipes = names.length > 0 && names.every((name) => name === 'swipe')
         for (let i = 0; i < times; i++) {
-          if (rawArgs.while && !(await this.condition(interpolate(rawArgs.while, this.scope))))
+          if (
+            rawArgs.while &&
+            !(await this.keepsLooping(interpolate(rawArgs.while, this.scope), onlySwipes))
+          )
             break
           await this.runCommands(rawArgs.commands, frame)
         }

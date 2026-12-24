@@ -446,6 +446,63 @@ describe('FlowRunner commands', () => {
     expect(swipes).toBe(2)
   })
 
+  // These loops really wait, up to 1.5 s in place of 7. `visibleOn` lists the looks at
+  // the page, counted from 1, that find the target before the first command.
+  async function timedLoop(command, visibleOn) {
+    const page = fakePage({ initial: { elements: [] } })
+    const target = el('/0', { ids: ['target'] })
+    let looks = 0
+    let commands = 0
+    page.evaluate = async (fn) => {
+      if (fn !== collectElements) return 'settled'
+      looks++
+      return commands > 0 || visibleOn(looks) ? [target] : []
+    }
+    const flow = runner(page)
+    delete flow.adjusted
+    flow.optionalLookupTimeoutMs = 1_500
+    flow.lastInteraction = Date.now()
+    flow.swipe = async () => {
+      commands++
+    }
+    page.mouse.click = async () => {
+      commands++
+    }
+    const started = Date.now()
+    await flow.runFile(
+      flowFile(`- repeat:
+    while:
+      notVisible:
+        id: target
+    times: 4
+    commands:
+      - ${command}
+`)
+    )
+    return { commands, ms: Date.now() - started }
+  }
+  const swipeUp = 'swipe: { start: "50%, 85%", end: "50%, 45%", duration: 400 }'
+
+  it('ends a swipe loop once its target is found, without waiting for it to go', async () => {
+    const { commands, ms } = await timedLoop(swipeUp, () => true)
+    expect(commands).toBe(0)
+    expect(ms).toBeLessThan(1_000)
+  })
+
+  it('swipes on when the target flashes and goes', async () => {
+    const { commands } = await timedLoop(swipeUp, (look) => look === 1)
+    expect(commands).toBe(1)
+  })
+
+  it('gives the target of a tap loop the full wait to go away', async () => {
+    // It goes after three looks: a swipe loop would have stopped at the second.
+    const tap = 'tapOn: { point: "50%, 50%" }'
+    expect((await timedLoop(tap, (look) => look <= 3)).commands).toBe(1)
+    const { commands, ms } = await timedLoop(tap, () => true)
+    expect(commands).toBe(0)
+    expect(ms).toBeGreaterThanOrEqual(1_400)
+  })
+
   it('copies text and matches it later, and continues past an optional miss', async () => {
     const page = fakePage({
       initial: { elements: [el('/0', { ids: ['execute-title'], texts: ['Back Squat'] })] },
