@@ -64,7 +64,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 
 - **First Run.** The question gets the screen. Only the scorebug sits above it, with Back in its step tile: no court, no logo, no sport mark. An answered scorebug cell opens its question.
 - **Sport.** The sport question.
-- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap anywhere picks the nearest part: `marker` spreads from the finger to fill it, the sport's mark hops to its name, and only then do its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals. “Not sure yet” sits under both and is an answer. Under Reduce Motion the fill and the mark are just there.
+- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap picks the part it lands in: `marker` spreads from the finger to fill it, the sport's mark hops to its name, and only then do its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals. “Not sure yet” sits under both and is an answer. Under Reduce Motion the fill and the mark are just there.
 - **First-game date.** A date. No week-count chips. The suggested date is dashed until one is chosen.
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
