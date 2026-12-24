@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Your maxes now suggest weights for lifts like dumbbell bench and lunges.',
   },
   {
+    id: 'program-month-done',
+    date: '2026-12-23',
+    title: 'Tap a day you crossed off',
+    line: 'Program’s month shows the workout you did, and opens it.',
+  },
+  {
     id: 'history-progress',
     date: '2026-12-23',
     title: 'See your lifts climb',

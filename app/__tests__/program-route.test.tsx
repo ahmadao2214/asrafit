@@ -512,6 +512,43 @@ describe('Program route', () => {
     expect(mockPush.mock.calls).toEqual([[route], [route]])
   })
 
+  it('opens a finished workout’s review from the month, comes back to its day, and goes on to History', () => {
+    const [monday] = BASE_CALENDAR.calendarData['2026-11-16'].workouts
+    const done = { ...monday, sessionId: 's1', totalDurationSeconds: 2520 }
+    mockCalendar = {
+      ...BASE_CALENDAR,
+      calendarData: {
+        ...BASE_CALENDAR.calendarData,
+        '2026-11-16': { workouts: [done] },
+      } as typeof BASE_CALENDAR.calendarData,
+    }
+    const { getByTestId, getByRole } = render(<ProgramRoute />, { wrapper })
+    fireEvent.press(getByTestId('program-view-week'))
+    fireEvent.press(getByTestId('program-week-view-month'))
+    fireEvent.press(getByTestId('program-month-calendar-next'))
+    fireEvent.press(getByTestId('program-month-calendar-previous'))
+    // A tap on the cross lists it here, and goes nowhere
+    fireEvent.press(getByTestId(cell(10, 16)))
+    expect([mockPush, mockNavigate].flatMap((go) => go.mock.calls)).toEqual([])
+    fireEvent.press(getByRole('button', { name: /^Lower Body Foundation, 42 min\. Done/ }))
+    expect(mockPush.mock.calls).toEqual([['/(athlete)/workout/review/s1?from=program']])
+    const stays = () => {
+      expect(getByTestId('program-month-calendar-title')).toHaveTextContent('November 2026')
+      expect(getByTestId('program-month-selected-day')).toHaveTextContent(/Mon, Nov 16/)
+    }
+    blur()
+    act(() => returnToProgram())
+    focus()
+    stays()
+    fireEvent.press(getByTestId('program-month-see-in-history'))
+    expect(mockNavigate.mock.calls).toEqual([
+      [{ pathname: '/(athlete)/history', params: { week: '2026-11-16' } }],
+    ])
+    blur()
+    focus()
+    stays()
+  })
+
   it("opens a scrubbed week's schedule on the calendar week it falls in, and comes back to it", () => {
     const rendered = render(<ProgramRoute />, { wrapper })
     const { getByTestId, getByText } = rendered
@@ -744,7 +781,7 @@ describe('Program route', () => {
     expect(getByTestId(`${cell(10, 25)}-word`)).toHaveTextContent('Upper')
     expect(() => getByTestId(`${cell(10, 28)}-word`)).toThrow()
     // The day it went back to is the one listed
-    expect(getByTestId('program-month-selected-day')).toHaveTextContent(/Wednesday, November 25/)
+    expect(getByTestId('program-month-selected-day')).toHaveTextContent(/Wed, Nov 25/)
     await refuse(new Error('Network request failed'))
     expect(getByTestId('program-month-notice')).toHaveTextContent(
       "Couldn't save the move. It's back where it was. Try again."
