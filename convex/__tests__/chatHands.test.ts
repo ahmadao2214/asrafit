@@ -376,7 +376,8 @@ describe('chat hands', () => {
   describe('a finished workout (regression: offered again as scheduled)', () => {
     const finish = (
       { t }: Awaited<ReturnType<typeof fixture>>,
-      templateId: Id<'program_templates'>
+      templateId: Id<'program_templates'>,
+      completedAt = Date.now()
     ) =>
       t.run(async (ctx) => {
         const program = (await ctx.db.query('user_programs').first())!
@@ -384,8 +385,8 @@ describe('chat hands', () => {
           userId: program.userId,
           templateId,
           userProgramId: program._id,
-          startedAt: Date.now(),
-          completedAt: Date.now(),
+          startedAt: completedAt,
+          completedAt,
           status: 'completed',
           exercises: [],
         })
@@ -406,9 +407,10 @@ describe('chat hands', () => {
     it('reads as finished when nothing is left before the check-in', async () => {
       const f = await fixture()
       await f.t.run((ctx) => ctx.db.patch(f.sessionId, { status: 'abandoned' }))
-      await finish(f, f.dayOne)
-      await finish(f, f.dayTwo)
-      expect(await today(f)).toEqual({ templateId: f.dayOne, status: 'finished' })
+      const now = Date.now()
+      await finish(f, f.dayOne, now)
+      await finish(f, f.dayTwo, now + 1)
+      expect(await today(f)).toEqual({ templateId: f.dayTwo, status: 'finished' })
     })
   })
 

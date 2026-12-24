@@ -1,6 +1,6 @@
 # One calendar for History and the schedule (#236, #260): build spec
 
-Status: design and spec approved by Azhar on 2026-12-21, with the four decisions below. PRs 1 and 2 of 5 are merged (#456, #454). PRs 3 to 5 are not started.
+Status: design and spec approved by Azhar on 2026-12-21, with the four decisions below. PRs 1 and 2 of 5 are merged (#456, #454). PR 3, the server rules (#525), PR 4, Today in the app, and PR 5, the schedule screens (#527), are built and in review.
 
 Prototype: https://claude.ai/artifact/JE39KmdXwssAJm3DZkVbqY (private, sample data). Code facts were read on `origin/main` at `84b63296`, and on PR #443 at `5d885df0`.
 
@@ -33,7 +33,7 @@ Week and Month use the same rules, and the server enforces them.
 - A workout can move to today or any later day, in any week or month.
 - On a day with another unfinished workout, the two trade places.
 - These stay put: finished workouts, the workout in progress or paused, and workouts in a locked phase.
-- A day with a finished workout takes nothing more (since #443).
+- A day with a finished workout takes nothing more (since #443), so an unfinished one beside it can move away but not trade.
 - A missed workout can move to a free day but can't swap. A swap would put the other workout on a day that has passed.
 - Swaps stay within one phase, as now.
 - If a workout lands on or after a locked phase's first day, that phase is drawn from the next training day after it. Later phases follow. This is worked out when the calendar is read and nothing is stored. The check-in still sets the real dates.
@@ -106,22 +106,22 @@ Five PRs, each with its own tests, recording and Astra review.
 | --- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | 1   | **History.** The calendar component, month data, Sunday streak, celebration.                                            | Merged, #456               |
 | 2   | **The exact workout.** Pass the slot to the workout screen and Start.                                                   | Merged, #454               |
-| 3   | **Moves and Today, server only.** New move rules, Today's order, locked-phase dates, original dates for moved workouts. | PR 2                       |
-| 4   | **Today in the app.** The done state and the Rest day board from the server's answer.                                   | PR 3 deployed              |
-| 5   | **Modify your schedule.** Week and Month with drag, move and swap.                                                      | PRs 1 and 3                |
+| 3   | **Moves and Today, server only.** New move rules, Today's order, locked-phase dates, original dates for moved workouts. | PR 2. Built, in review     |
+| 4   | **Today in the app.** The done state and the Rest day board from the server's answer.                                   | PR 3 deployed. Built, in review |
+| 5   | **Modify your schedule.** Week and Month with drag, move and swap.                                                      | PRs 1 and 3. Built, in review |
 
 - **Each production backend deploy and each merge waits for Azhar.** Backend first: a new app on the old backend would have its moves refused.
 - **Deploying PR 3 changes Today for installed apps at once**, because they already show the Rest day board when the server returns no workout.
-- **Training days (#266)** shipped first, so PR 3 builds on its dated record of days. PR 3 also updates `TRAINING_DAYS.md`, which still says moves stay within a week, so its "moved workout" rule covers other weeks.
+- **Training days (#266)** shipped first, so PR 3 builds on its dated record of days. The "moved workout" rule in `TRAINING_DAYS.md` covers other weeks too.
 
 ## Notes for builders
 
 - **History data:** a query that takes a stretch of time, twelve weeks at most, and returns light rows: finished sessions by `completedAt`, the rest by `startedAt`. History loads every stretch since the first workout and counts the month totals, this week, the average and the streak on the device, where each workout's own day is known. `getHistory` stops at 20 sessions; leave it for installed apps.
-- **Moves:** the rules are in `planMove` in `convex/workoutCalendar.ts`. It already refuses dates that aren't real and swaps for a missed workout. The week limit is `moveWindow`: drop it, and the last-week exception with it.
-- **Today:** `todayWorkoutFor` in `convex/scheduleOverrides.ts`. Return the slot and whether it is done. Use one shared helper for a slot's date, so Today and the calendar can't disagree.
-- **Locked phases:** reuse `anchorsAfterCheckIn` in `convex/blockCompletion.ts`.
+- **Moves:** the rules are in `planMove` in `convex/workoutCalendar.ts`. It refuses dates that aren't real and swaps for a missed workout, and has no week limit.
+- **Today:** `todayWorkoutFor` in `convex/scheduleOverrides.ts`. It returns the slot and whether it is `done`, or null for a rest day. Every date comes from `slotDates` in `convex/slotDates.ts`, so Today and the calendar can't disagree.
+- **Locked phases:** `slotDates` draws them with `daysAfterCheckIn`, as the check-in does.
 - **Client rules:** `scheduleTargets`, `moveRefusal`, `fixedReason`, `monthScheduleFrom`, `weekOffsetFor` and `seasonFrom` in `lib/trainingScreens.ts`. Hold the picked-up workout by slot, not by its row in the shown week.
-- **Program's welcome line** reads `getTodayWorkout`. It needs the next workout from the calendar on a rest day.
+- **Program's welcome line** reads `getTodayWorkout`, and the calendar's next workout on a rest day or once today's is done.
 - **Chat connector:** `readToday` in `convex/chatHands.ts` shares Today's logic. A rest day, or a workout already finished today, reads as no workout to do.
 - **Start's reshuffle** (`cascadeFor` in `convex/startPlan.ts`) already refuses to run across a moved workout. Keep that.
 
@@ -136,18 +136,18 @@ Five PRs, each with its own tests, recording and Astra review.
 
 **Moves**
 
-- [ ] From both views: move and swap within a week, to another week and to another month.
-- [ ] Refused with a clear reason: finished, in progress, locked, past day, a day with a finished workout, and a missed workout onto a busy day.
-- [ ] Moving a Build workout past Train's first day pushes Train later, and the check-in still sets Train's real dates.
-- [ ] A phase still reaches its check-in when its workouts are finished out of order.
+- [ ] From both views: move and swap within a week, to another week and to another month. (Server: PR 3. The views: PR 5.)
+- [x] Refused with a clear reason: finished, in progress, locked, past day, a day with a finished workout, and a missed workout onto a busy day.
+- [x] Moving a Build workout past Train's first day pushes Train later, and the check-in still sets Train's real dates.
+- [x] A phase still reaches its check-in when its workouts are finished out of order.
 
 **Today**
 
-- [ ] One test per rule above, both exceptions, and an athlete two weeks behind.
-- [ ] Moving Monday's workout two weeks out: Today shows the next planned one, then the moved one on its new day.
-- [ ] Today, Program, the calendar and the chat connector name the same workout.
-- [ ] In a five-week phase, starting either copy of a repeated workout finishes that copy.
-- [ ] An older app that sends no slot still starts workouts as before.
+- [x] One test per rule above, both exceptions, and an athlete two weeks behind.
+- [x] Moving Monday's workout two weeks out: Today shows the next planned one, then the moved one on its new day.
+- [x] Today, Program, the calendar and the chat connector name the same workout.
+- [x] In a five-week phase, starting either copy of a repeated workout finishes that copy.
+- [x] An older app that sends no slot still starts workouts as before.
 
 **Every PR**
 

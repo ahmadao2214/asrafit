@@ -39,14 +39,14 @@ Each set of days is stored with the week it starts in and that week's start date
 The training week and later dates do not change when one workout is done early or late.
 
 - **Planned ahead:** the athlete moves it in Program. It shows on the new date only. If that date has a workout, the two trade places.
-- **Started on a rest day without moving it:** it counts, and Today offers the next one.
+- **Started on a rest day without moving it:** it counts, and Today shows it as done for the rest of that day.
 - **A later workout started on a training day:** it takes today's place and the ones between shift down.
 
 A finished workout shows only on the day it was done.
 
 ### Several moved workouts
 
-A moved workout stays on its date whenever its slot survives and the date is free. If the new days have no place for it, or put another workout on its date, it still keeps its date and that week's last other workout makes way. The sheet doesn't ask: the move was the athlete's own choice, and Program can change it.
+A moved workout stays on its date, in its own week or any other, whenever its slot survives and the date is free. If the new days have no place for it, or put another workout on its date, it still keeps its date and that week's last other workout makes way. The sheet doesn't ask: the move was the athlete's own choice, and Program can change it.
 
 ### Swapped workouts
 
@@ -62,7 +62,7 @@ The change starts with the first program week that has no finished, paused or op
 
 ### Which dates a workout can move to
 
-Program only moves a workout within its Sunday to Saturday week, and the streak counts the same weeks. For a workout in the program's last week, the server also accepts a date up to 7 days later, but Program doesn't offer those dates. The picker lists the days Monday to Sunday. Moves to any week are approved and not built yet: `docs/training-calendar/SPEC.md`.
+The server lets an unfinished workout move to today or any later day, in any week or month. Program still offers only the workout's own Sunday to Saturday week until its new views are built: `docs/training-calendar/SPEC.md`. The streak counts Sunday to Saturday weeks. The picker lists the days Monday to Sunday.
 
 ## Not covered
 

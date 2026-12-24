@@ -1,10 +1,4 @@
-import {
-  computeAuthState,
-  isTrainer,
-  isAthlete,
-  hasCompletedIntake,
-  type AuthInputState,
-} from '../authState'
+import { computeAuthState, type AuthInputState } from '../authState'
 
 interface MockConvexUser {
   _id: string
@@ -185,55 +179,5 @@ describe('computeAuthState - Role', () => {
     const result = computeAuthState(input)
 
     expect(result.role).toBe('client')
-  })
-})
-
-describe('isTrainer', () => {
-  it("returns true for 'trainer' role", () => {
-    expect(isTrainer('trainer')).toBe(true)
-  })
-
-  it("returns false for 'client' role", () => {
-    expect(isTrainer('client')).toBe(false)
-  })
-
-  it('returns false for null role', () => {
-    expect(isTrainer(null)).toBe(false)
-  })
-
-  it('returns false for other roles', () => {
-    expect(isTrainer('admin')).toBe(false)
-  })
-})
-
-describe('isAthlete', () => {
-  it("returns true for 'client' role", () => {
-    expect(isAthlete('client')).toBe(true)
-  })
-
-  it("returns false for 'trainer' role", () => {
-    expect(isAthlete('trainer')).toBe(false)
-  })
-
-  it('returns false for null role', () => {
-    expect(isAthlete(null)).toBe(false)
-  })
-})
-
-describe('hasCompletedIntake', () => {
-  it('returns true when intakeCompletedAt is set', () => {
-    expect(hasCompletedIntake({ intakeCompletedAt: Date.now() })).toBe(true)
-  })
-
-  it('returns false when intakeCompletedAt is undefined', () => {
-    expect(hasCompletedIntake({ intakeCompletedAt: undefined })).toBe(false)
-  })
-
-  it('returns false when intakeCompletedAt is 0', () => {
-    expect(hasCompletedIntake({ intakeCompletedAt: 0 })).toBe(false)
-  })
-
-  it('returns false for null user', () => {
-    expect(hasCompletedIntake(null)).toBe(false)
   })
 })

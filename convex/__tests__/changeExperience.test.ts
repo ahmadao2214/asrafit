@@ -397,7 +397,8 @@ describe('changeExperience: what stays', () => {
     expect((await open.athlete.today(8))?.name).toBe('Novice W1D3')
     const done = await pick('W1D1')
     expect(done.focus).toBeUndefined()
-    expect((await done.athlete.today(8))?.name).toBe('Novice W1D2')
+    expect(await done.athlete.today(8)).toBeNull()
+    expect((await done.athlete.today(9))?.name).toBe('Novice W1D2')
   })
 })
 
@@ -494,7 +495,7 @@ describe('changeExperience: the check-in after it', () => {
     ])
     const open = (await athlete.shown(34)).filter((w) => w.phase === 'GPP' && !w.isCompleted)
     expect(open[0]).toMatchObject({ name: 'Advanced W1D1', week: 1, day: 1 })
-    expect((await athlete.today(34))?.name).toBe('Advanced W1D1')
+    expect((await athlete.today(35))?.name).toBe('Advanced W1D1')
   })
 
   it('is not counted as a check-in', async () => {

@@ -657,45 +657,5 @@ declare module 'tamagui' {
 
 // ── EXPORTS FOR COMPONENTS ──
 
-export type IntensityLevel = 'low' | 'medium' | 'high'
-
-export const intensityThemeMap = {
-  low: 'intensity_low',
-  medium: 'intensity_medium',
-  high: 'intensity_high',
-} as const
-
-// GPP Category IDs to accent colors
-export const categoryAccentColors = {
-  1: {
-    primary: categoryColors.catEndurance,
-    light: categoryColors.catEnduranceLight,
-    dark: categoryColors.catEnduranceDark,
-  },
-  2: {
-    primary: categoryColors.catPower,
-    light: categoryColors.catPowerLight,
-    dark: categoryColors.catPowerDark,
-  },
-  3: {
-    primary: categoryColors.catRotation,
-    light: categoryColors.catRotationLight,
-    dark: categoryColors.catRotationDark,
-  },
-  4: {
-    primary: categoryColors.catStrength,
-    light: categoryColors.catStrengthLight,
-    dark: categoryColors.catStrengthDark,
-  },
-} as const
-
 /** The light primary: the whiteboard button face (issue #210). */
 export const brandPrimary = LIGHT_PRIMARY
-
-/** Tab bar label colors, for React Navigation (outside Tamagui's theme). */
-export const tabTints = {
-  light: { active: lightTheme.tabActive, inactive: lightTheme.tabInactive },
-  dark: { active: darkTheme.tabActive, inactive: darkTheme.tabInactive },
-} as const
-export const brandAccent = '#F97316'
-export const brandNavy = '#0F172A'

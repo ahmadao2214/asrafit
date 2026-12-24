@@ -197,5 +197,3 @@ export function createSkinToneStore(storage: SkinToneStorage) {
     reset: () => choose(DEFAULT_SKIN_TONE),
   }
 }
-
-export type SkinToneStore = ReturnType<typeof createSkinToneStore>

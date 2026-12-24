@@ -1,20 +1,4 @@
-import {
-  bandHeight,
-  daysSummary,
-  mixHex,
-  monthGrid,
-  spokenWeeks,
-  workoutShortName,
-} from '../firstRunStory'
-
-describe('mixHex', () => {
-  it('returns the base at 0, the color at 1, and a blend between', () => {
-    expect(mixHex('#FFFFFF', '#000000', 0)).toBe('#000000')
-    expect(mixHex('#FFFFFF', '#000000', 1)).toBe('#FFFFFF')
-    expect(mixHex('#FFFFFF', '#000000', 0.5)).toBe('#808080')
-    expect(mixHex('#fff', '#000', 0.5)).toBe('#808080')
-  })
-})
+import { daysSummary, monthGrid, workoutShortName } from '../firstRunStory'
 
 describe('daysSummary', () => {
   it('counts sessions and lists days Monday first', () => {
@@ -44,13 +28,5 @@ describe('workoutShortName', () => {
   it('drops the block suffix', () => {
     expect(workoutShortName('Lower Body A - Foundation')).toBe('Lower Body A')
     expect(workoutShortName('Power & Conditioning')).toBe('Power & Conditioning')
-  })
-})
-
-describe('Program header helpers', () => {
-  it('reads a phase segment aloud and sizes the band below the safe area', () => {
-    expect(spokenWeeks(0, 4)).toBe('weeks 1 to 4')
-    expect(spokenWeeks(2, 1)).toBe('week 3')
-    expect(bandHeight(44)).toBe(234)
   })
 })

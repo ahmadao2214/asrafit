@@ -22,9 +22,9 @@ import { ExerciseUnavailable } from './exerciseSelection'
 import { estimateSessionMinutes } from './intensityScaling'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
-import { addDays, parseDate, trainingSchedule } from './trainingDays'
+import { slotDates } from './slotDates'
+import { addDays, parseDate } from './trainingDays'
 import { localDayOf, weeksOnPlanOf } from './userPrograms'
-import { moveWindow, slotDates } from './workoutCalendar'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
 import { coachingCues } from '../lib/workoutScreens'
 
@@ -52,8 +52,8 @@ const scheduled = v.object({
   name: v.union(v.string(), v.null()),
   minutes: v.union(v.number(), v.null()),
   status: v.union(statusValidator, v.null()),
-  /** The dates it can move to, or null when it has to stay. */
-  canMove: v.union(v.object({ from: v.string(), to: v.string() }), v.null()),
+  /** The first date it can move to, or null when it has to stay. */
+  canMove: v.union(v.object({ from: v.string() }), v.null()),
 })
 
 export const readSchedule = internalQuery({
@@ -74,10 +74,9 @@ export const readSchedule = internalQuery({
     const { user, program } = found
 
     const completion = await loadProgramCompletion(ctx, program)
-    const schedule = trainingSchedule(program, completion.intake)
-    const dates = slotDates(program, schedule, completion, args)
+    const dates = slotDates(program, completion, args)
     const open = await openSession(ctx, user)
-    const inRange = schedule.slots
+    const inRange = dates.schedule.slots
       .map((slot) => ({ slot, date: dates.shown(slot) }))
       .filter(({ date }) => date >= range.from && date <= range.to)
       .sort((a, b) => (a.date < b.date ? -1 : 1))
@@ -94,9 +93,6 @@ export const readSchedule = internalQuery({
         const { template, session, status } = workout
         // An open workout holds every repeat of it where it is, as the app does
         const fixed = status === 'finished' || open?.templateId === template._id
-        const window = moveWindow(date, schedule, args)
-        const canMove =
-          !fixed && window.from <= window.to && !(window.from === date && window.to === date)
         return {
           date,
           weekday,
@@ -105,7 +101,7 @@ export const readSchedule = internalQuery({
           name: template.name,
           minutes: await minutesOf(ctx, found, template, { session, week: slot.week }),
           status,
-          canMove: canMove ? { from: window.from, to: window.to } : null,
+          canMove: fixed ? null : { from: isoDate(athleteToday(args)) },
         }
       })
     )
