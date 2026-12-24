@@ -613,6 +613,25 @@ describe('Node test split between bun test and Jest', () => {
     expect(Object.keys(SLOW_BUN_FILES).filter((file) => !files.includes(file))).toEqual([])
   })
 
+  it('starts what failed last time, then the slowest Jest files', () => {
+    const [slowest, second] = Object.entries(SLOW_JEST_FILES)
+      .sort(([, a], [, b]) => b - a)
+      .map(([file]) => file)
+    const names = ['no-time.test.ts', second, 'failed.test.ts', slowest]
+    // The bigger file has no time, so going by size would put it before the slow ones
+    const hasteFS = { getSize: (file) => (file.endsWith('no-time.test.ts') ? 9 : 1) }
+    const context = { config: { cache: false }, hasteFS }
+    const sequencer = new TimedSequencer()
+    sequencer.hasFailed = (test) => test.path.endsWith('failed.test.ts')
+    const sorted = sequencer.sort(names.map((file) => ({ path: path.join(root, file), context })))
+    expect(sorted.map((test) => path.relative(root, test.path))).toEqual([
+      'failed.test.ts',
+      slowest,
+      second,
+      'no-time.test.ts',
+    ])
+  })
+
   it('shares the slow Jest files between the four shards', () => {
     expect(jestConfig.testSequencer).toBe('<rootDir>/jest/timedSequencer.mjs')
     const files = discoverJestTests()
