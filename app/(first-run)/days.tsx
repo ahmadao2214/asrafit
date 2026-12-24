@@ -1,4 +1,8 @@
-import { FirstRunLoading, FirstRunDaysScreen } from '../../components/screens/onboarding'
+import {
+  EquipmentArtPreload,
+  FirstRunDaysScreen,
+  FirstRunLoading,
+} from '../../components/screens/onboarding'
 import { useFirstRunDays } from '../../hooks/useFirstRunScreens'
 import { useSportScheme } from '../../hooks/useSportScheme'
 
@@ -7,5 +11,10 @@ export default function FirstRunDays() {
   const scheme = useSportScheme()
   const adapted = useFirstRunDays()
   if (!adapted.ready) return <FirstRunLoading scheme={scheme} />
-  return <FirstRunDaysScreen {...adapted.props} />
+  return (
+    <>
+      <FirstRunDaysScreen {...adapted.props} />
+      <EquipmentArtPreload scheme={scheme} />
+    </>
+  )
 }
