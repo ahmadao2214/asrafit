@@ -15,7 +15,7 @@ import { useHistoryScreen } from '../../hooks/useHistoryScreen'
  * detail, where Resume Workout or Start Workout picks it back up. Both carry
  * `from=history`, so Back returns here.
  *
- * `hostTabBar`: the tab layout still draws the tab bar until slice 3 swaps it.
+ * `hostTabBar`: the tab layout draws the tab bar.
  */
 export default function HistoryPage() {
   const router = useRouter()

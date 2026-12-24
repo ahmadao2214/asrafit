@@ -172,7 +172,7 @@ export const getWeekOverview = query({
 /**
  * Get all templates for a phase (phase overview)
  *
- * HYBRID MODEL: Athletes can browse entire phase to plan ahead.
+ * Athletes can browse the entire phase to plan ahead.
  * Only unlocked phases are accessible (GPP always, then SPP, then SSP).
  */
 export const getPhaseOverview = query({

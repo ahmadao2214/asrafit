@@ -2,11 +2,11 @@
 
 ## UI Craft: AI for UI First (Subtract Before Adding)
 
-Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** skills (`emil-unslop-design`, `emil-ui-review`, `emil-design-foundations`, `emil-ui-polish` in `~/.claude/skills/`). Apply them *before* `impeccable` or any other design skill — including on small iterative fixes, not just new screens.
+Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** skills (`emil-unslop-design`, `emil-ui-review`, `emil-design-foundations`, `emil-ui-polish` in `~/.claude/skills/`). Apply them _before_ `impeccable` or any other design skill — including on small iterative fixes, not just new screens.
 
 - **One control per action:** Never place two controls or two visual cues on the same screen or inside the same tappable container that perform the exact same action (e.g., never pair a pencil icon and an inline "+ load" label inside one tappable set row, and never ship two Share buttons for the same payload).
 - **One signal per state:** Don't stack redundant words beside an unambiguous glyph (e.g., a checkmark alone means Done visually; keep `"Done"` in `accessibilityLabel` for VoiceOver, and only add a word when the glyph is ambiguous, like `"Skipped"`).
-- **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask *"what breaks if this is gone?"* and *"what on this screen already does this job?"* If nothing breaks or another element already does it, delete it.
+- **Subtract first:** Before adding any icon, caption, badge, divider, or helper line, ask _"what breaks if this is gone?"_ and _"what on this screen already does this job?"_ If nothing breaks or another element already does it, delete it.
 - **Inspect real pixels before shipping:** Check the rendered screen (simulator or web export) with a squint test for mismatched baselines, stacked `+` icons, or duplicate cues — passing unit tests alone does not prove visual restraint.
 
 ## Keyboard and safe areas
@@ -20,22 +20,24 @@ Every UI build, tweak, or review starts with Emil Kowalski's **"AI for UI"** ski
 
 The app tracks 1RM (One Rep Max) for these core compound lifts, defined in `/convex/userMaxes.ts` (`CORE_LIFT_SLUGS`):
 
-| Slug | Name | Notes |
-|------|------|-------|
-| `back_squat` | Back Squat | Lower body primary |
-| `bench_press` | Bench Press | Upper body push. "Chest press" means Bench Press in this app. |
-| `trap_bar_deadlift` | Trap Bar Deadlift | Posterior chain primary |
+| Slug                | Name              | Notes                                                         |
+| ------------------- | ----------------- | ------------------------------------------------------------- |
+| `back_squat`        | Back Squat        | Lower body primary                                            |
+| `bench_press`       | Bench Press       | Upper body push. "Chest press" means Bench Press in this app. |
+| `trap_bar_deadlift` | Trap Bar Deadlift | Posterior chain primary                                       |
 
 ## Workout Template Naming
 
 Workouts can be reordered, so template names are descriptive and carry no day numbers:
 
 **Good:**
+
 - "Lower Body Foundation"
 - "Upper Push/Pull"
 - "Power & Conditioning"
 
 **Avoid:**
+
 - "Lower Body Foundation - Day 1"
 - "Day 2: Upper Body"
 
@@ -100,11 +102,11 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 
 Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
-| Runner | Directories | File type | Environment |
-|--------|-------------|-----------|-------------|
-| `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs` | Bun, no React Native runtime. One process for all files locally, four in CI, so module state and globals are shared between files. |
-| Jest `node` project | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`) | `*.test.ts`, `*.test.mjs` | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
-| Jest `react-native` project | `app/**/__tests__/`, `components/**/__tests__/` | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`. |
+| Runner                                      | Directories                                                                                                                            | File type                               | Environment                                                                                                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun test` (`scripts/ci/run-bun-tests.mjs`) | `convex/__tests__/`, `lib/__tests__/`, `hooks/__tests__/` (`*.test.ts`); `scripts/**`, `landing/**`, `babel/__tests__/` (`*.test.mjs`) | `*.test.ts`, `*.test.mjs`               | Bun, no React Native runtime. One process for all files locally, four in CI, so module state and globals are shared between files.                                                                                         |
+| Jest `node` project                         | Only the files in `JEST_NODE_FILES` (`scripts/ci/node-test-split.cjs`)                                                                 | `*.test.ts`, `*.test.mjs`               | Node via a plain Babel setup (not `babel.config.js`). For the Playwright runner tests, `@jest-environment jsdom`, `jest.mock('react-native' \| 'expo-*')` that Bun 1.3.5 can't hoist, and `jest.advanceTimersByTimeAsync`. |
+| Jest `react-native` project                 | `app/**/__tests__/`, `components/**/__tests__/`                                                                                        | `*.test.tsx` (`*.test.ts` also matches) | `jest-expo` preset: RN renderer, native module mocks, `babel-preset-expo`.                                                                                                                                                 |
 
 - A new Node test goes to `bun test` by default. Use `JEST_NODE_FILES` for tests that require Jest or launch Chromium. Document the reason beside the entry.
 - Under `bun test` files share a process (one locally, four in CI). Restore what you change in `afterEach` (`jest.useRealTimers()`, `globalThis` properties, spies), and don't rely on two `Date.now()` calls differing: fast runs land in the same millisecond, so step the clock with fake timers.
@@ -116,6 +118,7 @@ Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Comp
 - A Vitest test from an older branch converts with `node scripts/codemods/vitest-to-jest.mjs <file>`. It is safe to run again, and `--check` lists files that still need it.
 
 ### Test File Locations
+
 - **Components**: `components/<area>/__tests__/<ComponentName>.test.tsx` (e.g. `components/screens/training/__tests__/`), or `components/__tests__/` for top-level components
 - **Screens**: `app/__tests__/<screen-name>.test.tsx`
 - **Lib/Utils**: `lib/__tests__/<module-name>.test.ts`
@@ -124,7 +127,7 @@ Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Comp
 
 ### Writing a test
 
-Copy the setup from the nearest example rather than starting from scratch. A component or screen test renders inside `TamaguiProvider` and mocks `convex/react`, `expo-router`, `react-native-safe-area-context` and `useAuth` as needed. Cover interactions, conditional rendering, and the loading and error states.
+Copy the setup from the nearest example rather than starting from scratch. A component or screen test renders inside `TamaguiProvider` and mocks `convex/react`, `expo-router`, `react-native-safe-area-context` and `useAuth` as needed. Cover interactions, conditional rendering, and the loading and error states. Keep one test for each distinct failure, and prefer a real screen or Convex operation over a test that copies its logic.
 
 - Component: `components/system/__tests__/TypographyButton.test.tsx`
 - Screen: `app/__tests__/training-science.test.tsx`
@@ -132,6 +135,7 @@ Copy the setup from the nearest example rather than starting from scratch. A com
 - Convex: `convex/__tests__/userMaxes.test.ts`, and with `convex-test`: `convex/__tests__/authGuards.test.ts`
 
 ### Running Tests
+
 ```bash
 bun run test                     # every test once: bun test, then Jest
 bun run test -- <pattern>        # routes matching file(s) to bun test and/or Jest automatically

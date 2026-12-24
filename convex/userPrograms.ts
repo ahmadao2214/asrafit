@@ -242,7 +242,7 @@ export function weeksOnPlanOf(
 /**
  * Get user's progress summary with all metrics
  *
- * HYBRID MODEL: Shows scheduled workout + unlocked phases for browsing
+ * Shows the scheduled workout and the unlocked phases
  * PROGRESS METRICS: Completion (days/weeks/blocks), coverage, consistency
  */
 export const getProgressSummary = query({
@@ -299,7 +299,7 @@ export const getProgressSummary = query({
     const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
 
     return {
-      // Scheduled workout pointer (HYBRID MODEL)
+      // Scheduled workout pointer
       scheduledPhase: program.currentPhase,
       scheduledWeek: program.currentWeek,
       scheduledDay: program.currentDay,

@@ -334,12 +334,12 @@ function WipeNumeral({
 }
 
 /**
- * The athlete's week on Today and Program (DESIGN.md): "WEEK" in the
+ * The athlete's week on Program (DESIGN.md): "WEEK" in the
  * words, then the number, Barlow Condensed, tabular, on one baseline. No box
  * and no other cell: no phase badge, since the ruler and the week card own
- * the phase. It is 44pt tall on both tabs.
+ * the phase. It is 44pt tall.
  *
- * On Program it is alive: it shows the week the ruler is on, its numeral in
+ * It is alive: it shows the week the ruler is on, its numeral in
  * that phase's marker (`phaseMarker`), or in the words at 0.72 when the
  * week is locked, and it wipes from one number to the next.
  */

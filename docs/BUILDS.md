@@ -172,6 +172,9 @@ App Store release goes back to the `production` profile.
 - **Credentials.** The iOS distribution certificate and provisioning profile
   expire once a year, and a build with expired ones fails. Check the dates, and
   renew them, with `npx eas-cli credentials -p ios` (needs the Apple login).
+- **Store privacy answers.** Before the next App Store or Play release, check
+  that both list gender: linked to the athlete, used for app functionality, not
+  for tracking (App Store privacy answers and Play's data safety form, #306).
 - **Apple agreements.** If an upload fails with "Unable to find Apple ID" or
   a 403, check for an unaccepted agreement in App Store Connect first, wait
   about 10 minutes after accepting, then resubmit (rule 4).
@@ -222,8 +225,8 @@ Don't roll production Convex back past the First Run save (#448, 2026-12-23).
 The app names the account in every plan save (`expectedClerkId`), so a save that
 waited offline can't land on whoever signed in meanwhile. An older server
 refuses that argument, and the app doesn't retry without it: plan saves and the
-Profile gender save would fail. Keep the bug report, tour and expiry functions
-too, for installed apps that call them.
+Profile gender save would fail. Keep the bug report, tour and expiry functions,
+and the arguments they accept, for installed apps that call them.
 
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only

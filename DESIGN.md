@@ -27,7 +27,7 @@ Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `sche
 
 ## Type roles
 
-Two faces: Barlow Condensed for headlines and Plus Jakarta Sans for everything else. Do not add another. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
+Two faces: Barlow Condensed (`$display`) for the Display title and the big numbers (the scorebug week, Today's readouts, the seal, a load being edited), and Plus Jakarta Sans (`$body`) for everything else. Do not add another, and don't use `$heading`: it is Bebas Neue, the old face. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
 
 | Role       | Face                       | When to use                                                   |
 | ---------- | -------------------------- | ------------------------------------------------------------- |
@@ -206,7 +206,7 @@ A wait shows one thing, and nothing at all for its first 450 ms (`LOADING_MARK_D
 
 `FailedScreen` (`components/failed/`) is every screen that fails in the app: a tab, a workout, the First Run, a reassessment.
 
-- **The picture is the athlete's own kit, broken**: a flat ball beside its pump, a snapped stick, a sunken lane rope. All 28 sports have one (`lib/brokenKit/`), drawn with the loading mark's chalk or chisel tip, Ember for the kit and the words colour for what is around it. A kettlebell on its side stands in while the sport is unknown. No faces, no warning signs, no bug.
+- **The picture is the athlete's own kit, broken**: a flat ball beside its pump, a snapped stick, a sunken lane rope. Every sport has one (`lib/brokenKit/`), drawn with the loading mark's chalk or chisel tip, Ember for the kit and the words colour for what is around it. A kettlebell on its side stands in while the sport is unknown. No faces, no warning signs, no bug.
 - It breaks once as the screen opens, then rests. **"Try again" mends it**, in 1.6 seconds, and only then asks again. Under Reduce Motion the broken kit stands still and "Try again" asks at once.
 - Under it, in order: what didn't load, one line about what is safe, "Try again" as the only filled button, the way out where there is no tab bar, then "Report a bug" as plain text.
 - A screen reader hears the words, never the picture.
