@@ -20,6 +20,7 @@ import {
   parseArgs,
   splitFiles,
   SLOW_BUN_FILES,
+  SLOW_JEST_FILES,
   takeProcesses,
   takeShard,
   selectFiles,
@@ -609,6 +610,18 @@ describe('Node test split between bun test and Jest', () => {
     // A renamed or deleted file would leave its time behind
     const files = bunTestFiles()
     expect(Object.keys(SLOW_BUN_FILES).filter((file) => !files.includes(file))).toEqual([])
+  })
+
+  it('shares the slow Jest files between the four shards', () => {
+    expect(jestConfig.testSequencer).toBe('<rootDir>/jest/timedSequencer.mjs')
+    const files = discoverJestTests()
+    expect(Object.keys(SLOW_JEST_FILES).filter((file) => !files.includes(file))).toEqual([])
+    const shards = splitFiles(files, 4, SLOW_JEST_FILES, 1)
+    expect(shards.flat().sort()).toEqual(files)
+    const seconds = shards.map((shard) =>
+      shard.reduce((sum, file) => sum + (SLOW_JEST_FILES[file] ?? 1), 0)
+    )
+    expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(2)
   })
 
   it('reads --shard and passes the other args on', () => {
