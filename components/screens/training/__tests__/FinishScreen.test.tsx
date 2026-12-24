@@ -22,6 +22,21 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+// A full cloud, worked out for hundreds of frames a test, takes Jest over a minute
+jest.mock('../../../../lib/finish', () => {
+  const real = jest.requireActual('../../../../lib/finish')
+  const withLittleChalk = (Play: new (...args: unknown[]) => object) =>
+    class extends Play {
+      constructor(room: unknown, _grains: number, events: unknown) {
+        super(room, 60, events)
+      }
+    }
+  return {
+    ...real,
+    BumpPlay: withLittleChalk(real.BumpPlay),
+    DropPlay: withLittleChalk(real.DropPlay),
+  }
+})
 
 const finish = (props: Partial<FinishScreenProps> = {}, offline = false) => (
   <TamaguiProvider config={config}>
