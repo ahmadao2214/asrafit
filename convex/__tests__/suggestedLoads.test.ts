@@ -8,7 +8,10 @@ import schema from '../schema'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
+import { getExerciseDose } from '../intensityScaling'
+import { convertLoad, type LoadDose } from '../relatedLoads'
 import { EXERCISES } from '../seedData'
+import * as suggestedLoads from '../suggestedLoads'
 import { ALLOWED } from '../../jest/chatHandsFixture'
 
 const WARMUP = 'dead_bug'
@@ -102,6 +105,7 @@ const setMax = ({ me }: Athlete, exerciseSlug: string, oneRepMax: number) =>
 
 type Row = {
   exercise?: { slug: string }
+  scaledReps?: string
   targetWeight?: number
   loadSource?: string
   estimatedFrom?: { slug: string; oneRepMax: number }
@@ -197,6 +201,24 @@ describe('a suggested weight', () => {
     })
   })
 
+  it('is not worked out by assistant tools that show none: each one reads back through History', async () => {
+    const a = await athlete()
+    const clerkId = 'clerk_load'
+    const search = jest.spyOn(suggestedLoads, 'suggestLoads')
+    try {
+      const { workouts } = await a.t.query(internal.chatPlan.readSchedule, { clerkId })
+      expect(workouts.length).toBeGreaterThan(0)
+      const home = { setup: 'home' as const, gear: ['dumbbell'] }
+      const change = await a.t.query(internal.chatChanges.previewEquipment, { clerkId, ...home })
+      expect(change.reason).toBe('ok')
+      expect(search).not.toHaveBeenCalled()
+      await a.t.query(internal.chatHands.readToday, { clerkId })
+      expect(search).toHaveBeenCalled()
+    } finally {
+      search.mockRestore()
+    }
+  })
+
   it('stays as the workout showed it once started, whatever happens to the max', async () => {
     const a = await athlete()
     await setMax(a, 'bench_press', 180)
@@ -231,6 +253,70 @@ describe('a suggested weight', () => {
     const row = (await preview(a, 1)).db_bench_press
     expect(row).toMatchObject({ targetWeight: 70, loadSource: 'logged', eachHand: true })
     expect(row.estimatedFrom).toBeUndefined()
+  })
+
+  it('carries the heaviest weight where every set got the reps asked for', async () => {
+    const a = await athlete()
+    const reps = Number((await preview(a)).goblet_squat.scaledReps)
+    await train(a, 0, {
+      goblet_squat: [
+        [40, reps],
+        [45, reps],
+        [50, reps - 1],
+      ],
+    })
+    expect((await preview(a, 1)).goblet_squat.targetWeight).toBe(45)
+  })
+
+  it('converts a weight from the phase it was lifted in to this one', async () => {
+    const a = await athlete()
+    const sessionId = await train(a, 0, { goblet_squat: [[60, 20]] })
+    await a.t.run(async (ctx) => {
+      const session = (await ctx.db.get(sessionId))!
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: { ...session.scalingSnapshot!, phase: 'SSP' },
+      })
+    })
+    const exercise = EXERCISES.find((e) => e.slug === 'goblet_squat')!
+    const doseIn = (phase: 'GPP' | 'SSP'): LoadDose =>
+      getExerciseDose({
+        categoryId: 2,
+        phase,
+        ageGroup: '18-35',
+        yearsOfExperience: 3,
+        exercise,
+      })
+    const weight = (await preview(a, 1)).goblet_squat.targetWeight
+    expect(weight).toBe(convertLoad(60, doseIn('SSP'), doseIn('GPP')))
+    expect(weight).toBeLessThan(60)
+  })
+
+  it('never puts less than the empty bar on a barbell lift', async () => {
+    const a = await athlete()
+    await setMax(a, 'trap_bar_deadlift', 400)
+    await train(a, 0, { romanian_deadlift: [[45, 2]] })
+    const row = (await preview(a, 1)).romanian_deadlift
+    expect(row.targetWeight).toBeUndefined()
+    expect(row.maxNeeded).toBeUndefined()
+  })
+
+  it('looks back 60 finished workouts and no further', async () => {
+    const a = await athlete()
+    const sessionId = await train(a, 0, { goblet_squat: [[40, 20]] })
+    const later = (count: number) =>
+      a.t.run(async (ctx) => {
+        const { _id, _creationTime, ...session } = (await ctx.db.get(sessionId))!
+        for (let i = 1; i <= count; i++)
+          await ctx.db.insert('gpp_workout_sessions', {
+            ...session,
+            exercises: [],
+            completedAt: session.completedAt! + i,
+          })
+      })
+    await later(suggestedLoads.WORKOUTS_SEARCHED - 1)
+    expect((await preview(a, 1)).goblet_squat.targetWeight).toBe(40)
+    await later(1)
+    expect((await preview(a, 1)).goblet_squat.targetWeight).toBeUndefined()
   })
 
   it('needs no max once the lift has been logged', async () => {
@@ -289,6 +375,36 @@ describe('a suggested weight', () => {
     expect(rows.db_bench_press).toMatchObject({ targetWeight: estimate, loadSource: 'estimate' })
     // One dumbbell was never ambiguous
     expect(rows.goblet_squat).toMatchObject({ targetWeight: 45, loadSource: 'logged' })
+  })
+
+  it('uses a home Romanian deadlift only once the app said what its weight was', async () => {
+    const a = await athlete()
+    const sessionId = await train(a, 0, { romanian_deadlift: [[95, 20]] })
+    const change = (home: boolean, eachHand: boolean | undefined) =>
+      a.t.run(async (ctx) => {
+        const snapshot = (await ctx.db.get(sessionId))!.scalingSnapshot!
+        await ctx.db.patch(sessionId, {
+          scalingSnapshot: {
+            ...snapshot,
+            warmupPrescriptions: home ? [] : undefined,
+            prescriptions: snapshot.prescriptions!.map((row) => ({ ...row, eachHand })),
+          },
+        })
+      })
+    // What a workout started now saves
+    const saved = (await a.t.run((ctx) => ctx.db.get(sessionId)))!.scalingSnapshot!.prescriptions!
+    const savedFor = (slug: string) =>
+      saved.find((row) => row.exerciseId === a.ids.exerciseIds[slug])?.eachHand
+    expect([savedFor('romanian_deadlift'), savedFor('db_bench_press')]).toEqual([false, true])
+    const carried = async () => (await preview(a, 1)).romanian_deadlift.targetWeight
+    // Before this shipped: at a gym it was the bar, at home it could be dumbbells
+    await change(false, undefined)
+    expect(await carried()).toBe(95)
+    await change(true, undefined)
+    expect(await carried()).toBeUndefined()
+    // Since: a home workout that had a bar says so
+    await change(true, false)
+    expect(await carried()).toBe(95)
   })
 
   it("never reads another athlete's sets, or a workout that was not finished", async () => {

@@ -18,13 +18,13 @@ The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies th
 4. It is 10% lighter in the first year of training, at ages 14–17, and for one-sided lifts. Once, even if several apply. Then it rounds down to 5 lb.
 5. A barbell estimate under 45 lb or a dumbbell under 5 lb shows effort instead. A dumbbell estimate stops at 100 lb, since few gyms have heavier.
 6. A dumbbell weight is one dumbbell. At home without a bar, a Romanian deadlift is a dumbbell in each hand, so its ratio is halved.
-7. The next workout uses the heaviest weight where every set got its reps. If none did, it uses 5 lb under the lightest tried. Nothing goes up by itself.
-8. When a new phase changes the reps or effort, the weight is converted with the same math and goes up by 10% at most, or 5 lb if that is more.
+7. The next workout uses the heaviest weight where every set got its reps. If none did, it uses 5 lb under the lightest tried. If that is under rule 5's floor, it shows effort. Nothing goes up by itself.
+8. When a new phase changes the reps or effort, the weight is converted with the same math and goes up by 10% at most, or 5 lb if that is more. Rule 5's floor applies here too.
 9. An estimate is never saved as a max, never counts as a new best and never feeds another estimate.
 10. A started workout keeps the weights it showed (`scalingSnapshot.prescriptions`).
 11. The three main lifts work exactly as before. Rows, pull-ups, overhead presses, carries, swings and throws stay on effort.
 
-Two limits: only the last 60 finished workouts are searched for a logged weight, and dumbbell weights logged before this shipped aren't reused, because they could mean one dumbbell or both.
+Two limits: only the last 60 finished workouts are searched for a logged weight, and a weight logged before this shipped isn't reused for a lift with a dumbbell in each hand, because it could mean one or both.
 
 ## The ratios
 

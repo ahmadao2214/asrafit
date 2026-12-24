@@ -168,6 +168,9 @@ export function weightIsEachHand(slug: string | undefined, noBarbell = false): b
   )
 }
 
+/** Whether this lift is done with a bar, or a dumbbell in each hand for want of one. */
+export const canSwapBarForPair = (slug: string | undefined) => !!slug && BAR_OR_PAIR.has(slug)
+
 /** First-year athletes, ages 14–17 and one-sided lifts start this much lighter, once. */
 export const LIGHTER_START = 0.9
 /** The empty bar. An estimate under it is no help. */
@@ -175,6 +178,13 @@ export const BARBELL_FLOOR = 45
 export const DUMBBELL_FLOOR = 5
 /** The heaviest dumbbell worth guessing at: few gyms have more. */
 export const DUMBBELL_CEILING = 100
+
+/** The lightest weight worth naming for a related lift. */
+export const loadFloor = (slug: string, noBarbell = false) =>
+  RELATED_LIFTS[slug]?.gear === 'barbell' && !weightIsEachHand(slug, noBarbell)
+    ? BARBELL_FLOOR
+    : DUMBBELL_FLOOR
+
 const STEP = 5
 /** The most a carried weight goes up when the reps or effort change. */
 export const MAX_RAISE = 0.1
@@ -230,8 +240,8 @@ export function estimateLoad(input: {
       share *
       (lighter ? LIGHTER_START : 1)
   )
-  if (lift.gear === 'barbell' && !pairForBar) return weight >= BARBELL_FLOOR ? weight : null
-  return weight >= DUMBBELL_FLOOR ? Math.min(weight, DUMBBELL_CEILING) : null
+  if (weight < loadFloor(input.slug, input.noBarbell)) return null
+  return lift.gear === 'barbell' && !pairForBar ? weight : Math.min(weight, DUMBBELL_CEILING)
 }
 
 export interface LoggedSet {
@@ -244,9 +254,14 @@ export interface LoggedSet {
 /**
  * The weight one workout's sets carry forward: the heaviest at which every set
  * reached the prescribed reps, or 5 lb under the lightest tried when none did.
- * Null when no set was logged with a weight.
+ * 0 when that is under `floor`: there is nothing lighter to load. Null when no
+ * set was logged with a weight.
  */
-export function carriedWeight(sets: readonly LoggedSet[], prescribedReps: string): number | null {
+export function carriedWeight(
+  sets: readonly LoggedSet[],
+  prescribedReps: string,
+  floor = 0
+): number | null {
   const asked = parseDose(prescribedReps)?.value ?? 0
   const reached = new Map<number, boolean>()
   for (const set of sets) {
@@ -258,19 +273,24 @@ export function carriedWeight(sets: readonly LoggedSet[], prescribedReps: string
   }
   if (reached.size === 0) return null
   const done = [...reached].filter(([, all]) => all).map(([weight]) => weight)
-  return done.length > 0 ? Math.max(...done) : Math.max(0, Math.min(...reached.keys()) - STEP)
+  if (done.length > 0) return Math.max(...done)
+  const lighter = Math.min(...reached.keys()) - STEP
+  return lighter >= floor ? Math.max(0, lighter) : 0
 }
 
 /**
  * A logged weight moved from the dose it was lifted at to the one asked for
  * now. The same dose keeps it exactly. A harder one raises it by at most 10%,
- * or 5 lb where that is more.
+ * or 5 lb where that is more. 0 when it comes out under `floor`.
  */
-export function convertLoad(weight: number, from: LoadDose, to: LoadDose): number {
+export function convertLoad(weight: number, from: LoadDose, to: LoadDose, floor = 0): number {
   const before = shareOfMax(from)
   const after = shareOfMax(to)
   if (before === null || after === null || Math.abs(after - before) < 1e-9) return weight
-  const moved = (weight * after) / before
-  if (after < before) return roundDown(moved)
-  return Math.max(weight, roundDown(Math.min(moved, weight + Math.max(weight * MAX_RAISE, STEP))))
+  const exact = (weight * after) / before
+  const moved =
+    after < before
+      ? roundDown(exact)
+      : Math.max(weight, roundDown(Math.min(exact, weight + Math.max(weight * MAX_RAISE, STEP))))
+  return moved >= floor ? moved : 0
 }

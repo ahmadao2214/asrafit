@@ -15,7 +15,9 @@ import {
   carriedWeight,
   convertLoad,
   estimateLoad,
+  canSwapBarForPair,
   isCoreLift,
+  loadFloor,
   weightIsEachHand,
   type CoreLift,
   type LoadDose,
@@ -80,14 +82,18 @@ interface LastLogged {
 
 /**
  * The last weight in one finished workout for one lift, with the dose it was
- * done at. A session saved its own `eachHand`: a dumbbell weight from before
- * the app said "each hand" could be one dumbbell or both, so it isn't used.
+ * done at. A session saved its own `eachHand`: a pair's weight from before the
+ * app said "each hand" could be one dumbbell or both, so it isn't used. Nor is
+ * a bar lift's from a home workout then, which could have been dumbbells.
  */
 function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLogged | null {
   const snapshot = session.scalingSnapshot
   if (!snapshot || (snapshot.doseVersion ?? 1) < 2) return null
   const saved = snapshot.prescriptions?.find((row) => row.exerciseId === exercise._id)
   if ((saved?.eachHand ?? false) !== eachHand) return null
+  // Only a home workout saved its warm-up's exercises
+  const atHome = snapshot.warmupPrescriptions !== undefined
+  if (saved?.eachHand === undefined && atHome && canSwapBarForPair(exercise.slug)) return null
   const sets: LoggedSet[] = session.exercises
     .filter((record) => record.exerciseId === exercise._id)
     .flatMap((record) => record.sets)
@@ -96,7 +102,7 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
     exercise,
     profile: snapshot,
   })
-  const weight = carriedWeight(sets, dose.scaledReps)
+  const weight = carriedWeight(sets, dose.scaledReps, loadFloor(exercise.slug, eachHand))
   return weight === null ? null : { weight, dose: doseOf(dose) }
 }
 
@@ -184,7 +190,7 @@ export async function suggestLoads<R extends Row>(
     const parent = isCoreLift(slug) ? slug : lift?.parent
     const last = lift && logged.get(row.exerciseId)
     if (last) {
-      const weight = convertLoad(last.weight, last.dose, doseOf(row))
+      const weight = convertLoad(last.weight, last.dose, doseOf(row), loadFloor(slug, noBarbell))
       // Nothing lighter to offer after a miss: back to effort, never to an
       // estimate, which could be heavier than what they missed
       return weight > 0

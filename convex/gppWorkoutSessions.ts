@@ -49,6 +49,7 @@ import {
   sessionIntensity,
 } from './doses'
 import { suggestLoads } from './suggestedLoads'
+import { canSwapBarForPair } from './relatedLoads'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -1257,7 +1258,10 @@ export const startSession = mutation({
                       from: row.estimatedFrom,
                     },
                   }),
-                eachHand: row.eachHand,
+                // A lift done with a bar or dumbbells says which, even when it is the
+                // bar: one that doesn't is from before the app asked
+                eachHand:
+                  row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),
               },
             ]
       ),

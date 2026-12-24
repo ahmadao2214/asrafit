@@ -185,12 +185,18 @@ type DosedRow = Doc<'program_templates'>['exercises'][number] & {
  * saved choices, or the exercises a start now would choose (a Novice gets Box
  * Jump where the template still says Depth Jump), at the sets of the slot's
  * own week. Rows keep template order, so template indices still address them.
+ * `weights: false` leaves out the suggested weights, which read back through
+ * the athlete's finished workouts, for a caller that doesn't show them.
  */
 export async function resolvedRows(
   ctx: QueryCtx,
   { user, program }: Athlete,
   template: Doc<'program_templates'>,
-  { session, week }: { session?: Doc<'gpp_workout_sessions'> | null; week: number }
+  {
+    session,
+    week,
+    weights = true,
+  }: { session?: Doc<'gpp_workout_sessions'> | null; week: number; weights?: boolean }
 ): Promise<DosedRow[]> {
   if (session) {
     const [exercises, maxes] = await Promise.all([
@@ -206,14 +212,8 @@ export async function resolvedRows(
     loadMaxes(ctx, user._id),
   ])
   const templateWeek = mapUserWeekToTemplateWeek(week, program.weeksPerPhase)
-  return suggestLoads(
-    ctx,
-    user._id,
-    dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment),
-    profile,
-    maxes,
-    equipment.setup
-  )
+  const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
+  return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup) : rows
 }
 
 /**

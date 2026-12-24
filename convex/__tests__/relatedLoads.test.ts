@@ -8,6 +8,7 @@ import {
   carriedWeight,
   convertLoad,
   estimateLoad,
+  loadFloor,
   shareOfMax,
   weightIsEachHand,
   type LoadDose,
@@ -143,6 +144,16 @@ describe('carriedWeight', () => {
     expect(carriedWeight([set(5, 3)], '8')).toBe(0)
   })
 
+  it('has nothing to offer when a miss would leave less than the empty bar', () => {
+    const bar = loadFloor('romanian_deadlift')
+    expect(carriedWeight([set(45, 6), set(45, 7)], '8', bar)).toBe(0)
+    expect(carriedWeight([set(50, 6)], '8', bar)).toBe(45)
+    // They did lift it: a lighter bar is theirs to know about
+    expect(carriedWeight([set(35, 8)], '8', bar)).toBe(35)
+    // At home it is two dumbbells, which do come lighter
+    expect(carriedWeight([set(45, 6)], '8', loadFloor('romanian_deadlift', true))).toBe(40)
+  })
+
   it('reads a count that was never typed as done, and a side as one side', () => {
     expect(carriedWeight([set(40)], '8')).toBe(40)
     expect(carriedWeight([set(40, 8)], '8 each side')).toBe(40)
@@ -172,6 +183,14 @@ describe('convertLoad', () => {
     expect(convertLoad(55, TEN, SIX)).toBe(60)
     expect(convertLoad(200, TEN, SIX)).toBe(220)
     expect(convertLoad(20, TEN, SIX)).toBeLessThanOrEqual(25)
+  })
+
+  it('has nothing to offer when an easier dose leaves less than the empty bar', () => {
+    const bar = loadFloor('front_squat')
+    expect(convertLoad(45, SIX, TEN)).toBe(35)
+    expect(convertLoad(45, SIX, TEN, bar)).toBe(0)
+    expect(convertLoad(100, SIX, TEN, bar)).toBe(convertLoad(100, SIX, TEN))
+    expect(convertLoad(45, SIX, TEN, loadFloor('db_bench_press'))).toBe(35)
   })
 
   it('never lowers it for a harder dose, nor raises it for an easier one', () => {
