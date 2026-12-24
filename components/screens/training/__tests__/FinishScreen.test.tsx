@@ -1,5 +1,6 @@
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import * as Haptics from 'expo-haptics'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { OfflineLineContext } from '../../../../hooks/useOffline'
@@ -115,6 +116,26 @@ describe('FinishScreen', () => {
     view.rerender(finish({ ...failed, leaving: true }))
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not bump over a save that failed first, or under the check-in', () => {
+    const knocks = Haptics.impactAsync as jest.Mock
+    knocks.mockClear()
+    const prompt = {
+      ...workout.FINISH_CHECK_IN_PROMPT,
+      onPrimary: jest.fn(),
+      onSecondary: jest.fn(),
+    }
+    const view = render(finish())
+    layOut()
+    for (const props of [{ saveState: 'failed' } as const, { prompt }]) {
+      view.rerender(finish(props))
+      wait(4000)
+      expect(knocks).not.toHaveBeenCalled()
+    }
+    view.rerender(finish())
+    wait(2500)
+    expect(knocks).toHaveBeenCalledTimes(1)
   })
 
   it('shows no picture for a workout already finished on another device', () => {

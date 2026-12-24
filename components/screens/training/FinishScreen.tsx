@@ -139,6 +139,7 @@ function FinishInner({
         <Bump
           scheme={scheme}
           words={words}
+          hold={hidden || failed}
           accessibilityLabel={failed ? undefined : 'Workout complete'}
           onMet={() => setMet(true)}
           testID={`${testID}-picture`}

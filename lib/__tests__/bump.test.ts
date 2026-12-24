@@ -122,6 +122,16 @@ describe('the bump', () => {
     expect(biggestStep).toBeLessThan(furthest / 4)
   })
 
+  it('starts the swing from wherever the coach is, for the earliest tap too', () => {
+    const { play } = bump()
+    run(play, 0.1)
+    const before = part(play, 'coach')!
+    tap(play)
+    play.advance(FRAME)
+    const after = part(play, 'coach')!
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(5)
+  })
+
   it('wipes the chalk near a finger, and a wipe is no tap', () => {
     const { play, onHit } = bump()
     run(play, 3)
@@ -196,6 +206,13 @@ describe('where the bump sits', () => {
     expect(play.advance(FRAME)).toBe(false)
   })
 
+  it('still comes to rest when it is told the same size again', () => {
+    const { play } = bump()
+    run(play, 3)
+    play.resize({ ...PHONE })
+    expect(run(play, 12)).toBe(false)
+  })
+
   it('starts from the new size at once when the phone turns', () => {
     const { play } = bump()
     play.finish()
@@ -217,6 +234,23 @@ describe('the chalk', () => {
     dust.burst(0, 0, 0, 1)
     dust.step(FRAME)
     expect(grains(dust)).toBeLessThan(full * 0.75)
+  })
+
+  it('gets cheaper every time it is thinned, but never runs out of chalk', () => {
+    const dust = new ChalkDust(600)
+    dust.burst(0, 0, 0, 1)
+    dust.step(FRAME)
+    const full = grains(dust)
+    dust.thin()
+    const once = grains(dust)
+    dust.thin()
+    expect(grains(dust)).toBeLessThan(once * 0.75)
+    for (let i = 0; i < 20; i++) dust.thin()
+    expect(grains(dust)).toBeGreaterThan(full / 5)
+    while (dust.step(0.1));
+    dust.burst(0, 0, 0, 1)
+    dust.step(FRAME)
+    expect(grains(dust)).toBeGreaterThan(full / 5)
   })
 
   it('stays within its room however often it is bumped', () => {

@@ -21,14 +21,18 @@ jest.mock('expo-haptics', () => ({
 const mockReduced = { value: false as boolean | null }
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced.value }))
 
+const mockFocused = { value: true }
+jest.mock('../../../hooks/useScreenFocused', () => ({ useScreenFocused: () => mockFocused.value }))
+
 import { Bump } from '../Bump'
 
 const onMet = jest.fn()
 const WORDS = { left: 16, height: 150 }
-const bump = (scheme: Scheme = 'chalkboard', words: typeof WORDS | null = WORDS) => (
+const bump = (scheme: Scheme = 'chalkboard', words: typeof WORDS | null = WORDS, hold = false) => (
   <Bump
     scheme={scheme}
     words={words}
+    hold={hold}
     onMet={onMet}
     accessibilityLabel="Workout complete"
     testID="bump"
@@ -59,6 +63,7 @@ describe('Bump', () => {
     jest.useFakeTimers()
     jest.clearAllMocks()
     mockReduced.value = false
+    mockFocused.value = true
     recordMockCanvasCalls(true)
   })
   afterEach(() => {
@@ -152,6 +157,63 @@ describe('Bump', () => {
     jest.spyOn(performance, 'now').mockImplementation(() => (clock += 15))
     wait(200)
     expect(thin).toHaveBeenCalled()
+  })
+
+  it('puts up with one pause: that is no slow phone', () => {
+    const thin = jest.spyOn(ChalkDust.prototype, 'thin')
+    render(bump())
+    layOut()
+    wait(2500)
+    let [clock, reads] = [0, 0]
+    // One frame of 60 ms among quick ones
+    jest.spyOn(performance, 'now').mockImplementation(() => (clock += ++reads === 2 ? 60 : 1))
+    wait(300)
+    expect(reads).toBeGreaterThan(10)
+    expect(thin).not.toHaveBeenCalled()
+  })
+
+  it('stops and never knocks once the athlete is on another screen', () => {
+    const view = render(bump())
+    layOut()
+    wait(1000)
+    mockFocused.value = false
+    view.rerender(bump())
+    expect(draws(5000)).toBe(false)
+    expect(knocks()).toHaveLength(0)
+    mockFocused.value = true
+    view.rerender(bump())
+    wait(1500)
+    expect(knocks()).toHaveLength(1)
+  })
+
+  it('waits to meet while it is held, taps or not, and bumps once it is let go', () => {
+    const view = render(bump())
+    layOut()
+    wait(1000)
+    view.rerender(bump('chalkboard', WORDS, true))
+    tap()
+    expect(draws(5000)).toBe(false)
+    expect(knocks()).toHaveLength(0)
+    view.rerender(bump())
+    wait(1500)
+    expect(knocks()).toHaveLength(1)
+  })
+
+  it('lets chalk already in the air settle while it is held', () => {
+    const view = render(bump())
+    layOut()
+    wait(2500)
+    view.rerender(bump('chalkboard', WORDS, true))
+    expect(draws()).toBe(true)
+  })
+
+  it('comes to rest after the phone switches to another color scheme', () => {
+    const view = render(bump())
+    layOut()
+    wait(3000)
+    view.rerender(bump('whiteboard'))
+    wait(12_000)
+    expect(draws(1000)).toBe(false)
   })
 
   it('does not wait longer on a phone that draws nine frames a second', () => {

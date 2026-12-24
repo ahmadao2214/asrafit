@@ -10,6 +10,7 @@ import {
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import { useScreenFocused } from '../../hooks/useScreenFocused'
 import { BumpPlay } from '../../lib/bump'
 import { hitFeedback } from '../../lib/haptics'
 import { captureBoundaryError } from '../../lib/sentry'
@@ -23,9 +24,10 @@ const GRAINS = Platform.OS === 'web' ? 5200 : 3600
 const LONGEST_FRAME = 0.034
 /** Waiting for the bump keeps to the clock, so a slow phone doesn't wait longer. */
 const LONGEST_WAITING_FRAME = 0.25
-/** Working out a frame should leave time to draw it. Over this, there is less chalk. */
+/** Working out a frame should leave time to draw it. */
 const FRAME_BUDGET_MS = 9
-const FRAMES_TO_JUDGE = 4
+/** This many frames in a row over it, and there is less chalk. One pause is not a slow phone. */
+const SLOW_FRAMES = 4
 
 /** Drags here wipe chalk, so the browser must not scroll the page with them. */
 const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : null
@@ -41,12 +43,15 @@ const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle)
 export function Bump({
   scheme,
   words,
+  hold = false,
   accessibilityLabel,
   onMet,
   testID,
 }: {
   scheme: Scheme
   words: { left: number; height: number } | null
+  /** Now is not the time to celebrate: the fists wait to meet until it is. */
+  hold?: boolean
   /** Left out, screen readers skip the picture. */
   accessibilityLabel?: string
   /** The fists met, or the picture can't play. */
@@ -57,10 +62,13 @@ export function Bump({
   const startupStill = useStartupReducedMotion()
   const still = useReducedMotion() ?? startupStill
   const tone = useActiveSkinTone()
+  // Done can leave before the hit, and the workout can stay mounted under Today
+  const focused = useScreenFocused()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const play = useRef<BumpPlay | null>(null)
   const drawRef = useRef<((play: BumpPlay) => void) | null>(null)
-  const wake = useRef(() => {})
+  /** Asks for frames again after a touch. Null while it isn't playing. */
+  const wake = useRef<(() => void) | null>(null)
   const met = useRef(onMet)
   useEffect(() => {
     met.current = onMet
@@ -80,8 +88,7 @@ export function Bump({
     let frame = 0
     let last = 0
     let broken = false
-    let spent = 0
-    let judged = 0
+    let slow = 0
 
     /** The words and Done matter more than the picture, so a failed drawing only stops. */
     const safely = (work: () => void) => {
@@ -107,10 +114,10 @@ export function Bump({
         drawRef.current?.(bump)
         // Only the frames with chalk in them say how the phone copes with it
         if (bump.current === 'met') {
-          spent += performance.now() - began
-          if (++judged === FRAMES_TO_JUDGE) {
-            if (spent / judged > FRAME_BUDGET_MS) bump.dust.thin()
-            spent = judged = 0
+          slow = performance.now() - began > FRAME_BUDGET_MS ? slow + 1 : 0
+          if (slow === SLOW_FRAMES) {
+            bump.dust.thin()
+            slow = 0
           }
         }
         if (moving) frame = requestAnimationFrame(tick)
@@ -123,7 +130,7 @@ export function Bump({
       drawRef.current?.(bump)
       met.current?.()
     })
-    if (still) return
+    if (still || !focused || (hold && bump.current === 'waiting')) return
     const start = () => {
       if (frame || broken) return
       last = 0
@@ -132,19 +139,19 @@ export function Bump({
     wake.current = start
     start()
     return () => {
-      wake.current = () => {}
+      wake.current = null
       cancelAnimationFrame(frame)
     }
-  }, [size, words, still, scheme, tone])
+  }, [size, words, still, focused, hold, scheme, tone])
 
   const touches = useCallback(
     (event: GestureResponderEvent, use: (bump: BumpPlay, touch: NativeTouchEvent) => void) => {
       const bump = play.current
-      if (!bump || still) return
+      if (!bump || !wake.current) return
       for (const touch of event.nativeEvent.changedTouches) use(bump, touch)
       wake.current()
     },
-    [still]
+    []
   )
   const onDown = (event: GestureResponderEvent) =>
     touches(event, (bump, t) => bump.down(t.identifier, t.locationX, t.locationY, t.timestamp))

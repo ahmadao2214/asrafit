@@ -20,6 +20,8 @@ const CORE_LIFE = 0.42
 /** Grains get this old, in seconds. Most fade sooner. */
 const GRAIN_LIFE = 8
 const PUFFS = 22
+/** Under this share of the grains it stops thinning: a bump without chalk is no bump. */
+const FEW_ENOUGH = 0.4
 const THROW = 800
 const SPREAD = 0.5
 
@@ -156,10 +158,14 @@ export class ChalkDust {
     return live || this.cores.length > 0
   }
 
-  /** Drops a third of the chalk, now and in later bumps. */
+  /** Drops a third of the chalk, now and in later bumps, until little enough is left. */
   thin() {
+    if (this.share < FEW_ENOUGH) return
     this.share *= 2 / 3
-    for (let i = 0; i < this.used; i += 3) this.age[i] = this.life[i]
+    let live = 0
+    for (let i = 0; i < this.used; i++) {
+      if (this.age[i] < this.life[i] && live++ % 3 === 0) this.age[i] = this.life[i]
+    }
   }
 
   /** Moves the whole cloud, when the screen changes size under it. */

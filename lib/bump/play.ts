@@ -99,6 +99,8 @@ export class BumpPlay {
   private time = 0
   /** How far back this swing starts. */
   private pull = 1
+  /** Where the coach's fist was when it did. */
+  private hover = COACH_HOVERS
   private hits = 0
   private touch: Touch | null = null
   /** The room it is drawn in, on its way to `target` when words appear below. */
@@ -136,6 +138,18 @@ export class BumpPlay {
     this.time = time
   }
 
+  private swing(from = 0) {
+    this.hover = this.step === 'waiting' ? this.coachWaits() : COACH_HOVERS
+    this.go('swinging', from)
+  }
+
+  /** How far off the coach's fist is while it waits: it comes in, then sways a little. */
+  private coachWaits() {
+    const { time } = this
+    const sway = 0.012 * Math.sin((time - WAIT) * 5)
+    return COACH_HOVERS + sway + (1 - COACH_HOVERS) * (1 - easeOut(time / 0.45))
+  }
+
   private land() {
     this.hits++
     const { x, y } = this.center
@@ -145,13 +159,13 @@ export class BumpPlay {
   /** Moves on by `dt` seconds. False once nothing would look different in the next frame. */
   advance(dt: number): boolean {
     this.time += dt
-    if (this.step === 'waiting' && this.time >= WAIT) this.go('swinging')
+    if (this.step === 'waiting' && this.time >= WAIT) this.swing()
     else if (this.step === 'swinging' && this.time >= SWING) {
       this.go('met')
       this.land()
       this.onHit()
     } else if (this.step === 'pulling' && this.time >= PULL) {
-      this.go('swinging', SHORT_SWING_FROM)
+      this.swing(SHORT_SWING_FROM)
     }
     const gap = this.target.height - this.room.height
     if (gap) {
@@ -159,7 +173,12 @@ export class BumpPlay {
       this.fit({ ...this.room, height: this.room.height + height })
     }
     const dusty = this.dust.step(dt)
-    return dusty || this.step !== 'met' || this.time < RESTS_AFTER || this.room !== this.target
+    return (
+      dusty ||
+      this.step !== 'met' ||
+      this.time < RESTS_AFTER ||
+      this.room.height !== this.target.height
+    )
   }
 
   /** Jumps to the finished picture, for Reduce Motion. No hit is felt. */
@@ -210,7 +229,7 @@ export class BumpPlay {
     this.touch = null
     if (touch.moved > TAP_SLOP) return
     // The athlete doesn't have to wait to be bumped
-    if (this.step === 'waiting') this.go('swinging')
+    if (this.step === 'waiting') this.swing()
     else if (this.step === 'met' && this.time >= TAP_AGAIN_AFTER) {
       this.go('pulling')
       // The swing picks up exactly where the pull leaves off
@@ -234,11 +253,10 @@ export class BumpPlay {
     let recoil = 0
     let shake = 0
     if (step === 'waiting') {
-      coach = COACH_HOVERS + 0.012 * Math.sin((time - WAIT) * 5)
-      coach += (1 - COACH_HOVERS) * (1 - easeOut(time / 0.45))
+      coach = this.coachWaits()
       athlete = this.pull
     } else if (step === 'swinging') {
-      coach = COACH_HOVERS * (1 - easeIn((time - 0.2) / (SWING - 0.2)))
+      coach = this.hover * (1 - easeIn((time - 0.2) / (SWING - 0.2)))
       athlete = this.pull * (1 - easeIn(time / SWING))
     } else if (step === 'pulling') {
       const drawn = easeOut(time / PULL)

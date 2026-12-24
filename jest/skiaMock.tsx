@@ -26,11 +26,9 @@ export function clearMockCanvasCalls() {
 const canvas = new Proxy(
   {},
   {
-    get:
-      (_t, key) =>
-      () => {
-        if (recordingCalls) canvasCalls.push(String(key))
-      },
+    get: (_t, key) => () => {
+      if (recordingCalls) canvasCalls.push(String(key))
+    },
   }
 )
 const paint: object = new Proxy({}, { get: () => noop })
