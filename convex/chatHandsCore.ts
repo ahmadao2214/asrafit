@@ -15,6 +15,7 @@ import {
   loadTemplateExercises,
   sessionDosedRows,
 } from './doses'
+import { suggestLoads, type LoadFields } from './suggestedLoads'
 import { isLoggedSet, reviewedLifts } from './gppWorkoutSessions'
 import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
@@ -155,6 +156,10 @@ const rowFields = {
   sets: v.number(),
   reps: v.string(),
   targetWeightLb: v.union(v.number(), v.null()),
+  /** The weight is a guess from another lift's max, not one the athlete has lifted. */
+  targetWeightIsEstimate: v.boolean(),
+  /** The weight is one dumbbell's, with one in each hand. */
+  weightIsEachHand: v.boolean(),
   /** Gear the athlete doesn't have, and whether this exercise replaced another for it. */
   equipmentChange: v.union(
     v.null(),
@@ -171,22 +176,27 @@ type DosedRow = Doc<'program_templates'>['exercises'][number] & {
   exercise?: Doc<'exercises'>
   scaledSets: number
   scaledReps: string
-  targetWeight?: number
   isBodyweight: boolean
   equipmentChange?: { sourceName: string; missing: string[]; replacementName?: string }
-}
+} & LoadFields
 
 /**
  * The rows the athlete does, never the template's raw picks: a session's
  * saved choices, or the exercises a start now would choose (a Novice gets Box
  * Jump where the template still says Depth Jump), at the sets of the slot's
  * own week. Rows keep template order, so template indices still address them.
+ * `weights: false` leaves out the suggested weights, which read back through
+ * the athlete's finished workouts, for a caller that doesn't show them.
  */
 export async function resolvedRows(
   ctx: QueryCtx,
   { user, program }: Athlete,
   template: Doc<'program_templates'>,
-  { session, week }: { session?: Doc<'gpp_workout_sessions'> | null; week: number }
+  {
+    session,
+    week,
+    weights = true,
+  }: { session?: Doc<'gpp_workout_sessions'> | null; week: number; weights?: boolean }
 ): Promise<DosedRow[]> {
   if (session) {
     const [exercises, maxes] = await Promise.all([
@@ -202,7 +212,8 @@ export async function resolvedRows(
     loadMaxes(ctx, user._id),
   ])
   const templateWeek = mapUserWeekToTemplateWeek(week, program.weeksPerPhase)
-  return dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
+  const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
+  return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup) : rows
 }
 
 /**
@@ -217,6 +228,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
     sets: row.scaledSets,
     reps: row.scaledReps,
     targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
+    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate',
+    weightIsEachHand: !row.isBodyweight && row.eachHand === true,
     equipmentChange: row.equipmentChange
       ? {
           original: row.equipmentChange.sourceName,

@@ -2,6 +2,7 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { mutation, query } from './_generated/server'
 import { v } from 'convex/values'
 import { countsLiftedReps } from './intensityScaling'
+import { CORE_LIFTS } from './relatedLoads'
 
 /**
  * One-rep maxes (1RM), in pounds. Working loads are a percentage of them.
@@ -123,7 +124,7 @@ export const getMaxForExerciseBySlug = query({
  * Core lifts that support 1RM tracking
  * These are the foundational compound movements used for intensity calculations
  */
-export const CORE_LIFT_SLUGS = ['back_squat', 'bench_press', 'trap_bar_deadlift'] as const
+export const CORE_LIFT_SLUGS = CORE_LIFTS
 
 /**
  * Get the core lift exercises that support 1RM tracking

@@ -41,6 +41,24 @@ const sessionStatusValidator = v.union(
 
 const intensityValidator = v.union(v.literal('Low'), v.literal('Moderate'), v.literal('High'))
 
+/** A related lift's weight as a workout showed it when it started. */
+const suggestedLoadValidator = v.object({
+  weight: v.number(),
+  source: v.union(v.literal('estimate'), v.literal('logged')),
+  /** The max an estimate came from. */
+  from: v.optional(
+    v.object({
+      slug: v.union(
+        v.literal('back_squat'),
+        v.literal('bench_press'),
+        v.literal('trap_bar_deadlift')
+      ),
+      name: v.string(),
+      oneRepMax: v.number(),
+    })
+  ),
+})
+
 const oneRepMaxSourceValidator = v.union(
   v.literal('user_input'), // Athlete entered manually
   v.literal('calculated'), // Derived from workout history
@@ -607,12 +625,16 @@ export default defineSchema({
         ),
         // Main lifts as prescribed at Start. No max on a row means no target
         // was available, even if the athlete adds a max during the workout.
+        // `suggested` is the weight a related lift showed (suggestedLoads.ts),
+        // and `eachHand` that its weight is one dumbbell's.
         prescriptions: v.optional(
           v.array(
             v.object({
               sourceId: v.id('exercises'),
               exerciseId: v.id('exercises'),
               oneRepMax: v.optional(v.number()),
+              suggested: v.optional(suggestedLoadValidator),
+              eachHand: v.optional(v.boolean()),
               equipmentSkipped: v.optional(v.boolean()),
             })
           )

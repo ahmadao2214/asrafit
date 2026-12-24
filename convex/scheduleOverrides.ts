@@ -13,6 +13,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
+import { suggestLoads } from './suggestedLoads'
 import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { ExerciseUnavailable } from './exerciseSelection'
 import { estimateSessionMinutes } from './intensityScaling'
@@ -249,12 +250,14 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     })
     let exercises
     try {
-      exercises = dosedRows(
-        template,
-        exerciseMap,
+      const maxes = await loadMaxes(ctx, user._id)
+      exercises = await suggestLoads(
+        ctx,
+        user._id,
+        dosedRows(template, exerciseMap, profile, maxes, equipment),
         profile,
-        await loadMaxes(ctx, user._id),
-        equipment
+        maxes,
+        equipment.setup
       )
     } catch (error) {
       if (error instanceof ExerciseUnavailable) return null

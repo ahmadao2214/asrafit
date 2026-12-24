@@ -34,10 +34,32 @@ url: ${VERIFY_URL}
     visible:
       id: whats-new-title
     timeout: 30000
-# An entry that stays in the list as newer ones go above it
+# An entry that stays in the list. Newer ones go above it and push it off the
+# screen, so scroll to it.
+- repeat:
+    while:
+      notVisible: 'Pick the days that suit you. Your workouts move to fit.'
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: '50%, 45%'
+          duration: 500
 - assertVisible: 'Change your training days'
 - assertVisible: 'Pick the days that suit you. Your workouts move to fit.'
 - takeScreenshot: 02-whats-new
+# Back scrolls with the page. Wait for this screen's title: the covered App
+# settings has a Back of its own that still counts as visible.
+- repeat:
+    while:
+      notVisible:
+        id: whats-new-title
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: '50%, 75%'
+          duration: 500
 - tapOn:
     id: 'whats-new-back|Back'
 - waitForAnimationToEnd

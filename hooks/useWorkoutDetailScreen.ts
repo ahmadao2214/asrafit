@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
+import type { MaxEntry } from '../components/screens/record/MaxSheet'
 import { mainTemplateIndices, normalizeExerciseOrder, savedOrderOf } from '../lib/executionOrder'
 import type { WorkoutReportContext } from '../lib/feedbackReportContext'
 import { useSessionEnding } from '../lib/endingSessions'
 import { useCheckInSaving } from '../lib/pendingCheckIn'
+import { CORE_LIFT_NAMES } from '../lib/profileScreen'
 import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
@@ -24,6 +26,7 @@ import {
 } from '../lib/workoutScreens'
 import { useAuth } from './useAuth'
 import { useCurrentDate } from './useCurrentDate'
+import { useMaxSheet } from './useMaxSheet'
 import { useScreenFocused } from './useScreenFocused'
 import { useStartWorkout } from './useStartWorkout'
 import type { SessionExercise } from './useWorkoutExecution'
@@ -72,6 +75,7 @@ export function useWorkoutDetailScreen(
   const [openLiftId, setOpenLiftId] = useState<string | null>(null)
   const [liftOpen, setLiftOpen] = useState(false)
   const [warmupOpen, setWarmupOpen] = useState(options.openWarmup === true)
+  const maxSheet = useMaxSheet(user?._id)
   // Local reordered template indices before the session starts (reset when template changes)
   const [localOrder, setLocalOrder] = useState<{ copy: string; order: number[] } | null>(null)
 
@@ -246,6 +250,7 @@ export function useWorkoutDetailScreen(
   const openPosition =
     openLiftId && detail ? detail.lifts.findIndex((lift) => lift.id === openLiftId) : -1
   const openExercise = openPosition >= 0 ? exercises[openPosition] : undefined
+  const maxNeeded = openExercise?.maxNeeded?.slug
 
   // The review lists the session's lifts as the server classified them from
   // the session's own log (warm-up records left out there, as History's
@@ -312,12 +317,33 @@ export function useWorkoutDetailScreen(
                 : null,
             // The real exercise's slug: the sheet's form demo picks its clip from it
             demoSlug: openExercise?.exercise?.slug ?? null,
+            // The max opens in the lift's place: the row shows its weight once it is saved
+            onAddMax: maxNeeded
+              ? () => {
+                  setLiftOpen(false)
+                  maxSheet.open([
+                    {
+                      slug: maxNeeded,
+                      name: CORE_LIFT_NAMES[maxNeeded],
+                      value: null,
+                      lastUpdated: null,
+                    },
+                  ])
+                }
+              : undefined,
             onClose: () => setLiftOpen(false),
           },
           warmupSheet: {
             open: warmupOpen && warmup !== null,
             data: warmupSheet,
             onClose: () => setWarmupOpen(false),
+          },
+          maxSheet: maxSheet.sheet && {
+            ...maxSheet.sheet,
+            onOpenChange: (open: boolean) => {
+              if (!open) maxSheet.close()
+            },
+            onSave: (entries: MaxEntry[]) => void maxSheet.save(entries),
           },
           onStartWorkout: () => void start(),
           onNoticeAction: navigation.toCheckIn,

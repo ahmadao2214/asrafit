@@ -276,6 +276,7 @@ async function nextWorkoutWith(ctx: QueryCtx, who: Athlete, equipmentSetup: Equi
   const rowsWith = (setup: EquipmentSetup | undefined) =>
     resolvedRows(ctx, { user, program: { ...program, equipmentSetup: setup } }, template, {
       week: next.week,
+      weights: false,
     })
   try {
     const now = await rowsWith(program.equipmentSetup)

@@ -3,7 +3,12 @@ import { AccessibilityInfo, Platform } from 'react-native'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { RPE_EXPLANATION, type ExerciseDetailData } from '../../../../lib/workoutScreens'
+import {
+  RPE_EXPLANATION,
+  exerciseDetailData,
+  type ExerciseDetailData,
+  type PrescribedExercise,
+} from '../../../../lib/workoutScreens'
 import { LiftSheet } from '../WorkoutDetailSheets'
 import * as workout from './fixtures/workout'
 
@@ -227,5 +232,66 @@ describe('LiftSheet terms', () => {
     expect(view.getByText('Rest 2:00')).toBeTruthy()
     expect(view.queryByText(/Tempo/)).toBeNull()
     expect(view.queryByRole('button', { name: /means$/ })).toBeNull()
+  })
+})
+
+describe('LiftSheet suggested weight (docs/RELATED_LIFT_WEIGHTS.md)', () => {
+  const lift: PrescribedExercise = {
+    exerciseId: 'db_bench_press',
+    sets: 3,
+    reps: '8',
+    rpeTarget: { min: 7, max: 8 },
+    exercise: { name: 'Dumbbell Bench Press' },
+  }
+  const show = (exercise: PrescribedExercise, onAddMax?: () => void) =>
+    render(
+      <LiftSheet
+        sport="basketball"
+        scheme="chalkboard"
+        open
+        data={exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null })}
+        onAddMax={onAddMax}
+        testID={TEST_ID}
+      />,
+      { wrapper: AllTheProviders }
+    )
+
+  it('says about, and where the estimate came from when tapped', () => {
+    const view = show({
+      ...lift,
+      targetWeight: 55,
+      loadSource: 'estimate',
+      estimatedFrom: { slug: 'bench_press', name: 'Bench Press', oneRepMax: 180 },
+      eachHand: true,
+    })
+    const term = view.getByRole('button', {
+      name: 'About 55 lb each hand. Where this weight comes from',
+    })
+    expect(view.queryByText(/Estimated from/)).toBeNull()
+    fireEvent.press(term)
+    expect(view.getByTestId(`${TEST_ID}-load-explanation`)).toHaveTextContent(
+      'Estimated from your 180 lb bench press. Adjust to what feels right.'
+    )
+    // The weight has a line of its own, and its explanation opens under it
+    const line = within(view.getByTestId(`${TEST_ID}-load-region`))
+    expect(line.getByText(/Estimated from/)).toBeTruthy()
+    expect(view.getByTestId(`${TEST_ID}-explanation`)).toHaveTextContent('')
+    // There is a weight: nothing to add
+    expect(view.queryByTestId(`${TEST_ID}-add-max`)).toBeNull()
+  })
+
+  it('offers the missing max, beside the effort to work at until then', () => {
+    const onAddMax = jest.fn()
+    const needs: PrescribedExercise = {
+      ...lift,
+      maxNeeded: { slug: 'bench_press', name: 'Bench Press' },
+    }
+    const view = show(needs, onAddMax)
+    expect(view.getByText('RPE 7–8')).toBeTruthy()
+    fireEvent.press(view.getByText('Add your bench press max'))
+    expect(onAddMax).toHaveBeenCalledTimes(1)
+    view.unmount()
+    // Reading only, with nowhere to add it: no dead button
+    expect(show(needs).queryByTestId(`${TEST_ID}-add-max`)).toBeNull()
   })
 })

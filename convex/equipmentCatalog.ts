@@ -242,6 +242,11 @@ export function unloadedAtHome(slug: string, setup: { mode: 'gym' | 'home'; gear
   return !options.some((item) => item !== 'bodyweight' && available.has(item))
 }
 
+/** Whether a lift done with a bar or dumbbells is done with dumbbells here. */
+export function lacksBarbell(setup: { mode: 'gym' | 'home'; gear: string[] }) {
+  return setup.mode === 'home' && !availableAt(setup).has('barbell')
+}
+
 /** The seed tags a movement is done with, whether all are needed or any one. */
 function gearTags(slug: string) {
   return requirements.get(slug) ?? alternatives.get(slug) ?? seedGear.get(slug) ?? []

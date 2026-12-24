@@ -38,6 +38,7 @@ export function LiftSheet({
   data,
   demoSlug,
   athlete,
+  onAddMax,
   onClose,
   testID,
 }: DetailSheetProps<ExerciseDetailData> & {
@@ -45,6 +46,8 @@ export function LiftSheet({
   demoSlug?: string | null
   /** Which athlete the form demo draws (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
+  /** "Add your bench press max", on a lift with no weight that a max would give one. */
+  onAddMax?: () => void
 }) {
   return (
     <SystemSheet
@@ -70,7 +73,7 @@ export function LiftSheet({
         <YStack gap="$3" testID={testID}>
           {data.summary ? <Supporting>{data.summary}</Supporting> : null}
           {/* The figure is taller than what is left of the sheet: the numbers go first */}
-          <ExerciseDetailCards data={data} prescriptionInWords testID={testID}>
+          <ExerciseDetailCards data={data} prescriptionInWords onAddMax={onAddMax} testID={testID}>
             <ExerciseDemoCard
               slug={demoSlug}
               sport={sport}

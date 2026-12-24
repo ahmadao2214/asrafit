@@ -18,7 +18,7 @@ Each exercise gets one kind. An explicit table (`DOSE_KIND_BY_SLUG`) comes first
 
 | Kind | Who | Reps shown | Rest | Tempo | Load shown |
 |------|-----|------------|------|-------|------------|
-| `primary_lift` | The 12 lifts in `PERCENT_1RM_LIFTS` (below) | GPP 10, SPP 8, SSP 6 | at least 120 s | phase tempo; `x.x.x` for push press | %1RM, and a target load when a max is set |
+| `primary_lift` | The 12 lifts in `PERCENT_1RM_LIFTS` (below) | GPP 10, SPP 8, SSP 6 | at least 120 s | phase tempo; `x.x.x` for push press | A target load when a max is set, RPE when not |
 | `loaded_lift` | Any other barbell or trap-bar squat, hinge or press | as `primary_lift` | at least 120 s | phase tempo | RPE |
 | `explosive` | Jumps, throws, slams, swings (tags `plyometric`, `explosive`, `reactive`, `power`), and the med-ball throws and jumps drilled in the warm-up | 6 | at least 120 s | `x.x.x` | RPE |
 | `sprint` | `sprint`, `shuttle_sprint` | 20 m | at least 120 s | none | RPE |
@@ -109,6 +109,8 @@ A finished session from before the scaling snapshot is reviewed at its own old i
 ## Loads
 
 A target load is the %1RM of the max rounded down to the nearest 5 lb (`workingLoad`). Training Science's worked example uses the same function, so 65% of 135 lb is 85 lb on both.
+
+That covers the three lifts an athlete can enter a max for. Exercises close to them get a suggested weight, from what the athlete last lifted or from the matching max: [RELATED_LIFT_WEIGHTS.md](./RELATED_LIFT_WEIGHTS.md). Any weighted lift with no load shows its effort (RPE), %1RM lifts included.
 
 ## Not decided here
 

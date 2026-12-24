@@ -271,7 +271,7 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     expect(volume?.hero).toBe('160')
   })
 
-  it('shows the target effort in Exercise detail when there is no load or %1RM', () => {
+  it('shows the target effort in Exercise detail when there is no load', () => {
     const terms = (exercise: PrescribedExercise) =>
       exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null }).terms
     const rest = { id: 'rest', text: 'Rest 1:00' }
@@ -282,7 +282,8 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
     ])
     // A load says it already: no RPE beside it
     expect(terms({ ...carry, targetWeight: 50 })).toEqual([rest])
-    expect(terms({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toEqual([rest])
+    // A share of a max the athlete hasn't entered is no load: it said nothing before
+    expect(terms({ ...carry, targetWeight: undefined, percentOf1RM: 65 })).toEqual(terms(carry))
     // The short "Bodyweight" note on the lift row stays as it is
     expect(liftNote({ ...sidePlank, rpeTarget: { min: 6, max: 7 } })).toBe('Bodyweight')
   })
@@ -689,6 +690,7 @@ describe('exerciseDetailData', () => {
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
       terms: [{ id: 'rest', text: 'Rest 2:00' }],
+      addMax: null,
       cues: ['Brace your core', 'Knees track over toes', 'Drive through mid-foot'],
       primaryLabel: 'Start Back Squat',
     })
@@ -1783,5 +1785,100 @@ describe('finishData deck', () => {
       },
     ])
     expect(finishClapDeckOf(fixtures.FINISH_PR)[0].kind).toBe('pr')
+  })
+})
+
+describe('suggested weights (docs/RELATED_LIFT_WEIGHTS.md)', () => {
+  const press: PrescribedExercise = {
+    exerciseId: 'db_bench_press',
+    sets: 3,
+    reps: '8',
+    rpeTarget: { min: 7, max: 8 },
+    targetWeight: 55,
+    loadSource: 'estimate',
+    estimatedFrom: { slug: 'bench_press', name: 'Bench Press', oneRepMax: 180 },
+    eachHand: true,
+    exercise: { name: 'Dumbbell Bench Press' },
+  }
+  const lifted: PrescribedExercise = { ...press, loadSource: 'logged', estimatedFrom: undefined }
+  const unknown: PrescribedExercise = {
+    ...press,
+    targetWeight: undefined,
+    loadSource: undefined,
+    estimatedFrom: undefined,
+    maxNeeded: { slug: 'bench_press', name: 'Bench Press' },
+  }
+  const WHY = 'Estimated from your 180 lb bench press. Adjust to what feels right.'
+  const detail = (exercise: PrescribedExercise) =>
+    exerciseDetailData({ workoutName: 'W', exercise, primaryLabel: null })
+  const execute = (exercise: PrescribedExercise, sets: SetData[]) =>
+    executeData({ exercises: [exercise], position: 0, sets, rest: null }).sets
+
+  it('says about, says each hand, and explains itself in the lift sheet', () => {
+    expect(liftNote(press)).toBe('About 55 lb each hand')
+    expect(detail(press)).toMatchObject({
+      prescription: '3 × 8',
+      prescriptionLabel: '3 sets of 8 reps',
+      addMax: null,
+    })
+    expect(detail(press).terms).toEqual([
+      { id: 'load', text: 'About 55 lb each hand', explanation: WHY },
+      { id: 'rpe', text: 'RPE 7–8', explanation: RPE_EXPLANATION },
+    ])
+  })
+
+  it('drops about, the reason and the effort for a weight they have lifted', () => {
+    expect(liftNote(lifted)).toBe('55 lb each hand')
+    expect(detail(lifted)).toMatchObject({
+      prescription: '3 × 8 @ 55 lb each hand',
+      prescriptionLabel: '3 sets of 8 reps at 55 lb each hand',
+      terms: [],
+    })
+  })
+
+  it('shows the effort and offers the max where there is no weight', () => {
+    expect(liftNote(unknown)).toBe('')
+    expect(detail(unknown).terms.map((term) => term.text)).toEqual(['RPE 7–8'])
+    expect(detail(unknown).addMax).toEqual({
+      slug: 'bench_press',
+      label: 'Add your bench press max',
+    })
+  })
+
+  it('says about once in Execute, on the set in hand, until a set is logged', () => {
+    expect(execute(press, [open, open]).map((row) => row.load)).toEqual(['About 55 lb', '55 lb'])
+    expect(execute(press, [logged(8, 55), open]).map((row) => row.load)).toEqual(['55 lb', '55 lb'])
+    expect(execute(press, [logged(8, 60), open]).map((row) => row.load)).toEqual(['60 lb', '60 lb'])
+    // Their own plan for the set is no estimate
+    expect(execute(press, [{ ...open, weight: 50 }, open])[0].load).toBe('50 lb')
+    expect(execute(press, [open])[0].eachHand).toBe(true)
+    expect(execute({ ...press, eachHand: undefined }, [open])[0].eachHand).toBeUndefined()
+  })
+
+  it('logs the estimate as the plain number it is', () => {
+    expect(quickLog([open], press)?.data.weight).toBe(55)
+  })
+
+  it('says how to choose the weight in Set edit, only while there is a choice', () => {
+    const edit = (exercise: PrescribedExercise, sets: SetData[], setIndex = 0) =>
+      setEditData({ exercise, sets, setIndex })
+    expect(edit(press, [open])).toMatchObject({ load: 55, loadEachHand: true, loadHint: WHY })
+    expect(edit(press, [logged(8, 60), open], 1).loadHint).toBeUndefined()
+    expect(edit(press, [logged(8, 60)]).loadHint).toBeUndefined()
+    expect(edit(unknown, [open])).toMatchObject({ load: 0, loadHint: 'Aim for RPE 7–8.' })
+    expect(edit(lifted, [open]).loadHint).toBeUndefined()
+    // Bodyweight work asks for no weight
+    expect(edit({ ...unknown, isBodyweight: true }, [open]).loadHint).toBeUndefined()
+  })
+
+  it('keeps the Next line and the queue short', () => {
+    expect(prescriptionWithLoad(press)).toBe('3 × 8 · About 55 lb')
+  })
+
+  it('finds no new best in a lift with no max of its own', () => {
+    const completions = [{ sets: [logged(8, 200)] }] as never
+    const best = (maxes: Record<string, number>) =>
+      detectNewPR({ exercises: [press], completions, maxes })
+    expect(best({ bench_press: 180 })).toBeNull()
   })
 })
