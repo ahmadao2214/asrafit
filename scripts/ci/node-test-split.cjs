@@ -40,18 +40,20 @@ const JEST_NODE_FILES = [
   'lib/__tests__/waitFor.test.ts',
 ]
 
-// Seconds the slowest `bun test` files take in CI (the times in its log), so that
-// they don't land in one process together. Rough is fine: add a file that
-// makes one process much slower than the others.
+// Seconds the slowest `bun test` files take in CI, so that they don't land in
+// one process together: the times in its log, plus what a file works out before
+// its first test. Rough is fine: add a file that makes one process much slower
+// than the others.
 const SLOW_BUN_FILES = {
-  'lib/__tests__/payoffSequence.test.ts': 27,
+  'lib/__tests__/payoffSequence.test.ts': 32,
   'lib/__tests__/payoffSequenceTimeline.test.ts': 21,
-  'lib/__tests__/payoffSequenceMarks.test.ts': 15,
+  'lib/__tests__/payoffSequenceMarks.test.ts': 20,
   'lib/__tests__/exerciseFigurePonytailGate.test.ts': 12,
   'convex/__tests__/trainingDaysChange.test.ts': 12,
-  'lib/__tests__/exerciseFigureMachines.test.ts': 11,
-  'lib/__tests__/payoffSequenceTaps.test.ts': 10,
-  'lib/__tests__/payoffSequenceGlow.test.ts': 9,
+  'lib/__tests__/exerciseFigureMachines.test.ts': 26,
+  'lib/__tests__/payoffSequenceTaps.test.ts': 16,
+  'lib/__tests__/payoffSequenceGlow.test.ts': 12,
+  'lib/__tests__/brokenKit.test.ts': 9,
   'convex/__tests__/unloadedSets.test.ts': 6,
   'convex/__tests__/trainingDaysRecord.test.ts': 5,
   'lib/__tests__/exerciseFigurePonytail.test.ts': 5,
