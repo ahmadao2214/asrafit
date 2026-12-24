@@ -1,12 +1,13 @@
 import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
+  type LayoutRectangle,
+  type TextStyle,
 } from 'react-native'
 import Animated, {
   Easing,
@@ -31,18 +32,44 @@ import {
   positionQuestion,
   type PositionChoice,
   type PositionQuestion,
+  type PositionSport,
 } from '../../lib/positions'
+import {
+  FILL_DONE,
+  FILL_MS,
+  PAD_X,
+  PAD_Y,
+  SPREAD,
+  fillReach,
+  fillTimes,
+  type FillTimes,
+} from '../../lib/markerFill'
+import { positionMoves } from '../../lib/positionMoves'
+import { STRIKE, nowhere, ropeLift, type NamePose } from '../../lib/positionPoses'
 import type { Pt } from '../../lib/sportBoards'
-import { SportMark } from '../sport-icon/SportMark'
+import { span } from '../../lib/motionCurves'
 import {
   MAX_FONT_SCALE,
   MUTED_OPACITY,
   hexWithAlpha,
   markerInk,
+  pressPoint,
+  useByTouch,
   useFontScale,
   useSystemRoles,
 } from '../system'
 import { useRadioNavigation } from '../system/useRadioNavigation'
+import {
+  BallShadow,
+  FieldTraveller,
+  HitLines,
+  LaneRope,
+  PuckTrail,
+  SwungTool,
+  WordTraveller,
+  type TravelColors,
+} from './Travelling'
+import { leftOver, settlingName, useTrip, type NameStop, type TripState } from './useTrip'
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
@@ -59,16 +86,11 @@ const UNSURE_HEIGHT = 48
 const FIELD_MIN_HEIGHT = 280
 /** Under this height a field shows its short crop, so the names keep their room. */
 const SHORT_FIELD = 400
-/** Board units around the drawing for lines that run a little past it. */
-const PAD_X = 9
-const PAD_Y = 5
 const FADE = 0.13
 
-const FILL_MS = 420
 const SETTLE_MS = 240
-const HOP_MS = 520
 const OUT = Easing.bezier(0.23, 1, 0.32, 1)
-const SPREAD = Easing.bezier(0.45, 0, 0.25, 1)
+const FILL_EASING = Easing.bezier(...SPREAD)
 
 export interface PositionPickerProps {
   sport: string
@@ -107,14 +129,23 @@ export function PositionPicker({
   )
   const question = positionQuestion(sport)
   if (!question) return null
-  const shared = { sport, question, value, onChange, width, room, board, testID }
+  const shared = {
+    sport: sport as PositionSport,
+    question,
+    value,
+    onChange,
+    width,
+    room,
+    board,
+    testID,
+  }
 
   return (
     <View role="radiogroup" accessibilityLabel={question.title} testID={testID}>
       {field ? (
         <FieldChoices key={sport} {...shared} field={field} />
       ) : (
-        <WordChoices {...shared} textScale={Math.max(1, fontScale)} />
+        <WordChoices key={sport} {...shared} textScale={Math.max(1, fontScale)} />
       )}
       <Unsure
         label={question.unsure}
@@ -127,7 +158,7 @@ export function PositionPicker({
 }
 
 interface ChoicesProps {
-  sport: string
+  sport: PositionSport
   question: PositionQuestion
   value: string | null | undefined
   onChange: (value: string) => void
@@ -188,22 +219,10 @@ function Unsure({
 
 // ─── The field ──────────────────────────────────────────────────────────────
 
-/** Where the finger landed inside the pressed view. None for a key press or a screen reader. */
-function pressPoint(event: GestureResponderEvent | undefined): Pt | null {
-  const native = event?.nativeEvent as
-    | {
-        locationX?: number
-        locationY?: number
-        offsetX?: number
-        offsetY?: number
-        detail?: number
-      }
-    | undefined
-  if (!native) return null
-  // A web click is a mouse event, with no `detail` from a key press. Everything else is a touch.
-  const clicked = Platform.OS === 'web' && !!native.detail
-  const [x, y] = clicked ? [native.offsetX, native.offsetY] : [native.locationX, native.locationY]
-  return Number.isFinite(x) && Number.isFinite(y) ? { x: x!, y: y! } : null
+/** The pick a press made, and whether it may move on its way: a key's or a screen reader's may not. */
+interface Tap {
+  id: string
+  moves: boolean
 }
 
 function FieldChoices({
@@ -226,7 +245,9 @@ function FieldChoices({
   const nameSize = Math.min(29, Math.max(20, (27 * tall) / 450)) * (field.smallNames ? 0.8 : 1)
 
   // The tap this answer came from. The marker spreads from there.
-  const [tap, setTap] = useState<{ id: string; at: Pt } | null>(null)
+  const byTouch = useByTouch()
+  const [tap, setTap] = useState<(Tap & { at: Pt }) | null>(null)
+  const moves = !!tap && tap.id === value && tap.moves
   const [pressing, setPressing] = useState<string | null>(null)
   const picked = field.zones.find((zone) => zone.id === value)
 
@@ -242,7 +263,7 @@ function FieldChoices({
     onPress: (event?: GestureResponderEvent) => {
       const next = hit(origin, event, own)
       if (!next || next.id === value) return
-      setTap(next)
+      setTap({ ...next, moves: byTouch(event) })
       onChange(next.id)
     },
     onPressIn: (event: GestureResponderEvent) => setPressing(hit(origin, event, own)?.id ?? null),
@@ -260,7 +281,7 @@ function FieldChoices({
           board={board}
           picked={picked}
           pressing={field.zones.find((zone) => zone.id === pressing && zone !== picked)}
-          from={tap && tap.id === value ? tap.at : null}
+          from={moves ? tap.at : null}
         />
         {/* Any spot on the field works, not only the controls over the names. */}
         <Pressable
@@ -295,6 +316,8 @@ function FieldChoices({
           question={question}
           field={field}
           value={value}
+          from={moves ? tap.at : null}
+          size={size}
           k={k}
           nameSize={nameSize}
           colors={{
@@ -476,19 +499,16 @@ function ZoneFill({
 
 function Spread({ zone, color, from }: { zone: PositionZone; color: string; from: Pt | null }) {
   const reduced = useReducedMotion()
-  const { x0, y0, x1, y1 } = zone.bounds
   // One start for the life of this fill: a render on the way must not move it.
   const [center] = useState(from ?? { x: zone.at[0], y: zone.at[1] })
-  const reach = Math.hypot(
-    Math.max(center.x - x0, x1 - center.x) + PAD_X,
-    Math.max(center.y - y0, y1 - center.y) + PAD_Y
-  )
+  const reach = fillReach(zone.bounds, center)
   const moves = from !== null && reduced === false
   const [starts] = useState(moves)
   const spread = useSharedValue(starts ? 0 : 1)
   useEffect(() => {
-    spread.value = starts ? withTiming(1, { duration: FILL_MS, easing: SPREAD }) : 1
-  }, [starts, spread])
+    spread.value =
+      starts && !reduced ? withTiming(1, { duration: FILL_MS, easing: FILL_EASING }) : 1
+  }, [starts, reduced, spread])
   const animatedProps = useAnimatedProps(() => ({ r: reach * spread.value }))
   return (
     <AnimatedCircle
@@ -501,45 +521,59 @@ function Spread({ zone, color, from }: { zone: PositionZone; color: string; from
   )
 }
 
-interface FieldColors {
-  words: string
+interface FieldColors extends TravelColors {
   muted: string
-  marker: string
-  board: string
-  ink: string
 }
 
 const MARK_GAP = 3
 const COVERS_SIZE = 13
 const COVERS_LINE = 17
 
-/** The names over the field, and the sport's mark that hops to the picked one. */
+/** The choice farthest up or down from this one: a first pick's ball has to come from somewhere. */
+function farthest<T extends { at: Pt }>(all: readonly T[], from: T): T | undefined {
+  return all
+    .filter((other) => other !== from)
+    .reduce<T | undefined>(
+      (far, other) =>
+        !far || Math.abs(other.at.y - from.at.y) > Math.abs(far.at.y - from.at.y) ? other : far,
+      undefined
+    )
+}
+
+/** The names over the field, and the sport's ball that travels to the picked one. */
 function FieldNames({
   sport,
   question,
   field,
   value,
+  from,
+  size,
   k,
   nameSize,
   colors,
 }: {
-  sport: string
+  sport: PositionSport
   question: PositionQuestion
   field: PositionField
   value: string | null | undefined
+  /** The tap that picked it, on the board. Without one the ball is just there. */
+  from: Pt | null
+  /** The field on the screen. */
+  size: { width: number; height: number }
   k: number
   nameSize: number
   colors: FieldColors
 }) {
   const [x, y] = field.crop
+  const moves = from !== null
   const scale = Math.max(1, useFontScale())
   const [widths, setWidths] = useState<Record<string, number>>({})
   const mark = Math.round(nameSize * 0.86)
 
   const names = question.choices.map((choice) => {
     const zone = field.zones.find(({ id }) => id === choice.id)!
-    const size = zone.stack ? nameSize * 0.88 : nameSize
-    const row = Math.ceil(size * 1.08) + 4
+    const type = zone.stack ? nameSize * 0.88 : nameSize
+    const row = Math.ceil(type * 1.08) + 4
     const lines = choice.covers?.split('\n').length ?? 0
     const line = COVERS_LINE * scale
     const covers = lines * line
@@ -552,9 +586,45 @@ function FieldNames({
     const markAt = zone.stack
       ? { x: at.x, y: at.y - row / 2 - 1 }
       : { x: at.x - ((width ?? 0) + MARK_GAP) / 2, y: at.y + shift.y }
-    return { choice, size, row, line, shift, at, width, markAt }
+    const fill =
+      from && choice.id === value
+        ? fillTimes(zone.bounds, from, {
+            x: zone.at[0] + shift.x / k,
+            y: zone.at[1] + shift.y / k,
+            width: (width ?? 0) / k,
+            height: row / k,
+          })
+        : null
+    return { choice, size: type, row, line, shift, at, width, markAt, fill }
   })
   const picked = names.find(({ choice }) => choice.id === value)
+  const far = picked && farthest(names, picked)
+
+  // The name the ball leaves keeps its place open until the bat or the stick gets there.
+  const [seen, setSeen] = useState({ value, from: null as string | null })
+  if (seen.value !== value) {
+    setSeen({ value, from: picked ? (seen.value ?? far?.choice.id ?? null) : null })
+  }
+  const move = value ? positionMoves(sport)[value] : undefined
+  const hold = moves && move?.tool ? STRIKE * move.ms : 0
+
+  const stop: NameStop | null = picked?.width
+    ? {
+        id: picked.choice.id,
+        mark: picked.markAt,
+        name: { ...nowhere.name, ...picked.at, type: picked.size },
+      }
+    : null
+  const trip = useTrip({
+    sport,
+    stop,
+    origin: far?.markAt ?? null,
+    moves,
+    size: mark,
+    onField: true,
+  })
+  const tool = Object.values(trip.moves).find((one) => one.tool)?.tool
+  const trails = Object.values(trip.moves).some((one) => one.trail)
 
   return (
     <View
@@ -564,6 +634,7 @@ function FieldNames({
       accessibilityElementsHidden
       style={[StyleSheet.absoluteFill, { zIndex: 3 }]}
     >
+      {trails ? <PuckTrail trip={trip} {...size} color={colors.words} /> : null}
       {names.map((name) => (
         <FieldName
           key={name.choice.id}
@@ -571,6 +642,8 @@ function FieldNames({
           mark={mark}
           textScale={scale}
           selected={name === picked}
+          hold={name.choice.id === seen.from ? hold : 0}
+          slides={moves || !picked}
           color={picked && name !== picked ? colors.muted : colors.words}
           colors={colors}
           onWidth={(width) =>
@@ -580,16 +653,20 @@ function FieldNames({
           }
         />
       ))}
-      <HoppingMark
-        sport={sport}
-        size={mark}
-        answered={!!picked}
-        at={picked?.width ? picked.markAt : null}
-        colors={colors}
-      />
+      {stop ? (
+        <>
+          <BallShadow trip={trip} size={mark} color={colors.words} />
+          <FieldTraveller sport={sport} trip={trip} size={mark} colors={colors} />
+          {tool ? <SwungTool tool={tool} trip={trip} size={mark} colors={colors} /> : null}
+          <HitLines trip={trip} size={mark} color={colors.words} />
+        </>
+      ) : null}
     </View>
   )
 }
+
+/** For a pick with no marker on its way: everything is there from the start. */
+const AT_ONCE: FillTimes = { clear: [0, 1], ink: [0, 1], patch: [0, 1], covers: [0, 1] }
 
 /** Wider than any name with its words, so each stays centred on its zone. */
 const NAME_ROOM = 320
@@ -605,6 +682,9 @@ function FieldName({
   mark,
   textScale,
   selected,
+  fill,
+  hold,
+  slides,
   color,
   colors,
   onWidth,
@@ -619,34 +699,65 @@ function FieldName({
   mark: number
   textScale: number
   selected: boolean
+  /** When the marker comes past it, on a pick that moves. */
+  fill: FillTimes | null
+  /** The ball is still here for this long, waiting to be hit. */
+  hold: number
+  /** Whether it slides over for the ball. For a ball that is just there, it already has. */
+  slides: boolean
   color: string
   colors: FieldColors
   onWidth: (width: number) => void
 }) {
   const reduced = useReducedMotion()
-  const on = useSharedValue(selected ? 1 : 0)
-  const under = useSharedValue(selected ? 1 : 0)
+  /** Ms since the marker set off for it. */
+  const since = useSharedValue(selected ? FILL_DONE : 0)
+  const gap = useSharedValue(selected ? 1 : 0)
   const was = useRef(selected)
   useEffect(() => {
     if (was.current === selected) return
     was.current = selected
-    const to = selected ? 1 : 0
-    const moves = reduced === false
-    on.value = moves ? withTiming(to, { duration: SETTLE_MS, easing: OUT }) : to
-    under.value =
-      moves && selected ? withDelay(160, withTiming(1, { duration: 200, easing: OUT })) : to
-  }, [selected, reduced, on, under])
+    // The marker leaves a zone at once, so the name's patch and its dark ink do too.
+    since.value = 0
+    if (!selected) return
+    since.value =
+      reduced === false && slides
+        ? withTiming(FILL_DONE, { duration: FILL_DONE, easing: Easing.linear })
+        : FILL_DONE
+  }, [selected, slides, reduced, since])
+  useEffect(() => {
+    if (reduced && selected) since.set(FILL_DONE)
+  }, [reduced, selected, since])
+  // The mark's place beside the name: open while it is picked, and until the ball has gone.
+  useEffect(() => {
+    if (reduced !== false || !slides) {
+      gap.value = selected ? 1 : 0
+      return
+    }
+    if (hold && !selected) gap.value = 1
+    const settle = withTiming(selected ? 1 : 0, { duration: SETTLE_MS, easing: OUT })
+    gap.value = hold && !selected ? withDelay(hold, settle) : settle
+  }, [selected, hold, slides, reduced, gap])
 
   const place = useAnimatedStyle(() => ({
-    transform: [{ translateX: shift.x * on.value }, { translateY: shift.y * on.value }],
+    transform: [{ translateX: shift.x * gap.value }, { translateY: shift.y * gap.value }],
   }))
-  const chip = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [colors.board, colors.marker]),
-  }))
+  // It clears the field's lines from behind the name. It steps aside as the marker comes
+  // past, and is back in the marker's color once that is under it.
+  const { clear, ink, patch, covers } = fill ?? AT_ONCE
+  const chip = useAnimatedStyle(() => {
+    const now = since.value
+    const filled = now >= patch[0] && now > 0
+    return {
+      opacity: filled ? span(now, ...patch) : 1 - span(now, ...clear),
+      backgroundColor: filled ? colors.marker : colors.board,
+    }
+  })
   const word = useAnimatedStyle(() => ({
-    color: interpolateColor(on.value, [0, 1], [color, colors.ink]),
+    color: interpolateColor(span(since.value, ...ink), [0, 1], [color, colors.ink]),
   }))
-  const words = useAnimatedStyle(() => ({ opacity: under.value }))
+  const words = useAnimatedStyle(() => ({ opacity: span(since.value, ...covers) }))
+  const behindMark = useAnimatedStyle(() => ({ opacity: span(since.value, ...patch) }))
   const beside = shift.x > 0
 
   return (
@@ -662,26 +773,27 @@ function FieldName({
       <Animated.View style={place}>
         {/* Clears the field's lines from under the mark. */}
         {selected && beside && width ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: -(mark + MARK_GAP),
-              width: mark + MARK_GAP + 8,
-              backgroundColor: colors.marker,
-            }}
+          <Animated.View
+            style={[
+              {
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: -(mark + MARK_GAP),
+                width: mark + MARK_GAP + 8,
+                backgroundColor: colors.marker,
+              },
+              behindMark,
+            ]}
           />
         ) : null}
         <Animated.View
           onLayout={(event: LayoutChangeEvent) =>
             onWidth(Math.round(event.nativeEvent.layout.width))
           }
-          style={[
-            { height: row, paddingHorizontal: beside ? 8 : 2, justifyContent: 'center' },
-            chip,
-          ]}
+          style={{ height: row, paddingHorizontal: beside ? 8 : 2, justifyContent: 'center' }}
         >
+          <Animated.View style={[StyleSheet.absoluteFill, chip]} />
           <Animated.Text
             allowFontScaling={false}
             numberOfLines={1}
@@ -728,106 +840,17 @@ function FieldName({
   )
 }
 
-/**
- * The sport's mark in the picked name. It hops over from the last one, and
- * drops in for a first answer. An answer that was already there just has it.
- */
-function HoppingMark({
-  sport,
-  size,
-  answered,
-  at,
-  colors,
-}: {
-  sport: string
-  size: number
-  /** Whether a name is picked. */
-  answered: boolean
-  at: Pt | null
-  colors: FieldColors
-}) {
-  const reduced = useReducedMotion()
-  const hop = useSharedValue(1)
-  const start = useSharedValue<Pt>(at ?? { x: 0, y: 0 })
-  const end = useSharedValue<Pt>(at ?? { x: 0, y: 0 })
-  const drop = useSharedValue(0)
-  const placed = useSharedValue(0)
-  const last = useRef<Pt | null>(null)
-  // Its place comes a layout after the answer it opened with, and is no news.
-  const still = useRef(answered)
-  const [x, y] = [at?.x, at?.y]
-  useEffect(() => {
-    const was = last.current
-    last.current = x === undefined || y === undefined ? null : { x, y }
-    if (!last.current) return
-    const first = still.current
-    still.current = false
-    placed.value = 1
-    const to = last.current
-    end.value = to
-    start.value = was ?? { x: to.x, y: to.y - size }
-    drop.value = was ? 0 : 1
-    if (reduced !== false || first) {
-      hop.value = 1
-      return
-    }
-    hop.value = 0
-    hop.value = withTiming(1, {
-      duration: was ? HOP_MS : SETTLE_MS,
-      easing: Easing.inOut(Easing.quad),
-    })
-  }, [x, y, size, reduced, hop, start, end, drop, placed])
-
-  const flight = useAnimatedStyle(() => {
-    const t = hop.value
-    const lift = drop.value ? 0 : 26 * 4 * t * (1 - t)
-    const turn = drop.value ? 0 : (end.value.x >= start.value.x ? 360 : -360) * t
-    return {
-      opacity: placed.value * (drop.value ? t : 1),
-      transform: [
-        { translateX: start.value.x + (end.value.x - start.value.x) * t - size / 2 },
-        { translateY: start.value.y + (end.value.y - start.value.y) * t - size / 2 - lift },
-        { rotate: `${turn}deg` },
-      ],
-    }
-  })
-  const landed = useAnimatedStyle(() => ({ opacity: hop.value > 0.8 || drop.value ? 1 : 0 }))
-  const flying = useAnimatedStyle(() => ({ opacity: hop.value > 0.8 || drop.value ? 0 : 1 }))
-  if (!at) return null
-  return (
-    <Animated.View
-      testID="position-mark"
-      style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size }, flight]}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, flying]}>
-        <SportMark sport={sport} size={size} color={colors.words} ground={colors.board} />
-      </Animated.View>
-      {/* The marker behind it clears the field's lines from under the mark. */}
-      <Animated.View
-        style={[
-          {
-            margin: -3,
-            padding: 3,
-            width: size + 6,
-            height: size + 6,
-            borderRadius: size / 2 + 3,
-            backgroundColor: colors.marker,
-          },
-          landed,
-        ]}
-      >
-        <SportMark sport={sport} size={size} color={colors.ink} ground={colors.marker} />
-      </Animated.View>
-    </Animated.View>
-  )
-}
-
 // ─── The words ──────────────────────────────────────────────────────────────
 
 /** Barlow Condensed Bold capitals run about this wide for their size. */
 const CAPITAL = 0.5
 const WORD_LINE = 0.94
 const WORD_GAP = 12
+/** The icon beside a word, and the glove, which is drawn small on its grid. */
+const WORD_MARK = 52
+const GLOVE_MARK = 58
+/** The room between a word and its icon, for the word's size. */
+const MARK_ROOM = 0.14
 
 function WordChoices({
   sport,
@@ -846,74 +869,185 @@ function WordChoices({
   const lines = rows.flat().length
   const coversLine = Math.round(19 * textScale)
   const covered = choices.filter(({ covers }) => covers).length * (coversLine + 4)
-  const wide = width / (longest * CAPITAL + 0.8)
+  const mark = sport === 'martial-arts' ? GLOVE_MARK : WORD_MARK
+  const wide = (width - mark) / (longest * CAPITAL + MARK_ROOM)
   const tall = (room - covered - choices.length * WORD_GAP) / (lines * WORD_LINE)
   const size = Math.floor(Math.min(84, wide, Math.max(40, tall)))
+  const roles = useSystemRoles()
+  const byTouch = useByTouch()
+  const [tap, setTap] = useState<Tap | null>(null)
+  const markGap = Math.round(size * MARK_ROOM)
+
+  // Each name's box, and its last line's, which the mark sits after.
+  const [boxes, setBoxes] = useState<Record<string, WordBox>>({})
+  const stops = choices.flatMap(({ id }): (NameStop & { at: Pt })[] => {
+    const { row, box, last } = boxes[id] ?? {}
+    if (!row || !box || !last) return []
+    const [left, top] = [row.x + box.x, row.y + box.y]
+    const name = {
+      left,
+      x: left + box.width / 2,
+      y: top + box.height / 2,
+      width: box.width,
+      height: box.height,
+      type: size,
+    }
+    return [
+      {
+        id,
+        name,
+        at: name,
+        mark: { x: left + last.width + markGap + mark / 2, y: top + last.y + last.height / 2 },
+        // A bar that carries the name reaches this far past it, and the page's edge is near.
+        aside: sport === 'weightlifting' ? Math.max(0, mark * 0.4 + BAR_ROOM - left) : 0,
+      },
+    ]
+  })
+  const picked = stops.find(({ id }) => id === value)
+  const trip = useTrip({
+    sport,
+    stop: picked ?? null,
+    origin: (picked && farthest(stops, picked)?.mark) ?? null,
+    moves: !!tap && tap.id === value && tap.moves,
+    size: mark,
+    onField: false,
+  })
+  const every = Object.values(trip.moves)
+  const tool = every.find((one) => one.tool)?.tool
+  const colors: TravelColors = {
+    words: String(roles.words),
+    marker: String(roles.marker),
+    board,
+    ink: board,
+  }
+
   return (
     <View style={{ minHeight: room, justifyContent: 'space-evenly' }}>
       {choices.map((choice, i) => (
         <WordChoice
           key={choice.id}
           testID={`${testID}-${choice.id}`}
-          sport={sport}
           choice={choice}
           lines={rows[i]}
           size={size}
-          board={board}
           textScale={textScale}
           selected={choice.id === value}
           dimmed={typeof value === 'string' && choice.id !== value}
-          onPress={() => {
-            if (choice.id !== value) onChange(choice.id)
+          trip={trip}
+          byLetter={every.some((one) => one.letter || one.rope)}
+          onPart={(part, layout) =>
+            setBoxes((was) =>
+              sameBox(was[choice.id]?.[part], layout)
+                ? was
+                : { ...was, [choice.id]: { ...was[choice.id], [part]: layout } }
+            )
+          }
+          onPress={(event) => {
+            if (choice.id === value) return
+            setTap({ id: choice.id, moves: byTouch(event) })
+            onChange(choice.id)
           }}
         />
       ))}
+      {picked ? (
+        <View
+          pointerEvents="none"
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={StyleSheet.absoluteFill}
+        >
+          <WordTraveller sport={sport} trip={trip} size={mark} colors={colors} />
+          {every.some((one) => one.rope) ? (
+            <LaneRope trip={trip} width={width} size={mark} type={size} colors={colors} />
+          ) : null}
+          {tool ? <SwungTool tool={tool} trip={trip} size={mark} colors={colors} /> : null}
+          <HitLines trip={trip} size={mark} color={colors.words} />
+        </View>
+      ) : null}
     </View>
   )
 }
 
+interface WordBox {
+  /** The control, in the list. */
+  row?: LayoutRectangle
+  /** The name's lines, in the control. */
+  box?: LayoutRectangle
+  /** Its last line, in the name. */
+  last?: LayoutRectangle
+}
+const sameBox = (a: LayoutRectangle | undefined, b: LayoutRectangle) =>
+  !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+/** Beside a plate, so it clears the edge of the screen. */
+const BAR_ROOM = 8
+/** Where a squatting name keeps its feet, down from its middle. */
+const FOOT = 0.36
+
 function WordChoice({
-  sport,
   choice,
   lines,
   size,
-  board,
   textScale,
   selected,
   dimmed,
+  trip,
+  byLetter,
+  onPart,
   onPress,
   testID,
 }: {
-  sport: string
   choice: PositionChoice
   lines: string[]
   size: number
-  board: string
   textScale: number
   selected: boolean
   dimmed: boolean
-  onPress: () => void
+  trip: TripState
+  /** Its letters move one by one, so each is drawn alone. */
+  byLetter: boolean
+  onPart: (part: keyof WordBox, layout: LayoutRectangle) => void
+  onPress: (event?: GestureResponderEvent) => void
   testID: string
 }) {
   const roles = useSystemRoles()
-  const reduced = useReducedMotion()
   const { rowRef, webProps } = useRadioNavigation(selected, onPress)
-  const pop = useSharedValue(selected ? 1 : 0)
-  const was = useRef(selected)
-  useEffect(() => {
-    if (was.current === selected) return
-    was.current = selected
-    const to = selected ? 1 : 0
-    pop.value =
-      reduced === false && selected ? withTiming(1, { duration: SETTLE_MS, easing: OUT }) : to
-  }, [selected, reduced, pop])
-  const arriving = useAnimatedStyle(() => ({
-    opacity: pop.value,
-    transform: [{ translateX: -12 * (1 - pop.value) }, { rotate: `${-90 * (1 - pop.value)}deg` }],
-  }))
+  const { id } = choice
+  const { flight, clock, moves } = trip
+  const word = useAnimatedStyle(() => {
+    const now = flight.value
+    const t = clock.value
+    let pose: NamePose = {}
+    if (now.id === id && t < 1) pose = moves[id]?.word?.(t, now.trip) ?? {}
+    else if (now.left?.id === id) {
+      pose = settlingName(moves[id]?.word?.(now.left.t, now.left.trip) ?? {}, leftOver(t, now.ms))
+    }
+    const foot = pose.low ? now.trip.name.height * FOOT : 0
+    return {
+      transform: [
+        { translateX: pose.x ?? 0 },
+        { translateY: (pose.y ?? 0) + foot },
+        { rotate: `${pose.turn ?? 0}deg` },
+        { scaleX: pose.scaleX ?? 1 },
+        { scaleY: pose.scaleY ?? 1 },
+        { translateY: -foot },
+      ],
+    }
+  })
+  // The rope runs where these words sit, so they come in as it goes. They ask the flight
+  // whether this name is picked: `selected` is a frame behind it when a move is cut short.
+  const covers = useAnimatedStyle(() => {
+    if (flight.value.id !== id) return { opacity: 0 }
+    return { opacity: moves[id]?.rope ? span(clock.value, 0.86, 1) : 1 }
+  })
   const muted = hexWithAlpha(roles.words, MUTED_OPACITY)
   const color = String(selected ? roles.marker : dimmed ? muted : roles.words)
-  const mark = Math.round(size * 0.6)
+  const type = {
+    fontFamily: DISPLAY,
+    fontSize: size,
+    lineHeight: Math.round(size * WORD_LINE),
+    color,
+  }
   return (
     <Pressable
       ref={rowRef as never}
@@ -925,49 +1059,100 @@ function WordChoice({
       aria-checked={selected}
       {...webProps}
       onPress={onPress}
+      onLayout={(event: LayoutChangeEvent) => onPart('row', event.nativeEvent.layout)}
       style={({ pressed }) => ({
         minHeight: 48,
         paddingVertical: WORD_GAP / 2,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      {lines.map((line, i) => (
-        <View key={line} style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text
-            allowFontScaling={false}
-            numberOfLines={1}
-            style={{
-              fontFamily: DISPLAY,
-              fontSize: size,
-              lineHeight: Math.round(size * WORD_LINE),
-              color,
-            }}
+      <Animated.View
+        onLayout={(event: LayoutChangeEvent) => onPart('box', event.nativeEvent.layout)}
+        style={[{ alignSelf: 'flex-start', alignItems: 'flex-start' }, word]}
+      >
+        {lines.map((line, i) => (
+          <View
+            key={line}
+            style={{ flexDirection: 'row' }}
+            onLayout={
+              i === lines.length - 1
+                ? (event: LayoutChangeEvent) => onPart('last', event.nativeEvent.layout)
+                : undefined
+            }
           >
-            {line}
-          </Text>
-          {i === lines.length - 1 ? (
-            <Animated.View style={[{ marginLeft: Math.round(size * 0.14) }, arriving]}>
-              <SportMark sport={sport} size={mark} color={String(roles.marker)} ground={board} />
-            </Animated.View>
-          ) : null}
-        </View>
-      ))}
+            {byLetter ? (
+              [...line].map((letter, at) => (
+                <Letter key={at} id={id} place={(at + 0.5) / line.length} trip={trip} style={type}>
+                  {letter}
+                </Letter>
+              ))
+            ) : (
+              <Text allowFontScaling={false} numberOfLines={1} style={type}>
+                {line}
+              </Text>
+            )}
+          </View>
+        ))}
+      </Animated.View>
       {choice.covers ? (
         // Its room is kept, so an answer never moves the words around it.
-        <Text
-          allowFontScaling={false}
-          style={{
-            fontFamily: BODY,
-            fontSize: 14 * textScale,
-            lineHeight: Math.round(19 * textScale),
-            marginTop: 4,
-            color: String(muted),
-            opacity: selected ? 1 : 0,
-          }}
-        >
-          {choice.covers.replace(/\n/g, ' ')}
-        </Text>
+        <Animated.View style={covers}>
+          <Text
+            allowFontScaling={false}
+            style={{
+              fontFamily: BODY,
+              fontSize: 14 * textScale,
+              lineHeight: Math.round(19 * textScale),
+              marginTop: 4,
+              color: String(muted),
+            }}
+          >
+            {choice.covers.replace(/\n/g, ' ')}
+          </Text>
+        </Animated.View>
       ) : null}
     </Pressable>
+  )
+}
+
+/** One letter of a name, riding the rope or giving under the pom-poms. */
+function Letter({
+  id,
+  place,
+  trip: { flight, clock, moves },
+  style,
+  children,
+}: {
+  id: string
+  /** Its middle, as a share of the way along the name. */
+  place: number
+  trip: TripState
+  style: TextStyle
+  children: string
+}) {
+  const middle = useSharedValue(0)
+  const ride = useAnimatedStyle(() => {
+    const now = flight.value
+    const cut = now.id !== id && now.left?.id === id ? now.left : null
+    const t = cut ? cut.t : clock.value
+    const move = moves[id]
+    if (!move || t >= 1 || (now.id !== id && !cut)) return { transform: [{ translateY: 0 }] }
+    const trip = cut ? cut.trip : now.trip
+    const y = move.rope
+      ? ropeLift(move.rope(t), trip, trip.name.left + middle.value)
+      : (move.letter?.(t, place) ?? 0)
+    return { transform: [{ translateY: cut ? y * leftOver(clock.value, now.ms) : y }] }
+  })
+  return (
+    <Animated.Text
+      allowFontScaling={false}
+      onLayout={(event: LayoutChangeEvent) => {
+        const { x, width } = event.nativeEvent.layout
+        middle.value = x + width / 2
+      }}
+      style={[style, ride]}
+    >
+      {children}
+    </Animated.Text>
   )
 }
