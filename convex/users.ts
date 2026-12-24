@@ -175,6 +175,28 @@ export const setGender = mutation({
   },
 })
 
+/** More than the exercise catalog holds, so it stops only a list no screen could send. */
+export const MAX_HISTORY_LIFTS = 500
+
+// Save which lifts the signed-in athlete's History shows, in the order they
+// picked them. The whole list each time; an empty one means none ticked.
+export const setHistoryLifts = mutation({
+  args: {
+    exerciseIds: v.array(v.id('exercises')),
+    // The account the choice is for, as for setGender.
+    expectedClerkId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx, args.expectedClerkId)
+    if (args.exerciseIds.length > MAX_HISTORY_LIFTS) throw new ConvexError('Too many lifts.')
+    const historyLifts = [...new Set(args.exerciseIds)]
+    const exercises = await Promise.all(historyLifts.map((id) => ctx.db.get(id)))
+    if (exercises.includes(null)) throw new ConvexError('That exercise does not exist.')
+    await ctx.db.patch(user._id, { historyLifts })
+    return null
+  },
+})
+
 // Update the authenticated athlete's telemetry & replay privacy preferences.
 // Server-side guard prevents youth (14-17) or athletes without a verified adult
 // age group from turning on either session replay consent. Opting out of
