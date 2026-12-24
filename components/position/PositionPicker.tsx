@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import Animated, {
   Easing,
+  interpolate,
   interpolateColor,
   useAnimatedProps,
   useAnimatedStyle,
@@ -701,6 +702,7 @@ function FieldName({
 }) {
   const reduced = useReducedMotion()
   const on = useSharedValue(selected ? 1 : 0)
+  const patch = useSharedValue(selected ? 1 : 0)
   const gap = useSharedValue(selected ? 1 : 0)
   const under = useSharedValue(selected ? 1 : 0)
   const was = useRef(selected)
@@ -708,11 +710,13 @@ function FieldName({
     if (was.current === selected) return
     was.current = selected
     const to = selected ? 1 : 0
-    const moves = reduced === false
-    on.value = moves ? withTiming(to, { duration: SETTLE_MS, easing: OUT }) : to
+    const moves = reduced === false && slides
+    // The marker leaves a zone at once, so the name's patch and its dark ink do too.
+    patch.value = moves && selected ? withTiming(1, { duration: FILL_MS }) : to
+    on.value = moves && selected ? withDelay(60, withTiming(1, { duration: 120 })) : to
     under.value =
       moves && selected ? withDelay(160, withTiming(1, { duration: 200, easing: OUT })) : to
-  }, [selected, reduced, on, under])
+  }, [selected, slides, reduced, on, patch, under])
   // The mark's place beside the name: open while it is picked, and until the ball has gone.
   useEffect(() => {
     if (reduced !== false || !slides) {
@@ -727,14 +731,19 @@ function FieldName({
   const place = useAnimatedStyle(() => ({
     transform: [{ translateX: shift.x * gap.value }, { translateY: shift.y * gap.value }],
   }))
+  // It clears the field's lines from behind the name. It steps aside while the marker spreads
+  // past, and comes back in the marker's color once that is under it.
   const chip = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(on.value, [0, 1], [colors.board, colors.marker]),
+    opacity: interpolate(patch.value, [0, 0.15, 0.6, 0.9], [1, 0, 0, 1], 'clamp'),
+    backgroundColor: patch.value < 0.5 ? colors.board : colors.marker,
   }))
   const word = useAnimatedStyle(() => ({
     color: interpolateColor(on.value, [0, 1], [color, colors.ink]),
   }))
   const words = useAnimatedStyle(() => ({ opacity: under.value }))
-  const clear = useAnimatedStyle(() => ({ opacity: on.value }))
+  const clear = useAnimatedStyle(() => ({
+    opacity: interpolate(patch.value, [0.6, 0.9], [0, 1], 'clamp'),
+  }))
   const beside = shift.x > 0
 
   return (
@@ -768,11 +777,9 @@ function FieldName({
           onLayout={(event: LayoutChangeEvent) =>
             onWidth(Math.round(event.nativeEvent.layout.width))
           }
-          style={[
-            { height: row, paddingHorizontal: beside ? 8 : 2, justifyContent: 'center' },
-            chip,
-          ]}
+          style={{ height: row, paddingHorizontal: beside ? 8 : 2, justifyContent: 'center' }}
         >
+          <Animated.View style={[StyleSheet.absoluteFill, chip]} />
           <Animated.Text
             allowFontScaling={false}
             numberOfLines={1}

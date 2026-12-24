@@ -58,6 +58,7 @@ export const withDelay = <T,>(_ms: number, to: T) => to
 export const withRepeat = <T,>(to: T) => to
 export const withSequence = <T,>(...steps: T[]) => steps[steps.length - 1]
 export const cancelAnimation = () => {}
+export const interpolate = (_v: number, _i: number[], out: number[]) => out[out.length - 1]
 export const interpolateColor = (_v: number, _i: number[], out: string[]) => out[out.length - 1]
 
 // Animated props land on the component as plain props.
