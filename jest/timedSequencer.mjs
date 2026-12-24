@@ -1,9 +1,11 @@
 // Shares the test files between CI shards by how long they take. Jest's own
 // `--shard` goes by a hash of the path, which put most of the slow files in one shard.
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import Sequencer from '@jest/test-sequencer'
 import { SLOW_JEST_FILES, root, splitFiles } from '../scripts/ci/run-bun-tests.mjs'
 
+// Required, because importing it gives `undefined` under Bun, where ci.test.mjs runs
+const { default: Sequencer } = createRequire(import.meta.url)('@jest/test-sequencer')
 /** What a file takes that isn't in SLOW_JEST_FILES. */
 const FILE_SECONDS = 1
 const nameOf = (test) => path.relative(root, test.path).split(path.sep).join('/')
