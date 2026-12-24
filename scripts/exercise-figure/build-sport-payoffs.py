@@ -1976,6 +1976,88 @@ def course_run(rig, base):
     return lambda t: run.at(.379 + t * RATE, START - PACE * t, PACE / RATE, .05), AWAY
 
 
+def double_leg_lift(rig, base):
+    """The streak's wrestling: shoot under, arms round the thighs, hips under, and stand up with the dummy on the shoulder."""
+    land, KNEE = 2.25, 1.0
+    start = dict(l=V(.20, 1.32, 0), r=V(-.17, .88, 0))
+    deep, close = V(-.16, .42, 0), V(.21, .86, 0)
+    into = INTO['double_leg']
+    HELD = .47
+
+    def bag(t):
+        """Where its thighs are, and its lean: over the shoulder is towards the athlete."""
+        at = flow(t, (1.02, V(.10, .02, HELD)), (1.12, V(.10, .05, .56)), (1.28, V(.18, .09, .90)), (1.46, V(.25, .14, 1.29)), (1.62, V(.255, .15, 1.33)))
+        lean = key(t, (1.0, 0), (1.12, .10), (1.28, -.40), (1.46, -1.02), (1.62, -1.10))
+        turn = m.rx(lean)
+        return turn, at, m.transform(turn, at - rotate(turn, Z * HELD))
+
+    def shooter(t):
+        bent = key(t, (.40, .92), (.55, .98), (.74, 1.12), (KNEE, 1.10), (1.16, .72), (1.34, .26), (1.52, -.10), (1.7, -.12))
+        root = flow(t, (.40, V(0, 1.12, .60)), (.55, V(0, 1.12, .56)), (.72, V(-.01, .98, .50)), (.88, V(-.03, .76, .46)), (KNEE, V(-.05, .62, .47)),
+                    (1.16, V(-.05, .55, .58)), (1.34, V(-.04, .54, .80)), (1.52, V(-.03, .58, .935)), (1.7, V(-.03, .58, .935)))
+        p = Figure(rig, root, bent, hip_twist=key(t, (.5, -.12), (1.3, 0)), arch=-.10 - .10 * smooth((t - 1.2) / .3))
+        aside = smooth((t - .84) / .16)
+        p.gaze(-.12 * aside, key(t, (.5, .15), (1.0, .10), (1.5, -.12)), -.30 * aside)
+        k = smooth((t - .58) / .26)
+        p.stand('r', mix(start['r'], deep, k) + Z * (.07 * math.sin(math.pi * k)), .30 * bump(t, .52, .62, .82), -.10, V(-.14, -1, .05))
+        q = clamp((t - .86) / .34, 0, 1)
+        walk = mix(start['l'], close, smooth(q)) + Z * (.06 * math.sin(math.pi * q))
+        p.stand('l', walk, .25 + .75 * smooth((t - .56) / .2) - .72 * smooth((t - 1.08) / .3), .20, V(.22, -1, .05))
+        chest = p.j['spine_05']
+        turn, grip, _ = bag(t)
+        hold = smooth((t - .90) / .12)
+        for side, s in SIDES:
+            free = flow(t, (.5, chest + V(.20 * s, -.32, -.18)), (.72, chest + V(.26 * s, -.36, -.16)), (.90, V(.30 * s, chest.y - .40, .50)))
+            behind = grip + rotate(turn, V(.13 * s, -.12, -.04 * s))
+            wrist = mix(free, behind, hold) + V(.10 * s * math.sin(math.pi * hold), 0, 0)
+            p.hand(side, wrist, slerp(V(.45 * s, .75, -.6), V(1.0 * s, .1, -.5), smooth((t - .74) / .2)),
+                   slerp(V(.10 * s, -1, .15), rotate(turn, V(-s, .10, 0)), hold), slerp(V(-s, 0, -.25), rotate(turn, V(0, 1, 0)), hold), .12 + .4 * hold)
+        return p.frame()
+
+    def frame(t):
+        s = shooter(min(t, 1.7))
+        if t >= 1.8:
+            s = settle(rig, s, base.at(into + t - land), smooth((t - 1.8) / .42), dict(l=hop(t, 1.8, 2.02, .1), r=hop(t, 2.0, 2.24, .1)))
+        return {**s, 'propM': bag(min(t, 1.7))[2]}
+
+    return frame, land
+
+
+def front_crawl(rig, base):
+    """The streak's swimming, freestyle at the surface: one long arm out in front while the other comes over, body rolling, six kicks a cycle."""
+    CYCLE = 1.2
+
+    def frame(t):
+        f = (t / CYCLE) % 1
+        roll = .52 * math.cos(2 * math.pi * (f - .80))
+        p = Figure(rig, V(0, 0, 0), .06, arch=-.10)
+        p.gaze(-.75 * roll, -.12)
+        flat = m.rz(-roll)
+        for side, s in SIDES:
+            g = (f + (0 if s > 0 else .5)) % 1
+            if g < .6:
+                a = math.pi * smooth((g - .10) / .50) if g > .10 else 0
+                off = V(-.05 * s - .08 * s * math.sin(a), -.42 * math.sin(a) - .02, .52 * math.cos(a) if a < math.pi / 2 else .46 * math.cos(a))
+                pole, palm = V(.9 * s, -.1, .5), V(0, -1, -.6 * math.sin(a))
+            else:
+                b = (g - .6) / .4
+                c = -math.cos(math.pi * smooth(b) * .5 + math.pi * b * .5)
+                up = math.sin(math.pi * b)
+                off = V(-.05 * s + .16 * s * up, -.02 + .17 * up, (.46 if c < 0 else .52) * c)
+                pole, palm = V(.45 * s, 1, .1), V(0, -1, -.2)
+            edge = clamp(min(abs(g - .6), g, 1 - g) / .07, 0, 1)
+            pole = slerp(V(.8 * s, .35, .2), pole, smooth(edge))
+            p.hand(side, p.j['upperarm_' + side] + rotate(flat, off), rotate(flat, pole), None, rotate(flat, palm), .08)
+            k = 2 * math.pi * (3 * f + (0 if s > 0 else .5))
+            hip, knee = .17 * math.sin(k), .10 + .16 * (1 + math.sin(k - 1.5))
+            p.limb(side, V(-.04 * s, -math.sin(hip), -math.cos(hip)), V(-.02 * s, -math.sin(hip - knee), -math.cos(hip - knee)), V(0, -.12, -.99), V(0, -1, .15))
+        s = p.frame()
+        return tipped(s, m.mm(m.rx(math.pi / 2 - .05), m.rz(roll)), mass(s['joints']), V(0, -5, 2.955))
+
+    frame.floor = over_water
+    return frame, AWAY
+
+
 POSED = {
     'course_run': (course_run, 'bodyweight_squat'),
     'roundhouse': (roundhouse, 'bodyweight_squat'),
@@ -1988,6 +2070,8 @@ POSED = {
     'block_start': (block_start, 'bodyweight_squat'),
     'gridiron_catch': (touchdown, 'bodyweight_squat'),
     'clean_and_jerk': (clean_and_jerk, 'bodyweight_squat'),
+    'double_leg_lift': (double_leg_lift, 'bodyweight_squat'),
+    'front_crawl': (front_crawl, 'bodyweight_squat'),
 }
 
 

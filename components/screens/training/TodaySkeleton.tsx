@@ -8,6 +8,7 @@ import { Skeleton, SkeletonBlock, SkeletonCard, SkeletonText, useSkeletonLine } 
 import { SystemThemeProvider } from '../../system'
 import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
 import { READOUT_MAX } from './TodayScoreboard'
+import { STREAK_STRIP_HEIGHT } from './TodayStreak'
 import { MIN_TOUCH, TrainingScreen } from './TrainingParts'
 
 /** A readout's line (TodayScoreboard's Digits). */
@@ -63,14 +64,20 @@ function TodayShapes() {
   const line = useSkeletonLine()
   return (
     <Skeleton message="Loading your workout…">
-      <XStack justify="space-between">
-        <SkeletonText role="caption" cap="overline" width={132} />
-        <SkeletonText role="caption" cap="overline" width={48} />
-      </XStack>
+      <SkeletonText role="caption" cap="overline" width={132} />
 
       <SkeletonCard radius={RADIUS_ROLES.sheet}>
-        <XStack px="$4" minH={MIN_TOUCH} items="center" borderBottomWidth={1} borderColor={line}>
-          <SkeletonBlock width={76} height={24} radius={6} />
+        {/* Where the streak goes */}
+        <XStack
+          px="$4"
+          height={STREAK_STRIP_HEIGHT}
+          gap="$4"
+          items="center"
+          borderBottomWidth={1}
+          borderColor={line}
+        >
+          <SkeletonBlock width={88} height={44} />
+          <SkeletonText role="display" cap="instrument" width={96} />
         </XStack>
         <YStack px="$4" pt="$3" pb="$1">
           <YStack minH={MIN_TOUCH} justify="center">
