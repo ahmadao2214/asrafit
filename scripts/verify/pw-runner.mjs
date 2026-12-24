@@ -867,12 +867,13 @@ export class FlowRunner {
     }
   }
 
-  async waitGone(selector, timeout) {
+  // Gives up after `timeout`, or sooner once `looks` looks in a row found it.
+  async waitGone(selector, timeout, looks = Infinity) {
     const deadline = Date.now() + timeout
-    for (;;) {
+    for (let look = 1; ; look++) {
       const { match } = await this.find(selector)
       if (!match) return true
-      if (Date.now() >= deadline) return false
+      if (look >= looks || Date.now() >= deadline) return false
       await sleep(POLL_MS)
     }
   }
@@ -894,8 +895,8 @@ export class FlowRunner {
     }
   }
 
-  // `goneMs` caps how long a notVisible target gets to go away.
-  async condition(condition, { goneMs = Infinity } = {}) {
+  // `looks` caps how often a notVisible target is looked at before it counts as staying.
+  async condition(condition, { looks } = {}) {
     if (!condition) return true
     if (condition.visible !== undefined) {
       const selector = normalizeSelector(condition.visible)
@@ -903,8 +904,8 @@ export class FlowRunner {
     }
     if (condition.notVisible !== undefined) {
       const selector = normalizeSelector(condition.notVisible)
-      const timeout = Math.min(goneMs, this.adjusted(this.optionalLookupTimeoutMs))
-      if (!(await this.waitGone(selector, timeout))) return false
+      const timeout = this.adjusted(this.optionalLookupTimeoutMs)
+      if (!(await this.waitGone(selector, timeout, looks))) return false
     }
     if (condition.true !== undefined) {
       const value = condition.true
@@ -1018,12 +1019,12 @@ export class FlowRunner {
           rawArgs?.times !== undefined ? Number(interpolate(rawArgs.times, this.scope)) : Infinity
         if (!Number.isFinite(times) && !rawArgs?.while)
           throw new Error('repeat needs times or while')
-        // A loop that only swipes has found its target once it is still there one poll later.
+        // A loop that only swipes has found its target once two looks in a row see it.
         // A loop that taps gives it the full wait to go away: the app ignores a tap right
         // after the last set (lib/finishGuard.ts).
         const names = (rawArgs.commands || []).map((command) => commandParts(command).name)
         const onlySwipes = names.length > 0 && names.every((name) => name === 'swipe')
-        const limits = onlySwipes ? { goneMs: POLL_MS } : {}
+        const limits = onlySwipes ? { looks: 2 } : {}
         for (let i = 0; i < times; i++) {
           if (
             rawArgs.while &&

@@ -456,7 +456,7 @@ describe('FlowRunner commands', () => {
     page.evaluate = async (fn) => {
       if (fn !== collectElements) return 'settled'
       looks++
-      return commands > 0 || visibleOn(looks) ? [target] : []
+      return commands > 0 || (await visibleOn(looks)) ? [target] : []
     }
     const flow = runner(page)
     delete flow.adjusted
@@ -490,14 +490,17 @@ describe('FlowRunner commands', () => {
     expect(ms).toBeLessThan(1_000)
   })
 
-  it('swipes on when the target flashes and goes', async () => {
-    const { commands } = await timedLoop(swipeUp, (look) => look === 1)
+  it('swipes on when the target flashes and goes, however slow the look', async () => {
+    const { commands } = await timedLoop(swipeUp, async (look) => {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      return look === 1
+    })
     expect(commands).toBe(1)
   })
 
-  it('taps on when the target of a tap loop takes a second to go', async () => {
-    // It goes after five looks: a swipe loop would have stopped at the second.
-    expect((await timedLoop(tap, (look) => look <= 5)).commands).toBe(1)
+  it('taps on when the target of a tap loop takes a moment to go', async () => {
+    // It goes after three looks: a swipe loop would have stopped at the second.
+    expect((await timedLoop(tap, (look) => look <= 3)).commands).toBe(1)
   })
 
   it('gives the target of a tap loop the full wait to go away', async () => {
