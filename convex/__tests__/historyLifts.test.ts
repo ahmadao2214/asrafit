@@ -294,13 +294,14 @@ describe('the lifts are the ones really done, from Start to finish', () => {
 })
 
 describe('setHistoryLifts', () => {
+  const expectedClerkId = 'me'
   const chosen = async (caller: Awaited<ReturnType<typeof setup>>['me']) =>
     (await caller.query(api.gppWorkoutSessions.getHistoryOutline, {}))?.chosenLifts
 
   it('keeps the order picked, and tells never chosen from none ticked', async () => {
     const { ids, me, as } = await setup()
     const save = (exerciseIds: Id<'exercises'>[]) =>
-      me.mutation(api.users.setHistoryLifts, { exerciseIds })
+      me.mutation(api.users.setHistoryLifts, { exerciseIds, expectedClerkId })
     expect(await chosen(me)).toBeNull()
     await save([ids.goblet_squat, ids.back_squat, ids.goblet_squat])
     expect(await chosen(me)).toEqual([ids.goblet_squat, ids.back_squat])
@@ -309,24 +310,25 @@ describe('setHistoryLifts', () => {
     expect(await chosen(as('other'))).toBeNull()
   })
 
-  it('refuses an exercise that does not exist, and keeps the last choice', async () => {
+  it('drops an exercise that is gone, so the next tick still saves', async () => {
     const { t, ids, me } = await setup()
-    await me.mutation(api.users.setHistoryLifts, { exerciseIds: [ids.back_squat] })
+    const save = (exerciseIds: Id<'exercises'>[]) =>
+      me.mutation(api.users.setHistoryLifts, { exerciseIds, expectedClerkId })
+    await save([ids.back_squat, ids.bench_press])
     await t.run((ctx) => ctx.db.delete(ids.bench_press))
-    await expect(
-      me.mutation(api.users.setHistoryLifts, { exerciseIds: [ids.goblet_squat, ids.bench_press] })
-    ).rejects.toThrow('does not exist')
-    expect(await chosen(me)).toEqual([ids.back_squat])
+    await save([ids.back_squat, ids.bench_press, ids.goblet_squat])
+    expect(await chosen(me)).toEqual([ids.back_squat, ids.goblet_squat])
   })
 
   it('takes the whole catalog, and refuses a list longer than any screen could send', async () => {
     const { ids, me } = await setup()
     const all = Object.values(ids)
-    await me.mutation(api.users.setHistoryLifts, { exerciseIds: all })
+    await me.mutation(api.users.setHistoryLifts, { exerciseIds: all, expectedClerkId })
     expect(await chosen(me)).toHaveLength(EXERCISES.length)
     await expect(
       me.mutation(api.users.setHistoryLifts, {
         exerciseIds: Array.from({ length: MAX_HISTORY_LIFTS + 1 }, () => ids.back_squat),
+        expectedClerkId,
       })
     ).rejects.toThrow('Too many')
   })
@@ -334,9 +336,9 @@ describe('setHistoryLifts', () => {
   it('refuses when signed out, or when the choice was for another account', async () => {
     const { t, ids, me } = await setup()
     const exerciseIds = [ids.back_squat]
-    await expect(t.mutation(api.users.setHistoryLifts, { exerciseIds })).rejects.toThrow(
-      'Not authenticated'
-    )
+    await expect(
+      t.mutation(api.users.setHistoryLifts, { exerciseIds, expectedClerkId })
+    ).rejects.toThrow('Not authenticated')
     await expect(
       me.mutation(api.users.setHistoryLifts, { exerciseIds, expectedClerkId: 'other' })
     ).rejects.toThrow()

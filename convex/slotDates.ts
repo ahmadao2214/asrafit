@@ -107,8 +107,9 @@ export type PhaseDates = { phase: Phase; from: string; to: string; locked: boole
 /**
  * The first and last day of each phase, in order: its weeks as Program's ruler
  * draws them, seven days from each week's start. Read through `slotDates`, so
- * History and Program can't disagree. Empty without the athlete's own intake,
- * when there is no calendar either.
+ * History and Program can't disagree. Phases can overlap by some days after an
+ * early check-in, and leave a gap after a late one. Empty without the athlete's
+ * own intake, when there is no calendar either.
  *
  * What is done only matters once the open phases run into the first locked
  * one (see `drawn`), so what the program holds is read only then.
