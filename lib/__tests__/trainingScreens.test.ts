@@ -334,6 +334,7 @@ describe('Today', () => {
       upNext: null,
       upcoming: [],
       checkIn: null,
+      streak: null,
     })
   })
 
