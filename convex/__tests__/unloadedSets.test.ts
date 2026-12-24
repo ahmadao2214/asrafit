@@ -192,4 +192,5 @@ it.each([
     }
   }
   checkUnloadedSets(rows)
-})
+  // All 1,764 generated workouts take a CI runner over five seconds.
+}, 30_000)
