@@ -8,6 +8,7 @@ import { AppTourProvider } from '../../components/tour/AppTourProvider'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
 import { QuietErrorBoundary, ScreenErrorBoundary } from '../../components/ScreenErrorBoundary'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
+import { athleteRouteShown } from '../../lib/programReturn'
 // Reads the device at launch, so an athlete who hasn't been to App settings still gets the next dot
 import '../../lib/whatsNewStorage'
 
@@ -55,6 +56,8 @@ export default function AthleteLayout() {
             </QuietErrorBoundary>
           )}
           screenOptions={{ headerShown: false }}
+          // Another tab ends a trip out of Program, so its next visit opens on this week
+          screenListeners={({ route }) => ({ focus: () => athleteRouteShown(route.name) })}
           backBehavior="none"
         >
           <Tabs.Screen name="index" options={{ title: 'Today' }} />

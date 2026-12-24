@@ -15,7 +15,7 @@ export const BUG_SCREENS = {
   workout_detail: 'Workout details',
   workout_review: 'Completed workout',
   workout_execute: 'Workout in progress',
-  workout_finish: 'Session complete',
+  workout_finish: 'Workout complete',
   warmup: 'Warm-up',
   warmup_preview: 'Warm-up preview',
   exercise: 'Exercise details',

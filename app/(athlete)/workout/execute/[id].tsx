@@ -3,7 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ExecuteScreen } from '../../../../components/screens/training/ExecuteScreen'
 import { useExecuteDemoFigure } from '../../../../components/screens/training/ExerciseDemoCard'
 import { ExerciseDetailScreen } from '../../../../components/screens/training/ExerciseDetailScreen'
-import { FinishStripScreen } from '../../../../components/screens/training/FinishStripScreen'
+import { FinishScreen } from '../../../../components/screens/training/FinishScreen'
 import { WarmupScreen } from '../../../../components/screens/training/WarmupScreen'
 import { WorkoutStatusScreen } from '../../../../components/screens/training/WorkoutStatusScreen'
 import { useAndroidBack } from '../../../../hooks/useAndroidBack'
@@ -132,7 +132,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   if (screen.status === 'finished' && screen.finish) {
-    return <FinishStripScreen sport={sport} scheme={scheme} testID="finish" {...screen.finish} />
+    return <FinishScreen sport={sport} scheme={scheme} testID="finish" {...screen.finish} />
   }
 
   if (screen.status === 'warmup') {

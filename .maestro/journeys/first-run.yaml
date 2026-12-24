@@ -356,10 +356,9 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "Up next · .*"
     timeout: 90000
-# Program's season slider is the board (the old "Build the base" phase line
-# is gone from Program in the redesign).
+# It sits under this week's dates.
 - assertVisible:
-    id: "program-season|Season"
+    id: program-week-title
 - assertNotVisible: "WARMUP"
 - assertNotVisible:
     id: paywall-screen
@@ -368,9 +367,9 @@ url: ${VERIFY_URL}
     visible:
       id: "tour-hint-week"
     timeout: 30000
-- assertVisible: ".*Preview a workout.*"
-- assertVisible:
-    id: "program-session-.*|.*Open workout."
+# The tour stops at this week's first workout. A plan saved after this week's
+# last training day has none here, so then it stops at the arrow to next week.
+- assertVisible: ".*(Preview a workout|Go to next week).*"
 - takeScreenshot: 09-program
 - tapOn: "Skip"
 - extendedWaitUntil:
@@ -386,7 +385,7 @@ url: ${VERIFY_URL}
 - tapOn: "Program"
 - extendedWaitUntil:
     visible:
-      id: "program-session-.*|.*Open workout."
+      id: program-week-title
     timeout: 15000
 # It would open 0.8 s after the week shows, so give it time to go wrong.
 - extendedWaitUntil:

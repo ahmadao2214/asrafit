@@ -169,7 +169,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/SavePlanSheet.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
       read('components/screens/training/TodayScreen.tsx'),
-      read('components/screens/training/ProgramScreen.tsx'),
+      read('components/screens/training/ProgramWeekScheduleScreen.tsx'),
       read('components/tour/TourOverlay.tsx'),
     ].join('\n')
     // Every testID the journey taps exists in the screens (either verbatim or
@@ -187,6 +187,9 @@ describe('web flows', () => {
       }
       if (id === 'today-workout-card') {
         return !(screens.includes("testID = 'today'") && screens.includes('${testID}-workout-card'))
+      }
+      if (id === 'program-week-title') {
+        return !(screens.includes("testID = 'program-week'") && screens.includes('${testID}-title'))
       }
       if (id.startsWith('save-plan-')) {
         return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
@@ -278,7 +281,7 @@ describe('web flows', () => {
       'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',
-      'id: "program-season|Season"',
+      'id: program-week-title',
       'assertNotVisible: "WARMUP"',
       'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
@@ -957,7 +960,9 @@ describe('sharding and affected-flow selection', () => {
       'components/screens/training/ExecuteQueueScreen.tsx',
       'components/screens/training/ExecutePauseScreen.tsx',
       'components/screens/training/SetEditScreen.tsx',
-      'components/screens/training/FinishStripScreen.tsx',
+      'components/screens/training/FinishScreen.tsx',
+      'components/bump/Bump.tsx',
+      'lib/bump/play.ts',
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,

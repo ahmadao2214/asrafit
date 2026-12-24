@@ -244,7 +244,7 @@ const ROUTE_FLOW_RULES = [
     // Workout detail and Execute: the journeys that start, log, leave and
     // finish a workout. workout-loop is nightly only.
     match:
-      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishStripScreen)\.tsx$)/,
+      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/bump\/|lib\/bump\/)/,
     flows: EXECUTE_FLOWS,
   },
   {

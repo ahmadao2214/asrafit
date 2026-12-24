@@ -33,7 +33,7 @@ import {
   type HistoryProgress,
   type HistoryWeek,
 } from '../../../lib/historyProgress'
-import { rulerInks } from '../../board/SeasonSlider'
+import { phaseInks } from '../../../lib/phaseInks'
 import { CrossBeingDrawn, Ink } from '../../calendar/CalendarMarks'
 import {
   Caption,
@@ -252,7 +252,7 @@ export function PhaseRuler({
 }) {
   const roles = useSystemRoles()
   const scale = Math.min(useFontScale(), 1.35)
-  const inks = rulerInks(roles.sport, roles.scheme)
+  const inks = phaseInks(roles.sport, roles.scheme)
   const muted = hexWithAlpha(roles.words, MUTED_OPACITY)
   if (progress.phases.length === 0) return null
   return (

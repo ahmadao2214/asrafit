@@ -1,12 +1,9 @@
 import type { WarmupSheetData } from '../../WorkoutDetailSheets'
-import { PHASES } from '../../../../../lib/phase'
 import {
   isoDate,
   monthScheduleFrom,
-  programFrom,
   type CalendarDataInput,
   type MonthScheduleData,
-  type ProgramData,
   type ScheduleMoveState,
   type ScheduleSession,
   type ScorebugData,
@@ -14,6 +11,7 @@ import {
   type TodayPausedData,
   type WeekScheduleData,
 } from '../../../../../lib/trainingScreens'
+import { dateToDayNumber } from '../../../../../lib/weeksOnPlan'
 
 /**
  * Test data for Today, Today paused, Program, Program month and the week
@@ -216,103 +214,12 @@ export const TODAY_LIVE: TodayPausedData = {
 export const FIXTURE_TODAY = new Date(2026, 10, 25, 9, 0)
 
 /** The plan's rotation: three sessions a week, the templates' own names. */
-const ROTATION = [
-  { name: 'Lower Body Foundation', minutes: 45, exercises: 5 },
-  { name: 'Upper Push/Pull', minutes: 40, exercises: 5 },
-  { name: 'Power & Conditioning', minutes: 35, exercises: 4 },
-] as const
-
-/**
- * A whole plan on the calendar, as `getFullProgramCalendar` lays it out:
- * Build, Train and Sharpen end to end from `firstDay`, the rotation on the
- * same weekdays each week (`offsets` days after the week's first), every
- * session before today done.
- */
-function seasonCalendar({
-  firstDay,
-  weeksPerPhase,
-  offsets = [0, 2, 4],
-  names = ROTATION.map((r) => r.name),
-}: {
-  firstDay: Date
-  weeksPerPhase: number
-  offsets?: readonly number[]
-  names?: readonly string[]
-}): CalendarDataInput {
-  const calendar: Record<string, { workouts: CalendarDataInput[string]['workouts'][number][] }> = {}
-  const todayISO = isoDate(FIXTURE_TODAY)
-  for (let i = 0; i < PHASES.length * weeksPerPhase; i++) {
-    offsets.forEach((offset, d) => {
-      const date = new Date(
-        firstDay.getFullYear(),
-        firstDay.getMonth(),
-        firstDay.getDate() + i * 7 + offset
-      )
-      const iso = isoDate(date)
-      const rotation = ROTATION[d % ROTATION.length]
-      calendar[iso] = {
-        workouts: [
-          {
-            templateId: `t-${i + 1}-${d + 1}`,
-            name: names[d % names.length],
-            phase: PHASES[Math.floor(i / weeksPerPhase)],
-            week: (i % weeksPerPhase) + 1,
-            day: d + 1,
-            exerciseCount: rotation.exercises,
-            estimatedDurationMinutes: rotation.minutes,
-            isCompleted: iso < todayISO,
-          },
-        ],
-      }
-    })
-  }
-  return calendar
-}
-
-/** Week 4 of four-week phases (Build 1/3): Mon Nov 23 done, Wed Nov 25 today, Fri to come. */
-export const PROGRAM: ProgramData = programFrom({
-  now: FIXTURE_TODAY,
-  state: { phase: 'GPP', week: 4, day: 2, weeksPerPhase: 4 },
-  calendar: seasonCalendar({ firstDay: new Date(2026, 10, 2), weeksPerPhase: 4 }),
-  unlockedPhases: ['GPP'],
-})
-
-/** A Sharpen week of PROGRAM, before the Train check-in: locked. */
-export const PROGRAM_LOCKED_WEEK = 9
-
-/**
- * The first visit after the First Run saves: week 1 of three-week phases,
- * starting tomorrow (Thu Nov 26) on Thu, Sat and Mon, so the week runs into
- * December. Up next under the scorebug.
- */
-export const PROGRAM_FIRST_WEEK: ProgramData = programFrom({
-  now: FIXTURE_TODAY,
-  state: { phase: 'GPP', week: 1, day: 1, weeksPerPhase: 3 },
-  calendar: seasonCalendar({ firstDay: new Date(2026, 10, 26), weeksPerPhase: 3 }),
-  unlockedPhases: ['GPP'],
-  notice: 'Up next · Tomorrow · Lower Body Foundation',
-})
-
-/** The longest names the templates carry, on the athlete's own week. */
-export const PROGRAM_LONGEST_NAMES: ProgramData = programFrom({
-  now: FIXTURE_TODAY,
-  state: { phase: 'GPP', week: 4, day: 2, weeksPerPhase: 4 },
-  calendar: seasonCalendar({
-    firstDay: new Date(2026, 10, 2),
-    weeksPerPhase: 4,
-    names: [
-      'Total Body Power, Conditioning & Single-Leg Stability',
-      'Upper Body Push/Pull Strength & Anti-Rotation Core',
-      'Lower Body Foundation',
-    ],
-  }),
-  unlockedPhases: ['GPP'],
-})
-
 /** Week of Nov 22–28, 2026. Wednesday is today: Sunday has passed, Thursday is free. */
 export const WEEK_SCHEDULE: WeekScheduleData = {
-  title: 'Nov 22 – 28, 2026',
-  supporting: 'Week 4 of 4',
+  title: 'Nov 22 – 28',
+  supporting: 'Build · Week 4 of 4',
+  lockNote: null,
+  thisWeek: true,
   days: [
     {
       kind: 'rest',
@@ -468,4 +375,8 @@ export const MONTH: MonthScheduleData = monthScheduleFrom({
   today: new Date(2026, 10, 25, 9),
   month: 2026 * 12 + 10,
   selectedDay: null,
+  phaseStarts: [
+    { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-02'), locked: false },
+    { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-11-30'), locked: true },
+  ],
 })

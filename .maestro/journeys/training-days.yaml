@@ -67,27 +67,39 @@ url: ${VERIFY_URL}
     timeout: 30000
 - assertVisible: 'Start Workout'
 - takeScreenshot: 04-today
-# Program's calendar: this week still has its other days, week 2 only the new
-# ones. One tick right of the slider's fixed caret is week 2.
+# Program's calendar. The new days start a week from today, so the week after
+# next is the first whole one on them: Monday, Wednesday and Friday, and rest.
 - tapOn:
     id: 'tab-program|Program'
 - extendedWaitUntil:
     visible:
-      id: 'program-week-title|This week · .*'
+      id: program-week-title
     timeout: 30000
 - tapOn:
-    point: '53%,19%'
+    id: 'program-week-next|Next week'
 - extendedWaitUntil:
     visible:
-      id: 'program-week-title|Week 2 · .*'
+      id: 'program-week-return|Back to this week'
+    timeout: 10000
+- tapOn:
+    id: 'program-week-next|Next week'
+- extendedWaitUntil:
+    visible:
+      id: 'SUN \d+, Rest'
     timeout: 10000
 - assertVisible:
-    id: 'program-session-.*|Mon.*Open workout\.'
+    id: 'MON \d+, .* min.*'
 - assertVisible:
-    id: 'program-session-.*|Wed.*Open workout\.'
+    id: 'WED \d+, .* min.*'
 - assertVisible:
-    id: 'program-session-.*|Fri.*Open workout\.'
+    id: 'FRI \d+, .* min.*'
+- takeScreenshot: 05-program-new-days
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- assertVisible:
+    id: 'SAT \d+, Rest'
 - assertNotVisible:
-    id: '(Sun|Tue|Thu|Sat).*Open workout\.'
-- takeScreenshot: 05-program-week-2
+    id: '(SUN|TUE|THU|SAT) \d+, .* min.*'
 - runFlow: ../subflows/_evidence-stop.yaml

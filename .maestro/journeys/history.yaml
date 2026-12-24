@@ -186,18 +186,8 @@ url: ${VERIFY_URL}
     id: "tab-program|Program"
 - extendedWaitUntil:
     visible:
-      id: "program-season|Season"
-    timeout: 30000
-- swipe:
-    start: 50%, 80%
-    end: 50%, 25%
-    duration: 800
-- tapOn:
-    id: "program-view-week|Modify your schedule"
-- extendedWaitUntil:
-    visible:
       id: "program-week-view-month|Month"
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     id: "program-week-view-month|Month"
 - extendedWaitUntil:

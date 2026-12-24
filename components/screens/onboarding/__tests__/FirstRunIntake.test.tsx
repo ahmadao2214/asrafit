@@ -1,8 +1,16 @@
 import React from 'react'
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, type KeyboardEvent } from 'react-native'
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  type KeyboardEvent,
+} from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import * as webKeyboard from '../../../../hooks/useWebKeyboardInset'
 import { ALL_SPORTS } from '../../../../lib/sportTokens'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
@@ -66,15 +74,82 @@ describe('Step 1, the sport', () => {
     expect(base.onSelectSport).toHaveBeenCalledWith('soccer')
   })
 
-  it('searches the list, and points at a popular sport instead of finding nothing', () => {
+  it('searches every sport, the popular ones too', () => {
     render(<FirstRunSportScreen {...base} />, { wrapper })
     search('swim')
     expect(screen.getByTestId('sport-row-swimming')).toBeTruthy()
     expect(screen.queryByTestId('sport-row-golf')).toBeNull()
     search('Pickle')
-    expect(screen.getByText('In Popular, above: Pickleball.')).toBeTruthy()
-    search('no-such-sport')
-    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+    press('sport-match-pickleball')
+    expect(base.onSelectSport).toHaveBeenLastCalledWith('pickleball')
+    search(' Jogging ')
+    expect(screen.queryByTestId('sport-match-track-sprints-jumps')).toBeNull()
+    expect(screen.getByTestId('sport-row-running')).toBeTruthy()
+    expect(screen.queryByTestId('sport-search-empty')).toBeNull()
+  })
+
+  it('offers General Fitness and the whole list when nothing matches', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search(' Curling ')
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
+    press('sport-match-general-fitness')
+    expect(base.onSelectSport).toHaveBeenLastCalledWith('general-fitness')
+    // Without this room the page can't scroll the field up over a keyboard.
+    const room = () =>
+      StyleSheet.flatten(screen.getByTestId('sport-search-results').props.style)?.minHeight
+    expect(room()).toBeGreaterThan(300)
+    press('sport-search-clear')
+    expect(room()).toBeUndefined()
+    expect(screen.getByLabelText('Search sports').props.value).toBe('')
+    expect(screen.queryByTestId('sport-search-empty')).toBeNull()
+    expect(screen.getByTestId('sport-row-golf')).toBeTruthy()
+  })
+
+  it('never offers General Fitness when the backend cannot save it', () => {
+    const availableSports = ALL_SPORTS.filter((slug) => slug !== 'general-fitness')
+    render(<FirstRunSportScreen {...base} availableSports={availableSports} />, { wrapper })
+    search('curling')
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
+    expect(screen.queryByText(/General Fitness/)).toBeNull()
+  })
+
+  it('keeps the room a phone browser’s keyboard takes, so the field still reaches the top', () => {
+    const keyboard = jest.spyOn(webKeyboard, 'useWebKeyboardHeight')
+    const room = (height: number) => {
+      keyboard.mockReturnValue(height)
+      const view = render(<FirstRunSportScreen {...base} />, { wrapper })
+      search('curling')
+      const results = screen.getByTestId('sport-search-results')
+      const { minHeight } = StyleSheet.flatten(results.props.style)
+      view.unmount()
+      return minHeight
+    }
+    expect(room(300) - room(0)).toBe(300)
+    keyboard.mockRestore()
+  })
+
+  it('brings the field back when a phone browser’s keyboard comes up, whatever else moves', () => {
+    const keyboard = jest.spyOn(webKeyboard, 'useWebKeyboardHeight').mockReturnValue(0)
+    const view = render(<FirstRunSportScreen {...base} />, { wrapper })
+    const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
+    fireEvent(screen.getByLabelText('Search sports'), 'focus')
+    scrollTo.mockClear()
+    keyboard.mockReturnValue(336)
+    view.rerender(<FirstRunSportScreen {...base} />)
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    keyboard.mockRestore()
+  })
+
+  it('makes Popular and the matches a group each, with one picked sport at most', () => {
+    render(<FirstRunSportScreen {...base} sport="soccer" />, { wrapper })
+    search('soc')
+    const picked = ['Popular sports', 'All sports'].map((name) =>
+      within(screen.getByLabelText(name))
+        .getAllByRole('radio')
+        .filter((radio) => radio.props.accessibilityState?.selected)
+        .map((radio) => radio.props.accessibilityLabel)
+    )
+    expect(picked).toEqual([['Soccer'], ['Soccer']])
   })
 
   it.each([
@@ -98,13 +173,12 @@ describe('Step 1, the sport', () => {
       .slice(PINNED_SPORTS.length)
       .map((tile) => tile.props.accessibilityLabel)
     expect(below).toEqual(['Running'])
-    expect(screen.queryByTestId('sport-search-popular')).toBeNull()
   })
 
   it('shows Running next to Track for "track", so a distance runner sees both', () => {
     render(<FirstRunSportScreen {...base} />, { wrapper })
     search('track')
-    expect(screen.getByText('In Popular, above: Track.')).toBeTruthy()
+    expect(screen.getByTestId('sport-match-track-sprints-jumps')).toBeTruthy()
     expect(screen.getByTestId('sport-row-running')).toBeTruthy()
   })
 
@@ -114,14 +188,14 @@ describe('Step 1, the sport', () => {
     const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
     const lay = (element: ReturnType<typeof screen.getByTestId>, y: number) =>
       fireEvent(element, 'layout', { nativeEvent: { layout: { x: 0, y, width: 361, height: 48 } } })
-    lay(screen.getByTestId('sport-radio-group'), 40)
+    lay(screen.getByTestId('sport-choices'), 40)
     lay(screen.getByLabelText('Search sports'), 330)
     expect(scrollTo).not.toHaveBeenCalled()
 
     fireEvent(screen.getByLabelText('Search sports'), 'focus')
     scrollTo.mockClear()
     listen.mock.calls.find(([event]) => event === 'keyboardDidShow')?.[1]({} as KeyboardEvent)
-    expect(scrollTo.mock.calls).toEqual([[{ y: 362 }]])
+    expect(scrollTo.mock.calls).toEqual([[{ y: 362, animated: true }]])
     // Fewer matches make a shorter page.
     search('tennis')
     expect(scrollTo).toHaveBeenCalledTimes(2)
@@ -148,7 +222,7 @@ describe('Step 1, the sport', () => {
       'pickleball',
     ])
     search('pickle')
-    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+    expect(screen.getByText('No sport by that name.')).toBeTruthy()
   })
 
   it('fits the popular names in their tiles at every text size', () => {

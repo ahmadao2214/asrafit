@@ -14,20 +14,20 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s scorebug week number, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), and Program’s See in History, and nowhere else.
-- `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still or a finish strip. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
+- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), and Program’s See in History, and nowhere else.
+- `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
 - `button` — the neutral button, the one filled button’s face. On a chalkboard the face is `chalk`. On a whiteboard the face is `ink`.
 - `instrumentBackground` — the ground of an instrument screen, and the fill of a sheet.
 
-One allowance on Program's season slider, week scorebug, and its "Back to this week" action: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` gives the accent three strengths, one each for Build, Train, and Sharpen (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. On a chalkboard the three are `#e74416`, `#fb5d35` and `#fca48d`; on a whiteboard, `#c53911`, `#a92f0d` and `#6e1c05`. `lib/__tests__/sportTokens.test.ts` checks them. In locked phases, everything except the activated vertical tally mark stays in `words` opacity. "Back to this week" is in the athlete's own (unlocked) phase marker, so the way home stands out. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh. History draws the same ruler under its weeks in the same three strengths, and Your plan colours each phase’s line with them. No other screen uses it.
+One allowance, where a phase is drawn: `phaseMarker(sport, scheme, phase)` in `lib/sportTokens.ts` gives the accent three strengths, one each for Build, Train, and Sharpen (never a phase fill, ≥ 4.5:1 against `boardSurface`). Train is `marker` itself. On a chalkboard the three are `#e74416`, `#fb5d35` and `#fca48d`; on a whiteboard, `#c53911`, `#a92f0d` and `#6e1c05`. `lib/__tests__/sportTokens.test.ts` checks them. `sportTheme` keeps its six roles; `phaseMarker` is not a seventh. Three places use it: the strip under History’s weeks, the line where a phase starts on Program’s month, and each phase’s line on Your plan. A locked phase is in the words at 0.72 instead.
 
 Words on a screen are `chalk` when `scheme` is `chalkboard` and `ink` when `scheme` is `whiteboard`. Call that pair “the words.” The filled button’s label is the other neutral: `ink` on a chalkboard, `chalk` on a whiteboard.
 
 ## Type roles
 
-Two faces: Barlow Condensed (`$display`) for the Display title and the big numbers (the scorebug week, Today's readouts, the seal, a load being edited, a lift’s weight in History), and Plus Jakarta Sans (`$body`) for everything else. Do not add another, and don't use `$heading`: it is Bebas Neue, the old face. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
+Two faces: Barlow Condensed (`$display`) for the Display title and the big numbers (Today's readouts, the seal, a load being edited, a lift’s weight in History), and Plus Jakarta Sans (`$body`) for everything else. Do not add another, and don't use `$heading`: it is Bebas Neue, the old face. The First Run's opening may draw a word or two by hand as the board is drawn; that drawing is not a typeface. Sizes are `TYPE_SCALE` in `lib/typeScale.ts`.
 
 | Role       | Face                       | When to use                                                   |
 | ---------- | -------------------------- | ------------------------------------------------------------- |
@@ -38,7 +38,7 @@ Two faces: Barlow Condensed (`$display`) for the Display title and the big numbe
 | Supporting | Plus Jakarta Sans          | A secondary line under a row or value                         |
 | Caption    | Plus Jakarta Sans          | A nonessential note. Never below 12                           |
 
-Numbers the athlete counts (the scorebug, a load, reps, a set index) use tabular figures.
+Numbers the athlete counts (a week, a load, reps, a set index) use tabular figures.
 
 ## Text size
 
@@ -68,21 +68,20 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
 - **About.** Years in the sport and years of strength training, each circled with the marker, then Month and Year fields that each open a sheet. Gender comes last, in one row, and can be skipped.
-- **Program.** The living scorebug (the week the ruler is on), the season as the Week Ruler (Build, Train, and Sharpen as connected brackets on one baseline, with no word at its end), and one week card that follows it. The ruler and the week card are the one place the phase shows; the scorebug's numeral takes the phase's `phaseMarker`. The card's title is the dates alone off this week (the scorebug carries the number), and the schedule link reads "Modify your schedule". No court, no total number of weeks, and no "First game".
 - **History empty.** The play already drawn, before the first session.
 
 **Instrument screens**, none of which draws a play unless its line says so
 
 - **Splash.** Start on plain Basketball Chalkboard. Draw the AF outline in chalk, then use Daybreak + Handoff into Today.
 - **Your plan.** One athlete performs the three phases, about half the screen tall, with no court. Under it: category and level, the plan's length, one line that follows the move, and a line for each phase that fills with it, over its name. Save stays at the bottom, over Preview Week 1 and Edit answers, each a sheet. The phases' dates are on Preview Week 1 only.
-- **Today.** The Today scoreboard (below). No play, no court, and not the week scorebug. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in card (“Your Build phase is over”, “A 3-step check-in unlocks Train”, “Start check-in ›”: one bordered card, pressable end to end, the action in `marker` text, never a fill) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program.
-- **Program schedule.** Two views of one schedule, Week first. Week is seven rows, Sunday to Saturday, each workout with a grip and Move. Month is a wall calendar the athlete crosses off: a hand-drawn cross for a finished workout, one stroke for one not finished, a drawn ring on today, and the workouts ahead, each its first word on a soft tile where its cross will land, fainter when it can’t move. Under the month, the tapped day: its date, then each workout. A finished or unfinished one is History’s row, without the date, and opens as it does there; under them, one See in History in `marker`. A workout being moved: its own day and the one under the finger take a 2pt `marker` outline, days that take it a dashed hairline (the outline stands in for the tile), and the rest of the month fades to 0.4. One line docked over the tab bar says “Pick a day for …” with Cancel, or why a move didn’t happen.
+- **Today.** The Today scoreboard (below). No play and no court. One heading row above the board: the date on the left and “Week 4” on the right, both Overline, the week tabular. No phase word on the board or the heading, no week bars, no “Week N of M”. The only lines that name a phase are the check-in card (“Your Build phase is over”, “A 3-step check-in unlocks Train”, “Start check-in ›”: one bordered card, pressable end to end, the action in `marker` text, never a fill) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program.
+- **Program.** The Program tab: two views of one schedule, Week first, with the Week | Month switch at the top left and the feedback flag at the top right. Every visit opens on this week. Week is its dates between two arrows, then where it is in the plan (“Sharpen · Week 2 of 4”; a week that holds the end of one plan week and the start of the next names both, “Build · Weeks 1–2 of 4” or “Build week 4, then Train week 1”), then seven rows, Sunday to Saturday, each workout with a grip and Move. On another week, “Back to this week” in `marker` takes a row that is always there, so nothing moves; right after the First Run saves, the same row says what is up next. A locked phase’s week says when it opens, and its workouts are muted but still open. Month is a wall calendar the athlete crosses off: a hand-drawn cross for a finished workout, one stroke for one not finished, a drawn ring on today, and the workouts ahead, each its first word on a soft tile where its cross will land, fainter when it can’t move. Where a phase starts, its name sits on a thin line over that week, with a lock while it is locked. Under the month, the tapped day: its date, then each workout. A finished or unfinished one is History’s row, without the date, and opens as it does there; under them, one See in History in `marker`. A workout being moved: its own day and the one under the finger take a 2pt `marker` outline, days that take it a dashed hairline (the outline stands in for the tile), and the rest of the month fades to 0.4. One line docked over the tab bar says “Pick a day for …” with Cancel, or why a move didn’t happen.
 - **Workout detail.** The session’s lifts.
 - **Exercise detail.** One lift.
 - **Execute.** The lift, the set, the reps, the load. No court.
 - **Set edit.** A sheet on Execute. No court.
-- **Finish strip.** The ground is `instrumentBackground`. On it, one board on `boardSurface`, with no court lines and no route line, carries the Coach Seal: a hand-drawn `marker` seal closes round the hero number and locks, with one haptic. A tap or a drag flips it to the next card. A new best opens the deck, then a completed week, then volume (a bodyweight session opens on sets). No instructions, dots, arrows, metal or confetti on the board. A screen reader reads the card, and activating it moves on with no motion; under Reduce Motion the seal shows settled. Done is neutral and tappable from the first frame. Not its own route.
-- **History.** Progress on one screen. One Display line on top: this week (“1 of 3 this week”), or a picked phase (“11 of 12 in Train”, with Show all). Under it a column a week, scrolling sideways: a hand-drawn cross for a finished workout, from the bottom up, one stroke for one not finished, a dot for one still short of the week, and a `marker` dot under this week. All in the words colour (chalk with skips on a chalkboard, clean ink on a whiteboard), and the chosen week in `marker`. Program’s ruler runs under the weeks, and picking a phase fades the rest. Then the chosen week’s workouts, by day and length, and the athlete’s lifts: each name with its latest weight and gain over a hand-drawn `marker` line on the same weeks. The one motion is today’s cross drawing itself the first time it is seen; still under Reduce Motion. No streak, total or average, no colour for a missed week, no play.
+- **Finish.** The Bump: the athlete's fist, in their skin tone and an Ember wrap, meets the coach's fist across the whole `instrumentBackground`, with an Ember burst and flying chalk (`lib/bump`, `components/bump`). Chalk stays chalk on the whiteboard: dark marker splatter read as blood. It plays once in about two seconds with one haptic on the hit, then rests. Under it: the workout's name, one line (time, sets, top set) and Done, which is neutral and works from the first frame. A tap bumps again and a finger wipes the chalk; nothing on screen says so. Under Reduce Motion the finished picture is simply there. No stats boxes, list of lifts, seal or confetti: History has the full workout. Not its own route.
+- **History.** Progress on one screen. One Display line on top: this week (“1 of 3 this week”), or a picked phase (“11 of 12 in Train”, with Show all). Under it a column a week, scrolling sideways: a hand-drawn cross for a finished workout, from the bottom up, one stroke for one not finished, a dot for one still short of the week, and a `marker` dot under this week. All in the words colour (chalk with skips on a chalkboard, clean ink on a whiteboard), and the chosen week in `marker`. A strip of the phases runs under the weeks, and picking a phase fades the rest. Then the chosen week’s workouts, by day and length, and the athlete’s lifts: each name with its latest weight and gain over a hand-drawn `marker` line on the same weeks. The one motion is today’s cross drawing itself the first time it is seen; still under Reduce Motion. No streak, total or average, no colour for a missed week, no play.
 - **Lift, from History.** One lift’s line, large, over History, with ‹ History to go back. The weight on the chosen workout at 48/52, what it took and how far it is up, then the line between three round weights with a dot on that workout, the same ruler, and that workout’s row. Tap or slide along the line to read another.
 - **Choose lifts.** A sheet on History: every lift with a weight logged, most weeks first, each with a drawn tick in `marker`. A tick saves at once.
 - **Reassessment.** The result in words. When the athlete moves on from a new phase, the next leg draws on this same screen. That moment is not a second route.
@@ -96,14 +95,6 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Sign in, Save plan, Check-in, Profile.** Nothing beyond the instrument rules.
 
 The First Run draws no play, and changing an answer never adds a screen. Execute and Set edit never get a court. History empty is the only empty state that gets the board.
-
-## The scorebug
-
-Program only. The week, alone: the label “WEEK” in the words, then the number, on one baseline. No box, no fill, no phase cell and no time cell. The component is `Scorebug` in `components/system/Scorebug.tsx`.
-
-It shows the week the ruler is on, not only the athlete's own. The number is in that week's `phaseMarker`, or in the words at 0.72 when the week is locked. A drawn slash wipes the old number as the new one writes in, with no motion for keyboard and screen-reader steps or under Reduce Motion. Away from this week the scorebug is a button (“Week 7. Back to this week.”, no chevron) that brings the ruler home.
-
-Today has no week scorebug: its week is words on the date row, read with the date as one heading (“Wednesday, Nov 25, week 4”). The First Run’s scorebug is its own component and keeps its cells.
 
 ## The Today scoreboard
 
@@ -190,9 +181,8 @@ Durations live on `MOTION` in `lib/motion.ts`.
 - A control already on screen is 180 ms, ease `cubic-bezier(0.65, 0, 0.35, 1)`. Repeated feedback stays under 300 ms.
 - Reduced motion is 0 ms. The board is already drawn, fades included. `button.press` animation is `none`.
 - Bounce is 0.
-- Program's Week Ruler is a tape under a fixed caret (`components/board/SeasonSlider.tsx`). It moves only under the finger, never overshoots, and runs nothing at rest. Opening the screen, keyboard and screen-reader steps move it with no motion. Locked phase names and week numbers stay in the words at 0.72; only marks go fainter.
 
-One quiet move per action. The First Run finish, and the first-game payoff, are the only moments that may run longer than a single leg.
+One quiet move per action. The First Run finish, the first-game payoff and the end of a workout are the only moments that may run longer than a single leg.
 
 ## Loading
 

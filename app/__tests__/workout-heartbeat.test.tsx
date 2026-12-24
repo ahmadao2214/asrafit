@@ -25,8 +25,6 @@ jest.mock('convex/react', () => ({
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       touchSession: 'touchSession',
       pauseAbandonedSession: 'pauseAbandonedSession',

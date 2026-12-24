@@ -1,6 +1,5 @@
 export { TodayScreen, type TodayScreenProps } from './TodayScreen'
 export { TodayPausedScreen, type TodayPausedScreenProps } from './TodayPausedScreen'
-export { ProgramScreen, type ProgramScreenProps } from './ProgramScreen'
 export {
   ProgramWeekScheduleScreen,
   type ProgramWeekScheduleScreenProps,
@@ -14,5 +13,5 @@ export { ExecuteScreen, type ExecuteScreenProps } from './ExecuteScreen'
 export { ExecuteQueueScreen, type ExecuteQueueScreenProps } from './ExecuteQueueScreen'
 export { ExecutePauseScreen, type ExecutePauseScreenProps } from './ExecutePauseScreen'
 export { SetEditScreen, type SetEditScreenProps } from './SetEditScreen'
-export { FinishStripScreen, type FinishStripScreenProps } from './FinishStripScreen'
+export { FinishScreen, type FinishScreenProps } from './FinishScreen'
 export { WarmupScreen, type WarmupResult, type WarmupScreenProps } from './WarmupScreen'

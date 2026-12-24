@@ -404,37 +404,36 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "Finish Workout"
 
-# The finish summary: the Pure Board (the Coach Seal, a hand-drawn seal
-# closing around the day's best number) in place of the old court strip.
-# The board is a button named for its card; web matches a control by its
-# label before its testID, so the id takes either.
+# The finish: two fists bump across the whole screen, then the workout's name,
+# one line and Done. The picture is an image named "Workout complete"; web
+# matches it by that label before its testID, so the id takes either.
 - extendedWaitUntil:
-    visible: "Session complete"
+    visible:
+      id: "finish-picture|Workout complete"
     timeout: 30000
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
-# Confirmation of our own save keeps the log and the normal Done action.
+# Confirmation of our own save keeps the picture and the normal Done action.
 - assertNotVisible: "Workout already complete"
 - assertVisible:
     id: "finish-primary|Done"
-- assertVisible: "Every planned set logged."
+- extendedWaitUntil:
+    visible: "\\d+ min · \\d+ sets.*"
+    timeout: 10000
 - assertVisible:
-    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
-# A Pure Board: no how-to copy, no court
-- assertNotVisible: "Drag to wipe"
-- assertNotVisible: "Hold to clap"
-- assertNotVisible: "Let go to clap"
-# The board before any touch: its opening card, never a blank seal (#256)
-- takeScreenshot: 03c-finish-board
-# A tap flips the seal to the next card: the summary, the board and Done stay put
+    id: "finish-title"
+# No how-to copy
+- assertNotVisible: ".*([Tt]ap to|[Dd]rag to|[Ss]wipe to|[Ww]ipe).*"
+- takeScreenshot: 03c-finish-bump
+# A tap bumps again: the words and Done stay put
 - tapOn:
-    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
-- assertVisible: "Session complete"
+    id: "finish-picture|Workout complete"
 - assertVisible:
-    id: "finish-strip|(Total volume|New best|New estimated 1RM|Week [0-9]+|Top set|.*sets? logged|.*, done).*"
+    id: "finish-title"
+- assertVisible: "\\d+ min · \\d+ sets.*"
 - assertVisible:
     id: "finish-primary|Done"
-- takeScreenshot: 04-finish-summary
+- takeScreenshot: 04-finish-after-tap
 # Leave the summary without Done: open the app again, as closing it or a
 # reload does (#373, #408). The finish write saved the session and advanced
 # the program together. Today offers no Resume and History opens the saved log.
@@ -444,7 +443,8 @@ url: ${VERIFY_URL}
     visible:
       id: "today-heading|.*, week \\d+"
     timeout: 30000
-- assertNotVisible: "Session complete"
+- assertNotVisible:
+    id: "finish-picture|Workout complete"
 # The finished workout stays on Today for the rest of the day
 - assertVisible: "View Workout"
 - assertNotVisible: "Start Workout"

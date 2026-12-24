@@ -9,19 +9,13 @@ import {
   moveDoneSpoken,
   moveFailureNotice,
   moveRefusal,
+  phaseStartsFrom,
   phaseUnlockNote,
-  phaseUnlockWhy,
-  phaseWeekOf,
   pickedWorkout,
-  planWeekSchedule,
-  programFrom,
   programNotice,
   scheduleDays,
   scheduleTargets,
   scorebugFrom,
-  seasonFrom,
-  seasonRangeLabel,
-  seasonWeekCard,
   sessionMeta,
   shortDateLabel,
   todayFrom,
@@ -154,10 +148,10 @@ const PRESCRIPTIONS: PrescriptionInput[] = [
 ]
 
 describe('dates', () => {
-  it('writes the week range within a month, across months, and across years', () => {
-    expect(weekRangeLabel(new Date(2026, 10, 22))).toBe('Nov 22 – 28, 2026')
-    expect(weekRangeLabel(new Date(2026, 10, 29))).toBe('Nov 29 – Dec 5, 2026')
-    expect(weekRangeLabel(new Date(2026, 11, 27))).toBe('Dec 27, 2026 – Jan 2, 2027')
+  it('writes the week range within a month and across months, with no year', () => {
+    expect(weekRangeLabel(new Date(2026, 10, 22))).toBe('Nov 22 – 28')
+    expect(weekRangeLabel(new Date(2026, 10, 29))).toBe('Nov 29 – Dec 5')
+    expect(weekRangeLabel(new Date(2026, 11, 27))).toBe('Dec 27 – Jan 2')
   })
 
   it('starts the week on Sunday and writes local ISO dates', () => {
@@ -546,283 +540,10 @@ describe('Program', () => {
     expect(programNotice({ welcome: true, kept: true })).toMatch(/kept it and its history/)
   })
 
-  it('never writes a fixed season length', () => {
-    const program = programFrom({
-      now: NOW,
-      state: { ...STATE, weeksPerPhase: 4, phase: 'SSP' },
-      calendar: WEEK,
-    })
-    expect(JSON.stringify(program)).not.toMatch(/\b1[23]\s*weeks\b/i)
-    expect(JSON.stringify(program)).not.toMatch(/\$35\b/)
-    expect(program.season.weeks).toHaveLength(12)
-    expect(program.season.currentWeek).toBe(12)
-  })
-
   it('names the check-in that opens each locked phase', () => {
     expect(phaseUnlockNote('SPP')).toBe('Unlocks after your Build check-in.')
     expect(phaseUnlockNote('SSP')).toBe('Unlocks after your Train check-in.')
-  })
-
-  it('says why a phase is locked in one plain sentence, naming the phase and its check-in', () => {
-    expect(phaseUnlockWhy('SPP')).toBe(
-      'Each phase builds on the one before, so Train opens once you finish your Build check-in.'
-    )
-    expect(phaseUnlockWhy('SSP')).toBe(
-      'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.'
-    )
-    for (const phase of ['SPP', 'SSP']) {
-      expect(phaseUnlockWhy(phase)).not.toMatch(/\b[GS]PP\b|\bSSP\b|\bweeks?\b/)
-    }
-  })
-})
-
-describe('seasonFrom', () => {
-  const season = seasonFrom({
-    today: NOW,
-    state: SEASON_STATE,
-    calendar: seasonCalendar(),
-    unlockedPhases: ['GPP'],
-  })
-
-  it('lays out Build, Train and Sharpen in plan weeks, locking the ones not unlocked', () => {
-    expect(season.currentWeek).toBe(3)
-    expect(season.phases).toEqual([
-      {
-        phase: 'GPP',
-        word: 'Build',
-        from: 1,
-        to: 3,
-        current: true,
-        locked: false,
-        lockNote: null,
-      },
-      {
-        phase: 'SPP',
-        word: 'Train',
-        from: 4,
-        to: 6,
-        current: false,
-        locked: true,
-        lockNote: 'Unlocks after your Build check-in.',
-      },
-      {
-        phase: 'SSP',
-        word: 'Sharpen',
-        from: 7,
-        to: 9,
-        current: false,
-        locked: true,
-        lockNote: 'Unlocks after your Train check-in.',
-      },
-    ])
-    expect(season.weeks.map((w) => [w.week, w.word, w.status, w.locked])).toEqual([
-      [1, 'Build', 'done', false],
-      [2, 'Build', 'done', false],
-      [3, 'Build', 'current', false],
-      [4, 'Train', 'upcoming', true],
-      [5, 'Train', 'upcoming', true],
-      [6, 'Train', 'upcoming', true],
-      [7, 'Sharpen', 'upcoming', true],
-      [8, 'Sharpen', 'upcoming', true],
-      [9, 'Sharpen', 'upcoming', true],
-    ])
-  })
-
-  it('follows the server when it has unlocked a phase', () => {
-    const open = seasonFrom({
-      today: NOW,
-      state: SEASON_STATE,
-      calendar: seasonCalendar(),
-      unlockedPhases: ['GPP', 'SPP'],
-    })
-    expect(open.phases.map((p) => p.locked)).toEqual([false, false, true])
-    // Without the server's list, every phase after the athlete's own is locked
-    const guessed = seasonFrom({
-      today: NOW,
-      state: SEASON_STATE,
-      calendar: seasonCalendar(),
-    })
-    expect(guessed.phases.map((p) => p.locked)).toEqual([false, true, true])
-  })
-
-  it("gives the current week's card its dates, sessions, Done and Today", () => {
-    const card = seasonWeekCard(season, 3)
-    expect(card).toMatchObject({
-      week: 3,
-      thisWeek: true,
-      title: 'This week · Nov 23 – Nov 29',
-      word: 'Build',
-      status: 'current',
-      locked: false,
-      lockNote: null,
-      lockWhy: null,
-      spoken: 'Week 3, Build, this week',
-    })
-    expect(card.sessions.map((s) => [s.day, s.date, s.name, s.meta, s.status])).toEqual([
-      ['MON', 23, 'Lower Body Foundation', '45 min · 5 exercises', 'done'],
-      ['WED', 25, 'Upper Push/Pull', '40 min · 5 exercises', 'today'],
-      ['FRI', 27, 'Power & Conditioning', '35 min · 4 exercises', null],
-    ])
-    expect(card.sessions[1]).toMatchObject({
-      templateId: 't3-2',
-      dateLabel: 'Wed, Nov 25',
-    })
-  })
-
-  it('marks a past week done, with every session Done', () => {
-    const card = seasonWeekCard(season, 1)
-    expect(card).toMatchObject({
-      label: 'Week 1 · Nov 9 – Nov 15',
-      title: 'Nov 9 – Nov 15',
-      thisWeek: false,
-      status: 'done',
-      locked: false,
-      spoken: 'Week 1, Build',
-    })
-    expect(card.sessions.map((s) => s.status)).toEqual(['done', 'done', 'done'])
-  })
-
-  it('locks a week of a phase not unlocked yet, and says which check-in opens it', () => {
-    const card = seasonWeekCard(season, 7)
-    expect(card).toMatchObject({
-      label: 'Week 7 · Dec 21 – Dec 27',
-      title: 'Dec 21 – Dec 27',
-      status: 'upcoming',
-      locked: true,
-      lockNote: 'Unlocks after your Train check-in.',
-      lockWhy:
-        'Each phase builds on the one before, so Sharpen opens once you finish your Train check-in.',
-      spoken: 'Week 7, Sharpen, locked',
-    })
-    expect(card.sessions).toHaveLength(3)
-    expect(card.sessions.every((s) => s.status === null)).toBe(true)
-  })
-
-  it('writes both months for a week that runs into the next, and across the year', () => {
-    expect(seasonWeekCard(season, 4).label).toBe('Week 4 · Nov 30 – Dec 6')
-    expect(seasonWeekCard(season, 4).sessions.map((s) => `${s.day} ${s.date}`)).toEqual([
-      'MON 30',
-      'WED 2',
-      'FRI 4',
-    ])
-    expect(seasonWeekCard(season, 9).label).toBe('Week 9 · Jan 4 – Jan 10')
-    // The scorebug carries the number, so the visible title is the dates alone
-    expect(seasonWeekCard(season, 9).title).toBe('Jan 4 – Jan 10')
-    expect(seasonRangeLabel(new Date(2026, 11, 28), new Date(2027, 0, 3))).toBe('Dec 28 – Jan 3')
-  })
-
-  it('dates a week with no sessions from its neighbours, with nothing listed', () => {
-    const gap = seasonFrom({
-      today: NOW,
-      state: SEASON_STATE,
-      calendar: seasonCalendar({ skip: [5] }),
-      unlockedPhases: ['GPP'],
-    })
-    const card = seasonWeekCard(gap, 5)
-    expect(card.label).toBe('Week 5 · Dec 7 – Dec 13')
-    expect(card.sessions).toEqual([])
-    expect(card.locked).toBe(true)
-    // No calendar at all: the week has no dates to give
-    const bare = seasonFrom({
-      today: NOW,
-      state: SEASON_STATE,
-      calendar: null,
-    })
-    expect(seasonWeekCard(bare, 2).title).toBe('Week 2')
-    expect(seasonWeekCard(bare, 3).title).toBe('This week')
-  })
-
-  it('keeps the longest real names whole', () => {
-    const longest = [
-      'Total Body Power, Conditioning & Single-Leg Stability',
-      'Upper Body Push/Pull Strength & Anti-Rotation Core',
-    ]
-    const named = seasonFrom({
-      today: NOW,
-      state: SEASON_STATE,
-      calendar: seasonCalendar({ names: longest }),
-    })
-    expect(seasonWeekCard(named, 3).sessions.map((s) => s.name)).toEqual([
-      longest[0],
-      longest[1],
-      longest[0],
-    ])
-  })
-
-  it('keeps its own seven dates when a workout moves away, and lists it with its new date', () => {
-    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
-    // Week 4 is planned for Nov 30, Dec 2 and Dec 4. Monday's went to Wednesday Dec 16,
-    // Friday's to Sunday Dec 6, which is still inside its dates
-    const move = (from: string, to: string) => {
-      const [w] = calendar[from].workouts
-      calendar[from] = { workouts: [] }
-      calendar[to] = {
-        workouts: [...(calendar[to]?.workouts ?? []), { ...w, movedFrom: from }],
-      }
-    }
-    move('2026-11-30', '2026-12-16')
-    move('2026-12-04', '2026-12-06')
-    const season = seasonFrom({ today: NOW, state: SEASON_STATE, calendar })
-    const card = seasonWeekCard(season, 4)
-    expect(card.label).toBe('Week 4 · Nov 30 – Dec 6')
-    expect(card.sessions.map((s) => [s.day, s.date, s.month, s.dateISO])).toEqual([
-      ['WED', 2, null, '2026-12-02'],
-      ['SUN', 6, null, '2026-12-06'],
-      ['WED', 16, 'Dec', '2026-12-16'],
-    ])
-    // The week it went to keeps its own three
-    expect(seasonWeekCard(season, 6).sessions).toHaveLength(3)
-    // A slot listed twice (an older backend also lists a done session on its
-    // planned date) counts once
-    calendar['2026-12-20'] = { workouts: [calendar['2026-12-02'].workouts[0]] }
-    expect(
-      seasonWeekCard(seasonFrom({ today: NOW, state: SEASON_STATE, calendar }), 4).sessions
-    ).toHaveLength(3)
-  })
-
-  it("keeps a week's dates when its workouts were done early or late", () => {
-    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
-    // Week 2 is planned for Nov 16, 18 and 20. The first was done the day
-    // before, the last the Monday after, next to week 3's own workout
-    const doneOn = (planned: string, on: string) => {
-      const [done] = calendar[planned].workouts
-      calendar[planned] = { workouts: [] }
-      calendar[on] = {
-        workouts: [
-          ...(calendar[on]?.workouts ?? []),
-          { ...done, isCompleted: true, plannedDate: planned },
-        ],
-      }
-    }
-    doneOn('2026-11-16', '2026-11-15')
-    doneOn('2026-11-20', '2026-11-23')
-    const shown = seasonFrom({ today: NOW, state: SEASON_STATE, calendar })
-    const card = seasonWeekCard(shown, 2)
-    expect(card.label).toBe('Week 2 · Nov 16 – Nov 22')
-    expect(card.sessions.map((s) => `${s.day} ${s.date}`)).toEqual(['SUN 15', 'WED 18', 'MON 23'])
-    // Outside the card's dates, so the row says which month
-    expect(card.sessions.map((s) => s.month)).toEqual(['Nov', null, 'Nov'])
-    expect(seasonWeekCard(shown, 3).sessions).toHaveLength(3)
-  })
-
-  it('lists only the plan’s own workouts, not a Redo logged that week', () => {
-    const calendar = { ...seasonCalendar() } as Record<string, { workouts: CalendarWorkoutInput[] }>
-    // Week 2's first two workouts were swapped, the first redone on the 17th
-    const [first] = calendar['2026-11-16'].workouts
-    calendar['2026-11-17'] = {
-      workouts: [{ ...first, name: 'Redo', day: 2, isCompleted: true, loggedOnly: true }],
-    }
-    const card = seasonWeekCard(seasonFrom({ today: NOW, state: SEASON_STATE, calendar }), 2)
-    expect(card.sessions.map((s) => s.name)).toEqual([
-      'Lower Body Foundation',
-      'Upper Push/Pull',
-      'Power & Conditioning',
-    ])
-  })
-
-  it('clamps a week outside the season to its ends', () => {
-    expect(seasonWeekCard(season, 0).week).toBe(1)
-    expect(seasonWeekCard(season, 40).week).toBe(9)
+    expect(phaseUnlockNote('SSP', true)).toBe('Sharpen unlocks after your Train check-in.')
   })
 })
 
@@ -877,272 +598,6 @@ function laidOut(
   return calendar
 }
 
-/** What "Week schedule" on a plan week's card opens: the hook's own steps. */
-function openFromCard(
-  season: ReturnType<typeof seasonFrom>,
-  planWeek: number,
-  calendar: CalendarDataInput,
-  weeksPerPhase: number,
-  today: Date
-) {
-  const { offset, phaseWeek } = planWeekSchedule({ season, planWeek, weeksPerPhase, today })
-  const anchor = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset * 7)
-  return weekScheduleFrom({
-    calendar,
-    anchor,
-    today,
-    weeksPerPhase,
-    phaseWeek,
-  })
-}
-
-const sessionDays = (week: { days: readonly ScheduleDay[] }) =>
-  week.days.flatMap((d) => (d.kind === 'session' ? [`${d.day} ${d.name} ${d.status}`] : []))
-
-describe('Program week card and Week schedule agree', () => {
-  describe('a program started midweek (Mon/Wed/Fri from Wed Nov 25)', () => {
-    // Mon Nov 30; Build week 1 done, the athlete is on week 2
-    const today = new Date(2026, 10, 30, 9)
-    const calendar = laidOut(new Date(2026, 10, 25), [1, 3, 5], 4, (p, w) => p === 'GPP' && w === 1)
-    const season = seasonFrom({
-      today,
-      state: { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 },
-      calendar,
-      unlockedPhases: ['GPP'],
-    })
-
-    it("dates a plan week by its own sessions: Wednesday to the next week's Monday", () => {
-      const card = seasonWeekCard(season, 3)
-      expect(card.label).toBe('Week 3 · Dec 9 – Dec 15')
-      expect(card.sessions.map((s) => s.dateLabel)).toEqual([
-        'Wed, Dec 9',
-        'Fri, Dec 11',
-        'Mon, Dec 14',
-      ])
-    })
-
-    it('dates a plan week from the day it starts when the calendar says so', () => {
-      // Weeks start on Tuesday the 24th, the day before the first session
-      const start = new Date(2026, 10, 24)
-      const weekStarts = Array.from({ length: 12 }, (_, i) =>
-        isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * i))
-      )
-      const state = { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 }
-      const dated = seasonFrom({ today: new Date(2026, 11, 1, 9), state, calendar, weekStarts })
-      expect(seasonWeekCard(dated, 3).label).toBe('Week 3 · Dec 8 – Dec 14')
-      // Its first day is a rest day, and already this week
-      expect(seasonWeekCard(dated, 2).label).toBe('This week · Dec 1 – Dec 7')
-      // A workout moved past the week, or before it, leaves its dates alone
-      const later = { ...calendar, '2026-12-14': { workouts: [] } }
-      later['2026-12-16'] = {
-        workouts: [...calendar['2026-12-14'].workouts, ...calendar['2026-12-16'].workouts],
-      }
-      const early = { ...calendar, '2026-12-09': { workouts: [] } }
-      early['2026-12-07'] = {
-        workouts: [...calendar['2026-12-07'].workouts, ...calendar['2026-12-09'].workouts],
-      }
-      for (const moved of [later, early]) {
-        const card = seasonWeekCard(seasonFrom({ today, state, calendar: moved, weekStarts }), 3)
-        expect(card.label).toBe('Week 3 · Dec 8 – Dec 14')
-        expect(card.sessions).toHaveLength(3)
-      }
-      // A week with nothing on the calendar has its own dates too
-      const empty = seasonFrom({ today, state, calendar: {}, weekStarts })
-      expect(seasonWeekCard(empty, 12).label).toBe('Week 12 · Feb 9 – Feb 15')
-    })
-
-    it("opens a later week's schedule on the calendar week of its first session, labelled as that week", () => {
-      const week = openFromCard(season, 3, calendar, 4, today)
-      expect(week.title).toBe('Dec 6 – 12, 2026')
-      expect(week.supporting).toBe('Week 3 of 4')
-      expect(sessionDays(week)).toContain('WED GPP W3 D1 scheduled')
-    })
-
-    it("opens a done week's schedule on its first session, and the athlete's own on its first not done", () => {
-      const done = openFromCard(season, 1, calendar, 4, today)
-      expect([done.title, done.supporting]).toEqual(['Nov 22 – 28, 2026', 'Week 1 of 4'])
-      const own = openFromCard(season, 2, calendar, 4, today)
-      expect([own.title, own.supporting]).toEqual(['Nov 29 – Dec 5, 2026', 'Week 2 of 4'])
-    })
-
-    it('opens on the calendar week of the first session not done when the week is part done', () => {
-      const partDone = laidOut(
-        new Date(2026, 10, 25),
-        [1, 3, 5],
-        4,
-        (p, w, d) => p === 'GPP' && (w === 1 || (w === 2 && d < 3))
-      )
-      // Week 2 runs Wed Dec 2 – Mon Dec 7; only its Monday is left
-      const { offset } = planWeekSchedule({
-        season: seasonFrom({
-          today,
-          state: { phase: 'GPP', week: 2, day: 3, weeksPerPhase: 4 },
-          calendar: partDone,
-        }),
-        planWeek: 2,
-        weeksPerPhase: 4,
-        today,
-      })
-      expect(offset).toBe(1)
-    })
-
-    it('opens on the first unfinished workout inside the dates, not one moved out of them', () => {
-      const open = (workouts: CalendarDataInput) =>
-        planWeekSchedule({
-          season: seasonFrom({
-            today,
-            state: { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 },
-            calendar: workouts,
-          }),
-          planWeek: 2,
-          weeksPerPhase: 4,
-          today,
-        }).offset
-      // Week 2 is Wed Dec 2, Fri Dec 4 and Mon Dec 7. Two of them go to January
-      const slot = (day: number) => ({ phase: 'GPP' as const, week: 2, day })
-      let moved = applyScheduleMove(calendar, { slot: slot(1), toISO: '2027-01-19' })
-      moved = applyScheduleMove(moved, { slot: slot(2), toISO: '2027-01-21' })
-      expect(open(moved)).toBe(1)
-      // With all three gone, the card's first date
-      expect(open(applyScheduleMove(moved, { slot: slot(3), toISO: '2027-01-23' }))).toBe(0)
-    })
-
-    it('labels the Week view by its first workout once the athlete steps to another week', () => {
-      const anchor = new Date(2026, 11, 7)
-      const stepped = weekScheduleFrom({
-        calendar,
-        anchor,
-        today,
-        weeksPerPhase: 4,
-      })
-      expect([stepped.title, stepped.supporting]).toEqual(['Dec 6 – 12, 2026', 'Week 2 of 4'])
-    })
-
-    it('reads "This week" only while today falls in the week\'s dates', () => {
-      // Week 2 runs Dec 2 – Dec 7: the athlete is a week ahead, today is in week 1's dates
-      expect(seasonWeekCard(season, 2).label).toBe('Week 2 · Dec 2 – Dec 8')
-      expect(seasonWeekCard(season, 2).thisWeek).toBe(true)
-      const onTime = seasonFrom({
-        today: new Date(2026, 11, 3),
-        state: { phase: 'GPP', week: 2, day: 2, weeksPerPhase: 4 },
-        calendar,
-      })
-      expect(seasonWeekCard(onTime, 2)).toMatchObject({
-        title: 'This week · Dec 2 – Dec 8',
-        spoken: 'Week 2, Build, this week',
-      })
-    })
-  })
-
-  describe('an athlete behind the calendar (Mon/Wed/Fri from Sun Nov 1, only week 1 done, today Mon Nov 30)', () => {
-    const today = new Date(2026, 10, 30, 9)
-    const calendar = laidOut(new Date(2026, 10, 1), [1, 3, 5], 4, (p, w) => p === 'GPP' && w === 1)
-    const season = seasonFrom({
-      today,
-      state: { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 },
-      calendar,
-      unlockedPhases: ['GPP'],
-    })
-
-    it("names the athlete's own week by number, with no Today on its rows", () => {
-      const card = seasonWeekCard(season, season.currentWeek)
-      expect(card).toMatchObject({
-        week: 2,
-        thisWeek: true,
-        label: 'Week 2 · Nov 9 – Nov 15',
-        title: 'Nov 9 – Nov 15',
-        spoken: 'Week 2, Build',
-      })
-      expect(card.sessions.map((s) => [s.dateLabel, s.status])).toEqual([
-        ['Mon, Nov 9', null],
-        ['Wed, Nov 11', null],
-        ['Fri, Nov 13', null],
-      ])
-    })
-
-    it("opens the athlete's own Week schedule on the week of its first session not done", () => {
-      const week = openFromCard(season, 2, calendar, 4, today)
-      expect([week.title, week.supporting]).toEqual(['Nov 8 – 14, 2026', 'Week 2 of 4'])
-      expect(sessionDays(week)).toEqual([
-        'MON GPP W2 D1 scheduled',
-        'WED GPP W2 D2 scheduled',
-        'FRI GPP W2 D3 scheduled',
-      ])
-    })
-
-    it("never marks a locked session Today: not on today's calendar week, not on a scrubbed card", () => {
-      // Today's calendar week holds Train's locked first week
-      const thisCalendarWeek = weekScheduleFrom({
-        calendar,
-        anchor: today,
-        today,
-        weeksPerPhase: 4,
-      })
-      expect(sessionDays(thisCalendarWeek)).toEqual([
-        'MON SPP W1 D1 scheduled',
-        'WED SPP W1 D2 scheduled',
-        'FRI SPP W1 D3 scheduled',
-      ])
-      const locked = seasonWeekCard(season, 5)
-      expect(locked).toMatchObject({
-        locked: true,
-        label: 'Week 5 · Nov 30 – Dec 6',
-        title: 'Nov 30 – Dec 6',
-      })
-      expect(locked.sessions.map((s) => s.status)).toEqual([null, null, null])
-      // Every row of every week: Today only ever on today's own date
-      for (const week of season.weeks) {
-        for (const s of week.sessions) {
-          if (s.status === 'today') expect(s.dateLabel).toBe('Mon, Nov 30')
-        }
-      }
-    })
-
-    it("keeps Today on an unlocked session on today's date", () => {
-      const unlocked = laidOut(
-        new Date(2026, 10, 1),
-        [1, 3, 5],
-        4,
-        (p, w) => p === 'GPP' && w === 1,
-        ['GPP', 'SPP']
-      )
-      const open = seasonFrom({
-        today,
-        state: { phase: 'GPP', week: 2, day: 1, weeksPerPhase: 4 },
-        calendar: unlocked,
-        unlockedPhases: ['GPP', 'SPP'],
-      })
-      expect(seasonWeekCard(open, 5).sessions.map((s) => s.status)).toEqual(['today', null, null])
-      const week = weekScheduleFrom({
-        calendar: unlocked,
-        anchor: today,
-        today,
-        weeksPerPhase: 4,
-      })
-      expect(sessionDays(week)[0]).toBe('MON SPP W1 D1 today')
-    })
-  })
-
-  it("counts the slider's weeks with the calendar's weeks per phase when given", () => {
-    const today = new Date(2026, 11, 28)
-    const calendar = laidOut(new Date(2026, 11, 7), [1, 3, 5], 5)
-    // The program state still says 4 a phase; the calendar lays out 5
-    const state = { phase: 'GPP' as const, week: 4, day: 1, weeksPerPhase: 4 }
-    const season = seasonFrom({ today, state, calendar, weeksPerPhase: 5 })
-    expect(season.weeks).toHaveLength(15)
-    expect(season.phases[1]).toMatchObject({ from: 6, to: 10 })
-    expect(seasonWeekCard(season, 5).label).toBe('Week 5 · Jan 4 – Jan 10')
-    const board = programFrom({
-      now: today,
-      state,
-      calendar,
-      weeksPerPhase: 5,
-    })
-    expect(board.season.weeks).toHaveLength(15)
-    expect(phaseWeekOf(6, 'SPP', 5)).toBe(1)
-  })
-})
-
 /** WEEK's rows, and the workouts in it a move can start from. */
 const rowsOf = (calendar: CalendarDataInput, from = new Date(2026, 10, 22), count = 7) =>
   scheduleDays({ calendar, from, count, today: NOW })
@@ -1160,8 +615,8 @@ const pick = (calendar: CalendarDataInput, slot = slotIn(3)) => {
 describe('weekScheduleFrom', () => {
   it('lays out the calendar week with rest days, done days, and today', () => {
     const week = weekScheduleFrom({ calendar: WEEK, anchor: NOW, today: NOW, weeksPerPhase: 4 })
-    expect(week.title).toBe('Nov 22 – 28, 2026')
-    expect(week.supporting).toBe('Week 4 of 4')
+    expect(week.title).toBe('Nov 22 – 28')
+    expect(week.supporting).toBe('Build · Week 4 of 4')
     expect(
       week.days.map((d) =>
         d.kind === 'session'
@@ -1193,8 +648,8 @@ describe('weekScheduleFrom', () => {
     }
     const said = (date: Date) =>
       weekScheduleFrom({ calendar, anchor: date, today: NOW, weeksPerPhase: 4 }).supporting
-    expect(said(new Date(2026, 10, 29))).toBe('Week 1 of 4')
-    expect(said(new Date(2026, 11, 15))).toBe('Week 2 of 4')
+    expect(said(new Date(2026, 10, 29))).toBe('Train · Week 1 of 4')
+    expect(said(new Date(2026, 11, 15))).toBe('Train · Week 2 of 4')
     // Only a moved workout there: no plan week to name
     expect(said(new Date(2026, 11, 8))).toBeNull()
     expect(said(new Date(2026, 11, 22))).toBe('No sessions this week')
@@ -1211,7 +666,88 @@ describe('weekScheduleFrom', () => {
       '2026-11-25': { workouts: [workout({ week: 4 })] },
     }
     const week = weekScheduleFrom({ calendar, anchor: NOW, today: NOW, weeksPerPhase: 5 })
-    expect(week.supporting).toBe('Week 4 of 5')
+    expect(week.supporting).toBe('Build · Week 4 of 5')
+  })
+})
+
+/** What each calendar week from `from` says under its dates, and when it unlocks. */
+const weeksFrom = (from: Date, calendar: CalendarDataInput, count: number) =>
+  Array.from({ length: count }, (_, i) => {
+    const anchor = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i * 7)
+    const week = weekScheduleFrom({ calendar, anchor, today: from, weeksPerPhase: 4 })
+    return [week.title, week.supporting, week.lockNote]
+  })
+
+describe('what a calendar week is called', () => {
+  it('names both plan weeks it holds when the plan started midweek, so no two say the same', () => {
+    // Mon/Wed/Fri from Wed Dec 23: every plan week runs Wednesday to Tuesday
+    const start = new Date(2026, 11, 23)
+    const said = weeksFrom(start, laidOut(start, [1, 3, 5], 4), 14)
+    expect(said.slice(0, 7)).toEqual([
+      ['Dec 20 – 26', 'Build · Week 1 of 4', null],
+      ['Dec 27 – Jan 2', 'Build · Weeks 1–2 of 4', null],
+      ['Jan 3 – 9', 'Build · Weeks 2–3 of 4', null],
+      ['Jan 10 – 16', 'Build · Weeks 3–4 of 4', null],
+      [
+        'Jan 17 – 23',
+        'Build week 4, then Train week 1',
+        'Train unlocks after your Build check-in.',
+      ],
+      ['Jan 24 – 30', 'Train · Weeks 1–2 of 4', 'Unlocks after your Build check-in.'],
+      ['Jan 31 – Feb 6', 'Train · Weeks 2–3 of 4', 'Unlocks after your Build check-in.'],
+    ])
+    expect(said[13]).toEqual(['Mar 21 – 27', 'No sessions this week', null])
+    const names = said.map(([, name]) => name)
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('names one plan week when the plan started on its first training day of a week', () => {
+    const start = new Date(2026, 11, 21)
+    const said = weeksFrom(start, laidOut(start, [1, 3, 5], 4, undefined, ['GPP', 'SPP']), 9)
+    expect(said.map(([, name]) => name)).toEqual([
+      ...[1, 2, 3, 4].map((week) => `Build · Week ${week} of 4`),
+      ...[1, 2, 3, 4].map((week) => `Train · Week ${week} of 4`),
+      'Sharpen · Week 1 of 4',
+    ])
+    expect(said.map(([, , lock]) => lock)).toEqual([
+      ...Array(8).fill(null),
+      'Unlocks after your Train check-in.',
+    ])
+  })
+
+  it('names the locked phase in its own week once an open workout is moved there', () => {
+    const start = new Date(2026, 11, 21)
+    const calendar = { ...laidOut(start, [1, 3, 5], 4) }
+    const lockNote = () =>
+      weekScheduleFrom({ calendar, anchor: new Date(2027, 0, 20), today: start, weeksPerPhase: 4 })
+        .lockNote
+    expect(lockNote()).toBe('Unlocks after your Build check-in.')
+    const [moved] = calendar['2026-12-21'].workouts
+    calendar['2026-12-21'] = { ...calendar['2026-12-21'], workouts: [] }
+    calendar['2027-01-19'] = {
+      ...calendar['2027-01-18'],
+      workouts: [{ ...moved, movedFrom: '2026-12-21' }],
+    }
+    expect(lockNote()).toBe('Train unlocks after your Build check-in.')
+  })
+
+  it('knows the week with today in it, on its first and last day', () => {
+    const on = (anchor: Date, today: Date) =>
+      weekScheduleFrom({ calendar: WEEK, anchor, today, weeksPerPhase: 4 }).thisWeek
+    expect(on(NOW, new Date(2026, 10, 22))).toBe(true)
+    expect(on(NOW, new Date(2026, 10, 28, 23))).toBe(true)
+    expect(on(NOW, new Date(2026, 10, 29))).toBe(false)
+  })
+})
+
+describe('phaseStartsFrom', () => {
+  it('takes each phase from the first date of its first week, and says which are locked', () => {
+    const weekStarts = Array.from({ length: 9 }, (_, i) => isoDate(new Date(2026, 10, 25 + i * 7)))
+    expect(phaseStartsFrom({ weekStarts, weeksPerPhase: 3, unlockedPhases: ['GPP'] })).toEqual([
+      { phase: 'GPP', word: 'Build', day: dateToDayNumber('2026-11-25'), locked: false },
+      { phase: 'SPP', word: 'Train', day: dateToDayNumber('2026-12-16'), locked: true },
+      { phase: 'SSP', word: 'Sharpen', day: dateToDayNumber('2027-01-06'), locked: true },
+    ])
   })
 })
 
@@ -1569,7 +1105,14 @@ describe('monthScheduleFrom', () => {
   const NOVEMBER = 2026 * 12 + 10
   const on = (iso: string) => dateToDayNumber(iso)
   const month = (over: Partial<Parameters<typeof monthScheduleFrom>[0]> = {}) =>
-    monthScheduleFrom({ calendar: SEASON, today: NOW, month: NOVEMBER, selectedDay: null, ...over })
+    monthScheduleFrom({
+      calendar: SEASON,
+      today: NOW,
+      month: NOVEMBER,
+      selectedDay: null,
+      phaseStarts: [],
+      ...over,
+    })
 
   it('runs from the first workout to the month of the last, with the same rows as the week', () => {
     const shown = month()

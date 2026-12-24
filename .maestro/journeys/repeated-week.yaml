@@ -43,19 +43,37 @@ url: ${VERIFY_URL}
 - assertNotVisible: "View Workout"
 - takeScreenshot: 01-today-week-3
 
-# Program, week 3: the second row is week 3's copy of the workout missed in week
-# 2. A row is labelled "<date>, <name>, <meta>[, Done]. Open workout.", which web
-# reports as the id.
+# Program: tomorrow's row is week 3's copy of the workout missed in week 2, six
+# days ago. The persona trains every day and started two weeks ago today. A row
+# is labelled "<DAY> <date>, <name>, <meta>[, Done]", which web reports as the
+# id. Tomorrow is on next week's page when today is Saturday. The web runner's
+# browser is on UTC, so the dates are too.
+- evalScript: ${var row = function (offset) { var d = new Date(); d.setUTCDate(d.getUTCDate() + offset); return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getUTCDay()] + " " + d.getUTCDate() }; output.today = row(0); output.copy = row(1); output.missed = row(-6)}
 - tapOn:
     id: "tab-program|Program"
 - extendedWaitUntil:
     visible:
-      id: "program-week-title|This week · .*"
+      id: program-week-title
     timeout: 30000
 - takeScreenshot: 02-program-week-3
+# The end of the week is below the short web viewport.
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- runFlow:
+    when:
+      notVisible:
+        id: "${output.copy}, .*"
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 80%
+          duration: 600
+      - tapOn:
+          id: "program-week-next|Next week"
 - tapOn:
-    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*Open workout\\."
-    index: 1
+    id: "${output.copy}, .* min.*"
 - extendedWaitUntil:
     visible:
       id: workout-detail-title
@@ -92,13 +110,14 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "Finish Workout"
 - extendedWaitUntil:
-    visible: "Session complete"
+    visible:
+      id: "finish-picture|Workout complete"
     timeout: 30000
 - takeScreenshot: 04-complete
 - tapOn:
     id: "finish-primary|Done"
 
-# Back in Program: the finished copy is in week 3, marked Done
+# Back in Program: the finished copy is today's, marked Done
 - extendedWaitUntil:
     visible:
       id: "tab-program|Program"
@@ -107,17 +126,37 @@ url: ${VERIFY_URL}
     id: "tab-program|Program"
 - extendedWaitUntil:
     visible:
-      id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, .*, Done\\. Open workout\\."
+      id: "program-week-view-month|Month"
     timeout: 30000
-- takeScreenshot: 05-week-3-done
-# One tick left of the slider's fixed caret: week 2, whose copy is still to do
-- tapOn:
-    point: "47%,19%"
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
 - extendedWaitUntil:
     visible:
-      id: "program-week-title|Week 2 · .*"
+      id: "${output.today}, .*, Done"
+    timeout: 15000
+- takeScreenshot: 05-week-3-done
+- swipe:
+    start: 50%, 25%
+    end: 50%, 80%
+    duration: 600
+# Six days ago: week 2's copy is still to do. It is on last week's page, unless
+# today is Saturday.
+- runFlow:
+    when:
+      notVisible:
+        id: "${output.missed}, .*"
+    commands:
+      - tapOn:
+          id: "program-week-previous|Previous week"
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: "${output.missed}, (?!.*, Done).* min.*"
     timeout: 10000
-- assertVisible:
-    id: "[A-Z][a-z]{2}, [A-Z][a-z]{2} \\d+, (?!.*, Done\\.).*Open workout\\."
 - takeScreenshot: 06-week-2-still-open
 - runFlow: ../subflows/_evidence-stop.yaml

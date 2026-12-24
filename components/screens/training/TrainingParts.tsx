@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type ReactNode } from 'react'
+import React, { type ReactNode } from 'react'
 import {
   Platform,
   Pressable,
@@ -26,6 +26,7 @@ import {
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
+import { useHiddenLayer } from './useHiddenLayer'
 
 /** Minimum touch target, in points (DESIGN.md: a control is at least 44pt tall). */
 export const MIN_TOUCH = 44
@@ -84,33 +85,11 @@ export function TrainingScreen({
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
-  const contentRef = useRef<unknown>(null)
-
-  // Block keyboard Tab focus from reaching background controls while a modal overlay is open on web.
-  useEffect(() => {
-    if (Platform.OS !== 'web') return
-    const node = contentRef.current as HTMLElement | null
-    if (!node || typeof node.setAttribute !== 'function') return
-    if (hiddenFromAccessibility) {
-      node.setAttribute('inert', '')
-    } else {
-      node.removeAttribute('inert')
-    }
-  }, [hiddenFromAccessibility])
+  const layer = useHiddenLayer(hiddenFromAccessibility)
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
-      <YStack
-        ref={contentRef as never}
-        // Always a native view. Otherwise hiding it adds one, native moves everything inside to
-        // it, and on Android a canvas (the exercise figure) loses its picture (#466).
-        collapsable={false}
-        flex={1}
-        aria-hidden={hiddenFromAccessibility || undefined}
-        importantForAccessibility={hiddenFromAccessibility ? 'no-hide-descendants' : 'auto'}
-        accessibilityElementsHidden={hiddenFromAccessibility}
-        pointerEvents={hiddenFromAccessibility ? 'none' : 'auto'}
-      >
+      <YStack {...layer} flex={1}>
         <ScrollView
           {...scroll}
           testID={`${testID}-scroll`}

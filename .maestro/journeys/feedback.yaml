@@ -15,7 +15,7 @@ url: ${VERIFY_URL}
 - tapOn: "Program"
 - extendedWaitUntil:
     visible:
-      id: "program-season|Season"
+      id: "send-feedback|Send feedback"
     timeout: 30000
 - takeScreenshot: 01-program-flag
 

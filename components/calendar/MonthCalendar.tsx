@@ -21,8 +21,8 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native'
 import Svg from 'react-native-svg'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@tamagui/lucide-icons'
-import { XStack, YStack } from 'tamagui'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock } from '@tamagui/lucide-icons'
+import { XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { crossInk, ringInk } from '../../lib/calendarInk'
 import {
@@ -33,6 +33,8 @@ import {
   monthOf,
   monthTitle,
 } from '../../lib/monthCalendar'
+import { phaseInks } from '../../lib/phaseInks'
+import type { PhaseStart } from '../../lib/trainingScreens'
 import {
   Body,
   Caption,
@@ -64,6 +66,8 @@ export interface CalendarSchedule {
   wordOf: (day: number) => { word: string; faded: boolean } | null
   /** Workouts still to do in a month, for the month list. */
   plannedIn: (month: number) => number
+  /** The days Build, Train and Sharpen start on. */
+  phaseStarts: readonly PhaseStart[]
   /** The day of the workout being moved: the others then show whether they take it. */
   source: number | null
   takes: (day: number) => boolean
@@ -121,26 +125,61 @@ const TILE_HEIGHT = 24
 const TILE_FILL = 0.14
 /** On a tile that can't be moved, or on a day of the month beside. */
 const TILE_FILL_FAINT = 0.07
+/** The room over a week for the phase that starts in it: its name, on a line. */
+const PHASE_BAND = 20
 /** A press this long picks a workout up. */
 const HOLD_MS = 300
 
-/** The sizes a page is drawn at. The date grows with the phone's text, and the rows with it. */
+/**
+ * The sizes a page is drawn at. The date grows with the phone's text, and the
+ * rows with it. Every page has room for one phase's line, used or not, so the
+ * list below never jumps.
+ */
 export function useGridSize() {
   const scale = Math.max(1, Math.min(useFontScale(), MAX_FONT_SCALE.running))
   return useMemo(() => {
     const date = Math.round(DATE_HEIGHT * scale)
-    return { scale, date, height: 5 * (ROW_HEIGHT + date - DATE_HEIGHT) }
+    const band = Math.round(PHASE_BAND * scale)
+    return {
+      scale,
+      date,
+      band,
+      height: 5 * (ROW_HEIGHT + date - DATE_HEIGHT) + band,
+    }
   }, [scale])
 }
 
 type GridSize = ReturnType<typeof useGridSize>
 
+/** A month's weeks down its page: where each one's days start, under a phase's line if one starts in it. */
+export function monthRows(
+  month: number,
+  { height, band }: Pick<GridSize, 'height' | 'band'>,
+  phaseStarts: readonly PhaseStart[]
+) {
+  const { first, last, top, weeks } = monthGrid(month)
+  const starts = Array.from({ length: weeks }, (_, row) =>
+    phaseStarts.find(
+      ({ day }) => day >= first && day <= last && Math.floor((day - top) / 7) === row
+    )
+  )
+  const rowHeight = (height - band * starts.filter(Boolean).length) / weeks
+  let bottom = 0
+  const rows = starts.map((start) => {
+    const y = bottom + (start ? band : 0)
+    bottom = y + rowHeight
+    return { start, y }
+  })
+  return { top, height, rowHeight, rows }
+}
+type MonthRows = ReturnType<typeof monthRows>
+
 /** Where a mark sits under its date, and how big it can be. */
-function markPlace(size: GridSize, rowHeight: number, row: number, column: number, width: number) {
+function markPlace(size: GridSize, { rows, rowHeight }: MonthRows, cell: number, width: number) {
   const free = rowHeight - DATE_TOP - size.date
   return {
-    x: CALENDAR_SIDE + ((column + 0.5) * (width - CALENDAR_SIDE * 2)) / 7,
-    y: row * rowHeight + DATE_TOP + size.date + free * 0.42,
+    x: CALENDAR_SIDE + (((cell % 7) + 0.5) * (width - CALENDAR_SIDE * 2)) / 7,
+    y: rows[Math.floor(cell / 7)].y + DATE_TOP + size.date + free * 0.42,
     reach: free < 28 ? 11.5 : 13,
   }
 }
@@ -169,33 +208,88 @@ interface MonthPageProps {
   testID: string
 }
 
-/** The day at a point on a month's page, or null off the page. */
+/** The day at a point on a month's page, or null off the page. A phase's line belongs to the week under it. */
 export function dayAtPoint(
-  month: number,
-  { width, height }: { width: number; height: number },
+  { top, height, rowHeight, rows }: MonthRows,
+  width: number,
   x: number,
   y: number
 ): number | null {
-  const { top, weeks } = monthGrid(month)
   if (x < 0 || x > width || y < 0 || y >= height) return null
   // The page's side margins belong to the first and last column
   const column = Math.floor(((x - CALENDAR_SIDE) * 7) / (width - CALENDAR_SIDE * 2))
-  return top + Math.floor((y * weeks) / height) * 7 + Math.max(0, Math.min(6, column))
+  const row = rows.findIndex((each) => y < each.y + rowHeight)
+  return top + (row < 0 ? rows.length - 1 : row) * 7 + Math.max(0, Math.min(6, column))
 }
 
 /** Where a day's square is on its month's page: the middle of its top edge. */
 export function pointOfDay(
-  month: number,
-  { width, height }: { width: number; height: number },
+  { top, rows }: MonthRows,
+  width: number,
   day: number
 ): { x: number; y: number } | null {
-  const { top, weeks } = monthGrid(month)
   const cell = day - top
-  if (cell < 0 || cell >= weeks * 7) return null
+  if (cell < 0 || cell >= rows.length * 7) return null
   return {
     x: CALENDAR_SIDE + (((cell % 7) + 0.5) * (width - CALENDAR_SIDE * 2)) / 7,
-    y: (Math.floor(cell / 7) * height) / weeks,
+    y: rows[Math.floor(cell / 7)].y,
   }
+}
+
+/** The columns past which a phase's name runs back from the edge, or it wouldn't fit. */
+const NAME_TURNS_AT = 5
+
+/**
+ * A phase starts: its name over a line, from its first day to the end of that
+ * week, in the phase's strength of the accent, as on History's strip. In the
+ * words with a lock while it is locked. The day's own label says it aloud.
+ */
+function PhaseLine({ start, column, band }: { start: PhaseStart; column: number; band: number }) {
+  const roles = useSystemRoles()
+  const ink = start.locked
+    ? hexWithAlpha(roles.words, MUTED_OPACITY)
+    : (phaseInks(roles.sport, roles.scheme).phase(start.phase) as ColorTokens)
+  return (
+    <View
+      style={{ height: band }}
+      pointerEvents="none"
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      testID={`phase-start-${start.word.toLowerCase()}`}
+    >
+      <XStack
+        position="absolute"
+        t={0}
+        b={0}
+        r={0}
+        l={`${(Math.min(column, NAME_TURNS_AT - 1) * 100) / 7}%`}
+        justify={column < NAME_TURNS_AT ? 'flex-start' : 'flex-end'}
+        items="center"
+        gap="$1"
+      >
+        <Caption
+          fontSize={12}
+          lineHeight={16}
+          fontWeight="600"
+          color={ink}
+          opacity={1}
+          numberOfLines={1}
+        >
+          {start.word}
+        </Caption>
+        {start.locked ? <Lock size={12} color={ink} /> : null}
+      </XStack>
+      <YStack
+        position="absolute"
+        b={0}
+        r={0}
+        l={`${(column * 100) / 7}%`}
+        height={2}
+        rounded={1}
+        bg={ink}
+      />
+    </View>
+  )
 }
 
 const MonthPage = memo(function MonthPage({
@@ -214,7 +308,9 @@ const MonthPage = memo(function MonthPage({
 }: MonthPageProps) {
   const roles = useSystemRoles()
   const { first, last, top, weeks } = monthGrid(month)
-  const rowHeight = size.height / weeks
+  const { phaseStarts } = schedule
+  const grid = useMemo(() => monthRows(month, size, phaseStarts), [month, size, phaseStarts])
+  const { rowHeight, rows } = grid
   const byDay = useMemo(() => {
     const map = new Map<number, CalendarMark[]>()
     for (const mark of marks) map.set(mark.day, [...(map.get(mark.day) ?? []), mark])
@@ -230,7 +326,7 @@ const MonthPage = memo(function MonthPage({
       [...byDay.entries()].flatMap(([day, all]) => {
         const cell = day - top
         if (cell < 0 || cell >= weeks * 7) return []
-        const { x, y, reach } = markPlace(size, rowHeight, Math.floor(cell / 7), cell % 7, width)
+        const { x, y, reach } = markPlace(size, grid, cell, width)
         // Side by side, smaller, and a little uneven
         const shown = all.slice(0, MARKS_A_DAY)
         // The tile takes the place under the date, so a cross goes beside it
@@ -238,7 +334,7 @@ const MonthPage = memo(function MonthPage({
           const [mark] = shown
           const at = {
             x: x + 12 * size.scale + 6,
-            y: Math.floor(cell / 7) * rowHeight + DATE_TOP + size.date / 2,
+            y: rows[Math.floor(cell / 7)].y + DATE_TOP + size.date / 2,
           }
           const strokes = crossInk(mark.id, {
             ...at,
@@ -265,18 +361,18 @@ const MonthPage = memo(function MonthPage({
           }
         })
       }),
-    [byDay, top, weeks, size, rowHeight, width, roles.scheme, schedule]
+    [byDay, top, weeks, size, grid, rows, width, roles.scheme, schedule]
   )
   const ring = useMemo(() => {
     const cell = today - top
     if (cell < 0 || cell >= weeks * 7) return null
     return ringInk({
-      x: markPlace(size, rowHeight, 0, cell % 7, width).x,
-      y: Math.floor(cell / 7) * rowHeight + DATE_TOP + size.date / 2,
+      x: markPlace(size, grid, cell, width).x,
+      y: rows[Math.floor(cell / 7)].y + DATE_TOP + size.date / 2,
       scale: size.scale,
       scheme: roles.scheme,
     })
-  }, [today, top, weeks, size, rowHeight, width, roles.scheme])
+  }, [today, top, weeks, size, grid, rows, width, roles.scheme])
 
   const moving = schedule.source !== null
   const moveOf = (day: number) =>
@@ -299,34 +395,39 @@ const MonthPage = memo(function MonthPage({
       aria-hidden={!live}
       testID={live ? `${testID}-page` : undefined}
     >
-      {Array.from({ length: weeks }, (_, row) => (
-        <XStack key={row} height={rowHeight}>
-          {WEEKDAY_LETTERS.map((_letter, column) => {
-            const day = top + row * 7 + column
-            const planned = schedule.wordOf(day)
-            return (
-              <DayCell
-                key={day}
-                day={day}
-                size={size}
-                outside={day < first || day > last}
-                nameMonth={(day < first || day > last) && (day === top || dateOf(day).date === 1)}
-                active={day >= firstDay && day <= schedule.lastDay}
-                live={live}
-                selected={day === selectedDay && !moving}
-                word={planned?.word}
-                faded={planned?.faded}
-                tile={tile}
-                move={moveOf(day)}
-                onHold={schedule.onHold}
-                onLetGo={schedule.onLetGo}
-                onSelect={onSelectDay}
-                label={labelOf(day)}
-                testID={`${testID}-day-${day}`}
-              />
-            )
-          })}
-        </XStack>
+      {rows.map(({ start }, row) => (
+        <React.Fragment key={row}>
+          {start ? (
+            <PhaseLine start={start} column={start.day - top - row * 7} band={size.band} />
+          ) : null}
+          <XStack height={rowHeight}>
+            {WEEKDAY_LETTERS.map((_letter, column) => {
+              const day = top + row * 7 + column
+              const planned = schedule.wordOf(day)
+              return (
+                <DayCell
+                  key={day}
+                  day={day}
+                  size={size}
+                  outside={day < first || day > last}
+                  nameMonth={(day < first || day > last) && (day === top || dateOf(day).date === 1)}
+                  active={day >= firstDay && day <= schedule.lastDay}
+                  live={live}
+                  selected={day === selectedDay && !moving}
+                  word={planned?.word}
+                  faded={planned?.faded}
+                  tile={tile}
+                  move={moveOf(day)}
+                  onHold={schedule.onHold}
+                  onLetGo={schedule.onLetGo}
+                  onSelect={onSelectDay}
+                  label={labelOf(day)}
+                  testID={`${testID}-day-${day}`}
+                />
+              )
+            })}
+          </XStack>
+        </React.Fragment>
       ))}
       <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
         <Svg width={width} height={size.height}>
@@ -968,7 +1069,14 @@ const styles = StyleSheet.create({
   },
   day: { flex: 1, alignItems: 'center', paddingTop: DATE_TOP },
   tappable: { ...pointer },
-  outline: { position: 'absolute', top: 0, right: 1, bottom: 3, left: 1, borderRadius: 9 },
+  outline: {
+    position: 'absolute',
+    top: 0,
+    right: 1,
+    bottom: 3,
+    left: 1,
+    borderRadius: 9,
+  },
   tile: {
     // A phone's column less a gap; a wide screen keeps it a tile, not a bar
     width: '92%',
