@@ -27,7 +27,6 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['weightlifting', 'weightlifting', 4],
   ['fitness', 'general-fitness', 2],
   ['sprints', 'track-sprints-jumps', 2],
-  ['distance', 'track-distance', 1],
   ['tennis', 'tennis', 3],
   ['baseball', 'baseball', 3],
   ['softball', 'softball', 3],
@@ -40,12 +39,11 @@ export const CASES: [PayoffChainId, string, number | null][] = [
   ['layout', 'ultimate-frisbee', 1],
   ['corner', 'rugby', 1],
   ['block', 'swimming', 4],
-  ['platform', 'diving', 2],
   ['toetouch', 'cheerleading', 2],
   ['tuck', 'gymnastics', 2],
   ['shot', 'wrestling', 4],
   ['roundhouse', 'martial-arts', 4],
-  ['course', 'cross-country', 1],
+  ['course', 'running', 1],
 ]
 /** What each move built by `build-sport-payoffs.py` lands in, and when. */
 export const MOVES: {
@@ -87,10 +85,8 @@ export const MOVES: {
 /** The runs that leave the picture instead of landing. */
 export const LEAVERS = [
   'football',
-  'track-distance',
   'track-sprints-jumps',
-  'cross-country',
-  'diving',
+  'running',
   'swimming',
   'rugby',
   'ultimate-frisbee',
@@ -136,7 +132,7 @@ export const slot = (b: Float32Array, k: number) =>
 export const faded = (b: Float32Array) => b[BONE_FLOATS + SCENE_HAIR + 2]
 /** How high the water stands when the place has some and its floor is open, or -Infinity. */
 export const waterAt = ({ consts: { env } }: PayoffSequencePlayer, b: Float32Array) =>
-  b[BONE_FLOATS + 64] === 3 ? VENUE[env as 'dive_platform' | 'swim_block'].water : -Infinity
+  b[BONE_FLOATS + 64] === 3 ? VENUE[env as 'swim_block'].water : -Infinity
 export const shown = (m: Float32Array) => m.some((v) => v !== 0)
 
 /** A GPU that swallows everything but the palette last written and the size of each mesh drawn. */

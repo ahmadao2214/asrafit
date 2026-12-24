@@ -2,7 +2,7 @@
 
 The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen. In Sharpen, every sport performs a move of its own. A sport we add later plays its training category's chain until it has one. Tracked in [#498](https://github.com/ahmadao2214/asrafit/issues/498).
 
-**27 of the 28 sports have their own move.** Basketball shipped in #448. Wave 1 added twelve, and Wave 2 fourteen. Each Track event has its own finish. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
+**Every sport has its own move.** Basketball shipped in #448, and two waves added the rest. Diving and Track (Distance) left the app later, with their finishes. Cross Country is Running now, and kept its own. The approved plan and its pass marks are in [`signature-moves/SPEC.md`](signature-moves/SPEC.md).
 
 ## Wave 1: ships its own move
 
@@ -16,7 +16,6 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Weightlifting | Clean & split jerk | `clean_and_jerk` | Loaded bar | Lock it overhead. |
 | General Fitness | Explosive box jump | `box_jump` (existing demo) | Box | Explode onto the box. |
 | Track (Sprints/Jumps) | Block start | `block_start` | Starting blocks, lane | Explode out of the blocks. |
-| Track (Distance) | Final straight finish | `track_finish` | Lane, checkered finish line | Finish through the line. |
 | Tennis | Forehand winner | `tennis_forehand` | Racquet, ball, net | Hit the winner. |
 | Baseball | Home run swing | `baseball_swing` | Bat, ball, plate | Send it over the fence. |
 | Softball | Home run swing | `softball_swing` | Bat, ball, plate | Send it over the fence. |
@@ -56,7 +55,7 @@ Field Hockey and Lacrosse open with a lunge and high knees (`opener: 'field'`). 
 - The lunge's back leg drives straight up into the first knee. The third knee steps back into the sport's stance while the left foot stays down and turns on its ball (`pivot`). The sport's own motion has to start with its **left foot down in front**: the opening moves are placed by that foot.
 - The legs and trunk are the app's `high_knees`. The demo holds both arms straight out, which looks like sleepwalking here, so the arms come from `a_skip`, matched to the knees (`arms` in `DIRECTIONS`). The demo itself is unchanged.
 - The glow pulses once a knee, 1.8 times a second.
-- **Cross Country and Rugby run out of it** (`opener: 'run'`). The knees keep their own beat, and the first stride pushes off the planted left foot, which holds its place until it lifts. The sport's own motion has to have its left foot down as the run takes over.
+- **Running and Rugby run out of it** (`opener: 'run'`). The knees keep their own beat, and the first stride pushes off the planted left foot, which holds its place until it lifts. The sport's own motion has to have its left foot down as the run takes over.
 
 ## Wave 2, sports where the body does the move: ships its own move
 
@@ -64,12 +63,11 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 
 | Sport | Move | Motion file | Gear and place | Line in Sharpen |
 | --- | --- | --- | --- | --- |
-| Cross Country | Finishing stride over a grass course. Runs out of the picture. | `course_run` | Flat grass with a few tufts, two flags on stakes, and a far tree line | Kick past the last flag. |
+| Running | Finishing stride over a grass course. Runs out of the picture. | `course_run` | Flat grass with a few tufts, two flags on stakes, and a far tree line | Kick past the last flag. |
 | Martial Arts | Roundhouse kick: the standing foot pivots, the hip turns over, and the shin sweeps level across the picture and breaks a board | `roundhouse` | Training mat, and a board in a slim floor stand that snaps in two | Break the board. |
 | Wrestling | Double-leg shot: a staggered stance with the arms open, chest low, both arms close round the dummy's thighs, and the drive takes it off its feet and onto its back | `double_leg` | Mat with its ring, and a standing grappling dummy | Shoot, then drive up. |
 | Gymnastics | Back tuck, landed | `back_tuck` | Tumbling mat | Swing, jump and tuck. |
 | Cheerleading | Toe-touch jump, landed | `toe_touch` | Pom-poms | Jump and hit your toe touch. |
-| Diving | Forward dive in pike: off both feet, hands to the toes at the top, and in hands first. Leaves under the water. | `platform_dive` | A low platform with an ember lip, water, and a splash with ripple rings | Jump high, then fold. |
 | Swimming | Track start: hands on the block's edge, both legs drive, flat over the water, and in through one hole. Leaves under the water. | `block_dive` | A starting block, the pool's edge, water, a lane rope, and a smaller splash | Push long off the block. |
 | Rugby | Diving try in the corner: the ball in two hands all the way, down on the chest, and the ball grounded over the line. Fades out as the slide slows. | `try_dive` | A white and navy ball, the try line, the touchline and the corner flag, far enough back that the slide stays clear of the post | Dive and ground it. |
 | Ultimate Frisbee | Layout catch: the disc flies in from behind, over the near shoulder, and sinks ahead. The runner dives flat out and takes the rim just off the grass. Fades out as the slide slows. | `layout_grab` | A white disc with one ring and a mark that shows its spin, the end zone's line, the sideline and a cone | Lay out and grab it. |
@@ -82,8 +80,8 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 ## Known limits in Wave 1
 
 - **Posed here, not taken from the website reels:** Football (its reel ends face down in a dive), Weightlifting (its reel has no clean) and Track (Sprints/Jumps), which has no reel of a block start. The two runs use the strides of the app's own `sprint` motion; the catch, the set position and the drive out of the blocks are posed.
-- **Football and both Track finishes run out of the picture.** The athlete never stops to pose. The board is empty for up to 0.4 s, depending on the sport and the screen's shape, then the base motion fades in at the landing.
-- **Diving and Swimming go under the water.** It is a solid block, so whoever goes in is gone. The swimmer and the diver wear the figure's own kit and shoes.
+- **Football, Track and Running run out of the picture.** The athlete never stops to pose. The board is empty for up to 0.4 s, depending on the sport and the screen's shape, then the base motion fades in at the landing.
+- **Swimming goes under the water.** It is a solid block, so whoever goes in is gone. The swimmer wears the figure's own kit and shoes.
 - **Rugby and Ultimate Frisbee fade out lying down,** while they still slide. They are in the picture to the end.
 - **A tap in the middle of a flip or a dive fades the athlete out in the air** and starts the next motion afresh (`UPENDED` in `payoffSequence.ts`). Blending someone upside down into someone standing throws the head a metre in one frame. `payoffSequenceTaps.test.ts` sweeps taps over every body move.
 - **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.

@@ -8,6 +8,7 @@ import { isSavableMax, MAX_POUNDS, type CoreMax } from '../components/screens/re
 import type { ProfileFacts, ProfileMax } from '../components/screens/record/ProfileScreen'
 import { genderLabel, type Gender } from './gender'
 import { experienceLabel } from './profile'
+import { currentSportName } from './sportTokens'
 import { setupLabel, type EquipmentSetup } from './trainingEquipment'
 import { estimatedMax } from './workoutScreens'
 
@@ -67,7 +68,7 @@ export function toProfileFacts({
   return {
     name: name?.trim() || 'Athlete',
     gender: gender ? genderLabel(gender) : null,
-    sport: program?.sportName || null,
+    sport: currentSportName(program?.sportName),
     skillLevel: program?.skillLevel || null,
     category: program?.categoryName || null,
     daysPerWeek: intake?.preferredTrainingDaysPerWeek ?? null,

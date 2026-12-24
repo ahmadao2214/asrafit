@@ -305,9 +305,8 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
         const id = sportIdForSlug(sports, slug)
         if (!id) return
         selectionFeedback()
-        void save(
-          id === draft.answers.sportId ? { sportId: id } : { sportId: id, years: undefined }
-        )
+        // The same sport keeps its years, even when the draft holds a row from before a rename.
+        void save(slug === chosen ? { sportId: id } : { sportId: id, years: undefined })
       },
       onContinue: async () => {
         // Nothing tapped yet: keep the sport shown as picked.

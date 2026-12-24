@@ -87,13 +87,11 @@ const SPORTS: Record<
   weightlifting: { category: 4, hands: 'lr' },
   'general-fitness': { category: 2 },
   'track-sprints-jumps': { category: 2 },
-  'track-distance': { category: 1 },
-  'cross-country': { category: 1 },
+  running: { category: 1 },
   'martial-arts': { category: 4, strike: 'kick', by: 'leg' },
   wrestling: { category: 4, holds: { from: 3.22, to: 3.42 } },
   gymnastics: { category: 2 },
   cheerleading: { category: 2, hands: 'lr', pair: true },
-  diving: { category: 2 },
   swimming: { category: 4 },
   rugby: { category: 1, hands: 'lr' },
   'ultimate-frisbee': { category: 1, strike: 'catch', by: 'disc', hands: 'r', caught: true },
@@ -436,7 +434,6 @@ const OWN: Record<string, readonly string[]> = {
   grass_course: ['TUFTS'],
   dojo_mat: ['boardStand', 'swung', 'boardHalf'],
   wrestling_mat: ['DUMMY', 'grapplingDummy'],
-  dive_platform: ['splash'],
   swim_block: ['splash'],
 }
 
