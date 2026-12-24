@@ -658,7 +658,7 @@ function FirstRunReveal({
             letterSpacing={0.96}
             opacity={1}
           >
-            {playing?.name.toUpperCase() ?? identityLine(categoryId, skillLevel)}
+            {identityLine(categoryId, skillLevel, playing?.name)}
           </Caption>
           <Display {...HEADLINE} numeric text="center" testID={`${testID}-headline`}>
             {headline}

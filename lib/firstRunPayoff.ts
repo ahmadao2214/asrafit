@@ -29,8 +29,13 @@ export function categoryFor(gppCategoryId: number | null | undefined): CategoryI
   return isCategoryId(gppCategoryId) ? gppCategoryId : DEFAULT_CATEGORY
 }
 
-/** "POWER · NOVICE", over the finish's headline. */
-export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): string {
+/** Over the finish's headline: the position alone, or "POWER · NOVICE" without one. */
+export function identityLine(
+  categoryId: CategoryId,
+  skillLevel: SkillLevel,
+  position?: string
+): string {
+  if (position) return position.toUpperCase()
   return `${CATEGORY_NAMES[categoryId]} · ${skillLevel}`.toUpperCase()
 }
 

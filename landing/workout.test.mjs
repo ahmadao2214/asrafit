@@ -127,7 +127,7 @@ const SPORTS = [
   ['Soccer', 1, 'man', 'Upper 90'],
   ['Tennis', 3, 'woman', 'Forehand winner'],
   ['Football', 4, 'man', 'Touchdown catch'],
-  ['Badminton', 3, 'woman', 'Jump smash'],
+  ['Badminton', 5, 'woman', 'Jump smash'],
   ['Pickleball', 3, 'man', 'Third-shot drop'],
   ['Track (Distance)', 1, 'woman', 'Final straight'],
   ['Baseball', 3, 'man', 'Home run'],

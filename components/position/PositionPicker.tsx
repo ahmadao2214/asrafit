@@ -26,6 +26,7 @@ import {
   type PositionZone,
 } from '../../lib/positionFields'
 import {
+  bigWords,
   positionChoice,
   positionQuestion,
   type PositionChoice,
@@ -840,7 +841,7 @@ function WordChoices({
   testID,
 }: ChoicesProps & { textScale: number }) {
   const { choices } = question
-  const rows = choices.map(({ name }) => name.toUpperCase().replace(' ', '\n').split('\n'))
+  const rows = choices.map(({ name }) => bigWords(name))
   const longest = Math.max(...rows.flat().map((line) => line.length))
   const lines = rows.flat().length
   const coversLine = Math.round(19 * textScale)

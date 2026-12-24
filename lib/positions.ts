@@ -365,6 +365,11 @@ export function slugForSportName(name: string): SportSlug | null {
   return slug === 'track' ? 'track-sprints-jumps' : null
 }
 
+/** A name as the big capitals of a sport with no field: the first word, then the rest under it. */
+export function bigWords(name: string): string[] {
+  return name.toUpperCase().replace(' ', '\n').split('\n')
+}
+
 /** The choice with this id, or null for none, "Not sure yet", or another sport's position. */
 export function positionChoice(
   sport: string | null | undefined,
