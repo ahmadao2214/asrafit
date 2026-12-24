@@ -91,21 +91,23 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: tour-hint-week
 - tapOn: "Profile"
-- extendedWaitUntil:
-    visible:
-      id: profile-title
-    timeout: 30000
-- runFlow: ../subflows/_open-app-settings.yaml
 - repeat:
     while:
       notVisible:
-        id: "settings-replay-tour|Replay app tour"
+        id: "profile-app-settings|App settings"
     times: 4
     commands:
       - swipe:
           start: 50%, 75%
-          end: 50%, 45%
+          end: 50%, 40%
           duration: 500
+- tapOn:
+    id: "profile-app-settings|App settings"
+# App settings is still scrolled to where the first replay left it, title out of view
+- extendedWaitUntil:
+    visible:
+      id: "settings-replay-tour|Replay app tour"
+    timeout: 30000
 - tapOn:
     id: "settings-replay-tour|Replay app tour"
 - extendedWaitUntil:
@@ -126,10 +128,12 @@ url: ${VERIFY_URL}
     notVisible:
       id: tour-hint-week
     timeout: 10000
-- assertVisible:
-    id: program-week-title
-- assertVisible:
-    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min.*"
-- assertNotVisible: "No workouts logged yet"
 - takeScreenshot: 07-closed-by-tap-outside
+# Every tab stays mounted, so only a tap proves Program is the one on top
+- tapOn:
+    id: "program-week-view-month|Month"
+- extendedWaitUntil:
+    visible:
+      id: "program-month-calendar-choose-month|.*\\. Choose a month"
+    timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
