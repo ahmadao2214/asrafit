@@ -360,21 +360,23 @@ test('a load typed on a phone is kept while the keyboard shrinks and scrolls the
   }
 })
 
-test('the runner is asked for again after a failed picture download', async () => {
+test('the burning ball and runner pictures are asked for again after a failed download', async () => {
   const tab = await browser.newPage()
   tab.setDefaultTimeout(10000)
   await tab.clock.install()
-  const { runner } = JSON.parse(
+  const { streak, runner } = JSON.parse(
     readFileSync(join(__dirname, 'index.html'), 'utf8').match(/^const files=(.*)$/m)[1]
   )
   const pictures = Object.values(runner.chalkboard)
-  let down = true
+  let streakDown = true
+  let picturesDown = true
   await tab.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url())
     if (route.request().url() === PREVIEW)
       return route.fulfill({ path: join(__dirname, 'index.html') })
     if (SERVED.test(pathname) || pictures.includes(pathname)) {
-      if (down && pictures.includes(pathname)) return route.abort()
+      if (streakDown && pathname === streak) return route.abort()
+      if (picturesDown && pictures.includes(pathname)) return route.abort()
       return route.fulfill({ path: join(__dirname, pathname) })
     }
     return route.abort()
@@ -391,56 +393,37 @@ test('the runner is asked for again after a failed picture download', async () =
       $('sport').value = 'Running'
       $('sport').dispatchEvent(new Event('change'))
     })
-    const failed = Promise.all(
+    const streakFailed = tab.waitForEvent('requestfailed', (r) => r.url().includes(streak))
+    await tab.evaluate(() => scrollTo(0, start + span))
+    // The clock drives the frames too.
+    await tab.clock.runFor(100)
+    await streakFailed
+    expect(await tab.evaluate(() => burning)).toBe(null)
+    streakDown = false
+    const streakAgain = tab.waitForResponse((r) => r.url().includes(streak + '?2'))
+    const picturesFailed = Promise.all(
       pictures.map((picture) => tab.waitForEvent('requestfailed', (r) => r.url().includes(picture)))
     )
-    await tab.evaluate(() => scrollTo(0, start + span))
-    await tab.clock.runFor(100)
-    await failed
+    await tab.clock.runFor(4000)
+    await streakAgain
+    expect(await tab.evaluate(() => burningFile.then(() => !!burning))).toBe(true)
+    await picturesFailed
     expect(await painted()).toBe(false)
     // Stay on the streak: a later scroll must not be what asks again.
     await tab.clock.runFor(1000)
     expect(await painted()).toBe(false)
-    down = false
-    const again = tab.waitForEvent('request', (r) =>
+    picturesDown = false
+    const picturesAgain = tab.waitForEvent('request', (r) =>
       pictures.some((picture) => r.url().includes(picture))
     )
     await tab.clock.runFor(4000)
-    await again
+    await picturesAgain
     await tab.waitForFunction(() => {
       const canvas = document.getElementById('fire')
       const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
       return pixels.some((value, i) => i % 4 === 3 && value > 0)
     })
     expect(await painted()).toBe(true)
-  } finally {
-    await tab.close()
-  }
-})
-
-test('the burning ball is asked for again after a failed download', async () => {
-  const tab = await browser.newPage()
-  tab.setDefaultTimeout(10000)
-  await tab.clock.install()
-  await serve(tab)
-  let down = true
-  const { streak } = JSON.parse(
-    readFileSync(join(__dirname, 'index.html'), 'utf8').match(/^const files=(.*)$/m)[1]
-  )
-  await tab.route('**' + streak + '*', (route) => (down ? route.abort() : route.fallback()))
-  try {
-    await tab.goto(PREVIEW)
-    const failed = tab.waitForEvent('requestfailed', (r) => r.url().includes(streak))
-    await tab.evaluate(() => scrollTo(0, start + span))
-    // The clock drives the frames too.
-    await tab.clock.runFor(100)
-    await failed
-    expect(await tab.evaluate(() => burning)).toBe(null)
-    down = false
-    const again = tab.waitForResponse((r) => r.url().includes(streak + '?2'))
-    await tab.clock.runFor(4000)
-    await again
-    expect(await tab.evaluate(() => burningFile.then(() => !!burning))).toBe(true)
   } finally {
     await tab.close()
   }
