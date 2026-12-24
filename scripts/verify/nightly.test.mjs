@@ -125,8 +125,8 @@ describe('nightly persona sweep', () => {
 
   it('installs dependencies before the sweep and gives secrets to the sweep alone', () => {
     const runs = sweep.steps.map((step) => step.run || step.uses || '')
-    expect(runs.indexOf('bun install --frozen-lockfile')).toBeGreaterThan(-1)
-    expect(runs.indexOf('bun install --frozen-lockfile')).toBeLessThan(runs.indexOf(sweepStep.run))
+    expect(runs.indexOf('./.github/actions/install')).toBeGreaterThan(-1)
+    expect(runs.indexOf('./.github/actions/install')).toBeLessThan(runs.indexOf(sweepStep.run))
     expect(JSON.stringify(sweep.env || {})).not.toContain('secrets.')
     expect(JSON.stringify(nightly.env || {})).not.toContain('secrets.')
     // The whole step counts, so a secret in an action's `with` is caught too.
