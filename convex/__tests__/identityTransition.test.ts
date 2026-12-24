@@ -839,6 +839,11 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
     exerciseIds: [a.exerciseId],
     expectedClerkId: 'user_ProdA1',
   }),
+  'streak:setHold': () => ({
+    held: true,
+    timezoneOffsetMinutes: 0,
+    expectedClerkId: 'user_ProdA1',
+  }),
   'users:updateTelemetryPreferences': () => ({ analyticsOptOut: false }),
   'users:deleteMyAccount': () => ({}),
   'assistantAccess:allow': () => ({ version: ASSISTANT_ACCESS_VERSION }),

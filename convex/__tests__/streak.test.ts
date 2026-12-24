@@ -1,0 +1,74 @@
+import { api } from '../_generated/api'
+import { holdsAfter } from '../streak'
+import { clock, at, dayOf, iso, setup, useClock } from '../../jest/trainingDaysFixture'
+
+useClock()
+
+describe('holdsAfter', () => {
+  const past = { from: '2030-01-02', until: '2030-01-05' }
+  const open = { from: '2030-01-10' }
+
+  it('opens a hold today and closes it on the day back', () => {
+    expect(holdsAfter([past], true, '2030-01-10')).toEqual([past, open])
+    expect(holdsAfter([past, open], false, '2030-01-14')).toEqual([
+      past,
+      { from: '2030-01-10', until: '2030-01-14' },
+    ])
+  })
+
+  it('changes nothing when it is already so', () => {
+    expect(holdsAfter([past, open], true, '2030-01-12')).toEqual([past, open])
+    expect(holdsAfter([past], false, '2030-01-12')).toEqual([past])
+  })
+
+  it('drops a hold taken off the day it began', () => {
+    expect(holdsAfter([past, open], false, '2030-01-10')).toEqual([past])
+    expect(holdsAfter([open], false, '2030-01-09')).toEqual([])
+  })
+})
+
+describe('setHold', () => {
+  /** An athlete who kept their first week, and a hold set on a day of January */
+  const athlete = async () => {
+    const s = await setup(undefined)
+    await s.train('W1D1', 7)
+    await s.train('W1D2', 9)
+    const hold = (held: boolean, day: number, expectedClerkId = 'clerk_d') => {
+      clock.now = at(day)
+      const { timezoneOffsetMinutes } = dayOf(day)
+      return s.me.mutation(api.streak.setHold, { held, timezoneOffsetMinutes, expectedClerkId })
+    }
+    const onToday = async (day: number) => (await s.calendar(day)).streak
+    return { ...s, hold, onToday }
+  }
+
+  it('holds the fire on Today, and leaves the workouts where they are', async () => {
+    const s = await athlete()
+    expect(await s.onToday(14)).toEqual({ weeks: 1, fire: 'burning' })
+    const before = await s.lines(14)
+    await s.hold(true, 14)
+    expect(await s.onToday(14)).toEqual({ weeks: 1, fire: 'held' })
+    expect(await s.lines(14)).toEqual(before)
+  })
+
+  it('loses nothing over the weeks away, and counts again after them', async () => {
+    const s = await athlete()
+    await s.hold(true, 14)
+    await s.hold(false, 28)
+    expect((await s.program()).streakHolds).toEqual([{ from: iso(14), until: iso(28) }])
+    expect(await s.onToday(34)).toEqual({ weeks: 1, fire: 'burning' })
+    // The first whole week back
+    expect(await s.onToday(41)).toEqual({ weeks: 1, fire: 'low' })
+  })
+
+  it('without one, the same weeks put the fire out', async () => {
+    const s = await athlete()
+    expect(await s.onToday(28)).toEqual({ weeks: 0, fire: 'out' })
+  })
+
+  it('refuses a tap meant for another account', async () => {
+    const s = await athlete()
+    await expect(s.hold(true, 14, 'clerk_other')).rejects.toThrow()
+    expect(await s.program()).not.toHaveProperty('streakHolds')
+  })
+})

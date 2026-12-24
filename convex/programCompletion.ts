@@ -304,6 +304,8 @@ export async function loadProgramCompletion(
     sessions: counted,
     /** Every workout logged in this block, Redos included (for history). */
     logged,
+    /** Every workout finished in this program, earlier blocks included. */
+    everFinished: sessions,
     /** The session that did this slot, if it is done. */
     sessionFor: (slot: SlotRef) => done.get(slotKey(slot)),
     isSlotDone: (slot: SlotRef) => done.has(slotKey(slot)),
