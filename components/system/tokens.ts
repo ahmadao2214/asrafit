@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo } from 'react'
 import type { ColorTokens } from 'tamagui'
+import { contrastRatio } from '../../lib/contrast'
 import {
   DEFAULT_SPORT,
   MUTED_ALPHA,
@@ -66,6 +67,13 @@ export function systemRoles(sport: Sport | string, scheme: Scheme): SystemColorR
     instrumentBackground: asColorToken(theme.instrumentBackground.hex),
     scrimColor: asColorToken(isChalkboard ? theme.instrumentBackground.hex : theme.ink.hex),
   }
+}
+
+/** Chalk or ink, whichever reads best on a surface filled with the sport's marker. */
+export function markerInk(sport: Sport | string, scheme: Scheme): ColorTokens {
+  const { marker, chalk, ink } = sportTheme(resolveSportSlug(sport), scheme)
+  const chalkWins = contrastRatio(marker.hex, chalk.hex) >= contrastRatio(marker.hex, ink.hex)
+  return asColorToken(chalkWins ? chalk.hex : ink.hex)
 }
 
 /**

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Image, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack, type ColorTokens } from 'tamagui'
-import { EQUIPMENT_CHOICES, FIRST_RUN_QUESTION_STEP } from '../../../lib/firstRunScreens'
+import { EQUIPMENT_CHOICES } from '../../../lib/firstRunScreens'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
@@ -130,7 +130,7 @@ export function FirstRunEquipmentScreen({
       <FirstRunShell
         sport={slug}
         scheme={scheme}
-        step={FIRST_RUN_QUESTION_STEP.equipment}
+        step="equipment"
         scorebug={{ ...scorebug, equipmentPreset: preset }}
         title="What can you train with?"
         supporting="Not permanent. Change it for any workout."

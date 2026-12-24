@@ -269,7 +269,7 @@ export function FirstRunDaysScreen({
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={3}
+      step="days"
       scorebug={{ ...scorebug, trainingDays }}
       title="Which days can you train?"
       supporting="Example order. You can move workouts later."

@@ -42,6 +42,7 @@ import { EQUIPMENT_CHOICES, type EquipmentAnswer } from '../../../lib/firstRunSc
 import { STAGE_GUTTER, STAGE_MAX_WIDTH } from '../../../lib/firstRunStage'
 import { daysSummary } from '../../../lib/firstRunStory'
 import { genderLabel, type GenderAnswer } from '../../../lib/gender'
+import { positionChoice, positionQuestion } from '../../../lib/positions'
 import { boardSpecFor } from '../../../lib/sportBoards'
 import { phaseMarker, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import {
@@ -88,6 +89,8 @@ export interface FirstRunRevealScreenProps {
   athlete?: Athlete
   /** The sport's training category. */
   categoryId?: CategoryId
+  /** The position answer, for a sport that asks. `null` is "Not sure yet". */
+  position?: string | null
   /** The plan's real first week, once loaded. The list stands on its own without it. */
   templates?: readonly WeekTemplate[] | null
   now?: Date
@@ -95,6 +98,8 @@ export interface FirstRunRevealScreenProps {
   saveSheetOpen?: boolean
   onSavePlan: () => void
   onEditSport: () => void
+  /** Only for a sport that asks for a position. */
+  onEditPosition?: () => void
   onEditSeason: () => void
   onEditDays: () => void
   onEditEquipment: () => void
@@ -393,11 +398,13 @@ function FirstRunReveal({
   gender,
   athlete = 'standard',
   categoryId = DEFAULT_CATEGORY,
+  position,
   templates,
   now,
   saveSheetOpen = false,
   onSavePlan,
   onEditSport,
+  onEditPosition,
   onEditSeason,
   onEditDays,
   onEditEquipment,
@@ -488,7 +495,7 @@ function FirstRunReveal({
   }, [running])
 
   // Coming back from an edit with a different plan plays it again.
-  const planKey = [slug, seasonStart, trainingDays.join('.'), years].join('|')
+  const planKey = [slug, seasonStart, trainingDays.join('.'), years, categoryId].join('|')
   const playedPlan = useRef(planKey)
   useFocusEffect(
     useCallback(() => {
@@ -502,8 +509,20 @@ function FirstRunReveal({
     setSheet(null)
     then()
   }
+  const question = positionQuestion(slug)
+  const playing = positionChoice(slug, position)
   const answers = [
     { id: 'sport', label: 'Sport', value: name, onPress: onEditSport },
+    ...(question && onEditPosition
+      ? [
+          {
+            id: 'position',
+            label: question.label,
+            value: playing?.name ?? question.unsure,
+            onPress: onEditPosition,
+          },
+        ]
+      : []),
     {
       id: 'season',
       label: firstEvent,
@@ -639,7 +658,7 @@ function FirstRunReveal({
             letterSpacing={0.96}
             opacity={1}
           >
-            {identityLine(categoryId, skillLevel)}
+            {playing?.name.toUpperCase() ?? identityLine(categoryId, skillLevel)}
           </Caption>
           <Display {...HEADLINE} numeric text="center" testID={`${testID}-headline`}>
             {headline}

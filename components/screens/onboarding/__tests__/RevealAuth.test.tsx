@@ -80,7 +80,7 @@ it('keeps the whole intake free of feedback controls even when feedback is avail
       <FirstRunShell
         sport="soccer"
         scheme="chalkboard"
-        step={1}
+        step="sport"
         title="Your sport"
         primaryLabel="Continue"
       >

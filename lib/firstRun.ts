@@ -70,6 +70,11 @@ export function skillLevelLabel(choice: YearsChoice): SkillLevel {
 export interface FirstRunAnswers {
   sportId?: string
   /**
+   * An id in `lib/positions`, for a sport that asks. `null` means "Not sure
+   * yet"; `undefined` means the question isn't answered yet.
+   */
+  position?: string | null
+  /**
    * First game as a local date, `YYYY-MM-DD`. `null` means the athlete chose
    * "No set season"; `undefined` means the question isn't answered yet.
    */
@@ -100,6 +105,7 @@ export type CompleteFirstRunAnswers = FirstRunAnswers &
   Required<
     Omit<
       FirstRunAnswers,
+      | 'position'
       | 'ageCheckedMonth'
       | 'equipmentSetup'
       | 'equipmentPreset'
@@ -240,6 +246,7 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
   const selectedTrainingDays = normalizeTrainingDays(answers.trainingDays)
   return {
     sportId: answers.sportId,
+    ...(answers.position ? { position: answers.position } : {}),
     yearsOfExperience: yearsForChoice(answers.years),
     preferredTrainingDaysPerWeek: selectedTrainingDays.length,
     selectedTrainingDays,
