@@ -54,10 +54,10 @@ describe('Step 1, the sport', () => {
       'Soccer',
       'Volleyball',
       'Pickleball',
-      'Weightlifting',
-      'General Fitness',
       'Track',
       'Football',
+      'Weightlifting',
+      'General Fitness',
     ])
     expect(names.slice(8)).toEqual(names.slice(8).sort((a, b) => a.localeCompare(b)))
     expect([names.length, new Set(names).size]).toEqual([ALL_SPORTS.length, ALL_SPORTS.length])
@@ -97,6 +97,19 @@ describe('Step 1, the sport', () => {
     // Fewer matches make a shorter page.
     search('tennis')
     expect(scrollTo).toHaveBeenCalledTimes(2)
+    // Android says the keyboard is up before the page has made room to scroll.
+    fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
+    expect(scrollTo).toHaveBeenCalledTimes(3)
+    // The athlete scrolled the matches: the page leaves them there until the next search.
+    fireEvent(screen.getByTestId('first-run-scroll'), 'scrollBeginDrag')
+    fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
+    expect(scrollTo).toHaveBeenCalledTimes(3)
+    search('golf')
+    expect(scrollTo).toHaveBeenCalledTimes(4)
+    scrollTo.mockClear()
+    fireEvent(screen.getByLabelText('Search sports'), 'blur')
+    fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
+    expect(scrollTo).not.toHaveBeenCalled()
     listen.mockRestore()
   })
 
@@ -122,6 +135,26 @@ describe('Step 1, the sport', () => {
       }
     expect(cut).toEqual([])
   })
+})
+
+it('Step 2 circles the date in marker, and lightly while it is our suggestion', () => {
+  const base = {
+    sport: 'basketball',
+    scheme: 'chalkboard' as const,
+    onChangeSeasonStart: jest.fn(),
+    onContinue: jest.fn(),
+    seasonStart: '2027-05-15',
+  }
+  const marks = () =>
+    ['suggestion', 'circle'].filter((mark) =>
+      screen.queryByTestId(`season-day-2027-05-15-${mark}`, { includeHiddenElements: true })
+    )
+  const { rerender } = render(<FirstRunSeasonScreen {...base} dateChosen={false} />, { wrapper })
+  expect(marks()).toEqual(['suggestion'])
+  rerender(<FirstRunSeasonScreen {...base} dateChosen />)
+  expect(marks()).toEqual(['circle'])
+  rerender(<FirstRunSeasonScreen {...base} seasonStart={null} />)
+  expect(marks()).toEqual([])
 })
 
 it('Step 2 asks for the sport’s first event, and takes a day or no season', () => {
@@ -231,13 +264,13 @@ describe('Step 4, the equipment', () => {
         radios.map((radio) => [radio['aria-label'] ?? radio.accessibilityLabel, radio.tabIndex])
       ).toEqual([
         ['Bodyweight. No equipment needed', -1],
-        ['Full gym. Racks, bars and machines', 0],
         ['Some equipment. Choose your gear', -1],
+        ['Full gym. Racks, bars and machines', 0],
       ])
       expect(radios.map((radio) => radio.dataSet?.opensSheet)).toEqual([
         undefined,
-        undefined,
         'true',
+        undefined,
       ])
     } finally {
       os.restore()
