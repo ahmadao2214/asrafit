@@ -627,6 +627,159 @@ describe('First Run on an account with a half-saved program', () => {
   })
 })
 
+describe('strength training experience', () => {
+  const ANSWERS = ['new', '1-2', '3+'] as const
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it.each(ANSWERS)(
+    'stores %s on the saved intake, apart from years of training',
+    async (answer) => {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      const athlete = t.withIdentity({ subject: clerkId })
+      const { intakeResponseId } = await athlete.mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        yearsOfExperience: 1,
+      })
+      const before = await rows(t, userId)
+      // A save without the answer (an older build) leaves it off.
+      expect(before.intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+
+      await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+        intakeResponseId,
+        strengthTrainingExperience: answer,
+      })
+
+      const after = await rows(t, userId)
+      expect(after.intakes).toEqual([{ ...before.intakes[0], strengthTrainingExperience: answer }])
+      expect(after.programs).toEqual(before.programs)
+      expect(after.user).toEqual(before.user)
+    }
+  )
+
+  it('refuses an answer that is not one of the choices', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { intakeResponseId } = await athlete.mutation(
+      api.userPrograms.completeIntake,
+      intake(sportId)
+    )
+    await expect(
+      athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+        intakeResponseId,
+        strengthTrainingExperience: '5+' as '3+',
+      })
+    ).rejects.toThrow()
+    expect((await rows(t, userId)).intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+  })
+
+  it('writes to the caller’s own intake only', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const { intakeResponseId } = await t
+      .withIdentity({ subject: clerkId })
+      .mutation(api.userPrograms.completeIntake, intake(sportId))
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...user } = (await ctx.db.get(userId))!
+      await ctx.db.insert('users', { ...user, clerkId: 'clerk_other', email: 'other@example.com' })
+    })
+    const args = { intakeResponseId, strengthTrainingExperience: '3+' as const }
+    await expect(
+      t
+        .withIdentity({ subject: 'clerk_other' })
+        .mutation(api.userPrograms.saveStrengthTrainingExperience, args)
+    ).rejects.toThrow('Intake not found')
+    await expect(
+      t.mutation(api.userPrograms.saveStrengthTrainingExperience, args)
+    ).rejects.toThrow()
+    expect((await rows(t, userId)).intakes[0]).not.toHaveProperty('strengthTrainingExperience')
+  })
+
+  it('does not copy the answer into a later reassessment', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const athlete = t.withIdentity({ subject: clerkId })
+    const { programId, intakeResponseId } = await athlete.mutation(
+      api.userPrograms.completeIntake,
+      intake(sportId)
+    )
+    await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+      intakeResponseId,
+      strengthTrainingExperience: '1-2',
+    })
+    await t.run((ctx) => ctx.db.patch(programId, { reassessmentPendingForPhase: 'GPP' }))
+    await athlete.mutation(api.userPrograms.completeReassessment, {
+      phaseDifficulty: 'just_right',
+      maxesUpdated: false,
+      decision: 'repeat',
+    })
+    await athlete.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      intakeType: 'reassessment',
+    })
+    const { intakes } = await rows(t, userId)
+    const reassessments = intakes.filter((row) => row.intakeType === 'reassessment')
+    expect(reassessments).toHaveLength(2)
+    for (const row of reassessments) expect(row).not.toHaveProperty('strengthTrainingExperience')
+    expect(intakes.find((row) => row.intakeType === 'initial')?.strengthTrainingExperience).toBe(
+      '1-2'
+    )
+  })
+
+  it('changes no level, plan or dose, whatever the answer', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    jest.setSystemTime(Date.UTC(2026, 11, 21, 17, 0))
+
+    /** The saved program and today's dosed workout, without ids and creation times. */
+    async function planFor(yearsOfExperience: number, answer?: (typeof ANSWERS)[number]) {
+      const t = newTest()
+      const { sportId, userId } = await setup(t)
+      const athlete = t.withIdentity({ subject: clerkId })
+      const saved = await athlete.mutation(api.userPrograms.completeIntake, {
+        ...intake(sportId),
+        ageGroup: '18-35',
+        yearsOfExperience,
+      })
+      if (answer) {
+        await athlete.mutation(api.userPrograms.saveStrengthTrainingExperience, {
+          intakeResponseId: saved.intakeResponseId,
+          strengthTrainingExperience: answer,
+        })
+      }
+      const {
+        _id,
+        _creationTime,
+        userId: _user,
+        intakeResponseId,
+        ...program
+      } = (await rows(t, userId)).programs[0]
+      const today = (await athlete.query(api.scheduleOverrides.getTodayWorkout, {}))!
+      return {
+        program,
+        minutes: today.estimatedDurationMinutes,
+        doses: today.exercises.map(({ exerciseId, exercise, ...dose }) => ({
+          slug: exercise?.slug,
+          ...dose,
+        })),
+      }
+    }
+
+    const doses: string[] = []
+    for (const years of [0, 1, 3]) {
+      const legacy = await planFor(years)
+      expect(legacy.doses).toHaveLength(1)
+      doses.push(JSON.stringify(legacy))
+      for (const answer of ANSWERS) expect(await planFor(years, answer)).toEqual(legacy)
+    }
+    // yearsOfExperience still decides the plan, so the comparison can fail.
+    expect(new Set(doses).size).toBe(3)
+  })
+})
+
 describe('age group follows the intake', () => {
   it('a reassessment intake updates the program’s age group', async () => {
     const t = newTest()

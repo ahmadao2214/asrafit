@@ -1,601 +1,377 @@
 import React from 'react'
-import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, type KeyboardEvent } from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
-import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
-import { DEFAULT_TRAINING_DAYS, YEARS_CHOICES, formatSeasonDate } from '../../../../lib/firstRun'
-import { ALL_SPORTS, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
-import { SPORT_MARKS } from '../../../../lib/sportMarks'
-import { hexWithAlpha } from '../../../system'
+import { ALL_SPORTS } from '../../../../lib/sportTokens'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
+import { FirstRunEquipmentScreen } from '../FirstRunEquipmentScreen'
 import { FirstRunSeasonScreen } from '../FirstRunSeasonScreen'
 import {
   FirstRunSportScreen,
   PINNED_SPORTS,
-  SPORT_DISPLAY_NAMES,
   popularColumns,
+  tightLabels,
 } from '../FirstRunSportScreen'
 
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
-
+jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
+jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
 
-jest.mock('../../../../hooks/useReducedMotion', () => ({
-  useReducedMotion: () => false,
-}))
-
-jest.mock('lottie-react-native', () => {
-  const ReactActual = require('react')
-  const { View } = require('react-native')
-  return {
-    __esModule: true,
-    default: () => ReactActual.createElement(View, { testID: 'lottie-mark' }),
-  }
-})
-
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
-
-function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle {
-  return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
-    TextStyle
+const HIDDEN = { includeHiddenElements: true }
+const press = (id: string) => fireEvent.press(screen.getByTestId(id, HIDDEN))
+const checked = (id: string) => {
+  const { props } = screen.getByTestId(id)
+  return props['aria-checked'] ?? props.accessibilityState?.checked
 }
+const canContinue = () =>
+  !screen.getByTestId('first-run-primary-cta').props.accessibilityState?.disabled
 
-function isChecked(node: { props: Record<string, unknown> }): unknown {
-  const state = node.props.accessibilityState as
-    | { checked?: unknown; selected?: unknown }
-    | undefined
-  return node.props['aria-checked'] ?? state?.checked ?? state?.selected
-}
+beforeEach(() => jest.clearAllMocks())
 
-function isDisabled(node: { props: Record<string, unknown> }): unknown {
-  const state = node.props.accessibilityState as { disabled?: unknown } | undefined
-  return node.props['aria-disabled'] ?? state?.disabled
-}
-
-function collectText(node: unknown): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (Array.isArray(node)) return node.map(collectText).join(' ')
-  if (node && typeof node === 'object' && 'children' in node) {
-    return collectText((node as { children?: unknown }).children)
+describe('Step 1, the sport', () => {
+  const base = {
+    sport: 'basketball',
+    scheme: 'chalkboard' as const,
+    onSelectSport: jest.fn(),
+    onContinue: jest.fn(),
   }
-  return ''
-}
+  const search = (words: string) =>
+    fireEvent.changeText(screen.getByLabelText('Search sports'), words)
 
-const FORBIDDEN_PATTERNS: readonly RegExp[] = [
-  /\b1[23]\s*weeks\b/i,
-  /\b8\s*weeks\b/i,
-  /\$35\b/,
-  /\b[GS]PP\b/,
-  /\bSSP\b/,
-]
+  it('pins the eight popular sports, then lists the rest A to Z, each once', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    const names = screen.getAllByRole('radio').map((tile) => tile.props.accessibilityLabel)
+    expect(names.slice(0, 8)).toEqual([
+      'Basketball',
+      'Soccer',
+      'Volleyball',
+      'Pickleball',
+      'Weightlifting',
+      'General Fitness',
+      'Track',
+      'Football',
+    ])
+    expect(names.slice(8)).toEqual(names.slice(8).sort((a, b) => a.localeCompare(b)))
+    expect([names.length, new Set(names).size]).toEqual([ALL_SPORTS.length, ALL_SPORTS.length])
+    expect([checked('sport-row-basketball'), checked('sport-row-soccer')]).toEqual([true, false])
+    press('sport-row-soccer')
+    expect(base.onSelectSport).toHaveBeenCalledWith('soccer')
+  })
 
-function expectNoForbiddenCopy(tree: unknown) {
-  const text = collectText(tree)
-  for (const pattern of FORBIDDEN_PATTERNS) {
-    expect(text).not.toMatch(pattern)
-  }
-}
+  it('searches the list, and points at a popular sport instead of finding nothing', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    search('swim')
+    expect(screen.getByTestId('sport-row-swimming')).toBeTruthy()
+    expect(screen.queryByTestId('sport-row-golf')).toBeNull()
+    search('Pickle')
+    expect(screen.getByText('In Popular, above: Pickleball.')).toBeTruthy()
+    search(' Jogging ')
+    expect(screen.getByText('In Popular, above: Track.')).toBeTruthy()
+    expect(screen.getByTestId('sport-row-cross-country')).toBeTruthy()
+    search('no-such-sport')
+    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+  })
 
-const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
+  it('keeps the search field at the top while the keyboard is up, so its matches show', () => {
+    const listen = jest.spyOn(Keyboard, 'addListener')
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    const scrollTo = screen.UNSAFE_getByType(ScrollView).instance.scrollTo as jest.Mock
+    const lay = (element: ReturnType<typeof screen.getByTestId>, y: number) =>
+      fireEvent(element, 'layout', { nativeEvent: { layout: { x: 0, y, width: 361, height: 48 } } })
+    lay(screen.getByTestId('sport-radio-group'), 40)
+    lay(screen.getByLabelText('Search sports'), 330)
+    expect(scrollTo).not.toHaveBeenCalled()
 
-describe('First Run Intake (Steps 1–4)', () => {
-  it.each(SCHEMES)(
-    'renders Steps 1–4 on boardSurface with safe-area padding, tabular step indicators, and neutral CTA on %s',
-    (scheme) => {
-      const theme = sportTheme('basketball', scheme)
+    fireEvent(screen.getByLabelText('Search sports'), 'focus')
+    scrollTo.mockClear()
+    listen.mock.calls.find(([event]) => event === 'keyboardDidShow')?.[1]({} as KeyboardEvent)
+    expect(scrollTo.mock.calls).toEqual([[{ y: 362 }]])
+    // Fewer matches make a shorter page.
+    search('tennis')
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+    listen.mockRestore()
+  })
 
-      const step1 = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme={scheme}
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(flatStyle(step1.getByTestId('first-run-sport-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex
-      )
-      expect(flatStyle(step1.getByTestId('first-run-header')).paddingTop).toBe(44 + 12)
-      expect(flatStyle(step1.getByTestId('first-run-footer')).paddingBottom).toBe(34 + 16)
-      expect(step1.getByTestId('first-run-scroll').props.keyboardShouldPersistTaps).toBe('handled')
-      expect(step1.getByTestId('first-run-step').props.children).toBe('1/5')
-      expect(flatStyle(step1.getByTestId('first-run-step')).fontVariant).toEqual(['tabular-nums'])
-      expect(step1.getByTestId('first-run-progress-val-sport').props.children).toBe('BASKETBALL')
-      const step1CtaStyle = flatStyle(step1.getByTestId('first-run-primary-cta'))
-      expect(step1CtaStyle.backgroundColor).toBe(theme.button.hex)
-      expect(step1CtaStyle.backgroundColor).not.toBe(theme.marker.hex)
-      expectNoForbiddenCopy(step1.toJSON())
-      step1.unmount()
+  it('leaves out a sport the backend cannot save, from the tiles and from search', () => {
+    const availableSports = ALL_SPORTS.filter((slug) => slug !== 'pickleball')
+    render(<FirstRunSportScreen {...base} availableSports={availableSports} />, { wrapper })
+    expect(PINNED_SPORTS.filter((slug) => !screen.queryByTestId(`sport-row-${slug}`))).toEqual([
+      'pickleball',
+    ])
+    search('pickle')
+    expect(screen.getByText('No sports match that search.')).toBeTruthy()
+  })
 
-      const step2 = render(
-        <FirstRunSeasonScreen
-          sport="basketball"
-          scheme={scheme}
-          seasonStart="2027-05-15"
-          onChangeSeasonStart={jest.fn()}
-          onContinue={jest.fn()}
-          onBack={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(flatStyle(step2.getByTestId('first-run-season-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex
-      )
-      expect(step2.getByTestId('first-run-step').props.children).toBe('2/5')
-      expect(flatStyle(step2.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex
-      )
-      expectNoForbiddenCopy(step2.toJSON())
-      step2.unmount()
+  it('fits the popular names in their tiles at every text size', () => {
+    // Bold "Weightlifting" is 76.3pt wide at 12pt, and "Basketball" 61.7pt.
+    const cut: string[] = []
+    for (const width of [320, 360, 375, 393, 430, 768])
+      for (const fontScale of [1, 1.05, 1.12, 1.24, 1.35, 1.5, 2, 3.1]) {
+        const share = popularColumns(width, fontScale) === 4 ? 0.235 : 0.485
+        const room = (Math.min(width, 640) - 32) * share - 12
+        const longest = tightLabels(width, fontScale) ? 61.7 : 76.3
+        if (longest * Math.min(fontScale, 1.5) > room) cut.push(`${width} at ${fontScale}`)
+      }
+    expect(cut).toEqual([])
+  })
+})
 
-      const step3 = render(
-        <FirstRunDaysScreen
-          sport="basketball"
-          scheme={scheme}
-          trainingDays={DEFAULT_TRAINING_DAYS}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
-          onChangeTrainingDays={jest.fn()}
-          onContinue={jest.fn()}
-          onBack={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(flatStyle(step3.getByTestId('first-run-days-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex
-      )
-      expect(step3.getByTestId('first-run-step').props.children).toBe('3/5')
-      expect(step3.getByTestId('first-run-progress-val-days').props.children).toBe('3/WK')
-      expect(flatStyle(step3.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex
-      )
-      expectNoForbiddenCopy(step3.toJSON())
-      step3.unmount()
-
-      const step4 = render(
-        <FirstRunAboutScreen
-          sport="basketball"
-          scheme={scheme}
-          ageGroup="18-35"
-          ageAnswered
-          years="1-2"
-          birthMonth=""
-          birthYear=""
-          onChangeBirthMonth={jest.fn()}
-          onChangeBirthYear={jest.fn()}
-          onContactSupport={jest.fn()}
-          onSelectYears={jest.fn()}
-          onContinue={jest.fn()}
-          onBack={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(flatStyle(step4.getByTestId('first-run-about-screen')).backgroundColor).toBe(
-        theme.boardSurface.hex
-      )
-      const yearStyle = flatStyle(step4.getByTestId('birth-year-input'))
-      expect(yearStyle.backgroundColor).toBe(theme.instrumentBackground.hex)
-      expect(yearStyle.color).toBe(scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex)
-      expect(step4.getByTestId('first-run-step').props.children).toBe('4/5')
-      expect(step4.getByTestId('first-run-progress-val-age').props.children).toBe('18-35')
-      expect(flatStyle(step4.getByTestId('first-run-primary-cta')).backgroundColor).toBe(
-        theme.button.hex
-      )
-      expectNoForbiddenCopy(step4.toJSON())
-      step4.unmount()
-    }
+it('Step 2 asks for the sport’s first event, and takes a day or no season', () => {
+  const onChangeSeasonStart = jest.fn()
+  const base = { scheme: 'chalkboard' as const, onChangeSeasonStart, onContinue: jest.fn() }
+  const { rerender } = render(
+    <FirstRunSeasonScreen {...base} sport="basketball" seasonStart="2027-05-15" />,
+    { wrapper }
   )
+  expect(screen.getByText('When is your first game?')).toBeTruthy()
+  press('season-day-2027-05-16')
+  expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
+  press('season-next-month')
+  expect(screen.getByText('June 2027')).toBeTruthy()
+  press('season-choice-none')
+  expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
 
-  describe('Step 1: FirstRunSportScreen', () => {
-    it('draws the picked sport solid in the marker and every other sport as a line in the words colour', () => {
-      const theme = sportTheme('soccer', 'chalkboard')
-      render(
-        <FirstRunSportScreen
-          sport="soccer"
-          scheme="chalkboard"
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
+  rerender(
+    <FirstRunSeasonScreen
+      {...base}
+      sport="track-sprints-jumps"
+      seasonStart={null}
+      defaultDate="2027-05-15"
+    />
+  )
+  expect(screen.getByText('When is your first meet?')).toBeTruthy()
+  expect(checked('season-choice-none')).toBe(true)
+})
+
+describe('Step 3, the days', () => {
+  function Days(props: Partial<React.ComponentProps<typeof FirstRunDaysScreen>>) {
+    const [days, setDays] = React.useState(props.trainingDays ?? [1, 3, 5])
+    return (
+      <FirstRunDaysScreen
+        sport="soccer"
+        scheme="chalkboard"
+        // A Tuesday.
+        now={new Date(2026, 11, 22, 9)}
+        onContinue={jest.fn()}
+        {...props}
+        trainingDays={days}
+        onChangeTrainingDays={setDays}
+      />
+    )
+  }
+  const says = (day: number) =>
+    screen.getByTestId(`day-toggle-${day}`).props.accessibilityValue.text
+
+  it('is Monday to Sunday, one button a day, each saying its workout or Rest', () => {
+    render(<Days />, { wrapper })
+    const rows = screen.getAllByTestId(/^day-toggle-\d$/)
+    expect(rows.map(({ props }) => props.accessibilityLabel)).toEqual(
+      TRAINING_WEEKDAYS.map(({ full }) => full)
+    )
+    expect(rows.map(({ props }) => props['aria-pressed'])).toEqual(
+      TRAINING_WEEKDAYS.map(({ day }) => [1, 3, 5].includes(day))
+    )
+    expect(says(3)).toBe('Lower Body A, Wed, Dec 23')
+    expect(says(4)).toBe('Rest')
+  })
+
+  it('says what a change moved, added and left out', () => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {})
+    render(<Days />, { wrapper })
+    press('day-toggle-2')
+    expect(says(2)).toBe('Lower Body A, Tue, Dec 22, was Wed')
+    expect(says(1)).toMatch(/, added to your week$/)
+    press('day-toggle-2')
+    press('day-toggle-1')
+    expect(announce).toHaveBeenLastCalledWith('Not in your week: Power & Conditioning')
+    announce.mockRestore()
+  })
+
+  it('keeps the last day on, and says so in its row', () => {
+    render(<Days trainingDays={[3]} />, { wrapper })
+    press('day-toggle-3')
+    expect(screen.getByTestId('day-toggle-3').props['aria-pressed']).toBe(true)
+    expect(
+      within(screen.getByTestId('day-workout-3', HIDDEN)).getByText(
+        'Keep at least one day.',
+        HIDDEN
       )
-      const bodyOf = (slug: string) => {
-        const icon = screen.getByTestId(`sport-icon-${slug}`, { includeHiddenElements: true })
-        return within(icon)
-          .UNSAFE_getAllByType(Path)
-          .find((node) => node.props.d === SPORT_MARKS[slug as 'soccer'][0].d)?.props
-      }
-      expect(bodyOf('soccer')).toMatchObject({
-        fill: theme.marker.hex,
-        stroke: theme.marker.hex,
-        fillOpacity: 1,
-      })
+    ).toBeTruthy()
+  })
+})
+
+describe('Step 4, the equipment', () => {
+  const base = {
+    sport: 'soccer',
+    scheme: 'chalkboard' as const,
+    gear: [] as string[],
+    onSelectPreset: jest.fn(),
+    onSaveGear: jest.fn(),
+    onContinue: jest.fn(),
+  }
+
+  it('offers three radios, one tab stop on web, where an arrow opens no sheet', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    const dom = globalThis as { HTMLElement?: unknown }
+    dom.HTMLElement = class {}
+    try {
+      render(<FirstRunEquipmentScreen {...base} preset="gym" />, { wrapper })
+      const radios = screen.getAllByRole('radio').map(({ props }) => props)
       expect(
-        ALL_SPORTS.filter((slug) => slug !== 'soccer').filter((slug) => {
-          const body = bodyOf(slug)
-          return body?.fill !== 'none' || body?.stroke !== theme.chalk.hex
-        })
-      ).toEqual([])
-    })
-
-    it('renders every sport inside a radiogroup, styles selected row with marker border/label (never filled), and fires onSelectSport', () => {
-      const onSelectSport = jest.fn()
-      const onContinue = jest.fn()
-      const theme = sportTheme('basketball', 'chalkboard')
-      const wordsHex = theme.chalk.hex
-
-      const { getByTestId, getByLabelText } = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme="chalkboard"
-          onSelectSport={onSelectSport}
-          onContinue={onContinue}
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      const searchInput = getByLabelText('Search sports')
-      const searchStyle = flatStyle(searchInput)
-      expect(searchStyle.minHeight).toBeGreaterThanOrEqual(48)
-      expect(searchStyle.borderColor).toBe(hexWithAlpha(wordsHex, MUTED_ALPHA))
-
-      expect(getByTestId('sport-radio-group').props.role).toBe('radiogroup')
-      expect(getByTestId('sport-popular-label').props.children).toBe('Popular')
-      expect(getByTestId('sport-all-label').props.children).toBe('All sports')
-      for (const slug of ALL_SPORTS) {
-        expect(getByTestId(`sport-row-${slug}`)).toBeTruthy()
-        const label = String(getByTestId(`sport-row-${slug}-label`).props.children)
-        expect(label).toBe(SPORT_DISPLAY_NAMES[slug])
-        expect(getByTestId(`sport-row-${slug}`).props.accessibilityLabel).toBe(
-          SPORT_DISPLAY_NAMES[slug]
-        )
-      }
-
-      const selectedRow = getByTestId('sport-row-basketball')
-      expect(selectedRow.props.role).toBe('radio')
-      expect(isChecked(selectedRow)).toBe(true)
-      const selectedStyle = flatStyle(selectedRow)
-      expect(selectedStyle.minHeight).toBeGreaterThanOrEqual(48)
-      expect(selectedStyle.borderWidth).toBe(2)
-      expect(selectedStyle.borderColor).toBe(theme.marker.hex)
-      expect(selectedStyle.backgroundColor).toBe('transparent')
-      expect(flatStyle(getByTestId('sport-row-basketball-label')).color).toBe(theme.marker.hex)
-
-      const soccerRow = getByTestId('sport-row-soccer')
-      expect(isChecked(soccerRow)).toBe(false)
-      fireEvent.press(soccerRow)
-      expect(onSelectSport).toHaveBeenCalledWith('soccer')
-
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(onContinue).toHaveBeenCalledTimes(1)
-    })
-
-    it('filters sports via search input and shows plain Supporting empty state', () => {
-      const { getByTestId, queryByTestId, getByText } = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme="whiteboard"
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      const searchInput = getByTestId('sport-search-input')
-      fireEvent.changeText(searchInput, 'swim')
-      expect(getByTestId('sport-row-swimming')).toBeTruthy()
-      expect(getByTestId('sport-row-basketball')).toBeTruthy()
-      expect(queryByTestId('sport-row-golf')).toBeNull()
-
-      fireEvent.changeText(searchInput, 'no-such-sport-xyz')
-      expect(getByTestId('sport-row-basketball')).toBeTruthy()
-      expect(queryByTestId('sport-row-golf')).toBeNull()
-      expect(getByText('No sports match that search.')).toBeTruthy()
-
-      fireEvent.changeText(searchInput, '')
-      expect(getByTestId('sport-row-basketball')).toBeTruthy()
-    })
-
-    it('pins the eight popular sports in order, shows each sport once, and lists the rest A to Z', () => {
-      const { getAllByRole } = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme="chalkboard"
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      const names = getAllByRole('radio').map((tile) => tile.props.accessibilityLabel)
-      expect(names.slice(0, 8)).toEqual([
-        'Basketball',
-        'Soccer',
-        'Volleyball',
-        'Track',
-        'Football',
-        'Baseball',
-        'Tennis',
-        'Pickleball',
+        radios.map((radio) => [radio['aria-label'] ?? radio.accessibilityLabel, radio.tabIndex])
+      ).toEqual([
+        ['Bodyweight. No equipment needed', -1],
+        ['Full gym. Racks, bars and machines', 0],
+        ['Some equipment. Choose your gear', -1],
       ])
-      expect(new Set(names).size).toBe(ALL_SPORTS.length)
-      expect(names).toHaveLength(ALL_SPORTS.length)
-      expect(names.slice(8)).toEqual(names.slice(8).sort((a, b) => a.localeCompare(b)))
-    })
-
-    it('points a search for a popular sport at its tile instead of saying nothing matches', () => {
-      const { getByTestId, getByText, queryByText } = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme="chalkboard"
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      fireEvent.changeText(getByTestId('sport-search-input'), 'Pickle')
-      expect(getByText('In Popular, above: Pickleball.')).toBeTruthy()
-      expect(queryByText('No sports match that search.')).toBeNull()
-    })
-
-    it('leaves out a sport the backend cannot save, from the tiles and from search', () => {
-      const { getByTestId, queryByTestId, getByText } = render(
-        <FirstRunSportScreen
-          sport="basketball"
-          scheme="chalkboard"
-          availableSports={ALL_SPORTS.filter((slug) => slug !== 'pickleball')}
-          onSelectSport={jest.fn()}
-          onContinue={jest.fn()}
-        />,
-        { wrapper: AllTheProviders }
-      )
-      expect(PINNED_SPORTS.filter((slug) => queryByTestId(`sport-row-${slug}`) === null)).toEqual([
-        'pickleball',
+      expect(radios.map((radio) => radio.dataSet?.opensSheet)).toEqual([
+        undefined,
+        undefined,
+        'true',
       ])
-      fireEvent.changeText(getByTestId('sport-search-input'), 'pickle')
-      expect(getByText('No sports match that search.')).toBeTruthy()
-    })
-
-    it('puts four popular sports across a phone, and two when the screen is narrow or the text is large', () => {
-      expect(popularColumns(375, 1)).toBe(4)
-      expect(popularColumns(360, 1)).toBe(4)
-      expect(popularColumns(320, 1)).toBe(2)
-      expect(popularColumns(393, 1.35)).toBe(2)
-      expect(popularColumns(393, 0.85)).toBe(4)
-    })
-  })
-
-  describe('Step 2: FirstRunSeasonScreen', () => {
-    it('adapts question to firstEvent (game vs meet), picks a calendar day, and toggles No set season', () => {
-      const onChangeSeasonStart = jest.fn()
-      const onBack = jest.fn()
-
-      const { getByTestId, getByText, queryByTestId, rerender, toJSON } = render(
-        <FirstRunSeasonScreen
-          sport="basketball"
-          scheme="chalkboard"
-          seasonStart="2027-05-15"
-          onChangeSeasonStart={onChangeSeasonStart}
-          onContinue={jest.fn()}
-          onBack={onBack}
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      expect(getByTestId('first-run-title').props.children).toBe('When is your first game?')
-      expect(getByTestId('season-date-display').props.children).toBe(formatSeasonDate('2027-05-15'))
-      expect(flatStyle(getByTestId('season-date-display')).fontVariant).toEqual(['tabular-nums'])
-      expect(getByTestId('season-month').props.children).toBe('May 2027')
-      expect(queryByTestId('season-choice-date')).toBeNull()
-
-      expect(collectText(toJSON())).not.toMatch(/\b\d+\s*weeks\b/i)
-      expectNoForbiddenCopy(toJSON())
-
-      expect(flatStyle(getByTestId('season-next-month')).minHeight).toBeGreaterThanOrEqual(44)
-      expect(flatStyle(getByTestId('season-next-month')).minWidth).toBeGreaterThanOrEqual(44)
-      expect(flatStyle(getByTestId('season-day-2027-05-16')).height).toBeGreaterThanOrEqual(44)
-
-      fireEvent.press(getByTestId('season-day-2027-05-16'))
-      expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
-
-      fireEvent.press(getByTestId('season-next-month'))
-      expect(getByTestId('season-month').props.children).toBe('June 2027')
-
-      fireEvent.press(getByTestId('season-choice-none'))
-      expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
-
-      fireEvent.press(getByTestId('first-run-back'))
-      expect(onBack).toHaveBeenCalledTimes(1)
-
-      // Rerender with track (first meet) and null seasonStart ("No set season").
-      rerender(
-        <FirstRunSeasonScreen
-          sport="track-sprints-jumps"
-          scheme="chalkboard"
-          seasonStart={null}
-          defaultDate="2027-05-15"
-          onChangeSeasonStart={onChangeSeasonStart}
-          onContinue={jest.fn()}
-          onBack={onBack}
-        />
-      )
-
-      expect(getByText('When is your first meet?')).toBeTruthy()
-      expect(queryByTestId('season-date-display')).toBeNull()
-      expect(isChecked(getByTestId('season-choice-none'))).toBe(true)
-
-      fireEvent.press(getByTestId('season-prev-month'))
-      fireEvent.press(getByTestId('season-day-2027-05-15'))
-      expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-15')
-    })
-  })
-
-  describe('Step 3: FirstRunDaysScreen', () => {
-    it('toggles training days with marker border/label (no filled marker button) and disables CTA at 0 days', () => {
-      const onChangeTrainingDays = jest.fn()
-      const onContinue = jest.fn()
-      const theme = sportTheme('soccer', 'chalkboard')
-
-      const { getByTestId, getByLabelText, rerender } = render(
-        <FirstRunDaysScreen
-          sport="soccer"
-          scheme="chalkboard"
-          trainingDays={[1, 3, 5]}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
-          onChangeTrainingDays={onChangeTrainingDays}
-          onContinue={onContinue}
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      for (const item of TRAINING_WEEKDAYS) {
-        const btn = getByLabelText(item.full)
-        expect(btn.props.accessibilityRole).toBe('button')
-        const style = flatStyle(btn)
-        expect(style.minHeight).toBeGreaterThanOrEqual(48)
-        expect(style.minWidth).toBeGreaterThanOrEqual(44)
-        expect(style.backgroundColor).toBe('transparent')
-      }
-
-      const monday = getByTestId('day-toggle-1')
-      expect(monday.props['aria-pressed']).toBe(true)
-      expect(flatStyle(monday).borderWidth).toBe(2)
-      expect(flatStyle(monday).borderColor).toBe(theme.marker.hex)
-      expect(flatStyle(getByTestId('day-toggle-1-label')).color).toBe(theme.marker.hex)
-
-      const tuesday = getByTestId('day-toggle-2')
-      expect(tuesday.props['aria-pressed']).toBe(false)
-      expect(getByTestId('training-days-summary').props.children).toBe('3 sessions a week')
-      expect(getByTestId('training-days-list').props.children).toBe('Mon / Wed / Fri')
-      expect(flatStyle(getByTestId('training-days-summary')).fontVariant).toEqual(['tabular-nums'])
-
-      fireEvent.press(tuesday)
-      expect(onChangeTrainingDays).toHaveBeenLastCalledWith([1, 2, 3, 5])
-
-      fireEvent.press(monday)
-      expect(onChangeTrainingDays).toHaveBeenLastCalledWith([3, 5])
-
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(onContinue).toHaveBeenCalledTimes(1)
-
-      // 0 days selected disables the primary CTA.
-      rerender(
-        <FirstRunDaysScreen
-          sport="soccer"
-          scheme="chalkboard"
-          trainingDays={[]}
-          equipmentSetup={{ mode: 'gym', gear: [] }}
-          onChangeEquipmentSetup={jest.fn()}
-          onChangeTrainingDays={onChangeTrainingDays}
-          onContinue={onContinue}
-        />
-      )
-      expect(getByTestId('training-days-summary').props.children).toBe('0 sessions a week')
-      expect(getByTestId('training-days-list').props.children).toBe('Pick at least one day')
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(onContinue).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  describe('Step 4: FirstRunAboutScreen', () => {
-    const base = {
-      sport: 'basketball',
-      scheme: 'whiteboard' as const,
-      birthMonth: '',
-      birthYear: '',
-      ageAnswered: false,
-      onChangeBirthMonth: jest.fn(),
-      onChangeBirthYear: jest.fn(),
-      onContactSupport: jest.fn(),
-      onSelectYears: jest.fn(),
-      onContinue: jest.fn(),
+    } finally {
+      os.restore()
+      delete dom.HTMLElement
     }
+  })
 
-    beforeEach(() => jest.clearAllMocks())
+  it('picks gear in a sheet: Save answers with it, Cancel drops it', () => {
+    render(<FirstRunEquipmentScreen {...base} preset="gym" />, { wrapper })
+    press('first-run-equipment-home')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(8)
+    press('first-run-equipment-gear-kettlebell')
+    press('first-run-gear-cancel')
+    expect(base.onSaveGear).not.toHaveBeenCalled()
 
-    it('asks for birth month and year with a neutral question, never an age group list', () => {
-      const { getByTestId, queryByTestId, queryByText } = render(
-        <FirstRunAboutScreen {...base} />,
-        { wrapper: AllTheProviders }
-      )
-      expect(getByTestId('about-years-group').props.role).toBe('radiogroup')
-      // Two short number fields, not a grid of month buttons
-      expect(getByTestId('birth-month-input').props.maxLength).toBe(2)
-      expect(queryByTestId('birth-month-1')).toBeNull()
-      for (const choice of YEARS_CHOICES) {
-        expect(getByTestId(`years-choice-${choice.value}`)).toBeTruthy()
-      }
-      expect(getByTestId('birth-year-input')).toBeTruthy()
-      expect(queryByTestId('age-choice-18-35')).toBeNull()
-      // Neutral: nothing hints at a minimum age.
-      expect(queryByText(/14|minimum|old enough|at least/i)).toBeNull()
-    })
+    press('first-run-equipment-home')
+    expect(checked('first-run-equipment-gear-kettlebell')).toBe(false)
+    press('first-run-equipment-gear-kettlebell')
+    press('first-run-equipment-gear-dumbbell')
+    expect(screen.getByTestId('first-run-gear-save')).toHaveTextContent('Save gear (2)')
+    press('first-run-gear-save')
+    // In the gear list's own order, whatever was tapped first.
+    expect(base.onSaveGear).toHaveBeenCalledWith(['dumbbell', 'kettlebell'])
+    expect(base.onSelectPreset).not.toHaveBeenCalled()
+  })
 
-    it('makes room for the year field while the phone keyboard is open', () => {
-      const { getByTestId, queryByTestId } = render(<FirstRunAboutScreen {...base} />, {
-        wrapper: AllTheProviders,
-      })
-      fireEvent(getByTestId('birth-year-input'), 'focus')
-      expect(queryByTestId('first-run-board')).toBeNull()
-      fireEvent(getByTestId('birth-year-input'), 'blur')
-      expect(getByTestId('first-run-board')).toBeTruthy()
-    })
+  it('holds Continue for Some equipment until gear is picked, then says how much', () => {
+    const { rerender } = render(<FirstRunEquipmentScreen {...base} preset="home" />, { wrapper })
+    expect(canContinue()).toBe(false)
+    rerender(<FirstRunEquipmentScreen {...base} preset="home" gear={['band', 'box']} />)
+    expect(canContinue()).toBe(true)
+    expect(screen.getByLabelText('Some equipment. 2 selected. Edit')).toBeTruthy()
+  })
+})
 
-    it('reports month taps and typed years, and waits for both before Continue', () => {
-      const { getByTestId, rerender } = render(<FirstRunAboutScreen {...base} years="3+" />, {
-        wrapper: AllTheProviders,
-      })
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
-      fireEvent.changeText(getByTestId('birth-month-input'), '5')
-      expect(base.onChangeBirthMonth).toHaveBeenCalledWith('5')
-      fireEvent.changeText(getByTestId('birth-year-input'), '2001')
-      expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
-      fireEvent.press(getByTestId('years-choice-new'))
-      expect(base.onSelectYears).toHaveBeenCalledWith('new')
+describe('Step 5, about the athlete', () => {
+  const base = {
+    sport: 'basketball',
+    scheme: 'whiteboard' as const,
+    birthMonth: '',
+    birthYear: '',
+    ageAnswered: false,
+    onChangeBirthMonth: jest.fn(),
+    onChangeBirthYear: jest.fn(),
+    onContactSupport: jest.fn(),
+    onSelectYears: jest.fn(),
+    onSelectStrengthTrainingExperience: jest.fn(),
+    onSelectGender: jest.fn(),
+    onContinue: jest.fn(),
+  }
+  const years = { years: 'new', strengthTrainingExperience: '1-2' } as const
+  const show = (props: Partial<React.ComponentProps<typeof FirstRunAboutScreen>> = {}) =>
+    render(<FirstRunAboutScreen {...base} {...props} />, { wrapper })
 
-      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="20" />)
-      expect(getByTestId('birth-month-input').props.value).toBe('5')
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(true)
+  it('asks for the years, the birth month, then the gender, and hints at no age', () => {
+    show()
+    const order = ['about-years-group', 'about-strength-years-group', 'about-birth', 'about-gender']
+    const found = screen
+      .getByTestId('first-run-scroll')
+      .findAll(({ type, props }) => typeof type === 'string' && order.includes(props.testID))
+    expect(found.map(({ props }) => props.testID)).toEqual(order)
+    expect(screen.queryByText(/14|minimum|old enough|at least|optional/i)).toBeNull()
+    press('years-choice-3+')
+    expect(base.onSelectYears).toHaveBeenCalledWith('3+')
+    press('strength-years-choice-new')
+    expect(base.onSelectStrengthTrainingExperience).toHaveBeenCalledWith('new')
+  })
 
-      rerender(<FirstRunAboutScreen {...base} years="3+" birthMonth="5" birthYear="2001" />)
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
-      fireEvent.press(getByTestId('first-run-primary-cta'))
-      expect(base.onContinue).toHaveBeenCalledTimes(1)
-    })
+  it('takes the birth month and year from their sheets, which close on a pick', () => {
+    show()
+    press('birth-month-field')
+    expect(screen.getAllByTestId(/^birth-month-\d+$/)).toHaveLength(12)
+    press('birth-month-3')
+    expect(base.onChangeBirthMonth).toHaveBeenCalledWith('3')
+    expect(screen.queryByTestId('birth-month-3')).toBeNull()
 
-    it('lets a checked age group continue with empty birth fields', () => {
-      const { getByTestId } = render(
-        <FirstRunAboutScreen {...base} years="new" ageGroup="18-35" ageAnswered />,
-        { wrapper: AllTheProviders }
-      )
-      expect(isDisabled(getByTestId('first-run-primary-cta'))).toBe(false)
-    })
+    press('birth-year-field')
+    // Every year from this one back, so the list itself suggests no age.
+    const now = new Date().getFullYear()
+    const offered = screen.getAllByTestId(/^birth-year-\d+$/)
+    expect(offered.map(({ props }) => props.accessibilityLabel)).toEqual(
+      Array.from({ length: 121 }, (_, i) => String(now - i))
+    )
+    press('birth-year-2001')
+    expect(base.onChangeBirthYear).toHaveBeenCalledWith('2001')
+    expect(screen.queryByTestId('birth-year-2001')).toBeNull()
+  })
 
-    it('shows an invalid answer inline', () => {
-      const { getByTestId } = render(
-        <FirstRunAboutScreen {...base} birthError="Check your birth month and year." />,
-        { wrapper: AllTheProviders }
-      )
-      expect(getByTestId('birth-error')).toHaveTextContent('Check your birth month and year.')
-    })
+  it('leaves the answer alone when a sheet is cancelled, and says each one', () => {
+    show({ birthMonth: '3', birthYear: '2001' })
+    expect(screen.getByLabelText('Birth year, 2001')).toBeTruthy()
+    fireEvent.press(screen.getByLabelText('Birth month, March'))
+    expect(screen.getByTestId('birth-month-3').props['aria-pressed']).toBe(true)
+    press('birth-month-cancel')
+    expect(screen.queryByTestId('birth-month-3')).toBeNull()
+    expect(base.onChangeBirthMonth).not.toHaveBeenCalled()
+  })
 
-    it('when restricted, hides the question and offers support and a date to check again', () => {
-      const until = new Date(2027, 0, 15).getTime()
-      const { getByTestId, getByText, queryByTestId } = render(
-        <FirstRunAboutScreen {...base} restrictedUntil={until} />,
-        { wrapper: AllTheProviders }
-      )
-      expect(queryByTestId('birth-year-input')).toBeNull()
-      expect(getByText(/check again on/i)).toBeTruthy()
-      fireEvent.press(getByTestId('about-contact-support'))
-      expect(base.onContactSupport).toHaveBeenCalledTimes(1)
-    })
+  it.each([
+    ['both years and a birth month', { ...years, birthMonth: '5', birthYear: '2001' }, true],
+    ['an age group checked before', { ...years, ageAnswered: true }, true],
+    ['a month without a year', { ...years, birthMonth: '5' }, false],
+    ['no sport years', { ...years, years: undefined, ageAnswered: true }, false],
+    [
+      'no strength years',
+      { ...years, strengthTrainingExperience: undefined, ageAnswered: true },
+      false,
+    ],
+  ])('with %s, can continue: %#', (_with, props, expected) => {
+    show(props)
+    expect(canContinue()).toBe(expected)
+  })
+
+  it('offers the gender as one more row, and tells a screen reader it can be skipped', () => {
+    show({ ...years, ageAnswered: true })
+    expect(screen.getByText('Gender')).toBeTruthy()
+    expect(screen.getByTestId('about-gender').props.accessibilityLabel).toBe(
+      'Gender. You can skip this.'
+    )
+    expect(
+      ['male', 'female', 'prefer_not_to_say'].map((value) => checked(`about-gender-${value}`))
+    ).toEqual([false, false, false])
+    expect(canContinue()).toBe(true)
+    fireEvent.press(screen.getByLabelText('Gender, Prefer not to say'))
+    expect(base.onSelectGender).toHaveBeenCalledWith('prefer_not_to_say')
+  })
+
+  it('shows an error inline, and closes the step after an underage answer', () => {
+    const { rerender } = show({ birthError: 'Check your birth month and year.' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Check your birth month and year.')
+    rerender(<FirstRunAboutScreen {...base} restrictedUntil={new Date(2027, 0, 15).getTime()} />)
+    expect(screen.queryByTestId('about-birth')).toBeNull()
+    expect(screen.getByText(/check again on/i)).toBeTruthy()
+    press('about-contact-support')
+    expect(base.onContactSupport).toHaveBeenCalledTimes(1)
   })
 })

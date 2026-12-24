@@ -11,6 +11,13 @@ export function createWebDraftStore() {
   // A tab that missed a pause can still get a focus save on the way back
   // to About. Keep its edits in this tab until it verifies a new age.
   let checkedAfter: string | undefined
+  // Whose shared draft this tab last read or wrote. A tab that slept through
+  // another account's answers must not write over them, or delete them.
+  let owner: string | undefined
+  const sharedIsAnothers = () => {
+    const shared = parseDraft(window.localStorage.getItem(DRAFT_KEY))
+    return !!shared?.account && shared.account !== owner
+  }
   return createDraftStore({
     ageCheckEpoch: webAgeCheckEpoch,
     getItem: async (key) => {
@@ -22,12 +29,17 @@ export function createWebDraftStore() {
         )
         if (pending) {
           checkedAfter = undefined
+          owner = pending.account
           if (pending.answers.ageGroup) invalidateDraftAge(pending)
           return JSON.stringify(pending)
         }
       }
       const stored = webRestrictionValue(key)
-      if (key === DRAFT_KEY) checkedAfter = parseDraft(stored)?.ageCheckedAfter
+      if (key === DRAFT_KEY) {
+        const draft = parseDraft(stored)
+        checkedAfter = draft?.ageCheckedAfter
+        owner = draft?.account
+      }
       return stored
     },
     setItem: async (key, value) => {
@@ -49,14 +61,19 @@ export function createWebDraftStore() {
       }
       window.sessionStorage.removeItem(UNCHECKED_KEY)
       checkedAfter = epoch
-      if (pending === null || window.localStorage.getItem(key) === pending) {
+      if (
+        !sharedIsAnothers() &&
+        (pending === null || window.localStorage.getItem(key) === pending)
+      ) {
         window.localStorage.setItem(key, value)
+        owner = parseDraft(value)?.account
       }
     },
     removeItem: async (key) => {
       const pending = window.sessionStorage.getItem(key)
       if (
         checkedAfter === webAgeCheckEpoch() &&
+        !sharedIsAnothers() &&
         (pending === null || window.localStorage.getItem(key) === pending)
       ) {
         window.localStorage.removeItem(key)

@@ -2,6 +2,7 @@ import { useClerk, useUser } from '@clerk/clerk-expo'
 import { useRouter, type Href } from 'expo-router'
 import { useRef } from 'react'
 import { SplashScreen } from '../../components/screens/onboarding'
+import { ClearFirstRunStage } from '../../components/screens/onboarding/FirstRunStage'
 import { useReachStep } from '../../hooks/useFirstRunScreens'
 import { useSportScheme } from '../../hooks/useSportScheme'
 
@@ -38,27 +39,30 @@ export default function FirstRunOpening() {
   }
 
   return (
-    <SplashScreen
-      scheme={scheme}
-      primaryAction={{
-        label: 'Choose your sport',
-        onPress: () => advance('sport'),
-        testID: 'first-run-start',
-      }}
-      secondaryAction={
-        user
-          ? {
-              label: 'Use a different account',
-              onPress: () => void signOutForAnotherAccount(),
-              testID: 'first-run-switch-account',
-            }
-          : {
-              label: 'I have an account',
-              onPress: () => router.push('/(auth)/sign-in' as Href),
-              testID: 'first-run-sign-in',
-            }
-      }
-      testID="first-run-promise"
-    />
+    <>
+      <ClearFirstRunStage />
+      <SplashScreen
+        scheme={scheme}
+        primaryAction={{
+          label: 'Choose your sport',
+          onPress: () => advance('sport'),
+          testID: 'first-run-start',
+        }}
+        secondaryAction={
+          user
+            ? {
+                label: 'Use a different account',
+                onPress: () => void signOutForAnotherAccount(),
+                testID: 'first-run-switch-account',
+              }
+            : {
+                label: 'I have an account',
+                onPress: () => router.push('/(auth)/sign-in' as Href),
+                testID: 'first-run-sign-in',
+              }
+        }
+        testID="first-run-promise"
+      />
+    </>
   )
 }

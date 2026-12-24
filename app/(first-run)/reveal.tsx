@@ -22,20 +22,20 @@ function SavePlan({
   sport: SportSlug
   scheme: Scheme
   nextLabel: string
-  children: (show: () => void) => ReactNode
+  children: (show: () => void, saveSheetOpen: boolean) => ReactNode
 }) {
   const { show, ...sheet } = useSavePlanSheet({ nextLabel })
   return (
     <YStack flex={1}>
-      {children(show)}
+      {children(show, sheet.open)}
       <SavePlanSheet {...sheet} sport={sport} scheme={scheme} testID="save-plan" />
     </YStack>
   )
 }
 
 /**
- * Step 5: the play, the plan's facts, and Save my plan. An athlete who lands
- * here with a gap in the answers goes to the first unanswered step.
+ * The finish: the athlete performs the plan's three phases, over its size and Save my plan. One who
+ * lands here with a gap in the answers goes to the first unanswered step.
  */
 export default function FirstRunReveal() {
   const scheme = useSportScheme()
@@ -50,8 +50,13 @@ export default function FirstRunReveal() {
   )
   return (
     <SavePlan sport={adapted.sport} scheme={scheme} nextLabel={nextLabel}>
-      {(show) => (
-        <FirstRunRevealScreen {...adapted.props} onSavePlan={show} testID="first-run-reveal" />
+      {(show, saveSheetOpen) => (
+        <FirstRunRevealScreen
+          {...adapted.props}
+          saveSheetOpen={saveSheetOpen}
+          onSavePlan={show}
+          testID="first-run-reveal"
+        />
       )}
     </SavePlan>
   )

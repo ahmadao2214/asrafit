@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, TextInput, useWindowDimensions, View as RNView } from 'react-native'
+import {
+  Keyboard,
+  Platform,
+  type ScrollView,
+  TextInput,
+  useWindowDimensions,
+  View as RNView,
+  type LayoutChangeEvent,
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, YStack, type ColorTokens } from 'tamagui'
 import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
 import {
@@ -9,22 +18,25 @@ import {
   type Sport,
   type SportSlug,
 } from '../../../lib/sportTokens'
-import { TYPE_SCALE } from '../../../lib/typeScale'
+import { STAGE_GUTTER, STAGE_MAX_WIDTH, questionRoom, shareRoom } from '../../../lib/firstRunStage'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import { SportMark } from '../../sport-icon/SportMark'
 import { MUTED_OPACITY, Overline, Supporting, hexWithAlpha, systemRoles } from '../../system'
+import { ChoicePressable } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
 import type { FirstRunScorebugSummary } from './FirstRunScorebug'
+import { useStageWindow } from './FirstRunStage'
 
 /** The eight sports the First Run pins above the rest, in two rows of four. */
 export const PINNED_SPORTS = [
   'basketball',
   'soccer',
   'volleyball',
+  'pickleball',
+  'weightlifting',
+  'general-fitness',
   'track-sprints-jumps',
   'football',
-  'baseball',
-  'tennis',
-  'pickleball',
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)
@@ -35,6 +47,47 @@ const FOUR_ACROSS_MIN_WIDTH = 350
 /** Two rows of four, or two across on a narrow phone or at larger text sizes. */
 export function popularColumns(width: number, fontScale: number): 2 | 4 {
   return width / Math.max(1, fontScale) >= FOUR_ACROSS_MIN_WIDTH ? 4 : 2
+}
+
+/** Room for "Weightlifting", the longest popular word, in a tile at standard text. */
+const LONGEST_WORD = 78
+/** A tile's padding and its border when picked, both sides. */
+const TILE_INSET = 12
+const LABEL_LINE = 15
+
+/** How much larger than standard a tile's name is drawn. */
+function labelScale(fontScale: number): number {
+  return Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE.running)
+}
+
+/** Four across on a phone: a tile there is narrower than its longest word. */
+export function tightLabels(width: number, fontScale: number): boolean {
+  if (popularColumns(width, fontScale) === 2) return false
+  const tile = (Math.min(width, STAGE_MAX_WIDTH) - STAGE_GUTTER * 2) * 0.235 - TILE_INSET
+  return tile < LONGEST_WORD * labelScale(fontScale)
+}
+
+/** Popular names that take two lines in a tight tile. One long word is broken by hand, not mid-syllable. */
+const TWO_LINE_LABELS: Partial<Record<SportSlug, string>> = {
+  weightlifting: 'Weight-\nlifting',
+  'general-fitness': 'General\nFitness',
+}
+
+/** What athletes type for a sport that its name doesn't say. */
+const RUNNING = ['running', 'runner', 'jogging', 'jogger'] as const
+const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
+  'track-sprints-jumps': RUNNING,
+  'track-distance': RUNNING,
+  'cross-country': RUNNING,
+}
+
+/** `query` is trimmed and in lower case. */
+function matchesSearch(slug: SportSlug, query: string): boolean {
+  return (
+    SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) ||
+    slug.includes(query) ||
+    !!SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
+  )
 }
 
 /** Clean display names for every seeded sport in `ALL_SPORTS`. */
@@ -77,6 +130,7 @@ export interface FirstRunSportScreenProps {
   onSelectSport: (sport: SportSlug) => void
   onContinue: () => void
   onBack?: () => void
+  primaryLabel?: string
   initialQuery?: string
   testID?: string
 }
@@ -86,9 +140,14 @@ type TileWidth = '23.5%' | '31.5%' | '48.5%'
 interface SportTileProps {
   slug: SportSlug
   displayName: string
+  /** The name as the tile shows it, when that isn't `displayName`. */
+  label?: string
+  /** Room kept for the name, so the marks in a row stay level. */
+  labelMinHeight?: number
   selected: boolean
   isTabStop: boolean
-  size: 'large' | 'small'
+  /** The tile's least height. Its mark takes half. */
+  height: number
   width: TileWidth
   markerColor: ColorTokens
   wordsColor: ColorTokens
@@ -101,9 +160,11 @@ interface SportTileProps {
 function SportTile({
   slug,
   displayName,
+  label = displayName,
+  labelMinHeight,
   selected,
   isTabStop,
-  size,
+  height,
   width,
   markerColor,
   wordsColor,
@@ -164,7 +225,7 @@ function SportTile({
       : null
 
   return (
-    <Pressable
+    <ChoicePressable
       ref={rowRef as never}
       testID={`sport-row-${slug}`}
       role="radio"
@@ -174,27 +235,25 @@ function SportTile({
       aria-checked={selected}
       {...webProps}
       onPress={onSelect}
-      style={({ pressed }) => ({
+      style={{
         width,
-        minHeight: size === 'large' ? 104 : 96,
+        minHeight: height,
         paddingHorizontal: SPACE[1],
         paddingVertical: SPACE[2],
-        borderRadius: size === 'large' ? 16 : 12,
+        borderRadius: RADIUS_ROLES.container,
         borderWidth: selected ? 2 : 1,
         borderColor: String(borderColor),
         backgroundColor: 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 4,
-        opacity: pressed ? 0.82 : 1,
-        cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
-      })}
+      }}
     >
       <YStack items="center" gap="$1" pointerEvents="none">
         {/* Line in the words colour; the picked sport is solid in the marker. */}
         <SportMark
           sport={slug}
-          size={size === 'large' ? 52 : 48}
+          size={Math.round(height / 2)}
           finish={selected ? 'solid' : 'line'}
           color={String(selected ? markerColor : wordsColor)}
           ground={String(groundColor)}
@@ -204,18 +263,26 @@ function SportTile({
           testID={`sport-row-${slug}-label`}
           fontFamily="$body"
           fontSize={12}
-          lineHeight={15}
+          lineHeight={LABEL_LINE}
+          maxFontSizeMultiplier={MAX_FONT_SCALE.running}
+          minH={labelMinHeight}
           fontWeight={selected ? '700' : '500'}
           color={labelColor}
           text="center"
           numberOfLines={2}
         >
-          {displayName}
+          {label}
         </Text>
       </YStack>
-    </Pressable>
+    </ChoicePressable>
   )
 }
+
+/** The popular tiles grow with the phone; the rest of the list keeps one size. */
+const POPULAR_TILE = { min: 104, max: 132 } as const
+const SMALL_TILE = 96
+/** Everything on the step besides the two rows of popular tiles: two labels, the search field and the gaps. */
+const AROUND_TILES = 16 + 12 + 8 + 12 + 16 + 12 + 48
 
 function SportGrid({ children }: { children: React.ReactNode }) {
   return (
@@ -235,7 +302,34 @@ function GridPad({ count, columns, width }: { count: number; columns: number; wi
 }
 
 /**
- * First Run Step 1 of 5: sport selection with search, across every sport the backend has.
+ * Holds the search field at the top while a phone's keyboard is up. Its
+ * matches are listed under it, and would otherwise sit behind the footer.
+ */
+function useSearchOnTop(editing: boolean, query: string) {
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const group = useRef(0)
+  const field = useRef(0)
+  useEffect(() => {
+    if (!editing || Platform.OS === 'web') return
+    const toTop = () => scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
+    toTop()
+    // There is only room to scroll that far once the keyboard is up.
+    const shown = Keyboard.addListener('keyboardDidShow', toTop)
+    return () => shown.remove()
+  }, [editing, query])
+  return {
+    scrollRef,
+    onGroupLayout: (event: LayoutChangeEvent) => {
+      group.current = event.nativeEvent.layout.y
+    },
+    onFieldLayout: (event: LayoutChangeEvent) => {
+      field.current = event.nativeEvent.layout.y
+    },
+  }
+}
+
+/**
+ * First Run step 1: sport selection with search, across every sport the backend has.
  */
 export function FirstRunSportScreen({
   sport,
@@ -245,6 +339,7 @@ export function FirstRunSportScreen({
   onSelectSport,
   onContinue,
   onBack,
+  primaryLabel = 'Continue',
   initialQuery = '',
   testID = 'first-run-sport-screen',
 }: FirstRunSportScreenProps) {
@@ -252,18 +347,31 @@ export function FirstRunSportScreen({
   const roles = systemRoles(selectedSlug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const [query, setQuery] = useState(initialQuery)
+  const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
+  const [editing, setEditing] = useState(false)
+  const { scrollRef, onGroupLayout, onFieldLayout } = useSearchOnTop(editing, query)
+  const pick = (next: SportSlug) => {
+    searchRef.current?.blur()
+    onSelectSport(next)
+  }
   const { width, fontScale } = useWindowDimensions()
   const columns = popularColumns(width, fontScale)
   const popularWidth: TileWidth = columns === 4 ? '23.5%' : '48.5%'
-
-  const matches = (slug: SportSlug, trimmed: string) => {
-    const name = SPORT_DISPLAY_NAMES[slug].toLowerCase()
-    return name.includes(trimmed) || slug.includes(trimmed)
-  }
+  const tight = tightLabels(width, fontScale)
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets())
+  const tileHeight = shareRoom(room - AROUND_TILES, 2, POPULAR_TILE.min, POPULAR_TILE.max)
 
   const pinnedSports = useMemo(
     () => PINNED_SPORTS.filter((slug) => availableSports.includes(slug)),
     [availableSports]
+  )
+
+  // A row with a two-line name keeps that room under every mark in it.
+  const twoLines = LABEL_LINE * 2 * labelScale(fontScale)
+  const twoLineRows = new Set(
+    pinnedSports.flatMap((slug, i) =>
+      tight && slug in TWO_LINE_LABELS ? [Math.floor(i / columns)] : []
+    )
   )
 
   const restSports = useMemo(() => {
@@ -272,14 +380,14 @@ export function FirstRunSportScreen({
       .filter((slug) => !PINNED.has(slug))
       .sort((a, b) => SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]))
     if (!trimmed) return rest
-    return rest.filter((slug) => matches(slug, trimmed))
+    return rest.filter((slug) => matchesSearch(slug, trimmed))
   }, [availableSports, query])
 
   // A search for a pinned sport points up to its tile instead of listing it twice.
-  const searchEmpty = useMemo(() => {
+  const inPopular = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    const pinned = pinnedSports.filter((slug) => matches(slug, trimmed))
-    if (pinned.length === 0) return 'No sports match that search.'
+    const pinned = trimmed ? pinnedSports.filter((slug) => matchesSearch(slug, trimmed)) : []
+    if (pinned.length === 0) return null
     return `In Popular, above: ${pinned.map((slug) => SPORT_DISPLAY_NAMES[slug]).join(', ')}.`
   }, [pinnedSports, query])
 
@@ -295,31 +403,38 @@ export function FirstRunSportScreen({
       scheme={scheme}
       step={1}
       scorebug={scorebug}
-      boardVariant="stage1"
       title="What sport are you training for?"
-      supporting="Your play and workouts adapt to your sport."
-      primaryLabel="Continue"
+      primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       onBack={onBack}
+      scrollRef={scrollRef}
       testID={testID}
     >
-      <YStack gap="$3" role="radiogroup" accessibilityLabel="Sports" testID="sport-radio-group">
+      <YStack
+        gap="$3"
+        role="radiogroup"
+        accessibilityLabel="Sports"
+        testID="sport-radio-group"
+        onLayout={onGroupLayout}
+      >
         <Overline testID="sport-popular-label">Popular</Overline>
         <SportGrid>
-          {pinnedSports.map((slug) => (
+          {pinnedSports.map((slug, i) => (
             <SportTile
               key={slug}
               slug={slug}
               displayName={SPORT_DISPLAY_NAMES[slug]}
+              label={tight ? TWO_LINE_LABELS[slug] : undefined}
+              labelMinHeight={twoLineRows.has(Math.floor(i / columns)) ? twoLines : undefined}
               selected={slug === selectedSlug}
               isTabStop={slug === tabStopSlug}
-              size="large"
+              height={tileHeight}
               width={popularWidth}
               markerColor={roles.marker}
               wordsColor={roles.words}
               mutedColor={mutedColor}
               groundColor={roles.boardSurface}
-              onSelect={() => onSelectSport(slug)}
+              onSelect={() => pick(slug)}
             />
           ))}
           <GridPad count={pinnedSports.length} columns={columns} width={popularWidth} />
@@ -327,7 +442,11 @@ export function FirstRunSportScreen({
 
         <Overline testID="sport-all-label">All sports</Overline>
         <TextInput
+          ref={searchRef}
+          onLayout={onFieldLayout}
           testID="sport-search-input"
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
           value={query}
           onChangeText={setQuery}
           placeholder="Search sports"
@@ -351,8 +470,13 @@ export function FirstRunSportScreen({
             lineHeight: TYPE_SCALE.body.lineHeight,
           }}
         />
+        {inPopular && restSports.length > 0 ? (
+          <Supporting testID="sport-search-popular">{inPopular}</Supporting>
+        ) : null}
         {restSports.length === 0 ? (
-          <Supporting testID="sport-search-empty">{searchEmpty}</Supporting>
+          <Supporting testID="sport-search-empty">
+            {inPopular ?? 'No sports match that search.'}
+          </Supporting>
         ) : (
           <SportGrid>
             {restSports.map((slug) => (
@@ -362,13 +486,13 @@ export function FirstRunSportScreen({
                 displayName={SPORT_DISPLAY_NAMES[slug]}
                 selected={slug === selectedSlug}
                 isTabStop={slug === tabStopSlug}
-                size="small"
+                height={SMALL_TILE}
                 width="31.5%"
                 markerColor={roles.marker}
                 wordsColor={roles.words}
                 mutedColor={mutedColor}
                 groundColor={roles.boardSurface}
-                onSelect={() => onSelectSport(slug)}
+                onSelect={() => pick(slug)}
               />
             ))}
             <GridPad count={restSports.length} columns={3} width="31.5%" />

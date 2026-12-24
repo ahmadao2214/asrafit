@@ -152,15 +152,19 @@ describe('web flows', () => {
       read('app/(first-run)/sport.tsx'),
       read('app/(first-run)/season.tsx'),
       read('app/(first-run)/days.tsx'),
+      read('app/(first-run)/equipment.tsx'),
       read('app/(first-run)/about.tsx'),
       read('app/(first-run)/reveal.tsx'),
       read('components/screens/onboarding/SplashScreen.tsx'),
       read('components/screens/onboarding/FirstRunShell.tsx'),
+      read('components/screens/onboarding/FirstRunStage.tsx'),
       read('components/screens/onboarding/FirstRunScorebug.tsx'),
       read('components/screens/onboarding/FirstRunSportScreen.tsx'),
       read('components/screens/onboarding/FirstRunSeasonScreen.tsx'),
       read('components/screens/onboarding/FirstRunDaysScreen.tsx'),
+      read('components/screens/onboarding/FirstRunEquipmentScreen.tsx'),
       read('components/screens/onboarding/FirstRunAboutScreen.tsx'),
+      read('components/screens/onboarding/BirthFields.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
@@ -187,6 +191,13 @@ describe('web flows', () => {
       if (id.startsWith('save-plan-')) {
         return !screens.includes('${testID}-' + id.slice('save-plan-'.length))
       }
+      // The reveal's parts: `${testID}-<part>` under testID="first-run-reveal" in reveal.tsx.
+      if (id.startsWith('first-run-reveal-')) {
+        return !(
+          screens.includes('testID="first-run-reveal"') &&
+          screens.includes('${testID}-' + id.slice('first-run-reveal-'.length))
+        )
+      }
       // The scorebug's cells: `${testID}-val-${cell.key}` under testID="first-run-progress".
       if (id.startsWith('first-run-progress-val-')) {
         return !(
@@ -196,31 +207,64 @@ describe('web flows', () => {
       }
       return true
     })
-    // The about screen is answered by id: the birth month, the birth year, then the years row.
-    expect(screens).toContain('testID="birth-month-input"')
-    expect(screens).toContain('testID="birth-year-input"')
-    expect(screens).toContain('testID={`years-choice-${choice.value}`}')
+    // The equipment step is answered by id, and so is a row to edit on the finish.
+    expect(screens).toContain('testID={`first-run-equipment-${value}`}')
+    expect(screens).toContain('testID={`first-run-equipment-gear-${item}`}')
+    expect(screens).toContain('testID={`${testID}-${id}`}')
+    for (const answer of ['days', 'season', 'about']) expect(screens).toContain(`id: '${answer}'`)
+    expect(screens).toContain('testID={`${testID}-phase-${i}`}')
+    // The about screen is answered by id: the two years rows, then the birth fields
+    // and their sheets.
+    expect(screens).toContain('testID={`birth-${which}-field`}')
+    expect(screens).toContain('testID={`birth-month-${value}`}')
+    expect(screens).toContain('testID={`birth-year-${value}`}')
+    expect(screens).toContain('testID={`${choiceID}-${option.value}`}')
+    for (const row of ['years-choice', 'strength-years-choice', 'about-gender'])
+      expect(screens).toContain(`choiceID="${row}"`)
     expect(missing).toEqual([])
     const order = [
       'startRecording: recording',
       `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`,
       'assertNotVisible: "WELCOME BACK"',
       'tapOn: "Choose your sport"',
-      'assertVisible: "1/5"',
+      'assertVisible: "1/6"',
       'id: "Basketball"',
       'id: "Pickleball"',
       'tapOn: "No set season"',
-      'visible: "3 sessions a week"',
+      'id: "Back. Step 2 of 6.*First game, in .*"',
+      'id: "Back. Step 2 of 6.*First game, No set season.*"',
+      'id: "day-toggle-2|Tuesday"',
+      'visible: ".*, added to your week"',
+      'notVisible: ".*, added to your week"',
+      'visible: "What can you train with?"',
+      'assertVisible: "4/6"',
+      'id: "first-run-equipment-home|Some equipment.*"',
+      'id: "first-run-equipment-gear-dumbbell|Dumbbells"',
+      'visible: "1 selected"',
+      'id: "first-run-equipment-bodyweight|Bodyweight.*"',
       'visible: "Tell us about your training"',
-      'id: "birth-month-input|Birth month"',
-      'inputText: "1"',
-      'id: "birth-year-input|Birth year"',
-      'inputText: "1995"',
-      'id: "years-choice-new"',
-      'tapOn: "See your play"',
-      'visible: "Pickleball plan"',
-      'assertVisible: "FINAL"',
-      'assertVisible: "Open season"',
+      'id: "years-choice-new|Years of pickleball training, under 1 year"',
+      'id: "strength-years-choice-1-2|Years of strength training, 1–2 years"',
+      'id: "Equipment, Bodyweight. Edit"',
+      'id: "birth-month-field|Birth month, not answered"',
+      'id: "birth-month-1|January"',
+      'id: "birth-year-field|Birth year, not answered"',
+      'id: "birth-year-2001|2001"',
+      'id: "about-gender-female|Gender, Female"',
+      'visible: "ROTATION · NOVICE"',
+      'assertVisible: "12-week plan"',
+      'id: "first-run-reveal-phase-1|Train, weeks 5 to 8"',
+      'tapOn: "Preview Week 1"',
+      'assertVisible: "Your phases"',
+      'tapOn: "Done"',
+      'tapOn: "Edit answers"',
+      'id: "first-run-reveal-about|About you: .*Female. Edit"',
+      'id: "first-run-reveal-season|First game: No set season. Edit"',
+      'assertVisible: "Bodyweight"',
+      'id: "first-run-reveal-days|Training days: .*"',
+      'visible: "Edit answers"',
+      'id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"',
+      'id: "first-run-reveal-season|First game: .*"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
@@ -229,6 +273,8 @@ describe('web flows', () => {
       'inputText: ${PERSONA_EMAIL}',
       'id: "save-plan-submit|Send code"',
       'visible: "Check your email"',
+      'id: "save-plan-code-digit-0"',
+      'id: "save-plan-code-digit-5"',
       'id: "save-plan-code|Verification code"',
       'inputText: "424242"',
       'visible: "Up next · .*"',
@@ -249,6 +295,16 @@ describe('web flows', () => {
     const outOfOrder = order.filter((needle, i) => i > 0 && positions[i] <= positions[i - 1])
     expect(outOfOrder).toEqual([])
     expect(flow.indexOf('launchApp')).toBeLessThan(positions[0])
+    // One Space takes Tuesday away again, and nothing scrolls the focus off it first (#181).
+    const between = (from, to) => flow.slice(flow.indexOf(from), flow.indexOf(to))
+    const added = between('id: "day-toggle-2|Tuesday"', 'visible: ".*, added to your week"')
+    const removed = between(
+      'visible: ".*, added to your week"',
+      'notVisible: ".*, added to your week"'
+    )
+    expect(removed.match(/^- inputText: " "$/gm)).toHaveLength(1)
+    expect(added).not.toContain('inputText')
+    expect(added + removed).not.toMatch(/^\s*- (swipe|scroll|tapOn)/m)
   })
 
   it('has an upload step in the checks workflow for every web flow', () => {

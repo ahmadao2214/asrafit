@@ -1,6 +1,12 @@
 import { checkMonth } from '../firstRun'
 import { AGE_CHECK_RESTRICTION_KEY } from '../ageCheckRestriction'
-import { createDraftStore, DRAFT_KEY, parseDraft, type DraftStorage } from '../firstRunDraft'
+import {
+  createDraftStore,
+  DRAFT_KEY,
+  isTheirs,
+  parseDraft,
+  type DraftStorage,
+} from '../firstRunDraft'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -246,6 +252,105 @@ describe('createDraftStore', () => {
   })
 })
 
+describe('answers that belong to one account', () => {
+  const alice = {
+    answers: { sportId: 'soccer', trainingDays: [2, 4] },
+    lastStep: 'reveal' as const,
+  }
+  const empty = { answers: {}, lastStep: 'promise', firstLaunchAt: 1000 }
+  function device() {
+    const data = new Map<string, string>()
+    const state = { broken: false }
+    const storage: DraftStorage = {
+      getItem: async (key) => {
+        if (state.broken) throw new Error('locked')
+        return data.get(key) ?? null
+      },
+      setItem: async (key, value) => void data.set(key, value),
+      removeItem: async (key) => void data.delete(key),
+    }
+    return {
+      state,
+      open: () => createDraftStore(storage, () => 1000),
+      stored: () => parseDraft(data.get(DRAFT_KEY) ?? null),
+    }
+  }
+
+  it('goes to the first account that signs in, with everything in it', async () => {
+    const { open, stored } = device()
+    const store = open()
+    await store.save(alice, null)
+    expect(stored()?.account).toBeUndefined()
+    expect(await store.load('alice')).toMatchObject({ ...alice, account: 'alice' })
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+  })
+
+  it.each([
+    ['another account', 'bob'],
+    ['nobody', null],
+  ])('starts empty for %s, from the opening screen only', async (_who, account) => {
+    const { open, stored } = device()
+    await open().save(alice, 'alice')
+    const store = open()
+    expect(isTheirs(await store.load(account), account)).toBe(false)
+    // A late write for them, or their late cleanup, leaves it alone.
+    await store.save({ answers: { sportId: 'golf' }, lastStep: 'reveal' }, account)
+    await store.clear(account)
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+
+    const mine = account ? { ...empty, account } : empty
+    expect(await store.save({ lastStep: 'promise' }, account)).toEqual(mine)
+    expect(stored()).toEqual(mine)
+  })
+
+  it('doesn’t give a second tab’s copy to the next account once somebody has taken it', async () => {
+    const { open, stored } = device()
+    const [tab, asleep] = [open(), open()]
+    await tab.save(alice, null)
+    await asleep.load(null)
+    await tab.load('alice')
+    expect(isTheirs(await asleep.load('bob'), 'bob')).toBe(false)
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+  })
+
+  it('takes nothing from the first account once the next one has started', async () => {
+    const { open, stored } = device()
+    const store = open()
+    await store.save(alice, 'alice')
+    await store.save({ lastStep: 'promise' }, 'bob')
+    await store.save({ answers: { sportId: 'golf' }, lastStep: 'sport' }, 'bob')
+    await store.save({ answers: { trainingDays: [6] }, lastStep: 'days' }, 'alice')
+    await store.clear('alice')
+    expect(await store.load('bob')).toMatchObject({ answers: { sportId: 'golf' } })
+    expect(stored()?.answers).toEqual({ sportId: 'golf' })
+  })
+
+  it('discards nothing while the account is unknown', async () => {
+    const { open, stored } = device()
+    await open().save(alice, 'alice')
+    expect(await open().load(undefined)).toMatchObject({ ...alice, account: 'alice' })
+    expect(stored()).toMatchObject({ ...alice, account: 'alice' })
+  })
+
+  it('never merges another account’s draft when storage it could not read is back', async () => {
+    const { open, state, stored } = device()
+    await open().save(alice, 'alice')
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    state.broken = true
+    const store = open()
+    await store.load('bob')
+    await store.save({ answers: { years: '3+' } }, 'bob')
+    expect(stored()?.account).toBe('alice')
+    state.broken = false
+    const bobs = { ...empty, answers: { years: '3+' }, account: 'bob' }
+    // An expired pause reads without an account, and must not merge them either.
+    await store.invalidateAgeCheck()
+    expect(stored()).toEqual(bobs)
+    expect(await store.load('bob')).toEqual(bobs)
+    warn.mockRestore()
+  })
+})
+
 describe('parseDraft', () => {
   it('drops answers that are not well formed', () => {
     const draft = parseDraft(
@@ -323,5 +428,38 @@ describe('parseDraft', () => {
     expect(parseDraft(JSON.stringify({ answers: {} }))).toBeNull()
     expect(parseDraft('null')).toBeNull()
     expect(parseDraft(null)).toBeNull()
+  })
+})
+
+describe('the equipment step in the draft', () => {
+  const draft = (answers: unknown, lastStep = 'equipment') =>
+    parseDraft(JSON.stringify({ answers, lastStep, firstLaunchAt: 1 }))
+
+  it('keeps the choice and the remembered gear, dropping anything unknown', () => {
+    expect(
+      draft({
+        equipmentSetup: { mode: 'gym', gear: [] },
+        equipmentPreset: 'gym',
+        homeGear: ['band', 'jetpack', 'band', 'dumbbell'],
+      })?.answers
+    ).toEqual({
+      equipmentSetup: { mode: 'gym', gear: [] },
+      equipmentPreset: 'gym',
+      homeGear: ['dumbbell', 'band'],
+    })
+    expect(draft({ equipmentPreset: 'garage', homeGear: 'band' })?.answers).toEqual({})
+  })
+
+  it('still reads a draft saved before the step existed', () => {
+    const old = draft(
+      { sportId: 's', trainingDays: [1, 3], equipmentSetup: { mode: 'home', gear: ['bench'] } },
+      'about'
+    )
+    expect(old?.lastStep).toBe('about')
+    expect(old?.answers).toEqual({
+      sportId: 's',
+      trainingDays: [1, 3],
+      equipmentSetup: { mode: 'home', gear: ['bench'] },
+    })
   })
 })

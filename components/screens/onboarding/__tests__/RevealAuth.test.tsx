@@ -13,8 +13,10 @@ import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { LAUNCH_COPPER, MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { hexWithAlpha, SystemSheet } from '../../../system'
+import { payoff } from '../../../../jest/payoffFigureMock'
 import { LanesMark } from '../../../loading/LanesMark'
 import { BugReporter } from '../../../feedback/BugAction'
+import { PRESSED_OPACITY } from '../FirstRunChoice'
 import { FirstRunLoading } from '../FirstRunLoading'
 import { FirstRunShell } from '../FirstRunShell'
 import { FirstRunRevealScreen } from '../FirstRunRevealScreen'
@@ -22,8 +24,12 @@ import { SavePlanSheet } from '../SavePlanSheet'
 import { SignInScreen } from '../SignInScreen'
 import { SplashScreen } from '../SplashScreen'
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true }))
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useFocusEffect: () => {} }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+
+jest.mock('../../../exercise-figure/FirstRunPayoffFigure', () =>
+  jest.requireActual('../../../../jest/payoffFigureMock')
+)
 
 jest.mock('lottie-react-native', () => {
   const ReactActual = require('react')
@@ -54,6 +60,18 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
+const REVEAL = {
+  trainingDays: [1, 3, 5],
+  equipment: { preset: 'gym' as const, gear: [] as string[] },
+  onSavePlan: jest.fn(),
+  seasonStart: null,
+  onEditSport: jest.fn(),
+  onEditSeason: jest.fn(),
+  onEditDays: jest.fn(),
+  onEditEquipment: jest.fn(),
+  onEditAbout: jest.fn(),
+}
+
 it('keeps the whole intake free of bug controls even when reporting is available', () => {
   const view = render(
     <BugReporter.Provider value={{ current: 'sport', reporting: false, open: jest.fn() }}>
@@ -63,13 +81,12 @@ it('keeps the whole intake free of bug controls even when reporting is available
         sport="soccer"
         scheme="chalkboard"
         step={1}
-        boardVariant="stage1"
         title="Your sport"
         primaryLabel="Continue"
       >
         {null}
       </FirstRunShell>
-      <FirstRunRevealScreen sport="soccer" scheme="chalkboard" trainingDays={[1, 3, 5]} />
+      <FirstRunRevealScreen {...REVEAL} sport="soccer" scheme="chalkboard" />
     </BugReporter.Provider>,
     { wrapper: AllTheProviders }
   )
@@ -123,90 +140,88 @@ describe('SplashScreen', () => {
 describe('FirstRunRevealScreen', () => {
   beforeEach(() => {
     mockReduced.value = false
+    payoff.reset()
   })
-
-  it.each(SCHEMES)(
-    'renders boardSurface ground, SportBoard reveal, plain-word phases, facts, and neutral save CTA on %s',
-    (scheme) => {
-      const theme = sportTheme('soccer', scheme)
-      const onBack = jest.fn()
-      const onSavePlan = jest.fn()
-      const onAdjustAnswers = jest.fn()
-
-      const rendered = render(
-        <FirstRunRevealScreen
-          sport="soccer"
-          scheme={scheme}
-          trainingDays={[1, 3, 5]}
-          seasonStart="2027-05-15"
-          firstSessionLabel="Tomorrow"
-          onBack={onBack}
-          onSavePlan={onSavePlan}
-          onAdjustAnswers={onAdjustAnswers}
-          testID="reveal"
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      expect(flatStyle(rendered.getByTestId('reveal')).backgroundColor).toBe(theme.boardSurface.hex)
-      expect(rendered.getByText('FINAL')).toBeTruthy()
-      expect(rendered.getByTestId('reveal-board')).toBeTruthy()
-      expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(1)
-
-      // Plain phase words with zero background fill.
-      for (const phase of ['build', 'train', 'sharpen'] as const) {
-        const phaseStyle = flatStyle(rendered.getByTestId(`reveal-phase-${phase}`))
-        expect(phaseStyle.backgroundColor).toBeUndefined()
-      }
-      expect(rendered.getByText('Build')).toBeTruthy()
-      expect(rendered.getByText('Train')).toBeTruthy()
-      expect(rendered.getByText('Sharpen')).toBeTruthy()
-
-      // Schedule facts.
-      expect(rendered.getByText('Tomorrow')).toBeTruthy()
-      expect(rendered.getByText('3 days / week')).toBeTruthy()
-      expect(rendered.getByText('Sat, May 15')).toBeTruthy()
-      expect(flatStyle(rendered.getByTestId('reveal-rhythm-value')).fontVariant).toEqual([
-        'tabular-nums',
-      ])
-      expect(flatStyle(rendered.getByTestId('reveal-payoff')).fontVariant).toEqual(['tabular-nums'])
-      expect(flatStyle(rendered.getByTestId('reveal-payoff')).color).toBe(theme.marker.hex)
-
-      // Primary neutral CTA uses theme.button (never marker).
-      const saveBtn = rendered.getByTestId('reveal-save-plan')
-      const saveStyle = flatStyle(saveBtn)
-      expect(saveStyle.backgroundColor).toBe(theme.button.hex)
-      expect(saveStyle.backgroundColor).not.toBe(theme.marker.hex)
-
-      fireEvent.press(saveBtn)
-      expect(onSavePlan).toHaveBeenCalledTimes(1)
-
-      fireEvent.press(rendered.getByTestId('reveal-adjust-answers'))
-      expect(onAdjustAnswers).toHaveBeenCalledTimes(1)
-
-      fireEvent.press(rendered.getByTestId('reveal-back'))
-      expect(onBack).toHaveBeenCalledTimes(1)
-
-      // Replay triggers without crashing.
-      fireEvent.press(rendered.getByTestId('reveal-replay'))
-      expect(rendered.getByTestId('reveal-board')).toBeTruthy()
-    }
-  )
-
-  it('shows Open season when seasonStart is null', () => {
-    const { getByText } = render(
+  const show = (props: Partial<React.ComponentProps<typeof FirstRunRevealScreen>> = {}) =>
+    render(
       <FirstRunRevealScreen
-        sport="basketball"
+        {...REVEAL}
+        sport="soccer"
         scheme="chalkboard"
-        seasonStart={null}
-        trainingDays={[1, 2, 4, 5]}
-        testID="reveal-open"
+        testID="reveal"
+        {...props}
       />,
       { wrapper: AllTheProviders }
     )
 
-    expect(getByText('Open season')).toBeTruthy()
-    expect(getByText('4 days / week')).toBeTruthy()
+  it('edits the five answers from one sheet, which closes on the way out', () => {
+    const handlers = {
+      onEditSport: jest.fn(),
+      onEditSeason: jest.fn(),
+      onEditDays: jest.fn(),
+      onEditEquipment: jest.fn(),
+      onEditAbout: jest.fn(),
+    }
+    const rendered = show({
+      ...handlers,
+      seasonStart: '2027-05-15',
+      now: new Date(2027, 0, 4),
+      years: '3+',
+      ageGroup: '18-35',
+      gender: 'female',
+    })
+    expect(rendered.queryByTestId('reveal-answers')).toBeNull()
+    const rows = [
+      ['sport', 'Sport: Soccer. Edit', handlers.onEditSport],
+      ['season', 'First game: Sat, May 15. Edit', handlers.onEditSeason],
+      ['days', 'Training days: Mon / Wed / Fri. Edit', handlers.onEditDays],
+      ['equipment', 'Equipment: Full gym. Edit', handlers.onEditEquipment],
+      ['about', 'About you: 18–35 · 3+ years · Female. Edit', handlers.onEditAbout],
+    ] as const
+    for (const [id, label, onEdit] of rows) {
+      fireEvent.press(rendered.getByTestId('reveal-edit-answers'))
+      const row = rendered.getByTestId(`reveal-${id}`)
+      expect(row.props.accessibilityLabel).toBe(label)
+      expect(flatStyle(row).minHeight).toBeGreaterThanOrEqual(44)
+      fireEvent.press(row)
+      expect(onEdit).toHaveBeenCalledTimes(1)
+      expect(rendered.queryByTestId('reveal-answers')).toBeNull()
+    }
+  })
+})
+
+describe('a pressed control', () => {
+  // WCAG relative luminance, with the ink laid over the board at an opacity.
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (ink: string, board: string, opacity: number) => {
+    const under = channels(board)
+    const over = channels(ink).map((v, i) => v * opacity + under[i] * (1 - opacity))
+    const [a, b] = [luminance(over), luminance(under)].sort((x, y) => y - x)
+    return (a + 0.05) / (b + 0.05)
+  }
+
+  it.each(SCHEMES)('keeps every First Run label at 4.5:1 on %s', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    const low: string[] = []
+    for (const board of [theme.boardSurface.hex, theme.instrumentBackground.hex])
+      for (const [name, ink, opacity] of [
+        ['marker', theme.marker.hex, PRESSED_OPACITY],
+        ['muted', words, MUTED_ALPHA * PRESSED_OPACITY],
+        // TextAction: Back, Replay, Preview Week 1, Edit answers.
+        ['text action', words, 0.72],
+      ] as const) {
+        const ratio = contrast(ink, board, opacity)
+        if (ratio < 4.5) low.push(`${name} on ${board}: ${ratio.toFixed(2)}`)
+      }
+    expect(low).toEqual([])
   })
 })
 
@@ -237,7 +252,7 @@ describe('SavePlanSheet', () => {
     )
 
     expect(getByText('Save your plan')).toBeTruthy()
-    expect(getByText('Keep your training play synced across devices.')).toBeTruthy()
+    expect(getByText('Keep your plan on all your devices.')).toBeTruthy()
 
     // Hairline outline buttons: transparent fill, 1px border in words at 0.72 opacity.
     const googleBtn = getByTestId('save-sheet-google')

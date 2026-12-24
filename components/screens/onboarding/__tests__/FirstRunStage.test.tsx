@@ -1,0 +1,114 @@
+import React from 'react'
+import { Text } from 'react-native'
+import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../../../tamagui.config'
+import { TextScalePreview } from '../../../system'
+import { FirstRunShell, type FirstRunShellProps } from '../FirstRunShell'
+import { FirstRunStageProvider } from '../FirstRunStage'
+
+// The page in front runs its focus effect; a page behind doesn't.
+const mockFront = { current: 'a' }
+const mockPage = require('react').createContext('a')
+jest.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void) => {
+    const { useContext, useEffect } = jest.requireActual('react')
+    const focused = useContext(mockPage) === mockFront.current
+    useEffect(() => (focused ? effect() : undefined), [effect, focused])
+  },
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
+jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+
+const Page = ({ name = 'a', ...props }: { name?: string } & Partial<FirstRunShellProps>) => (
+  <mockPage.Provider value={name}>
+    <FirstRunShell
+      sport="basketball"
+      scheme="chalkboard"
+      primaryLabel="Continue"
+      step={1}
+      title={name}
+      testID={name}
+      {...props}
+    >
+      <Text>{name}</Text>
+    </FirstRunShell>
+  </mockPage.Provider>
+)
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>
+    <FirstRunStageProvider>{children}</FirstRunStageProvider>
+  </TamaguiProvider>
+)
+const answers = {
+  seasonStart: '2027-03-16',
+  trainingDays: [1, 3, 5],
+  equipmentPreset: 'gym',
+  now: new Date(2026, 11, 22, 9),
+} as const
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockFront.current = 'a'
+})
+
+it('keeps one stage up while the pages change under it', () => {
+  const { rerender } = render(<Page step={2} />, { wrapper })
+  mockFront.current = 'b'
+  rerender(
+    <>
+      <Page step={2} />
+      <Page name="b" step={3} />
+    </>
+  )
+  expect(screen.getByTestId('a')).toBeTruthy()
+  expect(screen.getAllByTestId('first-run-progress')).toHaveLength(1)
+  expect(screen.getByTestId('first-run-step')).toHaveTextContent('3/6')
+})
+
+describe('the scorebug', () => {
+  it('goes back from the step tile', () => {
+    const onBack = jest.fn()
+    render(<Page step={2} onBack={onBack} />, { wrapper })
+    fireEvent.press(screen.getByText('2/6'))
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens each answered question from its cell, and no other', () => {
+    const onOpenQuestion = jest.fn()
+    render(<Page step={2} scorebug={{ ...answers, onOpenQuestion }} />, { wrapper })
+    const bar = within(screen.getByTestId('first-run-progress'))
+    // Not the question in front, nor the one with no answer yet.
+    expect(bar.getAllByRole('button').map(({ props }) => props.accessibilityLabel)).toEqual([
+      expect.stringMatching(/^Back\. /),
+      'Sport, Basketball. Edit',
+      'Training days, 3 a week. Edit',
+      'Equipment, Full gym. Edit',
+    ])
+    fireEvent.press(bar.getByLabelText('Equipment, Full gym. Edit'))
+    expect(onOpenQuestion).toHaveBeenCalledWith('equipment')
+  })
+
+  it.each([
+    [1, answers.seasonStart, 'First game, in 12 weeks'],
+    [1, '2026-12-23', 'First game, in 1 day'],
+    [1, null, 'First game, No set season'],
+    [1.5, undefined, 'First game, not answered'],
+  ])(
+    'says Back, then the whole bar, at %f×, with a first game on %s',
+    (scale, seasonStart, season) => {
+      render(
+        <TextScalePreview scale={scale}>
+          <Page step={2} scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
+        </TextScalePreview>,
+        { wrapper }
+      )
+      expect(screen.getByTestId('first-run-back').props.accessibilityLabel).toBe(
+        `Back. Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
+      )
+    }
+  )
+})

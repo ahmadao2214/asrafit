@@ -24,11 +24,41 @@ export type PropKind =
   | 'trapbar'
   | 'dowel'
   | 'cable_bar'
+  | 'basketball'
   | 'rower_handle'
   | 'rower_seat'
   | 'ski_handle'
   | 'air_bike_arm'
+  | SportGear
   | null
+/** Drawn only by the plan payoff's sports (`chalk/apparatus.ts`). No exercise uses them. */
+export type SportGear =
+  | 'soccer_ball'
+  | 'volleyball'
+  | 'pickleball_paddle'
+  | 'pickleball'
+  | 'tennis_racquet'
+  | 'tennis_ball'
+  | 'badminton_racquet'
+  | 'shuttle'
+  | 'pom_pom'
+  | 'rugby_ball'
+  | 'disc'
+  | 'baseball_bat'
+  | 'baseball'
+  | 'softball_bat'
+  | 'softball'
+  | 'football'
+  | 'golf_club'
+  | 'golf_ball'
+  | 'cricket_bat'
+  | 'cricket_ball'
+  | 'field_hockey_stick'
+  | 'field_hockey_ball'
+  | 'ice_hockey_stick'
+  | 'puck'
+  | 'crosse'
+  | 'lacrosse_ball'
 export type EnvKind =
   | 'bench'
   | 'box'
@@ -40,10 +70,38 @@ export type EnvKind =
   | 'stability_ball'
   | 'wall'
   | 'lat_machine'
+  | 'hoop'
   | 'rower'
   | 'ski_erg'
   | 'air_bike'
+  | SportVenue
   | null
+/** The one landmark of the court or field behind each payoff sport. */
+export type SportVenue =
+  | 'soccer_goal'
+  | 'volleyball_net'
+  | 'pickleball_net'
+  | 'tennis_net'
+  | 'badminton_net'
+  | 'home_plate'
+  | 'end_zone'
+  | 'starting_blocks'
+  | 'finish_line'
+  | 'grass_course'
+  | 'dojo_mat'
+  | 'wrestling_mat'
+  | 'panel_mat'
+  | 'dive_platform'
+  | 'swim_block'
+  | 'try_line'
+  | 'disc_field'
+  | 'golf_tee'
+  | 'stumps'
+  | 'field_hockey_goal'
+  | 'ice_rink'
+  | 'lacrosse_goal'
+  /** The barbell, on the bone that can fade: it is too wide to shrink into two hands. */
+  | 'loaded_bar'
 
 /** A level orthographic camera. */
 export interface FigureCamera {
@@ -68,6 +126,8 @@ export interface ClipConsts {
   prop: PropKind
   /** Optional secondary moving prop (v3 .wfm; null on v2). */
   prop2?: PropKind
+  /** Held in place of `prop` for part of the sequence. Only the plan payoff swaps. */
+  opens?: 'kettlebell'
   /** Optional static environment prop (v3 .wfm; null on v2). */
   env?: EnvKind
   /** Static 4x4 row-major world transform of `env` (v3 .wfm). */

@@ -6,7 +6,11 @@
  */
 import type { AgeGroup } from '../types'
 import { AGE_CHECK_VERSION } from './ageCheck'
-import { normalizeEquipmentSetup, type EquipmentSetup } from './trainingEquipment'
+import {
+  normalizeEquipmentSetup,
+  type EquipmentPreset,
+  type EquipmentSetup,
+} from './trainingEquipment'
 import {
   programShape,
   skillLevelFromYears,
@@ -19,13 +23,21 @@ import {
 export type YearsChoice = 'new' | '1-2' | '3+'
 
 /** Years training for their sport, as three choices. */
-export const YEARS_CHOICES: readonly { value: YearsChoice; label: string; years: number }[] = [
+export const YEARS_CHOICES: readonly {
+  value: YearsChoice
+  label: string
+  years: number
+}[] = [
   { value: 'new', label: 'New to training', years: 0 },
   { value: '1-2', label: '1–2 years', years: 1 },
   { value: '3+', label: '3+ years', years: 3 },
 ]
 
-export const AGE_GROUP_CHOICES: readonly { value: AgeGroup; label: string; range: string }[] = [
+export const AGE_GROUP_CHOICES: readonly {
+  value: AgeGroup
+  label: string
+  range: string
+}[] = [
   { value: '14-17', label: 'Youth', range: '14–17' },
   { value: '18-35', label: 'Performance', range: '18–35' },
   { value: '36+', label: 'Vitality', range: '36+' },
@@ -33,16 +45,6 @@ export const AGE_GROUP_CHOICES: readonly { value: AgeGroup; label: string; range
 
 /** Mon, Wed, Fri (0 = Sunday … 6 = Saturday, as `completeIntake` expects). */
 export const DEFAULT_TRAINING_DAYS: readonly number[] = [1, 3, 5]
-
-/**
- * Rings on the First Run athlete. Choosing an age adds one.
- * A year of training adds another, and three years adds two. New adds none.
- */
-export function intakeRings(ageGroup?: AgeGroup | null, years?: YearsChoice | null): number {
-  const age = ageGroup ? 1 : 0
-  const exp = years === '3+' ? 2 : years === '1-2' ? 1 : 0
-  return age + exp
-}
 
 /** The season picker reaches 12 months out. */
 export const MAX_SEASON_WEEKS = 52
@@ -75,17 +77,36 @@ export interface FirstRunAnswers {
   /** Days of the week, 0 = Sunday. Defaults to Mon/Wed/Fri. */
   trainingDays?: number[]
   equipmentSetup?: EquipmentSetup
+  /**
+   * The choice on the equipment step. Device only: "Some equipment" with
+   * nothing ticked stores the same setup as Bodyweight, so the step keeps which.
+   */
+  equipmentPreset?: EquipmentPreset
+  /** Gear ticked under Some equipment, kept while another choice is selected. Device only. */
+  homeGear?: string[]
   /** Derived on the device from the birth month check; the birth month never is stored. */
   ageGroup?: AgeGroup
   /** The age check version that produced `ageGroup`. Without it, the group isn't trusted. */
   ageCheck?: number
   /** Local calendar month of a youth check. Never a birth date. */
   ageCheckedMonth?: number
+  /** Experience in the selected sport. */
   years?: YearsChoice
+  /** Required on About, absent from older drafts already past that step. */
+  strengthTrainingExperience?: YearsChoice
 }
 
 export type CompleteFirstRunAnswers = FirstRunAnswers &
-  Required<Omit<FirstRunAnswers, 'ageCheckedMonth' | 'equipmentSetup'>>
+  Required<
+    Omit<
+      FirstRunAnswers,
+      | 'ageCheckedMonth'
+      | 'equipmentSetup'
+      | 'equipmentPreset'
+      | 'homeGear'
+      | 'strengthTrainingExperience'
+    >
+  >
 
 export function checkMonth(now = new Date()): number {
   return now.getFullYear() * 12 + now.getMonth()
@@ -99,6 +120,14 @@ export function hasCurrentAgeCheck(answers: FirstRunAnswers, now = new Date()): 
   )
 }
 
+// Legacy drafts have no preset. Only an explicit Some equipment choice needs gear.
+export function hasUnfinishedGear(answers: FirstRunAnswers): boolean {
+  return (
+    answers.equipmentPreset === 'home' &&
+    normalizeEquipmentSetup(answers.equipmentSetup).gear.length === 0
+  )
+}
+
 export function isComplete(
   answers: FirstRunAnswers,
   now = new Date()
@@ -108,6 +137,7 @@ export function isComplete(
     answers.seasonStart !== undefined &&
     !!answers.trainingDays &&
     answers.trainingDays.length > 0 &&
+    !hasUnfinishedGear(answers) &&
     hasCurrentAgeCheck(answers, now) &&
     !!answers.years
   )

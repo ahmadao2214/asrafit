@@ -111,6 +111,14 @@ async function doneInBlock(
 
 const checkIn = { phaseDifficulty: 'just_right' as const, maxesUpdated: false }
 
+/** Three days a week is Monday, Wednesday, Friday. On a rest day Today is empty. */
+function onAWednesday() {
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+  jest.setSystemTime(new Date(2026, 10, 18, 9, 0))
+}
+
+afterEach(() => jest.useRealTimers())
+
 describe('first game after a check-in', () => {
   it('stays on the day the athlete set, not the check-in day', async () => {
     const { t, asAthlete } = await setup({ completedInBlock: 3 })
@@ -252,6 +260,7 @@ describe('end-of-block check-in', () => {
 
   // Sol review: a repeated block must not inherit the last run's completions
   it("after Repeat, the block's workouts are not done yet (regression)", async () => {
+    onAWednesday()
     const { t, asAthlete, ids } = await setup({ completedInBlock: 3 })
 
     // Before the check-in, every workout in the block is done
@@ -305,6 +314,7 @@ describe('end-of-block check-in', () => {
   })
 
   it("a new block drops today's pick and this phase's moved dates from the old block", async () => {
+    onAWednesday()
     const { t, ids, asAthlete } = await setup({ completedInBlock: 3 })
     const overrideId = await t.run(async (ctx) => {
       const userId = (await ctx.db.get(ids.programId))!.userId
@@ -358,11 +368,7 @@ describe('end-of-block check-in', () => {
   // Sol review on #120: starting a later workout on the repeated block's
   // first day moves it to today, as the calendar shows that day
   describe("on a Wednesday, the repeated block's first day", () => {
-    beforeEach(() => {
-      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
-      jest.setSystemTime(new Date(2026, 10, 18, 9, 0)) // Wednesday
-    })
-    afterEach(() => jest.useRealTimers())
+    beforeEach(onAWednesday)
 
     // Greptile review on #120: in a two-week phase, week 2 runs template week 4
     it('in a two-week phase, starting a week-2 workout moves it to today', async () => {

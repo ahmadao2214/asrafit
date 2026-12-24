@@ -25,6 +25,9 @@ import type * as debug from "../debug.js";
 import type * as doseUnits from "../doseUnits.js";
 import type * as doses from "../doses.js";
 import type * as e2e from "../e2e.js";
+import type * as equipmentCatalog from "../equipmentCatalog.js";
+import type * as equipmentFixture from "../equipmentFixture.js";
+import type * as equipmentValidators from "../equipmentValidators.js";
 import type * as exerciseSelection from "../exerciseSelection.js";
 import type * as exercises from "../exercises.js";
 import type * as feedback from "../feedback.js";
@@ -38,6 +41,7 @@ import type * as founderSources from "../founderSources.js";
 import type * as generateTemplates from "../generateTemplates.js";
 import type * as gppWorkoutSessions from "../gppWorkoutSessions.js";
 import type * as http from "../http.js";
+import type * as intakeValidators from "../intakeValidators.js";
 import type * as intensityScaling from "../intensityScaling.js";
 import type * as mcpAuth from "../mcpAuth.js";
 import type * as mcpProtocol from "../mcpProtocol.js";
@@ -67,6 +71,7 @@ import type * as waitlist from "../waitlist.js";
 import type * as warmupSequences from "../warmupSequences.js";
 import type * as weekMapping from "../weekMapping.js";
 import type * as workoutCalendar from "../workoutCalendar.js";
+import type * as workoutEquipment from "../workoutEquipment.js";
 import type * as workoutSessions from "../workoutSessions.js";
 
 import type {
@@ -93,6 +98,9 @@ declare const fullApi: ApiFromModules<{
   doseUnits: typeof doseUnits;
   doses: typeof doses;
   e2e: typeof e2e;
+  equipmentCatalog: typeof equipmentCatalog;
+  equipmentFixture: typeof equipmentFixture;
+  equipmentValidators: typeof equipmentValidators;
   exerciseSelection: typeof exerciseSelection;
   exercises: typeof exercises;
   feedback: typeof feedback;
@@ -106,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   generateTemplates: typeof generateTemplates;
   gppWorkoutSessions: typeof gppWorkoutSessions;
   http: typeof http;
+  intakeValidators: typeof intakeValidators;
   intensityScaling: typeof intensityScaling;
   mcpAuth: typeof mcpAuth;
   mcpProtocol: typeof mcpProtocol;
@@ -135,6 +144,7 @@ declare const fullApi: ApiFromModules<{
   warmupSequences: typeof warmupSequences;
   weekMapping: typeof weekMapping;
   workoutCalendar: typeof workoutCalendar;
+  workoutEquipment: typeof workoutEquipment;
   workoutSessions: typeof workoutSessions;
 }>;
 

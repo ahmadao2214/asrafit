@@ -1,3 +1,5 @@
+import { sportTheme, type Scheme } from '../../sportTokens'
+import { hexRgb } from '../palette'
 import { HAIR_HIGH, HAIR_LOW, WIDTH } from './female'
 import { TAIL_POINTS, TAIL_RINGS, TAIL_SIDES } from './tail'
 
@@ -14,11 +16,142 @@ const SLIM = (() => {
   return fn + `return ${f(WIDTH[WIDTH.length - 1][1])};}`
 })()
 
+/** Paint for materials 10..16 (apparatus.ts), sRGB. The rim and the square are the board's Ember pen. */
+function apparatusPaint(scheme: Scheme): string {
+  const ember = hexRgb(sportTheme('basketball', scheme).marker.hex)
+  const [leather, seam, board, line, net] =
+    scheme === 'chalkboard'
+      ? [
+          [0.93, 0.36, 0.2],
+          [0.13, 0.075, 0.055],
+          [0.165, 0.143, 0.125],
+          [0.87, 0.82, 0.74],
+          [0.8, 0.75, 0.68],
+        ]
+      : [
+          [0.8, 0.27, 0.1],
+          [0.16, 0.07, 0.04],
+          [0.915, 0.885, 0.85],
+          [0.3, 0.25, 0.21],
+          [0.46, 0.41, 0.37],
+        ]
+  const rows = [leather, seam, ember, board, line, net, ember]
+  return `array<vec3f,7>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
+
+/**
+ * Paint for materials 17..28, sRGB: seven balls and their marks, then wood, navy, white, cord and
+ * a cricket ball's red.
+ * The gear is painted as itself on both boards; only the cords take the board's pen.
+ */
+function gearColours(scheme: Scheme): string {
+  const night = scheme === 'chalkboard'
+  const white = night ? [0.94, 0.92, 0.87] : [0.965, 0.95, 0.92]
+  const ink = [0.13, 0.12, 0.12]
+  const navy = night ? [0.27, 0.36, 0.5] : [0.13, 0.21, 0.33]
+  const optic = [0.83, 0.88, 0.2]
+  const stitch = [0.78, 0.2, 0.13]
+  const rows = [
+    [white, ink],
+    [[0.96, 0.77, 0.2], navy],
+    [optic, [0.36, 0.4, 0.08]],
+    [optic, white],
+    [white, stitch],
+    [optic, stitch],
+    [[0.55, 0.27, 0.13], white],
+    [[0.8, 0.58, 0.33], white],
+    [navy, white],
+    [white, ink],
+    [night ? [0.8, 0.75, 0.68] : [0.46, 0.41, 0.37], ink],
+    [[0.72, 0.13, 0.12], white],
+  ].flat()
+  return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
+
+// Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
+const CORD = ' if((m>26.5 && m<27.5) || m>42.5){return vec4f(col,1.);}\n'
+
+/** Paint for materials 40..47, sRGB: earth, grass, stone, water, its depths, a mat, its border and spray. */
+function placeColours(scheme: Scheme): string {
+  const rows =
+    scheme === 'chalkboard'
+      ? [
+          [0.52, 0.38, 0.26],
+          [0.45, 0.56, 0.33],
+          [0.56, 0.54, 0.5],
+          [0.25, 0.47, 0.6],
+          [0.1, 0.24, 0.35],
+          [0.18, 0.23, 0.32],
+          [0.72, 0.32, 0.19],
+          [0.87, 0.95, 0.98],
+        ]
+      : [
+          [0.71, 0.55, 0.39],
+          [0.38, 0.5, 0.26],
+          [0.62, 0.6, 0.56],
+          [0.5, 0.72, 0.82],
+          [0.33, 0.56, 0.69],
+          [0.72, 0.77, 0.84],
+          [0.93, 0.47, 0.3],
+          [0.7, 0.87, 0.94],
+        ]
+  return `array<vec3f,${rows.length}>(${rows.map((c) => `vec3f(${c.map(f).join(',')})`).join(',')})`
+}
+
+const GEAR_PAINT =
+  () => /* wgsl */ `// The payoff sports' gear, by material from 17. A ball's marks are drawn per pixel. They soften
+// over one pixel, sized from the camera: no derivatives, so this can sit behind a branch.
+fn gearPaint(k:i32,q:vec3f)->vec3f{
+ var night=${gearColours('chalkboard')};
+ var day=${gearColours('whiteboard')};
+ let dark=paint.bg.w<.5;
+ let base=select(day[2*k],night[2*k],dark);
+ if(k>6){return base;}
+ let r=max(length(q),1e-5);
+ let d=q/r;let a=abs(d);
+ let e=1.2/(scene.up.w*scene.viewport.x*r);
+ var mark=0.;
+ // Nearest of the twelve pentagons, and of the twenty hexagons between them.
+ let five=max(max(a.x*.5257+a.y*.8507,a.y*.5257+a.z*.8507),a.z*.5257+a.x*.8507);
+ if(k==0){mark=smoothstep(.935-.35*e,.935+.35*e,five);}
+ if(k==1){
+  let s=select(select(d.x/a.z,d.z/a.y,a.y>a.z),d.y/a.x,a.x>max(a.y,a.z));
+  mark=1.-smoothstep(.34-e,.34+e,abs(s));
+ }
+ if(k==2){
+  let six=max(max(max(a.y*.9342+a.z*.3568,a.z*.9342+a.x*.3568),a.x*.9342+a.y*.3568),(a.x+a.y+a.z)*.5774);
+  mark=smoothstep(.982-.19*e,.982+.19*e,max(five,six));
+ }
+ if(k>2 && k<6){
+  let seam=abs(length(vec2f(a.x-1.02,d.z))-.66);
+  mark=1.-smoothstep(.05-e,.05+e,seam);
+ }
+ if(k==6){
+  let z=abs(q.z);let w=.5*e*r;
+  mark=smoothstep(.084-w,.084+w,z)*(1.-smoothstep(.1-w,.1+w,z));
+ }
+ return mix(base,select(day[2*k+1],night[2*k+1],dark),mark);
+}
+// The ground a sport is played on, by material from 40.
+fn placePaint(k:i32)->vec3f{
+ var night=${placeColours('chalkboard')};
+ var day=${placeColours('whiteboard')};
+ return select(day[k],night[k],paint.bg.w<.5);
+}
+`
+
 /** Warm skin, sleeveless kit and Chalk-Cel lighting. The second pass resolves four
  * material/depth samples and draws the silhouette at a constant screen width.
  * `scene.hair.x` is 1 for the female athlete: her kit, her hair and the ponytail lofted from
- * `scene.tail`. At 0 every value is computed exactly as before she existed. */
-export const CHALK_SHADER = /* wgsl */ `
+ * `scene.tail`. At 0 every value is computed exactly as before she existed.
+ * `scene.hair.y` is how far the environment has faded into the board, 0 (drawn in full) to 1, and
+ * `scene.hair.z` the same for the athlete and what they hold.
+ * The gear program's depth range reaches 5 m each way, not 4: a long run-up starts that far out, and
+ * so does the goal seen from behind the ball. That program also keeps a flat foot's
+ * toe bend off exactly zero, where a software renderer returned a wrong angle and folded the toe.
+ * `paint.marker.w` is how far the working muscle has faded into skin and kit, 0 (inked in full,
+ * as in every exercise demo) to 1 (no pigment, edge or contour at all). */
+const chalkShader = (gear: boolean) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
@@ -89,7 +222,7 @@ fn grasp(pt:vec3f,anchor:vec3f)->vec3f{
    p+=u*max(0.,r+space-dot(d,u))*(1.-smoothstep(r+.009,r+.018,length(d)));
   }
  }
- return vec3f(p.xy,max(.0003,p.z));
+ return vec3f(p.xy,max(${gear ? 'select(.0003,-9.,scene.flags.x==3. && p.y<0.)' : '.0003'},p.z));
 }
 struct In {
  @location(0) point:vec4f, @location(1) normal:vec4f, @location(2) joints:vec4u,
@@ -98,7 +231,8 @@ struct In {
 struct Out {
  @builtin(position) position:vec4f, @location(0) normal:vec3f,
  @location(1) mat:vec4f, @location(2) local:vec3f,
- @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32
+ @location(3) world:vec3f, @location(4) @interpolate(flat) hand:u32, @location(5) facing:f32,
+ @location(6) @interpolate(flat) gone:f32
 }
 ${SLIM}
 fn tailPoint(i:i32)->vec3f{return scene.tail[clamp(i,0,${TAIL_POINTS - 1})].xyz;}
@@ -143,7 +277,7 @@ fn deform(v:In)->Out{
   let tv=tailVertex(u32(v.point.x),u32(v.point.y),a);p=tv.p;n=tv.n;
   local=transpose(mat3x3f(a[0].xyz,a[1].xyz,a[2].xyz))*(p-a[3].xyz);
  }
- if(v.joints.x<55u){
+ ${gear ? '// Skates ride the feet while there is ice, and close up under the shoe as it comes down to the floor.\n if(v.joints.x==57u && v.joints.y<55u){p=vec3f(p.xy,max(p.z,0.))*step(.5,a[0].x);}\n' : ''}if(v.joints.x<55u){
   if(v.joints.w==1u || v.joints.w==2u){
    let center=vec4f(select(v.point.x,v.m0.x*.255-.128+sign(v.point.x)*.191,v.joints.w==2u),0.,v.point.z,1.);
    p=grasp(p,(xf*center).xyz);
@@ -170,22 +304,23 @@ fn deform(v:In)->Out{
     let q=abs(p.xy-scene.equipment[2][3].xy);
     if(all(q<=scene.dims.xy) && p.z>scene.dims.z-.025){level=scene.dims.z;}
    }
-   let bend=clamp(atan2(-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
-   if(t>0.){
+   ${gear ? 'var' : 'let'} bend=clamp(atan2(${gear ? '1e-6' : ''}-fwd.z,up.z),0.,1.35)*(1.-smoothstep(.02,.07,sole.z-level));
+${gear ? '   if(scene.flags.x==3.){bend*=smoothstep(-.25,0.,sole.y);}\n' : ''}   if(t>0.){
     let h=v.point.z+.9605;
     p=sole+fwd*(cos(bend)*t-sin(bend)*h)+up*(sin(bend)*t+cos(bend)*h);
     let u=dot(n,up);let f=dot(n,fwd);
     n+=fwd*(cos(bend)*f-sin(bend)*u-f)+up*(sin(bend)*f+cos(bend)*u-u);
    }
-   p.z=max(p.z,level+.00035);
+${gear ? '   if(scene.flags.x==3.){level=select(0.,-9.,p.y<0.);}\n' : ''}   p.z=max(p.z,level+.00035);
   }
  }
- out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+.125*dot(p,scene.dir.xyz),1.);
+ out.position=vec4f((dot(p,scene.right.xyz)-scene.right.w)*scene.up.w,(dot(p,scene.up.xyz)-scene.dir.w)*scene.up.w*scene.viewport.z,.5+${gear ? '.1' : '.125'}*dot(p,scene.dir.xyz),1.);
  out.normal=vec3f(dot(n,scene.right.xyz),dot(n,scene.up.xyz),dot(n,scene.dir.xyz));
  let prim=dot(v.m0,paint.primary[0])+dot(v.m1,paint.primary[1])+dot(v.m2,paint.primary[2])+dot(v.m3,paint.primary[3]);
  let supp=dot(v.m0,paint.support[0])+dot(v.m1,paint.support[1])+dot(v.m2,paint.support[2])+dot(v.m3,paint.support[3]);
  out.mat=vec4f(v.point.w,v.normal.w,select(prim,0.,v.joints.w==2u),select(supp,0.,v.joints.w==2u));
  out.facing=dot(xf[1].xyz,scene.dir.xyz);out.local=local;out.world=p;out.hand=v.joints.w;
+ out.gone=select(${gear ? 'scene.hair.z' : '0.'},scene.hair.y,v.joints.x==57u);
  return out;
 }
 @vertex fn skin(v:In)->Out{return deform(v);}
@@ -213,7 +348,16 @@ fn insideGrip(p:vec3f)->bool {
  }
  return false;
 }
-@fragment fn chalkCel(v:Out)->@location(0) vec4f {
+fn ballSeam(q:vec3f)->f32{
+ let d=normalize(q+vec3f(1e-9,0.,0.));
+ return min(min(abs(d.y),abs(d.z)),abs(length(vec2f(abs(d.x)-1.02,d.z))-.66));
+}
+fn apparatusPaint(i:i32)->vec3f{
+ var night=${apparatusPaint('chalkboard')};
+ var day=${apparatusPaint('whiteboard')};
+ return select(day[i],night[i],paint.bg.w<.5);
+}
+${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
  let N=normalize(v.normal);
 
  let her=scene.hair.x>.5;
@@ -221,6 +365,8 @@ fn insideGrip(p:vec3f)->bool {
  // Her torso and bridge are narrower in bind space; seams are placed in the standard build.
  if(her){if(v.hand==3u){p.x/=slim(p.z);}if(v.hand==6u){p.x/=.80;}}
  let grain=hash(floor(v.position.xy));
+ let stitch=ballSeam(p);
+ let stitchWidth=.6*fwidth(stitch);
  let key=dot(N,normalize(vec3f(-.58,.77,.52)));
  let hl=key*.5+.5;
  let stepWidth=clamp(.48*fwidth(hl),.009,.048);
@@ -263,6 +409,12 @@ fn insideGrip(p:vec3f)->bool {
   if(t>.006 && t<.081 && h>.074 && abs(fract(t*50.)-.5)<.17){col*=.55;}
   col=mix(rubber,col,smoothstep(outsole-.002,outsole+.002,h));
   if(h<.005 && t>-.045){col=paint.trim.rgb;}
+ }else if(m>9.5){
+  // The ball and the hoop. Seams are drawn per pixel, so they stay smooth at any size.
+  let i=min(6,i32(m+.5)-10);
+  col=apparatusPaint(i);
+  if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
+${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){
@@ -277,6 +429,7 @@ fn insideGrip(p:vec3f)->bool {
  col+=vec3f(.09*(.5-grain)*select(.25,.48,m<.5 && !jerseyMask));
  col*=mix(1.,v.mat.y,.35);
  let ma=paint.marker.xyz;
+ let glow=1.-clamp(paint.marker.w,0.,1.);
 
  var core=v.mat.z;
  var help=v.mat.w;
@@ -326,7 +479,8 @@ fn insideGrip(p:vec3f)->bool {
  }
  // Upper back should not leak over the anterior armhole.
  if(bridge && paint.support[2].y>.5){help*=smoothstep(.025,.063,p.y)*smoothstep(-.14,.24,v.facing);}
- let support=mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe);
+ // The payoff sets hatch.w: a solid tint by that much. Everywhere else it is 0, and the hatching stands.
+ let support=select(mix(paint.shortsHigh.rgb,paint.hatch.rgb,stripe),mix(col,ma,paint.hatch.w),paint.hatch.w>0.);
  let band=vec3f(.034,.029,.025);
  let ds=clamp(fwidth(help)*.47,.025,.32);
  col=mix(col,support,smoothstep(.61-ds,.61+ds,help));
@@ -335,34 +489,51 @@ fn insideGrip(p:vec3f)->bool {
  let line=smoothstep(.46-dw*1.33,.46-dw*.88,core);
  let inside=smoothstep(.46-dw*.14,.46+dw*.27,core);
  let tint=ma*select(1.,.94,hem);
- col=mix(col,mix(band,tint,inside),line);
+ col=mix(col,mix(band,tint,inside),line*glow);
  if((v.hand==1u || v.hand==2u) && insideGrip(v.world)){discard;}
  let seat=trunk && z<.082 && z>-.1 && p.y>.038;
  if(seat){col=mix(col,vec3f(.074,.064,.059), .20*(1.-smoothstep(.001,.006,ax)));}
  // Alpha is a compact classification for the multisample resolve.
- // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary.
+ // 1..7 = skin, jersey, shorts, shoe, load, handle, set. 8 = primary. 11..13 = fading primary over skin, jersey, shorts.
+ // 14 = fading into the board, 15 = no inner outline.
  var material=select(1.,2.,jerseyMask);
  if(m>.5 && !(her && leg && m<1.5 && z<-.178)){material=select(3.,4.,m>1.5);}
  if(m>5.5){material=select(5.,select(6.,7.,m>7.5),m>6.5);}
  if(hairy){material=7.;}
- if(inside>.86){material=8.;}
+ // Edge-on faces of the thin hoop parts would be all outline.
+ if(m>12.5 && ${gear ? 'm<16.5 && ' : ''}N.z<.35 && (m<14.5 || m>15.5)){material=15.;}
+ if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}
  if(seat && ax<.007){material=9.;}
- return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
+ if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
+${gear ? CORD : ''} return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
 }
 @group(0) @binding(3) var lit:texture_multisampled_2d<f32>;
 @group(0) @binding(4) var depth:texture_depth_multisampled_2d;
 @vertex fn full(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
  return vec4f(array(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.))[i],0.,1.);
 }
+// A tap past the canvas would wrap to its far edge, where the hoop may be cut off.
+fn tap(q:vec2i)->f32{return textureLoad(lit,clamp(q,vec2i(0),vec2i(scene.viewport.xy)-1),0).a;}
+// How strongly a sample is outlined: fully, or by how much of a fading piece is left.
+fn outlined(a:f32)->f32{
+ if(a<=0.${gear ? ' || a>.998' : ''}){return 0.;}
+ return select(1.,1.-scene.hair.y,a>.876 && a<.94);
+}
 @fragment fn compose(@builtin(position) pos:vec4f)->@location(0) vec4f {
  let xy=vec2i(pos.xy);
  let halfSize=scene.viewport.xy*.5;
  let dark=paint.bg.w<.5;
- var sum=vec3f(0.);var coverage=0.;var solid=0.;var seatSeam=false;
+ let glow=1.-clamp(paint.marker.w,0.,1.);
+ // Fade the muscle contour out smoothly as glow drops toward .35.
+ let contour=glow*smoothstep(.35,.6,glow);
+ let fadeEdge=1.-smoothstep(0.,.85,glow);
+ var sum=vec3f(0.);var coverage=0.;var solid=0.;var muscle=0.;var seatSeam=false;
  for(var k=0;k<4;k++){
   let val=textureLoad(lit,xy,k);
   sum+=val.rgb*.25;coverage+=select(0.,.25,val.a>0.);
-  solid+=select(0.,.25,val.a>.5 && val.a<.63);seatSeam=seatSeam || (val.a>.56 && val.a<.63);
+  solid+=select(0.,.25,val.a>.5 && val.a<.63);
+  muscle+=select(0.,.25,(val.a>.5 && val.a<.563) || (val.a>.688 && val.a<.876));
+  seatSeam=seatSeam || (val.a>.56 && val.a<.63);
  }
  let px=scene.viewport.w;
  let ink=select(vec3f(.137,.103,.08),vec3f(1.,.943,.829),dark);
@@ -383,6 +554,8 @@ fn insideGrip(p:vec3f)->bool {
  if(solid<1. && !seatSeam){
   let center=round(textureLoad(lit,xy,0).a*255.);
   let mat=floor(center/16.);
+  let isFade=mat>10.5 && mat<13.5;
+  let baseMat=select(mat,mat-10.,isFade);
   let nz=fract(center/16.);
   let radius=.86;
   var edge=0.;var activeCount=0.;var rim=0.;
@@ -391,25 +564,27 @@ fn insideGrip(p:vec3f)->bool {
    // skip the depth/normal/material work on empty tiles.
    if(coverage==0.){
     let a=vec2i(i32(round(px*radius)),0);
-    rim=f32(textureLoad(lit,xy+a,0).a>0.)+f32(textureLoad(lit,xy-a,0).a>0.)+
-        f32(textureLoad(lit,xy+a.yx,0).a>0.)+f32(textureLoad(lit,xy-a.yx,0).a>0.);
+    rim=outlined(tap(xy+a))+outlined(tap(xy-a))+outlined(tap(xy+a.yx))+outlined(tap(xy-a.yx));
     rim*=1.63;
    }else{
    for(var i=0;i<8;i++){
     let a=f32(i)*.785398;
     let dir=vec2f(cos(a),sin(a));
     let q=xy+vec2i(round(dir*px*radius));
-    let k=round(textureLoad(lit,q,0).a*255.);
+    let k=round(tap(q)*255.);
     let other=floor(k/16.);
-    if(other==8.){activeCount+=1.;}
+    let otherFade=other>10.5 && other<13.5;
+    let otherBase=select(other,other-10.,otherFade);
+    if(other==8. || otherFade){activeCount+=1.;}
     if(other>0. && other!=15.){
-     rim+=1.;
-     if(mat>0. && mat!=15. && other!=8. && other!=9.){
+     rim+=outlined(k/255.);
+     if(baseMat>0. && baseMat<14. && other!=14. && other!=8. && other!=9.){
       let dz=(textureLoad(depth,q,0)-z)*8.;
       let overlap=smoothstep(.046,.108,dz);
-      let boundary=f32(mat!=other && mat<other);
+      let boundary=f32(baseMat!=otherBase && baseMat<otherBase);
       let crease=smoothstep(.54,.87,abs(nz-fract(k/16.)))*smoothstep(.015,.048,dz);
-      edge=max(edge,max(max(overlap,crease),boundary));
+      let w=select(1.,fadeEdge,isFade || otherFade);
+      edge=max(edge,max(max(overlap,crease),boundary)*w);
      }
     }
    }
@@ -421,18 +596,27 @@ fn insideGrip(p:vec3f)->bool {
    shadow=vec4f(ink*a,a)+shadow*(1.-a);
   }
   if(coverage>0.){
-   let line=select(vec3f(.112,.08,.061),vec3f(.963,.91,.82),dark && (mat==3. || mat==4. || mat==5. || mat==7.));
+   let line=select(vec3f(.112,.08,.061),vec3f(.963,.91,.82),dark && (baseMat==3. || baseMat==4. || baseMat==5. || baseMat==7.));
    shaded=mix(shaded,line*coverage,edge*.56);
-   if(activeCount>0. && solid<.5 && !(mat==3. && activeCount>=3.)){
+   if(activeCount>0. && muscle<.5 && !(baseMat==3. && activeCount>=3.)){
     let stroke=vec3f(.034,.029,.025);
-    shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77));
+    shaded=mix(shaded,stroke*coverage,min(1.,activeCount*.77)*contour);
    }
    // A partially covered triangle on the pelvis may expose one sample of a
    // hidden shorts edge. Seal only surrounded samples, preserving the seam.
-   if(activeCount>=6. && (mat==3. || mat==8.) && coverage==1.){shaded=paint.marker.rgb;}
+   if(activeCount>=6. && (baseMat==3. || mat==8. || isFade) && coverage==1.){shaded=mix(shaded,paint.marker.rgb,contour);}
   }
  }
  let fg=vec4f(shaded,coverage)+shadow*(1.-coverage);
  return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);
 }
 `
+
+/** Every exercise, and the dunk. */
+export const CHALK_SHADER = chalkShader(false)
+/**
+ * The same with the payoff sports' gear. It is a second program because any added code, even
+ * behind a branch, lets the GPU's compiler round the shared parts differently: a pixel here and
+ * there in the demos would change.
+ */
+export const CHALK_GEAR_SHADER = chalkShader(true)

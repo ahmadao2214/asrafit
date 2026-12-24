@@ -54,8 +54,9 @@ export const FIRST_RUN_STEP_INDEX: Record<FirstRunStepName, number> = {
   sport: 1,
   season: 2,
   days: 3,
-  about: 4,
-  reveal: 5,
+  equipment: 4,
+  about: 5,
+  reveal: 6,
 }
 
 export interface TelemetryRuntimeContext {

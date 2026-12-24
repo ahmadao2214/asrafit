@@ -138,6 +138,20 @@ describe('training days', () => {
 describe('isComplete', () => {
   it('needs every answer, with "No set season" counting as answered', () => {
     expect(isComplete(complete)).toBe(true)
+    expect(
+      isComplete({
+        ...complete,
+        equipmentPreset: 'home',
+        equipmentSetup: { mode: 'home', gear: [] },
+      })
+    ).toBe(false)
+    expect(
+      isComplete({
+        ...complete,
+        equipmentPreset: 'bodyweight',
+        equipmentSetup: { mode: 'home', gear: [] },
+      })
+    ).toBe(true)
     expect(isComplete({ ...complete, seasonStart: undefined })).toBe(false)
     expect(isComplete({ ...complete, sportId: undefined })).toBe(false)
     expect(isComplete({ ...complete, trainingDays: [] })).toBe(false)
@@ -166,6 +180,12 @@ describe('intakeArgs', () => {
   it('leaves weeksUntilSeason out with no set season', () => {
     expect(intakeArgs(complete, NOW).weeksUntilSeason).toBeUndefined()
   })
+
+  it('never sends the strength answer, which an older server would refuse', () => {
+    expect(intakeArgs({ ...complete, strengthTrainingExperience: '3+' }, NOW)).toEqual(
+      intakeArgs(complete, NOW)
+    )
+  })
 })
 
 describe('seasonStartForWeeks', () => {
@@ -190,5 +210,27 @@ describe('first training day', () => {
   it('is the next training day otherwise', () => {
     expect(dayLabel(firstTrainingDate([1, 3, 5], NOW), NOW)).toBe('Tomorrow')
     expect(dayLabel(firstTrainingDate([3], NOW), NOW)).toBe('Wed, Nov 18')
+  })
+})
+
+describe('intakeArgs and the equipment step', () => {
+  it('sends the setup, never the step\u2019s own choice or remembered gear', () => {
+    const args = intakeArgs(
+      {
+        sportId: 's',
+        seasonStart: null,
+        trainingDays: [1, 3, 5],
+        equipmentSetup: { mode: 'gym', gear: [] },
+        equipmentPreset: 'gym',
+        homeGear: ['band'],
+        ageGroup: '18-35',
+        ageCheck: 1,
+        years: 'new',
+      },
+      NOW
+    )
+    expect(args.equipmentSetup).toEqual({ mode: 'gym', gear: [] })
+    expect(args).not.toHaveProperty('equipmentPreset')
+    expect(args).not.toHaveProperty('homeGear')
   })
 })

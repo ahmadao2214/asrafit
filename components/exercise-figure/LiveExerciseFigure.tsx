@@ -27,6 +27,8 @@ export interface LiveExerciseFigureProps {
   skinTone?: SkinTone
   /** Hold the opening pose for comparing colours in Settings. */
   holdOpeningPose?: boolean
+  /** Rest on the teaching pose, for a figure behind a sheet or in the background. Default false. */
+  paused?: boolean
   /** Width in points. The height follows the motion's frame shape. */
   width: number
   /** Tallest the figure may be, points. A motion that would be taller is drawn narrower. */
@@ -53,6 +55,7 @@ export function LiveExerciseFigure({
   athlete = 'standard',
   skinTone,
   holdOpeningPose = false,
+  paused: pausedProp = false,
   width: room,
   maxHeight,
   fallback,
@@ -78,7 +81,7 @@ export function LiveExerciseFigure({
   const initialTime = holdOpeningPose ? 0 : (FIGURE_KEY_PHASE[clip] ?? 0) * player.period
   // Reduce Motion (or not yet known): hold one frame instead of looping
   const reducedMotion = useReducedMotion()
-  const paused = holdOpeningPose || reducedMotion !== false
+  const paused = Boolean(pausedProp) || holdOpeningPose || reducedMotion !== false
   const turn = useFigureTurn(player, paused, turnLabel !== undefined)
   const aspect = player.motion.consts.camera.aspect
   // whole points, and never past the limit, even one that is a fraction

@@ -1,0 +1,28 @@
+# Start with a fresh, signed-out Save your plan sheet in the test app on
+# iPad. Use the on-screen keyboard. The invalid email never leaves the form.
+appId: com.offseason.asrafit
+---
+- assertVisible:
+    id: save-plan-accept
+- tapOn:
+    id: save-plan-accept
+- scrollUntilVisible:
+    element:
+      id: save-plan-email-input
+    direction: DOWN
+- tapOn:
+    id: save-plan-email-input
+- inputText: "missing-domain"
+- waitForAnimationToEnd
+- assertVisible:
+    id: save-plan-email-input
+- takeScreenshot: save-plan-email-keyboard
+- scrollUntilVisible:
+    element:
+      id: save-plan-submit
+    direction: DOWN
+- tapOn:
+    id: save-plan-submit
+- assertVisible:
+    id: save-plan-email-error
+- takeScreenshot: save-plan-validation-keyboard

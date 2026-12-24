@@ -294,3 +294,36 @@ it('never overwrites a fresh check during overlapping expiry without Web Locks',
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+it('leaves another account’s shared draft alone when a suspended tab wakes', async () => {
+  const localStorage = storage()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage, sessionStorage: storage() },
+  })
+  try {
+    const { createWebDraftStore } =
+      require('../firstRunStorage.web') as typeof import('../firstRunStorage.web')
+    const suspended = createWebDraftStore()
+    await suspended.save({ answers: { sportId: 'soccer' }, lastStep: 'reveal' }, 'alice')
+    // Bob starts over in another tab and answers.
+    const other = createWebDraftStore()
+    await other.load('bob')
+    await other.save({ lastStep: 'promise' }, 'bob')
+    await other.save({ answers: { sportId: 'golf' }, lastStep: 'season' }, 'bob')
+    const bobs = localStorage.getItem(DRAFT_KEY)
+
+    // The tab wakes still believing Alice is there.
+    await suspended.save({ answers: { years: 'new' } }, 'alice')
+    await suspended.clear('alice')
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(bobs)
+    // Then Clerk tells it: Bob finds the answers he already gave.
+    await suspended.save({ lastStep: 'promise' }, 'bob')
+    expect(suspended.current()).toMatchObject({ answers: { sportId: 'golf' }, account: 'bob' })
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)!).answers).toEqual({ sportId: 'golf' })
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})

@@ -9,6 +9,7 @@ export const STEP_ROUTES = {
   sport: '/(first-run)/sport',
   season: '/(first-run)/season',
   days: '/(first-run)/days',
+  equipment: '/(first-run)/equipment',
   about: '/(first-run)/about',
   reveal: '/(first-run)/reveal',
 } as const satisfies Record<FirstRunStep, string>
