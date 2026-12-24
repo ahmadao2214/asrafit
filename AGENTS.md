@@ -131,7 +131,7 @@ Copy the setup from the nearest example rather than starting from scratch. A com
 
 - Component: `components/system/__tests__/TypographyButton.test.tsx`
 - Screen: `app/__tests__/training-science.test.tsx`
-- Lib: `lib/__tests__/calculations.test.ts`
+- Lib: `lib/__tests__/weeksOnPlan.test.ts`
 - Convex: `convex/__tests__/userMaxes.test.ts`, and with `convex-test`: `convex/__tests__/authGuards.test.ts`
 
 ### Running Tests
