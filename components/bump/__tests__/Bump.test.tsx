@@ -154,6 +154,16 @@ describe('Bump', () => {
     expect(thin).toHaveBeenCalled()
   })
 
+  it('does not wait longer on a phone that draws nine frames a second', () => {
+    jest
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((draw) => Number(setTimeout(() => draw(Date.now()), 110)))
+    render(bump())
+    layOut()
+    wait(3600)
+    expect(knocks()).toHaveLength(1)
+  })
+
   it('asks for no more frames once it is gone', () => {
     const view = render(bump())
     layOut()

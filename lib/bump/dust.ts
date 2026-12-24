@@ -1,7 +1,8 @@
 /**
  * The chalk the bump throws: puffs that billow out as clumps of grains, hang,
  * drift, get swept by a finger, and fade. The only part of the finish worked
- * out anew for every frame, so the grains live in flat arrays.
+ * out anew for every frame, so the grains live in flat arrays and nothing is
+ * made per grain: a phone would stop to clean up right on the hit.
  */
 import { seeded } from './art'
 
@@ -87,7 +88,8 @@ export class ChalkDust {
   private throwGrain(x: number, y: number, px: number, py: number, width: number, scale: number) {
     const { random } = this
     const angle = random() * Math.PI * 2
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
     // 0 in the middle of the puff, 1 at its edge
     const out = Math.pow(random(), 0.62)
     const push = out * width * 1.5
@@ -134,7 +136,8 @@ export class ChalkDust {
       if (age[i] >= life[i]) continue
       live = true
       age[i] += dt
-      const [gx, gy] = [x[i], y[i]]
+      const gx = x[i]
+      const gy = y[i]
       // It settles slowly, on air that is never quite still
       vx[i] = vx[i] * drag + Math.sin(gy * 0.021 + clock * 0.9 + (i % 7) * 0.3) * 30 * dt
       vy[i] = vy[i] * drag + (18 + Math.cos(gx * 0.019 - clock * 0.7 + (i % 5) * 0.3) * 26) * dt

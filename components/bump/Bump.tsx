@@ -21,6 +21,8 @@ import { BumpCanvas } from './BumpCanvas'
 const GRAINS = Platform.OS === 'web' ? 5200 : 3600
 /** The longest step one frame takes: after a stall the fists carry on, they don't jump. */
 const LONGEST_FRAME = 0.034
+/** Waiting for the bump keeps to the clock, so a slow phone doesn't wait longer. */
+const LONGEST_WAITING_FRAME = 0.25
 /** Working out a frame should leave time to draw it. Over this, there is less chalk. */
 const FRAME_BUDGET_MS = 9
 const FRAMES_TO_JUDGE = 4
@@ -98,7 +100,8 @@ export function Bump({
       safely(() => {
         frame = 0
         const began = performance.now()
-        const dt = last ? Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000) : 0
+        const longest = bump.current === 'waiting' ? LONGEST_WAITING_FRAME : LONGEST_FRAME
+        const dt = last ? Math.min(longest, Math.max(0, now - last) / 1000) : 0
         last = now
         const moving = bump.advance(dt)
         drawRef.current?.(bump)
