@@ -215,6 +215,23 @@ describe('payoff motions', () => {
     }
   )
 
+  it.each(LEAVERS)('%s fades out and never cuts when Sharpen is tapped (regression)', (sport) => {
+    const categoryId = CASES.find(([, s]) => s === sport)![2]
+    const player = createPayoffSequencePlayer({ sport, categoryId })
+    player.selectPhase('sharpen')
+    let was = 0
+    let most = 0
+    let jump = 0
+    play(player, 0, 4, (b) => {
+      const now = faded(b)
+      jump = Math.max(jump, now - was)
+      most = Math.max(most, now)
+      was = now
+    })
+    expect(most).toBeGreaterThan(0.9)
+    expect(jump).toBeLessThan(0.5)
+  })
+
   const runners = LEAVERS.filter((sport) => !LIERS.includes(sport))
   it.each(runners)('%s runs right out of the picture before the base fades in', (sport) => {
     const categoryId = CASES.find(([, s]) => s === sport)![2]
