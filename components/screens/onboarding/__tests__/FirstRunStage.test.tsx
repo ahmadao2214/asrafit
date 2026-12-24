@@ -1,5 +1,5 @@
 import React from 'react'
-import { Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -75,6 +75,23 @@ describe('the scorebug', () => {
     render(<Page step={2} onBack={onBack} />, { wrapper })
     fireEvent.press(screen.getByText('2/6'))
     expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps every cell its width, whatever the sport and answers', () => {
+    const cells = ['sport', 'season', 'days', 'equipment', 'about']
+    const widths = () =>
+      cells.map(
+        (key) =>
+          StyleSheet.flatten(
+            screen.getByTestId(`first-run-progress-cell-${key}`, { includeHiddenElements: true })
+              .props.style
+          ).width
+      )
+    const { rerender } = render(<Page step={1} sport="golf" />, { wrapper })
+    const before = widths()
+    expect(before.reduce((sum, width) => sum + parseFloat(width), 0)).toBeCloseTo(100)
+    rerender(<Page step={1} sport="volleyball" scorebug={{ ...answers, ageGroup: '18-35' }} />)
+    expect(widths()).toEqual(before)
   })
 
   it('opens each answered question from its cell, and no other', () => {
