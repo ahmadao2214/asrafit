@@ -25,6 +25,13 @@ describe('holdsAfter', () => {
     expect(holdsAfter([past, open], false, '2030-01-10')).toEqual([past])
     expect(holdsAfter([open], false, '2030-01-09')).toEqual([])
   })
+
+  it('leaves a newer hold, or a newer day back, to a tap that arrives late', () => {
+    expect(holdsAfter([past, open], false, '2030-01-07')).toEqual([past, open])
+    expect(holdsAfter([past], true, '2030-01-03')).toEqual([past])
+    // Further west, the same day can still be yesterday
+    expect(holdsAfter([past], true, '2030-01-04')).toEqual([past, { from: '2030-01-04' }])
+  })
 })
 
 describe('setHold', () => {

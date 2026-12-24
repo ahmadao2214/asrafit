@@ -6,7 +6,7 @@ import { localDayArgs } from '../lib/weeksOnPlan'
 import { athleteToday, isoDate, isRealDate, possibleDay, type AthleteDay } from './athleteClock'
 import { requireCurrentUser } from './authHelpers'
 import { loadProgramCompletion } from './programCompletion'
-import { addDays, calendarWeeks } from './trainingDays'
+import { addDays, calendarWeeks, parseDate } from './trainingDays'
 
 /** A tap made offline keeps its own date for this long. */
 const LATEST_ARRIVAL_DAYS = 14
@@ -61,7 +61,10 @@ export function isHeld(holds: readonly StreakHold[] | undefined): boolean {
   return !!holds?.some((hold) => hold.until === undefined)
 }
 
-/** The holds once the athlete says they're hurt or away today, or back. */
+/**
+ * The holds once the athlete says they're hurt or away today, or back. A tap that
+ * arrives late and is older than the last thing they said changes nothing.
+ */
 export function holdsAfter(
   holds: readonly StreakHold[],
   held: boolean,
@@ -69,6 +72,14 @@ export function holdsAfter(
 ): StreakHold[] {
   const open = holds.find((hold) => hold.until === undefined)
   if (held === !!open) return [...holds]
+  const lastSaid =
+    open?.from ??
+    holds
+      .flatMap(({ until }) => until ?? [])
+      .sort()
+      .at(-1)
+  // A day of slack: further west, the same day can still be yesterday
+  if (lastSaid && today < isoDate(addDays(parseDate(lastSaid), -1))) return [...holds]
   if (!open) return [...holds, { from: today }]
   // Back the same day (or further west than where it began): it held nothing
   const others = holds.filter((hold) => hold !== open)
