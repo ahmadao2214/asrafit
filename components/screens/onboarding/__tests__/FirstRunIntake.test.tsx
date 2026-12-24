@@ -278,6 +278,10 @@ describe('Step 2, the date', () => {
       wrapper,
     })
     expect(circles()).toEqual(['season-day-2027-05-15-circle'])
+    // React Native Web drops accessibilityState, so the web needs aria-pressed.
+    const pressed = (day: number) =>
+      screen.getByTestId(`season-day-2027-05-${day}`).props['aria-pressed']
+    expect([pressed(15), pressed(16)]).toEqual([true, false])
     expect(canContinue()).toBe(true)
     press('season-day-2027-05-16')
     expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')

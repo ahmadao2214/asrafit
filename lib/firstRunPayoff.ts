@@ -184,7 +184,7 @@ export interface PhaseSpec {
   weeks: string
   /**
    * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Build and Train span whole weeks from the
-   * first training day; Sharpen ends on the final workout so it can't pass the first game.
+   * first training day; Sharpen ends on the final workout so it can't pass the athlete's date.
    */
   dateRange: string
 }
