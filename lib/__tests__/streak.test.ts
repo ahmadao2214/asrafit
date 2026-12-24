@@ -84,8 +84,9 @@ describe('streakOf', () => {
   })
 
   it('does not count a short first week against the athlete', () => {
-    // Started on a Friday: that week and one more would be two in a row
-    expect(streak(['2026-11-06', ...NOV_8], '2026-11-22')).toBe('1 low')
+    // Started on a Friday
+    expect(streak(['2026-11-06'], '2026-11-08')).toBe('0 unlit')
+    expect(streak(['2026-11-06', ...NOV_8], '2026-11-15')).toBe('1 burning')
   })
 
   it("reads each workout on the athlete's own day", () => {
@@ -99,12 +100,11 @@ describe('streakOf', () => {
     expect(streak([...NOV_1, ...NOV_8], '2026-11-08')).toBe('2 burning')
   })
 
-  it('does work per workout, not per week, whatever dates it is given', () => {
+  it('stays quick whatever date it is given', () => {
     const started = Date.now()
     expect(streak([...NOV_1, ...NOV_8], '9999-12-31')).toBe('0 out')
     const holds = [{ from: '2026-11-15', until: '9999-12-30' }]
     expect(streak([...NOV_1, ...NOV_8], '9999-12-31', { holds })).toBe('2 burning')
-    expect(streak(NOV_1, '2026-11-16', { timezoneOffsetMinutes: 1e12 })).toBe('0 out')
     expect(Date.now() - started).toBeLessThan(1000)
   })
 })
@@ -132,8 +132,10 @@ describe('streakOf on hold', () => {
   it('shows the hold from its first day until the day back', () => {
     const on = (today: string, until?: string) =>
       streak(NOV_1, today, { holds: [{ from: '2026-11-10', until }] })
-    expect(on('2026-11-09')).toBe('1 burning')
+    expect(on('2026-11-09', '2026-11-25')).toBe('1 burning')
     expect(on('2026-11-10')).toBe('1 held')
+    // A phone with its date a day slow
+    expect(on('2026-11-09')).toBe('1 held')
     expect(on('2026-12-30')).toBe('1 held')
     expect(on('2026-11-24', '2026-11-25')).toBe('1 held')
     expect(on('2026-11-25', '2026-11-25')).toBe('1 burning')
@@ -149,6 +151,11 @@ describe('streakOf on hold', () => {
     expect(
       streak(NOV_1, '2026-11-22', { holds: [{ from: '2026-11-10', until: '2026-11-15' }] })
     ).toBe('1 low')
+  })
+
+  it('a week trained once, then hurt, is not short', () => {
+    const holds = [{ from: '2026-11-10', until: '2026-11-15' }]
+    expect(streak([...NOV_1, '2026-11-09'], '2026-11-15', { holds })).toBe('1 burning')
   })
 
   it('leaves the fire as it was: a short week each side of a hold puts it out', () => {

@@ -3,9 +3,12 @@ import type { Doc } from './_generated/dataModel'
 import { mutation } from './_generated/server'
 import { streakOf, type Streak, type StreakHold } from '../lib/streak'
 import { localDayArgs } from '../lib/weeksOnPlan'
-import { athleteToday, isoDate, possibleDay, type AthleteDay } from './athleteClock'
+import { athleteToday, isoDate, isRealDate, possibleDay, type AthleteDay } from './athleteClock'
 import { requireCurrentUser } from './authHelpers'
-import { calendarWeeks } from './trainingDays'
+import { addDays, calendarWeeks } from './trainingDays'
+
+/** A tap made offline keeps its own date for this long. */
+const LATEST_ARRIVAL_DAYS = 14
 
 type LocalDay = { today: string; timezoneOffsetMinutes: number }
 
@@ -50,27 +53,32 @@ export function holdsAfter(
 }
 
 /**
- * Puts the streak on hold from the athlete's today, or takes it off. Saying
+ * Puts the streak on hold from the day the athlete tapped, or takes it off. Saying
  * the same thing twice changes nothing. The workouts stay where they are.
  */
 export const setHold = mutation({
   args: {
     held: v.boolean(),
+    /** The athlete's local date when they tapped, YYYY-MM-DD: it can arrive days later. */
+    today: v.string(),
     timezoneOffsetMinutes: v.number(),
     // The account it is for, so one saved late can't land on another.
     expectedClerkId: v.string(),
   },
   returns: v.null(),
-  handler: async (ctx, { held, timezoneOffsetMinutes, expectedClerkId }) => {
+  handler: async (ctx, { held, today, timezoneOffsetMinutes, expectedClerkId }) => {
     const user = await requireCurrentUser(ctx, expectedClerkId)
     const program = await ctx.db
       .query('user_programs')
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .first()
     if (!program) throw new Error('No program found')
-    const today = isoDate(athleteToday(possibleDay({ timezoneOffsetMinutes })))
+    const now = athleteToday(possibleDay({ timezoneOffsetMinutes }))
+    const earliest = isoDate(addDays(now, -LATEST_ARRIVAL_DAYS))
+    const tapped =
+      isRealDate(today) && today >= earliest && today < isoDate(now) ? today : isoDate(now)
     await ctx.db.patch(program._id, {
-      streakHolds: holdsAfter(program.streakHolds ?? [], held, today),
+      streakHolds: holdsAfter(program.streakHolds ?? [], held, tapped),
       updatedAt: Date.now(),
     })
     return null

@@ -76,62 +76,49 @@ export function streakOf({
     until: until === undefined ? Infinity : dateToDayNumber(until),
   }))
   const holdIn = (week: number) =>
-    held.find(({ from, until }) => from < weekStart(week + 1) && until > weekStart(week))
+    held.some(({ from, until }) => from < weekStart(week + 1) && until > weekStart(week))
 
-  const trainedDays = new Set(completedAt.map((ts) => toLocalDayNumber(ts, timezoneOffsetMinutes)))
   const daysInWeek = new Map<number, number>()
-  for (const day of trainedDays) {
+  for (const day of new Set(completedAt.map((ts) => toLocalDayNumber(ts, timezoneOffsetMinutes)))) {
     daysInWeek.set(weekOf(day), (daysInWeek.get(weekOf(day)) ?? 0) + 1)
   }
 
-  /**
-   * Short weeks among the untrained ones from `start` up to `end`. It stops at
-   * the ones that matter and jumps over a hold, so a date far off costs nothing.
-   */
-  const shortBetween = (start: number, end: number) => {
-    const last = Math.min(end, currentWeek)
-    let short = 0
-    let week = start
-    while (week < last && short < SHORT_WEEKS_OUT) {
-      const hold = holdIn(week)
-      if (hold) {
-        week = weekOf(hold.until - 1) + 1
-      } else {
-        if (plannedInWeek?.(week) !== 0) short++
-        week++
-      }
-    }
-    return short
-  }
-
+  // From the first week trained. Nothing before the first kept one can cost
+  // anything, so a short first week needs no rule of its own. Workouts dated
+  // after "today" (clock skew) still count.
+  const trained = [...daysInWeek.keys()]
+  const last = Math.max(currentWeek, ...trained)
   let weeks = 0
   let short = 0
   let everKept = false
-  const miss = (count: number) => {
-    short += count
-    if (short >= SHORT_WEEKS_OUT) weeks = 0
-  }
-
-  // Walk only the weeks with workouts, so the work is bounded by their number.
-  // Workouts dated after "today" (clock skew) still count.
-  const trainedWeeks = [...daysInWeek.keys()].sort((a, b) => a - b)
-  const firstWeek = trainedWeeks[0]
-  let next = firstWeek
-  for (const week of trainedWeeks) {
-    miss(shortBetween(next, week))
-    if (daysInWeek.get(week)! >= daysToKeep(plannedInWeek?.(week) ?? workoutsPerWeek)) {
+  for (let week = Math.min(...trained); week <= last; week++) {
+    const days = daysInWeek.get(week) ?? 0
+    const planned = () => plannedInWeek?.(week) ?? workoutsPerWeek
+    if (days > 0 && days >= daysToKeep(planned())) {
       weeks++
       short = 0
       everKept = true
-    } else if (week !== firstWeek && week < currentWeek && !holdIn(week)) {
-      miss(1)
+    } else if (
+      week < currentWeek &&
+      // Once it is out, planned days no longer matter: a date far off stays cheap
+      short < SHORT_WEEKS_OUT &&
+      !holdIn(week) &&
+      planned() !== 0
+    ) {
+      short++
+      if (short === SHORT_WEEKS_OUT) weeks = 0
     }
-    next = week + 1
   }
-  if (firstWeek !== undefined) miss(shortBetween(next, currentWeek))
 
   const fire = (): Fire => {
-    if (held.some(({ from, until }) => from <= todayNumber && todayNumber < until)) return 'held'
+    // One still open counts whatever the phone's date says
+    if (
+      held.some(
+        ({ from, until }) => until === Infinity || (from <= todayNumber && todayNumber < until)
+      )
+    ) {
+      return 'held'
+    }
     if (!everKept) return 'unlit'
     if (weeks === 0) return 'out'
     return short > 0 ? 'low' : 'burning'

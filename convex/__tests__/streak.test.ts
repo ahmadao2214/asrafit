@@ -33,10 +33,13 @@ describe('setHold', () => {
     const s = await setup(undefined)
     await s.train('W1D1', 7)
     await s.train('W1D2', 9)
-    const hold = (held: boolean, day: number, expectedClerkId = 'clerk_d') => {
-      clock.now = at(day)
-      const { timezoneOffsetMinutes } = dayOf(day)
-      return s.me.mutation(api.streak.setHold, { held, timezoneOffsetMinutes, expectedClerkId })
+    const hold = (
+      held: boolean,
+      day: number,
+      { arrives = day, expectedClerkId = 'clerk_d' } = {}
+    ) => {
+      clock.now = at(arrives)
+      return s.me.mutation(api.streak.setHold, { held, ...dayOf(day), expectedClerkId })
     }
     const onToday = async (day: number) => (await s.calendar(day)).streak
     return { ...s, hold, onToday }
@@ -66,9 +69,23 @@ describe('setHold', () => {
     expect(await s.onToday(28)).toEqual({ weeks: 0, fire: 'out' })
   })
 
+  it('keeps the day of a tap that arrives late, within two weeks', async () => {
+    const s = await athlete()
+    await s.hold(true, 19, { arrives: 20 })
+    expect((await s.program()).streakHolds).toEqual([{ from: iso(19) }])
+    await s.hold(false, 20, { arrives: 40 })
+    expect((await s.program()).streakHolds).toEqual([{ from: iso(19), until: iso(40) }])
+  })
+
+  it('does not take a day that is still to come', async () => {
+    const s = await athlete()
+    await s.hold(true, 25, { arrives: 14 })
+    expect((await s.program()).streakHolds).toEqual([{ from: iso(14) }])
+  })
+
   it('refuses a tap meant for another account', async () => {
     const s = await athlete()
-    await expect(s.hold(true, 14, 'clerk_other')).rejects.toThrow()
+    await expect(s.hold(true, 14, { expectedClerkId: 'clerk_other' })).rejects.toThrow()
     expect(await s.program()).not.toHaveProperty('streakHolds')
   })
 })
