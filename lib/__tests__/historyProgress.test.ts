@@ -243,6 +243,26 @@ describe('the phases', () => {
     expect(phaseById(progress, weekIn(progress, weekOn('2026-11-17'))!.phase)?.word).toBe('Train')
   })
 
+  it('share a week when an early check-in starts the next one before the last ends', () => {
+    // Build to January 31, a Sunday, and Train from the Friday before
+    const phases = [
+      { phase: 'GPP' as const, from: '2027-01-03', to: '2027-01-31', locked: false },
+      { phase: 'SPP' as const, from: '2027-01-29', to: '2027-02-27', locked: false },
+    ]
+    const rows = [
+      done('2027-01-05'),
+      done('2027-01-28'),
+      done('2027-01-30', { phase: 'SPP' }),
+      done('2027-02-01', { phase: 'SPP' }),
+    ]
+    const progress = progressOf(rows, { phases }, '2027-02-02')
+    expect(ruler(progress)).toEqual(['Build 2027-01-03 4', 'Train 2027-01-31 4'])
+    expect(progress.phases.map(({ done: count, target }) => [count, target])).toEqual([
+      [3, 12],
+      [1, 12],
+    ])
+  })
+
   it('stretch over the wait for a late check-in', () => {
     const [build, train, sharpen] = phasesFrom('2026-10-18')
     const later = (phase: typeof train) => ({

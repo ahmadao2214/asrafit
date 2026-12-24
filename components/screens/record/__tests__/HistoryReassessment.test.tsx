@@ -6,11 +6,11 @@ import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { CheckInScreen } from '../CheckInScreen'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
-import { HistoryScreen, sessionMeta } from '../HistoryScreen'
+import { HistoryScreen } from '../HistoryScreen'
 import { SAMPLE_MAXES, parsePounds } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
 import { ReassessmentScreen, reassessmentSummary, type NextStepChoice } from '../ReassessmentScreen'
-import { HISTORY_SESSIONS, historyData } from './fixtures/history'
+import { historyData } from './fixtures/history'
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../../../jest/reanimatedMock'))
@@ -97,48 +97,21 @@ describe('HistoryEmptyScreen', () => {
 })
 
 describe('HistoryScreen', () => {
-  it('formats a session as date · minutes · phase', () => {
-    expect(sessionMeta(HISTORY_SESSIONS[0])).toBe('Wed, Nov 25 · 45 min · Build')
-  })
-
-  it.each(SCHEMES)(
-    'puts the week, the streak in marker and the total over the calendar on %s',
-    (scheme) => {
-      const theme = sportTheme('soccer', scheme)
-      const rendered = render(<HistoryScreen sport="soccer" scheme={scheme} {...historyData()} />, {
-        wrapper: AllTheProviders,
-      })
-
-      expect(flatStyle(rendered.getByTestId('history')).backgroundColor).toBe(
-        theme.instrumentBackground.hex
-      )
-      expect(boardsOf(rendered)).toHaveLength(0)
-      expect(rendered.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
-      const streak = rendered.getByTestId('history-streak')
-      expect(streak).toHaveTextContent('3 weeks on plan')
-      expect(flatStyle(streak).color).toBe(theme.marker.hex)
-      expect(rendered.getByTestId('history-supporting')).toHaveTextContent(
-        '43 workouts, 2.5 a week over the last 4 full weeks'
-      )
-      expect(rendered.getByTestId('history-calendar-title')).toHaveTextContent('November 2026')
-      expect(rendered.getByTestId('tab-history').props.accessibilityState).toMatchObject({
-        selected: true,
-      })
-      expectNoForbiddenCopy(rendered)
-    }
-  )
-
-  it('leaves the streak out when there is none', () => {
-    const rendered = render(
-      <HistoryScreen
-        sport="basketball"
-        scheme="chalkboard"
-        {...historyData({ streak: null, heading: '3 to go this week' })}
-      />,
-      { wrapper: AllTheProviders }
+  it.each(SCHEMES)('says one line, then draws the weeks on %s', (scheme) => {
+    const theme = sportTheme('soccer', scheme)
+    const rendered = render(<HistoryScreen sport="soccer" scheme={scheme} {...historyData()} />, {
+      wrapper: AllTheProviders,
+    })
+    expect(flatStyle(rendered.getByTestId('history')).backgroundColor).toBe(
+      theme.instrumentBackground.hex
     )
-    expect(rendered.queryByTestId('history-streak')).toBeNull()
-    expect(rendered.queryByText(/on plan|streak/i)).toBeNull()
+    expect(boardsOf(rendered)).toHaveLength(0)
+    expect(rendered.getByTestId('history-heading')).toHaveTextContent('1 of 3 this week')
+    expect(rendered.queryByText(/on plan|streak|a week over/i)).toBeNull()
+    expect(rendered.getByTestId('tab-history').props.accessibilityState).toMatchObject({
+      selected: true,
+    })
+    expectNoForbiddenCopy(rendered)
   })
 })
 

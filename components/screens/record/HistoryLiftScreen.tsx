@@ -48,7 +48,9 @@ const CHART_HEIGHT = 220
 const DRAG_SLOP = 6
 
 /** Round weights a little outside the lift's own, for the three gridlines. */
-export function weightScale(points: readonly LiftPoint[]): [low: number, mid: number, high: number] {
+export function weightScale(
+  points: readonly LiftPoint[]
+): [low: number, mid: number, high: number] {
   const weights = points.map(({ weight }) => weight)
   const low = Math.max(0, Math.floor((Math.min(...weights) - 5) / 20) * 20)
   const high = Math.ceil((Math.max(...weights) + 5) / 20) * 20

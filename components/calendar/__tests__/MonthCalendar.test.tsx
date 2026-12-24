@@ -44,7 +44,7 @@ function Calendar({ scale = 1, ...props }: Partial<MonthCalendarProps> & { scale
             returnLabel="This week"
             marksOf={() => []}
             doneIn={() => 0}
-            labelOf={(d, marks) => `day ${d}, ${marks?.length ?? 'unknown'} marks`}
+            labelOf={(d, marks) => `day ${d}, ${marks.length} marks`}
             {...props}
           />
         </SystemThemeProvider>

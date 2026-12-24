@@ -35,7 +35,14 @@ import {
 } from '../../../lib/historyProgress'
 import { rulerInks } from '../../board/SeasonSlider'
 import { CrossBeingDrawn, Ink } from '../../calendar/CalendarMarks'
-import { Caption, MUTED_OPACITY, Supporting, hexWithAlpha, useFontScale, useSystemRoles } from '../../system'
+import {
+  Caption,
+  MUTED_OPACITY,
+  Supporting,
+  hexWithAlpha,
+  useFontScale,
+  useSystemRoles,
+} from '../../system'
 
 /** The screen's own gutter. The tape runs past it to both edges. */
 export const GUTTER = 16
@@ -365,7 +372,10 @@ export function HistoryTape({
   const placeOf = ({ week }: TapeJump) => {
     const middle = GUTTER + ((week ?? thisWeek) - first + 0.5) * pitch
     // This week sits right of the middle: what is behind it says more than what is ahead
-    return Math.max(0, Math.min(end, Math.round(middle - window.width * (week === null ? 0.6 : 0.5))))
+    return Math.max(
+      0,
+      Math.min(end, Math.round(middle - window.width * (week === null ? 0.6 : 0.5)))
+    )
   }
   const [start] = useState(() => ({ x: placeOf(jump), y: 0 }))
   useLayoutEffect(() => {

@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform, StyleSheet, View, type HostInstance, type ScrollViewInstance } from 'react-native'
+import {
+  Platform,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type ScrollViewInstance,
+} from 'react-native'
 import { useSharedValue } from 'react-native-reanimated'
 import { XStack, YStack } from 'tamagui'
 import type { CrossOff } from '../../../hooks/useCrossOff'

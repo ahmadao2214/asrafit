@@ -5,7 +5,7 @@
  * react-native-reanimated here, so a test only mocks it to change something.
  */
 import { createElement, useRef, type ComponentType } from 'react'
-import { Text, View } from 'react-native'
+import { ScrollView, Text, View, type NativeSyntheticEvent } from 'react-native'
 
 const identity = (t: number) => t
 const easingFn = () => identity
@@ -46,6 +46,10 @@ export function useAnimatedProps<T>(fn: () => T): T {
 export function useDerivedValue<T>(fn: () => T) {
   return { value: fn() }
 }
+/** The event reaches the handler as it does on the UI thread: without its wrapper. */
+export function useAnimatedScrollHandler<T>(onScroll: (event: T) => void) {
+  return ({ nativeEvent }: NativeSyntheticEvent<T>) => onScroll(nativeEvent)
+}
 export const withTiming = <T,>(to: T) => to
 export const withSpring = <T,>(to: T) => to
 export const withDelay = <T,>(_ms: number, to: T) => to
@@ -63,5 +67,5 @@ function createAnimatedComponent<P extends object>(C: ComponentType<P>) {
     return createElement(C, { ...(rest as P), ...animatedProps })
   }
 }
-const Animated = { View, Text, createAnimatedComponent }
+const Animated = { View, Text, ScrollView, createAnimatedComponent }
 export default Animated
