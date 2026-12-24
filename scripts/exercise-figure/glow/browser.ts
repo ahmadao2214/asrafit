@@ -62,16 +62,18 @@ function within<T>(work: Promise<T>, what: string): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
-export interface Figure {
-  run<K extends keyof FigureApi>(
+/** A page's own functions, each taking one job. */
+type Steps<Api> = { [K in keyof Api]: (job: never) => unknown }
+export interface Runner<Api extends Steps<Api>> {
+  run<K extends keyof Api & string>(
     name: K,
-    job: Parameters<FigureApi[K]>[0]
-  ): Promise<Awaited<ReturnType<FigureApi[K]>>>
+    job: Parameters<Api[K]>[0]
+  ): Promise<Awaited<ReturnType<Api[K]>>>
   close(): Promise<void>
 }
+export type Figure = Runner<FigureApi>
 
-/** Runs `code` in a new browser. Its page sets `globalThis.figure`. */
-export async function openPage(code: string) {
+async function openPage(code: string) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH,
     channel: process.env.CHROME_PATH ? undefined : 'chrome',
@@ -97,7 +99,11 @@ export async function openPage(code: string) {
 
 /** `root` is the checkout whose figure is drawn. Default: this one. */
 export async function openFigure(root = ROOT): Promise<Figure> {
-  const code = await bundle(resolve(HERE, 'page.ts'), figureOf(root))
+  return openRunner<FigureApi>(await bundle(resolve(HERE, 'page.ts'), figureOf(root)))
+}
+
+/** Runs `code` in a new browser. It sets `globalThis.figure` to its functions. */
+export async function openRunner<Api extends Steps<Api>>(code: string): Promise<Runner<Api>> {
   let chrome = await openPage(code)
   // Not worth failing for: a browser that will not close dies with this process.
   const close = () => within(chrome.browser.close(), 'closing').catch(() => {})

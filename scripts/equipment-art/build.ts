@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Scheme } from '../../lib/sportTokens'
-import { bundle, openPage } from '../exercise-figure/glow/browser'
+import { bundle, openRunner } from '../exercise-figure/glow/browser'
 import { MODELS, type Still } from './models'
 import type { StillApi, StillJob } from './page'
 
@@ -55,7 +55,7 @@ const code = await bundle(resolve(HERE, 'page.ts'), {
     build.onResolve({ filter: /^\.\/meshes$/ }, () => ({ path: resolve(HERE, 'mesh.ts') }))
   },
 })
-const { browser, page } = await openPage(code)
+const chrome = await openRunner<StillApi>(code)
 let total = 0
 try {
   mkdirSync(OUT, { recursive: true })
@@ -64,10 +64,7 @@ try {
       ['whiteboard', 'light'],
       ['chalkboard', 'dark'],
     ] satisfies [Scheme, string][]) {
-      const file = await page.evaluate(
-        (job) => (globalThis as unknown as { figure: StillApi }).figure.still(job),
-        { ...SHOTS[still], still, scheme }
-      )
+      const file = await chrome.run('still', { ...SHOTS[still], still, scheme })
       const bytes = Buffer.from(file, 'base64')
       const name = `${still.replaceAll('_', '-')}-${board}.webp`
       writeFileSync(resolve(OUT, name), bytes)
@@ -75,6 +72,6 @@ try {
       console.log(`${name}: ${bytes.length} bytes`)
     }
 } finally {
-  await browser.close()
+  await chrome.close()
 }
 console.log(`${total} bytes in all`)
