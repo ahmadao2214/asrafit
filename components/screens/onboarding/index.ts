@@ -23,4 +23,3 @@ export {
 } from './SavePlanSheet'
 export { SignInScreen, type SignInScreenProps } from './SignInScreen'
 export { PaywallScreen, type PaywallScreenProps } from './PaywallScreen'
-export { LandingScreen, type LandingScreenProps } from './LandingScreen'

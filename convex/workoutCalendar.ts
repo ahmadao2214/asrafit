@@ -2,27 +2,27 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation, type MutationCtx, type QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
-import { calendarStart, slotKey, type ScheduleProgram } from './blockCompletion'
+import { calendarStart, slotKey } from './blockCompletion'
 import {
+  addDays,
   inProgram,
   PHASES,
   trainingSchedule,
-  weekStartDate,
   type Phase,
-  type TrainingSchedule,
   type WorkoutSlot,
 } from './trainingDays'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
-import { MAX_DAY_SKEW_MS } from './userPrograms'
+import { slotDates } from './slotDates'
 import {
   athleteDate,
   athleteDayArgs,
   athleteToday,
+  isoDate,
   isRealDate,
   type AthleteDay,
 } from './athleteClock'
 import { countMainExercises } from '../lib/today'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { mapUserWeekToTemplateWeek } from './weekMapping'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { writeOverride } from './scheduleOverrides'
@@ -44,120 +44,6 @@ import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
  * - Completing a workout → shows on the day it was completed, and only there
  */
 
-// ── DATE HELPERS ──
-
-function startOfDay(date: Date): Date {
-  const result = new Date(date)
-  result.setHours(0, 0, 0, 0)
-  return result
-}
-
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date)
-  result.setDate(result.getDate() + days)
-  return result
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
-}
-
-function startOfWeek(date: Date): Date {
-  const result = startOfDay(date)
-  const day = result.getDay()
-  result.setDate(result.getDate() - day)
-  return result
-}
-
-function isSameWeek(a: Date, b: Date): boolean {
-  return isSameDay(startOfWeek(a), startOfWeek(b))
-}
-
-function formatDateISO(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function parseDateISO(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
-}
-
-/**
- * When this run of the calendar began. A new plan's calendar counts from the
- * athlete's own date at midnight (newPlanAnchors), which can read hours after
- * the plan was made: the plan's own time is used then. A check-in restarts the
- * calendar at the moment it is done, never at midnight.
- */
-function calendarBeganAt(program: ScheduleProgram): number {
-  const start = calendarStart(program)
-  const isPlansDate =
-    startOfDay(start).getTime() === start.getTime() &&
-    start.getTime() - program.createdAt <= MAX_DAY_SKEW_MS
-  return isPlansDate ? Math.min(start.getTime(), program.createdAt) : start.getTime()
-}
-
-/**
- * The day a finished workout shows on: the day it was done, whatever day it
- * was planned for. Undefined for one done before this run of the calendar (an
- * earlier cycle's phase still counts as done): its slot keeps its planned day.
- */
-function doneDateISO(
-  session: { completedAt?: number } | undefined,
-  program: ScheduleProgram,
-  day: AthleteDay
-): string | undefined {
-  if (!session?.completedAt || session.completedAt < calendarBeganAt(program)) return undefined
-  return formatDateISO(athleteDate(session.completedAt, day))
-}
-
-/** A last week's workout can go this many days past its date. */
-const LAST_WEEK_BUFFER_DAYS = 7
-
-/**
- * The dates a workout may move to: today or later, in its own calendar week.
- * One in the program's last week can also go up to seven days forward.
- * `to` is before `from` when there are none.
- */
-export function moveWindow(dateISO: string, schedule: TrainingSchedule, day: AthleteDay) {
-  const date = parseDateISO(dateISO)
-  const weekFrom = startOfWeek(date)
-  const isLastWeek = isSameWeek(date, schedule.dateOf(schedule.lastSlot))
-  const today = athleteToday(day)
-  return {
-    from: formatDateISO(isLastWeek || weekFrom < today ? today : weekFrom),
-    to: formatDateISO(isLastWeek ? addDays(date, LAST_WEEK_BUFFER_DAYS) : addDays(weekFrom, 6)),
-    isLastWeek,
-  }
-}
-
-/**
- * The date of every slot: `planned`, after the athlete's own moves, and
- * `shown`, where the calendar puts it (a finished workout is on the day it was
- * done).
- */
-export function slotDates(
-  program: Doc<'user_programs'>,
-  schedule: TrainingSchedule,
-  completion: ProgramCompletion,
-  day: AthleteDay
-) {
-  const moved = new Map(
-    (completion.override?.dateOverrides ?? []).map((o) => [slotKey(o), o.dateISO])
-  )
-  const planned = (slot: WorkoutSlot) =>
-    moved.get(slotKey(slot)) ?? formatDateISO(schedule.dateOf(slot))
-  const shown = (slot: WorkoutSlot) =>
-    doneDateISO(completion.sessionFor(slot), program, day) ?? planned(slot)
-  return { planned, shown }
-}
-
 // ── MOVES AND CALENDAR QUERIES ──
 
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
@@ -169,8 +55,6 @@ const MOVE_REFUSALS = {
   bad_slot: 'Invalid source day',
   bad_date: 'Choose a date that exists',
   past_date: 'Cannot move workout to a past date',
-  too_far: `Cannot move workout more than ${LAST_WEEK_BUFFER_DAYS} days forward from the last week`,
-  other_week: 'Workouts can only be moved within the same week',
   different_phases: 'Swaps must be within the same phase',
   completed: 'Cannot move a completed workout',
   date_completed: 'Cannot swap with a completed workout',
@@ -208,43 +92,42 @@ export async function planMove(
   if (!inProgram(program, completion.intake, source)) return refuse('bad_slot')
   if (!isRealDate(toDate)) return refuse('bad_date')
 
-  const schedule = trainingSchedule(program, completion.intake)
-  const dates = slotDates(program, schedule, completion, day)
+  const dates = slotDates(program, completion, day)
   const fromDate = dates.planned(source)
   if (fromDate === toDate) return refuse('no_change')
 
-  const today = formatDateISO(athleteToday(day))
+  const today = isoDate(athleteToday(day))
   if (toDate < today) return refuse('past_date')
-  const window = moveWindow(fromDate, schedule, day)
-  if (toDate < window.from || toDate > window.to) {
-    return refuse(window.isLastWeek ? 'too_far' : 'other_week')
-  }
+  if (completion.isSlotDone(source)) return refuse('completed')
 
   // The workout on that date. A done one is on the day it was done, so the day
-  // it was planned for is free (see doneDateISO).
+  // it was planned for is free. A locked phase's isn't there for sure: it is
+  // drawn later instead (see slotDates).
   const swappedWith =
-    schedule.slots.find(
+    dates.schedule.slots.find(
       (slot) =>
         isPhaseUnlocked(program, slot.phase) &&
         slotKey(slot) !== slotKey(source) &&
         dates.shown(slot) === toDate
     ) ?? null
-  // Like every swap (see applyWorkoutSwap), a trade stays within a phase: a
-  // calendar week where one phase ends and the next begins doesn't reorder them.
+  // Like every swap (see applyWorkoutSwap), a trade stays within a phase
   if (swappedWith && swappedWith.phase !== source.phase) return refuse('different_phases')
 
-  // Neither workout may be one that's done
-  if (completion.isSlotDone(source)) return refuse('completed')
-  // ...nor may the date hold one, beside an open workout or logged there with
-  // no slot of its own (a Redo): the calendar shows it that day
+  // A day with a finished workout takes no other, whether that one has a slot
+  // or was only logged there (a Redo): the calendar shows it that day
   const shownTemplates = new Set(completion.templates.map((t) => t._id))
-  const doneThere = completion.logged.some(
-    (s) =>
-      s.completedAt &&
-      shownTemplates.has(s.templateId) &&
-      formatDateISO(athleteDate(s.completedAt, day)) === toDate
-  )
-  if (doneThere || (swappedWith && completion.isSlotDone(swappedWith))) {
+  const hasFinished = (date: string) =>
+    completion.logged.some(
+      (s) =>
+        s.completedAt &&
+        shownTemplates.has(s.templateId) &&
+        isoDate(athleteDate(s.completedAt, day)) === date
+    )
+  // A trade also puts a workout on the day this one leaves
+  if (
+    hasFinished(toDate) ||
+    (swappedWith && (completion.isSlotDone(swappedWith) || hasFinished(fromDate)))
+  ) {
     return refuse('date_completed')
   }
   // A missed workout can move to a free day. A trade would put the other
@@ -285,8 +168,7 @@ export async function saveMove(
 /**
  * Move a workout to a specific calendar date
  *
- * The date can be any day in the workout's move window (see moveWindow), a
- * non-training day included.
+ * Any day from the athlete's today on, a non-training day included.
  * If the target date already has a workout, they are swapped.
  * `targetDateISO` is YYYY-MM-DD.
  */
@@ -327,7 +209,8 @@ export const moveWorkoutToDate = mutation({
     const move = await planMove(ctx, program, source, targetDateISO, args)
     if (!move.ok) {
       if (move.reason === 'no_change') return { success: true, noChange: true }
-      throw new Error(MOVE_REFUSALS[move.reason])
+      // Production hides the text of a plain Error from the app
+      throw new ConvexError(MOVE_REFUSALS[move.reason])
     }
     await saveMove(ctx, program, move)
     return {
@@ -398,8 +281,8 @@ export const getProgramCalendarMeta = query({
     if (program.sspUnlockedAt) unlockedPhases.push('SSP')
 
     return {
-      programStartDate: formatDateISO(programStartDate),
-      programEndDate: formatDateISO(programEndDate),
+      programStartDate: isoDate(programStartDate),
+      programEndDate: isoDate(programEndDate),
       trainingDays,
       totalWorkouts,
       completedWorkouts,
@@ -457,9 +340,6 @@ export const getFullProgramCalendar = query({
     })
 
     const programStartDate = calendarStart(program)
-
-    // The last workout of SSP
-    const programEndDate = schedule.dateOf(schedule.lastSlot)
 
     const scheduleOverride = await ctx.db
       .query('user_schedule_overrides')
@@ -528,14 +408,14 @@ export const getFullProgramCalendar = query({
     }
 
     // Which date each slot appears on
-    const dates = slotDates(program, schedule, completion, args)
+    const dates = slotDates(program, completion, args)
 
     const unlockedPhases: Phase[] = ['GPP']
     if (program.sppUnlockedAt) unlockedPhases.push('SPP')
     if (program.sspUnlockedAt) unlockedPhases.push('SSP')
 
     const today = athleteToday(args)
-    const todayISO = formatDateISO(today)
+    const todayISO = isoDate(today)
 
     const currentSlot: WorkoutSlot = {
       phase: program.currentPhase as Phase,
@@ -565,6 +445,8 @@ export const getFullProgramCalendar = query({
           completedOnDate?: string
           /** The day it was planned for, when it was done on another one. */
           plannedDate?: string
+          /** Its own date in its plan week, while it is unfinished and on another one. */
+          movedFrom?: string
           /**
            * A logged workout that is not one of the plan's slots: a Redo, or
            * one whose slot holds another workout now. Its week and day are its
@@ -581,7 +463,7 @@ export const getFullProgramCalendar = query({
     // empty: a Convex object holds at most 1,024 fields, fewer than the days
     // from a plan's start to work done years later. Nothing shows from more
     // than two weeks before the start.
-    const firstDateISO = formatDateISO(addDays(programStartDate, -14))
+    const firstDateISO = isoDate(addDays(programStartDate, -14))
     const workoutsOn = (date: string) => (calendarData[date] ??= { date, workouts: [] }).workouts
 
     // Iterate through all workout slots and place them on their effective dates
@@ -593,7 +475,7 @@ export const getFullProgramCalendar = query({
       const isLocked = !unlockedPhases.includes(phase)
       const plannedDateISO = dates.planned(slot)
       const doneBy = completion.sessionFor(slot)
-      const doneOn = doneDateISO(doneBy, program, args)
+      const doneOn = dates.doneOn(slot)
       const effectiveDateISO = doneOn ?? plannedDateISO
 
       if (effectiveDateISO < firstDateISO) continue
@@ -627,9 +509,11 @@ export const getFullProgramCalendar = query({
           isInProgress,
           isLocked,
           completedOnDate: doneBy?.completedAt
-            ? formatDateISO(athleteDate(doneBy.completedAt, args))
+            ? isoDate(athleteDate(doneBy.completedAt, args))
             : undefined,
           plannedDate: effectiveDateISO === plannedDateISO ? undefined : plannedDateISO,
+          movedFrom:
+            isCompleted || plannedDateISO === dates.own(slot) ? undefined : dates.own(slot),
         })
       } else {
         // Template not found - this usually means templates need to be regenerated
@@ -645,7 +529,7 @@ export const getFullProgramCalendar = query({
     // ones whose slot now holds another workout
     for (const session of completion.logged) {
       if (session.completedAt && !placedSessions.has(session._id)) {
-        const completionDateISO = formatDateISO(athleteDate(session.completedAt, args))
+        const completionDateISO = isoDate(athleteDate(session.completedAt, args))
         if (completionDateISO >= firstDateISO) {
           const alreadyAdded = calendarData[completionDateISO]?.workouts.some(
             (w) => w.isCompleted && w.templateId === session.templateId.toString()
@@ -685,14 +569,15 @@ export const getFullProgramCalendar = query({
       calendarData: Object.fromEntries(
         Object.entries(calendarData).sort(([a], [b]) => (a < b ? -1 : 1))
       ),
-      programStartDate: formatDateISO(programStartDate),
-      programEndDate: formatDateISO(programEndDate),
+      programStartDate: isoDate(programStartDate),
+      // The last workout of SSP
+      programEndDate: dates.own(schedule.lastSlot),
       trainingDays,
       weeksPerPhase: schedule.weeksPerPhase,
       // The first date of each week of the program, in program order
       weekStarts: PHASES.flatMap((phase) =>
         Array.from({ length: schedule.weeksPerPhase }, (_, i) =>
-          weekStartDate(program, schedule, { phase, week: i + 1 })
+          dates.weekStart({ phase, week: i + 1 })
         )
       ),
       totalWorkouts,

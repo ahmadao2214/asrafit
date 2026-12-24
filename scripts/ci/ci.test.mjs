@@ -20,6 +20,7 @@ import {
   parseArgs,
   splitFiles,
   takeProcesses,
+  takeShard,
   selectFiles,
 } from './run-bun-tests.mjs'
 import { planTestRun } from './run-tests.mjs'
@@ -158,19 +159,39 @@ describe('CI workflow speed and budgets', () => {
     expect(advisory.if).not.toContain('always()')
   })
 
-  it('splits unit tests into Bun and four Jest shards, and checks static in one job', () => {
+  it('splits unit tests into two Bun and four Jest shards, and checks static in one job', () => {
     expect(checks.jobs.unit).toBeUndefined()
     expect(checks.jobs.typecheck).toBeUndefined()
     expect(checks.jobs.lint).toBeUndefined()
-    for (const name of ['unit-bun', 'unit-rn', 'static', 'progression', 'e2e-plan', 'web-e2e']) {
+    for (const name of [
+      'unit-bun-shard',
+      'unit-bun',
+      'unit-rn',
+      'static',
+      'progression',
+      'e2e-plan',
+      'web-e2e',
+    ]) {
       expect(checks.jobs[name]['timeout-minutes']).toBeGreaterThan(0)
     }
 
-    const bun = checks.jobs['unit-bun']
-    expect(bun.name).toBe('Unit tests (Bun)')
+    const bun = checks.jobs['unit-bun-shard']
+    expect(bun.name).toBe('Unit tests (Bun ${{ matrix.shard }}/2)')
+    expect(bun.strategy['fail-fast']).toBe(false)
+    expect(bun.strategy.matrix.shard).toEqual([1, 2])
     const bunRun = bun.steps.find((s) => (s.run || '').includes('test:unit'))
     expect(bunRun.run).toContain('run-budgeted.mjs')
-    expect(bunRun.run).toContain('--max-seconds 45 -- bun run test:unit --processes 4 --randomize')
+    expect(bunRun.run).toContain(
+      '--max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/2 --processes 4 --randomize'
+    )
+    // The required check. A skipped job counts as passed, so it always runs and reads the result.
+    const gate = checks.jobs['unit-bun']
+    expect(gate.name).toBe('Unit tests (Bun)')
+    expect(gate.needs).toBe('unit-bun-shard')
+    expect(gate.if).toBe('always()')
+    expect(gate.steps.map((s) => s.run)).toEqual([
+      'test "${{ needs.unit-bun-shard.result }}" = success',
+    ])
 
     const rn = checks.jobs['unit-rn']
     expect(rn.name).toBe('Unit tests (Jest RN ${{ matrix.shard }}/4)')
@@ -580,6 +601,38 @@ describe('Node test split between bun test and Jest', () => {
     expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
     expect(splitFiles(['a', 'b'], 4)).toEqual([['a'], ['b']])
   })
+
+  it('reads --shard and passes the other args on', () => {
+    expect(takeShard(['--shard', '2/2', '--randomize'])).toEqual({
+      shard: 2,
+      shards: 2,
+      rest: ['--randomize'],
+    })
+    expect(takeShard(['--randomize'])).toEqual({ shard: 1, shards: 1, rest: ['--randomize'] })
+    for (const bad of [['0/2'], ['3/2'], ['1'], ['--randomize'], []]) {
+      expect(() => takeShard(['--shard', ...bad])).toThrow('--shard needs')
+    }
+    expect(() => takeShard(['--shard=1/2'])).toThrow('with a space')
+  })
+
+  it('runs every file in one shard or the other', () => {
+    const files = ['lib/__tests__/calculations.test.ts', 'convex/__tests__/userMaxes.test.ts']
+    const ran = (...args) => {
+      const { status, stdout, stderr } = spawnSync(
+        'node',
+        [path.join(root, 'scripts/ci/run-bun-tests.mjs'), ...args, ...files],
+        { cwd: root, encoding: 'utf8' }
+      )
+      expect(status).toBe(0)
+      const [, tests, of] = /Ran (\d+) tests across (\d+) file/.exec(`${stdout}${stderr}`)
+      return [Number(tests), Number(of)]
+    }
+    const [one, two, both] = [ran('--shard', '1/2'), ran('--shard', '2/2'), ran()]
+    expect([one[1], two[1], both[1]]).toEqual([1, 1, 2])
+    // The files hold different numbers of tests, so the same one twice would not add up.
+    expect(one[0]).not.toBe(two[0])
+    expect(one[0] + two[0]).toBe(both[0])
+  }, 30_000)
 
   it('reads --processes and passes the other args on', () => {
     expect(takeProcesses(['--processes', '4', '--randomize'])).toEqual({

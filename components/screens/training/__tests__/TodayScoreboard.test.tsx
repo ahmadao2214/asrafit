@@ -280,11 +280,8 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     expect(board.getByText('Off day')).toBeTruthy()
     expect(rendered.getByTestId('today-workout-name')).toHaveTextContent('Rest day')
     expect(rendered.getByTestId('today-next-date')).toHaveTextContent('27')
-    expect(rendered.getByLabelText('Next session Friday the 27')).toBeTruthy()
+    expect(rendered.getByLabelText('Next session Friday 27')).toBeTruthy()
     expect(rendered.getByTestId('today-next-exercises')).toHaveTextContent('5')
-    expect(
-      board.getByText('No session today. Recover and come back for the next one.')
-    ).toBeTruthy()
     expect(rendered.queryByTestId('today-primary')).toBeNull()
     expect(rendered.getByTestId('today-up-next')).toBeTruthy()
   })
@@ -310,6 +307,21 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     } else {
       expect(rendered.queryByTestId('today-schedule')).toBeNull()
     }
+  })
+
+  it('says which month a workout a week or more away is in, on the board and in the list', () => {
+    const [friday, saturday] = TODAY_REST_DAY.upcoming!
+    const later = [
+      { ...friday, date: 15, month: 'Jan', dateISO: '2027-01-15' },
+      { ...saturday, date: 16, month: 'Jan', dateISO: '2027-01-16' },
+    ]
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} upcoming={later} />, { wrapper })
+    const board = within(rendered.getByTestId('today-rest'))
+    expect(board.getByText('Next · Jan')).toBeTruthy()
+    expect(rendered.getByLabelText('Next session Friday, Jan 15')).toBeTruthy()
+    const row = rendered.getByTestId('today-up-next-2')
+    expect(within(row).getByText('Jan')).toBeTruthy()
+    expect(row.props.accessibilityLabel).toMatch(/^Then: Saturday, Jan 16, /)
   })
 
   it('keeps a rest day with nothing ahead calm', () => {

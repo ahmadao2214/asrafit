@@ -42,9 +42,47 @@ export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): st
   return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
 }
 
+/** What the athlete on the stage is about to do, for the sports whose payoff is their own move. */
+const SHARPEN_LINES: Partial<Record<Sport, string>> = {
+  badminton: 'Smash it down.',
+  baseball: 'Send it over the fence.',
+  basketball: 'Take it to the rim.',
+  'cross-country': 'Kick past the last flag.',
+  'ultimate-frisbee': 'Lay out and grab it.',
+  rugby: 'Dive and ground it.',
+  swimming: 'Push long off the block.',
+  diving: 'Jump high, then fold.',
+  cheerleading: 'Jump and hit your toe touch.',
+  gymnastics: 'Swing, jump and tuck.',
+  wrestling: 'Shoot, then drive up.',
+  cricket: 'Drive it through the covers.',
+  'field-hockey': 'Rattle the backboard.',
+  'ice-hockey': 'Rip the slap shot.',
+  lacrosse: 'Fire it top corner.',
+  football: 'Haul in the touchdown.',
+  'general-fitness': 'Explode onto the box.',
+  golf: 'Split the fairway.',
+  pickleball: 'Drop it in the kitchen.',
+  soccer: 'Put it in the upper 90.',
+  softball: 'Send it over the fence.',
+  tennis: 'Hit the winner.',
+  'track-distance': 'Finish through the line.',
+  'track-sprints-jumps': 'Explode out of the blocks.',
+  volleyball: 'Rise above the net.',
+  weightlifting: 'Lock it overhead.',
+  'martial-arts': 'Break the board.',
+}
+
+/** An unknown sport resolves to basketball, but it doesn't dunk (`payoffChainFor`), so it has no line. */
+function ownSharpenLine(sport: Sport | string): string | undefined {
+  const slug = resolveSportSlug(sport)
+  if (slug === 'basketball' && !/^basketball$/i.test(sport.trim())) return undefined
+  return SHARPEN_LINES[slug]
+}
+
 /**
  * The finish's one quiet line, about what the athlete on the stage is doing.
- * Basketball dunks; every other sport is told where its plan leads: its first
+ * A sport with its own move names it; every other is told where its plan leads: its first
  * event, but only when the plan ends before it (`RunwaySummary.endsInTime`).
  */
 export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime = true): string {
@@ -54,10 +92,12 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
     case 'train':
       return 'Add speed.'
     case 'sharpen':
-      if (resolveSportSlug(sport) === 'basketball') return 'Take it to the rim.'
-      return endsInTime
-        ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
-        : 'Bring it to game speed.'
+      return (
+        ownSharpenLine(sport) ??
+        (endsInTime
+          ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
+          : 'Bring it to game speed.')
+      )
     case 'ready':
       return 'Week 1 starts here.'
   }

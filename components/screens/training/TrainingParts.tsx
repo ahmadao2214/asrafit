@@ -125,7 +125,17 @@ export function TrainingScreen({
         </ScrollView>
 
         {footer ? (
-          <YStack px="$4" pt="$3" pb={insets.bottom + 16} testID={`${testID}-footer`}>
+          <YStack
+            px="$4"
+            {...(activeTab
+              ? {
+                  py: '$1.5',
+                  borderTopWidth: 1,
+                  borderColor: hexWithAlpha(roles.words, DIVIDER_OPACITY),
+                }
+              : { pt: '$3', pb: insets.bottom + 16 })}
+            testID={`${testID}-footer`}
+          >
             {footer}
           </YStack>
         ) : null}

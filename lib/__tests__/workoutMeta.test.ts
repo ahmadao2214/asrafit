@@ -1,4 +1,4 @@
-import { warmupSummary, workoutMetaLine } from '../workoutMeta'
+import { warmupSummary } from '../workoutMeta'
 
 describe('warmupSummary', () => {
   it('reads a warmup as its duration and exercise count, with no phase count', () => {
@@ -11,18 +11,5 @@ describe('warmupSummary', () => {
 
   it('is empty when there is nothing to say', () => {
     expect(warmupSummary({ durationMin: 0, exerciseCount: 0 })).toBe('')
-  })
-})
-
-describe('workoutMetaLine', () => {
-  it('joins minutes, exercise count and intensity', () => {
-    expect(workoutMetaLine({ minutes: 40, exerciseCount: 7, intensity: 'Moderate' })).toBe(
-      '~40 min · 7 exercises · Moderate'
-    )
-  })
-
-  it('skips parts that are missing or zero', () => {
-    expect(workoutMetaLine({ minutes: 0, exerciseCount: 1 })).toBe('1 exercise')
-    expect(workoutMetaLine({ minutes: 35 })).toBe('~35 min')
   })
 })

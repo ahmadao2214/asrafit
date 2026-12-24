@@ -31,7 +31,6 @@ export const SPORT_ANIMATIONS: Readonly<Record<string, SportAnimationSource>> = 
   lacrosse: require('../assets/lottie/sports/lacrosse.json'),
   'martial-arts': require('../assets/lottie/sports/martial-arts.json'),
   pickleball: require('../assets/lottie/sports/pickleball.json'),
-  racquetball: require('../assets/lottie/sports/racquetball.json'),
   rugby: require('../assets/lottie/sports/rugby.json'),
   soccer: require('../assets/lottie/sports/soccer.json'),
   softball: require('../assets/lottie/sports/softball.json'),

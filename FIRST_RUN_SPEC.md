@@ -40,7 +40,7 @@ The question gets the screen. One overlay stays up through steps 1–5 (`compone
 
 ## Rollout
 
-Deploy the Convex functions to production before merging. The release check holds the app while production is missing a function name the app uses, and `saveStrengthTrainingExperience` is new. `completeIntake` keeps its arguments, so either side can be older than the other and plans still save; only the strength answer is lost.
+Follow [First Run save rollout](docs/BUILDS.md#first-run-save-rollout): merge, then deploy Convex from the merged commit. An older backend refuses the app's saves, because the app always sends `expectedClerkId`. The release check holds the app until production has `saveStrengthTrainingExperience`, but it checks function names only, not arguments.
 
 ## Telemetry
 

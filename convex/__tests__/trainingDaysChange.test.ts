@@ -252,10 +252,13 @@ describe('moves and swaps under any choice', () => {
         const slot = slotKey(build[pick(build.length)])
         const from = on.get(slot)!
         const d = new Date(`${from}T12:00`)
-        d.setDate(d.getDate() - d.getDay() + pick(7))
+        // Any day of its week, or of one up to three weeks away
+        d.setDate(d.getDate() - d.getDay() + pick(7) + (pick(2) ? 7 * (pick(7) - 3) : 0))
         const to = isoDate(d)
         if (to <= base.today) continue
         const other = [...on].find(([, date]) => date === to)?.[0]
+        // A missed workout can't trade
+        if (other && from < base.today) continue
         if (other) trade(on, slot, other)
         else on.set(slot, to)
       }
@@ -330,7 +333,13 @@ describe('moves and swaps under any choice', () => {
         if (new Set(inWeek.map((p) => p.workout)).size !== inWeek.length)
           wrong.add(`${seed}: week ${week} has a workout twice`)
       }
-      if (place.some((p) => p.week >= first && p.date <= base.today))
+      // One the athlete moved onto today themselves stays there
+      const chosen = new Set(base.dateOverrides.map((o) => `${o.week} ${o.dateISO}`))
+      if (
+        place.some(
+          (p) => p.week >= first && p.date <= base.today && !chosen.has(`${p.week} ${p.date}`)
+        )
+      )
         wrong.add(`${seed}: a new workout in the past`)
       const open = place.filter((p) => p.week > 1)
       if (new Set(open.map((p) => p.date)).size !== open.length) wrong.add(`${seed}: a shared date`)
@@ -391,12 +400,14 @@ describe('an answer changes only what it was asked about', () => {
         { ...b, templateId: template(own(a)) },
       ])
       base.activeSwaps = base.slotOverrides
-      // Moves to a rest day of the workout's own week
-      const used = new Set(build.map((s) => isoDate(before.dateOf(s))))
+      // Moves to a rest day, in the workout's own week or another
+      const used = new Set(
+        before.slots.filter((s) => s.phase === 'GPP').map((s) => isoDate(before.dateOf(s)))
+      )
       for (const slot of build.filter(() => pick(6) === 0)) {
         const to = new Date(before.weekStart(slot))
-        to.setDate(to.getDate() + pick(7))
-        if (used.has(isoDate(to))) continue
+        to.setDate(to.getDate() + pick(7) + (pick(2) ? 7 * (pick(7) - 3) : 0))
+        if (used.has(isoDate(to)) || isoDate(to) <= base.today) continue
         used.add(isoDate(to))
         base.dateOverrides = [...base.dateOverrides, { ...slot, dateISO: isoDate(to) }]
       }

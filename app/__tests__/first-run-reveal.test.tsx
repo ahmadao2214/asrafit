@@ -294,13 +294,10 @@ describe('First Run reveal', () => {
       expect(at('cue').props.children).toBe('Week 1 starts here.')
     })
 
-    it.each([
-      ['its first game', answers.seasonStart, 'Take it to your first game.'],
-      ['game speed with no season', null, 'Bring it to game speed.'],
-    ])('takes another sport to %s', async (_to, seasonStart, line) => {
-      await open({ sportId: 'soccer', seasonStart })
+    it("takes a sport to its own move's line", async () => {
+      await open({ sportId: 'soccer', seasonStart: null })
       await reach({ phase: 'sharpen', beat: 'jump', cue: 'sharpen' })
-      expect(at('cue').props.children).toBe(line)
+      expect(at('cue').props.children).toBe('Put it in the upper 90.')
     })
 
     it('shows the phase that is tapped', async () => {

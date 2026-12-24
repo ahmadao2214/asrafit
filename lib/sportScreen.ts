@@ -1,7 +1,6 @@
-import type { ColorTokens } from 'tamagui'
 import type { Phase } from '../types'
 import type { SportThemeName } from './sportTamaguiTheme'
-import type { PhaseName, TodaySeason } from './todayScorebug'
+import type { PhaseName } from './todayScorebug'
 
 // Rules for the screens on a sport theme. Each one wraps itself in
 // <Theme name={sportSchemeFor(scheme)}>; the app root stays on light and dark.
@@ -10,13 +9,6 @@ import type { PhaseName, TodaySeason } from './todayScorebug'
 export function sportSchemeFor(colorScheme: string | null | undefined): SportThemeName {
   return colorScheme === 'dark' ? 'chalkboard' : 'whiteboard'
 }
-
-/**
- * The pen. Tamagui types only the keys every theme shares, and light and dark
- * carry no marker on purpose, so the token is named here. Only a screen inside
- * a sport theme uses it.
- */
-export const MARKER = '$marker' as ColorTokens
 
 /** The phase words the screens show. The GPP/SPP/SSP codes stay in the data. */
 export const PHASE_WORDS: Record<Phase, PhaseName> = {
@@ -92,31 +84,4 @@ export function seasonStartsAt(
 ): number | null {
   if (weeksUntilSeason === null || weeksUntilSeason === undefined) return null
   return intakeCompletedAt + weeksUntilSeason * WEEK_MS
-}
-
-/** Local calendar dates, so a daylight-saving night still counts as one day. */
-function calendarDaysUntil(from: Date, until: Date): number {
-  const fromDay = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())
-  const untilDay = Date.UTC(until.getFullYear(), until.getMonth(), until.getDate())
-  return Math.round((untilDay - fromDay) / DAY_MS)
-}
-
-/**
- * The season as a readout; the scorebug doesn't show it. A dated season counts
- * down to the first game; once the game is here it reads in season. With no
- * date (no set season, or a backend that doesn't send one yet) it is the
- * plan's week of its total.
- */
-export function todaySeason(input: {
-  seasonStartsAt: number | null | undefined
-  week: number
-  programWeeks: number
-  now: Date
-}): TodaySeason {
-  if (input.seasonStartsAt === null || input.seasonStartsAt === undefined) {
-    return { kind: 'open', done: input.week, total: input.programWeeks }
-  }
-  const daysToGame = calendarDaysUntil(input.now, new Date(input.seasonStartsAt))
-  if (daysToGame <= 0) return { kind: 'in-season' }
-  return { kind: 'dated', daysToGame }
 }

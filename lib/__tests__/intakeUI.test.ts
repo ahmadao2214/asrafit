@@ -1,26 +1,5 @@
-import { getExperienceSliderColor, getSportInitials, getSportSlug } from '../intakeUI'
+import { getSportSlug } from '../intakeUI'
 import { SPORTS } from '../../convex/seedData'
-
-it.each([
-  [3, '$intensityLow6'],
-  [3.1, '$intensityMed6'],
-  [6, '$intensityMed6'],
-  [6.1, '$intensityHigh6'],
-] as const)('chooses the slider color at %s years', (years, color) => {
-  expect(getExperienceSliderColor(years)).toBe(color)
-})
-
-it.each([
-  ['  soccer  ', 'S'],
-  ['iCe   hOcKeY', 'IH'],
-  ['Track (Outdoor)/Field', 'TO'],
-  ['Swimming/Diving', 'SD'],
-  ['100 Meter Dash', 'MD'],
-  ['5K Running', 'R'],
-  ['   ', ''],
-])('abbreviates "%s" to at most two initials', (sport, initials) => {
-  expect(getSportInitials(sport)).toBe(initials)
-})
 
 describe('getSportSlug', () => {
   it('lowercases a single word', () => {

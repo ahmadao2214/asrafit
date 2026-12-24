@@ -26,7 +26,6 @@ import {
   plannedSets,
   prescriptionWithLoad,
   quickLog,
-  repsUnit,
   rpeLabel,
   setEditData,
   setPlannedLoad,
@@ -38,6 +37,7 @@ import {
   type PrescribedExercise,
 } from '../workoutScreens'
 import type { SetData } from '../workoutExecution'
+import { parseDose } from '../../convex/doseUnits'
 import * as fixtures from '../../components/screens/training/__tests__/fixtures/workout'
 
 const open: SetData = { completed: false, skipped: false }
@@ -170,9 +170,10 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
   }
 
   it('reads each unit from the prescription', () => {
-    expect(
-      ['8', '8 each side', '30s', '30s each side', '20 m', '20 yards', '16 steps'].map(repsUnit)
-    ).toEqual(['reps', 'reps', 'seconds', 'seconds', 'meters', 'yards', 'steps'])
+    const units = ['8', '8 each side', '30s', '30s each side', '20 m', '20 yards', '16 steps'].map(
+      (reps) => parseDose(reps)?.unit
+    )
+    expect(units).toEqual(['reps', 'reps', 'seconds', 'seconds', 'meters', 'yards', 'steps'])
     expect(isTimedReps('30s each side')).toBe(true)
   })
 
@@ -685,7 +686,6 @@ describe('exerciseDetailData', () => {
       context: 'Lower Body Foundation',
       name: 'Back Squat',
       summary: 'Lower body, Bilateral · Barbell',
-      demo: null,
       prescription: '4 × 6 @ 135 lb',
       prescriptionLabel: '4 sets of 6 reps at 135 lb',
       terms: [{ id: 'rest', text: 'Rest 2:00' }],

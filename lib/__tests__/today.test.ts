@@ -1,6 +1,5 @@
 import {
   todayHeading,
-  phaseWeekSegments,
   countMainExercises,
   msUntilNextMidnight,
   pregameTicker,
@@ -11,24 +10,6 @@ describe('todayHeading', () => {
   it('names the weekday, short month and day', () => {
     expect(todayHeading(new Date(2026, 10, 14))).toBe('Saturday, Nov 14')
     expect(todayHeading(new Date(2027, 0, 4))).toBe('Monday, Jan 4')
-  })
-})
-
-describe('phaseWeekSegments', () => {
-  it('marks earlier weeks done, this week current, later weeks upcoming', () => {
-    expect(phaseWeekSegments(2, 4)).toEqual(['done', 'current', 'upcoming', 'upcoming'])
-  })
-
-  it('starts a phase with the first week current', () => {
-    expect(phaseWeekSegments(1, 4)).toEqual(['current', 'upcoming', 'upcoming', 'upcoming'])
-  })
-
-  it('clamps a week past the end of the phase to the last segment', () => {
-    expect(phaseWeekSegments(6, 3)).toEqual(['done', 'done', 'current'])
-  })
-
-  it('always returns at least one segment', () => {
-    expect(phaseWeekSegments(1, 0)).toEqual(['current'])
   })
 })
 
