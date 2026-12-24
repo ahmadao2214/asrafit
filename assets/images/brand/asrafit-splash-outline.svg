@@ -2,6 +2,6 @@
   <title>AsraFit splash: chalk writing paths (the PNG grain comes from scripts/brand-assets/build.mjs, seed 128539)</title>
   <polyline fill="none" stroke="#ede7df" stroke-width="1.68" stroke-linejoin="miter" points="12,77 42,23 55,23 60,77 46.5,77 45.5,65 32,65 25,77 12,77"/>
   <polyline fill="none" stroke="#ede7df" stroke-width="1.5" stroke-linejoin="miter" points="36,54 44,38 45,54 36,54"/>
-  <polyline fill="none" stroke="#d8875b" stroke-width="1.8" stroke-linejoin="miter" points="62,23 90,23 83,35 63,35 62,23"/>
-  <polyline fill="none" stroke="#d8875b" stroke-width="1.8" stroke-linejoin="miter" points="64,44 79,44 72,56 65,56 64,44"/>
+  <polyline fill="none" stroke="#fb5d35" stroke-width="1.8" stroke-linejoin="miter" points="62,23 90,23 83,35 63,35 62,23"/>
+  <polyline fill="none" stroke="#fb5d35" stroke-width="1.8" stroke-linejoin="miter" points="64,44 79,44 72,56 65,56 64,44"/>
 </svg>

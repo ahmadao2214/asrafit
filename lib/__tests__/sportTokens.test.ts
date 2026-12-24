@@ -4,7 +4,6 @@ import { SPORT_ANIMATIONS } from '../sportAnimations'
 import { boardGeometry } from '../sportBoards'
 import {
   ALL_SPORTS,
-  LAUNCH_COPPER,
   MUTED_ALPHA,
   SCHEMES,
   SPORTS,
@@ -165,12 +164,15 @@ describe('every sport', () => {
     expect(new Set(courts).size).toBe(ALL_SPORTS.length)
   })
 
-  it('keeps the launch art on the copper of the installed icon, readable on the launch ground', () => {
-    const icon = readFileSync('assets/images/brand/asrafit-icon.svg', 'utf8')
-    expect(icon).toContain(LAUNCH_COPPER.chalkboard)
+  it('draws the installed icon and launch art in the accent, readable on the launch ground', () => {
+    const svg = (name: string) => readFileSync(`assets/images/brand/asrafit-${name}.svg`, 'utf8')
+    const accent = sportTheme('basketball', 'chalkboard').marker.hex
+    expect(svg('icon')).toContain(accent)
+    expect(svg('splash-outline')).toContain(accent)
     for (const scheme of SCHEMES) {
-      const ground = sportTheme('basketball', scheme).instrumentBackground.hex
-      expect(contrastRatio(LAUNCH_COPPER[scheme], ground)).toBeGreaterThanOrEqual(4.5)
+      const theme = sportTheme('basketball', scheme)
+      const contrast = contrastRatio(theme.marker.hex, theme.instrumentBackground.hex)
+      expect(contrast).toBeGreaterThanOrEqual(4.5)
     }
   })
 

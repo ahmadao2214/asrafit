@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
+import { sportTheme } from '../../lib/sportTokens'
 import {
   ADAPTIVE_GRID_PX,
   COLORS,
   MARK,
   SPLASH_WIDTH_PT,
+  WHITEBOARD_OUTLINE,
   chalkDeposits,
   isCurrent,
   outputs,
@@ -43,12 +45,17 @@ describe('brand assets', () => {
     expect(COLORS).toEqual({
       board: '#1b1511',
       chalk: '#ede7df',
-      copper: '#d8875b',
+      marker: '#fb5d35',
       splash: '#110c08',
     })
     const svg = built['assets/images/brand/asrafit-icon.svg'].toString()
     expect(svg).toContain('M12 77L42 23H55L60 77H46.5L45.5 65H32L25 77ZM36 54H45L44 38Z')
     expect(svg).toContain('M62 23H90L83 35H63ZM64 44H79L72 56H65Z')
+  })
+
+  it("draws the F in the app's accent, on both grounds", () => {
+    expect(COLORS.marker).toBe(sportTheme('basketball', 'chalkboard').marker.hex)
+    expect(WHITEBOARD_OUTLINE.marker).toBe(sportTheme('basketball', 'whiteboard').marker.hex)
   })
 
   it('iOS icon is an opaque 1024 board tile with the filled mark', () => {
@@ -57,7 +64,7 @@ describe('brand assets', () => {
     expect(hex(png.at(5, 5))).toBe(COLORS.board)
     expect(hex(png.at(205, 717))).toBe(COLORS.chalk) // A left leg
     expect(hex(png.at(415, 512))).toBe(COLORS.board) // A counter
-    expect(hex(png.at(768, 297))).toBe(COLORS.copper) // F top arm
+    expect(hex(png.at(768, 297))).toBe(COLORS.marker) // F top arm
   })
 
   it('web favicon is opaque 48px', () => {
