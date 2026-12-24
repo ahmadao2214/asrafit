@@ -51,8 +51,6 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
-    userMaxes: { getMaxesForExercises: 'getMaxesForExercises' },
-    workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -147,8 +145,7 @@ describe('+ Add set', () => {
       fireEvent.press(getByTestId('execute-primary'))
     })
     expect(await findByTestId('finish-title')).toBeTruthy()
-    expect(getByText('Every planned set logged.')).toBeTruthy()
-    expect(getByTestId('finish-logged')).toHaveTextContent(/35 lb × 10, 10, 10/)
+    expect(getByTestId('finish-line')).toHaveTextContent(/· 4 sets ·/)
 
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
@@ -183,7 +180,7 @@ describe('+ Add set', () => {
       fireEvent.press(getByTestId('execute-primary'))
     })
     expect(await findByTestId('finish-title')).toBeTruthy()
-    expect(getByText('Every planned set logged.')).toBeTruthy()
+    expect(getByTestId('finish-line')).toHaveTextContent(/· 3 sets ·/)
     await act(async () => {
       fireEvent.press(getByTestId('finish-primary'))
     })
@@ -205,7 +202,7 @@ describe('+ Add set', () => {
       fireEvent.press(finish.getByTestId('execute-next'))
     })
     expect(await finish.findByTestId('finish-title')).toBeTruthy()
-    expect(finish.getByText('Every planned set logged.')).toBeTruthy()
+    expect(finish.getByTestId('finish-line')).toHaveTextContent(/· 3 sets ·/)
     finish.unmount()
 
     const paused = renderAllLogged()

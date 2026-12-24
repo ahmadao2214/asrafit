@@ -26,7 +26,6 @@ import {
   skippedSet,
   unloggedSet,
   type FinishData,
-  type FinishWeekProgress,
 } from '../lib/workoutScreens'
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
@@ -52,13 +51,7 @@ const FINISH_FAILURES = {
 }
 
 /** What the summary keeps from the moment the athlete finished. */
-type FrozenFinish = Omit<Parameters<typeof finishData>[0], 'weekProgress' | 'maxes'>
-
-/** What the summary takes from queries that may still be loading (`undefined`). */
-interface FinishContext {
-  weekProgress?: FinishWeekProgress | null
-  maxes?: Readonly<Record<string, number>> | null
-}
+type FrozenFinish = Parameters<typeof finishData>[0] & { exerciseCount: number }
 
 /** Where the Execute route can send the athlete. The route owns the router. */
 export interface ExecuteNavigation {
@@ -74,7 +67,7 @@ function tap() {
 
 /**
  * The adapter between a workout session and the Execute screens: it turns
- * `useWorkoutExecution` into the props `ExecuteScreen` and `FinishStripScreen`
+ * `useWorkoutExecution` into the props `ExecuteScreen` and `FinishScreen`
  * take, and holds what is open on top of the logger.
  */
 export function useExecuteScreen(
@@ -84,18 +77,8 @@ export function useExecuteScreen(
   { covered = false }: { covered?: boolean } = {}
 ) {
   const execution = useWorkoutExecution(sessionId)
-  const {
-    session,
-    template,
-    queue,
-    warmup,
-    completionAt,
-    updateSet,
-    elapsedSecondsNow,
-    complete,
-    storedMaxes,
-    weekProgress,
-  } = execution
+  const { session, template, queue, warmup, completionAt, updateSet, elapsedSecondsNow, complete } =
+    execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
 
@@ -115,11 +98,8 @@ export function useExecuteScreen(
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
   // The finish summary: the sets and the time are frozen at the moment the
-  // athlete finished; the week and the stored maxes are taken as soon as they
-  // load (at that moment, or just after), then held, so completion writes
-  // don't change the summary under the athlete
+  // athlete finished, so completion writes don't change it under the athlete
   const [frozen, setFrozen] = useState<FrozenFinish | null>(null)
-  const [finishContext, setFinishContext] = useState<FinishContext>({})
   const [completing, setCompleting] = useState(false)
   const completingRef = useRef(false)
   // Set once the block's time is up: `null` when the phase isn't known
@@ -151,30 +131,16 @@ export function useExecuteScreen(
     if (!template) return
     setFrozen({
       workoutName: template.name,
-      now: new Date(),
       elapsedSeconds: elapsedSecondsNow(),
-      exercises,
+      exerciseCount: exercises.length,
       // An added set left unlogged isn't part of the workout (the save drops it too)
       completions: exercises.map((exercise, position) => {
         const completion = completionAt(position)
         return completion && withoutUnloggedExtras(completion, exercise.scaledSets ?? exercise.sets)
       }),
     })
-    setFinishContext({ weekProgress, maxes: storedMaxes })
     void complete()
-  }, [template, complete, elapsedSecondsNow, exercises, completionAt, weekProgress, storedMaxes])
-
-  // A query that was still loading when the summary froze fills in once it lands
-  const needsWeek =
-    frozen !== null && finishContext.weekProgress === undefined && weekProgress !== undefined
-  const needsMaxes =
-    frozen !== null && finishContext.maxes === undefined && storedMaxes !== undefined
-  if (needsWeek || needsMaxes) {
-    setFinishContext((context) => ({
-      weekProgress: context.weekProgress === undefined ? weekProgress : context.weekProgress,
-      maxes: context.maxes === undefined ? storedMaxes : context.maxes,
-    }))
-  }
+  }, [template, complete, elapsedSecondsNow, exercises, completionAt])
 
   const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(
@@ -183,16 +149,14 @@ export function useExecuteScreen(
         ? finishData({
             ...frozen,
             completions: savedCompletions
-              ? frozen.exercises.map((_, position) => {
+              ? Array.from({ length: frozen.exerciseCount }, (_, position) => {
                   const slot = completionSlotAt(queue.order, template?.exercises ?? [], position)
                   return slot === undefined ? undefined : savedCompletions[slot]
                 })
               : frozen.completions,
-            weekProgress: finishContext.weekProgress ?? undefined,
-            maxes: finishContext.maxes,
           })
         : null,
-    [frozen, finishContext, queue.order, savedCompletions, template?.exercises]
+    [frozen, queue.order, savedCompletions, template?.exercises]
   )
 
   const shownConflict = useRef(0)
@@ -642,7 +606,7 @@ export function useExecuteScreen(
           },
         }
       : null,
-    /** Props for `FinishStripScreen`. Null until the athlete finishes. */
+    /** Props for `FinishScreen`. Null until the athlete finishes. */
     finish: summary
       ? {
           data: summary,
