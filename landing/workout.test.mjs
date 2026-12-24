@@ -119,6 +119,17 @@ test('updating a logged set replaces its reps and load only in the selected work
   expect(await page.textContent('#exercise')).toBe('Romanian deadlift')
 })
 
+test('tapping another exercise while typing a load saves it and switches', async () => {
+  await page.click('#openLift')
+  await page.click('#startWorkout')
+  await page.click('#load')
+  await page.fill('input.lb', '95')
+  await page.click('.logrow:nth-child(3)')
+  expect(await page.textContent('#exercise')).toBe('Reverse lunge')
+  await page.click('.logrow:nth-child(1)')
+  expect(await page.textContent('#loadLabel')).toBe('95 lb')
+})
+
 test('Escape leaves the load as it was', async () => {
   await page.click('#openLift')
   await page.click('#startWorkout')
@@ -255,7 +266,7 @@ test('the streak follows the app’s rule: one short week burns low, two in a ro
   expect(await page.getAttribute('[data-week="11"]', 'aria-label')).toBe('Week 11, trained')
   // A fire that never burned is not "again".
   for (let week = 1; week <= 12; week++) await page.click(`[data-week="${week}"]`)
-  expect(await streak()).toEqual(['Two more light it', ''])
+  expect(await streak()).toEqual(['One more lights it', ''])
 })
 
 test('a phone rolls the ball through the positions, then keeps the one that was tapped', async () => {
@@ -292,6 +303,12 @@ test('a phone rolls the ball through the positions, then keeps the one that was 
     await scroll(0.6)
     await tab.waitForFunction(() => burningFile && burning)
     expect(requests).toContain(burning)
+    // Scrolled past in the middle of the bump, the fists have met on the way back.
+    await scroll(0.7)
+    await scroll(0.95)
+    await tab.waitForFunction(() => !bumpFrame)
+    await scroll(0.7)
+    expect(await tab.evaluate(() => bump.hits)).toBe(1)
     // The scroll adds up the weeks.
     await scroll(0.93)
     const early = await tab.evaluate(() => weeksShown)
@@ -332,6 +349,12 @@ test('a load typed on a phone is kept while the keyboard shrinks and scrolls the
       expect(await tab.evaluate(() => lift.inert)).toBe(false)
       expect(await at()).toEqual(before)
     }
+    // Scrolling on saves the load and is not pulled back.
+    await tab.tap('#load')
+    await tab.fill('input.lb', '115')
+    await tab.mouse.wheel(0, 400)
+    await tab.waitForFunction((y) => typing === null && scrollY > y + 300, before.y)
+    expect(await tab.textContent('#loadLabel')).toBe('115 lb')
   } finally {
     await tab.close()
   }

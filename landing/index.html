@@ -1316,6 +1316,7 @@ function selectExercise(id){
  if(!reduce.matches){manual=true;playback(true)}
  pulse($('exercise'))
 }
+let liveRows=''
 function display(){
  const x=exercises[active],index=session.order.indexOf(active),v=target(active),entry=session.log.get(active),lb=loadOf(active)
  updateVideo()
@@ -1326,10 +1327,12 @@ function display(){
  $('loadLabel').textContent=lb?lb+' lb':'Add load';$('load').style.visibility=x.unloaded?'hidden':''
  $('log').textContent=entry?(v!==entry.reps||entry.lb!==lb?'Update set':session.log.size===3?'Finish workout':'Next exercise'):'Log set'
  $('sessionCount').textContent=session.log.size+' / 3'
- $('live').innerHTML=session.order.map(id=>{
+ const rows=session.order.map(id=>{
   const entry=session.log.get(id)
   return '<button class="logrow'+(id===active?' here':'')+'" data-ex="'+id+'" aria-label="'+exercises[id].name+(entry?', logged '+loggedText(id):', not logged')+'"><span>'+(entry?tickMark:'')+'</span><span>'+exercises[id].name+'</span><span>'+(entry?loggedText(id):'—')+'</span></button>'
  }).join('')
+ // Rows that say the same stay put, so a tap that closes the load field still lands on its row.
+ if(rows!==liveRows)$('live').innerHTML=liveRows=rows
 }
 $('live').onclick=e=>{
  const row=e.target.closest('[data-ex]')
@@ -1351,8 +1354,10 @@ function letGo(){
  const done=()=>{
   clearTimeout(late);removeEventListener('resize',grown)
   if(!typing||document.querySelector('input.lb'))return
-  typing=null;keyboard('content')
-  if(pinned&&!traveling&&Math.abs(scrollY-y)>1)scrollTo(0,y)
+  typing=null
+  // Not while the keyboard is still closing: that would shrink the page for a moment.
+  setTimeout(()=>{if(!typing)keyboard('content')},1000)
+  if(pinned&&!traveling&&y!==null&&Math.abs(scrollY-y)>1)scrollTo(0,y)
   measure()
  }
  const grown=()=>{if(innerHeight>h-80)done()}
@@ -1371,13 +1376,14 @@ function openEdit(){
   if(keep)loads.set(id,Math.max(0,Math.min(999,Number(box.value)||0)))
   removeEventListener('wheel',leave);removeEventListener('touchmove',leave)
   box.remove();$('load').hidden=false;drawWorkout();letGo()
- },leave=()=>close(true)
+ },leave=()=>{typing.y=null;close(true)}
  // Scrolling on means the visitor is done typing.
  addEventListener('wheel',leave,{passive:true});addEventListener('touchmove',leave,{passive:true})
  box.onblur=()=>close(true)
  box.onkeydown=e=>{
   if(e.key==='Enter')close(true)
   if(e.key==='Escape'){e.stopPropagation();close(false)}
+  if(e.key==='PageDown'||e.key==='PageUp')leave()
  }
  $('load').hidden=true;$('load').after(box);box.focus();box.select()
 }
@@ -1546,7 +1552,8 @@ function paintBump(){
 }
 function runBump(now){
  bumpFrame=0
- if(bumpScreen.inert&&pinned)return
+ // Scrolled away in the middle of it: the fists have met by the time you come back.
+ if(bumpScreen.inert&&pinned){bump.finish();paintBump();return}
  const seconds=Math.min(.034,(now-bumpThen)/1000||.016)
  bumpThen=now
  const more=bump.advance(seconds)
@@ -1724,7 +1731,7 @@ function drawStreak(grow=false){
  const state=streakState(),key=JSON.stringify([state,weeksShown,[...missed],theme,!!burning])
  if(key===streakDrawn&&!grow)return
  streakDrawn=key
- $('count').innerHTML=state.out?'Light it again':!state.weeks?'Two more light it':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
+ $('count').innerHTML=state.out?'Light it again':!state.weeks?'One more lights it':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
  $('risk').textContent=state.low?'Train or it goes out':''
  const focused=document.activeElement?.dataset?.week
  $('weeks').innerHTML=Array.from({length:WEEKS},(_,i)=>{
