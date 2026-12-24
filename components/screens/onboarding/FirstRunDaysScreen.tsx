@@ -220,7 +220,7 @@ export function FirstRunDaysScreen({
   const roles = systemRoles(slug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
   const window = useStageWindow()
-  const room = questionRoom(window, useSafeAreaInsets())
+  const room = questionRoom(window, useSafeAreaInsets(), true)
   const [mountedAt] = useState(() => new Date())
   const today = now ?? mountedAt
   // The days the step opened on. The stack keeps this screen mounted under the next ones, so
@@ -272,6 +272,7 @@ export function FirstRunDaysScreen({
       step={3}
       scorebug={{ ...scorebug, trainingDays }}
       title="Which days can you train?"
+      supporting="Just an example. You can move workouts later."
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}

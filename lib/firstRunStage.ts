@@ -3,6 +3,7 @@
  * under it. Sizes come from the window and text size alone,
  * so the stage and the page beneath it agree without measuring each other.
  */
+import type { FirstRunQuestion } from './firstRunScreens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from './typeScale'
 
 /** The questions read as one column; wider windows leave the rest as ground. */
@@ -23,6 +24,19 @@ const SCOREBUG_LINE_ROOM = SCOREBUG_BORDER + 5 * 10
 /** The widest five values at standard size: a long sport name, 14 DAYS, 7/WK, NONE and 18-35. */
 const SCOREBUG_LINE_TEXT = 225
 const GAP = 8
+
+/**
+ * Each cell's share of a row. A share is what the widest words that cell can
+ * show take (BASKETBALL, 14 DAYS, 4/WK, NONE, 18-35), with its padding and rule. It
+ * never follows the words in it, so an answer can't move its neighbours.
+ */
+export const SCOREBUG_SHARE: Readonly<Record<FirstRunQuestion, number>> = {
+  sport: 84,
+  season: 57,
+  days: 45,
+  equipment: 45,
+  about: 45,
+}
 
 /** What the stage is sized from: the window, and the text size the phone draws at. */
 export interface StageWindow {
@@ -70,8 +84,20 @@ const TITLE_GAP = 12
 /** The footer: rule, padding and Continue, above the home indicator. */
 const FOOTER = 1 + 12 + 48 + 16
 
+/** A line under the title and its gap: one line on a phone at standard text, two past that. */
+function supportingRoom({ width, fontScale }: StageWindow): number {
+  const lines = fontScale > 1 || width < 360 ? 2 : 1
+  const scale = Math.min(Math.max(fontScale, 1), MAX_FONT_SCALE.running)
+  return 6 + lines * TYPE_SCALE.supporting.lineHeight * scale
+}
+
 /** What is left for a question's own controls before the page scrolls. */
-export function questionRoom(window: StageWindow, insets: { top: number; bottom: number }): number {
+export function questionRoom(
+  window: StageWindow,
+  insets: { top: number; bottom: number },
+  /** The page has a line under its title. */
+  supporting = false
+): number {
   const title = TYPE_SCALE.display.lineHeight * Math.min(window.fontScale, MAX_FONT_SCALE.display)
   return (
     window.height -
@@ -81,7 +107,8 @@ export function questionRoom(window: StageWindow, insets: { top: number; bottom:
     FOOTER -
     PAGE_PAD -
     title -
-    TITLE_GAP
+    TITLE_GAP -
+    (supporting ? supportingRoom(window) : 0)
   )
 }
 

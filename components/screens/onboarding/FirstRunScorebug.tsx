@@ -19,6 +19,7 @@ import {
 import {
   SCOREBUG_FONT_CAP,
   SCOREBUG_LABEL,
+  SCOREBUG_SHARE,
   SCOREBUG_VALUE,
   scorebugHeight,
   scorebugRows,
@@ -39,8 +40,6 @@ import {
 } from '../../system'
 import { ChoicePressable } from './FirstRunChoice'
 
-/** The least a finger needs. */
-const TOUCH = 44
 /** Back's chevron. The icon's own side bearings come off, so it sits beside the step. */
 const CHEVRON = 20
 /** The bar clips what it holds, so on web a focused button's ring sits inside it. */
@@ -79,8 +78,6 @@ interface Cell {
   /** The question and its answer for a screen reader. No answer yet: undefined. */
   says: string
   answer: string | undefined
-  /** Its share of the width the words leave. */
-  spare: number
 }
 
 /**
@@ -126,14 +123,12 @@ export function FirstRunScorebug({
   const { name, firstEvent } = boardSpecFor(slug)
   const seasonValue = seasonCellValue(seasonStart, referenceNow)
   const cells: Cell[] = [
-    // Each cell is as wide as its words; these share out what is left.
     {
       key: 'sport',
       label: 'SPORT',
       value: shortSportName(slug),
       says: 'Sport',
       answer: name,
-      spare: 1.35,
     },
     {
       key: 'season',
@@ -146,7 +141,6 @@ export function FirstRunScorebug({
           : seasonStart &&
             (/^\d/.test(seasonValue) ? 'in ' : '') +
               seasonValue.toLowerCase().replace('wk', 'week'),
-      spare: 0.92,
     },
     {
       key: 'days',
@@ -154,7 +148,6 @@ export function FirstRunScorebug({
       value: trainingDays?.length ? `${trainingDays.length}/WK` : '—',
       says: 'Training days',
       answer: trainingDays?.length ? `${trainingDays.length} a week` : undefined,
-      spare: 0.66,
     },
     {
       key: 'equipment',
@@ -162,7 +155,6 @@ export function FirstRunScorebug({
       value: gearCellValue(equipmentPreset),
       says: 'Equipment',
       answer: EQUIPMENT_CHOICES.find(({ value }) => value === equipmentPreset)?.label,
-      spare: 0.68,
     },
     {
       key: 'about',
@@ -170,12 +162,11 @@ export function FirstRunScorebug({
       value: ageGroup ?? '—',
       says: 'Age',
       answer: ageGroup?.replace('-', ' to '),
-      spare: 0.72,
     },
   ]
   const said = ({ says, answer }: Cell) => `${says}, ${answer ?? 'not answered'}`
 
-  const cellView = (cell: Cell) => {
+  const cellView = (cell: Cell, width: `${number}%`) => {
     const active = FIRST_RUN_QUESTION_STEP[cell.key] === step
     const done = cell.answer !== undefined
     const words = (
@@ -216,10 +207,8 @@ export function FirstRunScorebug({
       </>
     )
     const shape = {
-      flexGrow: cell.spare,
-      flexShrink: 1,
-      flexBasis: 'auto',
-      minWidth: onOpenQuestion ? TOUCH : 0,
+      // A set width, not a flex share: Yoga and the browser grow a flex item differently.
+      width,
       borderLeftWidth: 1,
       borderColor: String(borderColor),
       paddingLeft: 6,
@@ -253,6 +242,11 @@ export function FirstRunScorebug({
         {words}
       </View>
     )
+  }
+
+  const rowOf = (row: Cell[]) => {
+    const all = row.reduce((sum, { key }) => sum + SCOREBUG_SHARE[key], 0)
+    return row.map((cell) => cellView(cell, `${(SCOREBUG_SHARE[cell.key] / all) * 100}%`))
   }
 
   const chevron = CHEVRON * scorebugScale(fontScale)
@@ -310,13 +304,15 @@ export function FirstRunScorebug({
 
       {twoRows ? (
         <YStack flex={1} minW={0}>
-          <XStack flex={1}>{cells.slice(0, 2).map(cellView)}</XStack>
+          <XStack flex={1}>{rowOf(cells.slice(0, 2))}</XStack>
           <XStack testID={`${testID}-row-2`} flex={1} borderTopWidth={1} borderColor={borderColor}>
-            {cells.slice(2).map(cellView)}
+            {rowOf(cells.slice(2))}
           </XStack>
         </YStack>
       ) : (
-        cells.map(cellView)
+        <XStack flex={1} minW={0}>
+          {rowOf(cells)}
+        </XStack>
       )}
     </XStack>
   )

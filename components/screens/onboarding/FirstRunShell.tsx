@@ -1,6 +1,7 @@
 import React from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWebKeyboardInset } from '../../../hooks/useWebKeyboardInset'
 import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { YStack } from 'tamagui'
 import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
@@ -40,6 +41,8 @@ export interface FirstRunShellProps {
   children: React.ReactNode
   /** For a page that scrolls itself. */
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
+  /** The page's room changed, as when the keyboard takes some. */
+  onScrollLayout?: () => void
   testID?: string
 }
 
@@ -58,10 +61,12 @@ function FirstRunShellInner({
   onBack,
   children,
   scrollRef,
+  onScrollLayout,
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
   const keyboardOffset = useKeyboardOffset()
+  const webKeyboard = useWebKeyboardInset()
   const roles = useSystemRoles()
   const window = useStageWindow()
   const store = useFirstRunStage()
@@ -87,14 +92,17 @@ function FirstRunShellInner({
       )}
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        // Android too: drawn edge to edge, its window keeps its height under the
+        // keyboard. Where a window does shrink, there is no overlap left to pad.
+        behavior="padding"
         keyboardVerticalOffset={keyboardOffset}
-        style={{ flex: 1 }}
-        enabled={Platform.OS === 'ios'}
+        style={{ flex: 1, paddingBottom: webKeyboard }}
+        enabled={Platform.OS !== 'web'}
       >
         <ScrollView
           ref={scrollRef}
           testID="first-run-scroll"
+          onLayout={onScrollLayout}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1 }}
