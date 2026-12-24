@@ -93,11 +93,25 @@ describe('sport mapping', () => {
 })
 
 it('gives every sport but General Fitness its own word for an event', () => {
-  const said = ALL_SPORTS.filter((sport) =>
-    /^Your next (game|meet|race), a tryout or another big day$/.test(dateHint(sport) ?? '')
+  const word = (sport: (typeof ALL_SPORTS)[number]) =>
+    dateHint(sport)?.match(/^Your next (\w+), a tryout or another big day$/)?.[1]
+  const said = (event: string | undefined) => ALL_SPORTS.filter((sport) => word(sport) === event)
+  expect(said(undefined)).toEqual(['general-fitness'])
+  expect(said('race')).toEqual(['running'])
+  expect([...said('match')].sort()).toEqual(['badminton', 'cricket', 'tennis'])
+  expect([...said('competition')].sort()).toEqual([
+    'cheerleading',
+    'golf',
+    'gymnastics',
+    'martial-arts',
+    'swimming',
+    'track-sprints-jumps',
+    'weightlifting',
+    'wrestling',
+  ])
+  expect(new Set(ALL_SPORTS.map(word))).toEqual(
+    new Set(['game', 'race', 'match', 'competition', undefined])
   )
-  expect(said).toEqual(ALL_SPORTS.filter((sport) => sport !== 'general-fitness'))
-  expect(dateHint('general-fitness')).toBeUndefined()
 })
 
 describe('shownTrainingDays', () => {

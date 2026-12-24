@@ -43,9 +43,9 @@ describe('buildRunwaySummary', () => {
   })
 
   it.each([
-    ['2027-03-16', '12 weeks to your big day'],
+    ['2027-03-16', '12 weeks to March\u00a016'],
     // More weeks away than the plan is long: the headline counts to the date.
-    ['2027-07-20', '30 weeks to your big day'],
+    ['2027-07-20', '30 weeks to July\u00a020'],
     // The plan can't be done in time, so it promises only its own length.
     ['2027-01-12', '6-week plan'],
     [null, '12-week plan'],

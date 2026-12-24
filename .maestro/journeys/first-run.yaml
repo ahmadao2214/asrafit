@@ -111,7 +111,7 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     notVisible: ".*, added to your week"
     timeout: 15000
-- assertNotVisible: ".* to your big day"
+- assertNotVisible: "[0-9]+ weeks to .*"
 - assertNotVisible: ".* sessions a week"
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"

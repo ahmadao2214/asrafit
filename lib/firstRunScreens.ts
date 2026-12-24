@@ -82,13 +82,22 @@ export function shownSport(chosen: SportSlug | null): SportSlug {
   return chosen ?? DEFAULT_SPORT
 }
 
+/** Where an athlete's word for an event isn't the one on the sport's board. */
+const MATCH_SPORTS: readonly SportSlug[] = ['tennis', 'badminton', 'cricket']
+
+function eventWord(sport: SportSlug): string {
+  if (MATCH_SPORTS.includes(sport)) return 'match'
+  const word = boardSpecFor(sport).firstEvent.replace(/^First /, '')
+  return word === 'meet' ? 'competition' : word
+}
+
 /**
  * The line under "What date are you training for?", in the sport's own word for
  * an event. General Fitness has no event, so it has no line.
  */
 export function dateHint(sport: SportSlug): string | undefined {
   if (sport === 'general-fitness') return undefined
-  const event = boardSpecFor(sport).firstEvent.replace(/^First /, '')
+  const event = eventWord(sport)
   return `Your next ${event}, a tryout or another big day`
 }
 

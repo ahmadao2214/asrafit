@@ -299,14 +299,15 @@ describe('Step 2, the date', () => {
 
   it.each([
     ['basketball', 'Your next game, a tryout or another big day'],
-    ['gymnastics', 'Your next meet, a tryout or another big day'],
+    ['gymnastics', 'Your next competition, a tryout or another big day'],
+    ['tennis', 'Your next match, a tryout or another big day'],
     ['running', 'Your next race, a tryout or another big day'],
     ['general-fitness', undefined],
   ])('names the event in the words of %s', (sport, hint) => {
     render(<FirstRunSeasonScreen {...base} sport={sport} seasonStart={undefined} />, { wrapper })
     expect(screen.getByText('What date are you training for?')).toBeTruthy()
     expect(screen.queryByTestId('first-run-supporting')?.props.children).toBe(hint)
-    if (!hint) expect(screen.queryByText(/meet|game|race|tryout/i)).toBeNull()
+    if (!hint) expect(screen.queryByText(/competition|match|game|race|tryout/i)).toBeNull()
   })
 })
 

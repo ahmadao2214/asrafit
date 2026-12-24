@@ -100,7 +100,7 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
 export interface RunwaySummary extends ProgramShape {
   /** The last workout lands before the athlete's date. False with no date yet. */
   endsInTime: boolean
-  /** "12 weeks to your big day", counted as the scorebug counts it, or "12-week plan". */
+  /** "12 weeks to March 20", counted as the scorebug counts it, or "12-week plan". */
   headline: string
 }
 
@@ -132,7 +132,7 @@ export function buildRunwaySummary({
     ...shape,
     endsInTime,
     headline: endsInTime
-      ? `${countdownWords(seasonStart, now)} to your big day`
+      ? `${countdownWords(seasonStart, now)} to ${longDate(parseLocalDate(seasonStart))}`
       : `${shape.programWeeks}-week plan`,
   }
 }
@@ -145,6 +145,11 @@ function countdownWords(date: string, now: Date): string {
 function parseLocalDate(isoDate: string): Date {
   const [y, m, d] = isoDate.split('-').map(Number)
   return new Date(y, m - 1, d)
+}
+
+/** "March 20", on one line: at 360pt "52 weeks to September 30" would leave the day alone on the next. */
+function longDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }).replace(' ', '\u00a0')
 }
 
 function shortDate(date: Date): string {
