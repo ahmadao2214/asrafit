@@ -33,10 +33,10 @@ export const PINNED_SPORTS = [
   'soccer',
   'volleyball',
   'pickleball',
-  'weightlifting',
-  'general-fitness',
   'track-sprints-jumps',
   'football',
+  'weightlifting',
+  'general-fitness',
 ] as const satisfies readonly SportSlug[]
 
 const PINNED = new Set<string>(PINNED_SPORTS)

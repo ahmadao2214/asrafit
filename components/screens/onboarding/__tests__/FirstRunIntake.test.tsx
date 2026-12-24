@@ -54,10 +54,10 @@ describe('Step 1, the sport', () => {
       'Soccer',
       'Volleyball',
       'Pickleball',
-      'Weightlifting',
-      'General Fitness',
       'Track',
       'Football',
+      'Weightlifting',
+      'General Fitness',
     ])
     expect(names.slice(8)).toEqual(names.slice(8).sort((a, b) => a.localeCompare(b)))
     expect([names.length, new Set(names).size]).toEqual([ALL_SPORTS.length, ALL_SPORTS.length])
