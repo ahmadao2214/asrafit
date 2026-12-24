@@ -29,6 +29,7 @@ import { useTourTarget } from '../../tour/targets'
 import { SeasonSlider } from '../../board/SeasonSlider'
 import {
   Body,
+  Caption,
   Divider,
   MUTED_OPACITY,
   Overline,
@@ -248,6 +249,8 @@ function SessionRow({
           <Body numeric fontWeight="700">
             {String(session.date)}
           </Body>
+          {/* Moved outside the card's dates: the month says which 4th */}
+          {session.month ? <Caption opacity={1}>{session.month}</Caption> : null}
         </YStack>
         <YStack flex={1} gap="$0.5">
           <Body

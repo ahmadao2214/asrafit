@@ -3,42 +3,12 @@
  * Monday-first order, the days summary, and the season calendar's month grid.
  * Pure functions only.
  */
-import type { Phase } from '../types'
-
-/** Mixes `color` over `base`: `amount` 0 is `base`, 1 is `color`. Hex in, hex out. */
-export function mixHex(color: string, base: string, amount: number): string {
-  const parse = (hex: string) => {
-    const h = hex.replace('#', '')
-    const full =
-      h.length === 3
-        ? h
-            .split('')
-            .map((c) => c + c)
-            .join('')
-        : h
-    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16))
-  }
-  const a = parse(color)
-  const b = parse(base)
-  const k = Math.min(1, Math.max(0, amount))
-  return (
-    '#' +
-    a
-      .map((v, i) => Math.round(b[i] + (v - b[i]) * k))
-      .map((v) => v.toString(16).padStart(2, '0'))
-      .join('')
-      .toUpperCase()
-  )
-}
 
 // ─── Categories ─────────────────────────────────────────────────────────────
 
 export type CategoryId = 1 | 2 | 3 | 4
 
 // ─── Days ───────────────────────────────────────────────────────────────────
-
-/** A sport's day-tile choreography. */
-export type MovementFamily = 'roll' | 'bounce' | 'water'
 
 /** Monday first, as athletes plan their week. Index 0 = Sunday. */
 export const WEEK_ORDER: readonly number[] = [1, 2, 3, 4, 5, 6, 0]
@@ -89,37 +59,7 @@ export function monthGrid(year: number, month: number, now: Date): (CalendarCell
 
 // ─── Plan ───────────────────────────────────────────────────────────────────
 
-export interface StoryPhase {
-  phase: Phase
-  label: string
-}
-
-export const STORY_PHASES: readonly StoryPhase[] = [
-  { phase: 'GPP', label: 'Build the base' },
-  { phase: 'SPP', label: 'Train for your sport' },
-  { phase: 'SSP', label: 'Sharpen for the season' },
-]
-
 /** "Lower Body A - Foundation" → "Lower Body A". */
 export function workoutShortName(name: string): string {
   return name.split(' - ')[0].trim()
-}
-
-// ─── Plan band ──────────────────────────────────────────────────────────────
-
-/** The phase bar's height in the band. */
-export const PHASE_BAR_HEIGHT = 60
-
-/** "weeks 1 to 4", or "week 1" for a one-week phase, for a phase segment read aloud. */
-export function spokenWeeks(index: number, weeksPerPhase: number): string {
-  const from = index * weeksPerPhase + 1
-  const to = (index + 1) * weeksPerPhase
-  return from === to ? `week ${from}` : `weeks ${from} to ${to}`
-}
-
-/** The band's height below the safe area. */
-export const BAND_BELOW_INSET = 190
-
-export function bandHeight(insetTop: number): number {
-  return insetTop + BAND_BELOW_INSET
 }

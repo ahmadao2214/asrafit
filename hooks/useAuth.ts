@@ -72,13 +72,3 @@ export function useAuth() {
     hasCompletedIntake: !!authState.user?.intakeCompletedAt,
   }
 }
-
-export function useHasCompletedIntake() {
-  const { user } = useAuth()
-  return !!user?.intakeCompletedAt
-}
-
-export function useCurrentUser() {
-  const { user } = useAuth()
-  return user
-}

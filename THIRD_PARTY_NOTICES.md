@@ -29,3 +29,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## The 100STYLE Dataset
+
+https://www.ianxmason.com/100style/ by Ian Mason, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+The skip in `scripts/exercise-figure/skip-cycle.json` and `assets/exercise-figure/skip.wfm` is adapted
+from its `Skip_FR` recording. We averaged five strides with their mirror image, straightened the head and
+back, and fitted them to our figure.
+
+The credit also shows on the site's Support page. Keep it there while the app uses the clip.
+
+## CMU Graphics Lab Motion Capture Database
+
+http://mocap.cs.cmu.edu, read from the BVH conversion by Bruce Hahne (cgspeed)
+
+The jog in `scripts/exercise-figure/jog-cycle.json` and `assets/exercise-figure/jog.wfm` is adapted from
+subject 35, trials 17 to 26. We averaged eight strides with their mirror image and fitted them to our figure.
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding
+from NSF EIA-0196217.

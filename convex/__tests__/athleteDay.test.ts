@@ -261,7 +261,7 @@ describe('a workout moved onto today on the calendar', () => {
     expect(record?.slotOverrides).toEqual([])
   })
 
-  it('is not offered once it is done', async () => {
+  it('shows as done once it is done', async () => {
     const { ids, t, asAthlete } = await setup()
     await t.run(async (ctx) => {
       await ctx.db.insert('user_schedule_overrides', {
@@ -283,8 +283,8 @@ describe('a workout moved onto today on the calendar', () => {
         exercises: [],
       })
     })
-    expect((await asAthlete.query(api.scheduleOverrides.getTodayWorkout, serverDay()))?.name).toBe(
-      'W1D1'
+    expect(await asAthlete.query(api.scheduleOverrides.getTodayWorkout, serverDay())).toMatchObject(
+      { name: 'W1D4', done: true }
     )
   })
 })

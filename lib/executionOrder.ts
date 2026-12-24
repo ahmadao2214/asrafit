@@ -69,30 +69,6 @@ export function savedOrderOf(
   return workout?.plannedOrder ?? session?.exerciseOrder
 }
 
-/** Positions among the main exercises (what drag-reorder works in) → template indices. */
-export function mainOrderToTemplateOrder(
-  mainOrder: readonly number[],
-  exercises: readonly SectionedExercise[]
-): number[] {
-  const main = mainTemplateIndices(exercises)
-  return mainOrder
-    .map((position) => main[position])
-    .filter((index): index is number => index !== undefined)
-}
-
-/** Template indices → positions among the main exercises. */
-export function templateOrderToMainOrder(
-  order: readonly number[],
-  exercises: readonly SectionedExercise[]
-): number[] {
-  const positionOf = new Map(
-    mainTemplateIndices(exercises).map((index, position) => [index, position])
-  )
-  return order
-    .map((index) => positionOf.get(index))
-    .filter((position): position is number => position !== undefined)
-}
-
 /**
  * Put saved completions back under the template exercise they belong to,
  * matching by exerciseId. A slot keeps the completion at its own position
