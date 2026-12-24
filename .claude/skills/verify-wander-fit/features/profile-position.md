@@ -4,7 +4,7 @@ An athlete says what they play, or changes it, from Profile (#499). The position
 
 ## Sub-features
 
-- `profile-position`: the row sits after Category under Training info and is named for the sport: Position, Event or Style. It reads `Not set` until there is an answer. The 9 sports that don't ask have no row. It opens `PositionSheet` (`components/screens/record/PositionSheet.tsx`) on the saved answer, with the First Run's own picker (`components/position/PositionPicker.tsx`): the drawn field, or big words for cheerleading, martial arts, swimming and weightlifting.
+- `profile-position`: the row sits after Category under Training info and is named for the sport: Position, Event or Style. It reads `Not set` until there is an answer. The 9 sports that don't ask have no row. It opens `PositionSheet` (`components/screens/record/PositionSheet.tsx`) on the saved answer, with the First Run's own picker (`components/position/PositionPicker.tsx`): the drawn field, or big words for cheerleading, martial arts, swimming and weightlifting, with the same move to each pick.
 - `position-sheet-note`: a pick says what saving does, before it is saved (`lib/positionChange.ts`). A new category: `Starts with your next workout. You keep your week and maxes.` and `Switch my plan`. The same category: `Your plan stays the same.` and `Save`. `Not sure yet` with nothing saved: `Your plan stays the same.` and `Keep my plan`, which only closes the sheet. Close saves nothing.
 - `position-sheet-save`: calls `userPrograms.changePosition`. A failure keeps the pick for a retry and says so.
 - `position-keeps-finished-work`: finished workouts stay done in their slots, and an open or paused one can be finished as it was.
