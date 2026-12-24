@@ -196,6 +196,8 @@ export type ChalkPlayerOptions = {
   athlete?: Athlete
   /** When its muscles work. Defaults to the clip's own entry; for the glow checks. */
   effort?: Effort
+  /** False leaves the female athlete's ponytail to the caller, which must write it itself. */
+  tail?: boolean
 }
 
 /** Clip-local state is reused throughout a loop, including paused redraws. */
@@ -203,7 +205,7 @@ export function createChalkPlayer(clip: string, base64: string, options: ChalkPl
   // A clip whose ponytail still fails its checks draws the standard athlete until it's repaired.
   const athlete: Athlete =
     options.athlete === 'female' && !PONYTAIL_HELD_BACK.has(clip) ? 'female' : 'standard'
-  return createPlayer(clip, base64, athlete, options.effort)
+  return createPlayer(clip, base64, athlete, options.effort, options.tail)
 }
 
 /** Measure the female tail even on clips that still fall back in the app. */
@@ -215,7 +217,8 @@ function createPlayer(
   clip: string,
   base64: string,
   athlete: Athlete,
-  effort: Effort | undefined = EFFORT_BY_CLIP[clip]
+  effort: Effort | undefined = EFFORT_BY_CLIP[clip],
+  hasTail = true
 ) {
   const motion = decodeMotion(base64ToBytes(base64))
   const c = equipmentFit(motion.consts)
@@ -247,7 +250,8 @@ function createPlayer(
   block.set([env, grip, view.floor + view.width * 0.004, view.width * view.line], BONE_FLOATS + 64)
   matrix(block, BONE_FLOATS + 44, c.envM)
   block[BONE_FLOATS + SCENE_HAIR] = athlete === 'female' ? 1 : 0
-  const tail = athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
+  const tail =
+    hasTail && athlete === 'female' ? createTailClock(clip, c, motion, rolls, period) : null
   const glow = effort ? createGlowClock(effort, period) : null
   let orbit: ReturnType<typeof orbitBounds> | undefined
   let previousAngle = NaN

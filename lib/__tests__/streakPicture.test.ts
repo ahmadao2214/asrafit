@@ -12,6 +12,8 @@ import {
   type StreakLook,
 } from '../streakPicture'
 import { CHALK_GEAR_SHADER, CHALK_SHADER, clearChalkShader } from '../exerciseFigure/chalk/shader'
+import { PONYTAIL_POINTS } from '../exerciseFigure/chalk/ponytail'
+import { BONE_FLOATS, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { createMoveFigure } from '../streakPicture/figure'
 import { hasBall } from '../streakPicture/ball'
 import type { SportSlug } from '../sportTokens'
@@ -80,7 +82,8 @@ describe('the move', () => {
       const rest = new StreakPlay(moveOf(sport), false).moment
       for (const step of [1 / 60, 0.05]) {
         const { play, seconds } = run(sport, step)
-        expect([sport, seconds < 6, play.moment]).toEqual([sport, true, rest])
+        const { clock } = play.moment
+        expect([sport, seconds < 6, play.moment]).toEqual([sport, true, { ...rest, clock }])
       }
     }
   })
@@ -161,6 +164,43 @@ describe('the picture', () => {
     )
     expect(dark).not.toEqual(light)
   })
+})
+
+describe('her ponytail', () => {
+  /** The tip against the tie, on every frame of the move at 60 a second. */
+  const tips = (sport: SportSlug) => {
+    const figure = createMoveFigure(sport, 'female')!
+    const picture = streakPicture({
+      sport,
+      look: { fire: 'burning', size: 0.5, marks: 0 },
+      width: 390,
+      height: 300,
+      small: false,
+      colors: streakColors('chalkboard', sportTheme(sport, 'chalkboard').boardSurface.hex),
+      figure,
+    })
+    const play = new StreakPlay(moveOf(sport), true)
+    const path: number[][] = []
+    while (!play.still) {
+      const block = figure.packed(picture.stand!(play.moment))
+      const tie = BONE_FLOATS + SCENE_TAIL
+      const tip = tie + (PONYTAIL_POINTS - 1) * 4
+      path.push([0, 1, 2].map((i) => block[tip + i] - block[tie + i]))
+      play.advance(1 / 60)
+    }
+    return path
+  }
+
+  it.each(['running', 'swimming', 'gymnastics', 'wrestling'] as const)(
+    'swings through every lap and back up from the landing: %s',
+    (sport) => {
+      const path = tips(sport)
+      const steps = path.slice(1).map((tip, i) => Math.hypot(...tip.map((n, k) => n - path[i][k])))
+      // It never snaps back to hanging, and it is at rest when the picture is
+      expect(Math.max(...steps)).toBeLessThan(0.12)
+      expect(Math.max(...steps.slice(-3))).toBeLessThan(0.012)
+    }
+  )
 })
 
 describe('the athlete with nothing behind them', () => {

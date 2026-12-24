@@ -10,7 +10,7 @@ import {
 } from '../../assets/exercise-figure'
 import { clamp, lerp, type Point } from '../boardInk'
 import type { Athlete } from '../exerciseFigure/athlete'
-import { createPayoffSequencePlayer } from '../exerciseFigure/chalk/payoffSequence'
+import { createPayoffSequencePlayer, createTailClock } from '../exerciseFigure/chalk/payoffSequence'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { PROP_MATRIX, REST } from '../exerciseFigure/chalk/pose'
 import { BONE_FLOATS, createChalkRenderer } from '../exerciseFigure/chalk/renderer'
@@ -61,25 +61,47 @@ export interface MoveView {
   width: number
 }
 
+/** What the athlete is doing at one moment of the picture. */
+export interface Stand {
+  /** The frame of the move. */
+  frame: number
+  view: MoveView
+  /** Seconds since the move began. It never goes back, as frames do. */
+  clock: number
+  /** Metres covered on the spot: the ground goes by, the picture stays with the athlete. */
+  distance: number
+}
+
 export interface MoveFigure {
   /** The pose at a frame, whole or between two. */
   pose(frame: number): Pose
-  /** The GPU's block for a frame. The next call reuses the array. */
-  packed(frame: number, view: MoveView): Float32Array
+  /** The GPU's block for a moment. The next call reuses the array. */
+  packed(stand: Stand): Float32Array
   createRenderer: CreateFigureRenderer<Float32Array>
   /** What the figure holds, for its grip. */
   prop: ClipConsts['prop']
 }
 
-/** What plays the motion: the block at a frame's time, and the scene it is drawn with. */
-function sourceOf(
-  sport: SportSlug,
-  move: Move,
+interface Source {
+  block: (frame: number) => Float32Array
+  scene: ClipConsts
   athlete: Athlete
-): { block: (frame: number) => Float32Array; scene: ClipConsts; athlete: Athlete } {
+  /** The poses, once they have been read. */
+  poses?: Pose[]
+}
+
+/** The last motion read: Today's small and big pictures come one after the other. */
+let kept: { of: string; source: Source } | null = null
+
+/**
+ * What plays the motion: the block at a frame's time, and the scene it is drawn with.
+ * It leaves the ponytail out. Laps start over and the back tuck stands up in reverse, and
+ * hair stepped on the motion's own time would start over with them.
+ */
+function sourceOf(sport: SportSlug, move: Move, athlete: Athlete): Source {
   if (move.reveal) {
     const { ahead, place } = move.reveal
-    const player = createPayoffSequencePlayer({ sport, athlete })
+    const player = createPayoffSequencePlayer({ sport, athlete, tail: false })
     return {
       block: (frame) => player.moveAt(move.from + ahead + frame / MOVE_FPS),
       scene: place ? player.consts : { ...player.consts, env: null },
@@ -90,7 +112,7 @@ function sourceOf(
   const [motions] = [STREAK_MOTION_BASE64, PAYOFF_MOTION_BASE64, MOTION_BASE64].filter(
     (all) => move.clip in all
   ) as Record<string, string>[]
-  const player = createChalkPlayer(move.clip, motions[move.clip], { athlete })
+  const player = createChalkPlayer(move.clip, motions[move.clip], { athlete, tail: false })
   const { consts } = player.motion
   return {
     block: (frame) => player.packed(move.from + frame / MOVE_FPS),
@@ -103,7 +125,9 @@ function sourceOf(
 export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure | null {
   const move = moveOf(sport)
   if (!move) return null
-  const source = sourceOf(sport, move, athlete)
+  const of = `${sport} ${athlete}`
+  if (kept?.of !== of) kept = { of, source: sourceOf(sport, move, athlete) }
+  const { source } = kept
 
   const yaw = (move.yaw * Math.PI) / 180
   const x = Math.cos(yaw)
@@ -143,7 +167,6 @@ export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure
   }
 
   const spans = Math.ceil(move.last / READ_EVERY)
-  let poses: Pose[] | null = null
   const read = () => {
     let behind = -Infinity
     return Array.from({ length: spans + 1 }, (_, i): Pose => {
@@ -153,9 +176,15 @@ export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure
     })
   }
 
+  // The ponytail runs on the picture's clock instead, through every lap and turn
+  const tail = source.athlete === 'female' ? createTailClock() : null
+  let last = NaN
+  let covered = 0
+  let travelled = 0
+
   return {
     pose(frame) {
-      poses ??= read()
+      const poses = (source.poses ??= read())
       const whole = (clamp(frame, 0, move.last) * spans) / move.last
       const i = Math.min(spans - 1, Math.floor(whole))
       const a = poses[i]
@@ -167,7 +196,7 @@ export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure
       }
       return between
     },
-    packed(frame, { center, width }) {
+    packed({ frame, view: { center, width }, clock, distance }) {
       const block = source.block(clamp(frame, 0, move.last))
       block.set(
         // Three rows of four: the camera's right, up and depth, each with its shift or scale
@@ -179,6 +208,11 @@ export function createMoveFigure(sport: SportSlug, athlete: Athlete): MoveFigure
         BONE_FLOATS
       )
       block[LINE_WIDTH] = 0
+      // The hair feels where the picture puts the athlete, and the ground they cover
+      travelled += Math.max(0, distance - covered)
+      covered = distance
+      tail?.write(block, clock - last, (travelled - center[0]) * y)
+      last = clock
       return block
     },
     createRenderer: (device, options) =>

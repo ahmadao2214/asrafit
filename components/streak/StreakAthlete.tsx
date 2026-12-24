@@ -15,7 +15,7 @@ export function StreakAthlete({
   figure,
   stand,
   moment,
-  moving,
+  live,
   sport,
   scheme,
   width,
@@ -27,7 +27,8 @@ export function StreakAthlete({
   stand: NonNullable<StreakPicture['stand']>
   /** The picture's clock, read on every frame. */
   moment: RefObject<Moment>
-  moving: boolean
+  /** Something still moves. */
+  live: boolean
   sport: SportSlug
   scheme: Scheme
   width: number
@@ -40,10 +41,7 @@ export function StreakAthlete({
   const palette = useMemo(() => chalkPalette('', sport, scheme, tone), [sport, scheme, tone])
   const propSdf = useMemo(() => loadPropSdf(figure.prop), [figure])
   const getPacked = useMemo(
-    () => () => {
-      const { frame, view } = stand(moment.current)
-      return figure.packed(frame, view)
-    },
+    () => () => figure.packed(stand(moment.current)),
     [figure, stand, moment]
   )
   // Drawn larger and shrunk: at this size the figure's outline is a staircase otherwise
@@ -65,7 +63,7 @@ export function StreakAthlete({
         palette={palette}
         width={width * over}
         height={height * over}
-        paused={!moving}
+        paused={!live}
         fallback={null}
         decorative
         onReady={onSettled}

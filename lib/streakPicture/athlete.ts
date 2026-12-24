@@ -10,7 +10,7 @@ import {
   type Circle,
   type PictureBox,
 } from './fire'
-import type { MoveFigure, MoveView, Pose, PoseName } from './figure'
+import type { MoveFigure, MoveView, Pose, PoseName, Stand } from './figure'
 import { drawSmoke, strokeInk, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 import { MOVE_FPS, type CycleMove, type Lead, type Move, type StrikeMove } from './moves'
@@ -28,8 +28,7 @@ export interface AthletePicture {
   back(pen: Pen, moment: Moment): void
   /** In front of them: only the water. */
   front: ((pen: Pen, moment: Moment) => void) | null
-  /** The frame of the move, and what the camera shows of it. */
-  stand(moment: Moment): { frame: number; view: MoveView }
+  stand(moment: Moment): Stand
   /** Circles that hold the athlete. */
   covers(moment: Moment): readonly Circle[]
 }
@@ -187,6 +186,8 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
     stand: (moment) => ({
       frame: frameAt(moment),
       view: viewOf(place, box, [-origin, 0]),
+      clock: moment.clock,
+      distance: 0,
     }),
     covers: (moment) => coversOf(move, figure.pose(frameAt(moment)), place, [-origin, 0]),
     back(pen, moment) {
@@ -408,6 +409,8 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
     stand: (moment) => ({
       frame: frameAt(moment),
       view: viewOf(place, box, shiftAt(moment)),
+      clock: moment.clock,
+      distance: moment.distance,
     }),
     covers: (moment) => coversOf(move, figure.pose(frameAt(moment)), place, shiftAt(moment)),
     back(pen, { t, power, distance, speed }) {
@@ -580,9 +583,11 @@ function tuckPicture(setting: Setting): AthletePicture {
 
   return {
     front: null,
-    stand: ({ frame, lift }) => ({
+    stand: ({ clock, frame, lift }) => ({
       frame: recorded(frame),
       view: viewOf(place, box, [across(frame), lift]),
+      clock,
+      distance: 0,
     }),
     covers: ({ frame, lift }) =>
       coversOf(move, figure.pose(recorded(frame)), place, [across(frame), lift]),

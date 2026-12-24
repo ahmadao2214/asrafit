@@ -5,7 +5,7 @@ import { athletePicture } from './athlete'
 import { ballCovers, drawBallPicture } from './ball'
 import { boundsOf, withCircles } from './bounds'
 import type { Circle, PictureBox } from './fire'
-import type { MoveFigure, MoveView } from './figure'
+import type { MoveFigure, Stand } from './figure'
 import type { StreakColors } from './ink'
 import type { StreakLook } from './look'
 import { moveOf } from './moves'
@@ -16,8 +16,8 @@ export interface StreakPicture {
   back(pen: Pen, moment: Moment): void
   /** In front of the athlete. */
   front: ((pen: Pen, moment: Moment) => void) | null
-  /** Which frame the athlete is in, and what the camera shows of it. Null for a ball. */
-  stand: ((moment: Moment) => { frame: number; view: MoveView }) | null
+  /** What the athlete is doing, and what the camera shows of it. Null for a ball. */
+  stand: ((moment: Moment) => Stand) | null
   /** Points left empty on the left of a small picture, where nothing trails. */
   spare: number
 }
@@ -82,10 +82,10 @@ export function streakPicture(input: PictureInput): StreakPicture {
     stand:
       stand &&
       ((moment) => {
-        const { frame, view } = stand(moment)
+        const { view, ...rest } = stand(moment)
         const metre = SMALL_BOX.width / view.width
         return {
-          frame,
+          ...rest,
           view: {
             center: [
               view.center[0] + ((width / 2 - x) / zoom - SMALL_BOX.width / 2) / metre,

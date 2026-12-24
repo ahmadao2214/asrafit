@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -27,24 +27,7 @@ const ATHLETE_WAIT_MS = 1500
 
 type Paint = ((paint: (pen: Pen) => void) => void) | null
 
-/**
- * The streak as a picture: the sport's ball or the app's own athlete, with the
- * fire behind it. It holds still, or with `grow` plays its move once first.
- * It draws no words and says nothing to a screen reader; whoever shows it does
- * both, with `streakWords` and `streakLabel`.
- */
-export function StreakPicture({
-  streak,
-  sport,
-  scheme,
-  athlete,
-  ground,
-  width,
-  height,
-  small = false,
-  grow = false,
-  onGrow,
-}: {
+interface StreakPictureProps {
   streak: Streak
   sport: SportSlug
   scheme: Scheme
@@ -59,7 +42,60 @@ export function StreakPicture({
   grow?: boolean
   /** The move began, or with Reduce Motion the final picture is up. */
   onGrow?: () => void
-}) {
+}
+
+const report = (error: unknown) =>
+  captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
+    boundary: 'streak-picture',
+  })
+
+/** The number and the workout matter more than the picture: if it fails, its place stays empty. */
+class OrEmpty extends Component<
+  Pick<StreakPictureProps, 'width' | 'height' | 'grow' | 'onGrow'> & { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    report(error)
+    // Whoever waits for the move must not wait for good
+    if (this.props.grow) this.props.onGrow?.()
+  }
+  render() {
+    const { width, height, children } = this.props
+    return this.state.failed ? <View style={{ width, height }} /> : children
+  }
+}
+
+/**
+ * The streak as a picture: the sport's ball or the app's own athlete, with the
+ * fire behind it. It holds still, or with `grow` plays its move once first.
+ * It draws no words and says nothing to a screen reader; whoever shows it does
+ * both, with `streakWords` and `streakLabel`.
+ */
+export function StreakPicture(props: StreakPictureProps) {
+  const { width, height, grow, onGrow } = props
+  return (
+    <OrEmpty {...{ width, height, grow, onGrow }}>
+      <Drawing {...props} />
+    </OrEmpty>
+  )
+}
+
+function Drawing({
+  streak,
+  sport,
+  scheme,
+  athlete,
+  ground,
+  width,
+  height,
+  small = false,
+  grow = false,
+  onGrow,
+}: StreakPictureProps) {
   // The live setting once it answers; until then the one the app started with
   const startupReduced = useStartupReducedMotion()
   const reduced = useReducedMotion() ?? startupReduced
@@ -97,7 +133,8 @@ export function StreakPicture({
 
   const moves = grow && !reduced
   const play = useMemo(() => new StreakPlay(moveOf(sport), moves), [sport, moves])
-  const [moving, setMoving] = useState(moves)
+  // The athlete's hair comes to rest while the fire does
+  const [live, setLive] = useState(moves)
   const moment = useRef(play.moment)
   const back = useRef<Paint>(null)
   const front = useRef<Paint>(null)
@@ -114,15 +151,13 @@ export function StreakPicture({
       back.current?.((pen) => picture.back(pen, now))
       if (picture.front) front.current?.((pen) => picture.front?.(pen, now))
     }
-    /** The number matters more than the picture, so a failed drawing only stops. */
+    /** A drawing that fails only stops: what is up stays up. */
     const safely = (work: () => void) => {
       try {
         work()
       } catch (error) {
-        setMoving(false)
-        captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
-          boundary: 'streak-picture',
-        })
+        setLive(false)
+        report(error)
       }
     }
     const tick = (now: number) =>
@@ -130,11 +165,11 @@ export function StreakPicture({
         play.advance(last ? Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000) : 0)
         last = now
         draw()
-        setMoving(play.moving)
+        setLive(!play.still)
         if (!play.still) frame = requestAnimationFrame(tick)
       })
     moment.current = play.moment
-    setMoving(play.moving)
+    setLive(!play.still)
     if (!ready) return
     safely(draw)
     if (!focused) return
@@ -154,7 +189,7 @@ export function StreakPicture({
         figure={moveFigure}
         stand={stand}
         moment={moment}
-        moving={moving}
+        live={live}
         sport={sport}
         scheme={scheme}
         {...canvas}

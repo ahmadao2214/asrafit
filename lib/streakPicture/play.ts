@@ -14,6 +14,8 @@ const SETTLE = 2.4
 export interface Moment {
   /** The fire's clock. */
   t: number
+  /** Seconds since the move began, for the athlete's hair. */
+  clock: number
   /** How strong the fire is, 1 at rest. */
   power: number
   /** A ball: 0 on the floor, 1 where it rests. */
@@ -31,6 +33,7 @@ export interface Moment {
 
 const STILL: Moment = {
   t: REST,
+  clock: 0,
   power: 1,
   flown: 1,
   frame: 0,
@@ -40,7 +43,7 @@ const STILL: Moment = {
   lit: true,
 }
 
-type Part = Omit<Moment, 't'>
+type Part = Omit<Moment, 't' | 'clock'>
 interface Film {
   seconds: number
   at: (time: number) => Part
@@ -84,7 +87,8 @@ function tuckFrame(time: number): number {
 }
 
 const TUCK: Film = {
-  seconds: 1.77,
+  // Half a second standing, like a strike, while the landing's flare dies down
+  seconds: 2.27,
   at: (time) => {
     const frame = tuckFrame(time)
     const air = clamp((frame - TUCK_OFF) / (TUCK_ON - TUCK_OFF))
@@ -137,6 +141,7 @@ export class StreakPlay {
   /** The part of the pictures that never moves. */
   private readonly rest: Moment
   private time = 0
+  private clock = 0
   private playing: boolean
   private done: boolean
 
@@ -159,22 +164,25 @@ export class StreakPlay {
   }
 
   get moment(): Moment {
-    if (this.done) return this.rest
+    const { clock } = this
+    if (this.done) return { ...this.rest, clock }
     if (this.playing) {
       return {
         ...this.film.at(this.time),
+        clock,
         t: REST - SETTLE - (this.film.seconds - this.time),
       }
     }
     // The fire slows as it dies down
     const left = 1 - clamp(this.time / SETTLE)
-    return { ...this.rest, t: REST - SETTLE * left * left }
+    return { ...this.rest, clock, t: REST - SETTLE * left * left }
   }
 
   /** Moves the clock on by `seconds`. */
   advance(seconds: number): void {
     if (this.done) return
     this.time += seconds
+    this.clock += seconds
     if (this.playing && this.time >= this.film.seconds) {
       this.time -= this.film.seconds
       this.playing = false

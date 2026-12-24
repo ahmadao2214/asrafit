@@ -19,9 +19,9 @@ const mockGpu = { on: false }
 jest.mock('../../exercise-figure/loadWebGPU', () => ({
   loadWebGPU: () => (mockGpu.on ? {} : null),
 }))
-const mockAthlete = jest.fn((_props: { moving: boolean; onSettled: () => void }) => null)
+const mockAthlete = jest.fn((_props: { live: boolean; onSettled: () => void }) => null)
 jest.mock('../StreakAthlete', () => ({
-  StreakAthlete: (props: { moving: boolean; onSettled: () => void }) => mockAthlete(props),
+  StreakAthlete: (props: { live: boolean; onSettled: () => void }) => mockAthlete(props),
 }))
 
 import { StreakPicture } from '../StreakPicture'
@@ -106,7 +106,7 @@ describe('StreakPicture', () => {
     expect(draws()).toBe(false)
     act(() => mockAthlete.mock.lastCall![0].onSettled())
     expect(onGrow).toHaveBeenCalledTimes(1)
-    expect(mockAthlete.mock.lastCall![0].moving).toBe(true)
+    expect(mockAthlete.mock.lastCall![0].live).toBe(true)
     ready.unmount()
 
     render(picture({ sport: 'running' }))
@@ -117,5 +117,22 @@ describe('StreakPicture', () => {
   it('draws the fire where the phone can’t draw the athlete', () => {
     render(picture({ sport: 'running' }))
     expect(mockCanvasCalls().length).toBeGreaterThan(0)
+  })
+
+  it('leaves its place empty when it can’t be drawn, and nothing waits for it', () => {
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockGpu.on = true
+    mockAthlete.mockImplementation(() => {
+      throw new Error('no picture')
+    })
+    const { toJSON } = render(picture({ sport: 'running', grow: true }))
+    expect(toJSON()).toMatchObject({
+      props: { style: { width: 390, height: 300 } },
+      children: null,
+    })
+    expect(mockReport).toHaveBeenCalledTimes(1)
+    expect(onGrow).toHaveBeenCalledTimes(1)
+    mockAthlete.mockImplementation(() => null)
+    quiet.mockRestore()
   })
 })
