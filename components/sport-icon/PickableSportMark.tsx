@@ -137,7 +137,7 @@ export function PickableSportMark({
       <Animated.View style={outline}>
         <SportMark sport={sport} size={size} color={restColor} ground={ground} />
       </Animated.View>
-      {marked ? (
+      {picked || marked ? (
         <Animated.View
           testID={testID ? `${testID}-picked` : undefined}
           style={[StyleSheet.absoluteFill, layers]}

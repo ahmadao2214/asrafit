@@ -317,11 +317,14 @@ function useSearchOnTop(editing: boolean, query: string) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const group = useRef(0)
   const field = useRef(0)
+  // Once the athlete scrolls the matches, leave them there until the next search.
+  const dragged = useRef(false)
   const toTop = useCallback(() => {
-    if (!editing || !hasSoftKeyboard()) return
+    if (!editing || dragged.current || !hasSoftKeyboard()) return
     scrollRef.current?.scrollTo({ y: group.current + field.current - SPACE[2] })
   }, [editing])
   useEffect(() => {
+    dragged.current = false
     if (!editing) return
     toTop()
     const shown = Keyboard.addListener('keyboardDidShow', toTop)
@@ -331,6 +334,9 @@ function useSearchOnTop(editing: boolean, query: string) {
     scrollRef,
     // There is only room to scroll that far once the page has made way for the keyboard.
     onScrollLayout: toTop,
+    onScrollDrag: () => {
+      dragged.current = true
+    },
     onGroupLayout: (event: LayoutChangeEvent) => {
       group.current = event.nativeEvent.layout.y
     },
@@ -361,7 +367,10 @@ export function FirstRunSportScreen({
   const [query, setQuery] = useState(initialQuery)
   const searchRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const [editing, setEditing] = useState(false)
-  const { scrollRef, onScrollLayout, onGroupLayout, onFieldLayout } = useSearchOnTop(editing, query)
+  const { scrollRef, onScrollLayout, onScrollDrag, onGroupLayout, onFieldLayout } = useSearchOnTop(
+    editing,
+    query
+  )
   const pick = (next: SportSlug) => {
     searchRef.current?.blur()
     onSelectSport(next)
@@ -417,10 +426,15 @@ export function FirstRunSportScreen({
       scorebug={scorebug}
       title="What sport are you training for?"
       primaryLabel={primaryLabel}
-      onPrimaryPress={onContinue}
+      onPrimaryPress={() => {
+        // The next question must not open behind this one's keyboard.
+        searchRef.current?.blur()
+        onContinue()
+      }}
       onBack={onBack}
       scrollRef={scrollRef}
       onScrollLayout={onScrollLayout}
+      onScrollDrag={onScrollDrag}
       testID={testID}
     >
       <YStack

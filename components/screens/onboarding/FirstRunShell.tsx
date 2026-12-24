@@ -43,6 +43,8 @@ export interface FirstRunShellProps {
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
   /** The page's room changed, as when the keyboard takes some. */
   onScrollLayout?: () => void
+  /** The athlete's own finger moved the page. */
+  onScrollDrag?: () => void
   testID?: string
 }
 
@@ -62,6 +64,7 @@ function FirstRunShellInner({
   children,
   scrollRef,
   onScrollLayout,
+  onScrollDrag,
   testID = 'first-run-shell',
 }: FirstRunShellProps) {
   const insets = useSafeAreaInsets()
@@ -103,6 +106,9 @@ function FirstRunShellInner({
           ref={scrollRef}
           testID="first-run-scroll"
           onLayout={onScrollLayout}
+          onScrollBeginDrag={onScrollDrag}
+          // React Native Web reports no drag of its own.
+          onTouchMove={Platform.OS === 'web' ? onScrollDrag : undefined}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1 }}

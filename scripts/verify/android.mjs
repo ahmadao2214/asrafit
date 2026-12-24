@@ -252,6 +252,8 @@ function runFlows(requested) {
   // thrown away after the run, while a local device would keep the setting.
   if (process.env.CI) {
     run('adb', ['shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'])
+    // The keyboard flows prove nothing if a hardware keyboard hides the one on screen.
+    run('adb', ['shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1'])
   }
   // Start clean, so a stale scrub marker never vouches for this run.
   fs.rmSync(evidenceDir, { recursive: true, force: true })

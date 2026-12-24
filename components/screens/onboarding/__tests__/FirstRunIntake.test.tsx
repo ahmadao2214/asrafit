@@ -100,9 +100,16 @@ describe('Step 1, the sport', () => {
     // Android says the keyboard is up before the page has made room to scroll.
     fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
     expect(scrollTo).toHaveBeenCalledTimes(3)
-    fireEvent(screen.getByLabelText('Search sports'), 'blur')
+    // The athlete scrolled the matches: the page leaves them there until the next search.
+    fireEvent(screen.getByTestId('first-run-scroll'), 'scrollBeginDrag')
     fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
     expect(scrollTo).toHaveBeenCalledTimes(3)
+    search('golf')
+    expect(scrollTo).toHaveBeenCalledTimes(4)
+    scrollTo.mockClear()
+    fireEvent(screen.getByLabelText('Search sports'), 'blur')
+    fireEvent(screen.getByTestId('first-run-scroll'), 'layout')
+    expect(scrollTo).not.toHaveBeenCalled()
     listen.mockRestore()
   })
 

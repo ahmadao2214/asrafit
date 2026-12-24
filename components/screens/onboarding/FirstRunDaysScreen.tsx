@@ -272,7 +272,7 @@ export function FirstRunDaysScreen({
       step={3}
       scorebug={{ ...scorebug, trainingDays }}
       title="Which days can you train?"
-      supporting="Just an example. You can move workouts later."
+      supporting="Example order. You can move workouts later."
       primaryLabel={primaryLabel}
       onPrimaryPress={onContinue}
       primaryDisabled={trainingDays.length === 0}

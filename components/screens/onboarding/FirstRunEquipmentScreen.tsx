@@ -133,7 +133,7 @@ export function FirstRunEquipmentScreen({
         step={FIRST_RUN_QUESTION_STEP.equipment}
         scorebug={{ ...scorebug, equipmentPreset: preset }}
         title="What can you train with?"
-        supporting="Not permanent. You can change this for any workout."
+        supporting="Not permanent. Change it for any workout."
         primaryLabel={primaryLabel}
         onPrimaryPress={onContinue}
         primaryDisabled={preset === 'home' && gear.length === 0}
