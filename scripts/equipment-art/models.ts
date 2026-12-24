@@ -128,20 +128,18 @@ function rack(m: Geometry) {
   bench(m, { at: [0, -0.28, 0], turn: 90 })
 }
 
-/** A flat strap along `points`: `wide` across `side`, `thick` through. Halves, metres. */
+/** A flat strap along `points`: `wide` from front to back, `thick` through. Halves, metres. */
 function strap(
   m: Geometry,
   points: readonly Vec3[],
   [wide, thick]: readonly [number, number],
-  mat: number,
-  { side = [0, 1, 0], closed = false }: { side?: Vec3; closed?: boolean } = {}
+  mat: number
 ) {
-  const n = points.length
-  const rows = closed ? [...points.keys(), 0] : [...points.keys()]
+  const side: Vec3 = [0, 1, 0]
   const squared = (x: number) => Math.sign(x) * Math.abs(x) ** 0.4
-  m.loft('strap', 20, rows, (k, x, y) => {
-    const before = points[closed ? (k + n - 1) % n : Math.max(0, k - 1)]
-    const after = points[closed ? (k + 1) % n : Math.min(n - 1, k + 1)]
+  m.loft('strap', 20, [...points.keys()], (k, x, y) => {
+    const before = points[Math.max(0, k - 1)]
+    const after = points[Math.min(points.length - 1, k + 1)]
     const out = unit(cross(unit(sub(after, before)), side))
     const offset = add(mul(out, thick * squared(x)), mul(side, wide * squared(y)))
     return { p: mul(add(points[k], offset), 1000), b: [E, E, 0], mat }
@@ -194,7 +192,7 @@ const gear: Record<Gear, (m: Geometry) => void> = {
   dumbbell: (m) => dumbbell(m, { at: [0, 0, 0.006] }),
   kettlebell(m) {
     kettlebell(m, {})
-    // Its weight is on the front, where the dumbbell's is.
+    // The disc its weight is printed on.
     rod(m, E, [0, 0, 0.094], [0, -1, 0], 0.07, 0.102, 0.05, 0.004, EMBER, 48)
   },
   bench: (m) => bench(m, {}),

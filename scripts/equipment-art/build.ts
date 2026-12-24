@@ -18,7 +18,7 @@ import { MODELS, type Still } from './models'
 import type { StillApi, StillJob } from './page'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const OUT = process.env.OUT ?? resolve(HERE, '../../assets/images/equipment')
+const OUT = resolve(HERE, '../../assets/images/equipment')
 
 type Shot = Omit<StillJob, 'still' | 'scheme'>
 /** The gear tiles share one camera, one floor line and one still size. */
