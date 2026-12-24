@@ -179,19 +179,19 @@ export const setGender = mutation({
 export const MAX_HISTORY_LIFTS = 500
 
 // Save which lifts the signed-in athlete's History shows, in the order they
-// picked them. The whole list each time; an empty one means none ticked.
+// picked them. The whole list each time; an empty one means none ticked. An
+// exercise that's gone is dropped: its lift isn't in the list to untick.
 export const setHistoryLifts = mutation({
   args: {
     exerciseIds: v.array(v.id('exercises')),
-    // The account the choice is for, as for setGender.
-    expectedClerkId: v.optional(v.string()),
+    // The account the choice is for, so one saved late can't land on another.
+    expectedClerkId: v.string(),
   },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx, args.expectedClerkId)
     if (args.exerciseIds.length > MAX_HISTORY_LIFTS) throw new ConvexError('Too many lifts.')
-    const historyLifts = [...new Set(args.exerciseIds)]
-    const exercises = await Promise.all(historyLifts.map((id) => ctx.db.get(id)))
-    if (exercises.includes(null)) throw new ConvexError('That exercise does not exist.')
+    const exercises = await Promise.all([...new Set(args.exerciseIds)].map((id) => ctx.db.get(id)))
+    const historyLifts = exercises.flatMap((exercise) => (exercise ? [exercise._id] : []))
     await ctx.db.patch(user._id, { historyLifts })
     return null
   },
