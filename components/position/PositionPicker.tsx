@@ -726,7 +726,7 @@ function FieldName({
         : FILL_DONE
   }, [selected, slides, reduced, since])
   useEffect(() => {
-    if (reduced && selected) since.value = FILL_DONE
+    if (reduced && selected) since.set(FILL_DONE)
   }, [reduced, selected, since])
   // The mark's place beside the name: open while it is picked, and until the ball has gone.
   useEffect(() => {
