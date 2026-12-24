@@ -3,6 +3,8 @@ import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey, workoutSlotArgs, type LayoutSlot, type SlotRef } from './blockCompletion'
 import { calendarWeeks } from './trainingDays'
+import { phaseDates } from './slotDates'
+import { parseDose, type DoseUnit } from './doseUnits'
 import { advanceFinishedWorkout } from './userPrograms'
 import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
@@ -579,8 +581,9 @@ export const getHistory = query({
 
 /**
  * What History needs before it loads any workouts: where they begin, and the
- * plan its streak and weekly target count against. The only workouts it reads
- * are those just before a check-in that changed the training days, so its cost
+ * plan its streak, weekly target and phases come from. The only workouts it
+ * reads are those just before a check-in that changed the training days, and
+ * the program's once they run into a locked phase (`phaseDates`), so its cost
  * hardly grows with the athlete's history. Null with no program.
  */
 export const getHistoryOutline = query({
@@ -588,7 +591,8 @@ export const getHistoryOutline = query({
     /** `Date#getTimezoneOffset()` on the device. UTC when missing, as apps from before it was asked for send none. */
     timezoneOffsetMinutes: v.optional(v.number()),
   },
-  handler: async (ctx, { timezoneOffsetMinutes = 0 }) => {
+  handler: async (ctx, args) => {
+    const { timezoneOffsetMinutes = 0 } = args
     const user = await getContinuityUser(ctx)
     if (!user) return null
     const program = await ctx.db
@@ -652,14 +656,18 @@ export const getHistoryOutline = query({
       pausedAt: program.pausedAt,
       /** When the first session sits on the calendar. Null with none. */
       firstAt: starts.length > 0 ? Math.min(...starts) : null,
+      /** The lifts the athlete chose, in their order. Null when they never chose, empty with none ticked. */
+      chosenLifts: user.historyLifts ?? null,
+      /** The first and last day of each phase of the current program, as Program draws them. */
+      phases: await phaseDates(ctx, program, intake, args),
     }
   },
 })
 
 /**
  * The athlete's sessions between two instants, for History: finished ones by
- * when they finished, the rest by when they started. Light rows only, with no
- * exercise log. `from` is included and `to` is not. No limit on how far back
+ * when they finished, the rest by when they started. Light rows only: of the
+ * exercise log, just each lift's heaviest set. `from` is included and `to` is not. No limit on how far back
  * it reads, but one call covers one block of History at most, which keeps it
  * well inside what a query may read.
  */
@@ -687,8 +695,13 @@ export const getHistoryRange = query({
       )
       .collect()
 
+    const sessions = [...finished, ...started]
+    const weighted = sessions.flatMap(weightedRecords).map((record) => record.exerciseId)
+    const docs = await Promise.all([...new Set(weighted)].map((id) => ctx.db.get(id)))
+    const exercises = new Map(docs.flatMap((doc) => (doc ? [[doc._id, doc] as const] : [])))
+
     return Promise.all(
-      [...finished, ...started].map(async (s) => {
+      sessions.map(async (s) => {
         const template = s.templateSnapshot ? null : await ctx.db.get(s.templateId)
         return {
           _id: s._id,
@@ -700,6 +713,7 @@ export const getHistoryRange = query({
           totalDurationSeconds: s.totalDurationSeconds,
           name: s.templateSnapshot?.name || template?.name || 'Workout',
           phase: s.templateSnapshot?.phase ?? template?.phase,
+          lifts: heaviestLifts(s, exercises),
         }
       })
     )
@@ -843,6 +857,74 @@ export async function reviewedLifts(
     })
   )
   return lifts.filter((lift) => lift !== null)
+}
+
+/** Exercises where more weight means more help, so a heavier set isn't progress. */
+export const ASSISTANCE_LIFTS: ReadonlySet<string> = new Set([
+  'assisted_pull_up',
+  'band_assisted_nordic_curl',
+])
+
+const isWeightedSet = (set: SessionCompletion['sets'][number]) =>
+  isLoggedSet(set) && (set.weight ?? 0) > 0
+
+/** A finished session's main records with a weight logged. None for one not finished. */
+const weightedRecords = (session: Doc<'gpp_workout_sessions'>) =>
+  session.status === 'completed'
+    ? session.exercises.filter(
+        (record, index) => isMainRecord(session, index) && record.sets.some(isWeightedSet)
+      )
+    : []
+
+type HeaviestLift = {
+  exerciseId: Id<'exercises'>
+  slug: string
+  name: string
+  weight: number
+  /** The set's count: reps, or what `unit` says. 0 when the set saved none. */
+  reps: number
+  /** Only when the count isn't reps: a carry's meters, a hold's seconds. */
+  unit?: Exclude<DoseUnit, 'reps'>
+}
+
+/**
+ * The heaviest logged set of each exercise in a finished session, in the order
+ * the session saved them. Between equal weights, the one with more reps.
+ */
+function heaviestLifts(
+  session: Doc<'gpp_workout_sessions'>,
+  exercises: ReadonlyMap<Id<'exercises'>, Doc<'exercises'>>
+): HeaviestLift[] {
+  const best = new Map<Id<'exercises'>, HeaviestLift>()
+  for (const { exerciseId, sets } of weightedRecords(session)) {
+    const exercise = exercises.get(exerciseId)
+    if (!exercise || ASSISTANCE_LIFTS.has(exercise.slug)) continue
+    // As the review reads a count: in the prescription's unit, or for a
+    // session from before the scaling snapshot, seconds for a hold
+    const prescribed = sessionPrescription(session, exercise)
+    const counts = prescribed
+      ? parseDose(prescribed.reps)?.unit
+      : getDoseKind(exercise) === 'hold'
+        ? 'seconds'
+        : 'reps'
+    for (const set of sets.filter(isWeightedSet)) {
+      const weight = set.weight!
+      const reps = set.repsCompleted ?? set.durationSeconds ?? 0
+      const top = best.get(exerciseId)
+      if (top && (weight < top.weight || (weight === top.weight && reps <= top.reps))) continue
+      const timed = set.repsCompleted === undefined && set.durationSeconds !== undefined
+      const unit = timed ? 'seconds' : counts
+      best.set(exerciseId, {
+        exerciseId,
+        slug: exercise.slug,
+        name: exercise.name,
+        weight,
+        reps,
+        ...(unit && unit !== 'reps' ? { unit } : {}),
+      })
+    }
+  }
+  return [...best.values()]
 }
 
 /**
