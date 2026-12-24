@@ -129,26 +129,12 @@ export function getWeeksForPhase(
  * mapUserWeekToTemplateWeek(2, 3) // 2 (build)
  * mapUserWeekToTemplateWeek(3, 3) // 4 (deload)
  *
- * // 4 weeks per phase (standard)
- * mapUserWeekToTemplateWeek(1, 4) // 1
- * mapUserWeekToTemplateWeek(2, 4) // 2
- * mapUserWeekToTemplateWeek(3, 4) // 3
- * mapUserWeekToTemplateWeek(4, 4) // 4
- *
  * // 5 weeks per phase
  * mapUserWeekToTemplateWeek(1, 5) // 1 (intro)
  * mapUserWeekToTemplateWeek(2, 5) // 2 (build)
  * mapUserWeekToTemplateWeek(3, 5) // 2 (extended build)
  * mapUserWeekToTemplateWeek(4, 5) // 3 (peak)
  * mapUserWeekToTemplateWeek(5, 5) // 4 (deload)
- *
- * // 6 weeks per phase
- * mapUserWeekToTemplateWeek(1, 6) // 1 (intro)
- * mapUserWeekToTemplateWeek(2, 6) // 2 (build)
- * mapUserWeekToTemplateWeek(3, 6) // 2 (extended build)
- * mapUserWeekToTemplateWeek(4, 6) // 3 (peak)
- * mapUserWeekToTemplateWeek(5, 6) // 3 (extended peak)
- * mapUserWeekToTemplateWeek(6, 6) // 4 (deload)
  */
 export function mapUserWeekToTemplateWeek(
   userWeek: number,

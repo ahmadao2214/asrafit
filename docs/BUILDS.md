@@ -9,10 +9,6 @@ over). Expo does not stop builds at any number, so the budget below is ours:
 simulator time is a separate budget (60 minutes a month, see
 `scripts/sim/README.md`).
 
-Until November 2026 every merge to main built and shipped to TestFlight. That
-spent 21 builds in the three days from 13 to 15 November, so builds are now
-deliberate.
-
 **What is charged.** A build cancelled before a worker picks it up is free. A
 build that errors, or is cancelled after it started, can be charged like a
 finished one: on 2026-12-18 the errored build 80 and build 82, cancelled six
@@ -174,8 +170,8 @@ App Store release goes back to the `production` profile.
 ## Before a release
 
 - **Credentials.** The iOS distribution certificate and provisioning profile
-  expire on **2026-11-18**. Renew them with `npx eas-cli credentials -p ios`
-  (needs the Apple login) before the next release, or the build fails.
+  expire once a year, and a build with expired ones fails. Check the dates, and
+  renew them, with `npx eas-cli credentials -p ios` (needs the Apple login).
 - **Apple agreements.** If an upload fails with "Unable to find Apple ID" or
   a 403, check for an unaccepted agreement in App Store Connect first, wait
   about 10 minutes after accepting, then resubmit (rule 4).
@@ -220,51 +216,14 @@ inside the build, back.
 - For changes to existing behavior, release the compatible app first, then
   Convex. New API requirements need a compatibility stage before the app update.
 
-### Pilot reporting and tour rollout
+### How far back Convex can go
 
-Before publishing clients that submit report context or claim a tour, deploy
-the additive reporting and tour APIs, optional schema fields, indexes and
-expiry job together with production approval. Keep the old reporting arguments
-valid. Stage these additions separately from any changes that require newer
-clients. Keep the email relay disabled until configured and tested.
-
-Verify an older client can still submit a Profile or workout report, then
-verify a new client can submit with `control`, report while signed out, and
-claim and dismiss the tour. Use synthetic accounts on the test backend.
-Verify the hosted privacy policy and the 90-day expiry job before releasing
-the app. If the app rolls back, retain the compatible backend and expiry job
-while updated clients remain in use.
-
-### Gender field rollout (#293)
-
-Each step needs production approval, in this order:
-
-1. Publish the landing site and check `/privacy/2026-12-22.1` and
-   `/terms/2026-12-22.1`. The app links to and records that revision.
-2. Deploy Convex. It adds one optional field and `users.setGender`, with no
-   data change. On an older server the plan still saves, but the gender answer
-   is dropped and Profile shows a save error.
-3. Update the App Store privacy answers: gender, linked to the athlete, used
-   for app functionality, not for tracking. Update Play's data safety form too.
-4. Release the app.
-
-### First Run save rollout
-
+Don't roll production Convex back past the First Run save (#448, 2026-12-23).
 The app names the account in every plan save (`expectedClerkId`), so a save that
 waited offline can't land on whoever signed in meanwhile. An older server
-refuses the argument. The app doesn't retry without it: the save fails and the
-answers stay on the device.
-
-1. Deploy Convex from the merged commit (Azhar's yes). It adds
-   `userPrograms.saveStrengthTrainingExperience`, one optional intake field and
-   the optional `expectedClerkId` argument, with no data change. Installed apps
-   don't send the argument and save as before.
-2. The app follows by itself. Until step 1 the release holds, because production
-   lacks `saveStrengthTrainingExperience`. That name is all the hold checks: a
-   backend deployed from an earlier commit of the branch, with the function but
-   not the argument, would pass it and new sign-ups could not save.
-3. Don't roll Convex back past this once the app is out. Plan saves and the
-   Profile gender save would fail.
+refuses that argument, and the app doesn't retry without it: plan saves and the
+Profile gender save would fail. Keep the bug report, tour and expiry functions
+too, for installed apps that call them.
 
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only

@@ -21,15 +21,15 @@ const ageGroupValidator = v.union(v.literal('14-17'), v.literal('18-35'), v.lite
  *
  * GPP = General Physical Preparedness
  *   - Foundation phase focusing on overall fitness, movement quality, work capacity
- *   - Typically 4 weeks, prepares athlete for sport-specific training
+ *   - 2 to 8 weeks, prepares athlete for sport-specific training
  *
  * SPP = Specific Physical Preparedness  
  *   - Sport-specific phase with movements that transfer to sport demands
- *   - Typically 4 weeks, bridges general fitness to competition readiness
+ *   - 2 to 8 weeks, bridges general fitness to competition readiness
  *
  * SSP = Sport-Specific Preparedness (Competition/Peaking Phase)
  *   - Final preparation phase closest to competition
- *   - Typically 4 weeks, maintains fitness while reducing volume for freshness
+ *   - 2 to 8 weeks, maintains fitness while reducing volume for freshness
  */
 const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
 
@@ -44,7 +44,7 @@ const intensityValidator = v.union(v.literal('Low'), v.literal('Moderate'), v.li
 const oneRepMaxSourceValidator = v.union(
   v.literal('user_input'), // Athlete entered manually
   v.literal('calculated'), // Derived from workout history
-  v.literal('assessment') // From dedicated assessment workout
+  v.literal('assessment') // Nothing writes this
 )
 
 const feedbackPlatformValidator = v.union(v.literal('ios'), v.literal('android'), v.literal('web'))
@@ -102,32 +102,8 @@ const feedbackContextValidator = v.object({
 // ═══════════════════════════════════════════════════════════════════════════════
 // GPP TABLES (MVP)
 //
-// ARCHITECTURE (Confirmed by Co-founder):
-//
-// 1. Workout Access: HYBRID
-//    - Athletes see ALL workouts for their training block
-//    - Can ONLY input data (sets, reps, weight, RPE) on scheduled workout of day
-//    - Browse for planning, execute on schedule
-//
-// 2. Phase Access: SEQUENTIAL (Linear Progression)
-//    - Athletes access programming based on intake assignment
-//    - Must complete GPP → SPP → SSP in order
-//
-// 3. Skill Level: AUTO + MANUAL + PROGRESSION
-//    - Auto-calculated from intake assessment
-//    - Manual override allowed
-//    - Advances on training block completion (via re-assessment)
-//
-// 4. Rest Days: Clearly indicated with no structured exercise
-//    - May include recommendations: caloric surplus, foam rolling, 8+ hours sleep
-//
-// 5. Program Reset: After 2+ weeks absence, restart from beginning
-//    - Pause/freeze feature possible with coach approval
-//
-// 6. Progress Metrics:
-//    - Completion: individual days → weeks → training blocks
-//    - Re-evaluation: strength endurance, cardio fitness, mobility, athleticism
-//
+// Athletes can see every workout, and start any in an unlocked phase that isn't
+// above their level. Phases unlock in order: GPP, SPP, SSP.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /** Matches `Gender` in lib/gender.ts. Declining is not a value: it clears the field. */
@@ -172,21 +148,12 @@ export default defineSchema({
    *
    * Athletes need a way to establish their 1RM for key lifts to calculate intensity.
    *
-   * 1RM Capture Methods (in priority order):
-   * 1. user_input - Athlete entered manually (they know their max)
-   * 2. calculated - Derived from workout history (e.g., Epley formula: 1RM = weight × (1 + reps/30))
-   * 3. assessment - From dedicated assessment workout
-   *
-   * Key Lifts for 1RM Tracking:
-   * - Back Squat
-   * - Trap Bar Deadlift / Romanian Deadlift
-   * - Bench Press / Dumbbell Bench Press
-   * - Overhead Press
+   * The lifts are CORE_LIFT_SLUGS in userMaxes.ts.
    */
   user_maxes: defineTable({
     userId: v.id('users'),
     exerciseId: v.id('exercises'), // e.g., back_squat, bench_press, deadlift
-    oneRepMax: v.number(), // in lbs or kg (user preference)
+    oneRepMax: v.number(), // in pounds
     source: oneRepMaxSourceValidator,
     recordedAt: v.number(), // timestamp
     notes: v.optional(v.string()),
@@ -233,9 +200,7 @@ export default defineSchema({
    * program_templates - The workout prescription matrix
    *
    * Formula: 4 Categories × 3 Phases × 3 Skill Levels × 4 Weeks × 7 Days
-   * (Rest days have no template - they are gaps in the schedule)
-   *
-   * CONFIRMED: Athletes can VIEW all workouts but only INPUT on scheduled day.
+   * Every day has a template. The athlete's training days decide which they get.
    */
   program_templates: defineTable({
     // Matrix coordinates
@@ -252,7 +217,7 @@ export default defineSchema({
 
     /**
      * exercises - The workout prescription
-     * Order determined by orderIndex. Warmup/cooldown indicated via notes.
+     * Order determined by orderIndex. Warm-ups use `section` and `warmupPhase`; the cooldown is marked by its note.
      */
     exercises: v.array(
       v.object({
@@ -264,7 +229,6 @@ export default defineSchema({
         notes: v.optional(v.string()), // "Focus on depth", "Warmup pace"
         orderIndex: v.number(),
         superset: v.optional(v.string()), // Group ID for supersets: "A", "B"
-        // Basketball program additions
         intensityPercent: v.optional(v.number()), // e.g., 65 for "65% of 1RM"
         section: v.optional(
           v.union(
@@ -320,12 +284,12 @@ export default defineSchema({
     appTour: v.optional(
       v.union(v.literal('pending'), v.literal('offered'), v.literal('skipped'), v.literal('done'))
     ),
-    // Onboarding flow tracking (educational screens after intake)
-    onboardingCompletedAt: v.optional(v.number()), // null = needs onboarding
-    onboardingProgress: v.optional(v.number()), // Current screen index (0-9) for resume
-    onboardingSkipped: v.optional(v.boolean()), // True if user skipped onboarding
+    // From an onboarding flow whose screens are gone (see onboarding.ts)
+    onboardingCompletedAt: v.optional(v.number()),
+    onboardingProgress: v.optional(v.number()),
+    onboardingSkipped: v.optional(v.boolean()),
 
-    // Telemetry & privacy preferences (Thread B2)
+    // Telemetry & privacy preferences
     analyticsOptOut: v.optional(v.boolean()), // Default false (undefined = opted in to zero-PII events)
     // Session replay consents, one per recorder so a yes to one never turns on
     // the other (#288, #289). Both default false and are adult (18+) only.
@@ -338,7 +302,8 @@ export default defineSchema({
     // Set only for 14-17: the athlete confirmed a parent or legal guardian's permission.
     guardianConsentAcknowledgedAt: v.optional(v.number()),
 
-    // Optional, added by the athlete for their own Profile (lib/gender.ts).
+    // Optional, asked in the First Run and on Profile (lib/gender.ts). It picks
+    // the exercise figure and never changes training.
     // Missing covers both "never answered" and "prefers not to say".
     gender: v.optional(genderValidator),
 
@@ -381,7 +346,7 @@ export default defineSchema({
 
     // Age group - determines intensity ceiling
     ageGroup: v.optional(ageGroupValidator), // "14-17", "18-35", "36+" (optional for migration)
-    dateOfBirth: v.optional(v.number()), // Timestamp for auto-calculation
+    dateOfBirth: v.optional(v.number()), // Unused: no date of birth is kept
 
     // Time-based intake (for planning)
     weeksUntilSeason: v.optional(v.number()), // How long until their season starts
@@ -491,7 +456,7 @@ export default defineSchema({
     // comes next and when, so it dates them and moves them into the record.
     nextPhaseDays: v.optional(v.array(v.number())),
 
-    // Pause/Freeze (2+ weeks absence = restart)
+    // Unused: nothing sets these on a program
     pausedAt: v.optional(v.number()),
     pauseReason: v.optional(v.string()),
 
@@ -507,8 +472,7 @@ export default defineSchema({
   /**
    * gpp_workout_sessions - Tracks workout execution against templates
    *
-   * Athletes can only create sessions for their SCHEDULED workout of the day
-   * (unless injury exception approved by coach - future feature)
+   * An athlete can start any workout in an unlocked phase that isn't above their level.
    */
   gpp_workout_sessions: defineTable({
     equipmentSetup: v.optional(equipmentSetupValidator),
@@ -518,7 +482,7 @@ export default defineSchema({
 
     // Session timing (timestamps in milliseconds)
     startedAt: v.number(),
-    // First-start telemetry marker (ADR 0005 / S5): set once when warm-up finishes
+    // First-start telemetry marker: set once when warm-up finishes
     // OR the first non-skipped main set is logged, so workout_started never double-fires
     // across reloads, autosave, or pause/resume cycles.
     workoutStartedAt: v.optional(v.number()),
@@ -663,17 +627,11 @@ export default defineSchema({
     .index('by_user_completedAt_startedAt', ['userId', 'completedAt', 'startedAt']),
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // PROGRESS TRACKING (New)
+  // PROGRESS TRACKING
   // ─────────────────────────────────────────────────────────────────────────────
 
   /**
-   * user_progress - Aggregated progress metrics
-   *
-   * Tracks:
-   * - Unique exercises performed
-   * - Consistency (workouts per week)
-   * - Phase/block completion
-   * - Exercise library coverage
+   * user_progress - Unused: only the example seed inserts a row.
    */
   user_progress: defineTable({
     userId: v.id('users'),

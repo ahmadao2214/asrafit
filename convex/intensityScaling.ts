@@ -6,12 +6,7 @@
  * resume, review and the duration estimate. Templates only choose exercises
  * and their order. The Low/Moderate/High tables below serve sessions saved
  * before the scaling snapshot existed.
- * This module is imported by both:
- * - convex/programTemplates.ts (for backend queries)
- * - lib/intensityScaling.ts (re-exports for frontend code)
- *
- * This architecture ensures zero code duplication while respecting
- * Convex's import constraints.
+ * lib/intensityScaling.ts re-exports this for the app.
  *
  * Intensity Levels:
  * - Low: Lighter load, fewer sets, longer rest, lower RPE

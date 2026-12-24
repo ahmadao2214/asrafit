@@ -67,7 +67,7 @@ export const SAMPLE_PROFILE: ProfileFacts = {
   experience: '1–2 years',
 }
 
-/** Worst case for the stories: a long name, no program facts yet, no maxes set. */
+/** Worst case, for tests: a long name, no program facts yet, no maxes set. */
 export const SAMPLE_PROFILE_NEW_ATHLETE: ProfileFacts = {
   name: 'Alexandra Montgomery-Okonkwo',
 }
@@ -99,7 +99,7 @@ export interface ProfileScreenProps {
   onOpenTrainingScience?: (section: ScienceLink) => void
   onOpenSettings?: () => void
   onSelectTab?: (tab: SystemTabId) => void
-  /** The host navigator draws the tab bar under this screen, so the screen does not (until slice 3 swaps it). */
+  /** The host navigator draws the tab bar under this screen, so the screen does not. */
   hostTabBar?: boolean
   /** A sheet on Profile (the Max sheet). */
   overlay?: ReactNode

@@ -33,13 +33,9 @@ import { isAboveLevel } from './programShape'
  * - Phase (GPP, SPP, SSP)
  * - Skill Level (Novice, Moderate, Advanced)
  * - Week (1-4)
- * - Day (1-7, though rest days have no template)
+ * - Day (1-7)
  *
- * HYBRID MODEL: Athletes can VIEW all templates in unlocked phases,
- * but can only INPUT data on their scheduled workout of the day.
- *
- * Max possible: 4 × 3 × 3 × 4 × 7 = 1008 (but rest days reduce this)
- * Practical estimate: ~432 templates (assuming 3 workout days per week)
+ * 4 × 3 × 3 × 4 × 7 = 1,008 templates, one for every day.
  */
 
 // Shared validators
@@ -149,9 +145,6 @@ export const getByIdWithExercises = query({
 
 /**
  * Get all templates for a week (week overview)
- *
- * HYBRID MODEL: Athletes can browse this to see upcoming workouts
- * in their training block, but can only input on scheduled day.
  */
 export const getWeekOverview = query({
   args: {
@@ -217,7 +210,6 @@ export const getPhaseOverview = query({
 
 /**
  * Check if a template exists for given coordinates
- * Used to determine if a day is a workout day or rest day
  */
 export const exists = query({
   args: {

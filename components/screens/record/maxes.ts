@@ -6,7 +6,7 @@ export interface CoreMax {
   value: number
 }
 
-/** Sample maxes for the Page 03 stories: Back squat 135 lb. */
+/** Sample maxes: Profile's default props, its skeleton's measurements, and tests. */
 export const SAMPLE_MAXES: readonly CoreMax[] = [
   { slug: 'back_squat', name: 'Back squat', value: 135 },
   { slug: 'bench_press', name: 'Bench press', value: 145 },
