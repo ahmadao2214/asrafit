@@ -1,6 +1,6 @@
 import React from 'react'
 import { AccessibilityInfo, Animated, Modal, StyleSheet, type HostInstance } from 'react-native'
-import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { ProgramWeekScheduleScreen } from '../../screens/training/ProgramWeekScheduleScreen'
@@ -19,6 +19,8 @@ import { TextScalePreview } from '../../system'
 import { FeedbackOpener } from '../../feedback/opener'
 import { OfflineLineSpaceContext } from '../../../hooks/useWindowInsets'
 import { AppTourProvider, TOUR_OPEN_DELAY_MS } from '../AppTourProvider'
+import { IGNORE_OUTSIDE_TAP_MS } from '../TourOverlay'
+import { CATCH_TAPS_MS } from '../TapCatcher'
 import { useAppTour } from '../targets'
 import * as placement from '../placement'
 const { locate } = placement
@@ -156,6 +158,12 @@ function advance(ms: number) {
     jest.advanceTimersByTime(ms)
   })
 }
+/** A whole tap, down and up, on whatever takes touches at that element. */
+async function touch(id: string) {
+  await userEvent
+    .setup({ advanceTimers: advance })
+    .press(screen.getByTestId(id, { includeHiddenElements: true }))
+}
 /** The plan has been on screen long enough, and the claim has settled. */
 async function opens() {
   await act(async () => {})
@@ -241,6 +249,166 @@ describe('app tour', () => {
     expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
     expect(mockNavigate).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('tour-skip')).toBeNull()
+  })
+
+  it.each([
+    ['the shade', 'tour-outside'],
+    ['the highlighted workout', 'tour-highlight-week'],
+  ])('closes the whole tour like Skip with a tap on %s', async (_, id) => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch(id)
+    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(screen.queryByTestId('tour-skip')).toBeNull()
+    expect(mockFinish.mock.calls).toEqual([[{ outcome: 'skipped' }]])
+    // Still on Program, with no workout opened by the same tap
+    expect(mockAction).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+    advance(600)
+    expect(AccessibilityInfo.sendAccessibilityEvent).toHaveBeenCalledWith(
+      expect.objectContaining(node),
+      'focus'
+    )
+  })
+
+  const catcher = () => screen.queryByTestId('tour-tap-catcher', { includeHiddenElements: true })
+
+  it('catches the second tap of a double tap outside, then gets out of the way', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    expect(catcher()).toBeNull()
+    await touch('tour-highlight-week')
+    expect(catcher()?.props).toMatchObject({
+      accessible: false,
+      style: StyleSheet.absoluteFill,
+    })
+    expect(catcher()?.props.focusable).toBeUndefined()
+    // Nothing for a screen reader to find
+    expect(screen.queryByTestId('tour-tap-catcher')).toBeNull()
+    advance(80)
+    await touch('tour-tap-catcher')
+    expect(mockAction).not.toHaveBeenCalled()
+    expect(mockFinish).toHaveBeenCalledTimes(1)
+    advance(CATCH_TAPS_MS)
+    expect(catcher()).toBeNull()
+  })
+
+  it('leaves on time, but never under a finger', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    advance(CATCH_TAPS_MS - 1)
+    expect(catcher()).toBeTruthy()
+    fireEvent(catcher()!, 'responderGrant')
+    advance(1000)
+    expect(catcher()).toBeTruthy()
+    fireEvent(catcher()!, 'responderRelease')
+    advance(49)
+    expect(catcher()).toBeTruthy()
+    advance(1)
+    expect(catcher()).toBeNull()
+  })
+
+  it('catches nothing after Skip or the last stop, and goes with its athlete', async () => {
+    mockSegments = ['(athlete)', 'settings']
+    mockUser.appTour = 'done'
+    const replay = () => {
+      mockSegments = ['(athlete)', 'settings']
+      screen.rerender(app())
+      tap('settings-replay-tour')
+      screen.rerender(app())
+    }
+    render(app())
+    replay()
+    tap('tour-skip')
+    expect(catcher()).toBeNull()
+    replay()
+    next('week')
+    next('workout')
+    next('history')
+    tap('tour-done')
+    expect(catcher()).toBeNull()
+    replay()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    expect(catcher()).toBeTruthy()
+    mockUser = { _id: 'another', intakeCompletedAt: 1 }
+    screen.rerender(app())
+    expect(catcher()).toBeNull()
+  })
+
+  it('stays open for a tap on the card, its text or its padding', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-hint-week')
+    await touch('tour-card')
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    expect(mockFinish).not.toHaveBeenCalled()
+  })
+
+  it('ignores a tap outside that began just after a card appeared', async () => {
+    render(app())
+    await opens()
+    // Down too early and up in time is still too early
+    advance(IGNORE_OUTSIDE_TAP_MS - 10)
+    await touch('tour-outside')
+    expect(screen.getByTestId('tour-hint-week')).toBeTruthy()
+    // The second tap of a double tap on Next
+    next('week')
+    await touch('tour-outside')
+    expect(screen.getByTestId('tour-hint-workout')).toBeTruthy()
+    expect(mockFinish).not.toHaveBeenCalled()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    expect(screen.queryByTestId('tour-hint-workout')).toBeNull()
+    expect(mockFinish).toHaveBeenCalledWith({ outcome: 'skipped' })
+    // It closes where the athlete is
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockAction).not.toHaveBeenCalled()
+  })
+
+  it('has nothing to tap outside while the next tab is loading', async () => {
+    render(app())
+    await opens()
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    box = rect(0, 64)
+    next('week')
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    expect(screen.queryByTestId('tour-outside', { includeHiddenElements: true })).toBeNull()
+    // Late to load: the wait starts when its card appears
+    box = rect(130, 64)
+    advance(400)
+    expect(screen.getByTestId('tour-hint-workout')).toBeTruthy()
+    expect(mockFinish).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing when a tap outside closes a replay', async () => {
+    mockUser.appTour = 'done'
+    mockSegments = ['(athlete)', 'settings']
+    render(app())
+    tap('settings-replay-tour')
+    screen.rerender(app())
+    advance(IGNORE_OUTSIDE_TAP_MS)
+    await touch('tour-outside')
+    expect(screen.queryByTestId('tour-hint-week')).toBeNull()
+    expect(mockClaim).not.toHaveBeenCalled()
+    expect(mockFinish).not.toHaveBeenCalled()
+  })
+
+  it('keeps the tap layer from screen readers and the keyboard, under a card that covers it', async () => {
+    render(app())
+    await opens()
+    expect(screen.queryByTestId('tour-outside')).toBeNull()
+    const layer = screen.getByTestId('tour-outside', { includeHiddenElements: true })
+    expect(layer.props).toMatchObject({ accessible: false, focusable: false })
+    // Both sit over the layer, and would swallow taps meant for it
+    const outline = screen.getByTestId('tour-outline', { includeHiddenElements: true })
+    expect(outline.props.pointerEvents).toBe('none')
+    expect(screen.getByTestId('tour-card-row').props.pointerEvents).toBe('box-none')
   })
 
   it('waits for intake, focus, the saved week, a real row and a resolved idle session', async () => {
