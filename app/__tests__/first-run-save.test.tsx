@@ -1,4 +1,5 @@
 import React from 'react'
+import { Alert } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { ConvexError } from 'convex/values'
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
@@ -7,6 +8,7 @@ import { checkMonth, dayLabel, firstTrainingDate, seasonStartForWeeks } from '..
 import { clearFirstRunGender, getFirstRunGender, setFirstRunGender } from '../../lib/firstRunGender'
 import type { GenderAnswer } from '../../lib/gender'
 import { TERMS_VERSION } from '../../lib/legal'
+import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../../lib/saveMessages'
 import { analytics } from '../../lib/analytics'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import * as appleSignIn from '../../lib/appleSignIn'
@@ -21,6 +23,8 @@ jest.mock('../../lib/firstRunStorage', () => ({
 // Whole sign-ups, some through two people.
 jest.setTimeout(20000)
 
+// Null is what Clerk answers on a phone with no connection.
+const mockGetToken = jest.fn(async (): Promise<string | null> => 'token')
 // Clerk: a sign-up that verifies, and a session whose user appears on setActive.
 const mockClerk: {
   user: null | {
@@ -29,7 +33,7 @@ const mockClerk: {
     fullName: string
     firstName: string
   }
-  session: null | { id: string }
+  session: null | { id: string; getToken: () => Promise<string | null> }
   signOut: jest.Mock
 } = { user: null, session: null, signOut: jest.fn(async () => {}) }
 // The signed-in user the sheet sees through useUser
@@ -46,7 +50,7 @@ const mockSignUp = {
   })),
 }
 const signIn = (session = 'sess_1') => {
-  mockClerk.session = { id: session }
+  mockClerk.session = { id: session, getToken: mockGetToken }
   mockClerk.user = {
     id: 'user_1',
     primaryEmailAddress: { emailAddress: 'a@b.co' },
@@ -483,7 +487,7 @@ describe('Save your plan', () => {
 
   describe('when another tab changes the account during the save', () => {
     const switchAccount = () => {
-      mockClerk.session = { id: 'sess_2' }
+      mockClerk.session = { id: 'sess_2', getToken: mockGetToken }
       mockClerk.user = {
         id: 'user_2',
         primaryEmailAddress: { emailAddress: 'c@d.co' },
@@ -1192,6 +1196,24 @@ describe('Save your plan', () => {
     await press('save-plan-create')
     expect(screen.getByText('Enter your first name.')).toBeTruthy()
     expect(screen.getByText('Choose a password of at least 8 characters.')).toBeTruthy()
+  })
+
+  it('says so when there is no connection to switch accounts with, and stays signed in', async () => {
+    mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'wrong@b.co' } }
+    signIn()
+    mockGetToken.mockResolvedValueOnce(null)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    try {
+      await show()
+      await press('save-plan-switch-account')
+      expect(mockClerk.signOut).not.toHaveBeenCalled()
+      expect(alert).toHaveBeenCalledWith(SIGN_OUT_FAILED_TITLE, SIGN_OUT_FAILED)
+      // The button works again once the connection is back
+      await press('save-plan-switch-account')
+      expect(mockClerk.signOut).toHaveBeenCalledTimes(1)
+    } finally {
+      alert.mockRestore()
+    }
   })
 
   it('saves to the signed-in account, or lets the athlete switch', async () => {

@@ -1,10 +1,10 @@
 import { useClerk, useUser } from '@clerk/clerk-expo'
 import { useRouter, type Href } from 'expo-router'
-import { useRef } from 'react'
 import { SplashScreen } from '../../components/screens/onboarding'
 import { ClearFirstRunStage } from '../../components/screens/onboarding/FirstRunStage'
 import { useReachStep } from '../../hooks/useFirstRunScreens'
 import { useSportScheme } from '../../hooks/useSportScheme'
+import { signOutOrSay } from '../../lib/signOut'
 
 /**
  * Where an athlete without a program opens: the splash, with the promise, one
@@ -24,19 +24,6 @@ export default function FirstRunOpening() {
   const advance = useReachStep('promise')
   const { user } = useUser()
   const clerk = useClerk()
-  const signingOut = useRef(false)
-
-  const signOutForAnotherAccount = async () => {
-    if (signingOut.current) return
-    signingOut.current = true
-    try {
-      await clerk.signOut()
-    } catch (error) {
-      console.error('Could not sign out to use a different account', error)
-    } finally {
-      signingOut.current = false
-    }
-  }
 
   return (
     <>
@@ -52,7 +39,7 @@ export default function FirstRunOpening() {
           user
             ? {
                 label: 'Use a different account',
-                onPress: () => void signOutForAnotherAccount(),
+                onPress: () => void signOutOrSay(clerk),
                 testID: 'first-run-switch-account',
               }
             : {

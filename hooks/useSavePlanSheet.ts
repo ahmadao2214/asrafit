@@ -17,6 +17,7 @@ import { analytics, type AuthMethod } from '../lib/analytics'
 import { isComplete } from '../lib/firstRun'
 import { clearFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
+import { signOutOrSay } from '../lib/signOut'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
 import { AccountChangedError, useSavePlan } from './useSavePlan'
@@ -373,7 +374,10 @@ export function useSavePlanSheet({
     },
     onSaveSignedIn: () =>
       void submit(() => finish('existing_session', clerkUser?.id, { name: name || undefined })),
-    onSwitchAccount: () => void submit(() => clerk.signOut()),
+    onSwitchAccount: () =>
+      void submit(async () => {
+        await signOutOrSay(clerk)
+      }),
     onSignInInstead: () => {
       if (inFlight.current) return
       setOpen(false)
