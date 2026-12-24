@@ -1,0 +1,54 @@
+# Streak
+
+Approved by Azhar on 2026-12-23. It replaces "weeks on plan". Four pull requests, in the order at the bottom.
+
+## The rule
+
+A week is kept once the athlete trains on at least half the days it planned. Code: `lib/streak.ts`.
+
+| Days planned            | 1   | 2   | 3   | 4   | 5   | 6   | 7   |
+| ----------------------- | --- | --- | --- | --- | --- | --- | --- |
+| Days that keep the week | 1   | 1   | 2   | 2   | 3   | 3   | 4   |
+
+- The only number is weeks kept. It goes up on the day the week is kept.
+- One short week: the fire burns low and the number stays.
+- Two short weeks in a row: it goes out. The next kept week starts at 1.
+- Weeks run Sunday to Saturday. This week and the first week can't be short.
+- Moving a workout neither helps nor hurts. A day counts once.
+- A new phase carries the streak on.
+
+## What it looks like
+
+- The fire trails behind what moves. It never covers the athlete's head or body.
+- 16 sports use their ball, puck, disc or shuttlecock. The other nine use the app's own athlete doing that sport's move, in the athlete and skin tone the person already has.
+- It plays once in a few seconds, then holds still. With Reduce Motion on, the final picture is simply there.
+- If a phone can't draw the athlete, it shows the fire and the number.
+
+## Where it shows
+
+| Place                             | Streak                             |
+| --------------------------------- | ---------------------------------- |
+| Today, workout to do              | Small, in place of the PRE-GAME tag |
+| Today, workout done               | Big. It grows once                 |
+| Today, rest day                   | Big and still                      |
+| Workout, finish, Program, History | Nothing                            |
+
+- "Week 7" leaves Today's date row. Program keeps it.
+- It grows only once the workout is saved, and only once per workout. A check-in comes first. The rating request waits for the next visit.
+- Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, both say what is left instead: "One more keeps it", "One more lights it".
+
+## Hurt or away
+
+- A "Hurt or away" row in Profile, under Training days, puts it on hold. We never ask why.
+- Held weeks add nothing on their own and take nothing away. A day trained on hold still counts. The workouts stay where they are.
+- Today shows the athlete beside a small campfire, with "I'm back", which brings the workout back.
+- If the fire went out, we ask once: "Were you hurt or away?" Yes gives the number back.
+
+## Order
+
+1. **The count.** The rule above, and the dates of a hold.
+2. **Today.** The small and big pictures, for all 25 sports.
+3. **Hold.** The Profile row, the campfire and the one question.
+4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off.
+
+Before release, Greg checks the nine poses and Azhar tries it on his Android phone. Not in the first version: notifications, widgets, sharing and best-ever records.

@@ -164,7 +164,7 @@ fn placePaint(k:i32)->vec3f{
  * Outside the gear program `scene.hair.z` and `.w` do the same for the athlete's left and right side
  * (`effort.ts`). Either both sides hold the same fade, or one is fully faded: that resting side is
  * drawn with no working muscle, except the core and lower back, which work on both sides at once. */
-const chalkShader = (gear: boolean) => /* wgsl */ `
+const chalkShader = (gear: boolean, clear = false) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
@@ -649,7 +649,7 @@ fn outlined(a:f32)->f32{
   }
  }
  let fg=vec4f(shaded,coverage)+shadow*(1.-coverage);
- return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);
+ ${clear ? 'return fg;' : 'return vec4f(fg.rgb+paint.bg.rgb*(1.-fg.a),1.);'}
 }
 `
 
@@ -661,3 +661,5 @@ export const CHALK_SHADER = chalkShader(false)
  * there in the demos would change.
  */
 export const CHALK_GEAR_SHADER = chalkShader(true)
+/** Both again with no ground behind the figure, for a picture that has its own (the streak's fire). */
+export const clearChalkShader = (gear: boolean) => chalkShader(gear, true)

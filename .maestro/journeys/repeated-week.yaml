@@ -15,30 +15,18 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-# Week 3 of the plan. Native reads the heading as one label ("<date>, week 3");
-# web shows the week as its own text ("Week 3"). Either way it names week 3,
-# so a wrong week can't pass on the bare today-heading id.
-- extendedWaitUntil:
-    visible:
-      text: "(?i)(.*, )?week 3"
-    timeout: 30000
-# Actionable: the board's status tag reads PRE-GAME, matched by its words on
-# both platforms (native: the tag's label; web: its text), never by the bare
-# today-status id, which a PREVIEW or OFF DAY tag would also carry.
+# Actionable: the streak sits on the board, over the workout's minutes, which
+# a finished day and a rest day don't show.
 - assertVisible:
-    text: "(?i)pre-game"
-# Not FINAL: a done workout drops the tag, marks the title "<name>, Done.
-# Open workout." and reads "N of M exercises done". Native exposes those
-# labels as text; web reports them as the id, so check both.
+    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
+- assertVisible:
+    id: "today-minutes|About \\d+ minutes"
+# Not done: a finished workout is a row marked "<name>, Done. Open workout.".
+# Native exposes that label as text; web reports it as the id, so check both.
 - assertNotVisible:
     text: ".*, Done\\. Open workout\\."
 - assertNotVisible:
     id: ".*, Done\\. Open workout\\."
-- assertNotVisible:
-    text: "\\d+ of \\d+ exercises? done"
-- assertNotVisible:
-    id: "\\d+ of \\d+ exercises? done"
-# The one button starts the workout, not View Workout, which a done workout shows.
 - assertVisible: "Start Workout"
 - assertNotVisible: "View Workout"
 - takeScreenshot: 01-today-week-3
@@ -55,6 +43,8 @@ url: ${VERIFY_URL}
     visible:
       id: program-week-title
     timeout: 30000
+# Week 3 of the plan, alone or with the plan week that shares this calendar week
+- assertVisible: "Build · Weeks? (\\d–)?3(–\\d)? of 5"
 - takeScreenshot: 02-program-week-3
 # The end of the week is below the short web viewport.
 - swipe:

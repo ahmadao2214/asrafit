@@ -102,9 +102,12 @@ url: ${VERIFY_URL}
 # Back on Today: the finished workout no longer offers Start or Resume
 - extendedWaitUntil:
     visible:
-      id: "today-heading|.*, week \\d+"
+      id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
     timeout: 30000
-- assertVisible: 'View Workout'
+- assertVisible:
+    id: "today-open-workout|.*, Done\\. Open workout\\."
+- assertVisible:
+    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
 - assertNotVisible: 'Start Workout'
 - assertNotVisible: 'Resume Workout'
 - takeScreenshot: 04-today-after

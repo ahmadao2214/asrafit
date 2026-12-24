@@ -793,6 +793,28 @@ describe('ProgramMonthScreen', () => {
     expectNoForbiddenCopy(rendered)
   })
 
+  it('colors the current phase’s workouts by their own phase, wherever they were moved', () => {
+    const { marker } = sportTheme('basketball', 'whiteboard')
+    // A Build workout moved to Dec 1, after Train starts on Nov 30
+    const days = MONTH.days.map((d) =>
+      d.kind === 'rest' && d.dateISO === '2026-12-01'
+        ? {
+            ...MONTH.days.find((from) => from.dateISO === '2026-11-27')!,
+            key: 'moved',
+            dateISO: '2026-12-01',
+          }
+        : d
+    )
+    const rendered = render(
+      <ProgramMonthScreen sport="basketball" scheme="whiteboard" {...MONTH} days={days} />,
+      wrap
+    )
+    const ink = (date: number) => flatStyle(rendered.getByTestId(`${cell(date)}-word`)).color
+    expect(ink(27)).toBe(marker.hex)
+    expect(ink(31)).toBe(marker.hex)
+    expect(ink(30)).not.toBe(marker.hex)
+  })
+
   it('offers no Move for a workout that is done or locked, and says Rest on a free day', () => {
     const on = (date: number) =>
       render(<ProgramMonthScreen {...MONTH} selectedDay={Date.UTC(2026, 10, date) / 864e5} />, wrap)

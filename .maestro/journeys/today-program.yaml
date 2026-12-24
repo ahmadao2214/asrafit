@@ -7,7 +7,7 @@ url: ${VERIFY_URL}
 - runFlow: ../subflows/_sign-in.yaml
 - extendedWaitUntil:
     visible:
-      id: "today-heading|.*, week \\d+"
+      id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
     timeout: 90000
 - extendedWaitUntil:
     visible:
@@ -17,15 +17,18 @@ url: ${VERIFY_URL}
 # A normal launch never says the app is offline
 - assertNotVisible:
     id: offline-line
-# No scorebug: the week sits on the date row, read with the date as one
-# heading ("Wednesday, Nov 25, week 1"), which web reports by its label. No
-# phase on Today.
+# The date alone is the heading ("Wednesday, Nov 25"): the week and the phase
+# are Program's.
 - assertVisible:
-    id: "today-heading|.*, week \\d+"
+    id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
+- assertNotVisible: "Week \\d+"
 - assertNotVisible: "Build 1/3"
-# The Today scoreboard: a fresh persona's workout is still to do, so the board
-# reads PRE-GAME. The tag is labelled, so web reports it by its label.
+# The Today scoreboard: a fresh persona's workout is still to do, so the streak
+# is small at its top, in place of a tag, and says how many days light it. It
+# is one labelled picture, so web reports it by its label.
 - assertVisible:
+    id: "today-streak|.* more lights? it"
+- assertNotVisible:
     id: "today-status|Pre-game"
 - assertVisible: "Start Workout"
 - takeScreenshot: 01-today

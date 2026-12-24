@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -50,6 +50,7 @@ const BASE_CALENDAR = {
     new Date(Date.UTC(2026, 10, 16 + i * 7)).toISOString().slice(0, 10)
   ),
   unlockedPhases: ['GPP'],
+  currentPhase: 'GPP',
 }
 // The plan runs into December, with a locked Train phase from the 14th
 const DECEMBER_CALENDAR = {
@@ -646,6 +647,19 @@ describe('Program route', () => {
     expect(getByTestId(cell(11, 7)).props.accessibilityLabel).toBe(
       'Monday, December 7, Rest, Train starts, locked'
     )
+  })
+
+  it('colors the month by the phase the server says is current', () => {
+    // Checked in early: Train is current on Nov 25, and starts on Dec 7
+    mockCalendar = { ...DECEMBER_CALENDAR, unlockedPhases: ['GPP', 'SPP'], currentPhase: 'SPP' }
+    const { getByTestId } = openMonth()
+    const ink = (month: number, date: number) =>
+      StyleSheet.flatten(getByTestId(`${cell(month, date)}-word`).props.style).color
+    const build = ink(10, 27)
+    fireEvent.press(getByTestId('program-month-calendar-next'))
+    expect(ink(11, 9)).toBe(build)
+    expect(ink(11, 14)).toBe(sportTheme('soccer', 'chalkboard').marker.hex)
+    expect(build).not.toBe(ink(11, 14))
   })
 
   /** Opens Program's schedule on the month. */
