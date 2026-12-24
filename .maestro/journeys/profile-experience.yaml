@@ -70,7 +70,7 @@ url: ${VERIFY_URL}
     id: 'tab-program|Program'
 - extendedWaitUntil:
     visible:
-      id: '.*, Done\. Open workout\.'
+      id: '[A-Z]{3} \d+, .*, Done'
     timeout: 30000
 - takeScreenshot: 04-program-keeps-done
 - tapOn: 'History'

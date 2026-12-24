@@ -3,10 +3,10 @@ import { AccessibilityInfo, Animated, Modal, StyleSheet, type HostInstance } fro
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { ProgramScreen } from '../../screens/training/ProgramScreen'
+import { ProgramWeekScheduleScreen } from '../../screens/training/ProgramWeekScheduleScreen'
 import { TodayScreen } from '../../screens/training/TodayScreen'
 import {
-  PROGRAM_FIRST_WEEK,
+  WEEK_SCHEDULE,
   TODAY,
   TODAY_REST_DAY,
 } from '../../screens/training/__tests__/fixtures/todayProgram'
@@ -77,11 +77,13 @@ function Tabs({
   switch (mockSegments[1]) {
     case 'program':
       return (
-        <ProgramScreen
-          {...PROGRAM_FIRST_WEEK}
-          onShowWeek={mockAction}
-          onOpenWeekSchedule={mockAction}
-          onOpenSession={mockAction}
+        <ProgramWeekScheduleScreen
+          {...WEEK_SCHEDULE}
+          {...(fallback
+            ? { days: WEEK_SCHEDULE.days.map((day) => ({ ...day, kind: 'rest' as const })) }
+            : {})}
+          onNextWeek={mockAction}
+          onOpenWorkout={mockAction}
         />
       )
     case 'history':
@@ -649,6 +651,7 @@ describe('app tour', () => {
   it('keeps all four stops with no upcoming or finished sessions and can stay on Profile', async () => {
     render(app({ rest: true, fallback: true }))
     await opens()
+    expect(screen.getByTestId('tour-hint-week')).toHaveTextContent(/Go to next week/)
     next('week')
     expect(screen.getByTestId('tour-hint-workout')).toHaveTextContent(/Check Program/)
     next('workout')

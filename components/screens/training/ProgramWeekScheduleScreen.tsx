@@ -1,9 +1,19 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
+  AccessibilityInfo,
   Platform,
   Pressable,
   View as RNView,
   type AccessibilityActionEvent,
+  type HostInstance,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -22,12 +32,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { XStack, YStack } from 'tamagui'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import { FeedbackFlag } from '../../feedback'
+import { TourTarget, useTourTarget } from '../../tour/targets'
 import {
   Body,
   Caption,
   DIVIDER_OPACITY,
   Display,
   Divider,
+  MUTED_OPACITY,
   SectionTitle,
   Supporting,
   SystemThemeProvider,
@@ -66,6 +79,7 @@ import {
   type DragApi,
   type DragSurface,
 } from './useScheduleDrag'
+import { useWeekSwipe } from './useWeekSwipe'
 
 export type ScheduleView = 'week' | 'month'
 
@@ -97,27 +111,18 @@ export function edgePull(fingerY: number, top: number, bottom: number, edge = ED
   return 0
 }
 
-/** Back to the Program board, and the Week | Month segments. */
+/** The Week | Month segments, and the feedback flag at the end of the row. */
 export function ScheduleTopBar({
   view,
   onChangeView,
-  onBack,
   testID,
 }: {
   view: ScheduleView
   onChangeView?: (view: ScheduleView) => void
-  onBack?: () => void
   testID: string
 }) {
   return (
     <XStack items="center" justify="space-between" gap="$3">
-      {/* Back, not a screen title: the tab bar already says Program. */}
-      <TextAction
-        label="Back"
-        accessibilityLabel="Back to Program board"
-        onPress={onBack}
-        testID={`${testID}-back`}
-      />
       <YStack minW={168} shrink={0}>
         <Segmented
           options={VIEW_OPTIONS}
@@ -128,15 +133,16 @@ export function ScheduleTopBar({
           testID={`${testID}-view`}
         />
       </YStack>
+      <FeedbackFlag screen="program" />
     </XStack>
   )
 }
 
-/** Previous / next arrows around the period's Display and its supporting line. */
-export function PeriodNavigator({
+/** The week's dates between the arrows, and under them its phase and week. */
+function WeekNavigator({
   title,
   supporting,
-  unit,
+  pointAhead,
   onPrevious,
   onNext,
   testID,
@@ -144,28 +150,40 @@ export function PeriodNavigator({
   title: string
   /** Null leaves the line empty, at its own height. */
   supporting: string | null
-  unit: 'week' | 'month'
+  /** The app tour's stop, on a week with no workout to stop at. */
+  pointAhead: boolean
   onPrevious?: () => void
   onNext?: () => void
   testID: string
 }) {
   const roles = useSystemRoles()
+  const spoken = useRef(title)
+  useEffect(() => {
+    if (spoken.current === title) return
+    spoken.current = title
+    // Android and the web read the title's live region
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility([title, supporting].filter(Boolean).join('. '))
+    }
+  }, [title, supporting])
   return (
     <XStack items="center" justify="space-between" testID={`${testID}-navigator`}>
-      <IconControl label={`Previous ${unit}`} onPress={onPrevious} testID={`${testID}-previous`}>
+      <IconControl label="Previous week" onPress={onPrevious} testID={`${testID}-previous`}>
         <ChevronLeft size={22} color={roles.words} />
       </IconControl>
-      <YStack items="center" flex={1}>
+      <YStack items="center" flex={1} accessibilityLiveRegion="polite" aria-live="polite">
         <Display numeric text="center" testID={`${testID}-title`}>
           {title}
         </Display>
-        <Supporting numeric testID={`${testID}-supporting`}>
+        <Supporting numeric text="center" testID={`${testID}-supporting`}>
           {supporting ?? ' '}
         </Supporting>
       </YStack>
-      <IconControl label={`Next ${unit}`} onPress={onNext} testID={`${testID}-next`}>
-        <ChevronRight size={22} color={roles.words} />
-      </IconControl>
+      <TourTarget id={pointAhead ? 'week' : undefined} hint="Go to next week to see your workouts.">
+        <IconControl label="Next week" onPress={onNext} testID={`${testID}-next`}>
+          <ChevronRight size={22} color={roles.words} />
+        </IconControl>
+      </TourTarget>
     </XStack>
   )
 }
@@ -241,7 +259,11 @@ function LiftFrame({
 /** The web keeps the page from scrolling or selecting text under a held row. */
 const WEB_GRIP: ViewStyle | null =
   Platform.OS === 'web'
-    ? ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as unknown as ViewStyle)
+    ? ({
+        touchAction: 'none',
+        cursor: 'grab',
+        userSelect: 'none',
+      } as unknown as ViewStyle)
     : null
 const WEB_ROW: ViewStyle | null =
   Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : null
@@ -343,6 +365,7 @@ export function SessionCard({
   onAction,
   liftNote,
   openRef,
+  tourStop = false,
 }: {
   entry: ScheduleSession
   rowID: string
@@ -361,13 +384,24 @@ export function SessionCard({
    * why it won't take. On the card itself, because the card covers the target.
    */
   liftNote?: { text: string; takes: boolean } | null
-  /** The row's button, so focus can follow a moved workout. */
+  /** The row's button, so focus can follow a moved workout. Keep it stable. */
   openRef?: (node: unknown) => void
+  /** The app tour stops here. */
+  tourStop?: boolean
 }) {
   const roles = useSystemRoles()
   const isToday = entry.status === 'today'
   const inProgress = entry.fixed === 'in-progress'
+  const locked = entry.fixed === 'locked'
   const movable: boolean = canMove(entry)
+  const tourRef = useTourTarget(tourStop ? 'week' : undefined)
+  const buttonRef = useCallback(
+    (node: HostInstance | null) => {
+      openRef?.(node)
+      tourRef?.(node)
+    },
+    [openRef, tourRef]
+  )
 
   return (
     <RNView {...hold?.panHandlers} style={hold ? WEB_ROW : null}>
@@ -381,7 +415,7 @@ export function SessionCard({
           items="center"
         >
           <Pressable
-            ref={openRef as never}
+            ref={buttonRef as never}
             onPress={onOpen}
             disabled={!onOpen}
             onLongPress={hold ? (event) => hold.onLongPress(entry, event) : undefined}
@@ -390,7 +424,7 @@ export function SessionCard({
             accessibilityRole="button"
             accessibilityLabel={`${entry.day} ${entry.date}, ${entry.name}, ${entry.meta}${
               entry.status === 'done' ? ', Done' : isToday ? ', Today' : ''
-            }${inProgress ? ', In progress' : ''}`}
+            }${inProgress ? ', In progress' : ''}${locked ? ', Locked' : ''}`}
             accessibilityHint={
               gripHandlers ? 'Opens the workout. Hold and drag to move it.' : undefined
             }
@@ -399,10 +433,17 @@ export function SessionCard({
               onAction?.(e.nativeEvent.actionName)
             }
             testID={`${rowID}-open`}
-            style={{ ...ROW_PRESS, flex: 1, minHeight: MIN_TOUCH, justifyContent: 'center' }}
+            style={{
+              ...ROW_PRESS,
+              flex: 1,
+              minHeight: MIN_TOUCH,
+              justifyContent: 'center',
+            }}
           >
             <YStack gap="$0.5" py="$2" pointerEvents="none">
-              <Body fontWeight="600">{entry.name}</Body>
+              <Body fontWeight="600" opacity={locked ? MUTED_OPACITY : 1}>
+                {entry.name}
+              </Body>
               {/*
                 While held, the minutes line says what letting go does, at the
                 same size on one line: the card never changes height mid-drag.
@@ -501,10 +542,12 @@ export interface ProgramWeekScheduleScreenProps extends WeekScheduleData {
   move?: ScheduleMoveState
   sport?: Sport | string
   scheme?: Scheme
-  onBack?: () => void
+  /** The welcome visit's line, such as "Up next · Wed, Nov 25 · Lower Body Foundation". */
+  welcome?: string | null
   onChangeView?: (view: ScheduleView) => void
   onPreviousWeek?: () => void
   onNextWeek?: () => void
+  onReturnToThisWeek?: () => void
   /** Move on a workout row: pick it up, so its targets show and take a tap, on any week. */
   onPickUp?: (workout: ScheduleSession) => void
   /**
@@ -524,19 +567,26 @@ export interface ProgramWeekScheduleScreenProps extends WeekScheduleData {
 }
 
 /** Nothing picked up, nothing to say. */
-export const NO_MOVE: ScheduleMoveState = { picked: null, notice: null, saving: false }
+export const NO_MOVE: ScheduleMoveState = {
+  picked: null,
+  notice: null,
+  saving: false,
+}
 
 function ProgramWeekScheduleInner({
   sport,
   scheme,
   title,
   supporting,
+  lockNote,
+  thisWeek,
   days,
   move = NO_MOVE,
-  onBack,
+  welcome,
   onChangeView,
   onPreviousWeek,
   onNextWeek,
+  onReturnToThisWeek,
   onPickUp,
   onMoveTo,
   onNotice,
@@ -554,6 +604,11 @@ function ProgramWeekScheduleInner({
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
   // Each workout's button, so focus can follow a move made with a tap or a screen reader.
   const openRefs = useRef<Record<string, unknown>>({})
+  const openSetters = useRef<Record<string, (node: unknown) => void>>({})
+  const openRef = (key: string) =>
+    (openSetters.current[key] ??= (node) => {
+      openRefs.current[key] = node
+    })
   // The row focus goes to next, taken once by the effect below; the tick re-runs it.
   const focusNext = useRef<string | null>(null)
   const [focusTick, setFocusTick] = useState(0)
@@ -576,7 +631,12 @@ function ProgramWeekScheduleInner({
     source: null as { y: number; h: number } | null,
     startScrollY: 0,
     // The move being saved, so a refusal can spring it back from where it landed.
-    sent: null as { source: string; target: string; swap: boolean; seen?: boolean } | null,
+    sent: null as {
+      source: string
+      target: string
+      swap: boolean
+      seen?: boolean
+    } | null,
   })
   list.current.days = days
   list.current.insetTop = insets.top
@@ -640,6 +700,13 @@ function ProgramWeekScheduleInner({
     initial: heldDrag ? initialDrag(days, heldDrag) : undefined,
   })
   const { api, held, source, targets, still } = drag
+  const swipe = useWeekSwipe({
+    onPrevious: onPreviousWeek,
+    onNext: onNextWeek,
+    enabled: !held,
+  })
+  // The app tour shows this week: its first workout, or the way to one
+  const tourStop = thisWeek ? days.find((day) => day.kind === 'session') : undefined
 
   // Each row's height when a workout was picked up: a target box keeps it, so
   // nothing under the held card moves (today's card is taller than 64).
@@ -766,132 +833,167 @@ function ProgramWeekScheduleInner({
       }}
       testID={testID}
     >
-      <YStack gap="$3">
-        <ScheduleTopBar view="week" onChangeView={onChangeView} onBack={onBack} testID={testID} />
-        <PeriodNavigator
+      <YStack>
+        <YStack pb="$3">
+          <ScheduleTopBar view="week" onChangeView={onChangeView} testID={testID} />
+        </YStack>
+        <WeekNavigator
           title={title}
           supporting={supporting}
-          unit="week"
+          pointAhead={thisWeek && !tourStop}
           onPrevious={onPreviousWeek}
           onNext={onNextWeek}
           testID={testID}
         />
-      </YStack>
-
-      <YStack gap="$2" testID={`${testID}-days`}>
-        {days.map((entry) => {
-          const rowID = `${testID}-day-${entry.date}`
-          const dayTarget = targets[entry.dateISO]
-          const target = dayTarget?.key === entry.key ? dayTarget : undefined
-          const lifted = drag.lifted?.key === entry.key
-          const isToday = entry.kind === 'session' && entry.status === 'today'
-
-          let body: ReactNode
-          if (target && source) {
-            body = (
-              <TargetBox
-                target={target}
-                over={held?.over === entry.dateISO}
-                meta={target.kind === 'swap' && entry.kind === 'session' ? entry.meta : undefined}
-                height={
-                  heights[entry.key] ?? (entry.kind === 'session' ? SESSION_ROW_HEIGHT : MIN_TOUCH)
-                }
-                onPress={
-                  !held && onMoveTo ? () => commit(source, target, { focus: true }) : undefined
-                }
-                testID={rowID}
+        {/* Always this tall, so the way back comes and goes without moving the days. */}
+        <YStack minH={MIN_TOUCH} items="center" justify="center" testID={`${testID}-under-dates`}>
+          {!thisWeek ? (
+            <YStack>
+              <TextAction
+                label="Back to this week"
+                color={roles.marker}
+                onPress={onReturnToThisWeek}
+                testID={`${testID}-return`}
               />
-            )
-          } else if (entry.kind === 'rest') {
-            body = <RestRow entry={entry} rowID={rowID} />
-          } else {
-            const movable = canMove(entry)
-            const near = movable && onMoveTo ? nearestTargets(entry) : null
-            const actions: { name: string; label: string }[] = []
-            if (near?.before) {
-              actions.push({ name: 'moveEarlier', label: `Move earlier: ${near.before.label}` })
-            }
-            if (near?.after) {
-              actions.push({ name: 'moveLater', label: `Move later: ${near.after.label}` })
-            }
-            const why = picked && moveRefusal(days, picked, entry.dateISO)
-            body = (
-              <DraggableCard
-                entry={entry}
-                rowID={rowID}
-                draggable={movable && !!onMoveTo}
-                showMove={movable && !picked && !lifted}
-                selected={source?.key === entry.key}
-                liftNote={lifted && held ? drag.note : null}
-                openRef={(node) => {
-                  openRefs.current[entry.key] = node
-                }}
-                api={api}
-                onMove={onPickUp ? () => onPickUp(entry) : undefined}
-                // With a workout picked up, a tap on a day that won't take it says why
-                onOpen={
-                  why
-                    ? () => sayNotice(why, onNotice)
-                    : onOpenWorkout
-                      ? () => onOpenWorkout(entry)
-                      : undefined
-                }
-                actions={actions}
-                onAction={(name) => {
-                  const to = name === 'moveEarlier' ? near?.before : near?.after
-                  if (to) commit(entry, to, { focus: true })
-                }}
-              />
-            )
-          }
-
-          return (
-            <XStack
-              key={entry.key}
-              gap="$2"
-              testID={rowID}
-              z={lifted ? 10 : 0}
-              accessible={entry.kind === 'rest' && !target ? true : undefined}
-              accessibilityLabel={
-                entry.kind === 'rest' && !target ? `${entry.day} ${entry.date}, Rest` : undefined
-              }
-              onLayout={(e: LayoutChangeEvent) => {
-                const { y, height } = e.nativeEvent.layout
-                list.current.rows[entry.key] = { y, h: height }
-              }}
+            </YStack>
+          ) : welcome ? (
+            <Supporting
+              numeric
+              text="center"
+              accessibilityLiveRegion="polite"
+              testID={`${testID}-welcome`}
             >
-              <DayLabel day={entry.day} date={entry.date} isToday={isToday} />
-              <YStack flex={1} position="relative">
-                {lifted ? (
-                  // Where it was picked up from, under the held card.
-                  <YStack
-                    position="absolute"
-                    t={0}
-                    r={0}
-                    b={0}
-                    l={0}
-                    rounded={RADIUS_ROLES.container}
-                    borderWidth={1}
-                    borderStyle="dashed"
-                    borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
-                    aria-hidden
-                    pointerEvents="none"
-                    testID={`${rowID}-origin`}
-                  />
-                ) : null}
-                <LiftFrame
-                  lifted={lifted}
-                  dragY={drag.y}
-                  lift={drag.scale}
-                  settle={settles[entry.key]}
-                  still={still}
-                >
-                  {body}
-                </LiftFrame>
-              </YStack>
-            </XStack>
-          )
-        })}
+              {welcome}
+            </Supporting>
+          ) : null}
+        </YStack>
+        {lockNote ? (
+          <Supporting text="center" pb="$3" testID={`${testID}-locked`}>
+            {lockNote}
+          </Supporting>
+        ) : null}
+
+        <YStack gap="$2" {...swipe} testID={`${testID}-days`}>
+          {days.map((entry) => {
+            const rowID = `${testID}-day-${entry.date}`
+            const dayTarget = targets[entry.dateISO]
+            const target = dayTarget?.key === entry.key ? dayTarget : undefined
+            const lifted = drag.lifted?.key === entry.key
+            const isToday = entry.kind === 'session' && entry.status === 'today'
+
+            let body: ReactNode
+            if (target && source) {
+              body = (
+                <TargetBox
+                  target={target}
+                  over={held?.over === entry.dateISO}
+                  meta={target.kind === 'swap' && entry.kind === 'session' ? entry.meta : undefined}
+                  height={
+                    heights[entry.key] ??
+                    (entry.kind === 'session' ? SESSION_ROW_HEIGHT : MIN_TOUCH)
+                  }
+                  onPress={
+                    !held && onMoveTo ? () => commit(source, target, { focus: true }) : undefined
+                  }
+                  testID={rowID}
+                />
+              )
+            } else if (entry.kind === 'rest') {
+              body = <RestRow entry={entry} rowID={rowID} />
+            } else {
+              const movable = canMove(entry)
+              const near = movable && onMoveTo ? nearestTargets(entry) : null
+              const actions: { name: string; label: string }[] = []
+              if (near?.before) {
+                actions.push({
+                  name: 'moveEarlier',
+                  label: `Move earlier: ${near.before.label}`,
+                })
+              }
+              if (near?.after) {
+                actions.push({
+                  name: 'moveLater',
+                  label: `Move later: ${near.after.label}`,
+                })
+              }
+              const why = picked && moveRefusal(days, picked, entry.dateISO)
+              body = (
+                <DraggableCard
+                  entry={entry}
+                  rowID={rowID}
+                  draggable={movable && !!onMoveTo}
+                  showMove={movable && !picked && !lifted}
+                  selected={source?.key === entry.key}
+                  liftNote={lifted && held ? drag.note : null}
+                  openRef={openRef(entry.key)}
+                  tourStop={entry === tourStop}
+                  api={api}
+                  onMove={onPickUp ? () => onPickUp(entry) : undefined}
+                  // With a workout picked up, a tap on a day that won't take it says why
+                  onOpen={
+                    why
+                      ? () => sayNotice(why, onNotice)
+                      : onOpenWorkout
+                        ? () => onOpenWorkout(entry)
+                        : undefined
+                  }
+                  actions={actions}
+                  onAction={(name) => {
+                    const to = name === 'moveEarlier' ? near?.before : near?.after
+                    if (to) commit(entry, to, { focus: true })
+                  }}
+                />
+              )
+            }
+
+            return (
+              <XStack
+                key={entry.key}
+                gap="$2"
+                testID={rowID}
+                z={lifted ? 10 : 0}
+                accessible={entry.kind === 'rest' && !target ? true : undefined}
+                accessibilityLabel={
+                  entry.kind === 'rest' && !target ? `${entry.day} ${entry.date}, Rest` : undefined
+                }
+                onLayout={(e: LayoutChangeEvent) => {
+                  const { y, height } = e.nativeEvent.layout
+                  list.current.rows[entry.key] = { y, h: height }
+                }}
+              >
+                <DayLabel day={entry.day} date={entry.date} isToday={isToday} />
+                <YStack flex={1} position="relative">
+                  {lifted ? (
+                    // Where it was picked up from, under the held card.
+                    <YStack
+                      position="absolute"
+                      t={0}
+                      r={0}
+                      b={0}
+                      l={0}
+                      rounded={RADIUS_ROLES.container}
+                      borderWidth={1}
+                      borderStyle="dashed"
+                      borderColor={hexWithAlpha(roles.words, DIVIDER_OPACITY)}
+                      aria-hidden
+                      pointerEvents="none"
+                      testID={`${rowID}-origin`}
+                    />
+                  ) : null}
+                  <LiftFrame
+                    lifted={lifted}
+                    dragY={drag.y}
+                    lift={drag.scale}
+                    settle={settles[entry.key]}
+                    still={still}
+                  >
+                    {body}
+                  </LiftFrame>
+                </YStack>
+              </XStack>
+            )
+          })}
+        </YStack>
       </YStack>
     </TrainingScreen>
   )
@@ -903,11 +1005,12 @@ function initialDrag(days: readonly ScheduleDay[], { sourceKey, overISO, offsetY
 }
 
 /**
- * Program week schedule (Instrument). No play. The calendar week, Sunday to
- * Saturday. A workout that can move is dragged by its grip (or held, then
- * dragged) onto a free day to move it, or onto another workout to swap the
- * two. Move does the same with taps, and reaches any other week. A done,
- * locked or in-progress workout stays on its day.
+ * Program, on the calendar week, Sunday to Saturday (Instrument). No play. A
+ * workout that can move is dragged by its grip (or held, then dragged) onto a
+ * free day to move it, or onto another workout to swap the two. Move does the
+ * same with taps, and reaches any other week. A done, locked or in-progress
+ * workout stays on its day. The arrows, or a sideways swipe on the days, step
+ * a week.
  */
 export function ProgramWeekScheduleScreen({
   sport = DEFAULT_SPORT,

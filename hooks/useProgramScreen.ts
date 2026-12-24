@@ -11,8 +11,9 @@ import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
 import { dayLabel } from '../lib/firstRun'
 import {
   consumeProgramReturn,
-  isProgramWorkoutOpen,
+  isProgramTripOpen,
   onProgramWorkoutLeft,
+  openHistoryFromProgram,
   openWorkoutFromProgram,
 } from '../lib/programReturn'
 import { dateOf, dayOf, isoOf, monthGrid, monthOf } from '../lib/monthCalendar'
@@ -29,8 +30,7 @@ import {
   moveDoneSpoken,
   moveFailureNotice,
   pickedWorkout,
-  planWeekSchedule,
-  programFrom,
+  phaseStartsFrom,
   programNotice,
   upcomingFrom,
   WEEK_SAVING,
@@ -38,7 +38,6 @@ import {
   weekStart,
   type CalendarDataInput,
   type MonthScheduleData,
-  type ProgramData,
   type ScheduleMove,
   type ScheduleMoveState,
   type ScheduleSession,
@@ -46,19 +45,35 @@ import {
   type WeekScheduleData,
 } from '../lib/trainingScreens'
 
-export type ProgramView = 'board' | 'week' | 'month'
+export type ProgramView = 'week' | 'month'
+
+/** Where Program is. The other view's part waits until it is switched to. */
+interface ProgramPlace {
+  view: ProgramView
+  /** Calendar weeks from today's. */
+  weekOffset: number
+  /** The month shown; null is this one. */
+  month: number | null
+  /** The day tapped on the month. */
+  day: number | null
+}
+
+/** Where every visit opens: Week, this week. */
+const HOME: ProgramPlace = {
+  view: 'week',
+  weekOffset: 0,
+  month: null,
+  day: null,
+}
 
 export interface ProgramActions {
-  /** The week card's "Week schedule", by plan week: opens that week's schedule. */
-  onOpenWeekSchedule: (planWeek: number) => void
-  /** A session row on the week card: opens its workout. */
-  onOpenSession: (templateId: string, slot?: WorkoutSlot) => void
-  /** The season slider moved to another plan week. */
-  onShowWeek: (planWeek: number) => void
-  onBack: () => void
+  /** Week, on this week, with nothing picked up. */
+  onHome: () => void
   onChangeView: (view: 'week' | 'month') => void
   onPreviousWeek: () => void
   onNextWeek: () => void
+  /** Back to the week with today in it. */
+  onReturnToThisWeek: () => void
   onChangeMonth: (month: number) => void
   onSelectDay: (day: number) => void
   /** Back to today's month. */
@@ -76,7 +91,7 @@ export interface ProgramActions {
   onNotice: (notice: string | null) => void
   /** Its review when it is a finished workout with a `sessionId`, else its workout. */
   onOpenWorkout: (workout: Pick<ScheduleSession, 'templateId' | 'slot' | 'sessionId'>) => void
-  /** History, on the week of this day. Program stays on the month and day it is on. */
+  /** History, on the week of this day. Coming back finds the same day. */
   onSeeInHistory: (day: number) => void
   onSelectTab: (tab: AthleteTabId) => void
 }
@@ -89,9 +104,10 @@ export type ProgramScreenModel =
       status: 'ready'
       sport: SportSlug
       view: ProgramView
-      board: ProgramData
-      /** The plan week the slider and its card show: the athlete's own unless scrubbed. */
-      shownWeek: number
+      /** On Week, this week, with nothing picked up. */
+      home: boolean
+      /** The welcome visit's line, such as "Up next · Wed, Nov 25 · Lower Body Foundation". */
+      welcome: string | null
       week: WeekScheduleData
       month: MonthScheduleData
       /** The move under way: one for both views. */
@@ -107,22 +123,18 @@ export interface ProgramWelcome {
 }
 
 /**
- * Program's props from the program state and the full program calendar the
- * old Program tab loaded. The board, the week schedule, and the month are one
- * route; which one shows is local state.
+ * Program's props from the program state and the full program calendar. Week
+ * and Month are one route; which one shows, and where, is local state.
  */
 export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): ProgramScreenModel {
   const { user, isLoading: authLoading } = useAuth()
   const router = useRouter()
   const now = useCurrentDate()
-  const [view, setView] = useState<ProgramView>('board')
-  const [weekOffset, setWeekOffset] = useState(0)
-  // The week of its phase the Week view was opened for from the week card,
-  // which labels it; null once the athlete steps to another week.
-  const [openedPhaseWeek, setOpenedPhaseWeek] = useState<number | null>(null)
+  const [place, setPlace] = useState(HOME)
+  const { view, weekOffset, day: selectedDay } = place
   const thisMonth = now.getFullYear() * 12 + now.getMonth()
-  const [shownMonth, setShownMonth] = useState(thisMonth)
-  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  const shownMonth = place.month ?? thisMonth
+  const go = (to: Partial<ProgramPlace>) => setPlace((from) => ({ ...from, ...to }))
   // The workout picked up with Move. Held by its slot, so it stays picked up
   // through other weeks, other months and the other view.
   const [pickedSlot, setPickedSlot] = useState<WorkoutSlot | null>(null)
@@ -133,26 +145,21 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     setPickedSlot(slot)
     setNotice(null)
   }
-  // The plan week the season slider is on; null is the athlete's own. Kept
-  // here so Back from a week's schedule returns to the week it was opened
-  // from. It holds only while the athlete's own week is the one it was
-  // scrubbed from: when their week moves on, the slider comes home.
-  const [scrubbed, setScrubbed] = useState<{ week: number; from: number } | null>(null)
-  // Tabs stay mounted: leaving Program brings the slider home, so the next
-  // visit (the tab, Today's scorebug) opens on the athlete's week. The one
-  // exception is a workout opened from Program: Back from its detail finds
-  // the same week, and nothing else does (see lib/programReturn.ts).
+  // Tabs stay mounted, so leaving is what sends Program home for the next
+  // visit. A trip out that comes straight back keeps its place (see
+  // lib/programReturn.ts).
   useFocusEffect(
     useCallback(() => {
-      if (!consumeProgramReturn()) setScrubbed(null)
+      if (!consumeProgramReturn()) setPlace(HOME)
       return () => {
-        if (isProgramWorkoutOpen()) return
-        setScrubbed(null)
+        setPickedSlot(null)
+        setNotice(null)
+        if (!isProgramTripOpen()) setPlace(HOME)
       }
     }, [])
   )
   // Starting the workout ends the trip while Program is out of sight
-  useEffect(() => onProgramWorkoutLeft(() => setScrubbed(null)), [])
+  useEffect(() => onProgramWorkoutLeft(() => setPlace(HOME)), [])
   const signedIn = user ? {} : 'skip'
   const programState = useQuery(api.userPrograms.getCurrentProgramState, signedIn)
   useRememberAthleteSport(Boolean(user), programState)
@@ -172,6 +179,18 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     [saved, pending]
   )
   const unfinished = calendar?.unfinished
+  const weekStarts = calendar?.weekStarts
+  const unlockedPhases = calendar?.unlockedPhases
+  const weeksPerPhase = calendar?.weeksPerPhase ?? programState?.weeksPerPhase ?? 4
+  const phaseStarts = useMemo(
+    () =>
+      phaseStartsFrom({
+        weekStarts: weekStarts ?? [],
+        weeksPerPhase,
+        unlockedPhases: unlockedPhases ?? [],
+      }),
+    [weekStarts, weeksPerPhase, unlockedPhases]
+  )
   // Every day of the plan: read again only when one of these changes.
   const month = useMemo(
     () =>
@@ -182,9 +201,10 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
             today: now,
             month: shownMonth,
             selectedDay,
+            phaseStarts,
           })
         : null,
-    [calendarData, unfinished, now, shownMonth, selectedDay]
+    [calendarData, unfinished, now, shownMonth, selectedDay, phaseStarts]
   )
 
   if (authLoading) return { status: 'loading' }
@@ -192,8 +212,6 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   if (programState === undefined || calendar === undefined) return { status: 'loading' }
   if (!programState || !calendar || !calendarData || !month) return { status: 'no-program' }
 
-  // One count for the slider, its card and the Week schedule.
-  const weeksPerPhase = calendar.weeksPerPhase ?? programState.weeksPerPhase ?? 4
   const weekAnchor = new Date(now.getFullYear(), now.getMonth(), now.getDate() + weekOffset * 7)
   // Today's workout, or on a rest day or once it is done, the calendar's next one
   // on its own day: the plan's first day, which `next` names, is not it
@@ -202,26 +220,17 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       ? upcomingFrom(calendarData, now, programState.phase, todayWorkout?.slot, 1)[0]
       : undefined
   const upNext = following
-    ? { next: dayLabel(fromISO(following.dateISO), now), upNextName: following.name }
+    ? {
+        next: dayLabel(fromISO(following.dateISO), now),
+        upNextName: following.name,
+      }
     : { next, upNextName: todayWorkout?.done ? null : todayWorkout?.name }
 
-  const board = programFrom({
-    now,
-    state: programState,
-    calendar: calendarData,
-    notice: programNotice({ welcome, kept, ...upNext }),
-    unlockedPhases: calendar.unlockedPhases,
-    weeksPerPhase,
-    weekStarts: calendar.weekStarts,
-  })
-  const currentWeek = board.season.currentWeek
-  const scrubbedWeek = scrubbed && scrubbed.from === currentWeek ? scrubbed.week : null
   const week = weekScheduleFrom({
     calendar: calendarData,
     anchor: weekAnchor,
     today: now,
     weeksPerPhase,
-    phaseWeek: openedPhaseWeek,
   })
   const move: ScheduleMoveState = {
     picked: pickedSlot && pickedWorkout(calendarData, pickedSlot, now),
@@ -229,46 +238,42 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     saving: pending !== null,
   }
 
-  const openPlanWeek = (planWeek: number) => {
-    const { offset, phaseWeek } = planWeekSchedule({
-      season: board.season,
-      planWeek,
-      weeksPerPhase,
-      today: now,
-    })
+  const goHome = () => {
     pickUp(null)
-    setWeekOffset(offset)
-    setOpenedPhaseWeek(phaseWeek)
-    setView('week')
+    setPlace(HOME)
   }
-  const stepWeek = (by: number) => {
+  const showWeek = (offset: number) => {
     setNotice(null)
-    setOpenedPhaseWeek(null)
-    setWeekOffset((w) => w + by)
+    go({ weekOffset: offset })
   }
-  const showMonth = (to: number) => {
+  const showMonth = (to: number | null) => {
     setNotice(null)
-    setSelectedDay(null)
-    setShownMonth(to)
+    go({ month: to, day: null })
   }
   /** Week and Month open on the same days: the other view's week, or its month. */
-  const changeView = (to: 'week' | 'month') => {
+  const changeView = (to: ProgramView) => {
     if (to === view) return
     setNotice(null)
     if (to === 'month') {
       // A week across two months opens the one that has most of it
       const middle = weekStart(weekAnchor)
       middle.setDate(middle.getDate() + 3)
-      setShownMonth(weekOffset === 0 ? thisMonth : monthOf(dayOf(middle.getTime())))
-      setSelectedDay(null)
-    } else {
-      const day =
-        month.selectedDay ?? (shownMonth === thisMonth ? month.today : monthGrid(shownMonth).first)
-      const { year, month: monthIndex, date } = dateOf(day)
-      setWeekOffset(calendarWeekOffset(now, new Date(year, monthIndex, date)))
-      setOpenedPhaseWeek(null)
+      go({
+        view: to,
+        month: weekOffset === 0 ? null : monthOf(dayOf(middle.getTime())),
+        day: null,
+      })
+      return
     }
-    setView(to)
+    // The day tapped, else today, else the month's next workout
+    const day =
+      selectedDay ??
+      (shownMonth === thisMonth ? month.today : (month.selectedDay ?? monthGrid(shownMonth).first))
+    const { year, month: monthIndex, date } = dateOf(day)
+    go({
+      view: to,
+      weekOffset: calendarWeekOffset(now, new Date(year, monthIndex, date)),
+    })
   }
   /** Saves a move. It shows at once; the server's calendar replaces it when it saves. */
   const moveTo = async (source: ScheduleSession, target: ScheduleTarget) => {
@@ -280,8 +285,12 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     }
     pickUp(null)
     const [from, to] = [source.dateISO, target.dateISO].map(dateToDayNumber)
-    setSelectedDay(to)
-    setPending({ slot: source.slot, toISO: target.dateISO, swap: target.swap?.slot })
+    go({ day: to })
+    setPending({
+      slot: source.slot,
+      toISO: target.dateISO,
+      swap: target.swap?.slot,
+    })
     let refused: string | null = null
     try {
       await moveWorkoutToDate({
@@ -299,7 +308,9 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     if (refused) {
       sayNotice(refused, setNotice)
       // The month lists the day it went back to
-      setSelectedDay((day) => (day !== to ? day : monthOf(from) === monthOf(to) ? from : null))
+      setPlace((at) =>
+        at.day !== to ? at : { ...at, day: monthOf(from) === monthOf(to) ? from : null }
+      )
     } else {
       // A "Saving…" from a move tried meanwhile is no longer true.
       setNotice((now) => (now === WEEK_SAVING ? null : now))
@@ -312,7 +323,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     /** A finished workout opens its own session's review. */
     sessionId?: string
   ) => {
-    // Back from the workout returns here (see workoutOriginTab), on the same week
+    // Back from the workout returns here (see workoutOriginTab), on the same week or day
     if (!templateId) return
     openWorkoutFromProgram()
     const route = sessionId
@@ -325,29 +336,23 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     status: 'ready',
     sport: resolveSportSlug(programState.sportName),
     view,
-    board,
-    shownWeek: scrubbedWeek ?? currentWeek,
+    home: view === 'week' && weekOffset === 0 && pickedSlot === null,
+    welcome: programNotice({ welcome, kept, ...upNext }),
     week,
     month,
     move,
     actions: {
-      onOpenWeekSchedule: openPlanWeek,
-      onOpenSession: (templateId, slot) => openTemplate(templateId, slot),
-      onShowWeek: (planWeek) =>
-        setScrubbed(planWeek === currentWeek ? null : { week: planWeek, from: currentWeek }),
-      onBack: () => {
-        pickUp(null)
-        setView('board')
-      },
+      onHome: goHome,
       onChangeView: changeView,
-      onPreviousWeek: () => stepWeek(-1),
-      onNextWeek: () => stepWeek(1),
+      onPreviousWeek: () => showWeek(weekOffset - 1),
+      onNextWeek: () => showWeek(weekOffset + 1),
+      onReturnToThisWeek: () => showWeek(0),
       onChangeMonth: showMonth,
       onSelectDay: (day) => {
         setNotice(null)
-        setSelectedDay(day)
+        go({ day })
       },
-      onReturnToToday: () => showMonth(thisMonth),
+      onReturnToToday: () => showMonth(null),
       onPickUp: (workout) => {
         if (canMove(workout)) pickUp(workout.slot ?? null)
       },
@@ -357,16 +362,16 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
       },
       onNotice: setNotice,
       onOpenWorkout: (workout) => openTemplate(workout.templateId, workout.slot, workout.sessionId),
-      onSeeInHistory: (day) =>
+      onSeeInHistory: (day) => {
+        openHistoryFromProgram()
         router.navigate({
           pathname: ATHLETE_TAB_ROUTES.history,
           params: { week: isoOf(day) },
-        }),
+        })
+      },
       onSelectTab: (tab) => {
         if (tab === 'program') {
-          pickUp(null)
-          setScrubbed(null)
-          setView('board')
+          goHome()
           return
         }
         router.navigate(ATHLETE_TAB_ROUTES[tab] as never)

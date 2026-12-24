@@ -4,11 +4,13 @@ import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { monthGrid, monthOf } from '../../../lib/monthCalendar'
+import type { PhaseStart } from '../../../lib/trainingScreens'
 import { dateToDayNumber } from '../../../lib/weeksOnPlan'
 import { SystemThemeProvider, TextScalePreview } from '../../system'
 import {
   MonthCalendar,
   dayAtPoint,
+  monthRows,
   pointOfDay,
   type CalendarMark,
   type CalendarSchedule,
@@ -34,6 +36,7 @@ const schedule = (props: Partial<CalendarSchedule> = {}): CalendarSchedule => ({
         ? { word: 'Lower', faded: true }
         : null,
   plannedIn: (month) => (month === DECEMBER + 1 ? 3 : 0),
+  phaseStarts: [],
   source: null,
   takes: () => false,
   over: null,
@@ -419,16 +422,61 @@ describe('MonthCalendar with a schedule', () => {
   })
 
   it('finds the day at a point, and the point of a day', () => {
-    const size = { width: 402, height: 280 }
+    const rows = monthRows(DECEMBER, { height: 300, band: 20 }, [])
     for (const date of ['2026-11-29', '2026-12-05', '2026-12-17', '2027-01-02']) {
-      const point = pointOfDay(DECEMBER, size, at(date))!
-      expect(dayAtPoint(DECEMBER, size, point.x, point.y + 20)).toBe(at(date))
+      const point = pointOfDay(rows, 402, at(date))!
+      expect(dayAtPoint(rows, 402, point.x, point.y + 20)).toBe(at(date))
     }
     // The margins belong to the first and last column; above and below is no day
-    expect(dayAtPoint(DECEMBER, size, 2, 10)).toBe(at('2026-11-29'))
-    expect(dayAtPoint(DECEMBER, size, 400, 10)).toBe(at('2026-12-05'))
-    expect(dayAtPoint(DECEMBER, size, 200, -1)).toBeNull()
-    expect(dayAtPoint(DECEMBER, size, 200, 280)).toBeNull()
-    expect(pointOfDay(DECEMBER, size, at('2027-01-03'))).toBeNull()
+    expect(dayAtPoint(rows, 402, 2, 10)).toBe(at('2026-11-29'))
+    expect(dayAtPoint(rows, 402, 400, 10)).toBe(at('2026-12-05'))
+    expect(dayAtPoint(rows, 402, 200, -1)).toBeNull()
+    expect(dayAtPoint(rows, 402, 200, 300)).toBeNull()
+    expect(pointOfDay(rows, 402, at('2027-01-03'))).toBeNull()
+  })
+
+  describe('where a phase starts', () => {
+    const train = (date: string, locked = false): PhaseStart => ({
+      phase: 'SPP',
+      word: 'Train',
+      day: at(date),
+      locked,
+    })
+
+    it('draws its name over that week, in that month only, at the same page height', () => {
+      const phaseStarts = [train('2026-12-30')]
+      const view = render(<Calendar schedule={schedule({ phaseStarts })} />)
+      const height = () => view.getByTestId('calendar-page').props.style.height
+      const line = () =>
+        // Hidden from screen readers: the day's own label says it
+        within(view.getByTestId('calendar-page')).queryByText('Train', {
+          includeHiddenElements: true,
+        })
+      expect(line()).toBeTruthy()
+      const december = height()
+      // January's page begins with that week too, but the phase began in December
+      fireEvent.press(view.getByTestId('calendar-next'))
+      expect(line()).toBeNull()
+      expect(height()).toBe(december)
+    })
+
+    it('finds every day where it is drawn, with one line or two on the page', () => {
+      const size = { height: 300, band: 20 }
+      for (const starts of [['2026-12-16'], ['2026-12-01', '2026-12-29']]) {
+        const rows = monthRows(
+          DECEMBER,
+          size,
+          starts.map((date) => train(date))
+        )
+        for (let d = at('2026-11-29'); d <= at('2027-01-02'); d++) {
+          const { x, y } = pointOfDay(rows, 402, d)!
+          expect(dayAtPoint(rows, 402, x, y + 1)).toBe(d)
+          expect(dayAtPoint(rows, 402, x, y + rows.rowHeight - 1)).toBe(d)
+        }
+        // A workout let go on the line goes to the week under it
+        const { x, y } = pointOfDay(rows, 402, at(starts[0]))!
+        expect(dayAtPoint(rows, 402, x, y - 10)).toBe(at(starts[0]))
+      }
+    })
   })
 })

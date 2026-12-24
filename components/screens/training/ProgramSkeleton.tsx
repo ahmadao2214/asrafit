@@ -3,29 +3,16 @@ import { useRouter } from 'expo-router'
 import { XStack, YStack } from 'tamagui'
 import { ATHLETE_TAB_ROUTES } from '../../../lib/athleteTabs'
 import { DEFAULT_SPORT, type Scheme } from '../../../lib/sportTokens'
-import { Skeleton, SkeletonBlock, SkeletonCard, SkeletonDivider, SkeletonText } from '../../loading'
-import { SEASON_STRIP_HEIGHT } from '../../board/SeasonSlider'
+import { Skeleton, SkeletonBlock, SkeletonCard, SkeletonText } from '../../loading'
 import { SystemThemeProvider } from '../../system'
 import { MIN_TOUCH, TrainingScreen } from './TrainingParts'
 
-function SessionRow({ width }: { width: number }) {
-  return (
-    <XStack px="$4" py="$3" gap="$3" items="center">
-      <YStack width={36}>
-        <SkeletonText role="caption" cap="overline" width={28} />
-        <SkeletonText width={20} />
-      </YStack>
-      <YStack flex={1} gap="$0.5">
-        <SkeletonText width={width} />
-        <SkeletonText role="supporting" width={140} />
-      </YStack>
-    </XStack>
-  )
-}
+/** Sunday to Saturday, with the workouts of a three-day week. */
+const WEEK = [null, 170, null, 130, null, 190, null]
 
 /**
- * Program while the plan loads: the week, the season's ruler and a week of
- * three sessions. The tab bar is real: it stays put, and works.
+ * Program while the plan loads: the segments, the week's dates and its days.
+ * The tab bar is real: it stays put, and works.
  */
 export function ProgramSkeleton({
   scheme,
@@ -40,34 +27,41 @@ export function ProgramSkeleton({
       <TrainingScreen
         sport={DEFAULT_SPORT}
         scheme={scheme}
-        ground="board"
+        ground="instrument"
         activeTab="program"
         onSelectTab={(tab) => router.navigate(ATHLETE_TAB_ROUTES[tab] as never)}
         testID={testID}
       >
         <Skeleton message="Loading your program…">
-          <XStack minH={MIN_TOUCH} items="center" gap="$2">
-            <SkeletonText role="caption" cap="overline" width={36} />
-            <SkeletonText role="display" width={18} />
-          </XStack>
-
-          <YStack height={SEASON_STRIP_HEIGHT} justify="center">
-            <SkeletonBlock height={4} radius={2} />
-          </YStack>
-
-          <YStack gap="$1">
-            <YStack minH={MIN_TOUCH} justify="center">
-              <SkeletonText role="caption" cap="overline" width={164} />
+          <YStack>
+            <SkeletonBlock width={168} height={54} radius={12} />
+            <YStack items="center" pt="$3" pb={MIN_TOUCH}>
+              <SkeletonText role="display" width={140} />
+              <SkeletonText role="supporting" width={150} />
             </YStack>
-            <SkeletonCard>
-              <SessionRow width={120} />
-              <SkeletonDivider />
-              <SessionRow width={150} />
-              <SkeletonDivider />
-              <SessionRow width={130} />
-            </SkeletonCard>
-            <YStack minH={MIN_TOUCH} justify="center">
-              <SkeletonText width={160} cap="control" />
+            <YStack gap="$2">
+              {WEEK.map((workout, day) => (
+                <XStack key={day} gap="$2">
+                  <YStack width={40} items="center" pt="$2">
+                    <SkeletonText role="caption" width={28} />
+                    <SkeletonText role="title" width={20} />
+                  </YStack>
+                  {workout ? (
+                    <YStack flex={1}>
+                      <SkeletonCard>
+                        <YStack minH={64} px="$3" justify="center" gap="$0.5">
+                          <SkeletonText width={workout} />
+                          <SkeletonText role="supporting" width={56} />
+                        </YStack>
+                      </SkeletonCard>
+                    </YStack>
+                  ) : (
+                    <YStack flex={1} minH={MIN_TOUCH} justify="center">
+                      <SkeletonText role="supporting" width={36} />
+                    </YStack>
+                  )}
+                </XStack>
+              ))}
             </YStack>
           </YStack>
         </Skeleton>

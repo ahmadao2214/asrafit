@@ -19,8 +19,8 @@ Profile, tap **Training days**.
 Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e URL is set.
 
 - `node scripts/verify/run.mjs all training-days` creates an `onboarded` persona, runs `.maestro/web/training-days.yaml`, and deletes the persona.
-- The persona trains all seven days and starts today, so its first new week is week 2. The journey closes the sheet once without saving, then goes down to Monday, Wednesday and Friday, saves, and checks the row on Profile, today's workout on Today, and week 2 in Program, which has only the three new days.
-- **Proof.** `02-three-days.png` shows the choice, `03-saved.png` Profile after it, `05-program-week-2.png` the new days in Program.
+- The persona trains all seven days and starts today, so its first new week is week 2. The journey closes the sheet once without saving, then goes down to Monday, Wednesday and Friday, saves, and checks the row on Profile, today's workout on Today, and the week after next in Program, the first whole calendar week on the new days, which has only those three.
+- **Proof.** `02-three-days.png` shows the choice, `03-saved.png` Profile after it, `05-program-new-days.png` the new days in Program.
 
 ## Gotchas
 

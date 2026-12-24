@@ -1,6 +1,5 @@
 export { TodayScreen, type TodayScreenProps } from './TodayScreen'
 export { TodayPausedScreen, type TodayPausedScreenProps } from './TodayPausedScreen'
-export { ProgramScreen, type ProgramScreenProps } from './ProgramScreen'
 export {
   ProgramWeekScheduleScreen,
   type ProgramWeekScheduleScreenProps,

@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'program-opens-on-week',
+    date: '2026-12-23',
+    title: 'Program opens on your week',
+    line: 'See this week’s workouts at once, or switch to Month.',
+  },
+  {
     id: 'suggested-weights',
     date: '2026-12-23',
     title: 'A starting weight for more lifts',
@@ -48,7 +54,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     id: 'move-any-workout',
     date: '2026-12-23',
     title: 'Move a workout to any day',
-    line: 'In Program, tap Modify your schedule and drag it.',
+    line: 'In Program, hold it, then drag it to its new day.',
   },
   {
     id: 'training-days',

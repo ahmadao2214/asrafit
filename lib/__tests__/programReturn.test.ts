@@ -1,8 +1,9 @@
 import {
   consumeProgramReturn,
-  isProgramWorkoutOpen,
+  isProgramTripOpen,
   leaveProgramWorkout,
   onProgramWorkoutLeft,
+  openHistoryFromProgram,
   openWorkoutFromProgram,
   resetProgramReturn,
   returnToProgram,
@@ -11,16 +12,16 @@ import {
 describe('programReturn', () => {
   beforeEach(() => resetProgramReturn())
 
-  it('keeps the week for the direct Back from the workout Program opened, once', () => {
+  it('keeps its place for the direct Back from the workout Program opened, once', () => {
     openWorkoutFromProgram()
-    expect(isProgramWorkoutOpen()).toBe(true)
+    expect(isProgramTripOpen()).toBe(true)
     returnToProgram()
     expect(consumeProgramReturn()).toBe(true)
-    expect(isProgramWorkoutOpen()).toBe(false)
+    expect(isProgramTripOpen()).toBe(false)
     expect(consumeProgramReturn()).toBe(false)
   })
 
-  it('lets the week go when Program is reached any other way', () => {
+  it('lets it go when Program is reached any other way', () => {
     openWorkoutFromProgram()
     expect(consumeProgramReturn()).toBe(false)
     // A Back with no workout opened from Program keeps nothing
@@ -34,7 +35,7 @@ describe('programReturn', () => {
     openWorkoutFromProgram()
     leaveProgramWorkout()
     expect(left).toHaveBeenCalledTimes(1)
-    expect(isProgramWorkoutOpen()).toBe(false)
+    expect(isProgramTripOpen()).toBe(false)
     // Execute's Back to the detail, then Back to Program: not a direct return
     returnToProgram()
     expect(consumeProgramReturn()).toBe(false)
@@ -45,5 +46,12 @@ describe('programReturn', () => {
     openWorkoutFromProgram()
     leaveProgramWorkout()
     expect(left).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps its place for the next look after See in History, once', () => {
+    openHistoryFromProgram()
+    expect(isProgramTripOpen()).toBe(true)
+    expect(consumeProgramReturn()).toBe(true)
+    expect(consumeProgramReturn()).toBe(false)
   })
 })

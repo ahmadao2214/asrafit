@@ -50,87 +50,55 @@ url: ${VERIFY_URL}
           notVisible:
             id: today-warmup-sheet
           timeout: 10000
-# The Program tab opens Program: the week readout, the season slider, and
-# this week's card. The slider is labelled ("Season") and the card's title
-# reads its label ("This week · Nov 29 – Dec 5" for a persona whose plan week
-# holds today; a fresh persona trains every day from today), so web reports
-# them by label.
+# The Program tab opens on this week: its dates, the phase and week under them,
+# and the days. Web reports a labelled row by its label: "WED 25, Lower Body
+# Foundation, 45 min · 5 exercises, Today".
 - tapOn:
     id: "tab-program|Program"
 - extendedWaitUntil:
     visible:
-      id: "program-season|Season"
+      id: program-week-title
     timeout: 30000
-- assertVisible: "Program"
+- assertVisible: "Build · Week 1 of 4"
 - assertVisible:
-    id: "program-week-title|This week · .*"
+    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min .*, Today"
 - assertNotVisible: "Back to this week"
-- takeScreenshot: 02-program
+- assertNotVisible: ".*Drop here.*"
 - assertVisible:
     id: "send-feedback|Send feedback"
-# Tap a Train tick to the right of the fixed caret on the web ruler.
+- takeScreenshot: 02-program
+# The next calendar week. Naming it "Week 1" again was the old label's mistake.
 - tapOn:
-    point: "68%,19%"
+    id: "program-week-next|Next week"
 - extendedWaitUntil:
     visible:
-      id: "program-week-title|Week \\d+ · .*, locked"
+      id: "program-week-return|Back to this week"
     timeout: 10000
-# The scorebug follows the ruler: the scrubbed week's number, and a tap on it goes home.
+- assertNotVisible: "Build · Week 1 of 4"
+- takeScreenshot: 02b-next-week
+# On to a week that is all Train: a locked phase says when it opens.
+- repeat:
+    times: 6
+    while:
+      notVisible: "Unlocks after your Build check-in\\."
+    commands:
+      - tapOn:
+          id: "program-week-next|Next week"
+      - waitForAnimationToEnd:
+          timeout: 400
+- assertVisible: "Unlocks after your Build check-in\\."
+- assertVisible: "Train · Weeks? 1.* of 4"
 - assertVisible:
-    id: "program-scorebug|Week \\d+\\. Back to this week\\."
-- assertVisible:
-    id: "program-this-week|Back to this week"
-- takeScreenshot: 02b-locked-week
-# The lock is a button: its tip says when the week unlocks and why, and a tap
-# outside it closes it.
+    id: "program-week-day-\\d+-open|[A-Z]{3} \\d+, .* min .*, Locked"
+- takeScreenshot: 02c-locked-week
 - tapOn:
-    id: "program-week-lock-button|Why is this week locked\\?"
+    id: "program-week-return|Back to this week"
 - extendedWaitUntil:
-    visible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
+    visible: "Build · Week 1 of 4"
     timeout: 10000
-- takeScreenshot: 02c-lock-tip
-# Near the bottom edge: the tip sits over the middle of the dismiss area on a
-# short viewport, and a tap on the tip itself doesn't close it.
-- tapOn:
-    point: "50%,96%"
-- extendedWaitUntil:
-    notVisible: "Each phase builds on the one before, so (Train|Sharpen) opens once you finish your (Build|Train) check-in\\."
-    timeout: 10000
-# The lock note follows the entire session list, below the fold on short screens.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 22%
-    duration: 700
-- extendedWaitUntil:
-    visible: "Unlocks after your (Build|Train) check-in\\."
-    timeout: 10000
-- swipe:
-    start: 50%, 22%
-    end: 50%, 80%
-    duration: 700
-- tapOn:
-    id: "program-this-week|Back to this week"
-- extendedWaitUntil:
-    visible:
-      id: "program-week-title|This week · .*"
-    timeout: 10000
-- assertNotVisible: "Unlocks after your (Build|Train) check-in\\."
-# Modify your schedule opens this week's calendar week; Back returns to the slider.
-- swipe:
-    start: 50%, 80%
-    end: 50%, 25%
-    duration: 800
-- assertVisible:
-    id: "program-view-week|Modify your schedule"
-- tapOn:
-    id: "program-view-week|Modify your schedule"
-- extendedWaitUntil:
-    visible: "Week \\d+ of \\d+"
-    timeout: 10000
-- assertNotVisible: ".*Drop here.*"
-- assertNotVisible:
-    id: "report-bug|Report a bug|send-feedback|Send feedback"
-- takeScreenshot: 03-week-schedule
+- assertNotVisible: "Unlocks after your Build check-in\\."
+- assertNotVisible: "Back to this week"
+- takeScreenshot: 03-back-to-this-week
 # The tap path (drag has no web Maestro gesture): Move on the first workout
 # that can move picks it up, and a line docked over the tab bar says so, with
 # Cancel. It stays picked up in another week and on the month, where the days
@@ -170,17 +138,32 @@ url: ${VERIFY_URL}
     timeout: 10000
 - assertVisible: "Hold a workout to drag it to another day."
 - takeScreenshot: 03d-month-schedule
+# Train starts four weeks into the plan: its name and lock sit on a line over
+# that week, on this month's page or the next one's. The day says it too.
+- repeat:
+    times: 2
+    while:
+      notVisible: "Train"
+    commands:
+      - tapOn:
+          id: "program-month-calendar-next|Next month"
+      - waitForAnimationToEnd:
+          timeout: 600
+- assertVisible: "Train"
+- assertVisible:
+    id: "program-month-calendar-day-\\d+|.*, Locked, Train starts"
+- takeScreenshot: 03e-month-train-starts
+# The tab bar brings Today back, and Program opens on this week again.
 - tapOn:
-    id: "program-month-back|Back to Program board"
-- extendedWaitUntil:
-    visible:
-      id: "program-season|Season"
-    timeout: 10000
-# The tab bar brings Today back.
-- tapOn: "Today"
+    id: "tab-today|Today"
 - extendedWaitUntil:
     visible:
       id: today-workout-card
     timeout: 30000
 - takeScreenshot: 04-today-again
+- tapOn:
+    id: "tab-program|Program"
+- extendedWaitUntil:
+    visible: "Build · Week 1 of 4"
+    timeout: 15000
 - runFlow: ../subflows/_evidence-stop.yaml
