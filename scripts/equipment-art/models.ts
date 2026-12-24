@@ -221,22 +221,22 @@ const gear: Record<Gear, (m: Geometry) => void> = {
     box(m, [0, -0.25, 0.32], [0.075, 0.002, 0.022], 0.0018, IRON)
   },
   pull_up_bar(m) {
-    const [post, over, top] = [0.5, 0.76, 0.95]
+    const [post, over, top] = [0.24, 0.43, 0.95]
     for (const s of [-post, post]) {
-      box(m, [s, 0, top / 2 + 0.03], [0.042, 0.042, top / 2], 0.01, FRAME)
-      box(m, [s, 0, 0.026], [0.052, 0.28, 0.026], 0.01, IRON)
+      box(m, [s, 0, top / 2 + 0.03], [0.05, 0.05, top / 2], 0.01, FRAME)
+      box(m, [s, 0, 0.03], [0.062, 0.28, 0.03], 0.01, IRON)
     }
-    rod(m, E, [0, 0, top], [1, 0, 0], -post, post, 0.034, 0.004, EMBER, 20)
+    rod(m, E, [0, 0, top], [1, 0, 0], -post, post, 0.041, 0.004, EMBER, 20)
     for (const s of [-1, 1]) {
       const ends = curve(
         [
           [s * post, 0, top],
-          [s * (post + 0.08), 0, top],
+          [s * (post + 0.06), 0, top],
           [s * over, 0, top - 0.1],
         ],
         6
       )
-      tube(m, s > 0 ? ends : ends.reverse(), 0.036, EMBER, false, 20, E, [0, 1, 0])
+      tube(m, s > 0 ? ends : ends.reverse(), 0.043, EMBER, false, 20, E, [0, 1, 0])
     }
   },
   // Pulled up by both handles, as if held under a foot.

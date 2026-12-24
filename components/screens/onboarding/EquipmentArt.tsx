@@ -53,8 +53,8 @@ const GEAR: Record<GearItem, Still> = {
 }
 
 /** Width over height, as drawn (scripts/equipment-art/build.ts). */
-export const KIT_SHAPE = 429 / 240
-export const RACK_SHAPE = 429 / 360
+export const KIT_SHAPE = 540 / 302
+export const RACK_SHAPE = 540 / 453
 export const GEAR_SHAPE = 288 / 174
 
 interface ArtProps {

@@ -1,6 +1,7 @@
 /**
  * Draws the equipment step's stills with the figure's own renderer, on this machine's GPU:
- * headless Chrome, no simulator. Each piece once for each board, at three pixels to a point.
+ * headless Chrome, no simulator. Each piece once for each board: the cards' at 3.5 pixels to a point
+ * on a 412 pt phone, the tiles' at three.
  *
  *   bun scripts/equipment-art/build.ts                 # all of them
  *   bun scripts/equipment-art/build.ts band box        # some
@@ -32,13 +33,13 @@ const tile = (width: number, height = width): Shot => ({
   line: 120,
 })
 const SHOTS: Record<Still, Shot> = {
-  kit: { width: 429, height: 240, yaw: 0, pitch: 10, fit: [376, 230], back: 0.62, line: 180 },
-  rack: { width: 429, height: 360, yaw: 28, pitch: 11, fit: [420, 346], line: 154 },
+  kit: { width: 540, height: 302, yaw: 0, pitch: 10, fit: [473, 290], back: 0.62, line: 227 },
+  rack: { width: 540, height: 453, yaw: 28, pitch: 11, fit: [529, 436], line: 194 },
   dumbbell: tile(224),
   band: tile(210, 140),
   bench: tile(250, 140),
   kettlebell: tile(210, 146),
-  pull_up_bar: tile(250, 146),
+  pull_up_bar: tile(250, 154),
   box: tile(210, 130),
   medicine_ball: tile(140),
   suspension_trainer: tile(210, 132),
