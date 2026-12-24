@@ -70,9 +70,11 @@ export function Bump({
   /** Asks for frames again after a touch. Null while it isn't playing. */
   const wake = useRef<(() => void) | null>(null)
   const met = useRef(onMet)
+  const held = useRef(hold)
   useEffect(() => {
     met.current = onMet
-  }, [onMet])
+    held.current = hold
+  }, [onMet, hold])
 
   useEffect(() => {
     if (!size || !words) return
@@ -82,7 +84,8 @@ export function Bump({
       wordsLeft: words.left,
     }
     const bump = (play.current ??= new BumpPlay(room, GRAINS, () => {
-      hitFeedback()
+      // A swing already on its way when it is held still lands, but quietly
+      if (!held.current) hitFeedback()
       met.current?.()
     }))
     let frame = 0
@@ -130,7 +133,13 @@ export function Bump({
       drawRef.current?.(bump)
       met.current?.()
     })
-    if (still || !focused || (hold && bump.current === 'waiting')) return
+    if (still) return
+    if (!focused || (hold && bump.current === 'waiting')) {
+      // In the colors of now, and without the finger it may never see lifted
+      safely(() => drawRef.current?.(bump))
+      bump.cancel()
+      return
+    }
     const start = () => {
       if (frame || broken) return
       last = 0

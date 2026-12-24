@@ -21,6 +21,18 @@ jest.mock('expo-haptics', () => ({
 const mockReduced = { value: false as boolean | null }
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => mockReduced.value }))
 
+// A full cloud, worked out for hundreds of frames a test, takes Jest over a minute
+jest.mock('../../../lib/bump', () => {
+  const real = jest.requireActual('../../../lib/bump')
+  return {
+    ...real,
+    BumpPlay: class extends real.BumpPlay {
+      constructor(room: unknown, _grains: number, onHit: () => void) {
+        super(room, 60, onHit)
+      }
+    },
+  }
+})
 const mockFocused = { value: true }
 jest.mock('../../../hooks/useScreenFocused', () => ({ useScreenFocused: () => mockFocused.value }))
 
@@ -197,6 +209,49 @@ describe('Bump', () => {
     view.rerender(bump())
     wait(1500)
     expect(knocks()).toHaveLength(1)
+  })
+
+  it('forgets a finger that was down when it was held, so later taps count', () => {
+    const view = render(bump())
+    layOut()
+    wait(1000)
+    touch('responderGrant', 195, 280)
+    view.rerender(bump('chalkboard', WORDS, true))
+    touch('responderRelease', 195, 280, 80)
+    view.rerender(bump())
+    wait(3000)
+    const next = (name: string) =>
+      fireEvent(area(), name, {
+        nativeEvent: {
+          changedTouches: [{ identifier: 2, locationX: 195, locationY: 280, timestamp: 0 }],
+        },
+      })
+    next('responderGrant')
+    next('responderRelease')
+    wait(1000)
+    expect(knocks()).toHaveLength(2)
+  })
+
+  it('lands quietly when it is held in the middle of the swing', () => {
+    const view = render(bump())
+    layOut()
+    wait(1850)
+    expect(onMet).not.toHaveBeenCalled()
+    view.rerender(bump('chalkboard', WORDS, true))
+    wait(1000)
+    expect(onMet).toHaveBeenCalledTimes(1)
+    expect(knocks()).toHaveLength(0)
+  })
+
+  it('takes on another color scheme while it is held', () => {
+    const view = render(bump('chalkboard', WORDS))
+    layOut()
+    wait(1000)
+    view.rerender(bump('chalkboard', WORDS, true))
+    clearMockCanvasCalls()
+    view.rerender(bump('whiteboard', WORDS, true))
+    expect(mockCanvasCalls()).toContain('drawPicture')
+    expect(draws()).toBe(false)
   })
 
   it('lets chalk already in the air settle while it is held', () => {
