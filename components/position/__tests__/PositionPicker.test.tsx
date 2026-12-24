@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
+import { FILL_DONE } from '../../../lib/markerFill'
 import { positionField } from '../../../lib/positionFields'
 import { positionMoves } from '../../../lib/positionMoves'
 import { POSITION_SPORTS, positionQuestion } from '../../../lib/positions'
@@ -11,13 +12,16 @@ import { PositionPicker, type PositionPickerProps } from '../PositionPicker'
 
 const mockTiming = jest.fn()
 const mockReduced = { current: true }
+/** Where a fill is caught, in ms: the mock has no frames. */
+let mockFilled: number | null = null
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   ...jest.requireActual('../../../jest/reanimatedMock'),
   withTiming: (to: number, how: { duration: number }) => {
     mockTiming(how.duration)
-    return to
+    return to > 1 ? (mockFilled ?? to) : to
   },
+  interpolateColor: (at: number, _: number[], [from, to]: string[]) => (at < 1 ? from : to),
 }))
 jest.mock('../../../hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReduced.current,
@@ -44,10 +48,38 @@ const show = (props: Partial<PositionPickerProps> = {}, fontScale = 1) =>
   )
 const HIDDEN = { includeHiddenElements: true }
 const spoken = () => screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)
+/** The field with Striker picked, laid out, and answering as the screens do. */
+function showAnswering() {
+  mockReduced.current = false
+  function Answering() {
+    const [value, setValue] = React.useState<string | null | undefined>('striker')
+    return (
+      <PositionPicker sport="soccer" value={value} onChange={setValue} width={358} height={600} />
+    )
+  }
+  render(
+    <TamaguiProvider config={config}>
+      <SystemThemeProvider sport="soccer" scheme="chalkboard">
+        <TextScalePreview scale={1}>
+          <Answering />
+        </TextScalePreview>
+      </SystemThemeProvider>
+    </TamaguiProvider>
+  )
+  layOut(90)
+}
+const layOut = (width: number) => {
+  for (const name of ['Striker', 'Goalkeeper']) {
+    fireEvent(screen.getByText(name, HIDDEN), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 30 } },
+    })
+  }
+}
 
 beforeEach(() => {
   jest.clearAllMocks()
   mockReduced.current = true
+  mockFilled = null
 })
 
 describe('PositionPicker', () => {
@@ -102,27 +134,7 @@ describe('PositionPicker', () => {
     ['a touch', { locationX: 20, locationY: 10 }, true],
     ['a key', undefined, false],
   ] as const)('after %s on another name, sends the ball there: %s', (_, nativeEvent, moves) => {
-    mockReduced.current = false
-    function Answering() {
-      const [value, setValue] = React.useState<string | null | undefined>('striker')
-      return (
-        <PositionPicker sport="soccer" value={value} onChange={setValue} width={358} height={600} />
-      )
-    }
-    render(
-      <TamaguiProvider config={config}>
-        <SystemThemeProvider sport="soccer" scheme="chalkboard">
-          <TextScalePreview scale={1}>
-            <Answering />
-          </TextScalePreview>
-        </SystemThemeProvider>
-      </TamaguiProvider>
-    )
-    for (const name of ['Striker', 'Goalkeeper']) {
-      fireEvent(screen.getByText(name, HIDDEN), 'layout', {
-        nativeEvent: { layout: { x: 0, y: 0, width: 90, height: 30 } },
-      })
-    }
+    showAnswering()
     mockTiming.mockClear()
     fireEvent.press(screen.getByTestId('position-picker-goalkeeper'), { nativeEvent })
     expect(screen.getByTestId('position-picker-goalkeeper').props.accessibilityState).toEqual({
@@ -130,6 +142,24 @@ describe('PositionPicker', () => {
     })
     const { ms } = positionMoves('soccer').goalkeeper
     expect(mockTiming.mock.calls.flat().includes(ms)).toBe(moves)
+  })
+
+  it('turns a tapped name dark as the marker reaches it, not before', () => {
+    const colorAt = (ms: number) => {
+      mockFilled = ms
+      showAnswering()
+      fireEvent.press(screen.getByTestId('position-picker-goalkeeper'), {
+        nativeEvent: { locationX: 20, locationY: 10 },
+      })
+      // The mock works styles out as it renders, so the fill needs one more.
+      layOut(91)
+      const { color } = StyleSheet.flatten(screen.getByText('Goalkeeper', HIDDEN).props.style)
+      screen.unmount()
+      return color
+    }
+    const [start, done] = [colorAt(1), colorAt(FILL_DONE)]
+    expect(start).toBeTruthy()
+    expect(start).not.toBe(done)
   })
 
   it('gives way to words at a large text size, with nothing cut', () => {

@@ -1,11 +1,23 @@
 import React from 'react'
-import { render } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
+import { render, screen } from '@testing-library/react-native'
 import { Path } from 'react-native-svg'
 import { positionMoves } from '../../../lib/positionMoves'
-import { SwungTool, type TravelColors } from '../Travelling'
-import { useTrip } from '../useTrip'
+import { PuckTrail, SwungTool, type TravelColors } from '../Travelling'
+import { useTrip, type NameStop } from '../useTrip'
 
-jest.mock('react-native-reanimated', () => jest.requireActual('../../../jest/reanimatedMock'))
+/** Where a running clock is caught: the mock has no frames. */
+let mockClock = 1
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../../jest/reanimatedMock'),
+  withTiming: (to: number) => (to === 1 ? mockClock : to),
+}))
+jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
+
+afterEach(() => {
+  mockClock = 1
+})
 
 const colors: TravelColors = {
   words: '#eeeeee',
@@ -31,4 +43,33 @@ it.each([
   const fills = paths.map(({ props }) => props.fill).filter((fill) => fill && fill !== 'none')
   expect(fills).toContain(colors[color])
   expect(fills).not.toContain(colors[color === 'words' ? 'marker' : 'words'])
+})
+
+function Shot({ stop }: { stop: NameStop | null }) {
+  const trip = useTrip({
+    sport: 'ice-hockey',
+    stop,
+    origin: { x: 100, y: 400 },
+    moves: true,
+    size: 25,
+    onField: true,
+  })
+  return <PuckTrail trip={trip} width={358} height={600} color={colors.words} />
+}
+
+it('draws the streak of a shot, and none once "Not sure yet" cuts it short', () => {
+  const name = { x: 0, y: 0, left: 0, width: 80, height: 30, type: 28 }
+  const forward: NameStop = { id: 'forward', mark: { x: 100, y: 40 }, name }
+  const { rerender } = render(<Shot stop={null} />)
+  // The mock works styles out as it renders, so each answer needs one more.
+  const streak = (stop: NameStop | null) => {
+    rerender(<Shot stop={stop} />)
+    rerender(<Shot stop={stop} />)
+    return StyleSheet.flatten(screen.getByTestId('puck-trail').props.style).opacity
+  }
+  mockClock = 0.1
+  expect(streak(forward)).toBe(0)
+  mockClock = 0.5
+  expect(streak(null)).toBe(0)
+  expect(streak(forward)).toBeCloseTo(0.6)
 })

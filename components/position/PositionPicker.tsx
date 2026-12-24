@@ -1030,10 +1030,11 @@ function WordChoice({
       ],
     }
   })
-  // The rope runs where these words sit, so they come in as it goes.
+  // The rope runs where these words sit, so they come in as it goes. They ask the flight
+  // whether this name is picked: `selected` is a frame behind it when a move is cut short.
   const covers = useAnimatedStyle(() => {
-    const roped = flight.value.id === id && !!moves[id]?.rope
-    return { opacity: !selected ? 0 : roped ? span(clock.value, 0.86, 1) : 1 }
+    if (flight.value.id !== id) return { opacity: 0 }
+    return { opacity: moves[id]?.rope ? span(clock.value, 0.86, 1) : 1 }
   })
   const muted = hexWithAlpha(roles.words, MUTED_OPACITY)
   const color = String(selected ? roles.marker : dimmed ? muted : roles.words)

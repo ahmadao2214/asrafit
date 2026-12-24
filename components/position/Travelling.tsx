@@ -217,11 +217,13 @@ export function PuckTrail({
   // As long as any shot, so it is only ever made shorter and its ends stay round.
   const length = Math.ceil(Math.hypot(width, height))
   const style = useAnimatedStyle(() => {
-    const { from } = flight.value.trip
+    const { id, trip } = flight.value
+    const { from } = trip
     const { x, y } = mark.value
     const [dx, dy] = [x - from.x, y - from.y]
     return {
-      opacity: clock.value > STRIKE ? 0.6 * (1 - span(clock.value, 0.7, 1)) : 0,
+      // An answer with no name of its own cuts the shot short, and there is no puck then.
+      opacity: id && clock.value > STRIKE ? 0.6 * (1 - span(clock.value, 0.7, 1)) : 0,
       transform: [
         { translateX: (from.x + x - length) / 2 },
         { translateY: (from.y + y - TRAIL) / 2 },

@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react-native'
 import { positionMoves } from '../../../lib/positionMoves'
+import { ropeMiddle } from '../../../lib/positionPoses'
 import { useTrip, type NameStop } from '../useTrip'
 
 const mockReduced = { current: false as boolean | null }
@@ -104,6 +105,8 @@ it.each([0.3, 0.5, 0.92])('takes a new pick from the lane rope, %s of the way th
   const { x, y } = mark()
   // The icon it left is 300 points up the page. By now the rope is out under the new name.
   expect(Math.abs(y - distance.mark.y)).toBeLessThan(36)
+  const { rope } = positionMoves('swimming').distance
+  expect(x).toBeCloseTo(ropeMiddle(rope!(t), now().trip, t < 0.5).x)
   pick(sprint)
   expect(now().trip).toMatchObject({ from: { x, y }, to: sprint.mark })
 })
