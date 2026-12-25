@@ -87,8 +87,13 @@ export function localChangedFiles({ base = 'origin/main', cwd = root } = {}) {
   return [...parseNullSeparatedPaths(diff), ...parseNullSeparatedPaths(added)]
 }
 
+/** CI names the event it runs for. Without one this is somebody's machine. */
+export function filesToCheck(env, { local = localChangedFiles, ci = changedFilesFromGit } = {}) {
+  if (!env.CI && !env.GITHUB_EVENT_NAME) return local()
+  return ci(env.GITHUB_EVENT_NAME || '', env.GITHUB_PUSH_BEFORE || '')
+}
+
 function changedFilesFromGit(eventName, pushBefore) {
-  if (!process.env.CI && !eventName) return localChangedFiles()
   const baseRef = resolveDiffBase({ eventName, pushBefore })
   if (eventName === 'pull_request') {
     const isMerge = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^2'], {
@@ -114,9 +119,7 @@ function main() {
     const result = spawnSync(oxfmtBin, ['--check', '.'], { cwd: root, stdio: 'inherit' })
     process.exit(result.status ?? 1)
   }
-  const eventName = process.env.GITHUB_EVENT_NAME || ''
-  const pushBefore = process.env.GITHUB_PUSH_BEFORE || ''
-  const changedFiles = changedFilesFromGit(eventName, pushBefore)
+  const changedFiles = filesToCheck(process.env)
   const plan = selectFormatTargets({ changedFiles })
   console.log(`[format] ${plan.mode}: ${plan.reason}`)
   if (plan.mode === 'error') {
