@@ -17,6 +17,7 @@ import {
   type ProgramShape,
   type SkillLevel,
 } from '../convex/programShape'
+import { isOpenDate } from '../convex/targetDate'
 
 // ─── Choices ────────────────────────────────────────────────────────────────
 
@@ -135,13 +136,21 @@ export function hasUnfinishedGear(answers: FirstRunAnswers): boolean {
   )
 }
 
+/** The date question has an answer that still holds. A saved draft's date can pass. */
+export function hasDateAnswer(answers: FirstRunAnswers, now = new Date()): boolean {
+  const { seasonStart } = answers
+  return (
+    seasonStart === null || (seasonStart !== undefined && isOpenDate(seasonStart, toIsoDate(now)))
+  )
+}
+
 export function isComplete(
   answers: FirstRunAnswers,
   now = new Date()
 ): answers is CompleteFirstRunAnswers {
   return (
     !!answers.sportId &&
-    answers.seasonStart !== undefined &&
+    hasDateAnswer(answers, now) &&
     !!answers.trainingDays &&
     answers.trainingDays.length > 0 &&
     !hasUnfinishedGear(answers) &&
@@ -255,6 +264,7 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
       ? { equipmentSetup: normalizeEquipmentSetup(answers.equipmentSetup) }
       : {}),
     weeksUntilSeason: seasonWeeksArg(answers.seasonStart, now),
+    ...(answers.seasonStart === null ? {} : { targetDate: answers.seasonStart }),
     ageGroup: answers.ageGroup,
   }
 }

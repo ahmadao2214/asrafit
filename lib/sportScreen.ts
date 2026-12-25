@@ -30,14 +30,15 @@ export function phaseStep(phase: Phase | string | null | undefined): number {
   return i < 0 ? 1 : i + 1
 }
 
-/** The week of the whole plan: phase week 2 of SPP, 4 weeks a phase, is week 6. */
+/** The week of the whole plan: phase week 2 of SPP, after 4 weeks of GPP, is week 6. */
 export function programWeek(
   phase: Phase | string | null | undefined,
   week: number,
-  weeksPerPhase: number
+  phaseWeeks: Readonly<Record<Phase, number>>
 ): number {
-  const w = Math.min(Math.max(1, week), weeksPerPhase)
-  return (phaseStep(phase) - 1) * weeksPerPhase + w
+  const index = phaseStep(phase) - 1
+  const before = PHASE_ORDER.slice(0, index).reduce((sum, p) => sum + phaseWeeks[p], 0)
+  return before + Math.min(Math.max(1, week), phaseWeeks[PHASE_ORDER[index]])
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

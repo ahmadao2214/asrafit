@@ -734,7 +734,7 @@ def main():
         })
 
     # Optional synthetic trap bar driven by dual dumbbells or hands
-    if prop_kind == 'trapbar' and (prop_rig is None or JOB.get('trapbar_from_dual_db')):
+    if prop_kind == 'trapbar' and prop_rig is None:
         tb_mats = synthesize_trapbar_matrices(frames_list, raw_prop1_mats, raw_prop2_mats)
         for i, f in enumerate(frames_list):
             f['prop_M'] = tb_mats[i].tolist()

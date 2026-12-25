@@ -9,6 +9,7 @@ import { shouldRestAfter } from '../lib/restTimer'
 import { nextSetIndex } from '../lib/workout'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
+import { DEFAULT_SPORT, resolveSportSlug, type Sport } from '../lib/sportTokens'
 import { completionSlotAt, withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
   WARMUP_QUEUE_ID,
@@ -76,7 +77,7 @@ export function useExecuteScreen(
   sessionId: string | undefined,
   navigation: ExecuteNavigation,
   /** The route still shows its loading screen, whatever this session reads (the sport is unknown). */
-  { covered = false }: { covered?: boolean } = {}
+  { covered = false, sport = DEFAULT_SPORT }: { covered?: boolean; sport?: Sport | string } = {}
 ) {
   const execution = useWorkoutExecution(sessionId)
   const {
@@ -150,7 +151,11 @@ export function useExecuteScreen(
     })
     setFrozen({
       // Which picture plays is settled here, so nothing that lands later switches it
-      kind: chooseFinish(beforeFinish, finishLift(exercises, completions, beforeFinish)),
+      kind: chooseFinish(
+        beforeFinish,
+        finishLift(exercises, completions, beforeFinish),
+        resolveSportSlug(sport)
+      ),
       before: beforeFinish,
       workoutName: template.name,
       elapsedSeconds: elapsedSecondsNow(),
@@ -158,7 +163,7 @@ export function useExecuteScreen(
       completions,
     })
     void complete()
-  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish])
+  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish, sport])
 
   const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(

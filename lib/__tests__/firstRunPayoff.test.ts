@@ -79,7 +79,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     pickleball: 'Drop it in the kitchen.',
     football: 'Haul in the touchdown.',
     weightlifting: 'Lock it overhead.',
-    'general-fitness': 'Explode onto the box.',
+    'general-fitness': 'Carry it all in one trip.',
     'track-sprints-jumps': 'Explode out of the blocks.',
     tennis: 'Hit the winner.',
     baseball: 'Send it over the fence.',
@@ -141,6 +141,22 @@ describe('buildPhaseSpecs', () => {
       { name: 'Build', weeks: 'Wk 1', dateRange: 'Mar 8–14' },
       { name: 'Train', weeks: 'Wk 2', dateRange: 'Mar 15–21' },
       { name: 'Sharpen', weeks: 'Wk 3', dateRange: 'Mar 22' },
+    ])
+  })
+
+  it('gives each phase its own weeks, and leaves out one the plan has none for', () => {
+    const specs = (weekPlan: { GPP: number[]; SPP: number[]; SSP: number[] }, weeks: number) =>
+      buildPhaseSpecs({ weekPlan, sessionCount: weeks * 3, trainingDays: MWF, now: NOW }).map(
+        ({ name, weeks, dateRange }) => `${name} ${weeks} ${dateRange}`
+      )
+    expect(specs({ GPP: [1, 2, 4], SPP: [1, 2, 3, 4], SSP: [1, 2, 3, 4] }, 11)).toEqual([
+      'Build Wks 1–3 Dec 23–Jan 12',
+      'Train Wks 4–7 Jan 13–Feb 9',
+      'Sharpen Wks 8–11 Feb 10–Mar 8',
+    ])
+    expect(specs({ GPP: [], SPP: [1, 4], SSP: [4] }, 3)).toEqual([
+      'Train Wks 1–2 Dec 23–Jan 5',
+      'Sharpen Wk 3 Jan 6–11',
     ])
   })
 

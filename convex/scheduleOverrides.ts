@@ -10,7 +10,7 @@ import { workoutCounts, type WorkoutSlot } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { mapUserWeekToTemplateWeek, DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { templateWeekAt, weeksOf } from './weekPlan'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import { suggestLoads } from './suggestedLoads'
@@ -83,8 +83,8 @@ export const getWeekSchedule = query({
     if (!program) return null
 
     // Map user week to template week (templates only exist for weeks 1-4)
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
-    const templateWeek = mapUserWeekToTemplateWeek(args.week, weeksPerPhase)
+    const templateWeek = templateWeekAt(program, args)
+    if (templateWeek === undefined) return []
 
     const defaultTemplates = await ctx.db
       .query('program_templates')
@@ -389,7 +389,7 @@ function focusSlot(completion: ProgramCompletion, templateId: Id<'program_templa
  * This returns the workouts for a phase, but with the user's
  * custom slot assignments (from drag-and-drop reordering) applied.
  *
- * For dynamic weeks: This returns data organized by USER weeks (1 to weeksPerPhase),
+ * For dynamic weeks: This returns data organized by USER weeks (1 to the phase's length),
  * not template weeks (1-4). Each user week maps to a template week for content.
  */
 export const getPhaseOverviewWithOverrides = query({
@@ -413,9 +413,6 @@ export const getPhaseOverviewWithOverrides = query({
       .first()
 
     if (!program) return null
-
-    // Get dynamic weeks per phase (fallback to 4 for existing users)
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
 
     // Get all templates for this phase and skill level (these are template weeks 1-4)
     const allTemplates = await ctx.db
@@ -451,13 +448,11 @@ export const getPhaseOverviewWithOverrides = query({
 
     const templateById = new Map(allTemplates.map((t) => [t._id, t]))
 
-    // Build result for each USER week (1 to weeksPerPhase)
+    // Build result for each USER week, from the template week (1-4) it trains
     const result: { week: number; workouts: typeof allTemplates }[] = []
 
-    for (let userWeek = 1; userWeek <= weeksPerPhase; userWeek++) {
-      // Map user week to template week (1-4)
-      const templateWeek = mapUserWeekToTemplateWeek(userWeek, weeksPerPhase)
-
+    for (const [index, templateWeek] of weeksOf(program, args.phase).entries()) {
+      const userWeek = index + 1
       const weekTemplates = templatesByWeek.get(templateWeek) || []
 
       const workouts = weekTemplates.map((t) => {

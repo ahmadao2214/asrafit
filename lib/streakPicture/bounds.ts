@@ -7,7 +7,13 @@ export interface Bounds {
   bottom: number
 }
 
-const NOWHERE: Bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+/** Nothing seen yet. */
+export const NOWHERE: Bounds = {
+  left: Infinity,
+  top: Infinity,
+  right: -Infinity,
+  bottom: -Infinity,
+}
 
 const around = (a: Bounds, b: Bounds): Bounds => ({
   left: Math.min(a.left, b.left),
