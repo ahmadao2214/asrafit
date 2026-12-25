@@ -76,7 +76,7 @@ describe('the feedback flag on History', () => {
 
 describe('HistoryEmptyScreen', () => {
   it.each(SCHEMES)(
-    'paints boardSurface, draws one program board, and one neutral start button on %s',
+    'paints boardSurface, draws the picture and no court, and one neutral start button on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onStartWorkout = jest.fn()
@@ -94,9 +94,14 @@ describe('HistoryEmptyScreen', () => {
       expect(flatStyle(rendered.getByTestId('history-empty')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(rendered.getByTestId('history-empty-board')).toBeTruthy()
-      expect(boardsOf(rendered)).toHaveLength(1)
-      expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
+      expect(
+        rendered.getByTestId('history-empty-art', { includeHiddenElements: true })
+      ).toBeTruthy()
+      expect(boardsOf(rendered)).toHaveLength(0)
+      expect(rendered.getByRole('header')).toHaveTextContent('No workouts yet')
+      expect(
+        rendered.getByText('Finish a workout to see your sets, reps and time here.')
+      ).toBeTruthy()
 
       const start = rendered.getByTestId('history-empty-start')
       const startStyle = flatStyle(start)

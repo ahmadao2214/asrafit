@@ -1,8 +1,10 @@
 import React from 'react'
 import { AppState } from 'react-native'
 import { act, fireEvent, render } from '@testing-library/react-native'
+import { Path } from 'react-native-svg'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { SPORT_BALLS } from '../../lib/sportMarks'
 import { weekOf, dateToDayNumber } from '../../lib/weeksOnPlan'
 
 type Row = { startedAt: number; completedAt?: number; status: string } & Record<string, unknown>
@@ -292,10 +294,11 @@ describe('History tab', () => {
       expect((await renderPage()).getByTestId('history-loading')).toBeTruthy()
     })
 
-    it('shows History empty as the board screen, with the play already drawn', async () => {
+    it('shows History empty on the board ground, with its picture and no court', async () => {
       const view = await renderPage()
-      expect(view.getByText('No workouts logged yet')).toBeTruthy()
-      expect(boardsOf(view)).toHaveLength(1)
+      expect(view.getByText('No workouts yet')).toBeTruthy()
+      expect(view.getByTestId('history-empty-art', { includeHiddenElements: true })).toBeTruthy()
+      expect(boardsOf(view)).toHaveLength(0)
       expect(paint(view.getByTestId('history-empty')).backgroundColor).toBe(
         sportTheme('basketball', mockScheme).boardSurface.hex
       )
@@ -311,11 +314,11 @@ describe('History tab', () => {
       expect(view.getByTestId('history-empty')).toBeTruthy()
     })
 
-    it("draws the athlete's own court", async () => {
+    it("draws the athlete's own ball", async () => {
       mockProgram = { sportName: 'Soccer' }
-      const view = await renderPage()
-      expect(view.getByLabelText(/^Soccer /, { includeHiddenElements: true })).toBeTruthy()
-      expect(view.queryByLabelText(/^Basketball /, { includeHiddenElements: true })).toBeNull()
+      const drawn = (await renderPage()).UNSAFE_getAllByType(Path).map((path) => path.props.d)
+      expect(drawn).toEqual(expect.arrayContaining(SPORT_BALLS.soccer!.map((layer) => layer.d)))
+      expect(drawn).not.toContain(SPORT_BALLS.basketball![1].d)
     })
   })
 

@@ -6,10 +6,10 @@ import { HistorySkeleton } from '../../components/screens/record/HistorySkeleton
 import { useHistoryScreen } from '../../hooks/useHistoryScreen'
 
 /**
- * History tab. Before the first finished session it is the board screen with
- * the play already drawn (History empty); after, the athlete's progress on one
- * screen: a cross for each finished workout by week, the chosen week's
- * workouts, and the lifts they follow.
+ * History tab. Before the first finished session it is a picture of the sport's
+ * ball or gear (History empty); after, the athlete's progress on one screen: a
+ * cross for each finished workout by week, the chosen week's workouts, and the
+ * lifts they follow.
  *
  * `week` ("YYYY-MM-DD", any day in it) opens it on that week. It is dropped
  * once shown, so asking for the same week again works.

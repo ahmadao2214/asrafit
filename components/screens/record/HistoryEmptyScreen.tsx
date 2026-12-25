@@ -1,15 +1,21 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import { XStack, YStack } from 'tamagui'
-import { BOARD_VIEWBOX, boardGeometry } from '../../../lib/sportBoards'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { SportBoard } from '../../board/SportBoard'
 import { FeedbackFlag } from '../../feedback'
-import { ActionButton, SectionTitle, Supporting, type SystemTabId } from '../../system'
+import {
+  ActionButton,
+  Display,
+  MAX_FONT_SCALE,
+  Supporting,
+  useFontScale,
+  type SystemTabId,
+} from '../../system'
 import { TourTarget } from '../../tour/targets'
+import { HistoryEmptyArt } from './HistoryEmptyArt'
 import { RecordShell } from './RecordShell'
 
-/** Height of the already-drawn program board on History empty, in points. */
-export const HISTORY_EMPTY_BOARD_HEIGHT = 360
+/** Breaks the line under the heading into two of about the same length. */
+const BODY_WIDTH = 208
 
 export interface HistoryEmptyScreenProps {
   sport: Sport | string
@@ -22,9 +28,9 @@ export interface HistoryEmptyScreenProps {
 }
 
 /**
- * History empty (DESIGN.md: Board). The play already drawn, before the first
- * session, on `boardSurface`. The only empty state that gets the board.
- * One filled button to start. No calendar.
+ * History before the first finished workout (DESIGN.md: History empty): the
+ * sport's ball or gear, what will be here, and one filled button to today's
+ * workout. No calendar and no court.
  */
 export function HistoryEmptyScreen({
   sport,
@@ -34,16 +40,13 @@ export function HistoryEmptyScreen({
   hostTabBar = false,
   testID = 'history-empty',
 }: HistoryEmptyScreenProps) {
-  const boardWidth = useMemo(() => {
-    const frame = boardGeometry(sport, 'program').frame ?? BOARD_VIEWBOX
-    return Math.round((HISTORY_EMPTY_BOARD_HEIGHT * frame.w) / frame.h)
-  }, [sport])
-
+  const textScale = Math.min(Math.max(1, useFontScale()), MAX_FONT_SCALE.running)
   return (
     <RecordShell
       sport={sport}
       scheme={scheme}
       ground="board"
+      fill
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
@@ -59,22 +62,18 @@ export function HistoryEmptyScreen({
       <XStack justify="flex-end">
         <FeedbackFlag screen="history" />
       </XStack>
-      <YStack items="center">
-        <SportBoard
-          sport={sport}
-          scheme={scheme}
-          variant="program"
-          testID={`${testID}-board`}
-          style={{ width: boardWidth, height: HISTORY_EMPTY_BOARD_HEIGHT }}
-        />
-      </YStack>
-      <YStack gap="$1.5">
-        <TourTarget id="history" hint="Your sets and loads go here.">
-          <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
-        </TourTarget>
-        <Supporting testID={`${testID}-body`}>
-          Finish today’s session to strike your first mark on the board.
-        </Supporting>
+      <YStack grow={1} items="center" justify="center" gap="$5">
+        <HistoryEmptyArt sport={sport} scheme={scheme} testID={`${testID}-art`} />
+        <YStack items="center" gap="$2">
+          <TourTarget id="history" hint="Your sets and loads go here.">
+            <Display text="center" testID={`${testID}-heading`}>
+              No workouts yet
+            </Display>
+          </TourTarget>
+          <Supporting text="center" maxW={BODY_WIDTH * textScale} testID={`${testID}-body`}>
+            Finish a workout to see your sets, reps and time here.
+          </Supporting>
+        </YStack>
       </YStack>
     </RecordShell>
   )
