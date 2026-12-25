@@ -1,15 +1,18 @@
-import React, { useMemo } from 'react'
+import React, { useState } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { XStack, YStack } from 'tamagui'
-import { BOARD_VIEWBOX, boardGeometry } from '../../../lib/sportBoards'
+import { STILL_LINE, toyWords } from '../../../lib/historyToys/words'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { SportBoard } from '../../board/SportBoard'
 import { FeedbackFlag } from '../../feedback'
-import { ActionButton, SectionTitle, Supporting, type SystemTabId } from '../../system'
+import { HistoryToy, type ToyState } from '../../history-toy/HistoryToy'
+import { ActionButton, Display, Supporting, type SystemTabId } from '../../system'
 import { TourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
 
-/** Height of the already-drawn program board on History empty, in points. */
-export const HISTORY_EMPTY_BOARD_HEIGHT = 360
+/** The least height a scene can be played in. A shorter screen scrolls. */
+const TOY_MIN_HEIGHT = 240
+/** Room for the line to take two rows, so a longer one never moves the scene. */
+const LINE_MIN_HEIGHT = 44
 
 export interface HistoryEmptyScreenProps {
   sport: Sport | string
@@ -22,9 +25,9 @@ export interface HistoryEmptyScreenProps {
 }
 
 /**
- * History empty (DESIGN.md: Board). The play already drawn, before the first
- * session, on `boardSurface`. The only empty state that gets the board.
- * One filled button to start. No calendar.
+ * History before the first finished workout (DESIGN.md: History empty): a small
+ * scene for the sport, waiting. It can be played with, and nothing on screen
+ * says so. One filled button to today's workout.
  */
 export function HistoryEmptyScreen({
   sport,
@@ -34,16 +37,23 @@ export function HistoryEmptyScreen({
   hostTabBar = false,
   testID = 'history-empty',
 }: HistoryEmptyScreenProps) {
-  const boardWidth = useMemo(() => {
-    const frame = boardGeometry(sport, 'program').frame ?? BOARD_VIEWBOX
-    return Math.round((HISTORY_EMPTY_BOARD_HEIGHT * frame.w) / frame.h)
-  }, [sport])
-
+  const [toy, setToy] = useState<ToyState>('waiting')
+  const [held, setHeld] = useState(false)
+  const words = toyWords(sport)
+  const onState = (state: ToyState) => {
+    setToy(state)
+    // Android and web announce it through the live region below; iOS has none
+    if (state === 'landed' && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(words.payoff)
+    }
+  }
   return (
     <RecordShell
       sport={sport}
       scheme={scheme}
       ground="board"
+      fill
+      scrollHeld={held}
       activeTab="history"
       hostTabBar={hostTabBar}
       onSelectTab={onSelectTab}
@@ -59,21 +69,28 @@ export function HistoryEmptyScreen({
       <XStack justify="flex-end">
         <FeedbackFlag screen="history" />
       </XStack>
-      <YStack items="center">
-        <SportBoard
+      <YStack grow={1} minH={TOY_MIN_HEIGHT}>
+        <HistoryToy
           sport={sport}
           scheme={scheme}
-          variant="program"
-          testID={`${testID}-board`}
-          style={{ width: boardWidth, height: HISTORY_EMPTY_BOARD_HEIGHT }}
+          onState={onState}
+          onHeld={setHeld}
+          testID={`${testID}-toy`}
         />
       </YStack>
-      <YStack gap="$1.5">
+      <YStack items="center" gap="$2">
         <TourTarget id="history" hint="Your sets and loads go here.">
-          <SectionTitle testID={`${testID}-heading`}>No workouts logged yet</SectionTitle>
+          <Display text="center" testID={`${testID}-heading`}>
+            No workouts yet
+          </Display>
         </TourTarget>
-        <Supporting testID={`${testID}-body`}>
-          Finish today’s session to strike your first mark on the board.
+        <Supporting
+          text="center"
+          minH={LINE_MIN_HEIGHT}
+          accessibilityLiveRegion="polite"
+          testID={`${testID}-body`}
+        >
+          {toy === 'still' ? STILL_LINE : toy === 'landed' ? words.payoff : words.opening}
         </Supporting>
       </YStack>
     </RecordShell>

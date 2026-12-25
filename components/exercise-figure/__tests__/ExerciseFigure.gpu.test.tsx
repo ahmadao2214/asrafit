@@ -101,10 +101,10 @@ function installGpu(): FakeGpu {
 
 const flush = () => act(async () => {})
 let clock = 0
-const runFrame = () =>
+const runFrame = (milliseconds = 16) =>
   act(async () => {
     const due = mockFrames.splice(0, mockFrames.length)
-    clock += 16
+    clock += milliseconds
     for (const cb of due) cb(clock)
   })
 
@@ -179,6 +179,35 @@ describe('ExerciseFigure on a GPU', () => {
     await runFrame()
     expect(made[0].render).toHaveBeenCalledTimes(2)
     expect(getPacked).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['no cap', undefined, 24],
+    ['a cap of 30', 30, 6],
+  ])('draws with %s on a 120 Hz display, on the same clock', async (_name, maxFps, drawn) => {
+    const gpu = installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const getPacked = jest.fn(() => packed)
+    render(
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        palette={PALETTE}
+        width={150}
+        height={200}
+        maxFps={maxFps}
+      />
+    )
+    await flush()
+    await flush()
+    for (let i = 0; i < 24; i++) {
+      await runFrame(1000 / 120)
+      gpu.device.workDone.splice(0).forEach((done) => done())
+      await flush()
+    }
+    expect(made[0].render).toHaveBeenCalledTimes(drawn)
+    const lastFrame = 24 - 24 / drawn
+    expect(getPacked).toHaveBeenLastCalledWith(expect.closeTo(lastFrame / 120, 5))
   })
 
   it('never draws with the old renderer after a resize', async () => {
