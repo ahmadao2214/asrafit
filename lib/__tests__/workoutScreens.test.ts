@@ -486,6 +486,7 @@ describe('workoutReviewData', () => {
       {
         exerciseId: 'back_squat',
         exerciseName: 'Back Squat',
+        exerciseSlug: 'back_squat',
         prescribedSets: 3,
         prescribedReps: '8',
         sets: [logged(6, 135), logged(6, 135), logged(6, 135), logged(6, 135)],
@@ -513,6 +514,10 @@ describe('workoutReviewData', () => {
       ['Partial', '1 of 3 sets'],
       ['Skipped', null],
     ])
+  })
+
+  it('names the exercise its picture shows, or none when the record has no slug', () => {
+    expect(review.lifts.map((lift) => lift.slug)).toEqual(['back_squat', undefined, undefined])
   })
 
   it('puts each lift beside its plan, with the load when it has one', () => {

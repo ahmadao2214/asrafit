@@ -13,6 +13,13 @@ import { BONE_FLOATS, createChalkRenderer } from '../../lib/exerciseFigure/chalk
 import { FIGURE_KEY_PHASE, teachingClipForSlug } from '../../lib/exerciseFigure/clips'
 import { createFrameInputs, sampleMotion } from '../../lib/exerciseFigure/motion'
 import { loadPropSdf } from '../../lib/exerciseFigure/props'
+import {
+  STRIP_ATHLETES,
+  STRIP_LAYERS,
+  stripCell,
+  stripSize,
+  type StripLayer,
+} from '../../lib/exercisePictureStrip'
 import { SCHEMES, type Scheme } from '../../lib/sportTokens'
 import type { Pose } from './poses'
 
@@ -23,6 +30,9 @@ export interface StillJob {
   /** The still's side, pixels. */
   size: number
 }
+
+/** One exercise's file: each athlete's three layers, laid out by lib/exercisePictureStrip.ts. */
+export type StripJob = Omit<StillJob, 'athlete'>
 
 /** The figure is drawn this wide, then cut out and scaled down. */
 const CANVAS = 1024
@@ -170,19 +180,17 @@ function shrink(pixels: Uint8Array, width: number, { x, y, side }: Cut, size: nu
 /** Coverage in sixteen steps. WebP stores it without loss, and this halves the files. */
 const step = (coverage: number) => Math.round(Math.min(1, Math.max(0, coverage)) * 15) / 15
 
-async function webp(image: ImageData) {
-  const canvas = new OffscreenCanvas(image.width, image.height)
-  canvas.getContext('2d')!.putImageData(image, 0, 0)
+async function webp(canvas: OffscreenCanvas) {
   const file = await canvas.convertToBlob({ type: 'image/webp', quality: 0.75 })
   return btoa(
     [...new Uint8Array(await file.arrayBuffer())].map((b) => String.fromCharCode(b)).join('')
   )
 }
 
-async function still(job: StillJob) {
+async function layersOf(job: StillJob) {
   const { draw, width } = await drawer(job)
   const { size } = job
-  const files = {} as Record<Scheme | 'skin', string>
+  const layers = {} as Record<StripLayer, ImageData>
   let cut: Cut | undefined
   for (const scheme of SCHEMES) {
     const bare = await draw(scheme, 0, 0)
@@ -207,13 +215,27 @@ async function still(job: StillJob) {
       // Seen through what is left of the layer over it
       skin.data[i + 3] = alpha < 1 ? step(tinted / (1 - alpha)) * 255 : 0
     }
-    files[scheme] = await webp(over)
+    layers[scheme] = over
     // The skin's shape is the same on both boards
-    files.skin ??= await webp(skin)
+    layers.skin ??= skin
   }
-  return files
+  return layers
 }
 
-const api = { still }
+async function strip(job: StripJob) {
+  const { width, height } = stripSize(job.size)
+  const canvas = new OffscreenCanvas(width, height)
+  const context = canvas.getContext('2d')!
+  for (const athlete of STRIP_ATHLETES) {
+    const layers = await layersOf({ ...job, athlete })
+    for (const layer of STRIP_LAYERS) {
+      const { left, top } = stripCell(athlete, layer, job.size)
+      context.putImageData(layers[layer], left, top)
+    }
+  }
+  return webp(canvas)
+}
+
+const api = { strip }
 export type StillApi = typeof api
 ;(globalThis as unknown as { figure: StillApi }).figure = api

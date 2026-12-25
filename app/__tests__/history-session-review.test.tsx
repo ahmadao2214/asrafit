@@ -2,6 +2,7 @@ import React from 'react'
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { pictureLayers } from '../../jest/pictureLayers'
 import { mockAndroidBack } from '../../jest/androidBack'
 
 const prescribed = (id: string, name: string, section: 'main' | 'warmup' = 'main') => ({
@@ -174,6 +175,15 @@ describe('A History session review', () => {
       'Plan 3 × 10'
     )
     expect(queryByText('Hip Circles')).toBeNull()
+  })
+
+  it('draws each lift’s picture on the figure the athlete has everywhere else', () => {
+    mockUser = { _id: 'user_1', name: 'Test Athlete', gender: 'female' }
+    const { getByTestId } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    const tile = getByTestId('workout-review-lift-goblet_squat-0-picture', {
+      includeHiddenElements: true,
+    })
+    expect(pictureLayers(tile)[1].slice(0, 2)).toEqual(['goblet-squat.webp', 'female'])
   })
 
   it("dates a session left open for days by its finish, the day History's calendar crosses off", () => {

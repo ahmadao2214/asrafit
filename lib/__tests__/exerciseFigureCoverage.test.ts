@@ -75,7 +75,7 @@ describe('exercise pictures', () => {
   const FILES = resolve(__dirname, '../../assets/images/exercises')
   // Read, not imported: Bun can't load the images it requires
   const list = readFileSync(resolve(__dirname, '../exercisePictures.ts'), 'utf8')
-  const listed = [...list.matchAll(/^  '?(\w+)'?: \{$/gm)].map(([, slug]) => slug)
+  const listed = [...list.matchAll(/^  '?(\w+)'?:\s+require/gm)].map(([, slug]) => slug)
 
   it('has one for every exercise', () => {
     // Give a slug here a pose in scripts/exercise-art/poses.ts and run build.ts beside it.
@@ -84,24 +84,19 @@ describe('exercise pictures', () => {
 
   it('is drawn from the poses as they are listed, with no file left over', () => {
     expect(listed.sort()).toEqual(Object.keys(POSES).sort())
-    const expected = Object.keys(POSES).flatMap((slug) =>
-      ['standard', 'female'].flatMap((athlete) =>
-        ['skin', 'light', 'dark'].map(
-          (layer) => `${slug.replaceAll('_', '-')}-${athlete}-${layer}.webp`
-        )
-      )
-    )
+    const expected = Object.keys(POSES).map((slug) => `${slug.replaceAll('_', '-')}.webp`)
     expect(readdirSync(FILES).sort()).toEqual(expected.sort())
     const required = [...list.matchAll(/exercises\/([\w-]+\.webp)/g)].map(([, file]) => file)
     expect(required.sort()).toEqual(expected)
   })
 
-  it('never shows two exercises the same picture', () => {
-    // Several share a motion, so each needs its own moment or side of it
+  it('never gives two exercises an identical file', () => {
+    // Several share a motion, so each needs its own moment or side of it. Look at the sheet for
+    // two that differ and still look the same.
     const seen = new Map<string, string>()
     const twins: string[][] = []
     for (const slug of Object.keys(POSES)) {
-      const file = resolve(FILES, `${slug.replaceAll('_', '-')}-standard-light.webp`)
+      const file = resolve(FILES, `${slug.replaceAll('_', '-')}.webp`)
       const bytes = readFileSync(file).toString('base64')
       const twin = seen.get(bytes)
       if (twin) twins.push([twin, slug])

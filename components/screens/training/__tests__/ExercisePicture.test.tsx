@@ -3,6 +3,7 @@ import { Platform, StyleSheet } from 'react-native'
 import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import { pictureLayers } from '../../../../jest/pictureLayers'
 import type { Athlete } from '../../../../lib/exerciseFigure/athlete'
 import { skinToneHexes } from '../../../../lib/exerciseFigure/skinTone'
 import { skinToneStore } from '../../../../lib/exerciseFigure/skinToneStorage'
@@ -26,15 +27,10 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
 )
 
-/** The layers drawn in one tile, bottom first: file name and tint. */
-const layers = (testID: string) =>
-  screen
-    .getByTestId(testID, HIDDEN)
-    .findAll((node) => (node.type as unknown) === 'Image' && node.props.source?.testUri)
-    .map((node) => [
-      node.props.source.testUri.split('/').pop(),
-      StyleSheet.flatten(node.props.style).tintColor,
-    ])
+const layers = (testID: string) => pictureLayers(screen.getByTestId(testID, HIDDEN))
+
+/** The exercise and athlete each of these tiles shows. */
+const shown = (testIDs: string[]) => testIDs.map((id) => layers(id)[1].slice(0, 3))
 
 const draw = (slug: string | undefined, athlete?: Athlete, scheme: Scheme = 'whiteboard') =>
   render(
@@ -48,15 +44,15 @@ describe('ExercisePicture', () => {
   afterEach(() => act(() => skinToneStore.bind(null)))
 
   it.each([
-    ['standard', 'whiteboard', 'light'],
-    ['standard', 'chalkboard', 'dark'],
-    ['female', 'whiteboard', 'light'],
-    ['female', 'chalkboard', 'dark'],
-  ] as const)('draws the %s athlete on the %s', (athlete, scheme, board) => {
+    ['standard', 'whiteboard'],
+    ['standard', 'chalkboard'],
+    ['female', 'whiteboard'],
+    ['female', 'chalkboard'],
+  ] as const)('draws the %s athlete on the %s', (athlete, scheme) => {
     draw('back_squat', athlete, scheme)
     expect(layers('picture')).toEqual([
-      [`back-squat-${athlete}-skin.webp`, skinToneHexes('b')[1]],
-      [`back-squat-${athlete}-${board}.webp`, undefined],
+      ['back-squat.webp', athlete, 'skin', skinToneHexes('b')[1]],
+      ['back-squat.webp', athlete, scheme, undefined],
     ])
   })
 
@@ -66,7 +62,7 @@ describe('ExercisePicture', () => {
       await skinToneStore.bind('athlete_1')
       await skinToneStore.choose('e')
     })
-    expect(layers('picture')[0][1]).toBe(skinToneHexes('e')[1])
+    expect(layers('picture')[0][3]).toBe(skinToneHexes('e')[1])
   })
 
   it.each([['made_up_lift'], ['constructor'], [undefined]])(
@@ -112,8 +108,8 @@ describe('Pictures on a workout', () => {
       />,
       { wrapper }
     )
-    expect(slugs.map((id) => layers(`workout-detail-lift-${id}-picture`)[1][0])).toEqual(
-      slugs.map((id) => `${id}-female-light.webp`)
+    expect(shown(slugs.map((id) => `workout-detail-lift-${id}-picture`))).toEqual(
+      slugs.map((id) => [`${id}.webp`, 'female', 'whiteboard'])
     )
   })
 
@@ -127,11 +123,13 @@ describe('Pictures on a workout', () => {
       />,
       { wrapper }
     )
-    expect(slugs.map((id) => layers(`workout-review-lift-${id}-picture`)[1][0])).toEqual(
-      slugs.map((id) => `${id}-female-dark.webp`)
+    expect(shown(slugs.map((id) => `workout-review-lift-${id}-picture`))).toEqual(
+      slugs.map((id) => [`${id}.webp`, 'female', 'chalkboard'])
     )
   })
+
   it('in the warm-up sheet, and on the warm-up itself', () => {
+    const jacks = ['jumping-jacks.webp', 'female', 'whiteboard']
     const step = { exerciseId: 'e1', slug: 'jumping_jacks', name: 'Jumping Jacks' }
     const { unmount } = render(
       <WarmupSheet
@@ -147,7 +145,7 @@ describe('Pictures on a workout', () => {
       />,
       { wrapper }
     )
-    expect(layers('sheet-step-e1-picture')[1][0]).toBe('jumping-jacks-female-light.webp')
+    expect(shown(['sheet-step-e1-picture'])).toEqual([jacks])
     unmount()
 
     render(
@@ -162,6 +160,6 @@ describe('Pictures on a workout', () => {
       />,
       { wrapper }
     )
-    expect(layers('warmup-screen-step-0-picture')[1][0]).toBe('jumping-jacks-female-light.webp')
+    expect(shown(['warmup-screen-step-0-picture'])).toEqual([jacks])
   })
 })

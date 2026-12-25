@@ -92,7 +92,7 @@ describe('warmupSheetDataOf', () => {
     warmupPhase,
     scaledSets,
     scaledReps,
-    exercise: { name },
+    exercise: { name, slug: exerciseId },
   })
   const template = [
     scaled('roll', 'Foam Roll Quads', 1, '30s', 'foam_rolling', 0, 3, '8'),
@@ -121,6 +121,12 @@ describe('warmupSheetDataOf', () => {
     // The same line the warm-up screen draws for each step
     const { steps } = warmupStepsOf(template)
     expect(sheet?.steps.map((row) => row.prescription)).toEqual(steps.map(warmupStepPrescription))
+  })
+
+  it('names the exercise each picture shows, in the sheet and on the warm-up', () => {
+    const slugs = ['roll', 'lunge', 'lunge']
+    expect(warmupStepsOf(template).steps.map((row) => row.slug)).toEqual(slugs)
+    expect(warmupSheetDataOf(template)?.steps.map((row) => row.slug)).toEqual(slugs)
   })
 
   it('keeps row ids unique when a warm-up repeats an exercise, with no note', () => {

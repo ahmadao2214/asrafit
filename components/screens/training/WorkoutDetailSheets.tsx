@@ -7,7 +7,7 @@ import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from
 import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
 import { ExercisePicture } from './ExercisePicture'
-import { ListCard } from './TrainingParts'
+import { ListCard, useWordsWidth } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
 export interface WarmupSheetData {
@@ -103,6 +103,7 @@ export function WarmupSheet({
   /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
 }) {
+  const wordsWidth = useWordsWidth()
   return (
     <SystemSheet
       open={open && data !== null}
@@ -147,11 +148,18 @@ export function WarmupSheet({
                     scheme={scheme}
                     testID={`${testID}-step-${step.id}-picture`}
                   />
-                  <YStack flex={1} minW={0} gap="$0.5">
+                  <YStack flex={1} minW={wordsWidth} gap="$0.5">
                     <Body fontWeight="600">{step.name}</Body>
                     {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
                   </YStack>
-                  <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0}>
+                  <SectionTitle
+                    numeric
+                    accessibilityRole="text"
+                    fontWeight="700"
+                    text="right"
+                    // A long one wraps before the name's words are split
+                    shrink={1}
+                  >
                     {step.prescription}
                   </SectionTitle>
                 </XStack>

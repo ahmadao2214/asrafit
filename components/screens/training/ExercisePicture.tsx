@@ -1,9 +1,10 @@
 import React from 'react'
-import { Image, StyleSheet } from 'react-native'
+import { Image } from 'react-native'
 import { YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { skinToneHexes } from '../../../lib/exerciseFigure/skinTone'
 import { EXERCISE_PICTURES } from '../../../lib/exercisePictures'
+import { stripCell, stripSize } from '../../../lib/exercisePictureStrip'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme } from '../../../lib/sportTokens'
 import { useActiveSkinTone } from '../../../hooks/useFigureSkinTone'
@@ -36,8 +37,7 @@ export function ExercisePicture({
 }) {
   const roles = useSystemRoles()
   const [, skin] = skinToneHexes(useActiveSkinTone())
-  const picture =
-    slug && Object.hasOwn(EXERCISE_PICTURES, slug) ? EXERCISE_PICTURES[slug][athlete] : null
+  const picture = slug && Object.hasOwn(EXERCISE_PICTURES, slug) ? EXERCISE_PICTURES[slug] : null
   return (
     <YStack
       width={size}
@@ -53,21 +53,24 @@ export function ExercisePicture({
       {picture ? (
         // The picture is drawn from the athlete's gender, so a replay never shows it
         <ReplayExcludedSurface style={{ width: size, height: size }}>
-          {(['skin', scheme] as const).map((layer) => (
-            <Image
-              key={layer}
-              source={picture[layer]}
-              style={[
-                StyleSheet.absoluteFill,
-                { width: size, height: size },
-                layer === 'skin' && { tintColor: skin },
-              ]}
-              resizeMode="contain"
-              // Android fades images in unless told not to
-              fadeDuration={0}
-              accessible={false}
-            />
-          ))}
+          {(['skin', scheme] as const).map((layer) => {
+            const { left, top } = stripCell(athlete, layer, size)
+            return (
+              <Image
+                key={layer}
+                source={picture}
+                style={[
+                  { position: 'absolute', left: -left, top: -top },
+                  stripSize(size),
+                  layer === 'skin' && { tintColor: skin },
+                ]}
+                resizeMode="stretch"
+                // Android fades images in unless told not to
+                fadeDuration={0}
+                accessible={false}
+              />
+            )
+          })}
         </ReplayExcludedSurface>
       ) : null}
     </YStack>

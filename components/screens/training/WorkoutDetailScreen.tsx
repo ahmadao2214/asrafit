@@ -11,14 +11,12 @@ import {
   ActionButton,
   Body,
   Display,
-  MAX_FONT_SCALE,
   Overline,
   SectionTitle,
   StatusNote,
   Supporting,
   SystemThemeProvider,
   TextAction,
-  useFontScale,
   useSystemRoles,
 } from '../../system'
 import {
@@ -31,7 +29,14 @@ import { ExercisePicture } from './ExercisePicture'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { MaxSheet, type MaxSheetProps } from '../record/MaxSheet'
-import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import {
+  DetailTopBar,
+  ListCard,
+  MIN_TOUCH,
+  TrainingScreen,
+  ROW_PRESS,
+  useWordsWidth,
+} from './TrainingParts'
 import type { ExerciseDetailData, LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
 /** A sheet over Workout detail. `data` stays set while it closes. */
@@ -46,7 +51,7 @@ export { DetailTopBar } from './TrainingParts'
 /** The reorder grip at the start of a lift row. */
 const GRIP_WIDTH = 40
 /**
- * The grip, the card's border, and the title's $2 inset. A drag can start only
+ * The grip, the card's border, and the row's $2 inset. A drag can start only
  * here, so the rest of the row scrolls the page. It must stay wider than the
  * grip and border: a grip press outside it would pick a row up and never drop it.
  */
@@ -58,13 +63,6 @@ const ROW_WORDS = {
   minHeight: MIN_TOUCH + 16,
   justifyContent: 'center',
 } as const
-
-/**
- * The least width a row's title and note keep beside the value, at 1× text. It
- * holds the longest word of an exercise name ("Conventional");
- * with less, the value goes under them, since a narrower column splits words.
- */
-const WORDS_MIN_WIDTH = 112
 
 /**
  * One row of a session: a title, a line under it, and a tabular value on the
@@ -99,8 +97,8 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
-  // The words stop growing at their cap, so the width they need does too
-  const wordsWidth = WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  // With less, the value goes under the words
+  const wordsWidth = useWordsWidth()
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">

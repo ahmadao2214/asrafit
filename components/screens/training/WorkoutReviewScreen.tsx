@@ -41,9 +41,9 @@ function liftLabel(lift: ReviewLift): string {
 }
 
 /**
- * One lift: what the athlete did on the left (the name, the logged line, and
- * for a Partial lift what fell short), how it went on the right (the status,
- * the plan under it). The name and the status lead; the rest supports.
+ * One lift: the name, what the athlete logged, for a Partial lift what fell
+ * short, and the plan under them to compare. How it went is on the right. The
+ * name and the status lead; the rest supports.
  */
 function ReviewRow({
   lift,
@@ -85,8 +85,13 @@ function ReviewRow({
               {lift.shortfall}
             </Supporting>
           ) : null}
+          {lift.plan ? (
+            <Supporting numeric testID={`${testID}-lift-${lift.id}-plan`}>
+              {lift.plan}
+            </Supporting>
+          ) : null}
         </YStack>
-        <YStack items="flex-end" gap="$0.5" shrink={0} maxW="45%">
+        <YStack shrink={0}>
           {done ? (
             <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
               <Check size={18} color={roles.words} />
@@ -96,11 +101,6 @@ function ReviewRow({
               {lift.status}
             </Body>
           )}
-          {lift.plan ? (
-            <Supporting numeric text="right" testID={`${testID}-lift-${lift.id}-plan`}>
-              {lift.plan}
-            </Supporting>
-          ) : null}
         </YStack>
       </XStack>
     </ListCard>
@@ -128,7 +128,7 @@ function WorkoutReviewInner({
         <Body numeric>{data.meta}</Body>
       </YStack>
 
-      {/* One list: each lift beside its plan. No plan line when the workout is gone. */}
+      {/* One list: each lift over its plan. No plan line when the workout is gone. */}
       <YStack gap="$2" testID={`${testID}-lifts`}>
         {data.lifts.map((lift) => (
           <ReviewRow key={lift.id} lift={lift} athlete={athlete} scheme={scheme} testID={testID} />
