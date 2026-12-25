@@ -17,10 +17,10 @@ url: ${VERIFY_URL}
     visible:
       id: today-workout-card
     timeout: 90000
-# Actionable: the streak sits on the board, over the workout's minutes, which
-# a finished day and a rest day don't show.
+# Actionable: the lit streak sits on the board (two weeks of training), over
+# the workout's minutes, which a finished day and a rest day don't show.
 - assertVisible:
-    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
+    id: "today-streak|Streak: \\d+ weeks?.*"
 - assertVisible:
     id: "today-minutes|About \\d+ minutes"
 # Not done: a finished workout is a row marked "<name>, Done. Open workout.".

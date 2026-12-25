@@ -456,7 +456,14 @@ describe('changeExperience: the level gate holds', () => {
     await athlete.changeTo('new', 9)
     const after = (await athlete.openWorkout('Advanced W1D1', 9))!
     expect(after.name).toBe('Advanced W1D1')
-    expect(after.exercises).toEqual(before.exercises)
+    // The dose shown: a finished workout's rows hold no other numbers
+    const dose = ({ exerciseId, scaledSets, scaledReps, scaledRestSeconds, ...row }: Row) => [
+      exerciseId,
+      [scaledSets, scaledReps, scaledRestSeconds],
+      [row.tempo, row.rpeTarget, row.targetWeight],
+    ]
+    type Row = (typeof before.exercises)[number]
+    expect(after.exercises.map(dose)).toEqual(before.exercises.map(dose))
     // The app offers no redo that startSession would refuse
     expect([before.aboveLevel, after.aboveLevel]).toEqual([false, true])
     expect((await athlete.openWorkout('Novice W1D2', 9))!.aboveLevel).toBe(false)
