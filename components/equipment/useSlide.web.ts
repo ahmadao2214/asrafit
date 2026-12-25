@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { TamaguiElement } from 'tamagui'
-import { SLIDE_SLOP, type Point, type SlideOptions } from './slide'
+import type { ViewInstance, ViewProps } from 'react-native'
+import { SLIDE_SLOP, type Inside, type Point, type SlideOptions } from './slide'
 
 type Finger =
   | { step: 'up' }
@@ -14,13 +14,13 @@ const UP: Finger = { step: 'up' }
  * move along. The browser's own events can be kept from both.
  */
 export function useSlide(options: SlideOptions) {
-  const ref = useRef<TamaguiElement>(null)
+  const ref = useRef<ViewInstance>(null)
   const live = useRef(options)
   live.current = options
   const { takes } = options
 
   useEffect(() => {
-    const node = ref.current as HTMLElement | null
+    const node = ref.current as unknown as HTMLElement | null
     if (!node) return
     let finger: Finger = UP
     const inside = (event: PointerEvent): Point => {
@@ -73,7 +73,7 @@ export function useSlide(options: SlideOptions) {
     }
   }, [takes])
 
-  return {
+  const surface: ViewProps & { ref: typeof ref } = {
     ref,
     style: {
       touchAction: takes === 'any' ? 'none' : 'pan-y',
@@ -81,4 +81,7 @@ export function useSlide(options: SlideOptions) {
       cursor: 'pointer',
     } as object,
   }
+  // The browser always knows where the view is
+  const inside: Inside = () => ({})
+  return { surface, inside }
 }

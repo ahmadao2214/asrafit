@@ -148,7 +148,9 @@ export function slideTo({ slots, before, from, adds }: Slide, to: number, kind: 
   const [low, high] = [Math.min(from, to), Math.max(from, to)]
   const reached = slots.filter((lb) => lb >= low && lb <= high)
   const owned = adds ? addWeights(before, reached, kind) : removeWeights(before, reached)
-  return { owned, touched: adds ? reached.filter((lb) => countOf(owned, lb)) : [] }
+  const touched = adds ? reached.filter((lb) => countOf(owned, lb)) : []
+  // A full rack takes only the first of them
+  return { owned, touched, isShort: adds && touched.length < reached.length }
 }
 
 /** Which slot is under a point, from the top left of the first one. Null beside the shelves. */

@@ -29,19 +29,15 @@ import {
   useFontScale,
 } from '../system'
 
-/** What Save changes sends: only what differs from what is saved. */
-export interface EquipmentChanges {
-  equipmentSetup?: EquipmentSetup
-  homeWeights?: HomeWeights
-}
-
 interface TrainingEquipmentSheetProps {
   open: boolean
   value: EquipmentSetup
   /** The weights they own. Undefined until they are known. */
   weights: HomeWeights | undefined
   onClose: () => void
-  onSave: (changes: EquipmentChanges) => Promise<unknown>
+  /** Save changes calls these in turn, each only when it has something that differs. */
+  onSaveWeights: (changed: HomeWeights) => Promise<unknown>
+  onSaveSetup: (setup: EquipmentSetup) => Promise<unknown>
   sport: Sport | string
   scheme: Scheme
 }
@@ -59,24 +55,27 @@ export function TrainingEquipmentSheet({
   value,
   weights,
   onClose,
-  onSave,
+  onSaveWeights,
+  onSaveSetup,
   sport,
   scheme,
 }: TrainingEquipmentSheetProps) {
   const fontScale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
   const [setupDraft, setSetupDraft] = useState<EquipmentSetup | null>(null)
+  // Only the kinds they changed here: another phone may be saving the other one
   const [weightsDraft, setWeightsDraft] = useState<HomeWeights | null>(null)
-  const [step, setStep] = useState<'editing' | 'saving' | 'failed'>('editing')
+  // `setupFailed`: the weights went through, the place and its gear didn't
+  const [step, setStep] = useState<'editing' | 'saving' | 'failed' | 'setupFailed'>('editing')
   const saving = step === 'saving'
   const stillSaving = useStillSaving(saving)
 
   const setup = setupDraft ?? value
-  const owned = weightsDraft ?? weights ?? {}
+  const owned = { ...weights, ...weightsDraft }
   const pages = useRackPages({
     value: owned,
     onChange: (next) => {
       setStep('editing')
-      setWeightsDraft(next)
+      setWeightsDraft(changedWeights(weights ?? {}, next, WEIGHT_KINDS))
     },
     testID: 'profile-weights',
   })
@@ -116,20 +115,28 @@ export function TrainingEquipmentSheet({
   const save = async () => {
     if (inFlight.current || !changed) return
     inFlight.current = true
+    let areWeightsSaved = step === 'setupFailed'
     setStep('saving')
     try {
-      await onSave({
-        ...(setupChanged && { equipmentSetup: setup }),
-        ...(homeWeights && { homeWeights }),
-      })
+      if (homeWeights) {
+        areWeightsSaved = false
+        await onSaveWeights(homeWeights)
+        areWeightsSaved = true
+      }
+      // If this fails, only the setup still differs, and Save changes sends that again
+      if (setupChanged) await onSaveSetup(setup)
       inFlight.current = false
       if (!mounted.current) return
       close()
     } catch {
       inFlight.current = false
       if (!mounted.current) return
-      setStep('failed')
-      if (!showing.current) tellAthlete(notSavedTitle('Your equipment'), TRY_FROM_PROFILE)
+      setStep(areWeightsSaved ? 'setupFailed' : 'failed')
+      if (showing.current) return
+      tellAthlete(
+        notSavedTitle('Your equipment'),
+        areWeightsSaved ? `Your weights are saved. ${TRY_FROM_PROFILE}` : TRY_FROM_PROFILE
+      )
     }
   }
 
@@ -200,9 +207,11 @@ export function TrainingEquipmentSheet({
                   </YStack>
                 ) : null}
               </YStack>
-              {step === 'failed' ? (
+              {step === 'failed' || step === 'setupFailed' ? (
                 <FeedbackError testID="profile-equipment-error">
-                  We couldn’t save your equipment. Try again.
+                  {step === 'failed'
+                    ? 'We couldn’t save your equipment. Try again.'
+                    : 'Your weights are saved, but not your equipment. Try again.'}
                 </FeedbackError>
               ) : stillSaving ? (
                 <FeedbackError testID="profile-equipment-slow">{stillSaving}</FeedbackError>

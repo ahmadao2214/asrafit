@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
@@ -7,7 +7,7 @@ import { SLOW_SAVE_MS } from '../../../hooks/useSlow'
 import { STILL_SAVING_SHEET, STILL_SAVING_SHEET_OFFLINE } from '../../../lib/saveMessages'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
 import type { SlideOptions } from '../../equipment/slide'
-import { TrainingEquipmentSheet, type EquipmentChanges } from '../TrainingEquipmentSheet'
+import { TrainingEquipmentSheet } from '../TrainingEquipmentSheet'
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
@@ -26,7 +26,7 @@ const mockSlides: Record<string, SlideOptions> = {}
 jest.mock('../../equipment/useSlide', () => ({
   useSlide: (options: SlideOptions) => {
     mockSlides[options.takes] = options
-    return { ref: { current: null } }
+    return { surface: {}, inside: () => ({}) }
   },
 }))
 
@@ -35,7 +35,12 @@ const PAIRS = (...weights: number[]) => ({
   fixed: weights.map((lb) => ({ lb, count: 2 as const })),
 })
 
-const save = jest.fn<Promise<void>, [EquipmentChanges]>()
+const save = jest.fn<
+  Promise<void>,
+  [{ equipmentSetup: EquipmentSetup } | { homeWeights: HomeWeights }]
+>()
+/** Weights saved from anywhere arrive here. */
+let otherPhone: (homeWeights: HomeWeights) => void
 /** Profile, with a server that keeps what it is sent. */
 function Profile({
   setup = HOME,
@@ -46,6 +51,16 @@ function Profile({
 }) {
   const [open, setOpen] = useState(true)
   const [saved, setSaved] = useState({ setup, weights })
+  useEffect(() => {
+    otherPhone = (homeWeights) =>
+      setSaved((now) => ({
+        ...now,
+        weights: changeHomeWeights(
+          now.weights === 'loading' ? undefined : now.weights,
+          homeWeights
+        ),
+      }))
+  }, [])
   return (
     <TamaguiProvider config={config}>
       <TrainingEquipmentSheet
@@ -53,15 +68,13 @@ function Profile({
         value={saved.setup}
         weights={saved.weights === 'loading' ? undefined : (saved.weights ?? {})}
         onClose={() => setOpen(false)}
-        onSave={async (changes) => {
-          await save(changes)
-          const before = saved.weights === 'loading' ? undefined : saved.weights
-          setSaved({
-            setup: changes.equipmentSetup ?? saved.setup,
-            weights: changes.homeWeights
-              ? changeHomeWeights(before, changes.homeWeights)
-              : saved.weights,
-          })
+        onSaveSetup={async (equipmentSetup) => {
+          await save({ equipmentSetup })
+          setSaved((now) => ({ ...now, setup: equipmentSetup }))
+        }}
+        onSaveWeights={async (homeWeights) => {
+          await save({ homeWeights })
+          otherPhone(homeWeights)
         }}
         sport="basketball"
         scheme="chalkboard"
@@ -223,30 +236,147 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     const type = (text: string) =>
       fireEvent.changeText(view.getByTestId('profile-weights-rack-other-field'), text)
     type('12.3')
-    expect(view.queryByTestId('profile-weights-rack-other-error')).toBeNull()
+    expect(view.queryByTestId('profile-weights-rack-rule')).toBeNull()
     press(view, 'profile-weights-rack-other-add')
-    expect(view.getByTestId('profile-weights-rack-other-error')).toHaveTextContent(
+    expect(view.getByTestId('profile-weights-rack-rule')).toHaveTextContent(
       '1 to 200 lb, in halves.'
     )
     type('12.5')
-    expect(view.queryByTestId('profile-weights-rack-other-error')).toBeNull()
+    expect(view.queryByTestId('profile-weights-rack-rule')).toBeNull()
     fireEvent(view.getByTestId('profile-weights-rack-other-field'), 'submitEditing')
     expect(view.getByTestId(rack(12.5))).toBeChecked()
     expect(view.queryByTestId('profile-weights-rack-other-field')).toBeNull()
   })
 
-  it('takes a typed weight along when they tap Done instead of Add, but not a wrong one', () => {
+  const FIELD = 'profile-weights-rack-other-field'
+  const type = (view: View, text: string) => fireEvent.changeText(view.getByTestId(FIELD), text)
+
+  it('takes a typed weight along on Done, and keeps a wrong one on the page with its rule', () => {
     const view = render(<Profile />)
-    const typeAndLeave = (text: string) => {
-      press(view, 'profile-weights-dumbbell')
-      press(view, 'profile-weights-rack-other')
-      fireEvent.changeText(view.getByTestId('profile-weights-rack-other-field'), text)
+    press(view, 'profile-weights-dumbbell')
+    press(view, 'profile-weights-rack-other')
+    for (const wrong of ['250', '22.3']) {
+      type(view, wrong)
       press(view, 'profile-weights-done')
+      expect(view.getByTestId(FIELD).props.value).toBe(wrong)
+      expect(view.getByTestId('profile-weights-rack-rule')).toHaveTextContent(
+        '1 to 200 lb, in halves.'
+      )
     }
-    typeAndLeave('250')
-    expect(view.getByLabelText('Dumbbells, Add weights')).toBeTruthy()
-    typeAndLeave('12.5')
+    type(view, '12.5')
+    press(view, 'profile-weights-done')
     expect(view.getByLabelText('Dumbbells, 12.5 lb pair')).toBeTruthy()
+  })
+
+  it('saves the kettlebell the field shows after the switch to kilograms', async () => {
+    const view = render(<Profile />)
+    press(view, 'profile-weights-kettlebell')
+    press(view, 'profile-weights-rack-other')
+    type(view, '16')
+    press(view, 'profile-weights-unit-kg')
+    expect(view.getByTestId(FIELD).props.value).toBe('16')
+    press(view, 'profile-weights-done')
+    await saveIt(view)
+    expect(save.mock.calls).toEqual([
+      [{ homeWeights: { kettlebell: { fixed: [{ lb: 35, count: 1 }] } } }],
+    ])
+  })
+
+  it('keeps the field and its number through a drag, on a weight or beside them all', () => {
+    const view = render(<Profile />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, 'profile-weights-rack-other')
+    type(view, '12')
+    // Beside the weights no slide begins
+    act(() => {
+      mockSlides.sideways.onStart({ x: 20, y: 2000 })
+      mockSlides.sideways.onMove({ x: 200, y: 2000 })
+      mockSlides.sideways.onEnd?.()
+    })
+    expect(view.getByTestId(FIELD).props.value).toBe('12')
+    act(() => {
+      mockSlides.sideways.onStart({ x: 20, y: 20 })
+      mockSlides.sideways.onMove({ x: 20, y: 20 })
+    })
+    expect(view.getByTestId(FIELD).props.value).toBe('12')
+    act(() => mockSlides.sideways.onEnd?.())
+    expect(view.getByTestId(FIELD).props.value).toBe('12')
+    press(view, 'profile-weights-done')
+    expect(view.getByLabelText('Dumbbells, 5, 12 lb')).toBeTruthy()
+  })
+
+  it('closes an empty field when they leave it, so Adjustable is back', () => {
+    const view = render(<Profile />)
+    const empty = () => press(view, 'profile-weights-rack-other')
+    const isOpen = () => view.queryByTestId(FIELD) !== null
+    press(view, 'profile-weights-dumbbell')
+    empty()
+    // Focus that moves to a control waits for what that control does
+    fireEvent(view.getByTestId(FIELD), 'blur', { relatedTarget: { tabIndex: 0 } })
+    expect(isOpen()).toBe(true)
+    for (const beside of [{}, { relatedTarget: { tabIndex: -1 } }]) {
+      fireEvent(view.getByTestId(FIELD), 'blur', beside)
+      expect(isOpen()).toBe(false)
+      empty()
+    }
+    press(view, rack(25))
+    expect(isOpen()).toBe(false)
+    expect(view.getByTestId(rack(25))).toBeChecked()
+    expect(view.getByTestId('profile-weights-rack-adjustable')).toBeTruthy()
+    empty()
+    type(view, '12')
+    fireEvent(view.getByTestId(FIELD), 'blur', {})
+    expect(isOpen()).toBe(true)
+  })
+
+  it('says a full rack is full when a new weight is tapped', () => {
+    const fixed = Array.from({ length: 40 }, (_, i) => ({ lb: 101 + i, count: 1 as const }))
+    const view = render(<Profile weights={{ dumbbell: { fixed } }} />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, rack(25))
+    expect(view.getByTestId(rack(25))).not.toBeChecked()
+    expect(view.getByTestId('profile-weights-rack-rule')).toHaveTextContent(
+      '40 weights is the most.'
+    )
+    // In the line that answers every tap, over the shelves
+    expect(view.queryByTestId('profile-weights-rack-touched')).toBeNull()
+    press(view, rack(101))
+    expect(view.queryByTestId('profile-weights-rack-rule')).toBeNull()
+  })
+
+  it('never sends a kind they didn’t change, whatever another phone saved meanwhile', async () => {
+    const view = render(<Profile weights={{ kettlebell: PAIRS(35) }} />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, rack(25))
+    press(view, 'profile-weights-done')
+    act(() => otherPhone({ kettlebell: PAIRS(35, 53) }))
+    expect(view.getByLabelText('Kettlebells, 35, 53 lb')).toBeTruthy()
+    await saveIt(view)
+    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) } }]])
+  })
+
+  it('says the weights are saved when only the equipment failed', async () => {
+    const view = render(<Profile />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, rack(20))
+    press(view, 'profile-weights-done')
+    press(view, 'profile-equipment-gear-bench')
+    const words = 'Your weights are saved, but not your equipment. Try again.'
+    save.mockResolvedValueOnce().mockRejectedValueOnce(new Error('no'))
+    await saveIt(view)
+    expect(view.getByTestId('profile-equipment-error')).toHaveTextContent(words)
+    // And again, now with only the equipment to send
+    save.mockRejectedValueOnce(new Error('no'))
+    await saveIt(view)
+    expect(view.getByTestId('profile-equipment-error')).toHaveTextContent(words)
+    await saveIt(view)
+    expect(save.mock.calls.map(([sent]) => Object.keys(sent)[0])).toEqual([
+      'homeWeights',
+      'equipmentSetup',
+      'equipmentSetup',
+      'equipmentSetup',
+    ])
+    expect(view.queryByTestId('profile-equipment-save')).toBeNull()
   })
 
   it('keeps an adjustable dumbbell on Done, drops it on Remove, and forgets it on Back', () => {
