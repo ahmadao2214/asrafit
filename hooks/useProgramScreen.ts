@@ -190,6 +190,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     [saved, pending]
   )
   const unfinished = calendar?.unfinished
+  const phases = calendar?.phases
   const weekStarts = calendar?.weekStarts
   const unlockedPhases = calendar?.unlockedPhases
   const currentPhase = calendar?.currentPhase
@@ -197,12 +198,13 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   const phaseStarts = useMemo(
     () =>
       phaseStartsFrom({
+        phases,
         weekStarts: weekStarts ?? [],
         weeksPerPhase,
         unlockedPhases: unlockedPhases ?? [],
         currentPhase,
       }),
-    [weekStarts, weeksPerPhase, unlockedPhases, currentPhase]
+    [phases, weekStarts, weeksPerPhase, unlockedPhases, currentPhase]
   )
   // Every day of the plan: read again only when one of these changes.
   const month = useMemo(
@@ -243,6 +245,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
     calendar: calendarData,
     anchor: weekAnchor,
     today: now,
+    phases,
     weeksPerPhase,
   })
   const move: ScheduleMoveState = {
