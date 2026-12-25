@@ -185,6 +185,7 @@ describe('useSetLog', () => {
     const hook = renderHook(
       ({ ready }: { ready: boolean }) =>
         useSetLog({
+          setRoom: null,
           templateExercises: template,
           order: overrides.order ?? start.order,
           ready,
@@ -437,6 +438,7 @@ describe('useSetLog and the order', () => {
     const hook = renderHook(
       ({ ready, pending }: { ready: boolean; pending: number[] | null }) =>
         useSetLog({
+          setRoom: null,
           templateExercises: template,
           order: pending,
           ready,

@@ -90,6 +90,24 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     return true
   }, [])
 
+  /**
+   * The exercises themselves changed: their new order, with the lift in hand
+   * kept in hand. Taken out, the one after it is. A reorder made here is part
+   * of `next` already.
+   */
+  const replace = useCallback((next: readonly number[]) => {
+    const inHand = orderRef.current[positionRef.current]
+    const upcoming = orderRef.current.slice(positionRef.current)
+    const kept = upcoming.find((index) => next.includes(index)) ?? inHand
+    const at = next.indexOf(kept)
+    orderRef.current = [...next]
+    positionRef.current = at < 0 ? Math.max(0, next.length - 1) : at
+    if (unsavedRef.current) unsavedRef.current = orderRef.current
+    setOrder(orderRef.current)
+    setUnsavedOrder(unsavedRef.current)
+    setPosition(positionRef.current)
+  }, [])
+
   /** A save that sent `savedOrder` succeeded: the server has it, unless the athlete moved on. */
   const acknowledge = useCallback((savedOrder: readonly number[]) => {
     if (!unsavedRef.current || !sameOrder(unsavedRef.current, savedOrder)) return
@@ -115,6 +133,7 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     stepForward,
     reorder,
     adopt,
+    replace,
     acknowledge,
   }
 }

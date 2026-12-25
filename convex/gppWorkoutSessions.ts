@@ -1,3 +1,5 @@
+import { setLimits } from './workoutRows'
+import type { FitAthlete } from '../lib/workoutFit'
 import { workoutEquipmentArgs } from './equipmentValidators'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
@@ -8,6 +10,7 @@ import { parseDose, type DoseUnit } from './doseUnits'
 import { advanceFinishedWorkout } from './userPrograms'
 import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
+import { ontoRows } from '../lib/sessionEdit'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { writeOverride } from './scheduleOverrides'
@@ -64,8 +67,13 @@ import {
   sourceOf,
   type StartRow,
 } from './workoutDrafts'
-import { canSwapBarForPair } from './relatedLoads'
-import { matchesPlan, rowsToSave, savedMainRow, savedRowsByRecord } from './sessionRows'
+import {
+  matchesPlan,
+  prescriptionOf,
+  rowsToSave,
+  savedMainRow,
+  savedRowsByRecord,
+} from './sessionRows'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -106,7 +114,7 @@ const exerciseCompletionValidator = v.object({
   sets: v.array(setCompletionValidator),
 })
 
-function buildEmptySetCompletions(count: number) {
+export function buildEmptySetCompletions(count: number) {
   return Array.from({ length: Math.max(1, count) }, () => ({
     repsCompleted: undefined,
     durationSeconds: undefined,
@@ -142,7 +150,7 @@ export function sessionForClient<
   return rest
 }
 
-function skippedWarmup(
+export function skippedWarmup(
   exerciseId: SessionCompletion['exerciseId'],
   sets: number
 ): SessionCompletion {
@@ -524,14 +532,24 @@ export const getById = query({
         }
       )
 
+      const { mostSets, roomInDay } = setLimits(
+        { ageGroup, yearsOfExperience, phase, week: templateWeek } as FitAthlete,
+        scaledExercises
+      )
+
       return {
         ...sessionForClient(session),
         exercises: normalizedSessionExercises,
         reservedSetCounts: reservedCounts(scaledExercises),
+        /** Its rows can be changed (`sessionEdits`). */
+        canChangeRows: session.status === 'in_progress' && !!session.rows,
+        /** Sets the day takes past the prescribed ones, null for no limit. */
+        setRoom: roomInDay,
         template: {
           ...template,
-          exercises: scaledExercises.map((row) => ({
+          exercises: scaledExercises.map((row, i) => ({
             ...row,
+            mostSets: mostSets[i],
             equipmentNeeds: equipmentNeeds(row.exercise),
           })),
           // The length of the dose this session shows, as Today and the preview give it
@@ -1317,24 +1335,7 @@ export const startSession = mutation({
       prescriptions: rows.flatMap((row, i) =>
         isWarmupExercise(row)
           ? []
-          : [
-              {
-                ...prescriptions[i],
-                oneRepMax: row.hasOneRepMax ? maxes[row.exerciseId] : undefined,
-                ...(row.loadSource &&
-                  row.targetWeight !== undefined && {
-                    suggested: {
-                      weight: row.targetWeight,
-                      source: row.loadSource,
-                      from: row.estimatedFrom,
-                    },
-                  }),
-                // A lift done with a bar or dumbbells says which, even when it is the
-                // bar: one that doesn't is from before the app asked
-                eachHand:
-                  row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),
-              },
-            ]
+          : [{ ...prescriptions[i], ...prescriptionOf(row, sourceIds[i], maxes) }]
       ),
     }
     const initialExercises = rows.map((row, i) => {
@@ -1443,6 +1444,16 @@ async function setLogPatch(
   if (!args.exercises) return {}
   let { exercises: incoming, baseExercises } = args
   let stored = session.exercises
+  // The rows changed since Start, maybe after this log was read. From then on
+  // the log is matched by position, which never moves
+  if (session.rowsVersion) {
+    const onto = ontoRows(incoming, stored, baseExercises)
+    if (!onto) throw new ConvexError({ code: WORKOUT_SET_CONFLICT })
+    incoming = onto
+    baseExercises &&= stored.map((record, i) =>
+      baseExercises![i]?.exerciseId === record.exerciseId ? baseExercises![i] : record
+    )
+  }
   const protectedByRow = new Map<SessionCompletion, number[]>()
   session.setLogProtectedSets?.forEach((indices, index) => {
     if (stored[index] && indices.length) protectedByRow.set(stored[index], indices)
@@ -1696,7 +1707,7 @@ export const completeSession = mutation({
 })
 
 /** The signed-in athlete's in-progress session, or an error saying why not. */
-async function getOwnInProgressSession(
+export async function getOwnInProgressSession(
   ctx: MutationCtx,
   sessionId: Id<'gpp_workout_sessions'>
 ): Promise<Doc<'gpp_workout_sessions'>> {

@@ -220,6 +220,8 @@ export interface PrescribedExercise extends LoadFields {
   /** "2.1.2" or "x.x.x" from the scaler: lower, pause, lift. */
   tempo?: string
   scaledSets?: number
+  /** The most sets the athlete's age and experience allow of it. */
+  mostSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
   percentOf1RM?: number
@@ -790,6 +792,8 @@ export function executeData(input: {
   /** The set log of the exercise in hand. */
   sets: readonly SetData[]
   rest: RestReading | null
+  /** Sets the day can still take. Null, or left out, for no limit. */
+  setsLeftToday?: number | null
 }): ExecuteData {
   const { exercises, position, sets } = input
   const exercise = exercises[position]
@@ -837,7 +841,7 @@ export function executeData(input: {
       value: `${position + 1}/${exercises.length}`,
       accessibilityLabel: `Exercises, ${position + 1} of ${exercises.length}. Open list to reorder.`,
     },
-    canAddSet: canAddSet(sets.length, setsOf(exercise)),
+    canAddSet: canAddSet(sets.length, exercise, input.setsLeftToday),
   }
 }
 

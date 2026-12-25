@@ -27,6 +27,7 @@ import {
 } from './workoutFit'
 import { workoutMinutes } from './workoutMinutes'
 import { countInWords, isTimedReps } from './workoutScreens'
+import type { rowProgress } from './sessionEdit'
 import type { WorkoutScreenState } from './workoutScreenState'
 
 const LEAST_COST_SECONDS = 5
@@ -40,6 +41,18 @@ const shortReps = (reps: string) => reps.replace(/ each (?=\w)/, '/')
 export function rowDose(row: Pick<DraftRow, 'sets' | 'reps'>): string {
   const reps = shortReps(row.reps)
   return row.sets === 1 && isTimedReps(row.reps) ? reps : `${row.sets} × ${reps}`
+}
+
+/** Under a finished row: "Last 2 skipped", "1 skipped", or nothing when every set was done. */
+export function skippedText({
+  skipped,
+  isLastSkipped,
+  isAllSkipped,
+}: Pick<ReturnType<typeof rowProgress>, 'skipped' | 'isLastSkipped' | 'isAllSkipped'>): string {
+  if (skipped === 0) return ''
+  if (isAllSkipped) return 'Skipped'
+  if (!isLastSkipped) return `${skipped} skipped`
+  return skipped === 1 ? 'Last set skipped' : `Last ${skipped} skipped`
 }
 
 export const restText = (seconds: number) => `${formatClock(seconds)} rest`
@@ -128,6 +141,8 @@ export function refusalText(workout: Workout, refused: Refusal, row?: DraftRow):
   switch (refused) {
     case 'last set':
       return 'To skip this one, tap Remove.'
+    case 'set is done':
+      return 'Sets you logged stay.'
     case 'most sets': {
       const most = row && mostSetsOf(workout, row)
       if (!most) return ''

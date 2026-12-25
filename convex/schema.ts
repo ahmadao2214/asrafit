@@ -557,6 +557,8 @@ export default defineSchema({
     // The workout as Start showed it (sessionRows.ts). Missing on sessions
     // started before it was saved: their rows come from the template.
     rows: v.optional(v.array(sessionRowValidator)),
+    // How often the athlete changed the rows since Start (sessionEdits.ts)
+    rowsVersion: v.optional(v.number()),
 
     // Exercise order (indices into `rows`, which start out as the template's)
     // Allows athletes to reorder exercises during workout execution

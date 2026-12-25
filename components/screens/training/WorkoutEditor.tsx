@@ -27,7 +27,7 @@ import Animated, {
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
-import { openChoices, pickEdit } from '../../../lib/exercisePicks'
+import { openAdd, pickEdit } from '../../../lib/exercisePicks'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { steppedTime } from '../../../lib/timeWheel'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
@@ -58,17 +58,16 @@ import { changeCost, rowDose, rowLine, spokenRow, spokenTime } from '../../../li
 import { Body, MUTED_OPACITY, StatusNote, TextAction, useSystemRoles } from '../../system'
 import { ExercisePicker } from './ExercisePicker'
 import { MovableRows } from './MovableRows'
+import { OpenRow, useShowsControls } from './OpenRow'
 import { PlaceSheet, placeText } from './PlaceSheet'
 import { MIN_TOUCH, type TrainingScreenProps } from './TrainingParts'
 import { useTimeWheel } from './useTimeWheel'
-import { RowControls, WarmupRow, WorkoutRow } from './WorkoutRow'
+import { WarmupRow, WorkoutRow } from './WorkoutRow'
 import { CLOCK_HEIGHT, STRIP_HEIGHT, WorkoutTimeClock } from './WorkoutTimeClock'
 
 const CLOCK_OPENS = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) }
 /** A finger that moved further than this was scrolling. */
 const TAP_SLOP = 8
-/** Space kept under a row that was opened near the end of the screen. */
-const ROOM = 12
 
 export interface WorkoutEditorProps {
   sport: Sport | string
@@ -153,19 +152,7 @@ export function WorkoutEditor({
     follows.current = false
     ref.current?.scrollToEnd({ animated: !still })
   }, [still])
-  const onControls = useCallback(
-    (controls: HostInstance | null) => {
-      const view = ref.current as unknown as HostInstance | null
-      if (!controls || !view) return
-      view.measureInWindow((_x, top, _w, height) =>
-        controls.measureInWindow((_left, y, _width, tall) => {
-          const under = y + tall + ROOM - (top + height)
-          if (under > 0) ref.current?.scrollTo({ y: offset.current + under, animated: !still })
-        })
-      )
-    },
-    [still]
-  )
+  const onControls = useShowsControls(scrollTo)
 
   // ── The clock ────────────────────────────────────────────────────────────
 
@@ -212,14 +199,7 @@ export function WorkoutEditor({
   // ── What the athlete taps ────────────────────────────────────────────────
 
   const open = (sheet: WorkoutSheet) => act({ type: 'OPEN', sheet })
-  const onAdd = () => {
-    // Nothing fits any more: the line says so, and there is no list to look through for nothing
-    const [first] = openChoices(workout, screen.draft)
-    const change: Edit | undefined = first && { type: 'ADD', slug: first.slug }
-    const result = change && edit(workout, screen.draft, change)
-    if (result && 'refused' in result) act(change!)
-    else open({ is: 'add' })
-  }
+  const onAdd = () => act(openAdd(workout, screen.draft))
   const { sheet } = screen
   const swapping = sheet.is === 'swap' ? rows.find((row) => row.id === sheet.id) : undefined
   const onPick = (slug: string) => {
@@ -390,12 +370,13 @@ const Rows = memo(
               testID={testID}
             >
               {isOpen ? (
-                <Controls
+                <OpenRow
                   row={row}
                   workout={workout}
                   draft={draft}
                   act={act}
                   onControls={onControls}
+                  onHowTo={() => act({ type: 'OPEN', sheet: { is: 'howTo', id: row.id } })}
                   onRemove={() => {
                     onOpenRow(row.id)
                     act({ type: 'REMOVE', id: row.id })
@@ -420,60 +401,6 @@ const Rows = memo(
     was.act === now.act &&
     was.onControls === now.onControls
 )
-
-function Controls({
-  row,
-  workout,
-  draft,
-  act,
-  onControls,
-  onRemove,
-  testID,
-}: {
-  row: DraftRow
-  workout: Editing['workout']
-  draft: Draft
-  act: (event: WorkoutEvent) => void
-  onControls: (controls: HostInstance | null) => void
-  onRemove: () => void
-  testID: string
-}) {
-  const { id, name, sets, restSeconds } = row
-  const can = (type: 'SETS' | 'REST', by: 1 | -1) =>
-    'draft' in edit(workout, draft, { type, id, by })
-  return (
-    <YStack ref={onControls as never}>
-      <RowControls
-        name={name}
-        isExtra={row.from === 'dial'}
-        sets={{
-          value: String(sets),
-          spoken: `${sets} ${sets === 1 ? 'set' : 'sets'}`,
-          canLess: can('SETS', -1),
-          canMore: can('SETS', 1),
-        }}
-        rest={
-          sets > 1
-            ? {
-                value: formatClock(restSeconds),
-                spoken: spokenTime(restSeconds),
-                canLess: can('REST', -1),
-                canMore: can('REST', 1),
-              }
-            : null
-        }
-        onSets={(by) => act({ type: 'SETS', id, by })}
-        onRest={(by) => act({ type: 'REST', id, by })}
-        onSwap={
-          isTraining(row) ? () => act({ type: 'OPEN', sheet: { is: 'swap', id } }) : undefined
-        }
-        onHowTo={() => act({ type: 'OPEN', sheet: { is: 'howTo', id } })}
-        onRemove={onRemove}
-        testID={testID}
-      />
-    </YStack>
-  )
-}
 
 function UnderRows({
   place,

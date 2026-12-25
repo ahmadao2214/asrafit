@@ -19,7 +19,15 @@ import { movementPatternOf } from './movementPatterns'
 import { ADVANCED_MIN_TRAINING_YEARS, type SkillLevel } from './programShape'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import type { Choice, PlacedRow } from '../lib/workoutDraft'
-import type { Movement, Side } from '../lib/workoutFit'
+import {
+  isTeen,
+  mostSets,
+  mostSetsInDay,
+  trainingSets,
+  type FitAthlete,
+  type Movement,
+  type Side,
+} from '../lib/workoutFit'
 import type { RowKind } from '../lib/workoutMinutes'
 
 type Exercise = Pick<Doc<'exercises'>, 'slug' | 'name' | 'tags' | 'equipment' | 'difficulty'>
@@ -130,4 +138,40 @@ export function choicesFor(
       // A first plan is given beginner exercises only
       recommended: profile.skillLevel !== 'Novice' || exercise.difficulty === 'beginner',
     }))
+}
+
+type SetRow = RowPlace & {
+  exercise?: Pick<Exercise, 'slug'>
+  scaledSets?: number
+  sets: number
+  plannedSets?: number
+  joined?: boolean
+  dropped?: boolean
+}
+
+/**
+ * How many sets a started workout can still take by hand: the most of each
+ * row, and what the day has left past the rows' own sets. Only 14–17 have a
+ * limit for the day.
+ */
+export function setLimits(athlete: FitAthlete, rows: readonly SetRow[]) {
+  const counted = rows.map((row) => {
+    const sets = row.scaledSets ?? row.sets
+    return {
+      kind: kindOf(row.exercise?.slug ?? '', row),
+      sets,
+      planned: row.plannedSets ?? sets,
+      isPlans: !row.joined,
+      isIn: !row.dropped,
+    }
+  })
+  const plan = counted.flatMap(({ kind, planned, isPlans }) =>
+    isPlans ? [{ kind, sets: planned }] : []
+  )
+  return {
+    mostSets: counted.map(({ sets, planned }) => Math.max(mostSets(athlete), sets, planned)),
+    roomInDay: isTeen(athlete)
+      ? Math.max(0, mostSetsInDay(plan, athlete) - trainingSets(counted.filter((row) => row.isIn)))
+      : null,
+  }
 }

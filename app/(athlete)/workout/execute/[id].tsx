@@ -193,6 +193,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     <ExecuteScreen
       sport={sport}
       scheme={scheme}
+      athlete={athlete}
       testID="execute"
       feedback={{
         screen: 'workout_execute',

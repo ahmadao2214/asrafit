@@ -30,6 +30,7 @@ import {
   type FinishData,
 } from '../lib/workoutScreens'
 import { chooseFinish } from '../lib/finish/choose'
+import { useRowsEditing } from './useRowsEditing'
 import { useRestTimer } from './useRestTimer'
 import { useWorkoutExecution, type SessionExercise } from './useWorkoutExecution'
 import type { Phase } from '../types'
@@ -303,6 +304,23 @@ export function useExecuteScreen(
     [exercises, queue.position, completionAt, hasWarmup]
   )
 
+  const { currentRowId, skipRest } = execution
+  const rowsEditing = useRowsEditing({
+    sessionId,
+    isShown: stage === 'edit',
+    marks: execution.marks,
+    changeRows: execution.changeRows,
+    skipRest: useCallback(
+      (id: string) => {
+        skipRest(id)
+        if (id === currentRowId) endRest()
+      },
+      [skipRest, currentRowId, endRest]
+    ),
+    onClose: closeOverlay,
+  })
+  const { onBack: leaveRowsEditing, open: openRowsEditing } = rowsEditing
+
   const { goTo, reorder: reorderQueue } = queue
   const onJump = useCallback(
     (id: string) => {
@@ -511,6 +529,7 @@ export function useExecuteScreen(
       navigation.toToday()
     } else if (leaving) return
     else if (editingSet !== null) setEditingSet(null)
+    else if (stage === 'edit') leaveRowsEditing()
     else if (stage !== 'lift') closeOverlay()
     else if (status === 'execute') send('askPause')
     else if (status === 'warmup' || status === 'empty') void onLeaveToWorkout()
@@ -524,6 +543,7 @@ export function useExecuteScreen(
     leaving,
     send,
     closeOverlay,
+    leaveRowsEditing,
     status,
     onLeaveToWorkout,
     checkInPhase,
@@ -567,6 +587,7 @@ export function useExecuteScreen(
             position: queue.position,
             sets,
             rest: rest.reading,
+            setsLeftToday: execution.setsLeftToday,
           }),
           // Active workout time in the header. Its tick lives in a leaf
           // component, so only the readout re-renders each second. While the
@@ -602,9 +623,16 @@ export function useExecuteScreen(
                   reorderable: upcomingCount > 1,
                   onReorderUpcoming,
                   onClose: closeOverlay,
+                  onEdit: execution.canChangeRows
+                    ? () => {
+                        openRowsEditing()
+                        send('openEdit')
+                      }
+                    : undefined,
                   onJump,
                 }
               : null,
+          edit: stage === 'edit' ? { editing: rowsEditing } : null,
           pause:
             stage === 'askPause' || leaving
               ? { onKeepGoing: closeOverlay, onPauseAndExit, pausing: leaving }

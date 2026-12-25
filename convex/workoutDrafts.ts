@@ -21,6 +21,7 @@ import { equipmentSetupValidator } from './equipmentValidators'
 import type { DoseProfile } from './intensityScaling'
 import { loadProgramCompletion } from './programCompletion'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel, type SkillLevel } from './programShape'
+import type { RowOrigin } from './sessionRows'
 import { requireSlot, startDoseProfile } from './startPlan'
 import { suggestLoads, type LoadFields } from './suggestedLoads'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
@@ -243,8 +244,16 @@ export function requireNewest(
   if (isOutdated(stored, edited)) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
 }
 
+/** The plan's numbers for a row, where the ones it has are others. */
+export const plannedNumbers = (row: DraftRow): RowOrigin => ({
+  ...(row.sets !== row.plannedSets && { plannedSets: row.plannedSets }),
+  ...(row.restSeconds !== row.plannedRestSeconds && {
+    plannedRestSeconds: row.plannedRestSeconds,
+  }),
+})
+
 /** A row of a workout about to start. */
-export type StartRow = DosedRow & { dropped?: true }
+export type StartRow = DosedRow & RowOrigin
 
 /**
  * The rows a start with this draft saves. The plan's rows keep their places,
@@ -282,7 +291,12 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
           ? own
           : withExercise(row, exercises.get(row.slug)!, here)
     if (row.sets === 0) return { ...done, scaledSets: here.scaledSets, dropped: true }
-    return { ...done, scaledSets: row.sets, scaledRestSeconds: row.restSeconds }
+    return {
+      ...done,
+      scaledSets: row.sets,
+      scaledRestSeconds: row.restSeconds,
+      ...plannedNumbers(row),
+    }
   })
   const joined = rows.filter((row) => row.from !== 'plan')
   const added = joined.map((row, i): StartRow => ({
@@ -290,6 +304,8 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
     orderIndex: planned.length + i,
     scaledSets: row.sets,
     scaledRestSeconds: row.restSeconds,
+    ...plannedNumbers(row),
+    joined: true,
   }))
 
   const at = new Map([...placed.ids, ...joined.map((row) => row.id)].map((id, i) => [id, i]))
@@ -359,24 +375,52 @@ type Detail = LoadFields & {
   isBodyweight: boolean
 }
 
+export const detailOf = ({
+  exerciseId,
+  exercise,
+  isBodyweight,
+  ...row
+}: LoadFields & {
+  exerciseId: Id<'exercises'>
+  exercise?: Exercise
+  isBodyweight: boolean
+}): Detail => ({
+  exerciseId,
+  equipmentNeeds: equipmentNeeds(exercise),
+  isBodyweight,
+  targetWeight: row.targetWeight,
+  loadSource: row.loadSource,
+  estimatedFrom: row.estimatedFrom,
+  eachHand: row.eachHand,
+  maxNeeded: row.maxNeeded,
+})
+
+/** The choices as rows, for their weights. */
+export const choiceRows = (
+  choices: readonly { slug: string }[],
+  { exercises, profile, maxes }: Pick<WorkoutSource, 'exercises' | 'profile' | 'maxes'>,
+  setup: EquipmentSetup
+) =>
+  choices.map(({ slug }) => {
+    const exercise = exercises.get(slug)!
+    return {
+      exerciseId: exercise._id,
+      exercise,
+      section: 'main' as const,
+      ...choiceDose(exercise, profile, maxes[exercise._id]),
+      ...(unloadedAtHome(slug, setup) && { isBodyweight: true }),
+    }
+  })
+
 async function detailsIn(
   ctx: QueryCtx,
   source: WorkoutSource,
   place: EquipmentSetup,
   plan: PlacePlan
 ) {
-  const { exercises, profile, maxes, user } = source
+  const { profile, maxes, user } = source
   const placed = placeRows(source, place)
-  const choices = plan.choices.map((choice) => {
-    const exercise = exercises.get(choice.slug)!
-    return {
-      exerciseId: exercise._id,
-      exercise,
-      section: 'main' as const,
-      ...choiceDose(exercise, profile, maxes[exercise._id]),
-      ...(unloadedAtHome(exercise.slug, placed.setup) && { isBodyweight: true }),
-    }
-  })
+  const choices = choiceRows(plan.choices, source, placed.setup)
   // One call: each looks back through the athlete's finished workouts
   const all = await suggestLoads(
     ctx,
@@ -386,16 +430,7 @@ async function detailsIn(
     maxes,
     placed.setup
   )
-  const details = all.map(({ exerciseId, exercise, isBodyweight, ...row }): Detail => ({
-    exerciseId,
-    equipmentNeeds: equipmentNeeds(exercise),
-    isBodyweight,
-    targetWeight: row.targetWeight,
-    loadSource: row.loadSource,
-    estimatedFrom: row.estimatedFrom,
-    eachHand: row.eachHand,
-    maxNeeded: row.maxNeeded,
-  }))
+  const details = all.map(detailOf)
   const n = placed.rows.length
   return { rows: details.slice(0, n), own: details.slice(n, 2 * n), choices: details.slice(2 * n) }
 }

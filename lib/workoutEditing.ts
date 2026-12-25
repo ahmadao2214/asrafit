@@ -181,7 +181,11 @@ export function lineOf(editing: Editing, open?: DraftRow): { text: string; isRet
 }
 
 /** The weight and the gear of what stands in a row now. */
-export function detailOf(editing: Editing, draft: Draft, row: DraftRow): RowDetail | undefined {
+export function detailOf(
+  editing: Pick<Editing, 'workout' | 'details'>,
+  draft: Draft,
+  row: DraftRow
+): RowDetail | undefined {
   const key = placeKey(draft.place)
   const plan = editing.workout.places[key]
   const details = editing.details[key]

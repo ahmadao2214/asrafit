@@ -3,7 +3,8 @@ import { equipmentSetupValidator } from './equipmentValidators'
 
 const handValue = v.object({ n: v.number(), held: v.boolean() })
 
-const handValidator = v.object({
+/** `Hand` in lib/workoutDraft.ts. */
+export const handValidator = v.object({
   rows: v.record(
     v.string(),
     v.object({
