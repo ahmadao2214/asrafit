@@ -28,14 +28,15 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 
 | Place                             | Streak                             |
 | --------------------------------- | ---------------------------------- |
-| Today, workout to do              | Small, in place of the PRE-GAME tag |
+| Today, workout to do              | Small, at the top of the board      |
 | Today, workout done               | Big. It grows once                 |
 | Today, rest day                   | Big and still                      |
 | Workout, finish, Program, History | Nothing                            |
 
 - "Week 7" leaves Today's date row. Program keeps it.
 - It grows only once the workout is saved, and only once per workout. A check-in comes first. The rating request waits for the next visit.
-- Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, both say what is left instead: "One more keeps it", "One more lights it".
+- Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, low says what is left instead ("One more keeps it"), and out shows the marks.
+- Before the first week: the marks, one for each day trained, and no words. With no day trained yet there is no streak on Today at all.
 
 ## Hurt or away
 

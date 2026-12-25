@@ -3,7 +3,8 @@
  * instrument ground that follows the day like a broadcast graphic.
  *
  *   status strip   the streak before a workout; else LIVE · PAUSED · PREVIEW · NO PLAN YET
- *                  (PRE-GAME and OFF DAY, or none once done, when there is no streak to show)
+ *                  (none when the rest of the screen already says it: a workout to
+ *                  start with no streak yet, a finished one, a rest day)
  *   title row      the workout's name (Display); a button into the workout detail
  *   readouts       two tabular numbers, each digit in a fixed cell
  *   ticker         one key and one line ("TIP-OFF  Back Squat first")
@@ -233,12 +234,10 @@ export function ClockReadout({
 
 export type BoardStatus = 'pregame' | 'live' | 'paused' | 'final' | 'off' | 'preview' | 'setup'
 
-const STATUS_WORD: Record<BoardStatus, string> = {
-  pregame: 'Pre-game',
+/** Start Workout, the finished readouts and the title "Rest day" say the other three. */
+const STATUS_WORD: Partial<Record<BoardStatus, string>> = {
   live: 'Live',
   paused: 'Paused',
-  final: 'Final',
-  off: 'Off day',
   preview: 'Preview',
   setup: 'No plan yet',
 }
@@ -379,12 +378,11 @@ export function Scoreboard({
         overflow="hidden"
         onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
       >
-        {/* A finished workout needs no tag: the readouts already say what it took */}
         {strip ? (
           <YStack borderBottomWidth={1} borderColor={hairline}>
             {strip}
           </YStack>
-        ) : status !== 'final' ? (
+        ) : STATUS_WORD[status] ? (
           <XStack
             px="$4"
             minH={MIN_TOUCH}

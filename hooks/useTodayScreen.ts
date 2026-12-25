@@ -251,16 +251,15 @@ export function useTodayScreen(): TodayScreenModel {
 
   // On hold Today is the campfire, whatever the day. A finished day shows the
   // streak, with the session it grows for unless a check-in comes first; a rest
-  // day the streak and the next workout. Neither shows without them
-  const boardLoading = todayWorkout?.done
-    ? todaySession === undefined || calendar === undefined || reassessment === undefined
-    : !todayWorkout && calendar === undefined
-  const holdLoading = !!programState?.streakHeld && calendar === undefined
-  if (programState && (boardLoading || holdLoading)) return { status: 'loading' }
+  // day the streak and the next workout. Before a workout the streak sits on the
+  // board only once there is one, so the board waits for it and never moves
+  const boardLoading =
+    calendar === undefined ||
+    (!!todayWorkout?.done && (todaySession === undefined || reassessment === undefined))
+  if (programState && boardLoading) return { status: 'loading' }
 
   // A server from before the streak, or before its days this week, has none to show
-  const streak =
-    calendar === undefined ? undefined : calendar?.streak?.thisWeek ? calendar.streak : null
+  const streak = calendar?.streak?.thisWeek ? calendar.streak : null
   const checkInDue = !!reassessment?.reassessmentPending && !checkInSaving
   // Keep an active session resumable above. Otherwise Get Started lets the
   // athlete re-link a missing intake, even after a direct sign-in to Today.
@@ -286,16 +285,14 @@ export function useTodayScreen(): TodayScreenModel {
   const warmupSheetData = warmup ? warmupSheetDataOf(templateExercises) : null
   const data: TodayData = base.workout ? { ...base, workout: { ...base.workout, warmup } } : base
   // A workout in a phase that isn't unlocked reads only, as the workout detail
-  // does. Start waits for the calendar, which says which phases are open, and
-  // for the session, which may hold the athlete's exercise order.
+  // does. Start waits for the session, which may hold the athlete's exercise order.
   const unlockedPhases = calendar?.unlockedPhases as readonly string[] | undefined
   const isLocked =
     !!todayWorkout && !!unlockedPhases && !unlockedPhases.includes(todayWorkout.phase)
   const locked = isLocked
     ? lockedPhaseNotice(todayWorkout.phase, !!reassessment?.reassessmentPending, checkInSaving)
     : null
-  const startPending =
-    !!todayWorkout && !todayWorkout.done && (todaySession === undefined || calendar === undefined)
+  const startPending = !!todayWorkout && !todayWorkout.done && todaySession === undefined
   const openWorkout = () => {
     if (todayWorkout) router.push(workoutRoute(todayWorkout._id, { slot: todaySlot }) as never)
   }

@@ -23,11 +23,11 @@ url: ${VERIFY_URL}
     id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
 - assertNotVisible: "Week \\d+"
 - assertNotVisible: "Build 1/3"
-# The Today scoreboard: a fresh persona's workout is still to do, so the streak
-# is small at its top, in place of a tag, and says how many days light it. It
-# is one labelled picture, so web reports it by its label.
-- assertVisible:
-    id: "today-streak|.* more lights? it"
+# The Today scoreboard: a fresh persona has trained no day yet, so there is no
+# streak to draw and no tag in its place.
+- assertNotVisible:
+    id: "today-streak|Streak: .*"
+- assertNotVisible: ".* more lights? it"
 - assertNotVisible:
     id: "today-status|Pre-game"
 - assertVisible: "Start Workout"
