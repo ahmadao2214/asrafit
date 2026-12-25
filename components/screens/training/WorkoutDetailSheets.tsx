@@ -148,27 +148,30 @@ export function WarmupSheet({
                     scheme={scheme}
                     testID={`${testID}-step-${step.id}-picture`}
                   />
-                  <YStack
-                    grow={1}
-                    shrink={1}
-                    minW={wordsWidth}
-                    gap="$0.5"
-                    // Not the name's own width, or a short value would wrap beside a long name
-                    style={{ flexBasis: wordsWidth }}
+                  <XStack
+                    flex={1}
+                    minW={0}
+                    flexWrap="wrap"
+                    items="center"
+                    columnGap="$3"
+                    rowGap="$1"
+                    testID={`${testID}-step-${step.id}-words`}
                   >
-                    <Body fontWeight="600">{step.name}</Body>
-                    {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
-                  </YStack>
-                  <SectionTitle
-                    numeric
-                    accessibilityRole="text"
-                    fontWeight="700"
-                    text="right"
-                    // A long one wraps before the name's words are split
-                    shrink={1}
-                  >
-                    {step.prescription}
-                  </SectionTitle>
+                    {/* With less room, the amount goes under the name, as on a workout's rows */}
+                    <YStack
+                      grow={1}
+                      shrink={1}
+                      minW={0}
+                      gap="$0.5"
+                      style={{ flexBasis: wordsWidth }}
+                    >
+                      <Body fontWeight="600">{step.name}</Body>
+                      {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
+                    </YStack>
+                    <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={1}>
+                      {step.prescription}
+                    </SectionTitle>
+                  </XStack>
                 </XStack>
               </YStack>
             ))}

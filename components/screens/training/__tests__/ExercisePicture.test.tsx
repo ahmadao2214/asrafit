@@ -146,6 +146,9 @@ describe('Pictures on a workout', () => {
       { wrapper }
     )
     expect(shown(['sheet-step-e1-picture'])).toEqual([jacks])
+    // On a narrow phone with large text the amount goes under the name
+    const words = StyleSheet.flatten(screen.getByTestId('sheet-step-e1-words').props.style)
+    expect(words.flexWrap).toBe('wrap')
     unmount()
 
     render(
