@@ -267,8 +267,8 @@ export const FAR_UNDER_PLAN = 0.75
 
 /**
  * Whether a workout leaves the suggestion behind a fitted weight as it was.
- * Every set reached its reps, and the heaviest was the weight `shown`, or a
- * heavier one still far under the plan. A miss, a lighter weight or one near
+ * Every set reached its reps, and the heaviest was the weight `shown` (0 for
+ * none), or a heavier one still far under the plan. A miss, a lighter weight or one near
  * the plan says something about the athlete, so it counts instead.
  */
 export function keepsPlan(
@@ -287,24 +287,33 @@ export function keepsPlan(
 
 /**
  * The weight one workout's sets carry forward: the heaviest at which every set
- * reached the prescribed reps, or 5 lb under the lightest tried when none did.
+ * reached the prescribed reps, or 5 lb under the lightest missed when none did.
  * 0 when that is under `floor`: there is nothing lighter to load. Null when no
  * set was logged with a weight.
+ *
+ * `shown` is for a row their own weights decided. Its completed sets can be far
+ * under what they can lift, so when every miss was heavier than `shown`, 5 lb
+ * under the lightest one counts too, if that is more.
  */
 export function carriedWeight(
   sets: readonly LoggedSet[],
   prescribedReps: string,
-  floor = 0
+  floor = 0,
+  shown?: number
 ): number | null {
   const reached = new Map<number, boolean>()
   for (const set of weightedSets(sets, prescribedReps)) {
     reached.set(set.weight, (reached.get(set.weight) ?? true) && set.reached)
   }
   if (reached.size === 0) return null
-  const done = [...reached].filter(([, all]) => all).map(([weight]) => weight)
-  if (done.length > 0) return Math.max(...done)
-  const lighter = Math.min(...reached.keys()) - STEP
-  return lighter >= floor ? Math.max(0, lighter) : 0
+  const weights = (all: boolean) => [...reached].flatMap(([lb, done]) => (done === all ? [lb] : []))
+  const heaviestDone = Math.max(0, ...weights(true))
+  const missed = weights(false)
+  if (missed.length === 0) return heaviestDone
+  const lightestMissed = Math.min(...missed)
+  if (heaviestDone > 0 && (shown === undefined || lightestMissed <= shown)) return heaviestDone
+  const lighter = lightestMissed - STEP
+  return Math.max(heaviestDone, lighter >= floor ? lighter : 0)
 }
 
 /**

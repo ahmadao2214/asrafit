@@ -27,12 +27,10 @@ import {
 } from './relatedLoads'
 import { lacksBarbell } from './equipmentCatalog'
 import { fitToOwned, type HomeWeights, type OwnedFit } from './homeWeights'
-import { savedMainRow, type suggestedLoadValidator } from './sessionRows'
+import { savedMainRow, type unfittedLoadValidator } from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Exercise = Doc<'exercises'>
-
-type Unfitted = NonNullable<Infer<typeof suggestedLoadValidator>['unfitted']>
 
 /** A core lift by name, as a screen says it. */
 export interface LiftName {
@@ -59,8 +57,8 @@ export interface LoadFields {
    * too. Without a `targetWeight`, nothing they own can be used.
    */
   ownedFit?: OwnedFit
-  /** With `ownedFit`: what the suggestion was converted from. Start saves it. */
-  unfitted?: Unfitted
+  /** With `ownedFit`: the plan the next workout starts from. Start saves it. */
+  unfitted?: Infer<typeof unfittedLoadValidator>
 }
 
 type Row = {
@@ -130,23 +128,21 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
           profile: snapshot,
         })
   )
-  const weight = carriedWeight(sets, dose.reps, loadFloor(exercise.slug, eachHand))
+  // What their own weights left on the row: 0 where none of them could be used
+  const shown = row?.ownedFit && (row.targetWeight ?? 0)
+  const weight = carriedWeight(sets, dose.reps, loadFloor(exercise.slug, eachHand), shown)
   if (weight === null) return null
-  const suggested = saved?.suggested
   const planned = row?.ownedFit?.suggested
   if (
-    !suggested?.unfitted ||
+    !saved?.unfitted ||
+    shown === undefined ||
     planned === undefined ||
-    !keepsPlan(sets, dose.reps, suggested.weight, planned)
+    !keepsPlan(sets, dose.reps, shown, planned)
   )
     return { weight, dose }
-  const { weight: unfitted, ...unfittedDose } = suggested.unfitted
+  const { weight: unfitted, from, ...unfittedDose } = saved.unfitted
   const plan = { weight: unfitted, dose: unfittedDose }
-  return {
-    weight,
-    dose,
-    plan: planned > weight ? { ...plan, estimatedFrom: suggested.from } : plan,
-  }
+  return { weight, dose, plan: planned > weight ? { ...plan, estimatedFrom: from } : plan }
 }
 
 /** Each lift's last logged weight, from the athlete's finished workouts, newest first. */
@@ -240,16 +236,17 @@ export async function suggestLoads<R extends Row>(
       homeWeights,
     })
     if (!owned) return { ...row, ...load }
-    // Nothing they own can be used: back to effort
-    if (owned.weight === undefined) return { ...row, ownedFit: owned.fit }
     const { reps, rpe, percent } = dose
-    return {
-      ...row,
-      ...load,
-      targetWeight: owned.weight,
-      ownedFit: owned.fit,
-      unfitted: { weight, reps, rpe: rpe && { min: rpe.min, max: rpe.max }, percent },
+    const unfitted = {
+      weight,
+      reps,
+      rpe: rpe && { min: rpe.min, max: rpe.max },
+      percent,
+      from: load.estimatedFrom,
     }
+    // Nothing they own can be used: back to effort, and the plan is kept
+    if (owned.weight === undefined) return { ...row, ownedFit: owned.fit, unfitted }
+    return { ...row, ...load, targetWeight: owned.weight, ownedFit: owned.fit, unfitted }
   }
 
   return rows.map((row): R & LoadFields => {
@@ -269,7 +266,7 @@ export async function suggestLoads<R extends Row>(
         ? estimateLoad({ slug, dose: asked, parentMax: max.oneRepMax, noBarbell, ...profile })
         : null
     // A plan they have not lifted is estimated again from the max they have
-    // now, up or down, but never under what they did lift
+    // now, up or down, but never under what their last workout did
     const stillEstimate = !!last?.plan?.estimatedFrom && !!max?.oneRepMax
     if (last && !(stillEstimate && estimate && estimate >= convert(last))) {
       const from: LastLogged['plan'] = last.plan && !stillEstimate ? last.plan : last

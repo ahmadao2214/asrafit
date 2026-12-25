@@ -258,6 +258,7 @@ describe('weights an athlete owns, in their workouts', () => {
         weight: before.db_bench_press.targetWeight,
         reps: before.db_bench_press.scaledReps,
         rpe: before.db_bench_press.rpeTarget,
+        from: before.db_bench_press.estimatedFrom,
       },
     })
     // One in each hand for want of a bar
@@ -315,6 +316,10 @@ describe('weights an athlete owns, in their workouts', () => {
     const session = (await a.t.run((ctx) => ctx.db.get(sessionId)))!
     const saved = session.rows!.find((r) => r.exerciseId === a.ids.exerciseIds.db_bench_press)!
     expect(saved.targetWeight).toBeUndefined()
+    expect(saved).not.toHaveProperty('estimatedFrom')
+    expect(
+      session.scalingSnapshot!.prescriptions!.find((r) => r.exerciseId === saved.exerciseId)
+    ).toMatchObject({ unfitted: { weight: before.targetWeight, from: before.estimatedFrom } })
   })
 
   it('rule 6: starts from the last weight they lifted once that one is gone', async () => {
@@ -502,13 +507,13 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     for (const [sets, carried] of [
       [[[30, REACHED]], 30],
       [[[60, REACHED]], 60],
-      // Tried heavier and missed: the weight they did complete
+      // Tried heavier and missed: 5 lb under it, more than the 40 they completed
       [
         [
           [40, REACHED],
           [50, MISSED],
         ],
-        40,
+        45,
       ],
     ] as [Lifted, number][]) {
       const { a, next, lift } = await overPhases({ dumbbell: pair(25, 40) })
@@ -525,9 +530,7 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     const sessionId = await lift([[25, REACHED]])
     await a.t.run(async (ctx) => {
       const { scalingSnapshot, rows } = (await ctx.db.get(sessionId))!
-      const saved = scalingSnapshot!.prescriptions!.map(({ suggested, ...row }) => {
-        return suggested ? { ...row, suggested: { ...suggested, unfitted: undefined } } : row
-      })
+      const saved = scalingSnapshot!.prescriptions!.map(({ unfitted: _unfitted, ...row }) => row)
       await ctx.db.patch(sessionId, {
         scalingSnapshot: { ...scalingSnapshot!, prescriptions: saved },
         rows: rows!.map(({ ownedFit: _ownedFit, ...row }) => row),
@@ -671,6 +674,93 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
       await lift([[weight, REACHED]])
       expect([weight, ...seen(await next('GPP'))]).toEqual([weight, 25, planned])
     }
+  })
+
+  it('keeps the plan for someone with one 25, whose workout can show no weight', async () => {
+    for (const lifted of [25, 30]) {
+      const { a, next, lift } = await overPhases({ dumbbell: one(25) }, 180)
+      const first = await next('GPP')
+      expect(seen(first)).toEqual([undefined, 55])
+      await lift([[lifted, REACHED]])
+      expect(await next('GPP')).toEqual(first)
+      await setMax(a, 'bench_press', 230)
+      expect(seen(await next('GPP'))).toEqual([undefined, 70])
+      await lift([[lifted, REACHED]])
+      expect(seen(await next('GPP'))).toEqual([undefined, 70])
+      await own(a, { dumbbell: { fixed: [...one(25).fixed, ...pair(50).fixed] } })
+      const row = await next('GPP')
+      expect(seen(row)).toEqual([50, 70])
+      expect(row).toMatchObject({ loadSource: 'estimate', estimatedFrom: { oneRepMax: 230 } })
+    }
+  })
+
+  it('goes by what they lifted near the plan, or missed, with no weight shown', async () => {
+    for (const [sets, planned] of [
+      [[[45, REACHED]], 45],
+      [[[25, 7]], 20],
+      [
+        [
+          [25, REACHED],
+          [45, 7],
+        ],
+        40,
+      ],
+    ] as [Lifted, number][]) {
+      const { next, lift } = await overPhases({ dumbbell: one(25) }, 180)
+      await next('GPP')
+      await lift(sets)
+      expect(seen(await next('GPP'))).toEqual([undefined, planned])
+    }
+  })
+
+  it('takes a miss above the weight shown as 5 lb under it, or what they completed', async () => {
+    for (const [sets, planned] of [
+      [
+        [
+          [25, REACHED],
+          [45, 7],
+        ],
+        40,
+      ],
+      [[[45, 7]], 40],
+      [
+        [
+          [25, REACHED],
+          [30, 7],
+        ],
+        25,
+      ],
+      [
+        [
+          [25, REACHED],
+          [40, REACHED],
+          [42.5, 7],
+        ],
+        40,
+      ],
+      // The weight shown was missed too
+      [
+        [
+          [15, REACHED],
+          [25, 7],
+          [45, 7],
+        ],
+        15,
+      ],
+    ] as [Lifted, number][]) {
+      const { next, lift } = await with25s()
+      await next('GPP')
+      await lift(sets)
+      expect([sets, (await next('GPP')).ownedFit]).toMatchObject([sets, { suggested: planned }])
+    }
+    // With nothing saved it is the heaviest they completed, as before
+    const { next, lift } = await overPhases(undefined, 180)
+    await next('GPP')
+    await lift([
+      [25, REACHED],
+      [45, 7],
+    ])
+    expect((await next('GPP')).targetWeight).toBe(25)
   })
 
   it('still counts a miss and a lighter weight', async () => {

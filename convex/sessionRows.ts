@@ -48,19 +48,21 @@ export const suggestedLoadValidator = v.object({
   source: v.union(v.literal('estimate'), v.literal('logged')),
   /** The max an estimate came from. */
   from: v.optional(estimatedFromValidator),
-  /**
-   * Where a weight fitted to what they own started: the last weight worked out
-   * without looking at what they own, and the dose it was for. Later workouts
-   * convert this one, so neither fitting nor rounding adds up over the phases.
-   */
-  unfitted: v.optional(
-    v.object({
-      weight: v.number(),
-      reps: v.string(),
-      rpe: v.optional(v.object({ min: v.number(), max: v.number() })),
-      percent: v.optional(v.number()),
-    })
-  ),
+})
+
+/**
+ * The plan behind a row the athlete's own weights decided, also where none of
+ * them could be used: the last weight worked out without looking at what they
+ * own, and the dose it was for. Later workouts start from this one, so neither
+ * fitting nor rounding adds up over the phases.
+ */
+export const unfittedLoadValidator = v.object({
+  weight: v.number(),
+  reps: v.string(),
+  rpe: v.optional(v.object({ min: v.number(), max: v.number() })),
+  percent: v.optional(v.number()),
+  /** The max it came from, while it is an estimate. */
+  from: v.optional(estimatedFromValidator),
 })
 
 export const sessionRowValidator = v.object({

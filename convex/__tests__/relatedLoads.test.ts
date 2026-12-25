@@ -144,6 +144,21 @@ describe('carriedWeight', () => {
     expect(carriedWeight([set(5, 3)], '8')).toBe(0)
   })
 
+  it('counts 5 lb under a miss above a weight fitted to what they own, if that is more', () => {
+    const carried = (...sets: ReturnType<typeof set>[]) => [
+      carriedWeight(sets, '8'),
+      carriedWeight(sets, '8', 5, 25),
+    ]
+    expect(carried(set(25, 8), set(45, 7))).toEqual([25, 40])
+    expect(carried(set(25, 8), set(30, 7))).toEqual([25, 25])
+    expect(carried(set(25, 8), set(45, 7), set(60, 2))).toEqual([25, 40])
+    // Not when the weight shown was missed, and never under what they completed
+    expect(carried(set(20, 8), set(25, 7), set(45, 7))).toEqual([20, 20])
+    expect(carried(set(50, 8), set(45, 7))).toEqual([50, 50])
+    expect(carried(set(25, 8))).toEqual([25, 25])
+    expect(carried(set(45, 7))).toEqual([40, 40])
+  })
+
   it('has nothing to offer when a miss would leave less than the empty bar', () => {
     const bar = loadFloor('romanian_deadlift')
     expect(carriedWeight([set(45, 6), set(45, 7)], '8', bar)).toBe(0)
