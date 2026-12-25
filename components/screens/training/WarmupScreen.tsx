@@ -70,8 +70,10 @@ const COLLAPSE = LayoutAnimation.create(
 /** The check arrives: fast ease-out, from 0.8 scale, never from 0. */
 const TICK_MS = 160
 const TICK_EASING = Easing.bezier(0.32, 0.72, 0, 1)
-/** 16pt card padding + 24pt tick + 12pt gap: step names line up under the phase name. */
-const STEP_INDENT = 52
+/** The tick and the steps' pictures share one column, so step names line up under the phase name. */
+const PICTURE = 40
+/** 16pt card padding + the column + 12pt gap. */
+const STEP_INDENT = 16 + PICTURE + 12
 
 /** A 24pt ring that fills with a check in the marker colour once the phase is done. */
 function PhaseTick({ done, animate }: { done: boolean; animate: boolean }) {
@@ -171,7 +173,9 @@ function PhaseCard({
           borderWidth: 0,
         })}
       >
-        <PhaseTick done={done} animate={animate} />
+        <YStack width={PICTURE} items="center" shrink={0}>
+          <PhaseTick done={done} animate={animate} />
+        </YStack>
         <Body fontWeight="600" flex={1} opacity={done ? MUTED_OPACITY : 1}>
           {group.label}
         </Body>
@@ -191,20 +195,19 @@ function PhaseCard({
               <XStack
                 testID={`${testID}-step-${index}`}
                 minH={48}
-                pl={STEP_INDENT}
+                pl="$4"
                 pr="$4"
-                py="$1"
+                py="$1.5"
                 gap="$3"
                 items="center"
                 accessible
                 accessibilityLabel={`${step.name}, ${warmupStepPrescription(step)}`}
               >
-                {/* A size that leaves the row as low as it was: the list is long */}
                 <ExercisePicture
                   slug={step.slug}
                   athlete={athlete}
                   scheme={scheme}
-                  size={40}
+                  size={PICTURE}
                   testID={`${testID}-step-${index}-picture`}
                 />
                 <Body flex={1}>{step.name}</Body>
