@@ -13,6 +13,7 @@ import {
   dayLabel,
   firstTrainingDate,
   seasonStartForWeeks,
+  toIsoDate,
   type CompleteFirstRunAnswers,
 } from '../../lib/firstRun'
 import { clearFirstRunGender, setFirstRunGender } from '../../lib/firstRunGender'
@@ -141,6 +142,26 @@ describe('the plan’s first week, asked of the server', () => {
       skillLevel: 'Moderate',
       week: 1,
     })
+  })
+
+  it('is the week a plan for a date opens on', async () => {
+    const date = new Date()
+    date.setDate(date.getDate() + 10)
+    await testDraft.seed({
+      answers: {
+        ...answers,
+        ageGroup: '18-35',
+        strengthTrainingExperience: '3+',
+        seasonStart: toIsoDate(date),
+      },
+    })
+    await show()
+    // Ten days: Sharpen alone, on its light week
+    expect(mockAsked).toHaveBeenLastCalledWith(
+      'programTemplates:getWeekOverview',
+      expect.objectContaining({ phase: 'SSP', week: 4 })
+    )
+    expect(screen.queryByTestId('first-run-reveal-phase-1', hidden)).toBeNull()
   })
 
   it('leaves the finish on its own week when the query fails', async () => {

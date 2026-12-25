@@ -19,6 +19,7 @@ import {
 import { OfflineLineContext } from '../../hooks/useOffline'
 import { LanesMark } from '../../components/loading/LanesMark'
 import { sportTheme } from '../../lib/sportTokens'
+import { localDayArgs } from '../../lib/weeksOnPlan'
 
 // The end-of-block check-in routes on the redesign screens:
 // celebration → CheckInScreen, maxes → ReassessmentMaxesScreen,
@@ -535,6 +536,8 @@ describe('results route → ReassessmentScreen', () => {
       notes: 'Left knee sore',
       maxesUpdated: true,
       decision: 'move_on',
+      // The athlete's own day: a plan with a date starts the next phase on it
+      ...localDayArgs(),
     })
     expect(view.getByTestId('reassessment-board').props.accessibilityLabel).toMatch(
       /moved to Train/
