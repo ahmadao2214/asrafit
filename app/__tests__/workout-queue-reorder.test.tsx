@@ -256,10 +256,12 @@ describe('Reordering upcoming lifts in the Exercises drawer mid-workout', () => 
     expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exerciseOrder).toEqual([1, 2, 4, 3, 5])
   })
 
+  // Convex updates what the screen reads in the same step as it answers a save
   it.each([
-    ['with the confirmation', true],
-    ['after the confirmation', false],
-  ])('shows an order moved back on another phone, read %s', async (_, isTogether) => {
+    ['its own order', [1, 2, 4, 3, 5], /Glute Bridge/],
+    ['the order another phone moved back', [1, 2, 3, 4, 5], /Split Squat/],
+    ['the order another phone moved on', [1, 2, 5, 4, 3], /Dead Bug/],
+  ])('shows %s once its move is saved', async (_, saved, next) => {
     mockSession = midWorkout
     let land!: (answer: object) => void
     mockUpdateProgress.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
@@ -272,20 +274,16 @@ describe('Reordering upcoming lifts in the Exercises drawer mid-workout', () => 
     await act(async () => {
       jest.advanceTimersByTime(2500)
     })
-    // The other phone puts it back before this one hears anything
-    const read = () => {
-      mockSession = { ...midWorkout, exercises: [...midWorkout.exercises] }
-      rerender(<WorkoutExecutionScreen />)
-    }
+    expect(getByTestId('execute-next')).toHaveTextContent(/Glute Bridge/)
     await act(async () => {
-      if (isTogether) read()
+      // Moved back, the workout is the same as before, and nothing new comes
+      if (saved.join() !== midWorkout.exerciseOrder.join()) {
+        mockSession = { ...midWorkout, exerciseOrder: saved }
+        rerender(<WorkoutExecutionScreen />)
+      }
       land({ success: true })
     })
-    if (!isTogether) {
-      expect(getByTestId('execute-next')).toHaveTextContent(/Glute Bridge/)
-      read()
-    }
-    expect(getByTestId('execute-next')).toHaveTextContent(/Split Squat/)
+    expect(getByTestId('execute-next')).toHaveTextContent(next)
   })
 
   it('resumes in the reordered order after leaving', () => {

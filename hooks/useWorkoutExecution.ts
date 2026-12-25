@@ -327,26 +327,18 @@ export function useWorkoutExecution(
 
   // The session's saved order as last seen, to tell a new one saved elsewhere
   const serverOrderKeyRef = useRef<string | null>(null)
-  const liveSessionRef = useRef(session)
-  /** An order this screen saved, and the session it had before: any later one has it, or a newer one. */
-  const orderSavedRef = useRef<{ order: number[]; before: typeof session } | null>(null)
-  useEffect(() => {
-    liveSessionRef.current = session
-  }, [session])
+  /** An order this screen saved. Once a save is answered, the session has it, or a newer one. */
+  const orderSavedRef = useRef<number[] | null>(null)
 
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
       if (!sessionId) return
       const firstPeriod = firstSetPeriod(progress.exercises)
-      let before: typeof session
-      const saved = await writeLog(
-        (args: Parameters<typeof updateProgress>[0]) => {
-          before = liveSessionRef.current
-          return updateProgress(args)
-        },
-        { sessionId: sessionId as SessionId, ...progress }
-      )
-      if (progress.exerciseOrder) orderSavedRef.current = { order: progress.exerciseOrder, before }
+      const saved = await writeLog(updateProgress, {
+        sessionId: sessionId as SessionId,
+        ...progress,
+      })
+      if (progress.exerciseOrder) orderSavedRef.current = progress.exerciseOrder
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
     },
     [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
@@ -638,10 +630,12 @@ export function useWorkoutExecution(
   const { adopt: adoptOrder } = queue
   useEffect(() => {
     if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
-    // Moved back on another phone, the order can be the one from before, as if nothing changed
-    const own = orderSavedRef.current
-    if (own && own.before !== session) {
-      serverOrderKeyRef.current = orderKey(own.order)
+    // Not seen yet: the queue doesn't take an order while a move made here waits
+    if (unsavedOrder) return
+    // Compared with what this phone saved: moved back on another one, the order is the one from
+    // before, as if nothing changed
+    if (orderSavedRef.current) {
+      serverOrderKeyRef.current = orderKey(orderSavedRef.current)
       orderSavedRef.current = null
     }
     if (serverOrderKeyRef.current === serverOrderKey) return
