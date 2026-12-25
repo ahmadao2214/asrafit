@@ -565,7 +565,11 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
         hand: handAt(draft.hand, plan, next),
         ...(homeGear && { homeGear }),
       }
-      return done(askAgain(workout, moved))
+      const asked = done(askAgain(workout, moved))
+      // Nothing left for the dial to take out: the plan here, with what still fits
+      return 'draft' in asked && brokenRule(workout, asked.draft)
+        ? done(onNewPlan(workout, moved))
+        : asked
     }
   }
 }
@@ -705,7 +709,14 @@ export function atTime(workout: Workout, draft: Draft, asked: number, typed: boo
 
 /** The same time, worked out again in another place. */
 function askAgain(workout: Workout, draft: Draft): Draft {
-  if (draft.time.is === 'plan') return draft
+  if (draft.time.is === 'plan') {
+    // Another plan can have a smaller day: the dial makes room there too
+    if (roomLeft(workout, draft, rowsOf(workout, draft)) >= 0) return draft
+    const { least, most } = TIME_RANGE
+    const asked = Math.min(most, Math.max(least, minutesShown(workout, draft)))
+    const hand = letGo(draft.hand)
+    return { ...draft, time: { is: 'fit', asked, typed: false, around: hand }, hand }
+  }
   const hand = letGo(draft.hand)
   return (
     atPlanTime(workout, draft, hand, draft.time.asked) ?? {
