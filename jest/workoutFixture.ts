@@ -120,6 +120,7 @@ export function serverWorkout(
       }
     }),
     first: planDraft(setups[0]),
+    isRepeat: false,
     saved: null,
     ...over,
   }

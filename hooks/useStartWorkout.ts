@@ -6,9 +6,12 @@ import type { EquipmentSetup } from '../lib/trainingEquipment'
 import type { Doc, Id } from '../convex/_generated/dataModel'
 import { analytics } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
+import { STARTED_ELSEWHERE, STARTED_ELSEWHERE_TITLE } from '../lib/saveMessages'
 import { PAUSED_SESSION_MESSAGE } from '../lib/sessionTiming'
 import { startErrorMessage } from '../lib/startWorkout'
+import { tellAthlete } from '../lib/tellAthlete'
 import { athleteDayOf } from '../lib/trainingScreens'
+import { isPlan } from '../lib/workoutDraft'
 import type { startOf } from '../lib/workoutEditing'
 import type { WorkoutSlot } from '../lib/workoutSlot'
 import { useOfflineLine } from './useOffline'
@@ -110,6 +113,10 @@ export function useStartWorkout(
           ...equipment,
         })
         onStarted?.()
+        // Another phone was first. The workout runs on, so what was changed here is said, not lost
+        if (edited && result.isAsSent === false && !isPlan(edited.draft)) {
+          tellAthlete(STARTED_ELSEWHERE_TITLE, STARTED_ELSEWHERE)
+        }
         if (result.isExisting === false && period !== null && period === analytics.capturePeriod) {
           analytics.trackWorkoutOpened({
             phase: template.phase,

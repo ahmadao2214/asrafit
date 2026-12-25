@@ -10,7 +10,8 @@ Issue #372: the workout screen is where an athlete changes today's workout, its 
 - `workout-edit-swap-add`: `workout-add` and a row's Swap open the picker (`workout-picker`): a few good picks with the minutes each costs, a search (`workout-picker-search`) and seven groups.
 - `workout-edit-place`: where they train (`workout-place-open`). See [Workout equipment](./workout-equipment.md).
 - `workout-edit-undo`: Undo (`workout-undo`) takes back one change, and a run of taps on one thing is one change. Reset to plan (`workout-reset`) shows after two.
-- `workout-edit-kept`: every change is kept on the phone at once and saved to the account. Leaving and coming back, another phone, and Start on Today all have it. The review shows the workout as it was done, without what was taken out.
+- `workout-edit-kept`: every change is kept on the phone at once and saved to the account. Leaving and coming back, another phone, and Start on Today all have it. The review shows the workout as it was done, without what was taken out. If another phone already started the workout, Start opens it as it runs and says that the changes made here aren't in it.
+- `workout-edit-repeat`: Do workout again (`workout-review-again`) opens on the plan every time. What a repeat changes goes with its Start and is neither saved nor kept for the next one.
 
 ## How to get to it (user POV)
 
