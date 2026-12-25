@@ -2,7 +2,16 @@
 import { clamp, lerp, rgba, type Pen, type Point } from '../boardInk'
 import { SPORT_BALLS, SPORT_BALL_RADIUS, SPORT_MARK_GRID } from '../sportMarks'
 import type { SportSlug } from '../sportTokens'
-import { drawAsh, drawFire, drawFloor, drawMarks, type Circle, type PictureBox } from './fire'
+import {
+  drawAsh,
+  drawFire,
+  drawFlint,
+  drawFloor,
+  drawMarks,
+  type Circle,
+  type PictureBox,
+  type Strike,
+} from './fire'
 import { drawSmoke, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 import type { Moment } from './play'
@@ -45,7 +54,7 @@ export function drawBall(
 }
 
 /** Where the ball is: in the air, or on the floor once the fire is out. */
-function placeOf({ width, height }: PictureBox) {
+export function placeOf({ width, height }: PictureBox) {
   const floor = height - 26
   const radius = Math.min(34, height * 0.15)
   return {
@@ -56,6 +65,18 @@ function placeOf({ width, height }: PictureBox) {
   }
 }
 
+/** The way the ball came, and where its fire rests. */
+export function flightOf(box: PictureBox): Point[] {
+  const { floor, rest } = placeOf(box)
+  return Array.from({ length: 25 }, (_, k): Point => {
+    const u = k / 24
+    return [lerp(box.width * 0.06, rest[0], u), lerp(floor - 10, rest[1], 1 - (1 - u) ** 2.1)]
+  })
+}
+
+/** How a resting ball is turned. A shuttlecock flies cork first. */
+export const restTurn = (sport: SportSlug) => (sport === 'badminton' ? -2.35 : 0.35)
+
 /** The circle the resting ball covers. A shuttlecock's feathers reach a little past it. */
 export function ballCovers(look: StreakLook, box: PictureBox): Circle {
   const { radius, rest, dropped } = placeOf(box)
@@ -63,20 +84,25 @@ export function ballCovers(look: StreakLook, box: PictureBox): Circle {
   return [x, y, radius * 1.05]
 }
 
+/** It stops as if it was caught, on the side it was flying to. */
+export function ballStrike(box: PictureBox): Strike {
+  const { radius, rest } = placeOf(box)
+  const way = -0.35
+  const far = radius + 3
+  return { at: [rest[0] + Math.cos(way) * far, rest[1] + Math.sin(way) * far], way }
+}
+
 export function drawBallPicture(
   pen: Pen,
   sport: SportSlug,
   look: StreakLook,
-  { t, flown, power }: Moment,
+  { t, flown, power, struck }: Moment,
   box: PictureBox,
   colors: StreakColors
 ): void {
-  const { width, height, small } = box
-  const { floor, radius, rest, dropped } = placeOf(box)
-  const flight = Array.from({ length: 25 }, (_, k): Point => {
-    const u = k / 24
-    return [lerp(width * 0.06, rest[0], u), lerp(floor - 10, rest[1], 1 - (1 - u) ** 2.1)]
-  })
+  const { height, small } = box
+  const { radius, rest, dropped } = placeOf(box)
+  const flight = flightOf(box)
   const path = flight.slice(0, Math.max(3, Math.ceil(flight.length * clamp(flown))))
   if (!small) drawFloor(pen, box, colors)
   if (look.fire === 'out') {
@@ -103,7 +129,7 @@ export function drawBallPicture(
       colors
     )
   }
-  // A shuttlecock flies cork first
-  const turn = sport === 'badminton' ? -2.35 : 0.35 + (flown - 1) * 5
+  const turn = restTurn(sport) + (sport === 'badminton' ? 0 : (flown - 1) * 5)
   drawBall(pen, sport, path[path.length - 1], radius, turn, colors)
+  drawFlint(pen, [ballStrike(box)], struck, look, box, colors)
 }
