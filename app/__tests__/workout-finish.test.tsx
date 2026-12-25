@@ -5,6 +5,7 @@ import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 import { render, renderHook, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { __resetSendsForTests } from '../../lib/keptSets'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 import { OfflineLineContext } from '../../hooks/useOffline'
@@ -153,6 +154,7 @@ function renderLastLift(overrides: Record<string, unknown> = {}) {
 describe('Finishing a workout', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    __resetSendsForTests()
     mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
     mockBeforeFinish.mockResolvedValue(null)

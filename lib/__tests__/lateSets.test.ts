@@ -219,6 +219,25 @@ describe('late sets', () => {
     expect(take(base, [open, open], base, { mayCorrect: false }).changed).toBe(false)
   })
 
+  it('takes an added set after one that was un-logged, and stops when the exercise is full', () => {
+    const base = [done(1), done(2), open]
+    for (const isFinished of [true, false]) {
+      const late = take(base, [done(1), done(2), open, done(35)], base, { most: 3, isFinished })
+      expect(late.notKept).toEqual([])
+      expect(late.sets.filter((set) => set.completed)).toEqual([done(1), done(2), done(35)])
+      const more = take(late.sets, [...late.sets, done(40)], late.sets, { most: 3, isFinished })
+      expect(more).toMatchObject({ changed: false, notKept: [`0.${late.sets.length}`] })
+    }
+  })
+
+  it('un-logs an added set whose place closed up after the finish', () => {
+    const stored = [done(1), done(2), done(3), done(4)]
+    const base = [done(1), done(2), done(3), open, done(4)]
+    expect(take(stored, [done(1), done(2), done(3), open, open], base).sets).toEqual(
+      stored.slice(0, 3)
+    )
+  })
+
   it('takes no more sets than the app allows, wherever they are put', () => {
     const base = [done(1), done(2)]
     const many = [...base, ...Array.from({ length: 50 }, (_, i) => done(i + 3))]

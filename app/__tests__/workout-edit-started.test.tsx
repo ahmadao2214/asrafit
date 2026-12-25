@@ -3,6 +3,7 @@ import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { Alert } from 'react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { __resetSendsForTests } from '../../lib/keptSets'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
 import { GYM_SETUP } from '../../lib/trainingEquipment'
 import { placeKey } from '../../lib/workoutDraft'
@@ -93,6 +94,7 @@ import WorkoutExecutionScreen from '../(athlete)/workout/execute/[id]'
 const plan = [movement('bench_press', 3), movement('goblet_squat', 2)]
 /** One of three bench sets is logged. */
 function seed() {
+  __resetSendsForTests()
   mockSession = {
     _id: 'session_1',
     userProgramId: 'program_1',

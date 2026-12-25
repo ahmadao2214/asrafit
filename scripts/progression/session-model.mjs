@@ -113,7 +113,8 @@ export const CORRECTION_HOURS = 24
  * What one phone can send after another finished the workout. `was` is the reps
  * it last saw in that slot, `set` what it sends (null: none logged). The
  * finished workout holds `finished(planned)`: slot 1 was logged by the other
- * phone, and the rest are empty. The athlete's extras come after the planned sets.
+ * phone, and the rest are empty. The athlete's extras come after the planned
+ * sets: `more` of them follow, each with one more rep.
  */
 export const finished = (planned) => [10, 11, ...Array(planned - 2).fill(null)]
 export const lateWrites = (planned, mostSets) => [
@@ -122,8 +123,22 @@ export const lateWrites = (planned, mostSets) => [
   { name: 'un-logs its own set', slot: 0, was: 10, set: null },
   { name: 'has another result for the other phone’s set', slot: 1, was: null, set: { reps: 20 } },
   { name: 'adds a set', slot: planned, was: null, set: { reps: 13 } },
-  { name: 'adds the last set there is room for', slot: mostSets - 1, was: null, set: { reps: 13 } },
-  { name: 'adds a set too many', slot: mostSets, was: null, set: { reps: 13 } },
+  // An added set that was un-logged leaves its place blank on the phone
+  { name: 'adds a set after one it took out', slot: planned + 1, was: null, set: { reps: 13 } },
+  {
+    name: 'adds all there is room for',
+    slot: planned,
+    was: null,
+    set: { reps: 13 },
+    more: mostSets - planned - 1,
+  },
+  {
+    name: 'adds one too many',
+    slot: planned,
+    was: null,
+    set: { reps: 13 },
+    more: mostSets - planned,
+  },
   { name: 'adds a thousandth set', slot: 999, was: null, set: { reps: 13 } },
   { name: 'sends a negative weight', slot: 2, was: null, set: { reps: 12, weight: -5 } },
   { name: 'sends a weight nobody lifts', slot: 2, was: null, set: { reps: 12, weight: 1e9 } },
@@ -131,17 +146,19 @@ export const lateWrites = (planned, mostSets) => [
 ]
 
 /** What the finished workout then holds, and whether the phone is told that its set wasn't kept. */
-export function lateWrite({ slot, was, set }, hours, planned, mostSets) {
+export function lateWrite({ slot, was, set, more = 0 }, hours, planned, mostSets) {
   const sets = finished(planned)
   const now = sets[slot] ?? null
   const isPossible =
     !set || (set.reps <= 10_000 && (set.weight ?? 0) >= 0 && (set.weight ?? 0) <= 5000)
-  const fits = now === null ? slot < mostSets : now === was && hours <= CORRECTION_HOURS
+  const fits = now === null ? slot < 100 : now === was && hours <= CORRECTION_HOURS
   if (!isPossible || !fits) return { sets, told: set !== null }
   while (sets.length < slot) sets.push(null)
   sets[slot] = set?.reps ?? null
+  for (let next = 1; next <= more; next++) sets.push(set.reps + next)
   // An added set nobody logged isn't part of a finished workout
-  return { sets: sets.filter((reps, index) => index < planned || reps !== null), told: false }
+  const held = sets.filter((reps, index) => index < planned || reps !== null)
+  return { sets: held.slice(0, mostSets), told: held.length > mostSets }
 }
 
 /** The rules broken in a state. `acknowledged` is what the devices were told. */

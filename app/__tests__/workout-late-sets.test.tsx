@@ -6,7 +6,7 @@ import { useExecuteScreen } from '../../hooks/useExecuteScreen'
 import { SEND_KEPT_RETRY_MS, useSendKeptSets } from '../../hooks/useSendKeptSets'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 import { trackSessionEnding } from '../../lib/endingSessions'
-import * as sending from '../../lib/keptSets'
+import { __resetSendsForTests } from '../../lib/keptSets'
 import { keptSets } from '../../lib/keptSetsStorage'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 
@@ -60,26 +60,6 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
-// What is on its way is known only while the app is open
-jest.mock('../../lib/keptSets', () => {
-  const load = () => {
-    let fresh: any
-    jest.isolateModules(() => (fresh = jest.requireActual('../../lib/keptSets')))
-    return fresh
-  }
-  let now = load()
-  return {
-    startApp: () => void (now = load()),
-    inTurn: (id: string, send: () => Promise<unknown>) => now.inTurn(id, send),
-    isSendingKept: (id: string) => now.isSendingKept(id),
-    landedOf: (id: string) => now.landedOf(id),
-    trackSending: (log: object, request: Promise<unknown>, isFromToday?: boolean) =>
-      now.trackSending(log, request, isFromToday),
-    whenSent: (id: string) => now.whenSent(id),
-    whenSentFromToday: (id: string, limitMs: number) => now.whenSentFromToday(id, limitMs),
-  }
-})
-const { startApp } = sending as unknown as { startApp: () => void }
 jest.mock('../../lib/keptSetsStorage', () => ({
   keptSets: jest.requireActual('../../lib/keptSets').createKeptSets(
     {
@@ -112,7 +92,7 @@ const sentSets = (call = 0) =>
 beforeEach(() => {
   jest.useFakeTimers()
   jest.clearAllMocks()
-  startApp()
+  __resetSendsForTests()
   mockHeld.clear()
   mockPath = '/workout/execute/session_1'
   mockUpdate.mockResolvedValue({ success: true })
@@ -154,7 +134,10 @@ it('says so once when the set can’t be kept', async () => {
   await log(2, 105)
   await settle(AUTOSAVE_DELAY_MS)
   expect(alert.mock.calls).toEqual([
-    ['A set wasn’t saved', 'It was already logged, or the exercise was taken out.'],
+    [
+      'A set wasn’t saved',
+      'It was already logged, or the exercise was taken out or has no room for more sets.',
+    ],
   ])
 })
 
@@ -254,7 +237,7 @@ it('sends from Today what may have landed before the app was closed', async () =
   await log(1, 105)
   unmount()
   await settle()
-  startApp()
+  __resetSendsForTests()
   mockUpdate.mockReset().mockResolvedValue({ success: true, notKept: [] })
   mockPath = '/'
   renderHook(() => useSendKeptSets('user_1'))
@@ -263,6 +246,17 @@ it('sends from Today what may have landed before the app was closed', async () =
   expect(args).toMatchObject({ late: true })
   expect(args.exercises[0].sets[0].weight).toBe(105)
   expect(args.sentExercises.map((sent: any) => sent[0].sets[0].weight)).toEqual([100])
+})
+
+it('lets go of a set the server refused: it isn’t there to correct', async () => {
+  const { log } = await openWorkout()
+  mockUpdate.mockRejectedValueOnce(new ConvexError({ code: WORKOUT_SET_CONFLICT }))
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[0].weight).toBe(105)
+  expect(kept.sent).toBeUndefined()
 })
 
 it('forgets a set of an exercise that was taken out and put back while it was on its way', async () => {
@@ -352,7 +346,7 @@ describe('after the app was closed before it reconnected', () => {
     await log(1, 100)
     unmount()
     await settle()
-    startApp()
+    __resetSendsForTests()
     mockUpdate.mockReset().mockResolvedValue({ success: true, notKept: [] })
   })
 

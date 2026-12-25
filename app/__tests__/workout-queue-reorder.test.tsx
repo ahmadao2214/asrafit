@@ -256,6 +256,38 @@ describe('Reordering upcoming lifts in the Exercises drawer mid-workout', () => 
     expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exerciseOrder).toEqual([1, 2, 4, 3, 5])
   })
 
+  it.each([
+    ['with the confirmation', true],
+    ['after the confirmation', false],
+  ])('shows an order moved back on another phone, read %s', async (_, isTogether) => {
+    mockSession = midWorkout
+    let land!: (answer: object) => void
+    mockUpdateProgress.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+    const { getByTestId, rerender } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(getByTestId('execute-queue-tab'))
+    moveDown(getByTestId, 'split_squat')
+    fireEvent.press(getByTestId('execute-queue-close'))
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    // The other phone puts it back before this one hears anything
+    const read = () => {
+      mockSession = { ...midWorkout, exercises: [...midWorkout.exercises] }
+      rerender(<WorkoutExecutionScreen />)
+    }
+    await act(async () => {
+      if (isTogether) read()
+      land({ success: true })
+    })
+    if (!isTogether) {
+      expect(getByTestId('execute-next')).toHaveTextContent(/Glute Bridge/)
+      read()
+    }
+    expect(getByTestId('execute-next')).toHaveTextContent(/Split Squat/)
+  })
+
   it('resumes in the reordered order after leaving', () => {
     mockSession = { ...midWorkout, exerciseOrder: [1, 2, 4, 3, 5] }
     const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })

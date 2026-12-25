@@ -298,7 +298,11 @@ pass('One workout is created, one finish counts, and the sets of both are stored
     assert.equal(cursor(before.program), 'GPP W1D2', label)
     const args = {
       sessionId,
-      exercises: write(base, late.slot, late.set),
+      exercises: Array.from({ length: late.more ?? 0 }).reduce(
+        (log, _, next) =>
+          write(log, late.slot + next + 1, { ...late.set, reps: late.set.reps + next + 1 }),
+        write(base, late.slot, late.set)
+      ),
       baseExercises: base,
       ...(kept && { late: true }),
     }

@@ -279,7 +279,9 @@ export function useWorkoutExecution(
       const kept = keptRef.current
       return enqueue(async () => {
         const id = String(sessionId)
-        await whenSent(id)
+        // With nothing ahead of it, it goes at once: the app may be about to close
+        const ahead = whenSent(id)
+        if (ahead) await ahead
         takeLanded()
         try {
           // The rows can change while it waits its turn, and again while it is on its way
@@ -323,14 +325,28 @@ export function useWorkoutExecution(
     [enqueue, onRowsNow, forgetKept, takeLanded, sessionId, userId]
   )
 
+  // The session's saved order as last seen, to tell a new one saved elsewhere
+  const serverOrderKeyRef = useRef<string | null>(null)
+  const liveSessionRef = useRef(session)
+  /** An order this screen saved, and the session it had before: any later one has it, or a newer one. */
+  const orderSavedRef = useRef<{ order: number[]; before: typeof session } | null>(null)
+  useEffect(() => {
+    liveSessionRef.current = session
+  }, [session])
+
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
       if (!sessionId) return
       const firstPeriod = firstSetPeriod(progress.exercises)
-      const saved = await writeLog(updateProgress, {
-        sessionId: sessionId as SessionId,
-        ...progress,
-      })
+      let before: typeof session
+      const saved = await writeLog(
+        (args: Parameters<typeof updateProgress>[0]) => {
+          before = liveSessionRef.current
+          return updateProgress(args)
+        },
+        { sessionId: sessionId as SessionId, ...progress }
+      )
+      if (progress.exerciseOrder) orderSavedRef.current = { order: progress.exerciseOrder, before }
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
     },
     [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
@@ -347,9 +363,6 @@ export function useWorkoutExecution(
     save: saveProgress,
     onOrderSaved: queue.acknowledge,
   })
-
-  // The session's saved order as last seen, to tell a new one saved elsewhere
-  const serverOrderKeyRef = useRef<string | null>(null)
 
   // Load the queue, the set log and the warm-up from the session, once
   const { load: loadQueue } = queue
@@ -618,12 +631,19 @@ export function useWorkoutExecution(
   // An order saved elsewhere while this screen is open (chat, another device)
   // is taken here, keeping the lift in hand and every logged set. Not a move
   // by the athlete here, so it neither ends a pause nor saves. A reorder made
-  // here and still waiting for its save wins: that save writes it.
+  // here and still waiting for its save wins: that save writes it, and once it
+  // has, this looks again (`unsavedOrder`).
   const serverOrder = session?.exerciseOrder as number[] | undefined
   const serverOrderKey = orderKey(serverOrder)
   const { adopt: adoptOrder } = queue
   useEffect(() => {
     if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
+    // Moved back on another phone, the order can be the one from before, as if nothing changed
+    const own = orderSavedRef.current
+    if (own && own.before !== session) {
+      serverOrderKeyRef.current = orderKey(own.order)
+      orderSavedRef.current = null
+    }
     if (serverOrderKeyRef.current === serverOrderKey) return
     serverOrderKeyRef.current = serverOrderKey
     if (serverOrder === undefined) return
@@ -631,7 +651,16 @@ export function useWorkoutExecution(
       // The adopted queue is the new baseline, not an athlete's move
       queueKeyRef.current = null
     }
-  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, rowsChanged, adoptOrder])
+  }, [
+    isInitialized,
+    session,
+    serverOrder,
+    serverOrderKey,
+    sessionExercises,
+    rowsChanged,
+    adoptOrder,
+    unsavedOrder,
+  ])
 
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog

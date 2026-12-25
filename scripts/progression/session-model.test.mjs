@@ -72,12 +72,14 @@ describe('a phone that comes back after the finish', () => {
     const refused = Object.entries(after(0)).filter(([, { told }]) => told)
     expect(refused.map(([name]) => name)).toEqual([
       'has another result for the other phone’s set',
-      'adds a set too many',
+      'adds one too many',
       'adds a thousandth set',
       'sends a negative weight',
       'sends a weight nobody lifts',
       'sends reps nobody does',
     ])
-    expect(refused.map(([, { sets }]) => sets)).toEqual(refused.map(() => was))
+    expect(refused.map(([, { sets }]) => sets)).toEqual(
+      refused.map(([name]) => (name === 'adds one too many' ? [...was, 13, 14] : was))
+    )
   })
 })

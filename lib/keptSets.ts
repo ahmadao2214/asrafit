@@ -115,9 +115,11 @@ export function trackSending<R>(
   return tracked
 }
 
-/** Resolves once nothing of this workout is on its way: it landed, or it failed. */
-export async function whenSent(sessionId: string): Promise<void> {
-  while (sending.has(sessionId)) await sending.get(sessionId)!.request.catch(() => undefined)
+/** Resolves once nothing of this workout is on its way: it landed, or it failed. Null if nothing is. */
+export function whenSent(sessionId: string): Promise<void> | null {
+  const request = sending.get(sessionId)?.request
+  const next = () => whenSent(sessionId) ?? undefined
+  return request ? request.then(next, next) : null
 }
 
 /**
@@ -132,4 +134,9 @@ export async function whenSentFromToday(sessionId: string, limitMs: number): Pro
   const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, limitMs)))
   await Promise.race([request.catch(() => undefined), limit])
   clearTimeout(timer)
+}
+
+/** What is on its way is known while the app is open: a test that starts over calls this. */
+export function __resetSendsForTests(): void {
+  for (const known of [sending, landed, lines]) known.clear()
 }

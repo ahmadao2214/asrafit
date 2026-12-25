@@ -46,6 +46,8 @@ export const hasUnsaved = (log: Log, base: Log | undefined, sent: readonly Log[]
 
 /** More than this is a slip or a hand-made request. A set done for time can count its seconds as reps. */
 const MOST = { weight: 5000, repsCompleted: 10_000, durationSeconds: 86_400, rpe: 10 } as const
+/** Places in one exercise, the blank ones too: no athlete gets here. */
+const MOST_PLACES = 100
 const isPossible = (set: SetData) =>
   (Object.keys(MOST) as (keyof typeof MOST)[]).every((key) => {
     const value = set[key]
@@ -98,8 +100,14 @@ export function takeLateSets<T extends string>({
     const sets = row ? [...stored[at].sets] : []
     let touched = false
     let logged = false
+    // An added set that was un-logged leaves its place blank, so the places say little
+    const isFull = (index: number) =>
+      !!row?.most &&
+      index >= row.count &&
+      (row.count + sets.slice(row.count).filter(isLogged).length >= row.most ||
+        index >= MOST_PLACES)
     const put = (index: number, set: SetData, j: number) => {
-      const isRefused = isLogged(sets[index]) ? !mayCorrect : !!row?.most && index >= row.most
+      const isRefused = isLogged(sets[index]) ? !mayCorrect : isFull(index)
       if (isLogged(set) && (isRefused || !isPossible(set))) return void notKept.push(`${i}.${j}`)
       if (isRefused) return
       while (sets.length < index) sets.push(EMPTY_SET)
@@ -117,7 +125,7 @@ export function takeLateSets<T extends string>({
         return
       }
       const isAdded = j >= row.count && isLogged(set) && !mine.every(isLogged)
-      if (sameSet(set, sets[j]) && (mayRepeat || !isAdded)) return
+      if (j < sets.length && sameSet(set, sets[j]) && (mayRepeat || !isAdded)) return
 
       /** Added sets like this one. */
       const like = (all: readonly SetData[], one: SetData) =>
