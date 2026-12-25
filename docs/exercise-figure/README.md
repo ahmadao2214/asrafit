@@ -124,6 +124,19 @@ The teaching tests sample the bundled motions, including the two-second hold aft
 stepping off the 30 cm box. The clip tests list intended aliases and check the motion
 the athlete sees for each seeded exercise.
 
+### Trap Bar Deadlift
+
+The body is the recorded floor deadlift, `conventional_deadlift.wfm`, frame for frame. Only the arms
+and the bar are placed by `build-trap-bar.ts`: closed fists from the recorded suitcase deadlift, palms
+in, on the two side handles of one rigid hexagonal bar. Run it again after `conventional_deadlift`
+changes. The bar's sizes are `TRAPBAR_HEX` in `rig/constants.ts`; the Trap Bar Carry uses the same bar.
+The camera looks down 24° because a level view draws the hexagon as one straight bar.
+
+```sh
+bun scripts/exercise-figure/build-trap-bar.ts
+bun test lib/__tests__/exerciseFigureTrapBar.test.ts
+```
+
 ### Rower, Ski Erg and Air Bike
 
 All three are scripted, not recorded: `build-machines.py` solves the motion from the technique

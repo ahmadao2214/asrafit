@@ -1034,6 +1034,27 @@ describe('setEditData and editedSet', () => {
       rpe: undefined,
     })
   })
+
+  it('leaves a set logged without an RPE without one when its reps or load are corrected', () => {
+    const sets = [logged(8, 140), open]
+    const { reps, load, rpe } = setEditData({ exercise: squat, sets, setIndex: 0 })
+    expect(rpe).toBe(7)
+    expect(editedSet(sets[0], { reps: reps - 1, load, rpe })).toEqual(logged(7, 140))
+    expect(editedSet(sets[0], { reps, load: 145, rpe })).toEqual(logged(8, 145))
+  })
+
+  it('keeps an RPE already saved, and saves one the athlete picks', () => {
+    for (const [saved, picked] of [
+      [9, 9],
+      [7, 7],
+      [9, 7],
+      [undefined, 8],
+    ] as const) {
+      expect(editedSet(logged(8, 140, saved), { reps: 6, load: 140, rpe: picked })).toEqual(
+        logged(6, 140, picked)
+      )
+    }
+  })
 })
 
 describe('finishData', () => {
