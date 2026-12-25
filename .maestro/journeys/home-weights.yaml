@@ -4,6 +4,8 @@ url: ${VERIFY_URL}
 # equipment. Home with both picked has a row for each. A slide fills a set of
 # dumbbells, taps pick kettlebells in kilograms, and one Save keeps them all.
 # Reopened, they are still there and can be changed. Gym has neither row.
+# An id with both a testID and a label matches either, so where the words matter
+# the id is the label alone.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -14,7 +16,7 @@ url: ${VERIFY_URL}
 - tapOn: 'Profile'
 - extendedWaitUntil:
     visible:
-      id: 'profile-equipment|Training equipment, Gym'
+      id: 'Training equipment, Gym'
     timeout: 30000
 - tapOn:
     id: 'profile-equipment|Training equipment, Gym'
@@ -23,7 +25,7 @@ url: ${VERIFY_URL}
       id: 'profile-equipment-home|Home'
     timeout: 15000
 - assertNotVisible:
-    id: 'profile-weights-dumbbell|Dumbbells, .*'
+    id: 'Dumbbells, .*'
 - tapOn:
     id: 'profile-equipment-home|Home'
 - tapOn:
@@ -32,7 +34,7 @@ url: ${VERIFY_URL}
     id: 'profile-equipment-gear-kettlebell|Kettlebells'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-dumbbell|Dumbbells, Add weights'
+      id: 'Dumbbells, Add weights'
     timeout: 30000
 - takeScreenshot: 01-rows
 # Dumbbells: a finger across the first shelf takes 5 to 25, all in pairs.
@@ -40,7 +42,7 @@ url: ${VERIFY_URL}
     id: 'profile-weights-dumbbell|Dumbbells, Add weights'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-rack-5|5 pounds'
+      id: '5 pounds'
     timeout: 15000
 - swipe:
     start: 33%, 43%
@@ -48,16 +50,17 @@ url: ${VERIFY_URL}
     duration: 600
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-rack-touched|5–25 lb'
+      id: profile-weights-rack-touched
+      text: '5–25 lb'
     timeout: 5000
 - assertVisible:
-    id: 'profile-weights-rack-25|25 pounds, pair'
+    id: '25 pounds, pair'
 - takeScreenshot: 02-dumbbells
 - tapOn:
     id: 'profile-weights-done|Done'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-kettlebell|Kettlebells, Add weights'
+      id: 'Kettlebells, Add weights'
     timeout: 15000
 # Kettlebells in kilograms: 16 and 24, one of each.
 - tapOn:
@@ -69,7 +72,7 @@ url: ${VERIFY_URL}
 - tapOn:
     id: 'profile-weights-rack-53|24 kilograms, 53 pounds'
 - assertVisible:
-    id: 'profile-weights-rack-53|24 kilograms, 53 pounds, one'
+    id: '24 kilograms, 53 pounds, one'
 - takeScreenshot: 03-kettlebells
 # Up and down on the rack scrolls the sheet and picks nothing.
 - repeat:
@@ -86,20 +89,22 @@ url: ${VERIFY_URL}
     id: 'profile-weights-done|Done'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-kettlebell|Kettlebells, 35, 53 lb'
+      id: 'Kettlebells, 35, 53 lb'
     timeout: 15000
 - tapOn:
     id: 'profile-equipment-save|Save changes'
 - extendedWaitUntil:
-    visible:
-      id: 'profile-equipment|Training equipment, Home'
+    notVisible:
+      id: 'profile-equipment-save|Save changes'
     timeout: 30000
+- assertVisible:
+    id: 'Training equipment, Home'
 # Reopened, both are there. The 5s go, and only that changes.
 - tapOn:
     id: 'profile-equipment|Training equipment, Home'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-dumbbell|Dumbbells, 5–25 lb'
+      id: 'Dumbbells, 5–25 lb'
     timeout: 30000
 - takeScreenshot: 04-reopened
 - tapOn:
@@ -110,7 +115,7 @@ url: ${VERIFY_URL}
     id: 'profile-weights-done|Done'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-dumbbell|Dumbbells, 10–25 lb'
+      id: 'Dumbbells, 10–25 lb'
     timeout: 15000
 - tapOn:
     id: 'profile-equipment-save|Save changes'
@@ -122,9 +127,9 @@ url: ${VERIFY_URL}
     id: 'profile-equipment|Training equipment, Home'
 - extendedWaitUntil:
     visible:
-      id: 'profile-weights-dumbbell|Dumbbells, 10–25 lb'
+      id: 'Dumbbells, 10–25 lb'
     timeout: 30000
 - assertVisible:
-    id: 'profile-weights-kettlebell|Kettlebells, 35, 53 lb'
+    id: 'Kettlebells, 35, 53 lb'
 - takeScreenshot: 05-changed
 - runFlow: ../subflows/_evidence-stop.yaml
