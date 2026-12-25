@@ -17,6 +17,7 @@ export function PlaceSheet({
   scheme,
   open,
   place,
+  homeGear,
   gear,
   onChange,
   onClose,
@@ -25,9 +26,11 @@ export function PlaceSheet({
   scheme: Scheme
   open: boolean
   place: EquipmentSetup
+  /** What Home brings back, also after this sheet was closed. */
+  homeGear?: readonly string[]
   /** The Home gear this workout can use. All of it when unknown. */
   gear?: readonly string[]
-  onChange: (place: EquipmentSetup) => void
+  onChange: (place: EquipmentSetup, homeGear: string[]) => void
   onClose: () => void
 }) {
   return (
@@ -50,7 +53,13 @@ export function PlaceSheet({
       }
       testID="workout-place"
     >
-      <TrainingEquipment testID="workout-equipment" value={place} gear={gear} onChange={onChange} />
+      <TrainingEquipment
+        testID="workout-equipment"
+        value={place}
+        remembered={homeGear}
+        gear={gear}
+        onChange={onChange}
+      />
     </SystemSheet>
   )
 }

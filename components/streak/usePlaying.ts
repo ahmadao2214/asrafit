@@ -39,10 +39,12 @@ interface Playing {
   onGrow?: () => void
   /** Whether it will move, before the first frame. */
   moves: boolean
+  /** It can't go on from where it is: whoever shows it makes a new one, at rest. */
+  onBroken: () => void
 }
 
 /** Runs a streak's picture until it is still, while its screen is in front. */
-export function usePlaying({ play, draw, ready, grow, onGrow, moves }: Playing) {
+export function usePlaying({ play, draw, ready, grow, onGrow, moves, onBroken }: Playing) {
   const focused = useScreenFocused()
   // The athlete's hair comes to rest while the fire does
   const [live, setLive] = useState(moves)
@@ -56,27 +58,36 @@ export function usePlaying({ play, draw, ready, grow, onGrow, moves }: Playing) 
   useEffect(() => {
     let frame = 0
     let last = 0
-    /** A drawing that fails only stops: what is up stays up. */
-    const safely = (work: () => void) => {
+    let told = false
+    const tell = (error: unknown) => {
+      if (!told) report(error)
+      told = true
+    }
+    /** A frame that can't be drawn is left out: what is up stays up until the next one. */
+    const show = () => {
       try {
-        work()
+        draw()
       } catch (error) {
-        setLive(false)
-        report(error)
+        tell(error)
       }
     }
-    const tick = (now: number) =>
-      safely(() => {
-        frame = 0
+    const tick = (now: number) => {
+      frame = 0
+      try {
         play.advance(last ? Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000) : 0)
-        last = now
-        draw()
-        setLive(!play.still)
-        if (!play.still) frame = requestAnimationFrame(tick)
-      })
+      } catch (error) {
+        tell(error)
+        onBroken()
+        return
+      }
+      last = now
+      show()
+      setLive(!play.still)
+      if (!play.still) frame = requestAnimationFrame(tick)
+    }
     setLive(!play.still)
     if (!ready) return
-    safely(draw)
+    show()
     if (!focused) return
     // With Reduce Motion there is no move, but this was its one showing
     if (grow) began.current?.()
@@ -93,7 +104,7 @@ export function usePlaying({ play, draw, ready, grow, onGrow, moves }: Playing) 
       // The finger lifts where nothing hears it, so it would come back still held
       play.cancel?.()
     }
-  }, [play, draw, ready, focused, grow])
+  }, [play, draw, ready, focused, grow, onBroken])
 
   const wake = useCallback(() => again.current?.(), [])
   return { live, wake, again }

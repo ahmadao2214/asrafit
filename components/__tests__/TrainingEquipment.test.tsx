@@ -67,31 +67,51 @@ describe('TrainingEquipment', () => {
   it('keeps gear saved for other workouts when ticking one shown here', () => {
     const { getByTestId, onChange } = show({ mode: 'home', gear: ['pull_up_bar'] }, ['dumbbell'])
     fireEvent.press(getByTestId('eq-gear-dumbbell'))
-    expect(onChange).toHaveBeenCalledWith({ mode: 'home', gear: ['pull_up_bar', 'dumbbell'] })
+    expect(onChange).toHaveBeenCalledWith({ mode: 'home', gear: ['pull_up_bar', 'dumbbell'] }, [
+      'pull_up_bar',
+      'dumbbell',
+    ])
   })
 
   it('brings the Home gear back after Bodyweight or Gym', () => {
     const view = show({ mode: 'home', gear: ['dumbbell', 'bench'] })
     fireEvent.press(view.getByTestId('eq-bodyweight'))
-    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP)
+    const gear = ['dumbbell', 'bench']
+    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, gear)
     view.rerender(
       <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
     )
     fireEvent.press(view.getByTestId('eq-home'))
-    expect(view.onChange).toHaveBeenLastCalledWith({ mode: 'home', gear: ['dumbbell', 'bench'] })
+    expect(view.onChange).toHaveBeenLastCalledWith({ mode: 'home', gear }, gear)
+  })
+
+  it('brings back gear it was told of, also when it opens on Gym or Bodyweight (regression)', () => {
+    for (const value of [GYM_SETUP, BODYWEIGHT_SETUP]) {
+      const onChange = jest.fn()
+      const view = render(
+        <TrainingEquipment value={value} remembered={['band']} onChange={onChange} testID="eq" />,
+        { wrapper: AllTheProviders }
+      )
+      fireEvent.press(view.getByTestId('eq-home'))
+      expect(onChange).toHaveBeenLastCalledWith({ mode: 'home', gear: ['band'] }, ['band'])
+      view.unmount()
+    }
   })
 
   it('forgets gear the athlete unticked before leaving Home', () => {
     const view = show({ mode: 'home', gear: ['dumbbell'] })
     fireEvent.press(view.getByTestId('eq-gear-dumbbell'))
-    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP)
+    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, [])
     view.rerender(
       <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
     )
     fireEvent.press(view.getByTestId('eq-bodyweight'))
     fireEvent.press(view.getByTestId('eq-home'))
     // Nothing comes back ticked: Home stays bodyweight and opens its list
-    expect(view.onChange).not.toHaveBeenCalledWith({ mode: 'home', gear: ['dumbbell'] })
+    expect(view.onChange).not.toHaveBeenCalledWith(
+      { mode: 'home', gear: ['dumbbell'] },
+      expect.anything()
+    )
     expect(view.getAllByRole('checkbox')).toHaveLength(8)
   })
 
@@ -99,7 +119,7 @@ describe('TrainingEquipment', () => {
     const view = show(GYM_SETUP)
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
     fireEvent.press(view.getByTestId('eq-home'))
-    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP)
+    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, [])
     view.rerender(
       <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
     )

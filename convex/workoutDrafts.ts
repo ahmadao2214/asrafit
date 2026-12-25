@@ -513,6 +513,8 @@ export const forWorkout = query({
           details: await detailsIn(ctx, source, setup, workout.places[key]),
         }))
       ),
+      /** The gear they saved for home, for a workout that remembers none itself. */
+      homeGear: usual.mode === 'home' ? usual.gear : [],
       /** What it opens with while nothing is saved. */
       first: firstDraft(source, usual, plan.plannedOrder),
       saved: stored && {
