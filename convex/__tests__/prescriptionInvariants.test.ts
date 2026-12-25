@@ -14,6 +14,7 @@ import { EXERCISES } from '../seedData'
 import { parseDose } from '../doseUnits'
 // What Training Science's worked example computes its load with
 import { workingLoad as exampleLoad } from '../../lib/intensityScaling'
+import { startErrorMessage } from '../../lib/startWorkout'
 import {
   CATEGORY_PHASE_CONFIG,
   CONDITIONING_NOTE,
@@ -693,12 +694,16 @@ describe('preview, execution and Today show one dose', () => {
       equipmentChange: { sourceSlug: 'farmers_carry' },
     })
     const args = { templateId, equipmentSetup, previewExerciseIds, skipCascade: true }
-    await expect(
-      asMe.mutation(api.gppWorkoutSessions.startSession, {
+    const stale = await asMe
+      .mutation(api.gppWorkoutSessions.startSession, {
         ...args,
         previewExerciseIds: previewExerciseIds.slice(1),
       })
-    ).rejects.toThrow('This workout changed')
+      .catch((error: unknown) => error)
+    // The app knows this refusal by its words: they have to stay the same on both sides
+    expect(startErrorMessage(stale)).toBe(
+      'This workout changed. Check the equipment preview and try again.'
+    )
     await expect(
       asMe.mutation(api.gppWorkoutSessions.startSession, {
         ...args,

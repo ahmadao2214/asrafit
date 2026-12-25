@@ -21,6 +21,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Today’s move ends in one. Keep your first week and it becomes a fire.',
   },
   {
+    id: 'pickles-and-sofa',
+    date: '2026-12-24',
+    title: 'General Fitness has its own moves',
+    line: 'Workouts end with a stuck pickle jar. Your streak is a sofa that gets a seat every week.',
+  },
+  {
+    id: 'coach-checked-weights',
+    date: '2026-12-24',
+    title: 'Better starting weights',
+    line: 'A coach checked them: most presses start heavier, lunges lighter.',
+  },
+  {
     id: 'sled-demo-steps',
     date: '2026-12-24',
     title: 'A real sled in the sled demos',
