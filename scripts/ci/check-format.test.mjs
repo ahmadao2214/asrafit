@@ -58,7 +58,7 @@ describe('the files format:check looks at on your machine', () => {
   it('uses the whole branch here, and the event in CI', () => {
     const from = { local: () => 'branch', ci: (event, before) => [event, before] }
     expect(filesToCheck({}, from)).toBe('branch')
-    expect(filesToCheck({ CI: 'true' }, from)).toEqual(['', ''])
+    expect(filesToCheck({ CI: '1' }, from)).toBe('branch')
     expect(filesToCheck({ GITHUB_EVENT_NAME: 'push', GITHUB_PUSH_BEFORE: 'abc' }, from)).toEqual([
       'push',
       'abc',

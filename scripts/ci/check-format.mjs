@@ -89,8 +89,8 @@ export function localChangedFiles({ base = 'origin/main', cwd = root } = {}) {
 
 /** CI names the event it runs for. Without one this is somebody's machine. */
 export function filesToCheck(env, { local = localChangedFiles, ci = changedFilesFromGit } = {}) {
-  if (!env.CI && !env.GITHUB_EVENT_NAME) return local()
-  return ci(env.GITHUB_EVENT_NAME || '', env.GITHUB_PUSH_BEFORE || '')
+  if (!env.GITHUB_EVENT_NAME) return local()
+  return ci(env.GITHUB_EVENT_NAME, env.GITHUB_PUSH_BEFORE || '')
 }
 
 function changedFilesFromGit(eventName, pushBefore) {
