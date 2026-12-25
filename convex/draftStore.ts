@@ -110,6 +110,7 @@ export async function followWorkouts(
   if (saved.length === 0) return
   const after = await loadAfter()
   const moves: { from: SlotRef; to: SlotRef }[] = []
+  const taken = (slot: SlotRef) => moves.some(({ to }) => slotKey(to) === slotKey(slot))
   for (const draft of saved) {
     const from = slotOfKey(draft.slotKey)
     const template = before.workoutAt(from)
@@ -118,7 +119,10 @@ export async function followWorkouts(
     const [to] = isHeld
       ? after
           .slotsHolding(template._id)
-          .filter((slot) => !before.slotHolding(slot, template._id) && !after.isSlotDone(slot))
+          .filter(
+            (slot) =>
+              !before.slotHolding(slot, template._id) && !after.isSlotDone(slot) && !taken(slot)
+          )
           .sort((a, b) => Math.abs(a.week - from.week) - Math.abs(b.week - from.week))
       : []
     if (to) moves.push({ from, to })

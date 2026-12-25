@@ -13,7 +13,7 @@ import { internalMutation, internalQuery } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
-import { athleteDate, athleteDayArgs, athleteToday, isoDate } from './athleteClock'
+import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import {
   agreed,
   assistantAthlete,
@@ -55,6 +55,7 @@ import { slotDates } from './slotDates'
 import { trainingDaysNow } from './trainingDaysChange'
 import { pendingCheckIn, sportAndSeason } from './userPrograms'
 import { weeksOf } from './weekPlan'
+import type { Draft } from '../lib/workoutDraft'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 import { currentSportName } from '../lib/sportTokens'
@@ -249,8 +250,9 @@ const reorderArgs = {
   sessionId: v.optional(v.id('gpp_workout_sessions')),
   slot: v.optional(slotValidator),
   exerciseOrder: v.array(v.number()),
+  ...athleteDayArgs,
 }
-type ReorderArgs = {
+type ReorderArgs = AthleteDay & {
   sessionId?: Id<'gpp_workout_sessions'>
   slot?: WorkoutSlotRef
   exerciseOrder: number[]
@@ -261,7 +263,7 @@ async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
   if (!sessionId === !slot) return refuse('session_or_slot')
   const found = sessionId
     ? await startedWorkout(ctx, who, sessionId)
-    : await unstartedWorkout(ctx, who, slot!)
+    : await unstartedWorkout(ctx, who, slot!, args)
   if (found.reason !== undefined) return refuse(found.reason)
   const { template, rows, order, state, save } = found
   const expectedIndexes = mainTemplateIndices(rows)
@@ -309,7 +311,12 @@ async function startedWorkout(
  * Its order waits on the slot; the app shows it and sends it at Start. In a
  * workout the athlete changed, it goes with their other changes.
  */
-async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRef) {
+async function unstartedWorkout(
+  ctx: QueryCtx,
+  who: Athlete,
+  slot: WorkoutSlotRef,
+  day: AthleteDay
+) {
   const { user, program } = who
   if (!isPhaseUnlocked(program, slot.phase)) return { reason: 'locked' }
   const completion = await loadProgramCompletion(ctx, program)
@@ -319,21 +326,22 @@ async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRe
   const { template, status } = workout
   if (status === 'finished') return { reason: 'completed' }
   if (status === 'in_progress') return { reason: 'in_progress' }
-  // The preview and the save have no clock: the server's day, as for older apps
-  const { rows, drafted } = await slotRows(ctx, who, completion, slot, workout, { day: {} })
+  const { rows, drafted } = await slotRows(ctx, who, completion, slot, workout, { day })
   if (drafted) {
-    const { ids, mainIds, draft, planKey, version } = drafted
+    const { ids, mainIds, saved } = drafted
     return {
       template,
       rows,
-      state: version,
+      state: saved.version,
       order: drafted.order,
       save: (ctx: MutationCtx, exerciseOrder: number[]) => {
         // The lifts left out keep their places
         const next = exerciseOrder.map((index) => ids[index])
         const moved = new Set(next)
         const order = mainIds.map((id) => (moved.has(id) ? next.shift()! : id))
-        const change = { draft: { ...draft, order }, planKey, savedBy: 'assistant' }
+        // Only the order: their other changes stay as they saved them
+        const draft = { ...saved.draft, order } as Draft
+        const change = { draft, planKey: saved.planKey, savedBy: 'assistant' }
         return putDraft(ctx, program, slot, template, change)
       },
     }

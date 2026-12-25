@@ -22,6 +22,7 @@ import { ExerciseUnavailable } from './exerciseSelection'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import { slotDates } from './slotDates'
+import { loadLibrary } from './workoutDrafts'
 import { addDays, parseDate } from './trainingDays'
 import { localDayOf, programStreak } from './streak'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
@@ -76,6 +77,8 @@ export const readSchedule = internalQuery({
     const completion = await loadProgramCompletion(ctx, program)
     const dates = slotDates(program, completion, args)
     const open = await openSession(ctx, user)
+    let loaded: ReturnType<typeof loadLibrary> | undefined
+    const asked = { day: args, library: () => (loaded ??= loadLibrary(ctx)) }
     const inRange = dates.schedule.slots
       .map((slot) => ({ slot, date: dates.shown(slot) }))
       .filter(({ date }) => date >= range.from && date <= range.to)
@@ -99,7 +102,7 @@ export const readSchedule = internalQuery({
           locked: false,
           slot,
           name: template.name,
-          minutes: await minutesOf(ctx, found, completion, slot, workout, { day: args }),
+          minutes: await minutesOf(ctx, found, completion, slot, workout, asked),
           status,
           canMove: fixed ? null : { from: isoDate(athleteToday(args)) },
         }
@@ -118,8 +121,8 @@ async function minutesOf(
   ...[ctx, who, completion, slot, workout, at]: Parameters<typeof slotRows>
 ): Promise<number | null> {
   try {
-    const asked = { ...at, weights: false }
-    return (await slotRows(ctx, who, completion, slot, workout, asked)).minutes
+    const light = { ...at, weights: false }
+    return (await slotRows(ctx, who, completion, slot, workout, light)).minutes
   } catch (error) {
     if (error instanceof ExerciseUnavailable)
       return shownMinutes(workout.template.estimatedDurationMinutes)

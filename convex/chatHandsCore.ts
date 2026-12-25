@@ -26,7 +26,7 @@ import { fingerprintOf } from './trainingDaysChange'
 import { startWeekOf } from './startPlan'
 import { inProgram, parseDate } from './trainingDays'
 import { templateWeekAt } from './weekPlan'
-import { draftedWorkout, loadLibrary, planKeyOf, sourceOf } from './workoutDrafts'
+import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
 import { workoutEquipment } from './workoutEquipment'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { warmupExercises } from '../lib/workoutExecution'
@@ -236,7 +236,16 @@ export async function slotRows(
   completion: ProgramCompletion,
   slot: WorkoutSlotRef,
   { template, session, status }: Omit<NonNullable<ReturnType<typeof workoutOn>>, 'done'>,
-  { day, weights = true }: { day: AthleteDay; weights?: boolean }
+  {
+    day,
+    weights = true,
+    library = () => loadLibrary(ctx),
+  }: {
+    day: AthleteDay
+    weights?: boolean
+    /** For a caller with many slots: loads it once. */
+    library?: () => ReturnType<typeof loadLibrary>
+  }
 ) {
   const { user, program } = who
   const held = completion.slotHolding(slot, template._id)
@@ -246,16 +255,16 @@ export async function slotRows(
     : templateWeekAt(program, { phase: template.phase, week: slot.week })
   const saved = starts ? await draftIn(ctx, program, held, template) : null
   if (saved) {
-    const [profile, library, maxes] = await Promise.all([
+    const [profile, exercises, maxes] = await Promise.all([
       athleteDoseProfile(ctx, user._id, program, template.phase),
-      loadLibrary(ctx),
+      library(),
       loadMaxes(ctx, user._id),
     ])
     const source = sourceOf({
       user,
       template,
       profile: { ...profile, templateWeek },
-      library,
+      library: exercises,
       program,
       maxes,
     })
@@ -268,7 +277,7 @@ export async function slotRows(
           : rows,
         minutes,
         setup,
-        drafted: { ...drafted, version: saved.version, planKey: planKeyOf(source) },
+        drafted: { ...drafted, saved },
       }
     }
   }

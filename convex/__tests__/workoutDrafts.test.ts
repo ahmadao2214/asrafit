@@ -551,4 +551,25 @@ describe('the assistant', () => {
     // What they changed is still changed
     expect(again.saved!.draft).toEqual({ ...draft, order: again.saved!.draft.order })
   })
+
+  it('keeps the sets the athlete set when it saves an order on a plan that changed', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, planDraft(GYM_SETUP), { type: 'SETS', id: 'pull_up', by: 1 })
+    await save(a, page, draft)
+    // As when the server's day is already in another training week
+    const [stored] = await drafts(a)
+    await a.t.run((ctx) => ctx.db.patch(stored._id, { planKey: 'another week' }))
+    const exerciseOrder = (await readDay(a)).main.map((row) => row.index).reverse()
+    const ask = { clerkId: 'clerk_load', slot: DAY(1), exerciseOrder }
+    const { version } = await a.t.query(internal.chatHands.previewReorder, ask)
+    await a.t.mutation(internal.chatHands.commitReorder, {
+      ...ask,
+      version: version!,
+      accepted: true,
+    })
+    const [after] = await drafts(a)
+    expect(after.draft.hand).toEqual(stored.draft.hand)
+    expect([after.planKey, after.version]).toEqual(['another week', 2])
+  })
 })

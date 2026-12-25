@@ -67,6 +67,7 @@ const reorder = {
   sessionId: { type: 'string' },
   slot,
   exerciseOrder: { type: 'array', items: { type: 'integer', minimum: 0 } },
+  ...day,
 } as const
 
 const trainingDays = {
