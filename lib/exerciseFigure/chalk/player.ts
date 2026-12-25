@@ -30,6 +30,8 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   front_squat: [27, 8, -0.056606, 0.85782, 1.938838, -0.042766, 0.345],
   wgs: [94, 12, -0.06903, 0.67936, 1.768668, -0.102162, 0.46],
   overhead_press: [29, 6, -0.043268, 1.165672, 2.577562, -0.031602, 0.19],
+  // Looks down enough to show the bar go round the athlete. Level, it reads as a straight bar.
+  trap_bar_deadlift: [25, 24, -0.026016, 0.676692, 2.046021, -0.138, 0.36],
   plank: [64, 7, -0.146388, 0.166582, 1.920222, -0.076812, 0.46],
   rower: [74, 4, -0.01, 0.662, 3.02, -0.041, 0.47],
   ski_erg: [118, 4, -0.22, 1.08, 2.42, -0.02, 0.36],
