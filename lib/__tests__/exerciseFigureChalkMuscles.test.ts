@@ -119,10 +119,20 @@ describe('Chalk-Cel exercise muscles', () => {
       'ankle_circles',
       'aggressive_dribble',
       'lateral_lean',
-      'sled_pull',
-      'tank_pull',
     ]) {
       expect({ slug, ...musclesForExercise(slug) }).toEqual({ slug, primary: [], supporting: [] })
+    }
+  })
+
+  it('lights the quads the sled and tank pull instructions name', () => {
+    for (const slug of ['sled_pull', 'tank_pull']) {
+      const { instructions } = EXERCISES.find((e) => e.slug === slug)!
+      expect(instructions).toContain('Feel it in your quads')
+      expect({ slug, ...musclesForExercise(slug) }).toEqual({
+        slug,
+        primary: ['quads'],
+        supporting: [],
+      })
     }
   })
 
