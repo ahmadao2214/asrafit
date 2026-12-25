@@ -312,7 +312,10 @@ describe('a different account', () => {
     await becomes('ben')
     expectFreshStart('user_ben')
     await press('first-run-start')
-    for (let i = 0; i < 4; i++) await press('first-run-primary-cta')
+    await press('first-run-primary-cta')
+    // The date is the one question here that nothing answers for them.
+    await press('season-choice-none')
+    for (let i = 0; i < 3; i++) await press('first-run-primary-cta')
     expect(stackPath().at(-1)).toBe('about')
     expect(screen.getByLabelText('Birth month, not answered')).toBeTruthy()
     expect(screen.getByLabelText('Birth year, not answered')).toBeTruthy()

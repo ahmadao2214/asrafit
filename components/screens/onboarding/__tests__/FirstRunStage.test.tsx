@@ -140,22 +140,19 @@ describe('the scorebug', () => {
   })
 
   it.each([
-    [1, answers.seasonStart, 'First game, in 12 weeks'],
-    [1, '2026-12-23', 'First game, in 1 day'],
-    [1, null, 'First game, No set season'],
-    [1.5, undefined, 'First game, not answered'],
-  ])(
-    'says Back, then the whole bar, at %f×, with a first game on %s',
-    (scale, seasonStart, season) => {
-      render(
-        <TextScalePreview scale={scale}>
-          <Page step="season" scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
-        </TextScalePreview>,
-        { wrapper }
-      )
-      expect(screen.getByTestId('first-run-back').props.accessibilityLabel).toBe(
-        `Back. Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
-      )
-    }
-  )
+    [1, answers.seasonStart, 'Target date, in 12 weeks'],
+    [1, '2026-12-23', 'Target date, in 1 day'],
+    [1, null, 'Target date, No date yet'],
+    [1.5, undefined, 'Target date, not answered'],
+  ])('says Back, then the whole bar, at %f×, with a date of %s', (scale, seasonStart, season) => {
+    render(
+      <TextScalePreview scale={scale}>
+        <Page step="season" scorebug={{ ...answers, seasonStart, ageGroup: '18-35' }} />
+      </TextScalePreview>,
+      { wrapper }
+    )
+    expect(screen.getByTestId('first-run-back').props.accessibilityLabel).toBe(
+      `Back. Step 2 of 6. Sport, Basketball. ${season}. Training days, 3 a week. Equipment, Full gym. Age, 18 to 35.`
+    )
+  })
 })

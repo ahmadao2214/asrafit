@@ -2,12 +2,7 @@ import React from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { ChevronLeft } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
-import {
-  gearCellValue,
-  seasonCellLabel,
-  seasonCellValue,
-  shortSportName,
-} from '../../../lib/firstRunScorebug'
+import { gearCellValue, seasonCellValue, shortSportName } from '../../../lib/firstRunScorebug'
 import { EQUIPMENT_CHOICES, stepCount, type FirstRunQuestion } from '../../../lib/firstRunScreens'
 import {
   SCOREBUG_FONT_CAP,
@@ -46,7 +41,7 @@ export interface FirstRunScorebugSummary {
   asksPosition?: boolean
   /** An id in `lib/positions`, `null` for "Not sure yet", `undefined` before that step. */
   position?: string | null
-  /** Local ISO YYYY-MM-DD when a season date is picked, `null` for open season, `undefined` before Step 2. */
+  /** Local ISO YYYY-MM-DD when a date is picked, `null` for "No date yet", `undefined` before Step 2. */
   seasonStart?: string | null
   /** Selected weekday indexes (`0 = Sun … 6 = Sat`) once answered. */
   trainingDays?: readonly number[]
@@ -84,7 +79,7 @@ interface Cell {
 
 /**
  * Broadcast Scorebug header for the First Run.
- * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | 1ST GAME | DAYS | GEAR | AGE.
+ * One row at standard text; larger text makes it taller, and two rows where one is too narrow: [1/6] | SPORT | DATE | DAYS | GEAR | AGE.
  * Fills live as each answer is locked, with a 3px marker underline on the active step. An answered cell opens its question, and the step tile goes back.
  */
 export function FirstRunScorebug({
@@ -116,7 +111,7 @@ export function FirstRunScorebug({
   const borderColor = hexWithAlpha(String(roles.words), DIVIDER_OPACITY)
   const referenceNow = now ?? new Date()
 
-  const { name, firstEvent } = boardSpecFor(slug)
+  const { name } = boardSpecFor(slug)
   const seasonValue = seasonCellValue(seasonStart, referenceNow)
   // Once the position is up, the sport moves to the label and the position takes its place.
   const choice = asksPosition && step !== 'sport' ? positionChoice(slug, position) : null
@@ -136,12 +131,12 @@ export function FirstRunScorebug({
       key: 'season',
       asks: ['season'],
       opens: 'season',
-      label: seasonCellLabel(slug),
+      label: 'DATE',
       value: seasonValue,
-      says: firstEvent,
+      says: 'Target date',
       answer:
         seasonStart === null
-          ? 'No set season'
+          ? 'No date yet'
           : seasonStart &&
             (/^\d/.test(seasonValue) ? 'in ' : '') +
               seasonValue.toLowerCase().replace('wk', 'week'),

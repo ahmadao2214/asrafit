@@ -5,16 +5,15 @@
  * call these, so the rules are tested without rendering.
  */
 import {
-  DEFAULT_SEASON_WEEKS,
   hasUnfinishedGear,
   DEFAULT_TRAINING_DAYS,
   normalizeTrainingDays,
-  seasonStartForWeeks,
   type FirstRunAnswers,
 } from './firstRun'
 import { STEP_ROUTES } from './firstRunRoutes'
 import { getSportSlug } from './intakeUI'
 import { positionQuestion } from './positions'
+import { boardSpecFor } from './sportBoards'
 import { DEFAULT_SPORT, knownSportSlug, type Scheme, type SportSlug } from './sportTokens'
 import {
   BODYWEIGHT_SETUP,
@@ -83,21 +82,23 @@ export function shownSport(chosen: SportSlug | null): SportSlug {
   return chosen ?? DEFAULT_SPORT
 }
 
+/** Where an athlete's word for an event isn't the one on the sport's board. */
+const MATCH_SPORTS: readonly SportSlug[] = ['tennis', 'badminton', 'cricket']
+
+function eventWord(sport: SportSlug): string {
+  if (MATCH_SPORTS.includes(sport)) return 'match'
+  const word = boardSpecFor(sport).firstEvent.replace(/^First /, '')
+  return word === 'meet' ? 'competition' : word
+}
+
 /**
- * The season screen's props. Unanswered, the calendar starts on the default
- * date (`DEFAULT_SEASON_WEEKS` out); "No set season" is `null`. `defaultDate`
- * is the date a tap on the calendar row brings back after No set season:
- * the last date the athlete picked, or the default.
+ * The line under "What date are you training for?", in the sport's own word for
+ * an event. General Fitness has no event, so it has no line.
  */
-export function seasonScreenState(
-  stored: string | null | undefined,
-  now: Date,
-  lastPicked: string | null
-): { seasonStart: string | null; defaultDate: string } {
-  const fallback = seasonStartForWeeks(DEFAULT_SEASON_WEEKS, now)
-  if (stored === null) return { seasonStart: null, defaultDate: lastPicked ?? fallback }
-  const picked = stored ?? fallback
-  return { seasonStart: picked, defaultDate: picked }
+export function dateHint(sport: SportSlug): string | undefined {
+  if (sport === 'general-fitness') return undefined
+  const event = eventWord(sport)
+  return `Your next ${event}, a tryout or another big day`
 }
 
 /** The days the screens show: the draft's, or Mon/Wed/Fri before the question is answered. */

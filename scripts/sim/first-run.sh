@@ -67,7 +67,7 @@ if ad wait 'id=position-picker-guard' 3000; then
   shot 02a-position
   tap 'id=first-run-primary-cta'
 fi
-# No set season keeps the plan the same whatever the date.
+# No date yet keeps the plan the same whatever the date.
 ad wait 'id=season-choice-none' 5000 || fail "season"
 tap 'id=season-choice-none'
 shot 03-season

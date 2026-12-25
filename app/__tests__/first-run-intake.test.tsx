@@ -279,13 +279,29 @@ describe('First Run sport', () => {
 })
 
 describe('First Run season', () => {
-  const fallback = seasonStartForWeeks(12, new Date())
+  const picked = seasonStartForWeeks(6, new Date())
+  const circled = () =>
+    screen
+      .queryAllByTestId(/^season-day-.*-circle$/, { includeHiddenElements: true })
+      .map(({ props }) => props.testID)
+  const continueDisabled = () => isDisabled(screen.getByTestId('first-run-primary-cta'))
 
-  it('starts on the default date and stores it on Continue', async () => {
+  it('picks nothing for the athlete, and Continue waits', async () => {
     await show(<FirstRunSeason />)
+    expect(circled()).toEqual([])
     expect(isOn(screen.getByTestId('season-choice-none'))).toBe(false)
+    expect(continueDisabled()).toBe(true)
     await press('first-run-primary-cta')
-    expect(answers()?.seasonStart).toBe(fallback)
+    expect(answers()).not.toHaveProperty('seasonStart')
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('No date yet is an answer: null, and the 12-week plan', async () => {
+    await show(<FirstRunSeason />)
+    await press('season-choice-none')
+    expect(isOn(screen.getByTestId('season-choice-none'))).toBe(true)
+    await press('first-run-primary-cta')
+    expect((await testDraft.reopen()).answers.seasonStart).toBeNull()
     expect(router.push).toHaveBeenCalledWith('/(first-run)/days')
     expect(track.mock.calls).toEqual([
       ['first_run_step_viewed', { step: 'season', step_index: 2 }],
@@ -293,14 +309,29 @@ describe('First Run season', () => {
     ])
   })
 
-  it('stores No set season as null, and a tap brings the last date back', async () => {
-    const picked = seasonStartForWeeks(6, new Date())
+  it('saves the date the athlete picks', async () => {
+    await show(<FirstRunSeason />)
+    const month = () => screen.queryByTestId(`season-day-${picked}`)
+    while (!month()) await press('season-next-month')
+    await press(`season-day-${picked}`)
+    expect(circled()).toEqual([`season-day-${picked}-circle`])
+    await press('first-run-primary-cta')
+    expect((await testDraft.reopen()).answers.seasonStart).toBe(picked)
+    expect(track).toHaveBeenLastCalledWith('first_run_step_advanced', {
+      step: 'season',
+      step_index: 2,
+      weeks_until_season: 6,
+    })
+  })
+
+  it('opens a saved draft on its date, and No date yet takes its place', async () => {
     await testDraft.seed({ answers: { seasonStart: picked } })
     await show(<FirstRunSeason />)
+    expect(circled()).toEqual([`season-day-${picked}-circle`])
+    expect(continueDisabled()).toBe(false)
     await press('season-choice-none')
+    expect(circled()).toEqual([])
     expect(answers()?.seasonStart).toBeNull()
-    await press('season-choice-none')
-    expect(answers()?.seasonStart).toBe(picked)
   })
 })
 
