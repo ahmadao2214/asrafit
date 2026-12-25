@@ -103,6 +103,7 @@ export function BugForm({
               track: { kind: 'bug_report', severity: draft.severity, source },
               thanks: ['Bug report sent', 'Thanks for helping us catch this.'],
               failed: 'Could not send your report. Try again.',
+              notSent: 'Bug report not sent',
             })
           }
           testID="bug-submit-button"

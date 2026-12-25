@@ -831,5 +831,57 @@ describe('Send feedback', () => {
         expect(mockToastShow).not.toHaveBeenCalled()
       }
     )
+
+    it.each([
+      { ...KINDS[0], title: 'Bug report not sent' },
+      { ...KINDS[1], title: 'Idea not sent' },
+      { ...KINDS[2], title: 'Rating not sent' },
+    ])(
+      '$kind: a toast says it was not sent when it fails after the sheet closed',
+      async ({ kind, write, send, mutation, title }) => {
+        for (const [failure, message] of [
+          [limited(), LIMIT],
+          [
+            new Error('[CONVEX M(feedback:x)] [Request ID: abc] Server Error'),
+            'Please send it again.',
+          ],
+        ] as const) {
+          mockToastShow.mockClear()
+          let reject: (error: Error) => void = () => {}
+          mutation.mockImplementationOnce(() => new Promise((_resolve, no) => (reject = no)))
+          const view = render(<Sheet kind={kind} sport="soccer" scheme="chalkboard" />, {
+            wrapper: AllTheProviders,
+          })
+          write(view.getByTestId)
+          await press(view.getByTestId(send))
+          view.unmount()
+          expect(mockToastShow).not.toHaveBeenCalled()
+          await act(async () => reject(failure))
+          // Nothing else: never what the athlete wrote
+          expect(mockToastShow.mock.calls).toEqual([
+            [
+              title,
+              { message, customData: { sportTheme: { sport: 'soccer', scheme: 'chalkboard' } } },
+            ],
+          ])
+        }
+        expect(mockTrackFeedback).not.toHaveBeenCalled()
+      }
+    )
+
+    it('leaves a sheet opened since then without the old error', async () => {
+      let reject: (error: Error) => void = () => {}
+      mockSubmitBugReport.mockImplementationOnce(() => new Promise((_resolve, no) => (reject = no)))
+      const { getByTestId, queryByTestId, rerender } = render(<Sheet />, {
+        wrapper: AllTheProviders,
+      })
+      writeBug(getByTestId)
+      await press(getByTestId('bug-submit-button'))
+      rerender(<></>)
+      rerender(<Sheet />)
+      await act(async () => reject(limited()))
+      expect(queryByTestId('bug-error')).toBeNull()
+      expect(mockToastShow).toHaveBeenCalledTimes(1)
+    })
   })
 })

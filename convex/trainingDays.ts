@@ -21,7 +21,7 @@
 import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
-import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { phaseWeeks, weeksBefore } from './weekPlan'
 import {
   dateToDayNumber,
   datesInWeek,
@@ -43,6 +43,7 @@ export type DaysProgram = Pick<
   | 'createdAt'
   | 'calendarAnchors'
   | 'weeksPerPhase'
+  | 'weekPlan'
   | 'trainingDaySets'
   | 'nextPhaseDays'
 >
@@ -114,23 +115,26 @@ function dateInWeek(start: Date, trainingDays: readonly number[], workout: numbe
 }
 
 /** How many workouts each week holds, and each workout's place in its phase. */
-function countsFrom(weeksPerPhase: number, workoutsInWeek: (at: ProgramWeek) => number) {
+function countsFrom(program: DaysProgram, workoutsInWeek: (at: ProgramWeek) => number) {
+  const weeks = phaseWeeks(program)
+  const weeksIn = (phase: Phase) => weeks[phase]
   const workoutsBefore = ({ phase, week }: ProgramWeek) => {
     let count = 0
     for (let w = 1; w < week; w++) count += workoutsInWeek({ phase, week: w })
     return count
   }
   return {
-    weeksPerPhase,
+    /** How many weeks a phase has. None: it isn't in the plan. */
+    weeksIn,
     workoutsInWeek,
-    workoutsInPhase: (phase: Phase) => workoutsBefore({ phase, week: weeksPerPhase + 1 }),
+    workoutsInPhase: (phase: Phase) => workoutsBefore({ phase, week: weeksIn(phase) + 1 }),
     /** A slot's place in its phase, from 0. */
     positionInPhase: (slot: WorkoutSlot) => workoutsBefore(slot) + slot.day - 1,
     /** The slot at a place in its phase, from 0. */
     slotAt: (phase: Phase, position: number): WorkoutSlot => {
       let week = 1
       let left = position
-      while (week < weeksPerPhase && left >= workoutsInWeek({ phase, week }))
+      while (week < weeksIn(phase) && left >= workoutsInWeek({ phase, week }))
         left -= workoutsInWeek({ phase, week: week++ })
       return { phase, week, day: left + 1 }
     },
@@ -155,28 +159,27 @@ export function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
  * Without a record this counts the intake's `preferredTrainingDaysPerWeek`,
  * as it always has, and not the days on the calendar; the two are saved
  * together and only differ on hand-made or damaged records. Four is for
- * a program whose intake is missing.
+ * a program whose intake is missing. A plan that sets its own weeks goes by
+ * the calendar, like one whose days changed.
  */
 export function workoutCounts(program: DaysProgram, intake: DaysIntake) {
-  if (hasDayRecord(program)) return trainingSchedule(program, intake)
+  if (hasDayRecord(program) || program.weekPlan) return trainingSchedule(program, intake)
   const perWeek = intake?.preferredTrainingDaysPerWeek ?? 4
-  return countsFrom(program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE, () => perWeek)
+  return countsFrom(program, () => perWeek)
 }
 
 export type WorkoutCounts = ReturnType<typeof countsFrom>
 
 /** The calendar: which days each week has, and the date of every workout. */
 export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   const current = PHASES.indexOf(program.currentPhase)
-  const weekNumber = ({ phase, week }: ProgramWeek) =>
-    PHASES.indexOf(phase) * weeksPerPhase + week - 1
+  const weekNumber = ({ phase, week }: ProgramWeek) => weeksBefore(program, phase) + week - 1
 
   const trainingDays = (at: ProgramWeek) =>
     (PHASES.indexOf(at.phase) > current ? nextDays(program) : undefined) ??
     daySetAt(program, at)?.days ??
     intakeDays(intake)
-  const counts = countsFrom(weeksPerPhase, (at) => trainingDays(at).length)
+  const counts = countsFrom(program, (at) => trainingDays(at).length)
 
   /**
    * Where a week's dates count from: the latest known start at or before it.
@@ -255,10 +258,13 @@ export function inProgram(
   slot: { phase: string; week: number; day: number }
 ): slot is WorkoutSlot {
   if (!intake || !(PHASES as readonly string[]).includes(slot.phase)) return false
-  const { weeksPerPhase, workoutsInWeek } = trainingSchedule(program, intake)
+  const { weeksIn, workoutsInWeek } = trainingSchedule(program, intake)
   const at = { phase: slot.phase as Phase, week: slot.week }
   return (
-    slot.week >= 1 && slot.week <= weeksPerPhase && slot.day >= 1 && slot.day <= workoutsInWeek(at)
+    slot.week >= 1 &&
+    slot.week <= weeksIn(at.phase) &&
+    slot.day >= 1 &&
+    slot.day <= workoutsInWeek(at)
   )
 }
 
@@ -406,20 +412,20 @@ export function daysAfterCheckIn(
   trainingDaySets?: TrainingDaySet[]
   nextPhaseDays?: undefined
 } {
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   const chosen = nextDays(program)
   const earliest = notBefore?.getTime() ?? -Infinity
   if (!hasDayRecord(program) && !chosen)
     return {
-      calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, weeksPerPhase, earliest),
+      calendarAnchors: anchorsAfterCheckIn(program, nextPhase, startedAt, earliest),
     }
 
   // A set can start its week on another weekday than the anchor's, so the
   // phase before ends by the record
   const previous = PHASES[PHASES.indexOf(nextPhase) - 1]
+  const schedule = trainingSchedule(program, intake)
   const previousEnd = previous
     ? addDays(
-        trainingSchedule(program, intake).weekStart({ phase: previous, week: weeksPerPhase }),
+        schedule.weekStart({ phase: previous, week: schedule.weeksIn(previous) }),
         7
       ).getTime()
     : -Infinity
@@ -427,7 +433,6 @@ export function daysAfterCheckIn(
     program,
     nextPhase,
     startedAt,
-    weeksPerPhase,
     Math.max(previousEnd, earliest)
   )
 

@@ -216,6 +216,9 @@ export const PAYOFF_MOTION_BASE64 = {
   get clean_and_jerk(): string {
     return require('./clean_and_jerk.wfm.ts').default
   },
+  get one_trip(): string {
+    return require('./one_trip.wfm.ts').default
+  },
   get golf_drive(): string {
     return require('./golf_drive.wfm.ts').default
   },

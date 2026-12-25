@@ -274,6 +274,114 @@ export function drawTrail(
   }
 }
 
+interface Tongue {
+  /** Across the fire, -1 to 1. */
+  at: number
+  width: number
+  height: number
+  lean: number
+}
+
+/**
+ * A fire that stands: three layers of tongues, each rising on its own clock. `round` is the
+ * radius of a ball it burns behind; without one it stands on the ground.
+ */
+export function drawFlame(
+  pen: Pen,
+  [x, y]: Point,
+  width: number,
+  height: number,
+  t: number,
+  colors: StreakColors,
+  { seed = 7, round = 0 }: { seed?: number; round?: number } = {}
+): void {
+  const redraw = Math.floor(t * REDRAWS)
+  const tongues = clamp(Math.round(width / 17), 2, 7)
+  for (let layer = 0; layer < 3; layer++) {
+    const w = width * [1, 0.74, 0.45][layer]
+    const h = height * [1, 0.7, 0.4][layer]
+    const count = tongues + (layer === 1 ? 1 : 0)
+    const lay = Array.from({ length: count }, (_, k): Tongue => {
+      const random = seeded(seed + layer * 97 + k * 13)
+      const pace = 2.2 + 2.4 * random()
+      const phase = random() * 6.28
+      const at = lerp(-0.72, 0.72, k / (count - 1)) + (random() - 0.5) * 0.14
+      const flicker =
+        Math.sin(t * pace + phase) * (0.5 + 0.5 * Math.sin(t * pace * 0.43 + phase * 2))
+      return {
+        at,
+        width: 1.5 / count + 0.1,
+        height: (1 - 0.62 * at * at) * (0.66 + 0.34 * flicker),
+        lean: Math.sin(t * pace * 0.8 + phase) * 0.5 - at * 0.35,
+      }
+    })
+    const jitter = seeded(seed + redraw * 7 + layer)
+    const depth = round ? round * 0.62 * [1, 0.8, 0.6][layer] : 3
+    pen.fillStyle = rgba(colors.fire[layer])
+    pen.beginPath()
+    pen.moveTo(x - w * 0.8, y + depth * 0.4)
+    pen.quadraticCurveTo(
+      x - w * 1.12,
+      y - h * 0.08,
+      x + w * (lay[0].at - lay[0].width * 0.5),
+      y - h * lay[0].height * 0.34
+    )
+    lay.forEach((tongue, k) => {
+      const top = h * tongue.height
+      const left = x + w * (tongue.at - tongue.width * 0.5)
+      const right = x + w * (tongue.at + tongue.width * 0.5)
+      const tipX = x + w * (tongue.at + tongue.lean * 0.32) + (jitter() - 0.5) * 3
+      const tipY = y - top
+      const next = lay[k + 1]
+      const foot =
+        y - h * (next ? Math.min(tongue.height, next.height) * 0.46 : tongue.height * 0.34)
+      pen.bezierCurveTo(
+        left - w * 0.02,
+        y - top * 0.62,
+        tipX - w * tongue.lean * 0.22,
+        y - top * 0.74,
+        tipX,
+        tipY
+      )
+      pen.bezierCurveTo(
+        tipX - w * tongue.lean * 0.1 + w * 0.03,
+        y - top * 0.72,
+        right + w * 0.05,
+        y - top * 0.66,
+        right,
+        foot
+      )
+    })
+    pen.quadraticCurveTo(x + w * 1.12, y - h * 0.08, x + w * 0.8, y + depth * 0.4)
+    pen.quadraticCurveTo(x, y + depth * 1.5, x - w * 0.8, y + depth * 0.4)
+    pen.fill()
+    if (layer === 2) continue
+    // A few dry strokes along each tongue
+    lay.forEach((tongue, k) => {
+      for (let j = 0; j < 3; j++) {
+        const random = seeded(seed + k * 31 + j * 7 + layer * 3 + redraw * (j + 1))
+        const from = tongue.at + (random() - 0.5) * tongue.width * 0.7
+        const low = y - h * tongue.height * (0.12 + 0.2 * random())
+        const high = y - h * tongue.height * (0.6 + 0.3 * random())
+        const tip = tongue.at + tongue.lean * 0.32
+        strokeInk(
+          pen,
+          [
+            [x + w * from, low],
+            [x + w * lerp(from, tip, 0.4), (low + high) / 2],
+            [x + w * lerp(from, tip, 0.8), high],
+          ],
+          1.5 + random() * 1.6,
+          seed + k * 9 + j + redraw,
+          colors.fire[layer ? 2 : 1],
+          colors,
+          { alpha: 0.55, taper: 8 }
+        )
+      }
+    })
+  }
+}
+
 /** Sparks over a box centred on `x`, rising from `y`. */
 export function drawSparks(
   pen: Pen,

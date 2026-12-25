@@ -116,6 +116,8 @@ export function TodayHeader({ dateLabel, testID }: { dateLabel: string; testID: 
     // One id on both Today screens: the Maestro flows wait for it, in progress or not.
     <XStack
       testID="today-heading"
+      // The streak's fire rises behind the date
+      z={1}
       accessible
       accessibilityRole="header"
       accessibilityLabel={dateLabel}

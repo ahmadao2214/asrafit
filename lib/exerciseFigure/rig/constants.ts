@@ -130,6 +130,8 @@ export const ENV_KIND_ID = {
   rower: 12,
   ski_erg: 13,
   air_bike: 14,
+  sled: 15,
+  tank: 16,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_goal: 101,
   volleyball_net: 102,
@@ -209,6 +211,41 @@ export const ROWER_HANDLE = {
   hook: 0.06,
   chainR: 0.0065,
 } as const
+
+/**
+ * A push sled on two runners, and the tank, the same frame on four wheels. In its own frame: origin
+ * on the floor under the plate post, front towards -Y, the two poles at the back. envDims = [each
+ * strap handle's distance from the centre line, its height, how far it is in front of the origin,
+ * the top of the poles]. The first three are 0 when the athlete pushes the poles and there is no strap.
+ */
+export const SLED = {
+  pole: { x: 0.22, y: 0.3, r: 0.018 },
+  /** The strap is clipped to the front crossbar. Points are [y, z]. */
+  hook: [-0.34, 0.13],
+  /** Each runner from its back end to the tip of its turned-up front. */
+  runner: [
+    [0.33, 0.026],
+    [-0.22, 0.026],
+    [-0.29, 0.038],
+    [-0.335, 0.07],
+    [-0.36, 0.13],
+    [-0.365, 0.185],
+  ],
+  runnerR: 0.026,
+  deck: 0.1,
+  post: { top: 0.46, r: 0.024 },
+  plates: { r: 0.185, thick: 0.052, count: 3 },
+} as const
+export const TANK = {
+  pole: { x: 0.25, y: 0.3, r: 0.018 },
+  hook: [-0.36, 0.2],
+  wheel: { x: 0.285, y: 0.235, r: 0.125, half: 0.032 },
+  deck: 0.215,
+  post: { top: 0.5, r: 0.024 },
+  plates: { r: 0.16, thick: 0.052, count: 3 },
+} as const
+/** A handle on the end of the strap: half its length, its radius, and how far ahead its webbing meets. */
+export const STRAP = { half: 0.062, r: 0.015, meet: 0.15, webR: 0.007 } as const
 
 /** The rower's sliding seat: origin at the middle of its top surface. */
 export const ROWER_SEAT = { half: [0.155, 0.135, 0.022], carriage: [0.05, 0.1] } as const
@@ -389,8 +426,30 @@ export const VENUE = {
   golf_tee: { x: -0.791, y: -0.054, top: 0.065 },
 } as const
 
-/** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
+/**
+ * The hexagonal trap bar the athlete stands in (metres, origin midway between the handles, X along
+ * the sleeves, -Y forward). The side handles run front to back at TRAPBAR_HALF_GRIP_X.
+ */
+export const TRAPBAR_HEX = {
+  /** Half length of the front and back rails, and how far each is from the middle. */
+  rail: 0.23,
+  depth: 0.34,
+  /** Where the two slanted tubes of each side meet, and the sleeve starts. */
+  corner: 0.47,
+  tubeR: 0.016,
+  gripR: 0.0175,
+  /** Half length of the dark grip on each handle. */
+  grip: 0.085,
+  sleeveR: 0.024,
+  sleeveTo: 0.72,
+  /** A full-size plate, so the bar rests on the floor with its handles this high. */
+  plateR: 0.22,
+  plate: [0.505, 0.575],
+} as const
+
+/** Half the distance between the trap bar's handles. Both renderers and build-trap-bar.ts use it. */
 export const TRAPBAR_HALF_GRIP_X = 0.31
+/** The rest of the earlier renderer's square trap bar (metres, origin midway between the hands). */
 export const TRAPBAR_HALF_LEN_Y = 0.26
 export const TRAPBAR_SLEEVE_TO = 0.72
 export const TRAPBAR_PLATE_R = 0.155

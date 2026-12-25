@@ -79,7 +79,27 @@ function gearColours(scheme: Scheme): string {
 }
 
 // Cords are thinner than an outline, so they take none: 255 is a code no other surface writes.
-const CORD = ' if((m>26.5 && m<27.5) || m>42.5){return vec4f(col,1.);}\n'
+const cord = (props: boolean) =>
+  ` if((m>26.5 && m<27.5) || ${props ? '(m>42.5 && m<59.5)' : 'm>42.5'}){return vec4f(col,1.);}\n`
+
+/** The first material of a scene's own props, and the first bone they hang on. */
+export const PROP_MATERIAL = 60
+export const PROP_BONE = 64
+
+/** What a scene brings along: how many bones its props have, and the sRGB of each material. */
+export interface PropPaint {
+  bones: number
+  colours: Readonly<Record<Scheme, readonly (readonly [number, number, number])[]>>
+}
+
+function propPaint({ colours }: PropPaint): string {
+  const rows = (scheme: Scheme) => {
+    const list = colours[scheme].map((c) => `vec3f(${c.map(f).join(',')})`)
+    return `array<vec3f,${list.length}>(${list.join(',')})`
+  }
+  return `fn propPaint(k:i32)->vec3f{var night=${rows('chalkboard')};var day=${rows('whiteboard')};return select(day[k],night[k],paint.bg.w<.5);}
+`
+}
 
 /** Paint for materials 40..47, sRGB: earth, grass, stone, water, its depths, a mat, its border and spray. */
 function placeColours(scheme: Scheme): string {
@@ -164,7 +184,7 @@ fn placePaint(k:i32)->vec3f{
  * Outside the gear program `scene.hair.z` and `.w` do the same for the athlete's left and right side
  * (`effort.ts`). Either both sides hold the same fade, or one is fully faded: that resting side is
  * drawn with no working muscle, except the core and lower back, which work on both sides at once. */
-const chalkShader = (gear: boolean, clear = false) => /* wgsl */ `
+const chalkShader = (gear: boolean, clear = false, props?: PropPaint) => /* wgsl */ `
 struct Scene {
  right:vec4f, dir:vec4f, up:vec4f,
  equipment:array<mat4x4f,3>,
@@ -185,7 +205,7 @@ struct Palette {
 @group(0) @binding(2) var<uniform> paint:Palette;
 @group(0) @binding(5) var kb:texture_3d<f32>;
 @group(0) @binding(6) var probe:sampler;
-fn grid(p:vec3f)->f32{
+${props ? `@group(0) @binding(7) var<uniform> props:array<mat4x4f,${props.bones}>;\n` : ''}fn grid(p:vec3f)->f32{
  let uv=(p.zyx/.007+vec3f(2.5,15.,15.5))/vec3f(44.,30.,31.);
  if(any(uv<vec3f(0.)) || any(uv>vec3f(1.))){return .014;}
  return (textureSampleLevel(kb,probe,uv,0.).x*255.-128.)*(.014/127.);
@@ -285,7 +305,7 @@ fn jointSide(j:u32)->i32{
 fn sideFade()->vec2f{return ${gear ? 'vec2f(paint.marker.w)' : 'max(vec2f(paint.marker.w),scene.hair.zw)'};}
 fn matrix(j:u32)->mat4x4f {
  if(j<55u){return bone[j];}
- if(j==58u){return scene.crank;}
+${props ? ` if(j>=${PROP_BONE}u){return props[j-${PROP_BONE}u];}\n` : ''} if(j==58u){return scene.crank;}
  return scene.equipment[j-55u];
 }
 fn deform(v:In)->Out{
@@ -386,8 +406,8 @@ fn apparatusPaint(i:i32)->vec3f{
  var day=${apparatusPaint('whiteboard')};
  return select(day[i],night[i],paint.bg.w<.5);
 }
-${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
- let N=normalize(v.normal);
+${gear ? GEAR_PAINT() : ''}${props ? propPaint(props) : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
+ ${props ? `var N=normalize(v.normal);if(v.mat.x>${PROP_MATERIAL - 0.5} && N.z<0.){N=-N;}` : 'let N=normalize(v.normal);'}
 
  let her=scene.hair.x>.5;
  let m=v.mat.x;var p=v.local;
@@ -443,7 +463,7 @@ ${gear ? GEAR_PAINT() : ''}@fragment fn chalkCel(v:Out)->@location(0) vec4f {
   let i=min(6,i32(m+.5)-10);
   col=apparatusPaint(i);
   if(i==0){col=mix(col,apparatusPaint(1),1.-smoothstep(.036-stitchWidth,.036+stitchWidth,stitch));}
-${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
+${props ? `  if(m>${PROP_MATERIAL - 0.5}){col=propPaint(i32(m+.5)-${PROP_MATERIAL});}else\n` : ''}${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPaint(i32(m+.5)-17,p);}\n' : ''}  col=col*select(.9+.1*shade,.76+.24*shade,i<3 || i>5)+.06*catchlight;
  }else if(m<6.5){
   col=paint.trim.rgb*(.5+.55*shade)+.115*catchlight;
  }else if(m<7.5){
@@ -545,7 +565,7 @@ ${gear ? '  if(m>39.5){col=placePaint(i32(m+.5)-40);}else if(m>16.5){col=gearPai
  if(inside>.86){if(glow>=.999){material=8.;}else if(material<3.5){material=10.+material;}}
  if(seat && ax<.007){material=9.;}
  if(v.gone>0.){col=mix(col,paint.bg.rgb,v.gone);material=14.;}
-${gear ? CORD : ''} return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
+${gear ? cord(!!props) : ''} return vec4f(col,(material*16.+round(clamp(N.z,0.,1.)*15.))/255.);
 }
 @group(0) @binding(3) var lit:texture_multisampled_2d<f32>;
 @group(0) @binding(4) var depth:texture_depth_multisampled_2d;
@@ -663,3 +683,5 @@ export const CHALK_SHADER = chalkShader(false)
 export const CHALK_GEAR_SHADER = chalkShader(true)
 /** Both again with no ground behind the figure, for a picture that has its own (the streak's fire). */
 export const clearChalkShader = (gear: boolean) => chalkShader(gear, true)
+/** The gear program with props of a scene's own. `clear` as above. */
+export const propShader = (props: PropPaint, clear: boolean) => chalkShader(true, clear, props)

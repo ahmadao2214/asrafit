@@ -7,7 +7,7 @@ Check email and Google on every platform. Preview and production iOS builds with
 ## Sub-features
 
 - Returning Google and Apple sign-in never create accounts. A new identity must go through First Run. The retired Google callback returns to the root without transferring a sign-in to signup.
-- `sign-in-screen`: the `Sign in` heading, the supporting line, the email field, Send code, and Build your play are visible.
+- `sign-in-screen`: the `Sign in` heading, the email field, Send code, and Build your play are visible.
 - `web-document-hydration`: Router 58's custom HTML forwards document-context attributes, head assets and body scripts. The static export must hydrate past `Loading...`; the screen flow also asserts the sign-in control IDs. A successful export alone does not prove hydration.
 - `sign-in-email-focus`: tapping the email field leaves Send code on screen and does not start a session.
 - `sign-in-today`: with a fresh onboarded persona, sending a code and entering `424242` shows the `today-heading` date heading and the Today workout card.
@@ -23,7 +23,7 @@ Check email and Google on every platform. Preview and production iOS builds with
 Preconditions: `node scripts/verify/run.mjs doctor` passed, and `node scripts/verify/run.mjs launch` is serving the export. No Clerk session is stored in Maestro's browser.
 
 - Open the served URL: `.maestro/sign-in-screen.yaml` launches `${VERIFY_URL}` with a cleared browser state.
-- Expect `Sign in`, `Enter your email and we will send a sign-in code.`, `Email address`, and `Send code`.
+- Expect `Sign in`, `Email address`, and `Send code`.
 - Tap `Email address`.
 - Expect `Send code` to still be visible. The screen-only flow does not press it.
 - `node scripts/verify/run.mjs all sign-in` requires the e2e URL. The web entry `.maestro/web/sign-in.yaml` sets `url: ${VERIFY_URL}`, launches, and runs `.maestro/journeys/sign-in.yaml`. That journey starts evidence, runs `.maestro/subflows/_open-sign-in.yaml` (the First Run, then `I have an account`), runs `.maestro/subflows/_sign-in.yaml` with `PERSONA_EMAIL` (email, Send code, then `424242`), expects `today-heading` and `Today`, waits for `today-workout-card` and `Start Workout`, presses browser Back and waits for `today-workout-card` again with no First Run promise, opens Profile, then `/settings#sign-out`, taps Sign out, expects First Run, visits `/google-save-callback`, checks First Run again (`06-retired-callback`), and stops evidence. The shared files do not launch. The signed-out screen check, which never submits, is `node scripts/verify/run.mjs screen`.
@@ -33,7 +33,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, and `node scripts/ve
 
 - The submitted path uses a new `e2e.<timestamp>+clerk_test@example.com` user on `wander-fit-e2e`. It does not use the shared manual account.
 - A missing Clerk publishable key leaves the page on `Loading...`.
-- The controls are `sign-in-email-input`, `sign-in-send-code`, `sign-in-code-input-digit-0` to `-5`, `sign-in-verify-code`, `sign-in-different-email`, and `sign-in-build-plan`. Maestro targets each digit separately using its unique `nativeID`. Pasting a full code also fills all six cells. Save plan uses a single `save-plan-code` field.
+- The controls are `sign-in-email-input`, `sign-in-send-code`, `sign-in-code-input-digit-0` to `-5`, `sign-in-verify-code`, `sign-in-different-email`, and `sign-in-build-plan`. Maestro targets each digit separately using its unique `nativeID`. Pasting a full code also fills all six cells. Typing over a digit in the first cell replaces only that digit: only this journey asks the shared sign-in steps to check it (`RETYPE_FIRST_DIGIT`, screenshot `02a-first-digit-replaced`). Save plan uses a single `save-plan-code` field.
 - Clerk development instances with email codes enabled accept the fixed test code for test addresses.
 - Maestro web matches a React Native Web `testID` with `id:`. Include the accessibility label as an alternative when the driver reports it instead.
 - The card renders with the program. The deploy step generates the program templates, so the title becomes the workout name; this flow still asserts only the card, not the name.

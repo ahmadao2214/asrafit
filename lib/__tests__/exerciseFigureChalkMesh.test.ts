@@ -160,7 +160,11 @@ describe('chalk mesh: equipment()', () => {
     ['aggressive_dribble', { prop: 'medball' }],
     ['trap_bar_carry', { prop: 'trapbar' }],
     ['tall_kneeling_pallof_hold', { prop: 'dowel', env: 'wall' }],
-    ['tank_pull', { env: 'box' }],
+    ['box_jump', { env: 'box' }],
+    ['sled_push', { env: 'sled' }],
+    ['sled_pull', { env: 'sled' }],
+    ['tank_push', { env: 'tank' }],
+    ['tank_pull', { env: 'tank' }],
     ['pull_up', { env: 'highbar' }],
     ['trx_row', { env: 'lowbar' }],
     ['foam_roll_adductors', { env: 'foam_roller' }],
@@ -205,8 +209,8 @@ describe('chalk mesh: equipment()', () => {
     expect(Math.abs(vol('stability_ball_plank') / ((4 / 3) * Math.PI * ball ** 3) - 1) < 0.02).toBe(
       true
     )
-    const [x, y, z] = load('tank_pull').consts.envDims!
-    expect(Math.abs(vol('tank_pull') / (4 * x * y * z) - 1) < 0.03).toBe(true)
+    const [x, y, z] = load('box_jump').consts.envDims!
+    expect(Math.abs(vol('box_jump') / (4 * x * y * z) - 1) < 0.03).toBe(true)
   })
 
   it('caches the kettlebell, never the clip mesh', () => {
@@ -344,7 +348,7 @@ describe('Chalk-Cel playback geometry', () => {
   const body = sculpt().buffers().v
   const points = Array.from({ length: body.length / VERTEX_FLOATS }, (_, i) => fields(body, i))
   const shoes = points.filter((p) => p.mat >= 3 && p.mat < 6)
-  it.each(['box_jump', 'lateral_step_up', 'feet_elevated_inverted_row', 'sled_pull', 'tank_pull'])(
+  it.each(['box_jump', 'lateral_step_up', 'feet_elevated_inverted_row'])(
     '%s: keeps both shoes clear of the platform throughout the loop',
     (slug) => {
       const id = teachingClipForSlug(slug)!

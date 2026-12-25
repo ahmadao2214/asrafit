@@ -100,7 +100,7 @@ The flow layout and the Maestro findings for this suite are in `.maestro/flow-la
 
 ### Two Test Runners: `bun test` and Jest
 
-Pure-Node tests run natively on **`bun test`** (about 5s for ~4,000 tests). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
+Pure-Node tests run natively on **`bun test`** (most files take a fraction of a second; `SLOW_BUN_FILES` in `scripts/ci/node-test-split.cjs` lists the slow ones). Components, screens, the Chromium integration suite and a few Node files that need Jest-only features run on **Jest**, in one run with two projects (`jest.config.js`). `scripts/ci/node-test-split.cjs` owns the split, and `scripts/ci/ci.test.mjs` checks that every Node test file belongs to exactly one runner.
 
 | Runner                                      | Directories                                                                                                                            | File type                               | Environment                                                                                                                                                                                                                |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,6 +137,7 @@ Copy the setup from the nearest example rather than starting from scratch. A com
 ### Running Tests
 
 ```bash
+bun run test:changed             # only the tests your branch can have changed, on both runners (--list shows them)
 bun run test                     # every test once: bun test, then Jest
 bun run test -- <pattern>        # routes matching file(s) to bun test and/or Jest automatically
 bun run test:unit                # bun test only (pure-Node tests)
@@ -147,7 +148,7 @@ bun run test:ci                  # CI mode: bun test --randomize, then jest --ci
 bun run typecheck                # tsgo --noEmit over the whole project, tests included (typecheck:tsc for tsc fallback)
 ```
 
-Before opening a PR, `bun run test:ci`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. CI blocks a merge on all four and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as two `Unit tests (Bun n/2)` shards, which the required `Unit tests (Bun)` check waits for, plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
+Before opening a PR, `bun run test:changed`, `bun run typecheck`, `bun run lint` and `bun run format:check` should pass. Leave the full suite to CI: it finishes in about 90 seconds there, and here it takes the machine from every other agent. Run it locally only to chase a failure that needs it. A change to a file every test goes through, such as `package.json` or a patch, prints a warning: only CI covers those. CI blocks a merge on the full suite, types, lint and format, and on the web flows (`Web E2E (advisory)`, required despite its name). In CI (`.github/workflows/checks.yml`) the unit tests run as two `Unit tests (Bun n/2)` shards, which the required `Unit tests (Bun)` check waits for, plus four parallel `Unit tests (Jest RN n/4)` shards, and typecheck, lint and format run together in `Typecheck, lint & format`. Bun is the only package manager (`bun install`). Never delete or regenerate `bun.lock`: that moves every dependency at once. Patch the entries you need and pin new ones.
 
 ### What's new
 

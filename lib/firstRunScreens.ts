@@ -5,6 +5,7 @@
  * call these, so the rules are tested without rendering.
  */
 import {
+  hasDateAnswer,
   hasUnfinishedGear,
   DEFAULT_TRAINING_DAYS,
   normalizeTrainingDays,
@@ -115,11 +116,12 @@ export function needsEquipment(answers: FirstRunAnswers): boolean {
 export function firstUnanswered(
   answers: FirstRunAnswers,
   /** The sport asks for a position (`asksPosition`). */
-  positionAsked = false
+  positionAsked = false,
+  now = new Date()
 ): (typeof STEP_ROUTES)[keyof typeof STEP_ROUTES] {
   if (!answers.sportId) return STEP_ROUTES.sport
   if (positionAsked && answers.position === undefined) return STEP_ROUTES.position
-  if (answers.seasonStart === undefined) return STEP_ROUTES.season
+  if (!hasDateAnswer(answers, now)) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days
   if (needsEquipment(answers)) return STEP_ROUTES.equipment
   return STEP_ROUTES.about
