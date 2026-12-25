@@ -253,11 +253,11 @@ async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
   if (found.reason !== undefined) return refuse(found.reason)
   const { template, session, week, order, save } = found
 
-  const expectedIndexes = mainTemplateIndices(template.exercises)
+  const rows = await resolvedRows(ctx, who, template, { session, week })
+  const expectedIndexes = mainTemplateIndices(rows)
   if (!isOrderOf(exerciseOrder, expectedIndexes)) {
     return refuse('bad_order', { expectedIndexes })
   }
-  const rows = await resolvedRows(ctx, who, template, { session, week })
   return {
     ok: true as const,
     shown: {
@@ -265,7 +265,7 @@ async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
       ...dayExercises(rows, exerciseOrder),
       expectedIndexes,
     },
-    state: [template._id, session?.startedAt, normalizeExerciseOrder(order, template.exercises)],
+    state: [template._id, session?.startedAt, normalizeExerciseOrder(order, rows)],
     write: (ctx: MutationCtx) => save(ctx, exerciseOrder),
   }
 }
