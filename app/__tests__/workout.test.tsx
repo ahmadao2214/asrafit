@@ -461,6 +461,44 @@ describe('A workout', () => {
       expect(view.queryByTestId(row(second, '-remove'))).toBeNull()
     })
 
+    it('leaves a time being typed alone when another place arrives', async () => {
+      const view = await renderRoute()
+      await press(view, 'workout-place-open')
+      await press(view, 'workout-equipment-home')
+      await press(view, 'workout-place-close')
+      await press(view, 'workout-clock-open')
+      await press(view, 'workout-clock-type')
+      const field = () => view.getByTestId('workout-clock-field')
+      await act(async () => void fireEvent.changeText(field(), '4'))
+      const home = serverWorkout('lower', {}, [HOME])
+      const bare = { mode: 'home' as const, gear: [] }
+      mockQueries.home = { ...home, slot, places: [{ ...home.places[0], place: bare }] }
+      await act(async () => view.rerender(<WorkoutRoute />))
+      expect(field().props.value).toBe('4')
+      await act(async () => void fireEvent.changeText(field(), '45'))
+      await act(async () => void fireEvent(field(), 'submitEditing'))
+      expect(view.getByTestId('workout-clock-wheel', HIDDEN).props.accessibilityValue.now).toBe(45)
+      expect(view.getByLabelText('Training: Bodyweight. Change')).toBeTruthy()
+    })
+
+    it('holds the clock still while a start is on its way', async () => {
+      let fail: (error: Error) => void = () => {}
+      mockStart.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      const view = await renderRoute()
+      const wheel = () => view.getByTestId('workout-clock-wheel', HIDDEN)
+      const { now } = wheel().props.accessibilityValue
+      await start(view)
+      expect(wheel().props.onStartShouldSetResponder({ nativeEvent: { touches: [] } })).toBe(false)
+      await act(
+        async () =>
+          void fireEvent(wheel(), 'accessibilityAction', {
+            nativeEvent: { actionName: 'increment' },
+          })
+      )
+      await act(async () => fail(new Error('refused')))
+      expect(wheel().props.accessibilityValue.now).toBe(now)
+    })
+
     it('loads the plan of another place before its rows change', async () => {
       mockQueries.getWorkoutWithScaling = { ...template, equipmentGear: ['dumbbell', 'band'] }
       const view = await renderRoute()

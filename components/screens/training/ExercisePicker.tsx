@@ -2,7 +2,6 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Platform, Pressable, TextInput, type ViewStyle } from 'react-native'
 import { ChevronLeft, ChevronRight, Search } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
-import { useWhileOpen } from '../../../hooks/useWhileOpen'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import {
   bestPicks,
@@ -70,7 +69,7 @@ export function ExercisePicker({
     setGroup(null)
     setTyped('')
   }, [open])
-  const title = useWhileOpen(row ? `Swap ${row.name}` : 'Add exercise', open)
+  const title = row ? `Swap ${row.name}` : 'Add exercise'
   const page = search ? 'search' : group === null ? 'picks' : `group-${group}`
   return (
     <SystemSheet

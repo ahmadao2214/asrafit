@@ -82,6 +82,8 @@ export interface WorkoutEditorProps {
   heading: EquipmentSetup | null
   /** The Home gear this workout can use. */
   gear?: readonly string[]
+  /** Start is on its way: nothing changes any more. */
+  isLocked?: boolean
   /** Try a save that failed again. */
   retry: () => void
   /** Puts the list, the clock and the rest where the screen has them. */
@@ -105,6 +107,7 @@ export function WorkoutEditor({
   setPlace,
   heading,
   gear,
+  isLocked,
   retry,
   children,
 }: WorkoutEditorProps) {
@@ -171,6 +174,7 @@ export function WorkoutEditor({
     minutes: useMemo(() => minutesShown(workout, live), [workout, live]),
     step: (by) => steppedTime(workout, live, by),
     send: act,
+    isLocked,
   })
   const isFull = screen.clock === 'full'
   const height = useSharedValue(isFull ? CLOCK_HEIGHT : STRIP_HEIGHT)

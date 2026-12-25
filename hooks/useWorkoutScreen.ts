@@ -274,6 +274,7 @@ export function useWorkoutScreen(
           heading: workout.heading,
           // An older backend sends no list: offer every option
           gear: 'equipmentGear' in template ? template.equipmentGear : undefined,
+          isLocked: isStarting,
           retry: workout.retry,
         },
         reading: editing

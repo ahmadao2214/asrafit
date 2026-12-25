@@ -128,13 +128,15 @@ export function useWorkoutEditing({
     )
   }, [server, ready])
 
-  // Another place: its plan first, then the rows move to it
+  // Another place: its plan first, then the rows move to it. A time being typed is finished
+  // first, or its first figure would count as the time
+  const isTyping = editing?.screen.turn.is === 'typing'
   useEffect(() => {
-    if (!there || !heading || !ready) return
+    if (!there || !heading || !ready || isTyping) return
     dispatch({ type: 'SERVER', server: there, device: ready.device })
     act({ type: 'PLACE', to: heading })
     setHeading(null)
-  }, [there, heading, ready, dispatch, act])
+  }, [there, heading, ready, isTyping, dispatch, act])
   const places = editing?.workout.places
   const setPlace = useCallback(
     (to: EquipmentSetup) => {
