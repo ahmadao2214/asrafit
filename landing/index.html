@@ -1731,7 +1731,7 @@ function drawStreak(grow=false){
  const state=streakState(),key=JSON.stringify([state,weeksShown,[...missed],theme,!!burning])
  if(key===streakDrawn&&!grow)return
  streakDrawn=key
- $('count').innerHTML=state.out?'Light it again':!state.weeks?'One more lights it':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
+ $('count').innerHTML=state.out?'Light it again':!state.weeks?'':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
  $('risk').textContent=state.low?'Train or it goes out':''
  const focused=document.activeElement?.dataset?.week
  $('weeks').innerHTML=Array.from({length:WEEKS},(_,i)=>{

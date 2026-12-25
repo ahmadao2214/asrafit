@@ -502,7 +502,7 @@ export const getFullProgramCalendar = query({
           phase: slot.phase,
           week: slot.week,
           day: slot.day,
-          exerciseCount: countMainExercises(template.exercises),
+          exerciseCount: countMainExercises(ownSession?.rows ?? template.exercises),
           estimatedDurationMinutes: ownSession
             ? sessionMinutesOf(ownSession, template)
             : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, schedule.weeksPerPhase)),
@@ -550,7 +550,7 @@ export const getFullProgramCalendar = query({
                 phase: template.phase as Phase,
                 week: template.week,
                 day: template.day,
-                exerciseCount: countMainExercises(template.exercises),
+                exerciseCount: countMainExercises(session.rows ?? template.exercises),
                 // The dose that session had
                 estimatedDurationMinutes: sessionMinutesOf(session, template),
                 isCompleted: true,

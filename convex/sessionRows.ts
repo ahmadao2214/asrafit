@@ -1,0 +1,167 @@
+/**
+ * The rows of a workout as Start showed them, saved with the session
+ * (`gpp_workout_sessions.rows`), and the one place that writes and reads them.
+ * A refreshed plan, a new max or a change to the dose rules never reaches a
+ * workout already started.
+ *
+ * A row's position is its identity: `exercises`, `exerciseOrder` and
+ * `setLogProtectedSets` all point at it. So rows are never moved or taken out
+ * of the list, and new ones go at the end.
+ *
+ * Sessions from before rows were saved have none. `sessionDosedRows` (doses.ts)
+ * works theirs out from the template, as it always did.
+ */
+import { v, type Infer } from 'convex/values'
+import type { Doc, Id } from './_generated/dataModel'
+import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
+import type { PrescribedFields } from './intensityScaling'
+import type { LoadFields } from './suggestedLoads'
+
+export const sectionValidator = v.union(
+  v.literal('warmup'),
+  v.literal('main'),
+  v.literal('circuit'),
+  v.literal('finisher')
+)
+
+export const warmupPhaseValidator = v.union(
+  v.literal('foam_rolling'),
+  v.literal('mobility'),
+  v.literal('core_isometric'),
+  v.literal('core_dynamic'),
+  v.literal('walking_drills'),
+  v.literal('movement_prep'),
+  v.literal('power_primer')
+)
+
+/** A lift's suggested weight comes from one of these maxes. */
+const estimatedFromValidator = v.object({
+  slug: v.union(v.literal('back_squat'), v.literal('bench_press'), v.literal('trap_bar_deadlift')),
+  name: v.string(),
+  oneRepMax: v.number(),
+})
+
+/** A related lift's weight as a workout showed it when it started. */
+export const suggestedLoadValidator = v.object({
+  weight: v.number(),
+  source: v.union(v.literal('estimate'), v.literal('logged')),
+  /** The max an estimate came from. */
+  from: v.optional(estimatedFromValidator),
+})
+
+export const sessionRowValidator = v.object({
+  // The plan's exercise, and the one done in its place (the same one mostly)
+  sourceId: v.id('exercises'),
+  exerciseId: v.id('exercises'),
+  section: v.optional(sectionValidator),
+  warmupPhase: v.optional(warmupPhaseValidator),
+  // Marks the cooldown and the conditioning block
+  notes: v.optional(v.string()),
+  orderIndex: v.number(),
+  // The dose
+  sets: v.number(),
+  reps: v.string(),
+  restSeconds: v.number(),
+  tempo: v.optional(v.string()),
+  rpeTarget: v.optional(v.object({ min: v.number(), max: v.number() })),
+  percentOf1RM: v.optional(v.number()),
+  // The weight, and where it came from (`LoadFields`)
+  targetWeight: v.optional(v.number()),
+  loadSource: v.optional(v.union(v.literal('estimate'), v.literal('logged'))),
+  estimatedFrom: v.optional(estimatedFromValidator),
+  eachHand: v.optional(v.literal(true)),
+  hasOneRepMax: v.boolean(),
+  isBodyweight: v.boolean(),
+  // Skipped at Start: the equipment for it isn't there
+  equipmentSkipped: v.optional(v.literal(true)),
+})
+
+export type SessionRow = Infer<typeof sessionRowValidator>
+type SessionWithRows = Pick<Doc<'gpp_workout_sessions'>, 'rows' | 'exercises'>
+
+type ShownRow = Pick<
+  Doc<'program_templates'>['exercises'][number],
+  'exerciseId' | 'section' | 'warmupPhase' | 'notes' | 'orderIndex'
+> &
+  PrescribedFields &
+  LoadFields
+
+/** The rows Start showed, ready to save. */
+export function rowsToSave(
+  rows: readonly ShownRow[],
+  sourceIds: readonly Id<'exercises'>[],
+  skipped: ReadonlySet<number>
+): SessionRow[] {
+  return rows.map((row, i) => ({
+    sourceId: sourceIds[i],
+    exerciseId: row.exerciseId,
+    section: row.section,
+    warmupPhase: row.warmupPhase,
+    notes: row.notes,
+    orderIndex: row.orderIndex,
+    sets: row.scaledSets,
+    reps: row.scaledReps,
+    restSeconds: row.scaledRestSeconds,
+    tempo: row.tempo,
+    rpeTarget: row.rpeTarget && { min: row.rpeTarget.min, max: row.rpeTarget.max },
+    percentOf1RM: row.percentOf1RM,
+    targetWeight: row.targetWeight,
+    loadSource: row.loadSource,
+    estimatedFrom: row.estimatedFrom,
+    eachHand: row.eachHand,
+    hasOneRepMax: row.hasOneRepMax,
+    isBodyweight: row.isBodyweight,
+    ...(skipped.has(i) && { equipmentSkipped: true as const }),
+  }))
+}
+
+/** Saved rows in the shape every screen reads, with each exercise's catalogue entry. */
+export function shownRows(
+  rows: readonly SessionRow[],
+  exercises: ReadonlyMap<string, Doc<'exercises'>>
+) {
+  return rows.map(({ sourceId, ...row }) => {
+    const exercise = exercises.get(row.exerciseId)
+    const isSubstituted = row.exerciseId !== sourceId
+    return {
+      ...row,
+      exercise,
+      scaledSets: row.sets,
+      scaledReps: row.reps,
+      scaledRestSeconds: row.restSeconds,
+      isSubstituted,
+      substitutedExerciseSlug: isSubstituted ? exercise?.slug : undefined,
+    }
+  })
+}
+
+/** The saved row each log record belongs to, whatever order an older app sent the log in. */
+export function savedRowsByRecord(session: SessionWithRows) {
+  const rows = session.rows ?? []
+  const records = alignCompletionsToTemplate(rows, session.exercises)
+  return new Map(records.flatMap((record, i) => (record ? [[record, rows[i]] as const] : [])))
+}
+
+/**
+ * Whether the plan still lists what the session started from, place by place.
+ * If not, the session's order means nothing for the plan's exercises.
+ */
+export function matchesPlan(
+  session: Pick<SessionWithRows, 'rows'>,
+  plan: Doc<'program_templates'>['exercises']
+) {
+  const { rows } = session
+  return (
+    !rows ||
+    (rows.length === plan.length &&
+      rows.every(
+        (row, i) =>
+          row.sourceId === plan[i].exerciseId && isWarmupExercise(row) === isWarmupExercise(plan[i])
+      ))
+  )
+}
+
+/** The first saved main row for an exercise. */
+export function savedMainRow(session: Pick<SessionWithRows, 'rows'>, exerciseId: Id<'exercises'>) {
+  return session.rows?.find((row) => row.exerciseId === exerciseId && !isWarmupExercise(row))
+}
