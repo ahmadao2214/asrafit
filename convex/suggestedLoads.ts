@@ -20,6 +20,7 @@ import {
   isCoreLift,
   keepsPlan,
   loadFloor,
+  raiseLimit,
   weightIsEachHand,
   type CoreLift,
   type LoadDose,
@@ -57,7 +58,7 @@ export interface LoadFields {
    * too. Without a `targetWeight`, nothing they own can be used.
    */
   ownedFit?: OwnedFit
-  /** With `ownedFit`: the plan the next workout starts from. Start saves it. */
+  /** The plan behind the weight, which the next workout starts from. Start saves it. */
   unfitted?: Infer<typeof unfittedLoadValidator>
 }
 
@@ -92,10 +93,13 @@ interface Load {
   dose: LoadDose
 }
 
-/** What they lifted, and the suggestion behind it where that weight was only what they own. */
+/** What they lifted, and the suggestion behind it where they did what was shown. */
 interface LastLogged extends Load {
-  /** `estimatedFrom` is set while it is still an estimate: they have not lifted it. */
-  plan?: Load & Pick<LoadFields, 'estimatedFrom'>
+  /**
+   * `estimatedFrom` is set while it is still an estimate: they have not lifted
+   * it. `suggested` is what it came to in that workout, before fitting.
+   */
+  plan?: Load & Pick<LoadFields, 'estimatedFrom'> & { suggested: number }
 }
 
 /**
@@ -104,8 +108,9 @@ interface LastLogged extends Load {
  * app said "each hand" could be one dumbbell or both, so it isn't used. Nor is
  * a bar lift's from a home workout then, which could have been dumbbells.
  *
- * Lifting a weight fitted to what they own, as asked, says nothing about the
- * suggestion behind it (`keepsPlan`). That one carries on, neither up nor down.
+ * Lifting the weight shown, as asked, says nothing new about the suggestion
+ * behind it (`keepsPlan`). That one carries on, so rounding and fitting never
+ * add up from one phase to the next.
  */
 function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLogged | null {
   const snapshot = session.scalingSnapshot
@@ -128,24 +133,17 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
           profile: snapshot,
         })
   )
-  // What their own weights left on the row: 0 where none of them could be used
-  const shown = row?.ownedFit && (row.targetWeight ?? 0)
-  const planned = row?.ownedFit?.suggested
-  // Shown the plan itself, they are like anyone with nothing saved
-  const fitted =
-    shown !== undefined && planned !== undefined && shown < planned ? { shown, planned } : undefined
+  const planned = row?.ownedFit?.suggested ?? row?.targetWeight
+  // 0 where none of their own weights could be used
+  const shown = row?.targetWeight ?? 0
+  const fitted = planned !== undefined && shown < planned ? { shown, planned } : undefined
   const floor = loadFloor(exercise.slug, eachHand)
   const weight = carriedWeight(sets, dose.reps, floor, fitted)
   if (weight === null) return null
-  if (
-    !saved?.unfitted ||
-    shown === undefined ||
-    planned === undefined ||
-    !keepsPlan(sets, dose.reps, shown, planned)
-  )
+  if (!saved?.unfitted || planned === undefined || !keepsPlan(sets, dose.reps, shown, planned))
     return { weight, dose }
   const { weight: unfitted, from, ...unfittedDose } = saved.unfitted
-  const plan = { weight: unfitted, dose: unfittedDose }
+  const plan = { weight: unfitted, dose: unfittedDose, suggested: planned }
   return { weight, dose, plan: planned > weight ? { ...plan, estimatedFrom: from } : plan }
 }
 
@@ -239,7 +237,6 @@ export async function suggestLoads<R extends Row>(
       setup,
       homeWeights,
     })
-    if (!owned) return { ...row, ...load }
     const { reps, rpe, percent } = dose
     const unfitted = {
       weight,
@@ -248,6 +245,7 @@ export async function suggestLoads<R extends Row>(
       percent,
       from: load.estimatedFrom,
     }
+    if (!owned) return { ...row, ...load, unfitted }
     // Nothing they own can be used: back to effort, and the plan is kept
     if (owned.weight === undefined) return { ...row, ownedFit: owned.fit, unfitted }
     return { ...row, ...load, targetWeight: owned.weight, ownedFit: owned.fit, unfitted }
@@ -273,8 +271,12 @@ export async function suggestLoads<R extends Row>(
     // now, up or down, but never under what their last workout did
     const stillEstimate = !!last?.plan?.estimatedFrom && !!max?.oneRepMax
     if (last && !(stillEstimate && estimate && estimate >= convert(last))) {
-      const from: LastLogged['plan'] = last.plan && !stillEstimate ? last.plan : last
-      const weight = convert(from)
+      const plan = stillEstimate ? undefined : last.plan
+      const from: Load & Pick<LoadFields, 'estimatedFrom'> = plan ?? last
+      // A plan from a harder phase can be far over their last workout
+      const weight = plan
+        ? Math.min(convert(plan), raiseLimit(plan.suggested, last.dose, asked))
+        : convert(last)
       // Nothing lighter to offer after a miss: back to effort, never to an
       // estimate, which could be heavier than what they missed
       return weight > 0

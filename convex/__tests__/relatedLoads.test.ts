@@ -10,6 +10,7 @@ import {
   estimateLoad,
   keepsPlan,
   loadFloor,
+  raiseLimit,
   shareOfMax,
   weightIsEachHand,
   type LoadDose,
@@ -257,6 +258,17 @@ describe('convertLoad', () => {
  * barbell session to a very strong lifter. Each rule names the odd weights it
  * finds, so a changed ratio that reads wrong to a coach fails here.
  */
+describe('raiseLimit', () => {
+  it('is 10% or 5 lb more for a harder dose, and nothing more otherwise', () => {
+    expect(raiseLimit(150, TEN, SIX)).toBe(165)
+    expect(raiseLimit(20, TEN, SIX)).toBe(25)
+    expect(raiseLimit(22.5, TEN, SIX)).toBe(25)
+    expect(raiseLimit(150, SIX, SIX)).toBe(150)
+    expect(raiseLimit(150, SIX, TEN)).toBe(150)
+    expect(raiseLimit(150, { reps: '30s' }, SIX)).toBe(150)
+  })
+})
+
 describe('sample athletes', () => {
   const PHASES: Phase[] = ['GPP', 'SPP', 'SSP']
   const CATEGORIES: CategoryId[] = [1, 2, 3, 4]

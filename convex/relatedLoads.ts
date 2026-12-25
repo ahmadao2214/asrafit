@@ -266,10 +266,11 @@ function weightedSets(sets: readonly LoggedSet[], prescribedReps: string) {
 export const FAR_UNDER_PLAN = 0.75
 
 /**
- * Whether a workout leaves the suggestion behind a fitted weight as it was.
- * Every set reached its reps, and the heaviest was the weight `shown` (0 for
- * none), or a heavier one still far under the plan. A miss, a lighter weight or one near
- * the plan says something about the athlete, so it counts instead.
+ * Whether a workout leaves the suggestion behind its weight as it was. Every
+ * set reached its reps, and the heaviest was the weight `shown` (0 for none),
+ * or a heavier one still far under the plan, where their own weights made it
+ * lighter. A miss, a lighter weight or one near the plan says something about
+ * the athlete, so it counts instead.
  */
 export function keepsPlan(
   sets: readonly LoggedSet[],
@@ -321,20 +322,27 @@ export function carriedWeight(
 }
 
 /**
- * A logged weight moved from the dose it was lifted at to the one asked for
- * now. The same dose keeps it exactly. A harder one raises it by at most 10%,
- * or 5 lb where that is more. An easier one that comes out under `floor` is 0;
- * a weight the athlete really lifted under it still counts.
+ * The most to suggest after a workout planned `weight`: 10% more for a harder
+ * dose, or 5 lb where that is more, and nothing more for any other.
+ */
+export function raiseLimit(weight: number, from: LoadDose, to: LoadDose): number {
+  const before = shareOfMax(from)
+  const after = shareOfMax(to)
+  if (before === null || after === null || after - before < 1e-9) return weight
+  return Math.max(weight, roundDown(weight + Math.max(weight * MAX_RAISE, STEP)))
+}
+
+/**
+ * A weight moved from the dose it was for to the one asked for now. The same
+ * dose keeps it exactly, and a harder one raises it up to `raiseLimit`. An
+ * easier one that comes out under `floor` is 0; a weight the athlete really
+ * lifted under it still counts.
  */
 export function convertLoad(weight: number, from: LoadDose, to: LoadDose, floor = 0): number {
   const before = shareOfMax(from)
   const after = shareOfMax(to)
   if (before === null || after === null || Math.abs(after - before) < 1e-9) return weight
-  const exact = (weight * after) / before
-  if (after > before) {
-    const most = weight + Math.max(weight * MAX_RAISE, STEP)
-    return Math.max(weight, roundDown(Math.min(exact, most)))
-  }
-  const lighter = roundDown(exact)
-  return lighter >= floor ? lighter : 0
+  const converted = roundDown((weight * after) / before)
+  if (after > before) return Math.min(Math.max(weight, converted), raiseLimit(weight, from, to))
+  return converted >= floor ? converted : 0
 }
