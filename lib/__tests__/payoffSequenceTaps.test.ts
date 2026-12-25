@@ -86,20 +86,21 @@ function tapped(
 }
 
 describe('a tap in the middle of a move', () => {
-  it.each(BODY)('%s: nothing snaps, whenever it comes', (_chain, sport, categoryId) => {
-    for (const to of [...PAYOFF_PHASES, 'replay']) {
-      // Coarse steps over the whole move, then every frame around the worst of them.
-      const worst = { by: 0, what: '', tap: 0 }
-      const tryAt = (tap: number) => {
-        const got = tapped(sport, categoryId, to, tap)
-        if (got.by > worst.by) Object.assign(worst, got, { tap })
-      }
-      for (let tap = 2.6; tap < 4.2; tap += 0.1) tryAt(tap)
-      const near = worst.tap
-      for (let k = -3; k <= 3; k++) if (k) tryAt(near + k * FRAME)
-      if (process.env.TAPS) console.log(worst.by.toFixed(2), worst.what)
-      expect(worst.by > 1 ? worst.what : 'calm').toBe('calm')
+  const TAPS = BODY.flatMap(([chain, sport, categoryId]) =>
+    [...PAYOFF_PHASES, 'replay'].map((to) => ({ chain, to, sport, categoryId }))
+  )
+  it.each(TAPS)('$chain to $to: nothing snaps, whenever it comes', ({ to, sport, categoryId }) => {
+    // Coarse steps over the whole move, then every frame around the worst of them.
+    const worst = { by: 0, what: '', tap: 0 }
+    const tryAt = (tap: number) => {
+      const got = tapped(sport, categoryId, to, tap)
+      if (got.by > worst.by) Object.assign(worst, got, { tap })
     }
+    for (let tap = 2.6; tap < 4.2; tap += 0.1) tryAt(tap)
+    const near = worst.tap
+    for (let k = -3; k <= 3; k++) if (k) tryAt(near + k * FRAME)
+    if (process.env.TAPS) console.log(worst.by.toFixed(2), worst.what)
+    expect(worst.by > 1 ? worst.what : 'calm').toBe('calm')
   })
 
   it.each([

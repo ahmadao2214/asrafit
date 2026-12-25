@@ -361,7 +361,7 @@ function checkRower(consts: ClipConsts, loop: Sample[], athlete: Athlete, ran?: 
 
 // ------------------------------------------------------------------------------ breaking a motion
 
-type Fault = [fault: string, check: string, edit: (f: Sample, i: number) => void]
+type Fault = [fault: string, checks: string | string[], edit: (f: Sample, i: number) => void]
 const LEFT_ARM = ['upperarm_l', 'lowerarm_l', 'hand_l'] as const
 const LEFT_LEG = ['thigh_l', 'calf_l', 'foot_l'] as const
 
@@ -380,37 +380,30 @@ function flatten({ j }: Sample, [a, b, c]: readonly [string, string, string], mi
   j[b] = mirror ? sub(mul(on, 2), j[b]) : on
 }
 
-/** Each fault must trip its own check, and every check must be tripped by some fault. */
+/** Each fault must trip the checks it names, and every check must be named by some fault. */
 function testFaults(
   loop: Sample[],
   faults: Fault[],
-  check: (loop: Sample[], ran: Set<string>) => Record<string, string>
+  check: (loop: Sample[], ran?: Set<string>) => Record<string, string>
 ) {
-  // Each fault is run once, and the last test reads the same results.
-  const ran = new Set<string>()
-  const results = new Map<string, string[]>()
-  const caughtBy = ([fault, , edit]: Fault) => {
-    const names =
-      results.get(fault) ??
-      Object.keys(
-        check(
-          loop.map((f, i) => {
-            const g = copy(f)
-            edit(g, i)
-            return g
-          }),
-          ran
-        )
-      )
-    results.set(fault, names)
-    return names
-  }
-  it.each(faults)('catches %s', (...fault) => {
-    expect(caughtBy(fault)).toContain(fault[1])
+  const named = faults.flatMap(([, checks]) => checks)
+  const unnamed = (ran: Set<string>) => [...ran].filter((name) => !named.includes(name))
+
+  it.each(faults)('catches %s', (_fault, checks, edit) => {
+    const broken = loop.map((f, i) => {
+      const g = copy(f)
+      edit(g, i)
+      return g
+    })
+    const ran = new Set<string>()
+    expect(Object.keys(check(broken, ran))).toEqual(expect.arrayContaining([checks].flat()))
+    // Some checks may only run on a broken motion
+    expect(unnamed(ran)).toEqual([])
   })
   it('has every check fail for at least one fault', () => {
-    const caught = faults.flatMap(caughtBy)
-    expect([...ran].filter((name) => !caught.includes(name))).toEqual([])
+    const ran = new Set<string>()
+    check(loop, ran)
+    expect(unnamed(ran)).toEqual([])
   })
 }
 
@@ -490,7 +483,17 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
         if (f.phase > 0.03 && f.phase < 0.25) setElbows(f, 120)
       },
     ],
-    ['arms that never pull', 'arms pull once a stroke', (f) => setElbows(f, 165)],
+    [
+      'arms that never pull',
+      [
+        'arms pull once a stroke',
+        'drive: back before arms',
+        'finish: leaning back',
+        'finish: handle just below the ribs',
+        'finish: handle at the body',
+      ],
+      (f) => setElbows(f, 165),
+    ],
     ['arms that never pull, at the finish', 'finish: elbows bent', (f) => setElbows(f, 165)],
     [
       'a back that opens early',
@@ -618,7 +621,7 @@ describe.each(ATHLETES)('rower, %s athlete', (athlete) => {
     ],
     [
       'a handle turned across its chain',
-      'the chain never goes thin',
+      ['the chain never goes thin', 'the handle points along its chain'],
       (f, i) => {
         if (i === 60) [0, 0, 1].forEach((x, r) => (f.prop[r][1] = x))
       },
@@ -1029,7 +1032,7 @@ describe.each(ATHLETES)('ski erg, %s athlete', (athlete) => {
       ],
       [
         'handles pushed into the thighs',
-        'the handles clear the body',
+        ['the handles clear the body', 'fingers stay out of the thighs'],
         once(48, (f) => {
           f.prop[0][3] -= 0.1
         }),
