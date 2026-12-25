@@ -1,11 +1,12 @@
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { mutation } from './_generated/server'
-import { streakOf, type Streak, type StreakHold } from '../lib/streak'
+import { readStreak, streakOf, type Streak, type StreakHold, type StreakInput } from '../lib/streak'
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { athleteToday, isoDate, isRealDate, possibleDay, type AthleteDay } from './athleteClock'
 import { requireCurrentUser } from './authHelpers'
-import { addDays, calendarWeeks } from './trainingDays'
+import { loadProgramCompletion } from './programCompletion'
+import { addDays, calendarWeeks, parseDate } from './trainingDays'
 
 /** A tap made offline keeps its own date for this long. */
 const LATEST_ARRIVAL_DAYS = 14
@@ -20,25 +21,54 @@ export function localDayOf({ today, timezoneOffsetMinutes }: AthleteDay): LocalD
   return { today, timezoneOffsetMinutes: Math.min(720, Math.max(-840, offset)) }
 }
 
-/** The athlete's streak, from the program's finished workouts (lib/streak). */
-export function programStreak(
+type ProgramStreakArgs = [
   program: Doc<'user_programs'>,
   intake: Doc<'intake_responses'> | null,
   sessions: readonly Doc<'gpp_workout_sessions'>[],
-  localDay: LocalDay
-): Streak {
+  localDay: LocalDay,
+]
+
+function streakInput(...[program, intake, sessions, localDay]: ProgramStreakArgs): StreakInput {
   const { timezoneOffsetMinutes } = localDay
-  return streakOf({
+  return {
     completedAt: sessions.map((s) => s.completedAt ?? s.startedAt),
     workoutsPerWeek:
       intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3),
     plannedInWeek: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.due,
     holds: program.streakHolds,
     ...localDay,
-  })
+  }
 }
 
-/** The holds once the athlete says they're hurt or away today, or back. */
+/** The athlete's streak, from the program's finished workouts (lib/streak). */
+export function programStreak(...args: ProgramStreakArgs): Streak {
+  return streakOf(streakInput(...args))
+}
+
+/**
+ * The streak, and what to ask about it: the first day of the weeks that put the
+ * fire out, until the athlete says whether they were hurt or away. An answer from
+ * before it went out was about another fire.
+ */
+export function programFire(...args: ProgramStreakArgs): {
+  streak: Streak
+  askAway: string | null
+} {
+  const { streak, wentOut } = readStreak(streakInput(...args))
+  const answered = args[0].streakAwayAnsweredOn
+  const asked = !!wentOut && !!answered && answered >= wentOut.on
+  return { streak, askAway: wentOut && !asked ? wentOut.from : null }
+}
+
+/** On hold now: the last hold has no day back yet. */
+export function isHeld(holds: readonly StreakHold[] | undefined): boolean {
+  return !!holds?.some((hold) => hold.until === undefined)
+}
+
+/**
+ * The holds once the athlete says they're hurt or away today, or back. A tap that
+ * arrives late and is older than the last thing they said changes nothing.
+ */
 export function holdsAfter(
   holds: readonly StreakHold[],
   held: boolean,
@@ -46,10 +76,25 @@ export function holdsAfter(
 ): StreakHold[] {
   const open = holds.find((hold) => hold.until === undefined)
   if (held === !!open) return [...holds]
+  const lastSaid =
+    open?.from ??
+    holds
+      .flatMap(({ until }) => until ?? [])
+      .sort()
+      .at(-1)
+  // A day of slack: further west, the same day can still be yesterday
+  if (lastSaid && today < isoDate(addDays(parseDate(lastSaid), -1))) return [...holds]
   if (!open) return [...holds, { from: today }]
   // Back the same day (or further west than where it began): it held nothing
   const others = holds.filter((hold) => hold !== open)
   return today > open.from ? [...others, { from: open.from, until: today }] : others
+}
+
+/** The athlete's local date when they tapped, for a tap that can arrive days later. */
+function tappedOn({ today, timezoneOffsetMinutes }: LocalDay): string {
+  const now = athleteToday(possibleDay({ timezoneOffsetMinutes }))
+  const earliest = isoDate(addDays(now, -LATEST_ARRIVAL_DAYS))
+  return isRealDate(today) && today >= earliest && today < isoDate(now) ? today : isoDate(now)
 }
 
 /**
@@ -73,12 +118,57 @@ export const setHold = mutation({
       .withIndex('by_user', (q) => q.eq('userId', user._id))
       .first()
     if (!program) throw new Error('No program found')
-    const now = athleteToday(possibleDay({ timezoneOffsetMinutes }))
-    const earliest = isoDate(addDays(now, -LATEST_ARRIVAL_DAYS))
-    const tapped =
-      isRealDate(today) && today >= earliest && today < isoDate(now) ? today : isoDate(now)
     await ctx.db.patch(program._id, {
-      streakHolds: holdsAfter(program.streakHolds ?? [], held, tapped),
+      streakHolds: holdsAfter(
+        program.streakHolds ?? [],
+        held,
+        tappedOn({ today, timezoneOffsetMinutes })
+      ),
+      updatedAt: Date.now(),
+    })
+    return null
+  },
+})
+
+/**
+ * The answer to "Were you hurt or away?", asked once when the fire went out. Yes
+ * holds the weeks since the first short one, which gives the number back.
+ */
+export const answerAway = mutation({
+  args: {
+    away: v.boolean(),
+    /** The fire they were asked about: the calendar's `askAway`. */
+    about: v.string(),
+    today: v.string(),
+    timezoneOffsetMinutes: v.number(),
+    expectedClerkId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { away, about, today, timezoneOffsetMinutes, expectedClerkId }) => {
+    const user = await requireCurrentUser(ctx, expectedClerkId)
+    const program = await ctx.db
+      .query('user_programs')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .first()
+    if (!program) throw new Error('No program found')
+    const tapped = tappedOn({ today, timezoneOffsetMinutes })
+    const [intake, { everFinished }] = await Promise.all([
+      ctx.db.get(program.intakeResponseId),
+      loadProgramCompletion(ctx, program),
+    ])
+    const { askAway } = programFire(
+      program,
+      intake?.userId === user._id ? intake : null,
+      everFinished,
+      localDayOf({ today: tapped, timezoneOffsetMinutes })
+    )
+    // Answered already, lit again since, or an old answer about another fire
+    if (askAway !== about) return null
+    await ctx.db.patch(program._id, {
+      streakAwayAnsweredOn: tapped,
+      ...(away && {
+        streakHolds: [...(program.streakHolds ?? []), { from: about, until: tapped }],
+      }),
       updatedAt: Date.now(),
     })
     return null

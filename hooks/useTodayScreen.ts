@@ -8,6 +8,7 @@ import { useCurrentDate } from './useCurrentDate'
 import { usePauseAbandonedSession } from './usePauseAbandonedSession'
 import { useSlow } from './useSlow'
 import { useStartWorkout } from './useStartWorkout'
+import { useStreakHold, type HoldSave } from './useStreakHold'
 import { useTodaysWorkout } from './useTodaysWorkout'
 import { analytics } from '../lib/analytics'
 import { ATHLETE_TAB_ROUTES, type AthleteTabId } from '../lib/athleteTabs'
@@ -47,6 +48,10 @@ export interface TodayActions {
   /** A schedule row under the board (Up next is the first): that workout's detail. */
   onOpenUpNext: (templateId?: string, slot?: WorkoutSlot) => void
   onOpenCheckIn: () => void
+  /** "I'm back", on hold. */
+  onBack: () => void
+  /** The answer to "Were you hurt or away?" */
+  onAnswerAway: (away: boolean) => void
   onGetStarted: () => void
   onSelectTab: (tab: AthleteTabId) => void
 }
@@ -80,6 +85,11 @@ export type TodayScreenModel =
       athlete: Athlete
       /** The finished workout the streak may grow for (hooks/useStreakGrowth). */
       growsFor: string | null
+      /** The fire went out: ask whether the athlete was hurt or away. */
+      askAway: boolean
+      /** The hold, or its end, or that answer, is being saved. */
+      holdSaving: HoldSave | null
+      holdSlow: boolean
       /** The warm-up sheet opened from the card's warm-up row. */
       warmupSheet: { open: boolean; data: WarmupSheetContent | null; onClose: () => void }
       actions: TodayActions
@@ -144,6 +154,9 @@ export function useTodayScreen(): TodayScreenModel {
     api.gppWorkoutSessions.getById,
     activeSession ? { sessionId: activeSession._id } : 'skip'
   )
+  // A hold turned on from another device closes the warm-up, so nothing covers
+  // the campfire or comes back when the hold ends
+  if (warmupOpen && programState?.streakHeld) setWarmupOpen(false)
   // The order a discarded try left, and once the workout is done, what it took
   const todaySession = useQuery(
     api.gppWorkoutSessions.getSessionForTemplate,
@@ -162,6 +175,8 @@ export function useTodayScreen(): TodayScreenModel {
   }, [discardSlow])
   // A session left without Exit stops counting time once Today shows it
   usePauseAbandonedSession(ending ? null : activeSession)
+
+  const hold = useStreakHold(user)
 
   if (authLoading) return { status: 'loading' }
   if (!user) return { status: 'signed-out' }
@@ -234,13 +249,14 @@ export function useTodayScreen(): TodayScreenModel {
     }
   }
 
-  // A finished day shows the streak, with the session it grows for unless a
-  // check-in comes first; a rest day the streak and the next workout. Neither
-  // shows without them
+  // On hold Today is the campfire, whatever the day. A finished day shows the
+  // streak, with the session it grows for unless a check-in comes first; a rest
+  // day the streak and the next workout. Neither shows without them
   const boardLoading = todayWorkout?.done
     ? todaySession === undefined || calendar === undefined || reassessment === undefined
     : !todayWorkout && calendar === undefined
-  if (programState && boardLoading) return { status: 'loading' }
+  const holdLoading = !!programState?.streakHeld && calendar === undefined
+  if (programState && (boardLoading || holdLoading)) return { status: 'loading' }
 
   // A server from before the streak, or before its days this week, has none to show
   const streak =
@@ -294,7 +310,13 @@ export function useTodayScreen(): TodayScreenModel {
     locked,
     checkInSaving,
     athlete: athleteForGender(user.gender),
-    growsFor: todayWorkout?.done && streak && !checkInDue ? (todaySession?._id ?? null) : null,
+    growsFor:
+      todayWorkout?.done && streak && streak.fire !== 'held' && !checkInDue
+        ? (todaySession?._id ?? null)
+        : null,
+    askAway: !!calendar?.askAway && reassessment !== undefined && !checkInDue,
+    holdSaving: hold.saving,
+    holdSlow: hold.slow,
     warmupSheet: {
       open: warmupOpen && warmupSheetData !== null,
       data: warmupSheetData,
@@ -326,6 +348,8 @@ export function useTodayScreen(): TodayScreenModel {
         if (id) router.push(workoutRoute(id, { slot: copy }) as never)
       },
       onOpenCheckIn: () => router.push('/(reassessment)/celebration' as never),
+      onBack: () => void hold.send('back'),
+      onAnswerAway: (away) => void hold.send(away ? 'yes' : 'no', calendar?.askAway ?? ''),
       onGetStarted: () => router.replace('/'),
       onSelectTab,
     },
