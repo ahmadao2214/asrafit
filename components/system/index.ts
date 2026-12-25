@@ -25,7 +25,13 @@ export {
   numeric,
 } from './Typography'
 
-export { TextScalePreview, useFontScale, useScaledType, useTextScalePreview } from './textScale'
+export {
+  TextScalePreview,
+  useDrawnLine,
+  useFontScale,
+  useScaledType,
+  useTextScalePreview,
+} from './textScale'
 
 export { ActionButton, TextAction, type TextActionIcon } from './Button'
 export { StatusNote } from './StatusNote'

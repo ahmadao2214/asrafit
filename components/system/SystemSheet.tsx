@@ -14,6 +14,7 @@ import {
   Keyboard,
   Platform,
   TextInput,
+  View as NativeView,
   useWindowDimensions,
   type KeyboardMetrics,
   type ScrollViewInstance,
@@ -189,11 +190,6 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
       !el.hasAttribute('disabled') &&
       el.getAttribute('aria-disabled') !== 'true'
   )
-}
-
-/** The percent of the screen that holds this many points, up to `most`. */
-function fitSnapPoint(points: number, screen: number, most: number): number {
-  return Math.min(most, Math.ceil((points / screen) * 1000) / 10)
 }
 
 /** Web: script can move focus to the title, Tab skips it, and it draws no ring. */
@@ -599,21 +595,21 @@ export function SystemSheet({
   const scrimColor = hexWithAlpha(scrimBase, MUTED_ALPHA)
   const grabColor = hexWithAlpha(wordsHex, GRAB_ALPHA)
 
-  const activeSnapPoints = isTight
+  const askedSnapPoints = isTight
     ? [safeSnapPoint]
     : isKeyboardVisible || keyboardComing
       ? keyboardSnapPoints
-      : fits && headerHeight > 0 && contentHeight > 0
-        ? [
-            // The overlay, not the window: on web the window's height drops with the keyboard,
-            // and the sheet is laid out in the page.
-            fitSnapPoint(
-              FRAME_TOP + headerHeight + contentHeight,
-              viewportHeight || paneHeight,
-              fitContentUpTo
-            ),
-          ]
-        : snapPoints
+      : snapPoints
+  // The overlay, not the window: on web the window's height drops with the keyboard, and the
+  // sheet is laid out in the page.
+  const room = viewportHeight || paneHeight
+  const points = (percent: number) => Math.round((room * percent) / 100)
+  const isMeasured = headerHeight > 0 && contentHeight > 0
+  const activeSnapPoints = !fits
+    ? askedSnapPoints
+    : isMeasured && askedSnapPoints === snapPoints
+      ? [Math.min(points(fitContentUpTo), Math.ceil(FRAME_TOP + headerHeight + contentHeight))]
+      : askedSnapPoints.map(points)
   const sheetAnimationConfig = reducedMotion !== false ? ({ type: 'direct' } as const) : undefined
 
   const headerContent = (
@@ -670,9 +666,9 @@ export function SystemSheet({
     </>
   )
   const header = fits ? (
-    <YStack onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
+    <NativeView onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
       {headerContent}
-    </YStack>
+    </NativeView>
   ) : (
     headerContent
   )
@@ -683,6 +679,10 @@ export function SystemSheet({
       open={open}
       onOpenChange={onOpenChange}
       snapPoints={activeSnapPoints}
+      // From a percentage, Tamagui works the screen's height out of the sheet's last measured
+      // one. A sheet whose height changes would go below the screen until it is measured again,
+      // and on web nothing off the screen is measured.
+      snapPointsMode={fits ? 'constant' : 'percent'}
       dismissOnSnapToBottom={dismissOnSnapToBottom}
       animationConfig={sheetAnimationConfig}
     >
@@ -793,20 +793,27 @@ export function SystemSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   {isTight ? header : null}
-                  <YStack
-                    testID={testID ? `${testID}-content` : undefined}
-                    pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
-                    gap="$4"
+                  {/*
+                    React Native's own view: on web it reports a new height at once, and
+                    Tamagui's looks for one four times a second.
+                  */}
+                  <NativeView
                     onLayout={
                       fits
                         ? (event) => setContentHeight(event.nativeEvent.layout.height)
                         : undefined
                     }
                   >
-                    <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
-                      {children}
-                    </SheetCaretContext.Provider>
-                  </YStack>
+                    <YStack
+                      testID={testID ? `${testID}-content` : undefined}
+                      pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
+                      gap="$4"
+                    >
+                      <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
+                        {children}
+                      </SheetCaretContext.Provider>
+                    </YStack>
+                  </NativeView>
                 </ScrollView>
               </YStack>
             </ReplayMask>

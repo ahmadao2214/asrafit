@@ -44,19 +44,22 @@ describe('SystemSheet that fits its content', () => {
       fireEvent(view.getByTestId('sheet-content'), 'layout', layout(content))
     }
     const height = () => view.UNSAFE_getByType(Sheet).props.snapPoints
-    return { ...view, measure, height }
+    const mode = () => view.UNSAFE_getByType(Sheet).props.snapPointsMode
+    return { ...view, measure, height, mode }
   }
 
   it('is as tall as its header and content, up to its limit', () => {
-    const { measure, height } = open(92)
-    expect(height()).toEqual([45])
+    const { measure, height, mode } = open(92)
+    // In percent, a change of height puts the sheet below the screen (see SystemSheet).
+    expect(mode()).toBe('constant')
+    expect(height()).toEqual([450])
     // 9 above the header, on a screen 1000 tall.
     measure(66, 225)
-    expect(height()).toEqual([30])
+    expect(height()).toEqual([300])
     measure(66, 325)
-    expect(height()).toEqual([40])
+    expect(height()).toEqual([400])
     measure(66, 2000)
-    expect(height()).toEqual([92])
+    expect(height()).toEqual([920])
   })
 
   // A short sheet sits behind the iPhone's keyboard, so it can't wait for it to finish opening.
@@ -70,8 +73,8 @@ describe('SystemSheet that fits its content', () => {
     const { measure, height } = open(92)
     measure(66, 225)
     act(() => listeners.keyboardWillShow())
-    expect(height()).toEqual([88])
+    expect(height()).toEqual([880])
     act(() => listeners.keyboardWillHide())
-    expect(height()).toEqual([30])
+    expect(height()).toEqual([300])
   })
 })

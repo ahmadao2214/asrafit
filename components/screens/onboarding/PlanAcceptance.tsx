@@ -12,14 +12,22 @@ import * as WebBrowser from 'expo-web-browser'
 import { XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { acceptanceParts, acceptanceText, LEGAL_URLS } from '../../../lib/legal'
+import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
 import type { AgeGroup } from '../../../types'
-import { Supporting, TickMark, focusOn, spaceActivates } from '../../system'
+import { Supporting, TickMark, focusOn, spaceActivates, useDrawnLine } from '../../system'
 
 export const ACCEPT_HINT = 'Check this box to continue'
+
+/** Keeps a document's name on one line. */
+const NO_BREAK = '\u00A0'
 
 /** How far the row rises when a button is tapped before the box is checked, and for how long. */
 const RISE = 6
 const RISE_MS = 300
+
+/** The square `TickMark` draws in, and the room above and below the sentence beside it. */
+const BOX = 28
+const SENTENCE_PAD = 12
 
 /**
  * Web only: Enter follows a link. The legal links are text inside a sentence,
@@ -57,6 +65,7 @@ export function PlanAcceptance({
 }: PlanAcceptanceProps) {
   const box = useRef<HostInstance>(null)
   const reduced = useReducedMotion()
+  const line = useDrawnLine(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
   const rise = useSharedValue(0)
   useEffect(() => {
     if (!asks) return
@@ -102,10 +111,11 @@ export function PlanAcceptance({
             {...spaceActivates(onToggle)}
             hitSlop={{ left: 10 }}
             style={{
-              // The drawn box sits 3pt inside its square: line its edge up with the buttons.
-              marginLeft: -3,
+              // The drawn box starts 2pt inside its square: line its edge up with the buttons.
+              marginLeft: -2,
               paddingRight: 9,
-              paddingVertical: 8,
+              paddingTop: SENTENCE_PAD + (line - BOX) / 2,
+              paddingBottom: 8,
               cursor: Platform.OS === 'web' ? 'pointer' : 'auto',
             }}
           >
@@ -114,7 +124,7 @@ export function PlanAcceptance({
           <Supporting
             flex={1}
             opacity={1}
-            py="$3"
+            py={SENTENCE_PAD}
             onPress={onToggle}
             cursor={Platform.OS === 'web' ? 'pointer' : undefined}
           >
@@ -138,7 +148,7 @@ export function PlanAcceptance({
                   }}
                   {...enterActivates(openLink)}
                 >
-                  {part.text}
+                  {part.text.replace(' ', NO_BREAK)}
                 </Supporting>
               )
             })}

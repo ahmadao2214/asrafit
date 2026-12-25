@@ -27,24 +27,28 @@ import {
   MUTED_OPACITY,
   Supporting,
   hexWithAlpha,
+  useDrawnLine,
   useScaledType,
   useSystemRoles,
 } from '../../system'
 import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
 
+const ALERT_ICON = 18
+
 /** What went wrong: an icon and the words at full strength. Never red (DESIGN.md). */
 export function ErrorLine({ children, testID }: { children: string; testID: string }) {
   const roles = useSystemRoles()
+  const line = useDrawnLine(TYPE_SCALE.supporting, MAX_FONT_SCALE.running)
   return (
     <XStack gap="$2" items="flex-start">
       <YStack
-        mt={1}
+        mt={(line - ALERT_ICON) / 2}
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         aria-hidden
         pointerEvents="none"
       >
-        <CircleAlert size={18} color={roles.words} />
+        <CircleAlert size={ALERT_ICON} color={roles.words} />
       </YStack>
       <Supporting
         testID={testID}
@@ -337,6 +341,13 @@ export function SheetField({
           fontSize={TYPE_SCALE.body.size}
           maxFontSizeMultiplier={MAX_FONT_SCALE.running}
           focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
+          {...(Platform.OS === 'web'
+            ? {
+                // The border shows the focus, and web doesn't know `submitBehavior`.
+                focusVisibleStyle: { outlineWidth: 0 },
+                blurOnSubmit: input.submitBehavior !== 'submit',
+              }
+            : null)}
           {...input}
         />
         {trailing ? (
