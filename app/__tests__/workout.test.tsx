@@ -404,6 +404,35 @@ describe('A workout', () => {
       expect(mockSave).not.toHaveBeenCalled()
     })
 
+    it('keeps changes under the copy it is, however it was opened (regression)', async () => {
+      // From History the link names no copy. Today looks for the one it shows
+      mockQueries.getWorkoutWithScaling = { ...template, slot }
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-remove'))
+      expect(await keptDrafts.read('user_1:template_1:GPP-2-1')).toMatchObject({ planKey: 'plan' })
+      expect(await keptDrafts.read('user_1:template_1:')).toBeNull()
+    })
+
+    it('keeps with a change what was sent before it', async () => {
+      jest.useFakeTimers()
+      try {
+        mockSave.mockReturnValueOnce(new Promise(() => {}))
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        const sent = mockSave.mock.lastCall![0].draft
+        await press(view, row(second, '-press'))
+        await press(view, row(second, '-remove'))
+        const kept = await keptDrafts.read('user_1:template_1:')
+        expect(kept?.sent).toEqual([JSON.parse(JSON.stringify(sent))])
+        expect(kept?.draft).not.toEqual(kept?.sent?.[0])
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
     it('opens with a change the server never got', async () => {
       const draft = {
         ...planDraft(GYM),
@@ -742,6 +771,38 @@ describe('A workout', () => {
       await start(view)
       expect(mockStart.mock.lastCall![0]).not.toHaveProperty('edited')
       expect(track).not.toHaveBeenCalled()
+    })
+
+    it('has its warm-up ahead when only a row was taken out before Start (regression)', async () => {
+      const [drill, squat, deadlift] = template.exercises
+      const set = { completed: false, skipped: false }
+      const open = { completed: false, skipped: false, sets: [set] }
+      const session = {
+        startedAt: 1,
+        template: { ...template, exercises: [drill, { ...squat, dropped: true }, deadlift] },
+        exercises: [
+          { exerciseId: drill.exerciseId, ...open },
+          {
+            exerciseId: squat.exerciseId,
+            completed: true,
+            skipped: true,
+            sets: [{ completed: true, skipped: true }],
+          },
+          { exerciseId: deadlift.exerciseId, ...open },
+        ],
+      }
+      mockQueries.getById = session
+      const view = await renderRoute()
+      const warmup = () => view.getByTestId('workout-detail-warmup').props.accessibilityLabel
+      const minutes = () => parseInt(view.getByTestId('workout-detail-line').props.children, 10)
+      const ahead = minutes()
+      expect(warmup()).not.toMatch(/Done/)
+
+      // Its last drill is ticked off in Execute
+      mockQueries.getById = { ...session, workoutStartedAt: 2 }
+      await act(async () => view.rerender(<WorkoutRoute />))
+      expect(warmup()).toMatch(/Done/)
+      expect(minutes()).toBeLessThanOrEqual(ahead)
     })
 
     it("shows its own session's dose, not today's plan (regression)", async () => {

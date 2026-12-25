@@ -76,11 +76,11 @@ export function readingRows(
 /** The minutes still to do, warm-up included until something is logged. */
 export function minutesLeft(
   exercises: readonly PlannedExercise[],
-  progress: readonly (Progress | undefined)[]
+  progress: readonly (Progress | undefined)[],
+  isWarmupDone: boolean
 ): number {
-  const hasBegun = progress.some((done) => done && (done.isOver || done.sets > 0))
   const left = exercises.map((row, i) => {
-    const isOver = progress[i]?.isOver || (hasBegun && isWarmupExercise(row))
+    const isOver = progress[i]?.isOver || (isWarmupDone && isWarmupExercise(row))
     const sets = row.equipmentSkipped || isOver ? 0 : setsOf(row) - (progress[i]?.sets ?? 0)
     return timedRow(row, Math.max(0, sets))
   })

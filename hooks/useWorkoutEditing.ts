@@ -54,17 +54,20 @@ export function useWorkoutEditing({
   userId,
   templateId,
   slot,
+  heldBy = slot,
   now,
   enabled,
 }: {
   userId: string | undefined
   templateId: Id<'program_templates'> | undefined
   slot: WorkoutSlot | undefined
+  /** The copy it turned out to be, when none was asked for: the phone keeps the changes under it. */
+  heldBy?: WorkoutSlot
   now: Date
   /** Before a start. Turned off, the changes on screen are let go. */
   enabled: boolean
 }) {
-  const visit = enabled && userId && templateId ? draftOf(userId, templateId, slot) : null
+  const visit = enabled && userId && templateId ? draftOf(userId, templateId, heldBy) : null
   const [phone, setPhone] = useState<Phone | null>(null)
   const [state, setState] = useState<Open | null>(null)
   const editing = state && state.visit === visit ? state.editing : null
