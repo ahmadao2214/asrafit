@@ -1,6 +1,7 @@
 import { RegisterSheet } from '../feedback/opener'
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -284,6 +285,12 @@ export function SystemSheet({
     if (open) return suspendSessionReplay()
   }, [open])
   useAndroidBackSheet(open, onBack ?? (() => onOpenChange(false)))
+  // Stable, because Tamagui draws its overlay again for each new onPress
+  const askToClose = useRef(onOpenChange)
+  useIsomorphicLayoutEffect(() => {
+    askToClose.current = onOpenChange
+  })
+  const pressOutside = useCallback(() => askToClose.current(false), [])
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
@@ -665,6 +672,9 @@ export function SystemSheet({
       modal
       open={open}
       onOpenChange={onOpenChange}
+      // Tamagui's own way hides the sheet before it asks, so one that stays open, to go back a
+      // page or to finish saving, was gone with `open` still true
+      dismissOnOverlayPress={false}
       snapPoints={activeSnapPoints}
       // From a percentage, Tamagui works the screen's height out of the sheet's last measured
       // one. A sheet whose height changes would go below the screen until it is measured again,
@@ -676,6 +686,7 @@ export function SystemSheet({
       <Sheet.Overlay
         testID={testID ? `${testID}-overlay` : undefined}
         bg={scrimColor}
+        onPress={pressOutside}
         onLayout={
           avoidKeyboard || fits
             ? (event) => setViewportHeight(event.nativeEvent.layout.height)

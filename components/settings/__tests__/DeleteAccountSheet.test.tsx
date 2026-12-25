@@ -1,6 +1,6 @@
 import React from 'react'
 import { Platform } from 'react-native'
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, userEvent } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
 import { dragSheet, webConfig } from '../../../jest/webSheet'
@@ -49,7 +49,25 @@ describe('DeleteAccountSheet', () => {
     expect(mockDelete).not.toHaveBeenCalled()
     expect(mockForget).not.toHaveBeenCalled()
   })
-  it('stays put when it is swiped down while it deletes, so a failure can be read', async () => {
+  it.each([
+    [
+      'swiped down',
+      async (
+        _view: ReturnType<typeof openSheet>,
+        { drag, release }: ReturnType<typeof dragSheet>
+      ) => {
+        drag(400)
+        release()
+      },
+    ],
+    [
+      'left with a tap outside',
+      (view: ReturnType<typeof openSheet>) =>
+        userEvent
+          .setup({ advanceTimers: jest.advanceTimersByTime })
+          .press(view.getByTestId('delete-account-sheet-sheet-overlay')),
+    ],
+  ])('stays put when %s while it deletes, so a failure can be read', async (_way, leave) => {
     jest.useFakeTimers()
     jest.replaceProperty(Platform, 'OS', 'web')
     jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -58,17 +76,16 @@ describe('DeleteAccountSheet', () => {
     const view = openSheet(webConfig)
     fireEvent.press(view.getByTestId('delete-account-continue'))
     fireEvent.changeText(view.getByTestId('delete-account-confirm-input'), 'DELETE')
-    const { top, drag, release } = dragSheet(view, 'delete-account-sheet-sheet')
-    const rest = top()
+    const finger = dragSheet(view, 'delete-account-sheet-sheet')
+    const rest = finger.top()
     fireEvent.press(view.getByTestId('delete-account-submit'))
-    drag(400)
-    release()
+    await leave(view, finger)
+    expect(view.close).not.toHaveBeenCalled()
     await act(async () => fail(new Error('network')))
     expect(view.getByTestId('delete-account-error')).toBeTruthy()
-    expect(top()).toBe(rest)
-    // It can be swiped away again once nothing is being deleted
-    drag(400)
-    release()
+    expect(finger.top()).toBe(rest)
+    // It lets go again once nothing is being deleted
+    await leave(view, finger)
     expect(view.close).toHaveBeenCalledWith(false)
   })
   it('allows retry after failure and discards the local queue before signing out', async () => {

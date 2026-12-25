@@ -310,6 +310,26 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertNotVisible: "Continue with Apple"
 - takeScreenshot: 07-save-plan
+# The health disclaimer shares the sheet. A swipe down leaves it there, and a tap outside goes
+# back to the plan. Either one used to hide the sheet for good, with the plan not saved.
+- tapOn:
+    id: "save-plan-link-disclaimer|Health & Fitness Disclaimer"
+- extendedWaitUntil:
+    visible: "Medical Clearance Required"
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 16%
+    end: 50%, 85%
+    duration: 400
+- waitForAnimationToEnd
+- assertVisible: "Medical Clearance Required"
+- tapOn:
+    point: 50%, 5%
+- extendedWaitUntil:
+    visible: "Save your plan"
+    timeout: 15000
+- waitForAnimationToEnd
 # Nothing is greyed out. A button tapped too early points at the box and starts nothing.
 - tapOn:
     id: "save-plan-email|Continue with email"
