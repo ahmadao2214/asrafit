@@ -293,7 +293,7 @@ describe('web flows', () => {
       'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
       'tapOn: "Skip"',
-      'tapOn: "Today"',
+      'id: "tab-today|Today"',
       'id: today-workout-card',
       'assertVisible: "Start Workout"',
       'takeScreenshot: 10-first-workout',

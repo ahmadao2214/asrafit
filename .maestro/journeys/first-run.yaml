@@ -406,7 +406,9 @@ url: ${VERIFY_URL}
       id: "tour-hint-week"
     timeout: 10000
 # Skipped means skipped: another visit to Program stays clear.
-- tapOn: "Today"
+# By id: on a training day, today's workout in Program says "Today" too.
+- tapOn:
+    id: "tab-today|Today"
 - extendedWaitUntil:
     visible:
       id: today-workout-card
@@ -424,7 +426,8 @@ url: ${VERIFY_URL}
     optional: true
 - assertNotVisible:
     id: tour-hint-week
-- tapOn: "Today"
+- tapOn:
+    id: "tab-today|Today"
 - extendedWaitUntil:
     visible:
       id: today-workout-card
