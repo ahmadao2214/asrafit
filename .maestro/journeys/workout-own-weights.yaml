@@ -2,7 +2,7 @@ url: ${VERIFY_URL}
 ---
 # A workout changed to the weights an athlete owns. A back squat max gives Goblet
 # Squat 55 lb. At home with one pair of 25s that is far too light, so the row
-# becomes Bulgarian Split Squat with a range of reps. Swap has Goblet Squat first,
+# becomes Reverse Lunge with a range of reps. Swap has Goblet Squat first,
 # it takes the 25s too, and starting with it is remembered in the next workout's
 # sheet. The gym is as it was.
 # An id with both a testID and a label matches either, so where the words matter
@@ -82,19 +82,19 @@ url: ${VERIFY_URL}
 # Far too light: another exercise, with a range
 - extendedWaitUntil:
     visible:
-      id: 'Bulgarian Split Squat\. 2 sets of 8 to 20 reps\. .+\. 25 pounds, two of them, the plan wants \d+'
+      id: 'Reverse Lunge\. 2 sets of 8 to 20 reps\. .+\. 25 pounds, two of them, the plan wants \d+'
     timeout: 30000
 - assertNotVisible:
     id: 'workout-lift-goblet_squat-press|Goblet Squat\. .+'
 - takeScreenshot: 04-changed
 - tapOn:
-    id: 'workout-lift-bulgarian_split_squat-press|Bulgarian Split Squat\. .+'
+    id: 'workout-lift-reverse_lunge-press|Reverse Lunge\. .+'
 - assertVisible: '8–20 reps'
 - assertVisible: 'Plan \d+ lb × 2'
 - takeScreenshot: 05-shelf
 # Swap has the exercise it replaced first, never the barbell one
 - tapOn:
-    id: 'workout-lift-bulgarian_split_squat-swap|Swap Bulgarian Split Squat'
+    id: 'workout-lift-reverse_lunge-swap|Swap Reverse Lunge'
 - extendedWaitUntil:
     visible:
       id: 'workout-pick-goblet_squat|Goblet Squat.*'

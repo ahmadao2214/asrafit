@@ -20,7 +20,7 @@ On Today, tap the workout title. Tap **At the gym** under the exercises, then **
 Preconditions: `node scripts/verify/run.mjs doctor` passed; the e2e deployment has functions that send `homeWeights`.
 
 - `node scripts/verify/run.mjs all workout-own-weights` creates an `onboarded` persona, runs `.maestro/web/workout-own-weights.yaml`, and deletes the persona.
-- The journey gives a 300 lb back squat max, so Goblet Squat wants 55 lb. With one pair of 25s it becomes Bulgarian Split Squat for 8 to 20. It swaps back, starts, and logs a set.
+- The journey gives a 300 lb back squat max, so Goblet Squat wants 55 lb. With one pair of 25s it becomes Reverse Lunge for 8 to 20: this athlete is on a first plan, so the harder exercise is a beginner's one. It swaps back, starts, and logs a set.
 - **Proof.** `04-changed.png` shows the changed row, `05-shelf.png` the shelf with the dashed plan, `06-swap.png` Goblet Squat first, `07-swapped-back.png` and `08-started.png` the way back.
 
 ## Gotchas
