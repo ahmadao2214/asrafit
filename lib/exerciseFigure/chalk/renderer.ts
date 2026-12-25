@@ -22,7 +22,7 @@ export const SCENE_FLOATS = 12 + 3 * 16 + 12 + 4 + TAIL_POINTS * 4 + 16
 /** Scene offsets the player writes for the female athlete. */
 export const SCENE_HAIR = 68
 export const SCENE_TAIL = 72
-/** Where the air bike's cranks are. Zero in every other clip, which has nothing on that bone. */
+/** Where the air bike's cranks or a rope's ring are. Zero in every clip with nothing on that bone. */
 export const SCENE_CRANK = SCENE_TAIL + TAIL_POINTS * 4
 
 /** Floats that pose and light one athlete. */

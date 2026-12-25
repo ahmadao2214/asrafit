@@ -30,6 +30,11 @@ const PROP_KINDS: (PropKind | undefined)[] = [
   'rower_seat',
   'ski_handle',
   'air_bike_arm',
+  'rope',
+  'd_handle',
+  'row_handle',
+  'pull_bar',
+  'band',
 ]
 const ENV_KINDS: (EnvKind | undefined)[] = [
   null,
@@ -49,6 +54,8 @@ const ENV_KINDS: (EnvKind | undefined)[] = [
   'air_bike',
   'sled',
   'tank',
+  'cable_station',
+  'band_post',
 ]
 
 export const MODE_POS = 0
@@ -298,7 +305,9 @@ export function decodeMotion(bytes: Uint8Array): Motion {
                       ? d0 > 0 && d1 > 0 && d2 > 0 && d3 > 0
                       : env === 'sled' || env === 'tank'
                         ? d3 > 0
-                        : true
+                        : env === 'cable_station' || env === 'band_post'
+                          ? d0 > 0
+                          : true
       if (!dimsOk) throw new Error('wfm: bad env dims')
     }
   }

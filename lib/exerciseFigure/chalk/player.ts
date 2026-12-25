@@ -1,7 +1,7 @@
 import { base64ToBytes, createFrameInputs, decodeMotion, sampleMotion } from '../motion'
 import type { Athlete } from '../athlete'
 import type { ClipConsts, CreateFigureRenderer, FigureCamera } from '../types'
-import { crankMatrix } from './crank'
+import { linkMatrix } from './crank'
 import { EFFORT_BY_CLIP, createGlowClock, type Effort } from './effort'
 import { narrow } from './female'
 import { PONYTAIL_HELD_BACK, PONYTAIL_POINTS, createPonytail } from './ponytail'
@@ -41,6 +41,15 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   sled_pull: [55, 3, -0.5075, 0.7651, 2.1657, -0.004, 0.46],
   tank_push: [57, 3, -0.3837, 0.6454, 2.3169, -0.004, 0.46],
   tank_pull: [54, 3, -0.5369, 0.7637, 2.2489, -0.004, 0.46],
+  // The cable station or band post in the frame. The rows are seen from behind, where they
+  // work. The face pull and the pulldown are seen from in front, where the hands and the handle are.
+  low_high_woodchop: [-10, 3, -0.4693, 1.0087, 2.2717, -0.0412, 0.46],
+  cable_woodchop: [-45, 3, 0.6748, 1.0722, 2.4203, -0.027, 0.46],
+  band_woodchop: [-45, 3, 0.591, 1.0659, 2.2822, -0.027, 0.46],
+  adapt_face_pull: [45, 3, -0.476, 1.0074, 2.2704, -0.024, 0.46],
+  adapt_cable_row: [112, 3, -0.6616, 1.0819, 2.3005, -0.0056, 0.46],
+  adapt_single_arm_cable_row: [-112, 3, 0.7662, 1.0801, 2.291, -0.0169, 0.46],
+  adapt_straight_arm_pulldown: [60, 3, -0.6121, 1.0293, 2.2718, -0.0193, 0.46],
 }
 
 /**
@@ -105,6 +114,8 @@ function createTailClock(
   period: number
 ) {
   const tail = createPonytail(consts)
+  // Her head tips forward over a cable or band, so the tail has to start behind it.
+  const behind = consts.env === 'cable_station' || consts.env === 'band_post'
   const frame = createFrameInputs(motion)
   const prev = new Float32Array(PROP_MATRIX + 16)
   const next = new Float32Array(prev.length)
@@ -134,7 +145,7 @@ function createTailClock(
   function settle(t: number) {
     time = t
     bonesAt(time, prev)
-    tail.reset(prev)
+    tail.reset(prev, behind)
     for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
     before.set(tail.points)
     for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
@@ -297,7 +308,7 @@ function createPlayer(
     adapt(frame, rolls, t / period, block)
     matrix(block, PROP_MATRIX, frame.propM)
     matrix(block, BONE_FLOATS + 28, frame.prop2M)
-    matrix(block, BONE_FLOATS + SCENE_CRANK, crankMatrix(frame, c))
+    matrix(block, BONE_FLOATS + SCENE_CRANK, linkMatrix(frame, c))
     tail?.(t, block)
     if (glow) {
       const [left, right] = glow(t, still)

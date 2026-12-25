@@ -52,9 +52,6 @@ describe('exercise figure clips', () => {
       // Intentional shared motions
       weighted_pull_up: 'pull_up',
       single_leg_deadlift: 'single_leg_rdl',
-      cable_woodchop: 'woodchop',
-      low_high_woodchop: 'woodchop',
-      band_woodchop: 'woodchop',
       elevated_inverted_row: 'inverted_row',
       ascending_skater_jumps: 'skater_jump',
       lateral_single_leg_bounds: 'skater_jump',
@@ -87,7 +84,8 @@ describe('exercise figure clips', () => {
   })
 
   it('uses every shipped motion at least once', () => {
-    expect([...new Set(Object.values(FIGURE_CLIP_BY_SLUG))].sort()).toEqual(
+    // First Run's finishes play the kettlebell chop. The three woodchop exercises have their own.
+    expect([...new Set([...Object.values(FIGURE_CLIP_BY_SLUG), 'woodchop'])].sort()).toEqual(
       Object.keys(MOTION_BASE64).sort()
     )
   })
