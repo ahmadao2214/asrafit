@@ -226,6 +226,12 @@ export function changedWeights(
   return Object.fromEntries(changed.map((kind) => [kind, draft[kind] ?? NO_WEIGHTS]))
 }
 
+/** What `setHomeWeights` is sent: the kinds that changed, and what this phone changed them from. */
+export interface WeightsChange {
+  homeWeights: HomeWeights
+  from: HomeWeights
+}
+
 /**
  * The kinds that changed and what they changed from, for `setHomeWeights` to make only that change.
  * `versions`: what was saved when it began, then every draft sent since. Whether those arrived isn't
@@ -234,7 +240,7 @@ export function changedWeights(
 export function changeSince(
   versions: readonly HomeWeights[],
   draft: HomeWeights
-): { homeWeights: HomeWeights; from: HomeWeights } | null {
+): WeightsChange | null {
   const from = Object.fromEntries(
     WEIGHT_KINDS.map((kind): [WeightKind, OwnedWeights] => {
       const to = draft[kind] ?? NO_WEIGHTS
