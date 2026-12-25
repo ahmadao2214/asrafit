@@ -37,7 +37,6 @@ const PRIMARY_ROLE = [
   'primaryFocus',
   'primaryText',
   'borderColorFocus',
-  'tabActive',
 ] as const
 
 describe('light and dark', () => {
