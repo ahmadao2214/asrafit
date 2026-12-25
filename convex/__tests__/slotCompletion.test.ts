@@ -14,7 +14,7 @@ const session = (templateId: string, completedAt: number) => ({
 
 describe('programLayout', () => {
   it('repeats the week-2 and week-3 workouts in a 6-week phase', () => {
-    const gpp = programLayout(templates, [], 6).filter((s) => s.phase === 'GPP')
+    const gpp = programLayout(templates, [], { weeksPerPhase: 6 }).filter((s) => s.phase === 'GPP')
     expect(gpp.map((s) => `${s.week}:${s.templateId}`)).toEqual([
       '1:GPP-W1D1',
       '1:GPP-W1D2',
@@ -35,14 +35,14 @@ describe('programLayout', () => {
     const layout = programLayout(
       templates,
       [{ phase: 'GPP', week: 1, day: 1, templateId: 'GPP-W1D2' }],
-      4
+      { weeksPerPhase: 4 }
     )
     expect(layout.slice(0, 2).map((s) => s.templateId)).toEqual(['GPP-W1D2', 'GPP-W1D2'])
   })
 })
 
 describe('doneSlots', () => {
-  const layout = programLayout(templates, [], 5)
+  const layout = programLayout(templates, [], { weeksPerPhase: 5 })
 
   it('a workout done once fills its first slot only (regression: week 3 of a 5-week phase)', () => {
     const done = doneSlots(layout, [session('GPP-W2D1', 1)])
@@ -57,7 +57,7 @@ describe('doneSlots', () => {
   })
 
   it('keeps the 4-week mapping one slot per workout', () => {
-    const four = programLayout(templates, [], 4)
+    const four = programLayout(templates, [], { weeksPerPhase: 4 })
     const done = doneSlots(
       four,
       templates.map((t, i) => session(t._id, i))
@@ -67,7 +67,7 @@ describe('doneSlots', () => {
 })
 
 describe('isWorkoutDone', () => {
-  const layout = programLayout(templates, [], 5)
+  const layout = programLayout(templates, [], { weeksPerPhase: 5 })
   const at = (week: number) => ({ currentPhase: 'GPP', currentWeek: week })
 
   it('is done in week 2 after one session', () => {
