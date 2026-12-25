@@ -1381,6 +1381,74 @@ describe('Save your plan', () => {
     }
   )
 
+  it.each([
+    ['Google', 'the address is sent'],
+    ['Google', 'the device is checked'],
+    ['Apple', 'the address is sent'],
+    ['Apple', 'the device is checked'],
+  ])(
+    'stays on the first step for %s after the sheet was closed and opened while %s',
+    async (way, wait) => {
+      const apple = jest.spyOn(appleSignIn, 'isAppleSignInEnabled').mockReturnValue(true)
+      try {
+        await show()
+        await chooseEmail()
+        await type('save-plan-email-input', 'a@b.co')
+        let finish: () => Promise<void>
+        if (wait === 'the device is checked') finish = delayAgeCheck().finish
+        else {
+          let created = () => {}
+          mockSignUp.create.mockImplementationOnce(
+            () => new Promise((resolve) => (created = () => resolve({})))
+          )
+          finish = () => act(async () => created())
+        }
+        await press('save-plan-submit')
+        await dismissSheet()
+        await press('first-run-reveal-save-plan')
+        await finish()
+        await press('save-plan-accept')
+        // Cancelled in the browser, after a look at what is behind it.
+        let cancel = () => {}
+        mockStartSSOFlow.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              cancel = () =>
+                resolve({ createdSessionId: null, authSessionResult: { type: 'cancel' } })
+            })
+        )
+        const firstStep = () => {
+          expect(screen.getByRole('checkbox', { checked: true })).toBeTruthy()
+          expect(screen.queryByTestId('save-plan-name')).toBeNull()
+          expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
+        }
+        await press(`save-plan-${way.toLowerCase()}`)
+        expect(mockStartSSOFlow).toHaveBeenCalledTimes(1)
+        firstStep()
+        await act(async () => cancel())
+        firstStep()
+      } finally {
+        apple.mockRestore()
+      }
+    }
+  )
+
+  it('sends no code when Send code is tapped as the sheet closes', async () => {
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    const send = screen.getByTestId('save-plan-name-continue')
+    const sheet = screen
+      .UNSAFE_getAllByType(SystemSheet)
+      .find(({ props }) => props.testID === 'save-plan')!
+    // Both land before the sheet has rendered closed.
+    await act(async () => {
+      sheet.props.onOpenChange(false)
+      fireEvent.press(send)
+    })
+    expect(mockSignUp.prepareEmailAddressVerification).not.toHaveBeenCalled()
+  })
+
   it('asks again when the age changes and then changes back', async () => {
     await show()
     await submitEmail()

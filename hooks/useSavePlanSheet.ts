@@ -419,15 +419,18 @@ export function useSavePlanSheet({
     isSubmitting: busy || step === 'saving',
     signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
     showApple: isAppleSignInEnabled(),
-    // The sheet calls these three only with the box checked.
+    // The sheet calls these three only with the box checked. Google and Apple start from the first
+    // step: an email sign-up that ended after the sheet closed can have left a later one behind.
     onContinueWithGoogle: () => {
       if (inFlight.current) return
       setAgreement('checked')
+      setStep('choose')
       void submit(() => sso('oauth_google', 'Google'))
     },
     onContinueWithApple: () => {
       if (inFlight.current) return
       setAgreement('checked')
+      setStep('choose')
       void submit(() => sso('oauth_apple', 'Apple'))
     },
     onChooseEmail: () => {
