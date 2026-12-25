@@ -89,6 +89,42 @@ const drawn = (toy: Toy) =>
     toy.over(pen)
   }, COLORS.ground)
 
+it('trails nothing in play before the first week', () => {
+  // It was one line for each day trained. The spark is the same on every day
+  const inked = (sport: SportSlug, marks: number) => {
+    const toy = make(sport, { ...LOOKS.first, marks })
+    const { run, tap } = hand(toy)
+    const seen: number[] = []
+    let fills = 0
+    const pen = new Proxy({} as Pen, {
+      get: (_, key) => () => {
+        if (key === 'fill') fills++
+        return {}
+      },
+      set: () => true,
+    })
+    const watch = (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 0.15) {
+        run(0.15)
+        fills = 0
+        toy.back(pen)
+        toy.over(pen)
+        seen.push(fills)
+      }
+    }
+    toy.down(toy.reach.x, toy.reach.y, 0)
+    watch(0.6)
+    toy.up(0.6)
+    watch(1.2)
+    tap()
+    watch(4)
+    return seen
+  }
+  for (const sport of ALL_SPORTS.filter((each) => each !== 'general-fitness')) {
+    expect([sport, inked(sport, 3)]).toEqual([sport, inked(sport, 1)])
+  }
+})
+
 describe('a finger letting go', () => {
   const path = (count: number, at: (i: number) => [number, number]) =>
     Array.from({ length: count }, (_, i): Sample => [i * 0.01, ...at(i)])
