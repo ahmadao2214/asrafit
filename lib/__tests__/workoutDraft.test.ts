@@ -213,3 +213,21 @@ it('gives ages 14–17 a workout they can start at every time, with what they ad
   // The plan's own sets don't fit beside them, and that was the one time that was refused
   expect(brokenRule(teen, { ...added, time: { is: 'plan' } })).toBe('day is full')
 })
+
+it('makes room for what ages 14–17 added in a place with a smaller day', () => {
+  const [atGym, atHome] = [GYM, HOME].map((place) => teen.places[placeKey(place)])
+  const rows = atGym.rows.map((one) => (isTraining(one) ? { ...one, sets: one.sets + 3 } : one))
+  const smaller: Workout = {
+    ...teen,
+    places: { [placeKey(GYM)]: { ...atGym, rows }, [placeKey(HOME)]: atHome },
+  }
+  let full = planDraft(GYM)
+  for (const { slug } of atHome.choices.filter((choice) => choice.needs.length === 0)) {
+    const next = edit(smaller, full, { type: 'ADD', slug })
+    if ('draft' in next) full = next.draft
+  }
+  const moved = change(smaller, full, { type: 'PLACE', to: HOME })
+  expect(brokenRule(smaller, { ...moved, time: { is: 'plan' } })).toBe('day is full')
+  expect(brokenRule(smaller, moved)).toBeNull()
+  expect(moved.hand.added.map((one) => one.slug)).toEqual(full.hand.added.map((one) => one.slug))
+})
