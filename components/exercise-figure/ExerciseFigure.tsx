@@ -44,6 +44,8 @@ export interface ExerciseFigureProps<P = FigurePalette> {
   initialTime?: number
   /** Stops the loop while true; the animation clock stops with it. One still frame stays up. */
   paused?: boolean
+  /** The most frames to draw in a second. Default: every one the display asks for. */
+  maxFps?: number
   /**
    * Development, with `meter`: measure GPU time per pass (where the GPU has timestamp queries)
    * and report it to the meter.
@@ -144,6 +146,11 @@ function useAppActive(): boolean {
 const MAX_FRAMES_IN_FLIGHT = 1
 /** Cap the drawing buffer at 2x DPR (2.25x fewer pixels on 3x phones while keeping chalk edges crisp). */
 export const MAX_FIGURE_PIXEL_RATIO = 2
+/**
+ * With `maxFps`, a frame this much too soon still counts: displays are never exactly on time, and
+ * waiting for the next one would halve the rate.
+ */
+export const EARLY_FRAME_MS = 4
 /** With timing on, per-pass GPU times are read back once every this many frames. */
 const TIMING_EVERY = 30
 
@@ -165,6 +172,7 @@ function FigureCanvas<P>({
   palette,
   initialTime,
   paused = false,
+  maxFps,
   timing = false,
   meter,
   onReady,
@@ -184,9 +192,9 @@ function FigureCanvas<P>({
   const still = visible && paused
 
   // Latest callbacks, read by the loop without restarting it.
-  const callbacks = useRef({ getPacked, meter, onReady, onError })
+  const callbacks = useRef({ getPacked, maxFps, meter, onReady, onError })
   useEffect(() => {
-    callbacks.current = { getPacked, meter, onReady, onError }
+    callbacks.current = { getPacked, maxFps, meter, onReady, onError }
   })
   // The latest palette, for a renderer built after it changed (setup can wait for layout).
   // It stays out of the renderer's dependencies: a sport or scheme change rebuilds nothing.
@@ -370,6 +378,7 @@ function FigureCanvas<P>({
     let handle = 0
     let inFlight = 0
     let start: number | null = null
+    let drawnAt = -Infinity
     let frames = 0
     let reading = false
     const startClock = clock.current
@@ -379,6 +388,11 @@ function FigureCanvas<P>({
       if (stopped) return
       // Display callback cadence before GPU backpressure skips frames.
       callbacks.current.meter?.tick(now)
+      const { maxFps } = callbacks.current
+      if (maxFps && now - drawnAt < 1000 / maxFps - EARLY_FRAME_MS) {
+        handle = wgpu.requestAnimationFrame(frame)
+        return
+      }
       if (start === null) start = now
       const t = startClock + (now - start) / 1000
       clock.current = t
@@ -389,6 +403,7 @@ function FigureCanvas<P>({
         handle = wgpu.requestAnimationFrame(frame)
         return
       }
+      drawnAt = now
       try {
         // Read the renderer every frame: a size or renderer change destroys the old one
         // before this effect restarts, and drawing with it would be a GPU error.

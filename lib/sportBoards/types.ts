@@ -6,7 +6,7 @@ export const BOARD_VIEWBOX = { x: 0, y: 0, w: 340, h: 700 } as const
 /**
  * The nine places a board is drawn, all from one spec per sport.
  * - stage1–stage4 and reveal: the First Run trip (370×360 frame).
- * - program: the play already drawn, no entry animation (Program, History empty).
+ * - program: the play already drawn, no entry animation (the position picker’s field).
  * - paywallStill: a still of the play (192×187).
  * - finishStrip: leg 1, a chalk X and Done (370×124). No confetti.
  * - nextLeg: the next leg drawing on (Reassessment, 370×240).

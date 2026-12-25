@@ -36,6 +36,10 @@ export interface RecordShellProps {
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>
   /** Keep navigation visible when opening the page at a linked section. */
   pinTopRow?: boolean
+  /** The content is at least as tall as the room it has, so a short screen can centre in it. */
+  fill?: boolean
+  /** A finger is dragging something on the page, so the page stays where it is. */
+  scrollHeld?: boolean
   /** Renders a flush-left Back text action above the title. */
   onBack?: () => void
   backLabel?: string
@@ -67,6 +71,8 @@ function RecordShellInner({
   supporting,
   scrollRef,
   pinTopRow = false,
+  fill = false,
+  scrollHeld = false,
   onBack,
   backLabel = 'Back',
   contextLabel,
@@ -124,11 +130,14 @@ function RecordShellInner({
           ref={scrollRef}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
+          // A browser is told by the thing's own touch-action
+          scrollEnabled={!scrollHeld || Platform.OS === 'web'}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
         >
           <YStack
+            grow={fill ? 1 : 0}
             px="$4"
             pt={pinned ? '$4' : insets.top + (hasTopRow ? 0 : 8)}
             pb={pageMeetsSystemBar ? insets.bottom + 16 : 16}
