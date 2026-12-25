@@ -66,8 +66,9 @@ export function normalizeExerciseOrder(
 
 /**
  * An order from a phone that didn't know of every exercise yet, such as one
- * another phone added. Each it left out goes behind the exercise it follows in
- * the workout's own order, not to the end after the cooldown.
+ * another phone added. Each it left out goes in front of the exercise it comes
+ * before in the workout's own order: behind the one it follows, it would go
+ * along when that one was moved up.
  */
 export function mergeExerciseOrder(
   order: readonly number[],
@@ -76,10 +77,11 @@ export function mergeExerciseOrder(
 ): number[] {
   const main = new Set(mainTemplateIndices(exercises))
   const merged = [...new Set(order)].filter((index) => main.has(index))
-  normalizeExerciseOrder(current, exercises).forEach((index, i, all) => {
-    // -1 for the first: it goes to the front
-    if (!merged.includes(index)) merged.splice(merged.indexOf(all[i - 1]) + 1, 0, index)
-  })
+  const all = normalizeExerciseOrder(current, exercises)
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (merged.includes(all[i])) continue
+    merged.splice(i + 1 < all.length ? merged.indexOf(all[i + 1]) : merged.length, 0, all[i])
+  }
   return merged
 }
 

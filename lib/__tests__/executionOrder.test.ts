@@ -63,10 +63,13 @@ describe('normalizeExerciseOrder', () => {
 })
 
 describe('mergeExerciseOrder', () => {
-  it('puts what the order leaves out behind the exercise it follows, not at the end', () => {
+  it('puts what the order leaves out back before the cooldown, whichever lift was moved', () => {
     // 5 was added before the cooldown (6) while another phone moved 3 up
     expect(mergeExerciseOrder([3, 1, 2, 4, 6], [1, 2, 3, 4, 5, 6], template)).toEqual([
       3, 1, 2, 4, 5, 6,
+    ])
+    expect(mergeExerciseOrder([4, 1, 2, 3, 6], [1, 2, 3, 4, 5, 6], template)).toEqual([
+      4, 1, 2, 3, 5, 6,
     ])
     expect(mergeExerciseOrder([2, 3, 6], [1, 2, 4, 5, 3, 6], template)).toEqual([1, 2, 4, 5, 3, 6])
   })
