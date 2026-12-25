@@ -18,6 +18,7 @@ import { draftIn, putDraft } from './draftStore'
 import { workoutDraftValidator } from './draftValidators'
 import { unloadedAtHome } from './equipmentCatalog'
 import { equipmentSetupValidator } from './equipmentValidators'
+import type { HomeWeights } from './homeWeights'
 import type { DoseProfile } from './intensityScaling'
 import { loadProgramCompletion } from './programCompletion'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel, type SkillLevel } from './programShape'
@@ -61,13 +62,15 @@ export interface WorkoutSource {
   maxes: Readonly<Record<string, number>>
   /** Where the athlete trains when they pick no place for this workout. */
   usualPlace: EquipmentSetup | undefined
+  /** The weights they own at home, for the suggestions. */
+  homeWeights: HomeWeights | undefined
 }
 
 export const loadLibrary = (ctx: QueryCtx) => ctx.db.query('exercises').collect()
 
 export function sourceOf(
   from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library'> & {
-    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'equipmentSetup'>
+    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'equipmentSetup' | 'homeWeights'>
     maxes?: WorkoutSource['maxes']
   }
 ): WorkoutSource {
@@ -87,6 +90,7 @@ export function sourceOf(
     maxes,
     skillLevel: program.skillLevel,
     usualPlace: program.equipmentSetup,
+    homeWeights: program.homeWeights,
   }
 }
 
@@ -372,7 +376,8 @@ async function detailsIn(
     [...placed.rows, ...placed.own, ...choices],
     profile,
     maxes,
-    placed.setup
+    placed.setup,
+    source.homeWeights
   )
   const details = all.map(({ exerciseId, exercise, isBodyweight, ...row }): Detail => ({
     exerciseId,
@@ -381,6 +386,7 @@ async function detailsIn(
     targetWeight: row.targetWeight,
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
+    ownedFit: row.ownedFit,
     eachHand: row.eachHand,
     maxNeeded: row.maxNeeded,
   }))
