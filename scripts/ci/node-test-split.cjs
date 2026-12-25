@@ -49,6 +49,7 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/payoffSequenceTimeline.test.ts': 16,
   'lib/__tests__/payoffSequenceMarks.test.ts': 11,
   'lib/__tests__/exerciseFigurePonytailGate.test.ts': 7,
+  'convex/__tests__/homeWeights.test.ts': 13,
   'convex/__tests__/trainingDaysChange.test.ts': 6,
   'lib/__tests__/exerciseFigureMachines.test.ts': 25,
   'lib/__tests__/payoffSequenceTaps.test.ts': 15,
