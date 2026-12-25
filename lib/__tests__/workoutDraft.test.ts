@@ -231,3 +231,36 @@ it('makes room for what ages 14–17 added in a place with a smaller day', () =>
   expect(brokenRule(smaller, moved)).toBeNull()
   expect(moved.hand.added.map((one) => one.slug)).toEqual(full.hand.added.map((one) => one.slug))
 })
+
+it('keeps the sets of an added exercise that the plan of another place already has', () => {
+  const short = change(
+    lower,
+    atTime(lower, planDraft(GYM), 24, true),
+    { type: 'ADD', slug: 'reverse_lunge' },
+    { type: 'ADD', slug: 'inverted_row' }
+  )
+  const added = short.hand.added.find((one) => one.slug === 'reverse_lunge')!
+  const home = change(lower, short, { type: 'PLACE', to: HOME })
+  const there = rowsOf(lower, home).filter((one) => one.slug === 'reverse_lunge')
+  expect(there.map((one) => [one.from, one.sets])).toEqual([['plan', added.sets]])
+})
+
+it('drops the sets set by hand when the smaller day of another place has no other room', () => {
+  const [atGym, atHome] = [GYM, HOME].map((place) => teen.places[placeKey(place)])
+  const rows = atHome.rows.map((one) =>
+    one.kind === 'lift' ? { ...one, sets: one.sets - 1 } : one
+  )
+  const smaller: Workout = {
+    ...teen,
+    places: { [placeKey(GYM)]: atGym, [placeKey(HOME)]: { ...atHome, rows } },
+  }
+  const out = ['goblet_squat', 'plank', 'hip_thrust', 'kickstand_rdl']
+  const alone = change(
+    smaller,
+    planDraft(GYM),
+    { type: 'ADD', slug: 'single_leg_squat_box' },
+    ...out.map((id): Edit => ({ type: 'REMOVE', id }))
+  )
+  const moved = change(smaller, alone, { type: 'PLACE', to: HOME })
+  expect(brokenRule(smaller, moved)).toBeNull()
+})
