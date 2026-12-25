@@ -11,6 +11,7 @@ import {
   keepsPlan,
   loadFloor,
   raiseLimit,
+  rescaleLoad,
   shareOfMax,
   weightIsEachHand,
   type LoadDose,
@@ -253,11 +254,15 @@ describe('convertLoad', () => {
   })
 })
 
-/**
- * Sample athletes over every category, phase, age and experience, from a first
- * barbell session to a very strong lifter. Each rule names the odd weights it
- * finds, so a changed ratio that reads wrong to a coach fails here.
- */
+describe('rescaleLoad', () => {
+  it('is convertLoad with no limit on a raise', () => {
+    expect(rescaleLoad(200, TEN, SIX)).toBe(225)
+    expect(rescaleLoad(200, SIX, TEN)).toBe(convertLoad(200, SIX, TEN))
+    expect(rescaleLoad(52.5, TEN, TEN)).toBe(52.5)
+    expect(rescaleLoad(45, SIX, TEN, BARBELL_FLOOR)).toBe(0)
+  })
+})
+
 describe('raiseLimit', () => {
   it('is 10% or 5 lb more for a harder dose, and nothing more otherwise', () => {
     expect(raiseLimit(150, TEN, SIX)).toBe(165)
@@ -269,6 +274,11 @@ describe('raiseLimit', () => {
   })
 })
 
+/**
+ * Sample athletes over every category, phase, age and experience, from a first
+ * barbell session to a very strong lifter. Each rule names the odd weights it
+ * finds, so a changed ratio that reads wrong to a coach fails here.
+ */
 describe('sample athletes', () => {
   const PHASES: Phase[] = ['GPP', 'SPP', 'SSP']
   const CATEGORIES: CategoryId[] = [1, 2, 3, 4]

@@ -21,6 +21,7 @@ import {
   keepsPlan,
   loadFloor,
   raiseLimit,
+  rescaleLoad,
   weightIsEachHand,
   type CoreLift,
   type LoadDose,
@@ -261,8 +262,8 @@ export async function suggestLoads<R extends Row>(
     const last = lift && logged.get(row.exerciseId)
     const max = parent && core.get(parent)
     const asked = doseOf(row)
-    const convert = ({ weight, dose }: Load) =>
-      convertLoad(weight, dose, asked, loadFloor(slug, noBarbell))
+    const floor = loadFloor(slug, noBarbell)
+    const convert = ({ weight, dose }: Load) => convertLoad(weight, dose, asked, floor)
     const estimate =
       lift && max?.oneRepMax
         ? estimateLoad({ slug, dose: asked, parentMax: max.oneRepMax, noBarbell, ...profile })
@@ -273,9 +274,13 @@ export async function suggestLoads<R extends Row>(
     if (last && !(stillEstimate && estimate && estimate >= convert(last))) {
       const plan = stillEstimate ? undefined : last.plan
       const from: Load & Pick<LoadFields, 'estimatedFrom'> = plan ?? last
-      // A plan from a harder phase can be far over their last workout
+      // The limit on a raise counts from their last workout, not from the plan,
+      // which can be phases old
       const weight = plan
-        ? Math.min(convert(plan), raiseLimit(plan.suggested, last.dose, asked))
+        ? Math.min(
+            rescaleLoad(plan.weight, plan.dose, asked, floor),
+            raiseLimit(plan.suggested, last.dose, asked)
+          )
         : convert(last)
       // Nothing lighter to offer after a miss: back to effort, never to an
       // estimate, which could be heavier than what they missed

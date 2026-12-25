@@ -333,16 +333,20 @@ export function raiseLimit(weight: number, from: LoadDose, to: LoadDose): number
 }
 
 /**
- * A weight moved from the dose it was for to the one asked for now. The same
- * dose keeps it exactly, and a harder one raises it up to `raiseLimit`. An
- * easier one that comes out under `floor` is 0; a weight the athlete really
- * lifted under it still counts.
+ * A weight moved from the dose it was for to the one asked for now, with no
+ * limit on a raise. The same dose keeps it exactly, and a harder one never
+ * lowers it. An easier one that comes out under `floor` is 0; a weight the
+ * athlete really lifted under it still counts.
  */
-export function convertLoad(weight: number, from: LoadDose, to: LoadDose, floor = 0): number {
+export function rescaleLoad(weight: number, from: LoadDose, to: LoadDose, floor = 0): number {
   const before = shareOfMax(from)
   const after = shareOfMax(to)
   if (before === null || after === null || Math.abs(after - before) < 1e-9) return weight
   const converted = roundDown((weight * after) / before)
-  if (after > before) return Math.min(Math.max(weight, converted), raiseLimit(weight, from, to))
+  if (after > before) return Math.max(weight, converted)
   return converted >= floor ? converted : 0
 }
+
+/** The weight a workout ended on, moved to the dose asked for now: up to `raiseLimit`. */
+export const convertLoad = (weight: number, from: LoadDose, to: LoadDose, floor = 0): number =>
+  Math.min(rescaleLoad(weight, from, to, floor), raiseLimit(weight, from, to))
