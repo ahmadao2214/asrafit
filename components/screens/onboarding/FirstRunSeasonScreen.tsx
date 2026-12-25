@@ -4,6 +4,7 @@ import Svg from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
+import { useCurrentDate } from '../../../hooks/useCurrentDate'
 import { MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
 import { dateHint } from '../../../lib/firstRunScreens'
 import { questionRoom, shareRoom } from '../../../lib/firstRunStage'
@@ -157,7 +158,7 @@ export function FirstRunSeasonScreen({
   const room = questionRoom(useStageWindow(), useSafeAreaInsets(), hint !== undefined)
   const dayRow = shareRoom(room - AROUND_DAYS, 6, DAY_ROW.min, DAY_ROW.max)
 
-  const now = useMemo(() => new Date(), [])
+  const now = useCurrentDate()
   const [month, setMonth] = useState(() => {
     if (seasonStart) return monthOf(seasonStart)
     // Tomorrow is the first day to pick, so the month always has one.

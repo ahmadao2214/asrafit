@@ -17,8 +17,7 @@ describe('calendar anchors', () => {
     const anchors = anchorsAfterCheckIn(
       { currentPhase: 'GPP', createdAt },
       'SPP',
-      createdAt + 28 * DAY,
-      4
+      createdAt + 28 * DAY
     )
     expect(anchors).toEqual({ GPP: createdAt, SPP: createdAt, SSP: createdAt })
   })
@@ -30,7 +29,7 @@ describe('calendar anchors', () => {
     const spp = {
       currentPhase: 'SPP',
       createdAt,
-      calendarAnchors: anchorsAfterCheckIn(gpp, 'SPP', createdAt + 42 * DAY, 4),
+      calendarAnchors: anchorsAfterCheckIn(gpp, 'SPP', createdAt + 42 * DAY),
     }
     expect(at('GPP', spp)).toBe(createdAt)
     expect(at('SPP', spp)).toBe(createdAt + 14 * DAY)
@@ -38,7 +37,7 @@ describe('calendar anchors', () => {
     const ssp = {
       currentPhase: 'SSP',
       createdAt,
-      calendarAnchors: anchorsAfterCheckIn(spp, 'SSP', createdAt + 70 * DAY, 4),
+      calendarAnchors: anchorsAfterCheckIn(spp, 'SSP', createdAt + 70 * DAY),
     }
     expect(at('GPP', ssp)).toBe(createdAt)
     expect(at('SPP', ssp)).toBe(createdAt + 14 * DAY)
@@ -51,7 +50,7 @@ describe('calendar anchors', () => {
     const spp = {
       currentPhase: 'SPP',
       createdAt,
-      calendarAnchors: anchorsAfterCheckIn(gpp, 'SPP', createdAt + 21 * DAY, 4),
+      calendarAnchors: anchorsAfterCheckIn(gpp, 'SPP', createdAt + 21 * DAY),
     }
     expect(at('GPP', spp)).toBe(createdAt)
     expect(at('SPP', spp)).toBe(createdAt)
@@ -60,7 +59,7 @@ describe('calendar anchors', () => {
 
   it('a new cycle after SSP moves every phase', () => {
     const ssp = { currentPhase: 'SSP', createdAt }
-    const anchors = anchorsAfterCheckIn(ssp, 'GPP', createdAt + 90 * DAY, 4)
+    const anchors = anchorsAfterCheckIn(ssp, 'GPP', createdAt + 90 * DAY)
     expect(anchors).toEqual({
       GPP: createdAt + 90 * DAY,
       SPP: createdAt + 90 * DAY,
