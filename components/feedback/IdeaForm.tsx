@@ -81,6 +81,7 @@ export function IdeaForm({
             track: { kind: 'feature_request', category: draft.category, source },
             thanks: ['Idea sent!', `Thanks for helping shape ${APP_NAME}.`],
             failed: 'Could not send idea. Please try again.',
+            notSent: 'Idea not sent',
           })
         }
         testID="feature-submit-button"
