@@ -75,7 +75,6 @@ describe('payoff motions', () => {
 
   it('changes only the last move: a sport opens and rests as its training category does', () => {
     for (const [chain, , category] of CASES.slice(5)) {
-      if (chain === 'fitness') continue
       const [one, two, own, base] = payoffClips(chain)
       const [first, second] = payoffClips(payoffChainFor('curling', category))
       // Sports played on the feet train with high knees instead of a jump.
@@ -347,7 +346,7 @@ describe('payoff motions', () => {
 
   it('reads a payoff only when its sport plays', () => {
     const getters = Object.values(Object.getOwnPropertyDescriptors(PAYOFF_MOTION_BASE64))
-    expect(getters.length).toBe(24)
+    expect(getters.length).toBe(25)
     expect(getters.every(({ get }) => typeof get === 'function')).toBe(true)
   })
 
@@ -598,7 +597,8 @@ const moved = (b: Float32Array, k: 0 | 1, p: number[]) => {
 }
 
 describe('payoff gear', () => {
-  const own = CASES.filter(([, sport]) => sport !== 'basketball').slice(4)
+  // General Fitness's groceries are a scene of their own: `oneTrip.test.ts`.
+  const own = CASES.slice(5).filter(([chain]) => chain !== 'fitness')
 
   it.each(own)('%s builds a mesh the GPU can take', (_chain, sport, categoryId) => {
     const { consts } = createPayoffSequencePlayer({ sport, categoryId })
@@ -652,7 +652,7 @@ describe('payoff gear', () => {
     }
   })
 
-  it.each(own.filter(([chain]) => !['fitness', 'sprints'].includes(chain)))(
+  it.each(own.filter(([chain]) => chain !== 'sprints'))(
     '%s holds its gear only through its own move',
     (_chain, sport, categoryId) => {
       const player = createPayoffSequencePlayer({ sport, categoryId })
@@ -1216,36 +1216,34 @@ describe('payoff gear', () => {
   }, 30_000)
 
   it('keeps the feet out of the box on the way up and the way down', () => {
-    for (const sport of ['general-fitness', 'new-sport']) {
-      const player = createPayoffSequencePlayer({ sport, categoryId: 2 })
-      const [halfX, halfY, height] = player.consts.envDims!
-      let seen = 0
-      let deepest = 0
-      play(player, 0, 6, (b) => {
-        const m = slot(b, 2)
-        if (!shown(m) || m[10] < 0.02) return
-        seen++
-        for (const side of ['l', 'r']) {
-          const ball = REST[`ball_${side}`]
-          // The ankle, the ball of the foot and the tip of the shoe.
-          for (const [bone, at] of [
-            [`foot_${side}`, REST[`foot_${side}`]],
-            [`ball_${side}`, ball],
-            [`ball_${side}`, [ball[0], ball[1] - 0.07, ball[2]]],
-          ] as const) {
-            const [x, y, z] = apply(b, JOINT_NAMES.indexOf(bone as never), at as never)
-            const inside = Math.min(
-              halfX - Math.abs(x - m[12]),
-              halfY - Math.abs(y - m[13]),
-              height * m[10] - z
-            )
-            deepest = Math.max(deepest, inside)
-          }
+    const player = createPayoffSequencePlayer({ sport: 'new-sport', categoryId: 2 })
+    const [halfX, halfY, height] = player.consts.envDims!
+    let seen = 0
+    let deepest = 0
+    play(player, 0, 6, (b) => {
+      const m = slot(b, 2)
+      if (!shown(m) || m[10] < 0.02) return
+      seen++
+      for (const side of ['l', 'r']) {
+        const ball = REST[`ball_${side}`]
+        // The ankle, the ball of the foot and the tip of the shoe.
+        for (const [bone, at] of [
+          [`foot_${side}`, REST[`foot_${side}`]],
+          [`ball_${side}`, ball],
+          [`ball_${side}`, [ball[0], ball[1] - 0.07, ball[2]]],
+        ] as const) {
+          const [x, y, z] = apply(b, JOINT_NAMES.indexOf(bone as never), at as never)
+          const inside = Math.min(
+            halfX - Math.abs(x - m[12]),
+            halfY - Math.abs(y - m[13]),
+            height * m[10] - z
+          )
+          deepest = Math.max(deepest, inside)
         }
-      })
-      expect(seen).toBeGreaterThan(90)
-      expect([sport, deepest < 0.02]).toEqual([sport, true])
-    }
+      }
+    })
+    expect(seen).toBeGreaterThan(90)
+    expect(deepest).toBeLessThan(0.02)
   })
 
   it('lets go of the net as the ball fades when the move is tapped again', () => {

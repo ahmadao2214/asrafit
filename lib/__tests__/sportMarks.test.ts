@@ -1,5 +1,5 @@
 import { ALL_SPORTS } from '../sportTokens'
-import { SPORT_MARKS, SPORT_MARK_GRID } from '../sportMarks'
+import { SPORT_BALLS, SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../sportMarks'
 
 /** Every coordinate in a path, read as x,y pairs. Arc radii and flags are skipped. */
 function points(d: string): number[] {
@@ -50,6 +50,16 @@ describe('sport marks', () => {
       .flatMap((layer) => points(layer.d))
       .filter((n) => n < 1 || n > SPORT_MARK_GRID - 1)
     expect(outside).toEqual([])
+  })
+
+  it('shows cricket as a bat with its ball, and plays with the ball alone', () => {
+    const bodies = (layers: readonly SportMarkLayer[]) => layers.filter((l) => l.kind === 'body')
+    expect([bodies(SPORT_MARKS.cricket).length, bodies(SPORT_BALLS.cricket!).length]).toEqual([
+      2, 1,
+    ])
+    const [ball] = SPORT_BALLS.cricket!
+    // The full round ball a board, the streak and the broken kit scale by its radius.
+    expect(ball.d).toBe(SPORT_BALLS.basketball![0].d)
   })
 
   it('draws a seam only on a body, so a solid mark never loses a line', () => {
