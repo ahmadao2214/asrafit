@@ -104,7 +104,17 @@ export function setCounts(completions: readonly ExerciseCompletion[]): {
  * clock, the warm-up sequence, the exercise queue, the set log with its
  * autosave, and pause, resume and finish. The route only draws and navigates.
  */
-export function useWorkoutExecution(sessionId: string | undefined) {
+export function useWorkoutExecution(
+  sessionId: string | undefined,
+  {
+    isTraining = () => true,
+  }: {
+    /** A lift is in front, and not the list or the edit screen: it isn't changed under the athlete. */
+    isTraining?: () => boolean
+  } = {}
+) {
+  const isTrainingRef = useRef(isTraining)
+  isTrainingRef.current = isTraining
   const [isInitialized, setIsInitialized] = useState(false)
   // Set once the session is completed or paused, to stop saves and resumes
   const endedRef = useRef(false)
@@ -472,7 +482,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
         unsavedOrder ?? (session.exerciseOrder as number[] | undefined),
         liveExercises
       ),
-      reopened
+      reopened,
+      isTrainingRef.current()
     )
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     // Not a move by the athlete

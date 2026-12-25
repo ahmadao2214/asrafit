@@ -452,15 +452,16 @@ describe('changing the exercises of a started workout', () => {
     expect(exercises[0].sets.map((set: any) => set.completed)).toEqual([true, true, false])
   })
 
-  it('goes back to a finished exercise that got another set, or Finish would pass it (regression)', async () => {
+  /** The bench is finished and the squat in hand; then the server has a fourth bench set. */
+  const finishBench = () => {
     mockSession.exercises[0] = {
       ...mockSession.exercises[0],
       completed: true,
       sets: [logged, logged, logged],
     }
-    const screen = render(app())
-    // The squat is in hand, and has two sets
-    expect(screen.queryByTestId('execute-set-3')).toBeNull()
+    mockPage.workout.logged = { '0': 3 }
+  }
+  const benchGotASet = () => {
     mockSession = {
       ...mockSession,
       rowsVersion: 1,
@@ -473,8 +474,71 @@ describe('changing the exercises of a started workout', () => {
         mockSession.exercises[1],
       ],
     }
+  }
+
+  it('goes back to a finished exercise that got another set, or Finish would pass it (regression)', async () => {
+    finishBench()
+    const screen = await openEdit()
+    // The squat is in hand, and has two sets
+    expect(screen.queryByTestId('execute-set-3')).toBeNull()
+    await screen.tap('workout-lift-bench_press-press')
+    await screen.tap('workout-lift-bench_press-sets-more')
+    mockSaveRows.mockImplementation(async () => {
+      benchGotASet()
+      return { saved: true }
+    })
+    await screen.tap('execute-edit-done')
     await act(async () => screen.rerender(app()))
+    await screen.tap('execute-queue-close')
     expect(screen.getByTestId('execute-set-4')).toBeTruthy()
+  })
+
+  it('never changes the exercise under an open set, and goes back to it before the end (regression)', async () => {
+    finishBench()
+    const screen = render(app())
+    const tap = (id: string) =>
+      act(async () => {
+        fireEvent.press(screen.getByTestId(id))
+        jest.advanceTimersByTime(1000)
+      })
+    await tap('execute-set-1')
+    const title = () => screen.getByTestId('execute-set-edit-sheet-title')
+    expect(title()).toHaveTextContent(/Goblet Squat/)
+    // What the athlete chose so far stays too
+    await tap('execute-set-edit-reps-decrement')
+    benchGotASet()
+    await act(async () => screen.rerender(app()))
+    expect(title()).toHaveTextContent(/Goblet Squat/)
+    expect(screen.getByTestId('execute-set-edit-reps-value')).toHaveTextContent('9')
+    expect(screen.queryByTestId('execute-set-4')).toBeNull()
+
+    await tap('execute-set-edit-primary')
+    await tap('execute-primary')
+    expect(screen.getByTestId('execute-primary')).toHaveTextContent('Next Exercise')
+    await tap('execute-primary')
+    expect(screen.getByTestId('execute-set-4')).toBeTruthy()
+  })
+
+  it('closes an open set when its exercise goes away on another phone', async () => {
+    const screen = render(app())
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('execute-set-2'))
+    })
+    expect(screen.queryByTestId('execute-set-edit-primary')).toBeTruthy()
+    mockSession = {
+      ...mockSession,
+      rowsVersion: 1,
+      template: {
+        ...mockSession.template,
+        exercises: [row('step_up', 3), row('goblet_squat', 2)],
+      },
+      exercises: [
+        { exerciseId: 'step_up', completed: false, skipped: false, sets: [open, open, open] },
+        mockSession.exercises[1],
+      ],
+    }
+    await act(async () => screen.rerender(app()))
+    expect(screen.queryByTestId('execute-set-edit-primary')).toBeNull()
   })
 
   it('goes back to one that was skipped for its equipment and is open now (regression)', async () => {
@@ -500,6 +564,13 @@ describe('changing the exercises of a started workout', () => {
       ],
     }
     await act(async () => screen.rerender(app()))
+    // After the squat, which is in hand
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('execute-primary'))
+        jest.advanceTimersByTime(1000)
+      })
+    }
     expect(screen.getByTestId('execute-set-4')).toBeTruthy()
   })
 

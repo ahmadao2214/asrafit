@@ -792,6 +792,8 @@ export function executeData(input: {
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
   position: number
+  /** The position Next goes to, -1 for none. Left out, the first one after `position`. */
+  next?: number
   /** The set log of the exercise in hand. */
   sets: readonly SetData[]
   rest: RestReading | null
@@ -804,7 +806,10 @@ export function executeData(input: {
   // A count the prescription states with its own unit is read as a number
   const plainReps = isPlainReps(reps)
   const current = nextSetIndex(sets)
-  const nextExercise = exercises.find((row, i) => i > position && !row.equipmentSkipped)
+  const nextExercise =
+    input.next === undefined
+      ? exercises.find((row, i) => i > position && !row.equipmentSkipped)
+      : exercises[input.next]
   const isLast = !nextExercise
 
   const rows = sets.map((set, index): ExecuteSetRow => {

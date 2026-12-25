@@ -80,7 +80,11 @@ export function useExecuteScreen(
   /** The route still shows its loading screen, whatever this session reads (the sport is unknown). */
   { covered = false, sport = DEFAULT_SPORT }: { covered?: boolean; sport?: Sport | string } = {}
 ) {
-  const execution = useWorkoutExecution(sessionId)
+  // Read by presses too, so a second one in the same frame sees the first
+  const stageRef = useRef<ExecuteStage>('lift')
+  const execution = useWorkoutExecution(sessionId, {
+    isTraining: () => stageRef.current !== 'queue' && stageRef.current !== 'edit',
+  })
   const {
     session,
     template,
@@ -97,8 +101,6 @@ export function useExecuteScreen(
   const { start: startRest, skip: endRest } = rest
 
   const [stage, setStage] = useState<ExecuteStage>('lift')
-  // Read by presses too, so a second one in the same frame sees the first
-  const stageRef = useRef(stage)
   /** Move to the stage an event leads to. False when this stage doesn't take it. */
   const send = useCallback((event: ExecuteEvent): boolean => {
     const next = nextExecuteStage(stageRef.current, event)
@@ -108,7 +110,6 @@ export function useExecuteScreen(
     return true
   }, [])
   const leaving = stage === 'leaving'
-  const [editingSet, setEditingSet] = useState<number | null>(null)
   // The sheet keeps its last set while it closes
   const lastEditedSetRef = useRef(0)
   // The finish summary: the sets and the time are frozen at the moment the
@@ -127,6 +128,13 @@ export function useExecuteScreen(
     () => execution.currentCompletion?.sets ?? [],
     [execution.currentCompletion]
   )
+  // The set sheet is about one set of one lift. Another lift in hand, or fewer sets, closes it
+  const liftInHand = `${execution.currentRowId}:${exercise?.exerciseId}`
+  const [opened, setOpened] = useState<{ lift: string; set: number } | null>(null)
+  const isOpenSet = opened?.lift === liftInHand && opened.set < sets.length
+  if (opened && !isOpenSet) setOpened(null)
+  const editingSet = isOpenSet ? opened.set : null
+  const closeSet = useCallback(() => setOpened(null), [])
   const hasWarmup = warmup.steps.length > 0
 
   const closeOverlay = useCallback(() => void send('close'), [send])
@@ -252,10 +260,13 @@ export function useExecuteScreen(
     addSet(addedSet(sets, exercise))
   }, [exercise, sets, addSet])
 
-  const editSet = useCallback((setIndex: number) => {
-    lastEditedSetRef.current = setIndex
-    setEditingSet(setIndex)
-  }, [])
+  const editSet = useCallback(
+    (setIndex: number) => {
+      lastEditedSetRef.current = setIndex
+      setOpened({ lift: liftInHand, set: setIndex })
+    },
+    [liftInHand]
+  )
 
   /**
    * Plan a set not logged yet: its reps, load and RPE (and the sets after it
@@ -264,20 +275,22 @@ export function useExecuteScreen(
    */
   const planEdit = useCallback(
     (edit: { reps: number; load: number; rpe: number | null }) => {
-      const setIndex = lastEditedSetRef.current
+      const setIndex = editingSet
+      if (setIndex === null) return
       const planned = plannedSets(sets, setIndex, edit, exercise?.targetWeight)
       planned.forEach((set, index) => {
         if (set !== sets[index]) updateSet(index, set)
       })
-      setEditingSet(null)
+      closeSet()
     },
-    [sets, updateSet, exercise]
+    [editingSet, sets, updateSet, exercise, closeSet]
   )
 
   /** The sheet's button: correct a logged set, log the set in hand, or plan a later one. */
   const saveEdit = useCallback(
     (edit: { reps: number; load: number; rpe: number | null }) => {
-      const setIndex = lastEditedSetRef.current
+      const setIndex = editingSet
+      if (setIndex === null) return
       const previous = sets[setIndex]
       if (previous?.completed && !previous.skipped) {
         // A logged set: Save corrects what was logged
@@ -296,26 +309,28 @@ export function useExecuteScreen(
         planEdit(edit)
         return
       }
-      setEditingSet(null)
+      closeSet()
     },
-    [sets, updateSet, restAfter, planEdit]
+    [editingSet, sets, updateSet, restAfter, planEdit, closeSet]
   )
 
   const unlogEdit = useCallback(() => {
-    const setIndex = lastEditedSetRef.current
+    const setIndex = editingSet
+    if (setIndex === null) return
     updateSet(setIndex, unloggedSet(sets[setIndex]))
     // A rest goes with its set; un-logging an earlier one leaves it counting
     if (setIndex === restSetRef.current) endRest()
-    setEditingSet(null)
-  }, [sets, updateSet, endRest])
+    closeSet()
+  }, [editingSet, sets, updateSet, endRest, closeSet])
 
   const skipEdit = useCallback(() => {
-    const setIndex = lastEditedSetRef.current
+    const setIndex = editingSet
+    if (setIndex === null) return
     const data = skippedSet(sets[setIndex])
     updateSet(setIndex, data)
     endRest()
-    setEditingSet(null)
-  }, [sets, updateSet, endRest])
+    closeSet()
+  }, [editingSet, sets, updateSet, endRest, closeSet])
 
   const queueData = useMemo(
     () =>
@@ -552,7 +567,7 @@ export function useExecuteScreen(
       pauseUnloaded()
       navigation.toToday()
     } else if (leaving) return
-    else if (editingSet !== null) setEditingSet(null)
+    else if (editingSet !== null) closeSet()
     else if (stage === 'edit') leaveRowsEditing()
     else if (stage !== 'lift') closeOverlay()
     else if (status === 'execute') send('askPause')
@@ -563,6 +578,7 @@ export function useExecuteScreen(
     gone,
     covered,
     editingSet,
+    closeSet,
     stage,
     leaving,
     send,
@@ -609,6 +625,7 @@ export function useExecuteScreen(
           data: executeData({
             exercises,
             position: queue.position,
+            next: queue.next,
             sets,
             rest: rest.reading,
             setsLeftToday: execution.setsLeftToday,
@@ -670,7 +687,7 @@ export function useExecuteScreen(
               setIndex: editingSet ?? lastEditedSetRef.current,
             }),
             onOpenChange: (open: boolean) => {
-              if (!open) setEditingSet(null)
+              if (!open) closeSet()
             },
             onSave: saveEdit,
             onSaveWithoutLogging: planEdit,
