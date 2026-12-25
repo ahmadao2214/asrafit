@@ -23,6 +23,9 @@ import {
   AIR_BIKE_ARM,
   BALL_RADIUS,
   BAND,
+  ANKLE_BAR,
+  BAND_LOOP,
+  TAUT_BAND,
   BAND_POST,
   BARBELL_CENTRE,
   BASKETBALL_RADIUS,
@@ -506,7 +509,141 @@ function rope(m: Geometry, bone: number, grip: number): void {
 function band(m: Geometry, bone: number, grip: number): void {
   const { wide, thick } = BAND
   const from = ring(BONE_CRANK, [0, 0, 0], [0, 0, -1], [1, 0, 0], wide, thick)
-  line(m, [from, ...throughFist(bone, grip, grip + 0.04, wide, thick)], MAT_RIM, 16)
+  line(
+    m,
+    [
+      from,
+      ...throughFist(bone, grip, grip + (grip === CABLE_ROPE.stacked ? 0.04 : 0.015), wide, thick),
+    ],
+    MAT_RIM,
+    16
+  )
+}
+
+/**
+ * A loop band held between two fists, both strands together, with the rest of the loop hanging from
+ * each. +Z of its frame is up. The strap shows its flat side, and it gives a little in the middle.
+ */
+function tautBand(m: Geometry, bone: number): void {
+  const { half, wide, thick, slack, loop } = TAUT_BAND
+  const N = 16
+  const strap = Array.from({ length: N + 1 }, (_, k): Ring => {
+    const u = (2 * k) / N - 1
+    const way = unit([half, 0, 2 * slack * u])
+    return ring(bone, [u * half, 0, slack * (u * u - 1)], way, [-way[2], 0, way[0]], wide, thick)
+  })
+  line(m, strap, MAT_RIM, 16)
+  // A drop: both strands start at the fist, part on the way down and lean clear of the forearm.
+  const drop = (a: number, s: number): Vec3 => [
+    loop.half * 1.3 * Math.sin(a) * Math.sin(a / 2) ** 2 + (s * loop.lean * (1 - Math.cos(a))) / 2,
+    0,
+    (loop.long / 2) * (Math.cos(a) - 1),
+  ]
+  for (const s of [-1, 1]) {
+    const ends = Array.from({ length: 2 * N + 1 }, (_, k): Ring => {
+      const a = (k * Math.PI) / N
+      const way = unit(sub(drop(a + 0.01, s), drop(a - 0.01, s)))
+      return ring(bone, add([s * loop.x, 0, 0], drop(a, s)), way, [0, 1, 0], wide, thick)
+    })
+    line(m, ends, MAT_RIM, 16)
+  }
+}
+
+/**
+ * A band knotted round the bar overhead and looped under a knee or across the chest. The knee's
+ * frame is under the shin with +Z up the band; the chest's is the trunk's, +Y towards the back.
+ */
+function hungBand(
+  m: Geometry,
+  kind: 'knee_band' | 'chest_band',
+  bone: number,
+  [, height, barR]: readonly number[]
+): void {
+  const { wide, thick } = BAND
+  const { knee, chest, knot } = BAND_LOOP
+  const under = kind === 'knee_band'
+  rod(m, BONE_ENV, [0, 0, height], [1, 0, 0], -knot, knot, barR + 2 * thick, 0.004, MAT_RIM, 24)
+  // Off the bar the two sides run down to a knee, or down and forward to a chest.
+  const fall = unit(under ? [0, 0, -1] : [0, -1, -1])
+  const flat = unit(under ? [0, 1, 0] : [0, -1, 1])
+  const off = (s: number): Ring =>
+    ring(BONE_ENV, [s * 0.012, 0, height - barR], mul(fall, -s), flat, wide, thick)
+  const side: Vec3 = under ? [0, 1, 0] : [0, 0, 1]
+  const loop: Ring[] = []
+  const N = 14
+  for (let k = 0; k <= N; k++) {
+    const a = (k * Math.PI) / N
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    if (under) {
+      const at: Vec3 = [-knee.half * c, 0, knee.half * (1 - s)]
+      loop.push(ring(bone, at, [s, 0, -c], side, wide, thick))
+    } else {
+      // Flatter in front than an ellipse, like a rib cage.
+      const e = 0.8
+      const x = -chest.half * Math.sign(c) * Math.abs(c) ** e
+      const y = chest.back - (chest.front + chest.back) * s ** e
+      const t = unit([
+        (chest.half * s) / Math.max(Math.abs(c), 0.05) ** (1 - e),
+        (-(chest.front + chest.back) * c) / Math.max(s, 0.05) ** (1 - e),
+        0,
+      ])
+      loop.push(ring(bone, [x, y, 0], t, side, wide, thick))
+    }
+  }
+  if (under) {
+    const up = ([x, z]: readonly [number, number], way: number) =>
+      ring(bone, [x, 0, z], [0, 0, way], side, wide, thick)
+    loop.unshift(...knee.inside.map((p) => up(p, -1)))
+    loop.push(...knee.outside.map((p) => up(p, 1)))
+  }
+  line(m, [off(-1), ...loop, off(1)], MAT_RIM, 16)
+}
+
+/** The padded bar over the ankles, its two uprights and the feet that join them to the rack. */
+function ankleBar(m: Geometry, rackHalf: number): void {
+  const { at, half, r, upright } = ANKLE_BAR
+  const [y, z] = at
+  const x = half + 0.03
+  rod(m, BONE_ENV, [0, y, z], [1, 0, 0], -half, half, r, 0.008, MAT_PAD, 24)
+  rod(m, BONE_ENV, [0, y, z], [1, 0, 0], -x, x, 0.012, 0.002, MAT_STEEL, 16)
+  box(m, [0, 0, 0.018], [rackHalf, 0.02, 0.018], 0.006, MAT_IRON)
+  for (const s of [-1, 1]) {
+    rod(m, BONE_ENV, [s * x, y, 0], [0, 0, 1], 0.018, z + 0.02, upright, 0.004, MAT_FRAME, 16)
+    box(m, [s * x, (y - 0.06) / 2, 0.018], [0.02, (0.06 - y) / 2, 0.018], 0.006, MAT_IRON)
+  }
+}
+
+/** A band round the arch of one shoe, and from its outside to under the hand on the same side. */
+function footBand(m: Geometry, bone: number): void {
+  const { wide, thick } = BAND
+  const { half, high } = BAND_LOOP.foot
+  // The hand's end is drawn with the foot's.
+  if (bone === BONE_PROP2) return
+  const N = 20
+  const wrap = Array.from({ length: N + 1 }, (_, k): Ring => {
+    const a = (k * 2 * Math.PI) / N
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    // A rounded box, not an ellipse: a shoe has a flat sole.
+    const at: Vec3 = [
+      half * Math.sign(c) * Math.abs(c) ** 0.6,
+      0,
+      high * Math.sign(s) * Math.abs(s) ** 0.6,
+    ]
+    return ring(bone, at, unit([-s * half, 0, c * high]), [0, 1, 0], wide, thick)
+  })
+  line(m, wrap, MAT_RIM, 16)
+  line(
+    m,
+    [
+      ring(bone, [half, 0, 0], [0, -1, 0], [0, 0, 1], wide, thick),
+      ring(BONE_PROP2, [0, 0, 0], [0, -1, 0], [-1, 0, 0], wide, thick),
+      ring(BONE_PROP2, [0, -0.07, 0], [0, -1, 0], [-1, 0, 0], wide, thick),
+    ],
+    MAT_RIM,
+    16
+  )
 }
 
 /** A stirrup handle: a grip across the cable, held at both ends by a strap. */
@@ -560,7 +697,13 @@ function airBikeArm(m: Geometry, bone: number): void {
   rod(m, bone, o, out, -grip.half + 0.01, grip.half, grip.r, 0.005, MAT_PAD, 20)
 }
 
-function prop(m: Geometry, kind: PropKind | undefined, bone: number, alone: boolean): void {
+function prop(
+  m: Geometry,
+  kind: PropKind | undefined,
+  bone: number,
+  alone: boolean,
+  d: readonly number[]
+): void {
   // A rope or band on one prop is held with both fists stacked.
   const grip = alone ? CABLE_ROPE.stacked : CABLE_ROPE.grip
   if (kind === 'kettlebell') bell(m, bone)
@@ -591,6 +734,9 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number, alone: bool
   else if (kind === 'd_handle') dHandle(m, bone)
   else if (kind === 'row_handle') rowHandle(m, bone)
   else if (kind === 'pull_bar') pullBar(m, bone)
+  else if (kind === 'taut_band') tautBand(m, bone)
+  else if (kind === 'knee_band' || kind === 'chest_band') hungBand(m, kind, bone, d)
+  else if (kind === 'foot_band') footBand(m, bone)
   else if (kind) gear(m, kind, bone)
 }
 
@@ -615,6 +761,7 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[], held?
       rod(m, E, [s * hx, 0, 0], [0, 0, 1], 0.018, h + 0.05, pr, 0.005, MAT_FRAME, 16)
       box(m, [s * hx, 0, 0.018], [0.035, 0.24, 0.018], 0.006, MAT_IRON)
     }
+    if (held === 'chest_band') ankleBar(m, hx)
   } else if (kind === 'dipbars') {
     const [hx, hy, bz, rr] = d
     for (const s of [-1, 1]) {
@@ -2555,8 +2702,8 @@ function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly numb
  */
 export function equipment(c: ClipConsts): ChalkMesh {
   const m = geometry([])
-  prop(m, c.prop, BONE_PROP, !c.prop2)
-  if (c.prop2) prop(m, c.prop2, BONE_PROP2, false)
+  prop(m, c.prop, BONE_PROP, !c.prop2, c.envDims ?? [0, 0, 0, 0])
+  if (c.prop2) prop(m, c.prop2, BONE_PROP2, false, [0, 0, 0, 0])
   if (c.env) env(m, c.env, c.envDims ?? [0, 0, 0, 0], c.prop)
   const out: MeshBuffers = m.buffers()
   return { buffers: () => out }

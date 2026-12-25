@@ -4,6 +4,7 @@ import { act, fireEvent, render } from '@testing-library/react-native'
 import { createAnimations } from '@tamagui/animations-css'
 import { TamaguiProvider, Text } from 'tamagui'
 import config from '../../../tamagui.config'
+import { SavePlanSheet } from '../../screens/onboarding/SavePlanSheet'
 import { SystemSheet } from '../SystemSheet'
 
 // #464: on web, a swipe inside a sheet lifted it about 25 px and left it there, over a pale
@@ -35,21 +36,22 @@ const innerView = (node: Node): Node => {
 }
 const styleOf = (node: Node) => (StyleSheet.flatten(node.props.style) ?? {}) as ViewStyle
 
-function openSheet() {
+type OnOpenChange = (open: boolean) => void
+const tips = (onOpenChange: OnOpenChange) => (
+  <SystemSheet
+    open
+    onOpenChange={onOpenChange}
+    sport="basketball"
+    scheme="whiteboard"
+    testID="sheet"
+  >
+    <Text>Tips</Text>
+  </SystemSheet>
+)
+
+function openSheet(sheet: (onOpenChange: OnOpenChange) => React.ReactElement = tips) {
   const onOpenChange = jest.fn()
-  const view = render(
-    <TamaguiProvider config={webConfig}>
-      <SystemSheet
-        open
-        onOpenChange={onOpenChange}
-        sport="basketball"
-        scheme="whiteboard"
-        testID="sheet"
-      >
-        <Text>Tips</Text>
-      </SystemSheet>
-    </TamaguiProvider>
-  )
+  const view = render(<TamaguiProvider config={webConfig}>{sheet(onOpenChange)}</TamaguiProvider>)
   const pane = () => {
     let node: Node | null = view.getByTestId('sheet-dialog')
     // Tamagui moves this view. It takes drags once it has been measured.
@@ -87,6 +89,11 @@ function openSheet() {
     call('onResponderMove', touch(by, 0, 1000))
   }
   const release = () => call('onResponderRelease', touch(0, 0, 2000))
+  // A sheet as tall as its content takes the screen's height from an unseen view of Tamagui's.
+  const isRuler = (node: Node) =>
+    typeof node.type === 'string' && !!node.props.onLayout && styleOf(node).opacity === 0
+  for (const ruler of view.UNSAFE_root.findAll(isRuler))
+    fireEvent(ruler, 'layout', { nativeEvent: { layout: { height: FRAME + REST } } })
   fireEvent(pane(), 'layout', { nativeEvent: { layout: { height: FRAME } } })
   act(() => jest.advanceTimersByTime(100))
   return { ...view, onOpenChange, top, drag, release }
@@ -124,6 +131,26 @@ describe('SystemSheet dragged on web', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it.each([
+    ['stays put while it saves a plan', 'saving', false],
+    ['closes from the first step', 'choose', true],
+  ] as const)('Save your plan %s', (_what, step, closes) => {
+    const { top, drag, release, onOpenChange } = openSheet((onChange) => (
+      <SavePlanSheet open onOpenChange={onChange} step={step} testID="sheet" />
+    ))
+    const rest = top()
+    expect(rest).toBeGreaterThan(0)
+    expect(rest).toBeLessThan(FRAME + REST)
+    drag(400)
+    expect(top()).not.toBe(rest)
+    release()
+    if (closes) expect(onOpenChange).toHaveBeenCalledWith(false)
+    else {
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(top()).toBe(rest)
+    }
+  })
+
   it('has one ground below it, centred and as wide as the sheet', () => {
     const { getByTestId, getAllByTestId, UNSAFE_root } = openSheet()
     // Tamagui marks its own ground with the web attribute, which queryByTestId can't see.
@@ -143,6 +170,8 @@ describe('SystemSheet dragged on web', () => {
     const frame = getAllByTestId('sheet-frame')
       .map(styleOf)
       .find((style) => style.maxWidth)!
+    // Every phone held upright is narrower than this, so the sheet reaches both edges.
+    expect(frame.maxWidth).toBe(480)
     expect(styleOf(fill)).toMatchObject({
       width: '100%',
       maxWidth: frame.maxWidth,

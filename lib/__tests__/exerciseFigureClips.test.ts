@@ -50,7 +50,6 @@ describe('exercise figure clips', () => {
       lateral_step_up: 'lateral_step_up_clean',
       single_leg_squat_box: 'single_leg_squat_box_clean',
       // Intentional shared motions
-      weighted_pull_up: 'pull_up',
       single_leg_deadlift: 'single_leg_rdl',
       elevated_inverted_row: 'inverted_row',
       ascending_skater_jumps: 'skater_jump',
@@ -68,7 +67,6 @@ describe('exercise figure clips', () => {
       med_ball_rotational_pass: 'med_ball_rotational_throw',
       plyo_push_up: 'explosive_pushup',
       waiter_carry: 'single_arm_overhead_carry',
-      band_assisted_nordic_curl: 'nordic_curl',
     }
     for (const { slug } of EXERCISES) {
       if (FIGURE_MOTION_PENDING.includes(slug)) {
@@ -96,7 +94,7 @@ describe('exercise figure clips', () => {
     expect(figureClipForSlug('bench_press')).toBe('bench_press')
     expect(figureClipForSlug('pull_up')).toBe('pull_up')
     expect(figureClipForSlug('nordic_curl')).toBe('nordic_curl')
-    expect(figureClipForSlug('band_assisted_nordic_curl')).toBe('nordic_curl')
+    expect(figureClipForSlug('band_assisted_nordic_curl')).toBe('band_assisted_nordic_curl')
     expect(figureClipForSlug('snap_down')).toBe('snap_down')
     expect(figureClipForSlug('drop_landing')).toBe('drop_landing')
     expect(figureClipForSlug('db_bench_press')).toBe('adapt_db_bench_press')

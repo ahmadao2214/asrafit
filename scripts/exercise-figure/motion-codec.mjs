@@ -103,6 +103,10 @@ export const PROP_KINDS = {
   row_handle: 15,
   pull_bar: 16,
   band: 17,
+  taut_band: 18,
+  knee_band: 19,
+  chest_band: 20,
+  foot_band: 21,
 }
 export const ENV_KINDS = {
   none: 0,

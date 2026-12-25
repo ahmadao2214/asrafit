@@ -18,7 +18,7 @@ export function getVerificationErrorMessage(err: unknown): string {
 
   switch (first.code) {
     case 'form_code_incorrect':
-      return 'That code is incorrect. Please try again.'
+      return "That code isn't right. Check your email and try again."
     case 'verification_expired':
       return 'This code has expired. Tap Resend to get a new one.'
     case 'verification_failed':
