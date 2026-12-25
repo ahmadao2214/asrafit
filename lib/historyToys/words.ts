@@ -1,4 +1,4 @@
-import { knownSportSlug, type SportSlug } from '../sportTokens'
+import { ALL_SPORTS, knownSportSlug, type SportSlug } from '../sportTokens'
 
 export interface ToyWords {
   /** The one line under "No workouts yet". */
@@ -9,8 +9,21 @@ export interface ToyWords {
   picture: string
 }
 
-/** Every sport's words, in one place to read and change. */
-export const TOY_WORDS: Record<SportSlug, ToyWords> = {
+/**
+ * The styles with a scene of their own, as the sport and an id in lib/positions. Only where the
+ * sport's scene isn't theirs: a boxer has no belt. Every other position keeps its sport's.
+ */
+const POSITION_TOYS = [
+  'martial-arts/striking',
+  'martial-arts/grappling',
+  'martial-arts/mixed',
+] as const
+/** What a scene is kept under: its sport, or one position in it. */
+export type ToyId = SportSlug | (typeof POSITION_TOYS)[number]
+export const ALL_TOYS: readonly ToyId[] = [...ALL_SPORTS, ...POSITION_TOYS]
+
+/** Every scene's words, in one place to read and change. */
+export const TOY_WORDS: Record<ToyId, ToyWords> = {
   basketball: {
     opening: 'Somebody moved into the hoop.',
     payoff: 'Full house.',
@@ -117,6 +130,21 @@ export const TOY_WORDS: Record<SportSlug, ToyWords> = {
     payoff: 'Belt well earned.',
     picture: 'Breaking boards on two blocks, being used as a tea table',
   },
+  'martial-arts/striking': {
+    opening: 'The heavy bag’s been doing birthdays.',
+    payoff: 'Worth every hit.',
+    picture: 'A heavy bag dressed as a piñata, in rows of cut tissue and a party hat',
+  },
+  'martial-arts/grappling': {
+    opening: 'The octopus won’t let go of the gi.',
+    payoff: 'You tapped. It let go.',
+    picture: 'An octopus with all its arms wrapped round a folded gi and its black belt',
+  },
+  'martial-arts/mixed': {
+    opening: 'The cage already has a champion.',
+    payoff: 'Still the champ. Just dizzy.',
+    picture: 'A hamster in a champion’s belt, running on its wheel inside a fight cage',
+  },
   gymnastics: {
     opening: 'The rings have a new regular.',
     payoff: 'Stuck the landing.',
@@ -139,9 +167,18 @@ export const TOY_WORDS: Record<SportSlug, ToyWords> = {
   },
 }
 
-/** A sport the app doesn't know gets General Fitness, never another sport's joke. */
 /** The line where nothing can draw a scene, so there is no joke to go with. */
 export const STILL_LINE = 'Finish a workout to see your sets, reps and time here.'
 
+/** A sport the app doesn't know gets General Fitness, never another sport's joke. */
 export const toySport = (sport: string): SportSlug => knownSportSlug(sport) ?? 'general-fitness'
-export const toyWords = (sport: string): ToyWords => TOY_WORDS[toySport(sport)]
+/**
+ * The scene for an athlete. No position, "Not sure yet" and an id it doesn't know all get the
+ * sport's own.
+ */
+export const toyId = (sport: string, position?: string | null): ToyId => {
+  const slug = toySport(sport)
+  return POSITION_TOYS.find((id) => id === `${slug}/${position}`) ?? slug
+}
+export const toyWords = (sport: string, position?: string | null): ToyWords =>
+  TOY_WORDS[toyId(sport, position)]

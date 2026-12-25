@@ -16,6 +16,8 @@ const LINE_MIN_HEIGHT = 44
 
 export interface HistoryEmptyScreenProps {
   sport: Sport | string
+  /** The athlete's position, event or style. Without one they get the sport's own scene. */
+  position?: string | null
   scheme: Scheme
   onStartWorkout?: () => void
   onSelectTab?: (tab: SystemTabId) => void
@@ -26,11 +28,12 @@ export interface HistoryEmptyScreenProps {
 
 /**
  * History before the first finished workout (DESIGN.md: History empty): a small
- * scene for the sport, waiting. It can be played with, and nothing on screen
+ * scene for the sport, or for the athlete's style of it, waiting. It can be played with, and nothing on screen
  * says so. One filled button to today's workout.
  */
 export function HistoryEmptyScreen({
   sport,
+  position,
   scheme,
   onStartWorkout,
   onSelectTab,
@@ -39,7 +42,7 @@ export function HistoryEmptyScreen({
 }: HistoryEmptyScreenProps) {
   const [toy, setToy] = useState<ToyState>('waiting')
   const [held, setHeld] = useState(false)
-  const words = toyWords(sport)
+  const words = toyWords(sport, position)
   const onState = (state: ToyState) => {
     setToy(state)
     // Android and web announce it through the live region below; iOS has none
@@ -72,6 +75,7 @@ export function HistoryEmptyScreen({
       <YStack grow={1} minH={TOY_MIN_HEIGHT}>
         <HistoryToy
           sport={sport}
+          position={position}
           scheme={scheme}
           onState={onState}
           onHeld={setHeld}

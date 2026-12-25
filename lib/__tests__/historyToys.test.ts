@@ -3,8 +3,9 @@ import { LAUNDRY_AT_REST } from '../historyToys/laundryAtRest'
 import { TOYS } from '../historyToys/scenes'
 import { makeLaundry } from '../historyToys/scenes/generalFitness'
 import { settledLaundry } from '../historyToys/settleLaundry'
-import { TOY_WORDS, toyWords } from '../historyToys/words'
-import { ALL_SPORTS, type SportSlug } from '../sportTokens'
+import { ALL_TOYS, TOY_WORDS, toyWords, type ToyId } from '../historyToys/words'
+import { POSITION_SPORTS, positionQuestion } from '../positions'
+import { ALL_SPORTS } from '../sportTokens'
 
 /** About the room a scene has on a 390 x 844 phone, in points. */
 const SIZE = { width: 358, height: 440 }
@@ -15,8 +16,8 @@ const SLOW_FRAME = 1 / 10
 /** A finger's way across the scene, in shares of its width and height. One place is a tap. */
 type Way = readonly (readonly [number, number])[]
 const TAP: Way = [[0.35, 0.38]]
-/** What gets the joke out of a scene, done in turn until it lands. Any other sport takes taps. */
-const WAYS: Partial<Record<SportSlug, readonly Way[]>> = {
+/** What gets the joke out of a scene, done in turn until it lands. Any other takes taps. */
+const WAYS: Partial<Record<ToyId, readonly Way[]>> = {
   // Mowing: across and back, a little lower each time
   soccer: [0.45, 0.52, 0.59, 0.66, 0.73, 0.8].map((y) => [
     [0.05, y],
@@ -40,9 +41,9 @@ const WAYS: Partial<Record<SportSlug, readonly Way[]>> = {
   ],
 }
 
-function playing(sport: SportSlug, calm: boolean) {
+function playing(id: ToyId, calm: boolean) {
   const heard: string[] = []
-  const play = new ToyPlay(toyFor(sport), SIZE, 'chalkboard', calm, {
+  const play = new ToyPlay(TOYS[id], SIZE, 'chalkboard', calm, {
     onPayoff: () => heard.push('payoff'),
     onRest: () => heard.push('rest'),
   })
@@ -57,7 +58,7 @@ function playing(sport: SportSlug, calm: boolean) {
   const run = (seconds: number, until = () => false, frame = FRAME) => {
     for (let left = seconds; left > 1e-9 && !until() && !play.still; left -= frame) {
       play.advance(frame)
-      if (broken()) throw new Error(`${sport} drew something wrong`)
+      if (broken()) throw new Error(`${id} drew something wrong`)
       for (const { mesh } of play.drawings) meshes.add(mesh)
     }
   }
@@ -83,7 +84,7 @@ function playing(sport: SportSlug, calm: boolean) {
   }
   /** Plays until the joke lands. */
   const land = () => {
-    const ways = WAYS[sport] ?? [TAP]
+    const ways = WAYS[id] ?? [TAP]
     const before = heard.length
     for (let i = 0; i < 14 && heard.length === before; i++) {
       touch(ways[i % ways.length])
@@ -95,9 +96,10 @@ function playing(sport: SportSlug, calm: boolean) {
 
 describe('the scenes on History empty', () => {
   it('has a scene and its words for every sport', () => {
-    expect(Object.keys(TOYS).sort()).toEqual([...ALL_SPORTS].sort())
-    const wordless = ALL_SPORTS.filter((sport) => {
-      const { opening, payoff, picture } = TOY_WORDS[sport]
+    expect(Object.keys(TOYS).sort()).toEqual([...ALL_TOYS].sort())
+    expect(ALL_TOYS).toEqual(expect.arrayContaining([...ALL_SPORTS]))
+    const wordless = ALL_TOYS.filter((id) => {
+      const { opening, payoff, picture } = TOY_WORDS[id]
       return !opening || !payoff || !picture
     })
     expect(wordless).toEqual([])
@@ -106,12 +108,86 @@ describe('the scenes on History empty', () => {
   it('shows General Fitness for a sport it does not know', () => {
     expect(toyFor('quidditch')).toBe(TOYS['general-fitness'])
     expect(toyWords('quidditch')).toBe(TOY_WORDS['general-fitness'])
+    expect(toyFor('quidditch', 'striking')).toBe(TOYS['general-fitness'])
   })
 
-  it.each(ALL_SPORTS)(
+  it('gives each martial arts style its own scene', () => {
+    for (const style of ['striking', 'grappling', 'mixed'] as const) {
+      expect(toyFor('martial-arts', style)).toBe(TOYS[`martial-arts/${style}`])
+      expect(toyWords('martial-arts', style)).toBe(TOY_WORDS[`martial-arts/${style}`])
+    }
+  })
+
+  it('keeps every position scene under a choice the athlete can still pick', () => {
+    const choices = POSITION_SPORTS.flatMap((sport) =>
+      positionQuestion(sport)!.choices.map(({ id }) => `${sport}/${id}`)
+    )
+    const own = ALL_TOYS.filter((id) => id.includes('/'))
+    expect(own.filter((id) => !choices.includes(id))).toEqual([])
+  })
+
+  it.each([
+    ['not sure yet', 'martial-arts', null],
+    ['no answer', 'martial-arts', undefined],
+    ['an id it does not know', 'martial-arts', 'fencing'],
+    ['another sport’s position', 'soccer', 'striking'],
+    ['a sport whose scene suits every position', 'soccer', 'goalkeeper'],
+    ['a sport with no question', 'golf', 'mixed'],
+  ] as const)('shows the sport’s own scene for %s', (_, sport, position) => {
+    expect(toyFor(sport, position)).toBe(TOYS[sport])
+    expect(toyWords(sport, position)).toBe(TOY_WORDS[sport])
+  })
+
+  it('takes only a tap to get the octopus to let go, however hard it is pulled', () => {
+    const { heard, run, touch } = playing('martial-arts/grappling', false)
+    const pull: Way = [
+      [0.5, 0.5],
+      [0.95, 0.1],
+    ]
+    for (let i = 0; i < 6; i++) {
+      touch(pull)
+      run(0.8)
+    }
+    expect(heard).toEqual([])
+    for (let i = 0; i < 3; i++) touch(TAP)
+    expect(heard).toEqual(['payoff'])
+  })
+
+  it('counts a heavy bag pulled back and let go as a hit', () => {
+    const { heard, run, touch } = playing('martial-arts/striking', false)
+    const swing: Way = [
+      [0.5, 0.6],
+      [0.95, 0.6],
+    ]
+    for (let i = 0; i < 3; i++) {
+      touch(swing)
+      run(1.4)
+    }
+    expect(heard).toEqual(['payoff'])
+  })
+
+  it('takes the hamster round when its wheel is spun with a finger, either way', () => {
+    for (const way of [1, -1]) {
+      const { play, heard, run } = playing('martial-arts/mixed', false)
+      // Two turns, each in half a second
+      const at = (i: number) => {
+        const a = (way * i * Math.PI) / 15
+        return [SIZE.width / 2 + Math.cos(a) * 55, 200 + Math.sin(a) * 55] as const
+      }
+      play.down(1, ...at(0))
+      for (let i = 1; i <= 60; i++) {
+        play.move(1, ...at(i))
+        run(FRAME)
+      }
+      play.up(1)
+      expect([way, heard]).toEqual([way, ['payoff']])
+    }
+  })
+
+  it.each(ALL_TOYS)(
     '%s lands its joke once, puts itself back, rests after about a minute, and wakes',
-    (sport) => {
-      const { play, heard, meshes, run, wait, touch, land } = playing(sport, false)
+    (id) => {
+      const { play, heard, meshes, run, wait, touch, land } = playing(id, false)
       run(0.5)
       expect(heard).toEqual([])
       expect(play.pace).toBe('waiting')
@@ -148,8 +224,8 @@ describe('the scenes on History empty', () => {
     expect(play.held).toBe(false)
   })
 
-  it.each(ALL_SPORTS)('%s stands still under Reduce Motion but for a touch', (sport) => {
-    const { play, heard, wait, land } = playing(sport, true)
+  it.each(ALL_TOYS)('%s stands still under Reduce Motion but for a touch', (id) => {
+    const { play, heard, wait, land } = playing(id, true)
     wait(14)
     expect(play.pace).toBe('still')
     land()

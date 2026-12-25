@@ -49,6 +49,7 @@ export default function HistoryPage() {
     return (
       <HistoryEmptyScreen
         sport={sport}
+        position={state.position}
         scheme={scheme}
         hostTabBar
         onStartWorkout={() => router.navigate('/(athlete)')}
