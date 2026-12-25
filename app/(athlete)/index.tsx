@@ -10,10 +10,12 @@ import { SignOutButton } from '../../components/SignOutButton'
 import { ActionButton, Body, SystemThemeProvider, useSystemRoles } from '../../components/system'
 import { TodayPausedScreen, TodayScreen } from '../../components/screens/training'
 import { useAuth } from '../../hooks/useAuth'
+import { useCurrentDate } from '../../hooks/useCurrentDate'
 import { useFeedbackPrompts } from '../../hooks/useFeedbackPrompts'
 import { useStreakGrowth } from '../../hooks/useStreakGrowth'
 import { useSportScheme } from '../../hooks/useSportScheme'
 import { useTodayScreen, type TodayScreenModel } from '../../hooks/useTodayScreen'
+import { athleteDayOf } from '../../lib/trainingScreens'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme } from '../../lib/sportTokens'
 
 /** The signed-out state, on the instrument ground. */
@@ -57,7 +59,11 @@ function TodayFeedbackPrompts({ scheme, wait }: { scheme: Scheme; wait: boolean 
   const tour = useAppTour()
   const deferFeedback = tour.active || Boolean(tour.quietToday)
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
-  const reassessment = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
+  const now = useCurrentDate()
+  const reassessment = useQuery(
+    api.userPrograms.getReassessmentStatus,
+    user ? athleteDayOf(now) : 'skip'
+  )
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, user ? {} : 'skip')
 
   const { ratingSheetOpen, setRatingSheetOpen, handleDismissRatingPrompt } = useFeedbackPrompts({

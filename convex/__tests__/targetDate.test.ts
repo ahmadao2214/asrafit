@@ -1,7 +1,6 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
 import { api } from '../_generated/api'
-import type { Doc } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { localDayArgs } from '../../lib/weeksOnPlan'
 import { daysToDate, isOpenDate, MAX_DAYS_TO_DATE } from '../targetDate'
@@ -37,16 +36,18 @@ async function athlete(now: number) {
       slug: 'goblet_squat',
       tags: [],
     })
-    await ctx.db.insert('program_templates', {
-      gppCategoryId: 2,
-      phase: 'GPP',
-      skillLevel: 'Novice',
-      week: 1,
-      day: 1,
-      name: 'Lower Body Foundation',
-      estimatedDurationMinutes: 40,
-      exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
-    })
+    // A plan opens on week 1, or on the light week right before a date
+    for (const week of [1, 4])
+      await ctx.db.insert('program_templates', {
+        gppCategoryId: 2,
+        phase: 'GPP',
+        skillLevel: 'Novice',
+        week,
+        day: 1,
+        name: 'Lower Body Foundation',
+        estimatedDurationMinutes: 40,
+        exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+      })
     await ctx.db.insert('users', {
       email: 'athlete@example.com',
       name: 'Athlete',
@@ -70,10 +71,6 @@ async function athlete(now: number) {
     program: () => t.run(async (ctx) => (await ctx.db.query('user_programs').first())!),
   }
 }
-
-/** Everything the plan is made of, without the ids a new database gives it. */
-const planOf = ({ _id, _creationTime, userId, intakeResponseId, ...plan }: Doc<'user_programs'>) =>
-  plan
 
 describe('isOpenDate', () => {
   it('takes every date from tomorrow to 364 days away, and nothing else', () => {
@@ -125,22 +122,6 @@ describe('completeIntake and the target date', () => {
     const saved = await save({ ...TODAY, weeksUntilSeason: 12, targetDate })
     expect(saved.keptExistingProgram).toBe(false)
     expect(await state()).toMatchObject({ phase: 'GPP', week: 1, day: 1, targetDate: null })
-  })
-
-  it('changes nothing else in the plan, whatever the date', async () => {
-    const different: number[] = []
-    for (const days of [1, 4, 10, 17, 24, 35, 56, 73, 77, 84, 210, 364]) {
-      const weeksUntilSeason = Math.ceil(days / 7)
-      const without = await athlete(NOW)
-      await without.save({ ...TODAY, weeksUntilSeason })
-      const before = planOf(await without.program())
-      const dated = await athlete(NOW)
-      await dated.save({ ...TODAY, weeksUntilSeason, targetDate: plus(TODAY.today, days) })
-      const { targetDate, ...rest } = planOf(await dated.program())
-      expect(targetDate).toBe(plus(TODAY.today, days))
-      if (JSON.stringify(rest) !== JSON.stringify(before)) different.push(days)
-    }
-    expect(different).toEqual([])
   })
 
   it('leaves the date of a plan that already exists alone', async () => {

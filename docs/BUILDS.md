@@ -241,6 +241,25 @@ the optional `user_programs.homeWeights` in the schema, and on
 doesn't fit. Once an app that saves them has shipped, it also keeps
 `userPrograms.setHomeWeights`, which that app calls.
 
+Plans that fit their date add to both lists. A rollback keeps these optional
+arguments, which the app sends: `strengthTrainingExperience` on `completeIntake`,
+and `today` and `timezoneOffsetMinutes` on `completeReassessment` and
+`getReassessmentStatus`. It keeps `user_programs.weekPlan` and
+`user_programs.cycleStartedAt` in the schema, and the code that reads `weekPlan`
+(`convex/weekPlan.ts`): a plan can have 3, 4 and 4 weeks, or no Build at all, and
+older functions would show it 4 weeks of each phase. To stop making new plans
+this way, have `completeIntake` save only the `targetDate` that `newPlanForDate`
+returns, without its weeks, and start those plans on Build in week 1. Don't take
+`newPlanForDate` out: it is also what checks and saves the date. A plan with a
+date and no weeks gets weeks at its next check-in, so `blockAfterCheckIn`
+(`convex/peakPlan.ts`) has to return `next` for it too. Saved plans go on as they
+are, so keep the check-in that belongs to them: `blockAfterCheckIn` with that one
+change, `pendingCheckIn` and `completeReassessment` (`convex/userPrograms.ts`).
+The older ones start the next phase in order. For a saved plan of Build or Sharpen
+alone that is a phase with no workouts, with another check-in due at once.
+The app previews the plan with its own copy of the rule, so publish an update
+without it as well.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

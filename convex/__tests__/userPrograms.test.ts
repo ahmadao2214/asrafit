@@ -3,7 +3,8 @@ import schema from '../schema'
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
-import { intakeArgs, revealProgram, type CompleteFirstRunAnswers } from '../../lib/firstRun'
+import { intakeArgs, type CompleteFirstRunAnswers } from '../../lib/firstRun'
+import { buildRunwaySummary } from '../../lib/firstRunPayoff'
 import { newPlanAnchors } from '../userPrograms'
 import { NO_STARTING_WORKOUT_MESSAGE } from '../programShape'
 import { calendarStart } from '../blockCompletion'
@@ -22,25 +23,26 @@ async function setup(t: TestConvex, { templates = true }: { templates?: boolean 
       name: 'Basketball',
       gppCategoryId: 2,
     })
-    // A first workout (GPP week 1) for every level, so completeIntake can save.
+    // A first workout for every level, phase and template week a plan can open on.
     if (templates) {
       const exerciseId = await ctx.db.insert('exercises', {
         name: 'Goblet Squat',
         slug: 'goblet_squat',
         tags: [],
       })
-      for (const skillLevel of ['Novice', 'Moderate', 'Advanced'] as const) {
-        await ctx.db.insert('program_templates', {
-          gppCategoryId: 2,
-          phase: 'GPP',
-          skillLevel,
-          week: 1,
-          day: 1,
-          name: 'Lower Body Foundation',
-          estimatedDurationMinutes: 40,
-          exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
-        })
-      }
+      for (const skillLevel of ['Novice', 'Moderate', 'Advanced'] as const)
+        for (const phase of ['GPP', 'SPP', 'SSP'] as const)
+          for (const week of [1, 4])
+            await ctx.db.insert('program_templates', {
+              gppCategoryId: 2,
+              phase,
+              skillLevel,
+              week,
+              day: 1,
+              name: 'Lower Body Foundation',
+              estimatedDurationMinutes: 40,
+              exercises: [{ exerciseId, sets: 3, reps: '10', restSeconds: 60, orderIndex: 0 }],
+            })
     }
     const userId = await ctx.db.insert('users', {
       email: 'athlete@example.com',
@@ -296,14 +298,18 @@ describe('completeIntake from the First Run', () => {
 
   it('saves the program the reveal shows, for every season length and years choice', async () => {
     const now = new Date()
-    const cases: {
-      seasonStart: string | null
-      years: CompleteFirstRunAnswers['years']
-    }[] = [{ seasonStart: null, years: 'new' }]
+    const cases: Pick<
+      CompleteFirstRunAnswers,
+      'seasonStart' | 'years' | 'strengthTrainingExperience'
+    >[] = [{ seasonStart: null, years: 'new', strengthTrainingExperience: '3+' }]
     for (let weeks = 1; weeks <= 52; weeks++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + weeks * 7)
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      cases.push({ seasonStart: iso, years: (['new', '1-2', '3+'] as const)[weeks % 3] })
+      cases.push({
+        seasonStart: iso,
+        years: (['new', '1-2', '3+'] as const)[weeks % 3],
+        strengthTrainingExperience: ([undefined, 'new', '1-2', '3+'] as const)[weeks % 4],
+      })
     }
 
     const mismatches: string[] = []
@@ -312,13 +318,12 @@ describe('completeIntake from the First Run', () => {
       const { sportId, userId } = await setup(t)
       const answers: CompleteFirstRunAnswers = {
         sportId,
-        seasonStart: c.seasonStart,
+        ...c,
         trainingDays: [1, 3, 5],
         ageGroup: '18-35',
         ageCheck: 1,
-        years: c.years,
       }
-      const shown = revealProgram(answers, now)
+      const shown = buildRunwaySummary({ ...answers, now })
       const args = intakeArgs(answers, now)
       await t
         .withIdentity({ subject: clerkId })
@@ -327,12 +332,23 @@ describe('completeIntake from the First Run', () => {
       if (
         saved.totalProgramWeeks !== shown.totalProgramWeeks ||
         saved.weeksPerPhase !== shown.weeksPerPhase ||
-        saved.skillLevel !== shown.skillLevel
+        saved.skillLevel !== shown.skillLevel ||
+        JSON.stringify(saved.weekPlan) !== JSON.stringify(shown.weekPlan)
       ) {
         mismatches.push(`${c.seasonStart ?? 'no season'} ${c.years}`)
       }
     }
     expect(mismatches).toEqual([])
+  })
+
+  it('keeps the strength answer on the intake', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    await t.withIdentity({ subject: clerkId }).mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      strengthTrainingExperience: '1-2',
+    })
+    expect((await rows(t, userId)).intakes[0].strengthTrainingExperience).toBe('1-2')
   })
 })
 

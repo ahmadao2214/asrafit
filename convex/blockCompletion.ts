@@ -27,15 +27,18 @@ export type BlockSession = {
 export type BlockProgram = {
   currentPhase: string
   phaseStartDate: number
+  cycleStartedAt?: number
   sspReassessmentCompletedAt?: number
 }
 
 /**
- * When this run through the three phases began, if an earlier one ended: the
- * check-in after SSP. While SSP itself is being repeated that check-in is the
- * repeat's, and the cycle's own start isn't known.
+ * When this run through the phases began, if an earlier one ended. A plan built
+ * for a date saves it, since it can end on any phase. Every other plan starts
+ * over at the check-in after SSP. While SSP itself is being repeated that
+ * check-in is the repeat's, and the cycle's own start isn't known.
  */
 function cycleStartedAt(program: BlockProgram): number | undefined {
+  if (program.cycleStartedAt !== undefined) return program.cycleStartedAt
   const lastWrap = program.sspReassessmentCompletedAt
   const repeatingSSP = program.currentPhase === 'SSP' && program.phaseStartDate === lastWrap
   return repeatingSSP ? undefined : lastWrap

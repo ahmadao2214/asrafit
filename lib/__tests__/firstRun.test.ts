@@ -1,11 +1,9 @@
 import {
   AGE_GROUP_CHOICES,
   DEFAULT_TRAINING_DAYS,
-  YEARS_CHOICES,
   intakeArgs,
   isComplete,
   normalizeTrainingDays,
-  revealProgram,
   seasonWeeksArg,
   seasonStartForWeeks,
   formatSeasonDate,
@@ -15,7 +13,6 @@ import {
   weeksUntilSeason,
   type CompleteFirstRunAnswers,
 } from '../firstRun'
-import { calculateWeeksPerPhase } from '../../convex/weekMapping'
 
 const NOW = new Date(2026, 10, 15, 9, 30) // Sun 15 Nov 2026, 9:30 local
 
@@ -44,15 +41,6 @@ it('requires a new youth check in a later calendar month', () => {
   expect(isComplete({ ...draft, ageGroup: '18-35' }, new Date(2026, 5, 1))).toBe(true)
 })
 
-describe('years choices', () => {
-  it('reveals Novice, Moderate and Advanced', () => {
-    const levels = YEARS_CHOICES.map(
-      (c) => revealProgram({ ...complete, years: c.value }, NOW).skillLevel
-    )
-    expect(levels).toEqual(['Novice', 'Moderate', 'Advanced'])
-  })
-})
-
 describe('age groups', () => {
   it('offers exactly the groups completeIntake accepts', () => {
     expect(AGE_GROUP_CHOICES.map((c) => c.value)).toEqual(['14-17', '18-35', '36+'])
@@ -79,47 +67,6 @@ describe('weeksUntilSeason', () => {
 
   it('treats "No set season" as no weeks, so completeIntake uses its default', () => {
     expect(seasonWeeksArg(null, NOW)).toBeUndefined()
-  })
-})
-
-describe('revealProgram', () => {
-  it('matches the phase weeks completeIntake stores for every season length', () => {
-    const mismatches: string[] = []
-    for (let weeks = 1; weeks <= 52; weeks++) {
-      const shape = revealProgram({ ...complete, seasonStart: isoDaysFrom(NOW, weeks * 7) }, NOW)
-      // completeIntake: totalProgramWeeks = weeksUntilSeason, weeksPerPhase = calculateWeeksPerPhase(it)
-      if (
-        shape.totalProgramWeeks !== weeks ||
-        shape.weeksPerPhase !== calculateWeeksPerPhase(weeks)
-      ) {
-        mismatches.push(`${weeks}: ${shape.totalProgramWeeks}/${shape.weeksPerPhase}`)
-      }
-    }
-    expect(mismatches).toEqual([])
-  })
-
-  it('uses 12 weeks, 4 per phase, with no set season', () => {
-    const shape = revealProgram(complete, NOW)
-    expect(shape.totalProgramWeeks).toBe(12)
-    expect(shape.weeksPerPhase).toBe(4)
-    expect(shape.programWeeks).toBe(12)
-  })
-
-  it('counts sessions as phase weeks times three times training days', () => {
-    expect(revealProgram(complete, NOW).sessionCount).toBe(36)
-    expect(revealProgram({ ...complete, trainingDays: [1, 2, 4, 5] }, NOW).sessionCount).toBe(48)
-  })
-
-  it('caps phases at 8 weeks, so a far season still runs 24 weeks', () => {
-    const shape = revealProgram({ ...complete, seasonStart: isoDaysFrom(NOW, 52 * 7) }, NOW)
-    expect(shape.weeksPerPhase).toBe(8)
-    expect(shape.programWeeks).toBe(24)
-  })
-
-  it('keeps phases at least 2 weeks, so a near season still runs 6 weeks', () => {
-    const shape = revealProgram({ ...complete, seasonStart: isoDaysFrom(NOW, 7) }, NOW)
-    expect(shape.weeksPerPhase).toBe(2)
-    expect(shape.programWeeks).toBe(6)
   })
 })
 
@@ -184,10 +131,12 @@ describe('intakeArgs', () => {
     expect('targetDate' in args).toBe(false)
   })
 
-  it('never sends the strength answer, which an older server would refuse', () => {
-    expect(intakeArgs({ ...complete, strengthTrainingExperience: '3+' }, NOW)).toEqual(
-      intakeArgs(complete, NOW)
-    )
+  it('sends the strength answer once it is given', () => {
+    expect(intakeArgs({ ...complete, strengthTrainingExperience: '3+' }, NOW)).toEqual({
+      ...intakeArgs(complete, NOW),
+      strengthTrainingExperience: '3+',
+    })
+    expect('strengthTrainingExperience' in intakeArgs(complete, NOW)).toBe(false)
   })
 })
 

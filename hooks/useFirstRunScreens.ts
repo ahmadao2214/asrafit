@@ -36,7 +36,7 @@ import {
 } from '../lib/firstRun'
 import { athleteForGender } from '../lib/exerciseFigure/athlete'
 import { clearFirstRunGender, setFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
-import { categoryFor } from '../lib/firstRunPayoff'
+import { categoryFor, openingWeek } from '../lib/firstRunPayoff'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
@@ -286,6 +286,12 @@ function useFirstRunWeek(base: FirstRunBase) {
   const categoryId = resolvedCategory(base, draft?.answers.position)
   const loaded = !!draft && !!sports
   const skillLevel = skillLevelLabel(draft?.answers.years ?? 'new')
+  const { seasonStart = null, ageGroup, strengthTrainingExperience } = draft?.answers ?? {}
+  // A plan for a date can open on a later phase, or on a light week
+  const { phase, week: openingAt } = openingWeek(
+    { seasonStart, ageGroup, strengthTrainingExperience },
+    base.now
+  )
   // useQueries hands back an error where useQuery throws it at the error boundary.
   const queries = useMemo(
     (): RequestForQueries =>
@@ -293,11 +299,11 @@ function useFirstRunWeek(base: FirstRunBase) {
         ? {
             week: {
               query: api.programTemplates.getWeekOverview,
-              args: { gppCategoryId: categoryId, phase: 'GPP', skillLevel, week: 1 },
+              args: { gppCategoryId: categoryId, phase, skillLevel, week: openingAt },
             },
           }
         : {},
-    [loaded, categoryId, skillLevel]
+    [loaded, categoryId, phase, skillLevel, openingAt]
   )
   const week: FunctionReturnType<typeof api.programTemplates.getWeekOverview> | Error | undefined =
     useQueries(queries).week
@@ -737,6 +743,7 @@ export function useFirstRunReveal(): AdaptedReveal {
       // A draft from before the equipment step trained at the gym.
       equipment: equipmentAnswer(answers),
       years: answers.years,
+      strengthTrainingExperience: answers.strengthTrainingExperience,
       categoryId,
       position: positionAsked ? answers.position : undefined,
       onEditPosition: positionAsked ? edit('position') : undefined,

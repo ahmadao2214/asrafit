@@ -21,6 +21,7 @@
 import type { Doc } from './_generated/dataModel'
 import { anchorsAfterCheckIn, phaseAnchor, type CalendarAnchors } from './blockCompletion'
 import { isoDate } from './athleteClock'
+import { PEAK_SETTINGS } from './peakSettings'
 import { phaseWeeks, weeksBefore } from './weekPlan'
 import {
   dateToDayNumber,
@@ -44,6 +45,7 @@ export type DaysProgram = Pick<
   | 'calendarAnchors'
   | 'weeksPerPhase'
   | 'weekPlan'
+  | 'targetDate'
   | 'trainingDaySets'
   | 'nextPhaseDays'
 >
@@ -160,7 +162,8 @@ export function isBefore(a: ProgramWeek, b: ProgramWeek): boolean {
  * as it always has, and not the days on the calendar; the two are saved
  * together and only differ on hand-made or damaged records. Four is for
  * a program whose intake is missing. A plan that sets its own weeks goes by
- * the calendar, like one whose days changed.
+ * the calendar, like one whose days changed: its last week can hold fewer
+ * workouts than the athlete has days.
  */
 export function workoutCounts(program: DaysProgram, intake: DaysIntake) {
   if (hasDayRecord(program) || program.weekPlan) return trainingSchedule(program, intake)
@@ -179,7 +182,6 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
     (PHASES.indexOf(at.phase) > current ? nextDays(program) : undefined) ??
     daySetAt(program, at)?.days ??
     intakeDays(intake)
-  const counts = countsFrom(program, (at) => trainingDays(at).length)
 
   /**
    * Where a week's dates count from: the latest known start at or before it.
@@ -196,6 +198,34 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
 
   const dateOf = (slot: WorkoutSlot) => dateInWeek(weekStart(slot), trainingDays(slot), slot.day)
 
+  /**
+   * The first date with no workout, in a plan built for a date: the days right
+   * before it are free, and so is the date.
+   */
+  const freeFrom =
+    program.weekPlan && program.targetDate
+      ? addDays(parseDate(program.targetDate), -PEAK_SETTINGS.freeDaysBeforeDate)
+      : undefined
+  /** The same for one week. One that starts after the date belongs to what comes after it. */
+  const freeFromIn = (at: ProgramWeek) =>
+    freeFrom && weekStart(at) < parseDate(program.targetDate!) ? freeFrom : undefined
+  const heldBy = (at: ProgramWeek) => {
+    const planned = trainingDays(at).length
+    const from = freeFromIn(at)
+    if (!from) return planned
+    let held = planned
+    while (held > 0 && dateOf({ ...at, day: held }) >= from) held--
+    return held
+  }
+  // Every slot asks for the weeks before it again
+  const held = new Map<string, number>()
+  const counts = countsFrom(program, (at) => {
+    const key = `${at.phase}-${at.week}`
+    const known = held.get(key) ?? heldBy(at)
+    held.set(key, known)
+    return known
+  })
+
   const slotsIn = (phase: Phase) =>
     Array.from({ length: counts.workoutsInPhase(phase) }, (_, i) => counts.slotAt(phase, i))
   /** Every workout of the program, in program order. */
@@ -206,8 +236,11 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
     trainingDays,
     weekStart,
     dateOf,
+    freeFrom,
+    freeFromIn,
     slots,
-    lastSlot: slots[slots.length - 1],
+    /** Missing for a plan too close to its date to hold a workout. */
+    lastSlot: slots.at(-1),
     /** A slot's place in the whole program, from 0. */
     position: (slot: WorkoutSlot) =>
       PHASES.slice(0, PHASES.indexOf(slot.phase)).reduce(
@@ -399,14 +432,16 @@ export function calendarWeeks(
  * the streak of the weeks they covered.
  *
  * `notBefore` starts the phase no earlier than that date, for a first week too
- * full for the workouts moved into it (`clearOfMoves`).
+ * full for the workouts moved into it (`clearOfMoves`). A phase that starts on
+ * another day than its check-in passes both: `checkInAt` is when it was done.
  */
 export function daysAfterCheckIn(
   program: DaysProgram,
   intake: DaysIntake,
   nextPhase: Phase,
   startedAt: number,
-  notBefore?: Date
+  notBefore?: Date,
+  checkInAt = startedAt
 ): {
   calendarAnchors: CalendarAnchors
   trainingDaySets?: TrainingDaySet[]
@@ -452,7 +487,7 @@ export function daysAfterCheckIn(
     calendarAnchors,
     trainingDaySets: [
       ...(program.trainingDaySets ?? []),
-      { ...first, startDate, days: chosen ?? latest.days, checkInAt: startedAt },
+      { ...first, startDate, days: chosen ?? latest.days, checkInAt },
     ],
     // Clears the field
     nextPhaseDays: undefined,

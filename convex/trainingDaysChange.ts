@@ -32,6 +32,7 @@ import {
   type TrainingSchedule,
   type WorkoutSlot,
 } from './trainingDays'
+import { phaseAfter } from './weekPlan'
 
 type TemplateId = Id<'program_templates'>
 type SlotOverride = Doc<'user_schedule_overrides'>['slotOverrides'][number]
@@ -104,8 +105,6 @@ type OverrideConflict = ProgramWeek & {
   }[]
 }
 
-const NEXT_PHASE: Record<Phase, Phase> = { GPP: 'SPP', SPP: 'SSP', SSP: 'GPP' }
-
 const sameDays = (a: readonly number[], b: readonly number[]) =>
   sorted(a).join() === sorted(b).join()
 const sorted = (days: readonly number[]) => [...days].sort((a, b) => a - b)
@@ -172,13 +171,13 @@ export function trainingDaysNow(program: DaysProgram, intake: DaysIntake, today:
  * has a planned workout finished or one under way either, since the days carry
  * on through those too, and it isn't a week the program is part of the way
  * through. A week under days changed before starts on its recorded date, so it
- * is under way from then, even before its first workout. `hasRoomFrom` can put
+ * is under way from then, even before its first workout. `fitsFrom` can put
  * the change off by a week. Undefined when the phase has no such week.
  */
 function firstNewWeek(
   input: ChangeInput,
   schedule: TrainingSchedule,
-  hasRoomFrom: (first: ProgramWeek) => boolean
+  fitsFrom: (first: ProgramWeek) => boolean
 ): ProgramWeek | undefined {
   const { program, today } = input
   if (program.reassessmentPendingForPhase) return undefined
@@ -197,7 +196,7 @@ function firstNewWeek(
       ...slots.flatMap((slot) => moved.get(slotKey(slot)) ?? []),
     ]
     const untouched = !input.finishedWeeks.has(week) && dates.every((date) => date > today)
-    if (untouched && hasRoomFrom({ phase, week })) return { phase, week }
+    if (untouched && fitsFrom({ phase, week })) return { phase, week }
   }
   return undefined
 }
@@ -231,18 +230,19 @@ function tradeOf(input: ChangeInput, swaps: Overrides['swaps'], start: WorkoutSl
  * the first new one keep theirs, and so does a moved workout. One whose
  * planned date is taken gets the date the moved workout left, as when two
  * trade places in Program, or else a free one in its week: after its planned
- * date if there is one, then before it.
+ * date if there is one, then before it. The days kept free for the athlete's date
+ * are not given out: with no other left, two workouts share a date.
  */
 function placeWorkouts(
   slots: readonly WorkoutSlot[],
   planned: ReadonlyMap<string, string>,
   held: ReadonlySet<string>,
   moves: ReadonlyMap<string, string>,
-  weekStarts: readonly string[]
+  { weekStarts, reserved }: Pick<ReturnType<typeof datesHeld>, 'weekStarts' | 'reserved'>
 ) {
   const movedTo = new Map([...moves].map(([key, date]) => [date, key]))
   const dates = new Map<string, string>()
-  const taken = new Set([...held, ...moves.values()])
+  const taken = new Set([...held, ...moves.values(), ...reserved])
   const assign = (key: string, date: string) => {
     dates.set(key, date)
     taken.add(date)
@@ -283,6 +283,7 @@ function placeWorkouts(
         if (!from.includes(left)) from.push(left)
       }
     }
+    if (!dates.has(key)) assign(key, planned.get(key)!)
   }
   return dates
 }
@@ -315,7 +316,7 @@ function fitOverrides(
   const planned = new Map(slots.map((slot) => [slotKey(slot), isoDate(after.dateOf(slot))]))
   const plannedOn = new Map(slots.map((slot) => [planned.get(slotKey(slot))!, slot]))
   const inWeek = (week: ProgramWeek) => after.slots.filter((slot) => sameWeek(slot, week))
-  const { held, inPhase, weekStarts } = datesHeld(input, after, first)
+  const { held, inPhase, ...weeks } = datesHeld(input, after, first)
 
   const workoutAt = (o: Overrides, slot: SlotRef) => {
     const swap = o.swaps.get(slotKey(slot))
@@ -323,7 +324,7 @@ function fitOverrides(
   }
   const datesOf = (o: Overrides) => {
     const moves = new Map([...o.moves].filter(([key]) => planned.has(key)))
-    return placeWorkouts(slots, planned, held, moves, weekStarts)
+    return placeWorkouts(slots, planned, held, moves, weeks)
   }
 
   /** Slots with a move or a swap that the week no longer has. */
@@ -531,7 +532,8 @@ function fitOverrides(
 }
 
 /**
- * The dates earlier open workouts are on, and where each new week starts. An
+ * The dates earlier open workouts are on, where each new week starts, and the
+ * days in those weeks kept free for the athlete's date. An
  * earlier phase only holds the dates its workouts were moved to: on their own
  * they come before this phase, or on an older program share dates with it.
  */
@@ -542,10 +544,17 @@ function datesHeld(input: SavedMoves, after: TrainingSchedule, first: ProgramWee
   const inPhase = open
     .filter((s) => s.phase === phase)
     .map((s) => moved.get(slotKey(s)) ?? isoDate(after.dateOf(s)))
+  const weeks = weeksFrom(first, after)
   return {
     inPhase,
+    reserved: weeks.flatMap((week) => {
+      const from = after.freeFromIn(week)
+      const start = isoDate(after.weekStart(week))
+      const days = Array.from({ length: 7 }, (_, i) => isoAfter(start, i))
+      return from ? days.filter((day) => day >= isoDate(from)) : []
+    }),
     held: new Set([...inPhase, ...open.flatMap((s) => moved.get(slotKey(s)) ?? [])]),
-    weekStarts: weeksFrom(first, after).map((week) => isoDate(after.weekStart(week))),
+    weekStarts: weeks.map((week) => isoDate(after.weekStart(week))),
   }
 }
 
@@ -585,14 +594,14 @@ export function clearOfMoves(
 ): { moved: DateOverride[]; startOn?: undefined } | { startOn: Date; moved?: undefined } {
   const schedule = trainingSchedule(program, intake)
   const first: ProgramWeek = { phase: program.currentPhase, week: 1 }
-  const { held, weekStarts } = datesHeld(moves, schedule, first)
+  const { held, ...weeks } = datesHeld(moves, schedule, first)
   if (!hasRoom(moves, schedule, first)) {
     const last = [...held].sort().at(-1)!
     return { startOn: addDays(parseDate(last), 1) }
   }
   const slots = schedule.slots.filter((slot) => slot.phase === first.phase)
   const planned = new Map(slots.map((slot) => [slotKey(slot), isoDate(schedule.dateOf(slot))]))
-  const dates = placeWorkouts(slots, planned, held, new Map(), weekStarts)
+  const dates = placeWorkouts(slots, planned, held, new Map(), weeks)
   return {
     moved: slots.flatMap((slot) => {
       const dateISO = dates.get(slotKey(slot))!
@@ -649,7 +658,10 @@ export function planTrainingDaysChange(input: ChangeInput) {
   const schedule = trainingSchedule(program, intake)
   const phase = program.currentPhase
   const startingAt = (first: ProgramWeek) => {
-    const startDate = weekStartDate(program, schedule, first)
+    // The weeks of a plan for a date are counted to that date, so they never shift
+    const startDate = program.weekPlan
+      ? isoDate(schedule.weekStart(first))
+      : weekStartDate(program, schedule, first)
     // A phase begun by a check-in can start in a week already trained in, and
     // the streak judges that week by the days before it
     const checkInAt =
@@ -670,9 +682,15 @@ export function planTrainingDaysChange(input: ChangeInput) {
     const changed = { trainingDaySets, nextPhaseDays: undefined }
     return { startDate, changed, after: trainingSchedule({ ...program, ...changed }, intake) }
   }
-  const first = firstNewWeek(input, schedule, (week) =>
-    hasRoom(input, startingAt(week).after, week)
-  )
+  const first = firstNewWeek(input, schedule, (week) => {
+    const { startDate, after } = startingAt(week)
+    // A week counted to a date can have begun already: then its new workouts all
+    // have to be ahead, and there has to be one
+    const isAhead =
+      startDate > today ||
+      (after.workoutsInWeek(week) > 0 && isoDate(after.dateOf({ ...week, day: 1 })) > today)
+    return isAhead && hasRoom(input, after, week)
+  })
   const next = nextDays(program)
   const current = trainingDaysNow(program, intake, today)
 
@@ -680,7 +698,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
     const lastWeek = { phase, week: schedule.weeksIn(phase) }
     const carried = schedule.trainingDays(lastWeek)
     const unchanged = sameDays(days, next ?? carried)
-    const week: ProgramWeek = { phase: NEXT_PHASE[phase], week: 1 }
+    const week: ProgramWeek = { phase: phaseAfter(program, phase), week: 1 }
     // The earliest the check-in can start it, for the order of the days
     const phaseEnd = isoAfter(isoDate(schedule.weekStart(lastWeek)), 7)
     const start = phaseEnd > today ? phaseEnd : today
@@ -720,6 +738,8 @@ export function planTrainingDaysChange(input: ChangeInput) {
   }
 
   const { startDate, changed, after } = startingAt(first)
+  // In a week that has begun, they show from their first workout
+  const startsOn = startDate > today ? startDate : isoDate(after.dateOf({ ...first, day: 1 }))
   const inForce = weeksFrom(first, schedule).every((week) =>
     sameDays(schedule.trainingDays(week), days)
   )
@@ -736,7 +756,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
       fitted,
       shown: {
         waitsForCheckIn: false,
-        firstWeek: { ...first, startDate, endDate: isoAfter(startDate, 6) },
+        firstWeek: { ...first, startDate: startsOn, endDate: isoAfter(startDate, 6) },
         ...compareWeeks(
           now.view(first).map(withWeekday),
           fitted.view(first).map(withWeekday),

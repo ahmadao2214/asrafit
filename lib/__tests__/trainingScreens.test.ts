@@ -246,7 +246,9 @@ describe('Today', () => {
           workouts: [workout({ templateId: 'locked', phase: 'SPP', isLocked: true })],
         },
       }
-      expect(upcomingFrom(calendar, NOW, 'GPP', { phase: 'GPP', week: 4, day: 3 })).toEqual([
+      expect(
+        upcomingFrom(calendar, NOW, { phase: 'GPP' }, { phase: 'GPP', week: 4, day: 3 })
+      ).toEqual([
         {
           dayShort: 'SAT',
           dayName: 'Saturday',
@@ -260,11 +262,11 @@ describe('Today', () => {
           exerciseCount: 5,
         },
       ])
-      expect(upcomingFrom(null, NOW, 'GPP')).toEqual([])
+      expect(upcomingFrom(null, NOW, { phase: 'GPP' })).toEqual([])
     })
 
     it("starts with today's own workout when the one finished today was Monday's", () => {
-      const next = upcomingFrom(WEEK, NOW, 'GPP', { phase: 'GPP', week: 4, day: 1 })
+      const next = upcomingFrom(WEEK, NOW, { phase: 'GPP' }, { phase: 'GPP', week: 4, day: 1 })
       expect(next.map((u) => [u.dayShort, u.date, u.meta])).toEqual([
         ['WED', 25, '45 min · 5 exercises · Today'],
         ['FRI', 27, '40 min · 5 exercises'],
@@ -276,11 +278,25 @@ describe('Today', () => {
         ...WEEK,
         '2026-11-24': { workouts: [workout({ name: 'Missed', day: 2 })] },
       }
-      expect(rows(missed, NOW, 'GPP', null, 3)).toEqual([
+      expect(rows(missed, NOW, { phase: 'GPP' }, null, 3)).toEqual([
         'TUE 24 Missed',
         'WED 25 Lower Body Foundation',
         'FRI 27 Upper Push/Pull',
       ])
+    })
+
+    it('leaves out a missed workout from the free day before the date on', () => {
+      const calendar: CalendarDataInput = {
+        '2026-11-23': { workouts: [workout({ name: 'Missed' })] },
+        '2026-11-25': { workouts: [workout({ name: 'Moved to today', day: 2 })] },
+        '2026-11-30': { workouts: [workout({ name: 'After the date', day: 3 })] },
+      }
+      const names = (freeFrom?: string) =>
+        upcomingFrom(calendar, NOW, { phase: 'GPP', freeFrom }, null, 3).map((u) => u.name)
+      const all = ['Missed', 'Moved to today', 'After the date']
+      expect(names()).toEqual(all)
+      expect(names('2026-11-26')).toEqual(all)
+      expect(names('2026-11-25')).toEqual(all.slice(1))
     })
 
     it("keeps the other week's copy of today's workout: a different slot is a different workout", () => {
@@ -288,7 +304,7 @@ describe('Today', () => {
         '2026-11-25': { workouts: [workout({ templateId: 'rep', week: 2, day: 1 })] },
         '2026-12-02': { workouts: [workout({ templateId: 'rep', week: 3, day: 1 })] },
       }
-      const next = upcomingFrom(repeated, NOW, 'GPP', { phase: 'GPP', week: 2, day: 1 })
+      const next = upcomingFrom(repeated, NOW, { phase: 'GPP' }, { phase: 'GPP', week: 2, day: 1 })
       expect(next.map((u) => u.slot)).toEqual([{ phase: 'GPP', week: 3, day: 1 }])
     })
 
@@ -296,7 +312,7 @@ describe('Today', () => {
       const two: CalendarDataInput = {
         '2026-11-26': { workouts: [workout({ name: 'A' }), workout({ name: 'B', day: 4 })] },
       }
-      expect(rows(two, NOW, 'GPP')).toEqual(['THU 26 A', 'THU 26 B'])
+      expect(rows(two, NOW, { phase: 'GPP' })).toEqual(['THU 26 A', 'THU 26 B'])
     })
 
     it('leaves out what a finished phase left undone, except where the athlete moved it ahead', () => {
@@ -307,7 +323,7 @@ describe('Today', () => {
         '2026-11-28': { workouts: [workout({ name: 'Not due yet', week: 4, day: 6 })] },
         '2026-11-30': { workouts: [workout({ name: 'Train', phase: 'SPP', week: 1, day: 1 })] },
       }
-      expect(rows(calendar, NOW, 'SPP')).toEqual(['FRI 27 Moved ahead', 'MON 30 Train'])
+      expect(rows(calendar, NOW, { phase: 'SPP' })).toEqual(['FRI 27 Moved ahead', 'MON 30 Train'])
     })
 
     it('says the month of a workout a week or more away, either way', () => {
@@ -316,7 +332,7 @@ describe('Today', () => {
         '2026-12-01': { workouts: [workout({ day: 2 })] },
         '2026-12-02': { workouts: [workout({ day: 3 })] },
       }
-      expect(upcomingFrom(calendar, NOW, 'GPP', null, 3).map((u) => u.month)).toEqual([
+      expect(upcomingFrom(calendar, NOW, { phase: 'GPP' }, null, 3).map((u) => u.month)).toEqual([
         'Nov',
         null,
         'Dec',
@@ -401,6 +417,15 @@ describe('checkInFrom', () => {
   it('has no next phase after Sharpen, and no preview without a calendar', () => {
     expect(checkInFrom('SSP', calendar)).toEqual({ phase: 'Sharpen', next: null, preview: [] })
     expect(checkInFrom('GPP', null).preview).toEqual([])
+  })
+
+  it('follows the server where a plan for a date skips a phase or starts over', () => {
+    const calendar = { '2026-12-06': { workouts: [slot('SSP', 1, 1, 'Speed')] } }
+    expect(checkInFrom('GPP', calendar, 'SSP')).toMatchObject({
+      next: 'Sharpen',
+      preview: [{ name: 'Speed' }],
+    })
+    expect(checkInFrom('SPP', calendar, null)).toEqual({ phase: 'Train', next: null, preview: [] })
   })
 })
 

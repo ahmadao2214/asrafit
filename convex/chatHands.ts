@@ -105,7 +105,7 @@ export const readProgram = internalQuery({
       sport: currentSportName(sportName),
       categoryId: program.gppCategoryId,
       unlockedPhases: unlockedPhasesFor(program),
-      checkInDue: (await pendingCheckIn(ctx, program)) !== undefined,
+      checkInDue: (await pendingCheckIn(ctx, program, args)) !== undefined,
       seasonStart: seasonStartsAt === null ? null : dateOf(seasonStartsAt),
       trainingDays: names(days),
       newTrainingDays: waiting.map((set) => ({ days: names(set.days), startsOn: set.startDate })),

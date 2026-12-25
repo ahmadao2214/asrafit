@@ -109,6 +109,7 @@ describe('the pending block', () => {
       phase: 'Build',
       nextPhase: 'Train',
       isFullCycleComplete: false,
+      startsAfterDate: false,
       completedSessions: 14,
       plannedSessions: 16,
       weeksInBlock: 4,
@@ -185,6 +186,7 @@ describe('the result in words', () => {
   it('counts sessions plainly', () => {
     expect(reassessmentSummary(16, 16)).toBe('You trained every planned session in this phase.')
     expect(reassessmentSummary(0, 16)).toBe('You trained 0 of 16 planned sessions in this phase.')
+    expect(reassessmentSummary(0, 0)).toBe('This phase had no planned sessions.')
   })
 })
 
@@ -224,6 +226,22 @@ describe('the choice', () => {
         skillLevelUp: 'Advanced',
       }).supporting
     ).toBe('A new cycle draws onto your board today. Your skill level goes up to Advanced.')
+  })
+
+  it('says the full plan waits when the athlete’s date is still ahead', () => {
+    expect(
+      nextStepLine({
+        phase: 'Sharpen',
+        nextPhase: 'Build',
+        isFullCycleComplete: true,
+        startsAfterDate: true,
+        maxesUpdated: false,
+        skillLevelUp: null,
+      })
+    ).toEqual({
+      label: 'Move on to Build',
+      supporting: 'Your full plan starts after your date.',
+    })
   })
 
   it('labels the confirm button with what happens', () => {

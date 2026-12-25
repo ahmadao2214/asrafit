@@ -359,14 +359,24 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
   const open = inPhase
     .filter((slot) => !completion.isSlotDone(slot))
     .sort((a, b) => (dates.planned(a) < dates.planned(b) ? -1 : 1))
-  const isNew = completion.logged.length === 0 && !program.gppReassessmentCompletedAt
+  // A plan for a date can start on Train or Sharpen, so any check-in counts
+  const isNew =
+    completion.logged.length === 0 &&
+    !program.gppReassessmentCompletedAt &&
+    !program.sppReassessmentCompletedAt &&
+    !program.sspReassessmentCompletedAt
   const isDue = (slot: WorkoutSlot) =>
     dates.planned(slot) <= todayISO || (isNew && slot === inPhase[0] && !dates.isMoved(slot))
-  for (const slot of open.filter(isDue)) {
+  // From the free day before the athlete's date on, a workout they missed no
+  // longer comes up. They can still open it from Program.
+  const freeFrom = dates.schedule.freeFromIn({ phase: program.currentPhase, week: 1 })
+  const isOver = freeFrom !== undefined && todayISO >= isoDate(freeFrom)
+  for (const slot of isOver ? [] : open.filter(isDue)) {
     const workout = await offer(slot)
     if (workout) return workout
   }
-  if (open.length) return null
+  // A phase right before the athlete's date can hold no workout at all
+  if (open.length || !inPhase.length) return null
 
   // The phase is finished, and the check-in is next
   return offer({

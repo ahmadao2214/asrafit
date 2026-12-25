@@ -232,7 +232,7 @@ export function useProgramScreen({ welcome, kept, next }: ProgramWelcome): Progr
   // on its own day: the plan's first day, which `next` names, is not it
   const following =
     todayWorkout === null || todayWorkout?.done
-      ? upcomingFrom(calendarData, now, programState.phase, todayWorkout?.slot, 1)[0]
+      ? upcomingFrom(calendarData, now, programState, todayWorkout?.slot, 1)[0]
       : undefined
   const upNext = following
     ? {

@@ -5,6 +5,7 @@ import { readStreak, streakOf, type Streak, type StreakHold, type StreakInput } 
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { athleteToday, isoDate, isRealDate, possibleDay, type AthleteDay } from './athleteClock'
 import { requireCurrentUser } from './authHelpers'
+import { PEAK_SETTINGS } from './peakSettings'
 import { loadProgramCompletion } from './programCompletion'
 import { addDays, calendarWeeks, parseDate } from './trainingDays'
 
@@ -28,6 +29,22 @@ type ProgramStreakArgs = [
   localDay: LocalDay,
 ]
 
+/**
+ * The free days before the athlete's date, and the date, as a hold: a plan built
+ * for a date has no workout on them. The full plan after it keeps `targetDate`
+ * and `cycleStartedAt`, so the week stays held once `weekPlan` is gone.
+ */
+function heldForDate({ targetDate, weekPlan, cycleStartedAt }: Doc<'user_programs'>): StreakHold[] {
+  if (!targetDate || (!weekPlan && cycleStartedAt === undefined)) return []
+  const date = parseDate(targetDate)
+  return [
+    {
+      from: isoDate(addDays(date, -PEAK_SETTINGS.freeDaysBeforeDate)),
+      until: isoDate(addDays(date, 1)),
+    },
+  ]
+}
+
 function streakInput(...[program, intake, sessions, localDay]: ProgramStreakArgs): StreakInput {
   const { timezoneOffsetMinutes } = localDay
   return {
@@ -35,7 +52,7 @@ function streakInput(...[program, intake, sessions, localDay]: ProgramStreakArgs
     workoutsPerWeek:
       intake?.selectedTrainingDays?.length || (intake?.preferredTrainingDaysPerWeek ?? 3),
     plannedInWeek: calendarWeeks(program, intake, { sessions, timezoneOffsetMinutes })?.due,
-    holds: program.streakHolds,
+    holds: [...(program.streakHolds ?? []), ...heldForDate(program)],
     ...localDay,
   }
 }

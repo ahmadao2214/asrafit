@@ -77,6 +77,7 @@ export const readSchedule = internalQuery({
     const dates = slotDates(program, completion, args)
     const open = await openSession(ctx, user)
     const inRange = dates.schedule.slots
+      .filter(dates.fits)
       .map((slot) => ({ slot, date: dates.shown(slot) }))
       .filter(({ date }) => date >= range.from && date <= range.to)
       .sort((a, b) => (a.date < b.date ? -1 : 1))

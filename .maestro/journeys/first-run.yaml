@@ -295,6 +295,89 @@ url: ${VERIFY_URL}
 - extendedWaitUntil:
     visible: "What date are you training for?"
     timeout: 30000
+# A date gives the plan the phases that fit. Eight weeks is Train and Sharpen for
+# an adult with a year or two of strength training. A day's label is its date,
+# and the web runner's browser is on UTC.
+- evalScript: ${var day = function (away) { var d = new Date(); d.setUTCDate(d.getUTCDate() + away); return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getUTCDay()] + ", " + ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][d.getUTCMonth()] + " " + d.getUTCDate() }; output.tenDays = day(10); output.eightWeeks = day(56)}
+- repeat:
+    while:
+      notVisible:
+        id: "${output.tenDays}"
+    times: 3
+    commands:
+      - tapOn:
+          id: "season-next-month|Next month"
+- tapOn:
+    id: "${output.tenDays}"
+- extendedWaitUntil:
+    visible:
+      id: "Back. .*Target date, in .*"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "10 days to .*"
+    timeout: 30000
+- assertVisible: "Light workouts until your date. Your full plan starts after."
+- assertVisible:
+    id: "first-run-reveal-phase-0|Sharpen, weeks 1 to 2"
+- takeScreenshot: 06c-reveal-ten-days
+- tapOn: "Edit answers"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-reveal-season|Target date: .*"
+    timeout: 15000
+- tapOn:
+    id: "first-run-reveal-season|Target date: .*"
+- extendedWaitUntil:
+    visible: "What date are you training for?"
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        id: "${output.eightWeeks}"
+    times: 3
+    commands:
+      - tapOn:
+          id: "season-next-month|Next month"
+- tapOn:
+    id: "${output.eightWeeks}"
+- extendedWaitUntil:
+    visible:
+      id: "Back. .*Target date, in .*"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "8 weeks to .*"
+    timeout: 30000
+- assertVisible:
+    id: "first-run-reveal-phase-0|Train, weeks 1 to 4"
+- assertVisible:
+    id: "first-run-reveal-phase-1|Sharpen, weeks 5 to 8"
+- assertNotVisible:
+    id: "Build, weeks .*"
+# It opens on the plan's own first phase, not on Build's words.
+- assertVisible: "Add speed."
+- takeScreenshot: 06d-reveal-eight-weeks
+# Back to No date yet, so the plan that is saved starts on Build, week 1.
+- tapOn: "Edit answers"
+- extendedWaitUntil:
+    visible:
+      id: "first-run-reveal-season|Target date: .*"
+    timeout: 15000
+- tapOn:
+    id: "first-run-reveal-season|Target date: .*"
+- extendedWaitUntil:
+    visible: "What date are you training for?"
+    timeout: 30000
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 800
+- tapOn: "No date yet"
+- extendedWaitUntil:
+    visible:
+      id: "Back. .*Target date, No date yet.*"
+    timeout: 15000
 - tapOn: "Done"
 - extendedWaitUntil:
     visible: "12-week plan"

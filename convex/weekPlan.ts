@@ -35,6 +35,13 @@ export function templateWeekAt(
 export const weeksBefore = (plan: PlanWeeks, phase: ProgramPhase): number =>
   PHASES.slice(0, PHASES.indexOf(phase)).reduce((sum, p) => sum + weeksOf(plan, p).length, 0)
 
+/** The phase that comes after this one in the plan, or its first again after the last. */
+export function phaseAfter(plan: PlanWeeks, phase: ProgramPhase): ProgramPhase {
+  const from = PHASES.indexOf(phase) + 1
+  const inOrder = [...PHASES.slice(from), ...PHASES.slice(0, from)]
+  return inOrder.find((p) => weeksOf(plan, p).length > 0) ?? phase
+}
+
 /** How many weeks each phase has. */
 export const phaseWeeks = (plan: PlanWeeks): Record<ProgramPhase, number> => ({
   GPP: weeksOf(plan, 'GPP').length,

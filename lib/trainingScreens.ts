@@ -100,12 +100,15 @@ export interface PhasePreviewRow {
 /**
  * The check-in Today offers when a phase is over: the next phase, and its
  * first week's sessions from the program calendar (where they sit locked).
+ * `next` is the phase the server starts then, which in a plan for a date isn't
+ * always the next in order. Null: a new round starts.
  */
 export function checkInFrom(
   phase: Phase | string,
-  calendar: CalendarDataInput | null | undefined
+  calendar: CalendarDataInput | null | undefined,
+  next: Phase | string | null = PHASES[PHASES.indexOf(phase as Phase) + 1] ?? null
 ): CheckInData {
-  const nextPhase = PHASES[PHASES.indexOf(phase as Phase) + 1] ?? null
+  const nextPhase = next
   const byDay = new Map<number, CalendarWorkoutInput>()
   if (nextPhase && calendar) {
     for (const iso of Object.keys(calendar).sort()) {
@@ -317,6 +320,8 @@ export interface ProgramStateInput {
   phaseWeeks?: Readonly<Record<Phase, number>>
   seasonStartsAt?: number | null
   sportName?: string | null
+  /** The first free day before the athlete's date, YYYY-MM-DD: from then on a missed workout no longer comes up. */
+  freeFrom?: string
 }
 
 /** A prescription row of a template, as `getTodayWorkout` or `getWorkoutWithScaling` returns it. */
@@ -658,17 +663,19 @@ export function todayWorkoutFrom(
 export function upcomingFrom(
   calendar: CalendarDataInput | null | undefined,
   today: Date,
-  phase: Phase | string,
+  plan: Pick<ProgramStateInput, 'phase' | 'freeFrom'>,
   offered?: WorkoutSlot | null,
   count = 2
 ): UpNextData[] {
   if (!calendar) return []
   const todayISO = isoDate(today)
+  const missedIsOver = !!plan.freeFrom && todayISO >= plan.freeFrom
   const isNext = (w: CalendarWorkoutInput, iso: string) =>
+    !(missedIsOver && iso < todayISO) &&
     !w.isCompleted &&
     !w.isLocked &&
     !(offered && sameSlot(slotOf(w), offered)) &&
-    (phaseStep(w.phase) >= phaseStep(phase) || (!!w.movedFrom && iso >= todayISO))
+    (phaseStep(w.phase) >= phaseStep(plan.phase) || (!!w.movedFrom && iso >= todayISO))
   return Object.keys(calendar)
     .sort()
     .flatMap((iso) =>
@@ -705,6 +712,8 @@ export function todayFrom(input: {
   todaySession: TodaySessionInput | null | undefined
   calendar: CalendarDataInput | null | undefined
   checkInPhase?: Phase | string | null
+  /** The phase after the check-in, or null when a new round starts. */
+  checkInNext?: Phase | string | null
   streak?: Streak | null
 }): TodayData {
   const { now, state, workout } = input
@@ -718,14 +727,16 @@ export function todayFrom(input: {
       checkIn: null,
       streak: null,
     }
-  const upcoming = upcomingFrom(input.calendar, now, state.phase, workout?.slot)
+  const upcoming = upcomingFrom(input.calendar, now, state, workout?.slot)
   return {
     dateLabel: todayHeading(now),
     scorebug: scorebugFrom(state),
     workout: workout ? todayWorkoutFrom(workout, input.todaySession) : null,
     upNext: upcoming[0] ?? null,
     upcoming,
-    checkIn: input.checkInPhase ? checkInFrom(input.checkInPhase, input.calendar) : null,
+    checkIn: input.checkInPhase
+      ? checkInFrom(input.checkInPhase, input.calendar, input.checkInNext)
+      : null,
     streak: input.streak,
   }
 }

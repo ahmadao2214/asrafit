@@ -29,8 +29,9 @@ export function isPhaseUnlocked(
 /**
  * The phase the athlete was in at `at`. Each unlock is the moment its phase
  * first began, and Sharpen's check-in either repeats Sharpen or starts a new cycle
- * and clears the unlocks. Undefined where those can't tell: a time before
- * Sharpen's latest check-in that may belong to an earlier cycle.
+ * and clears the unlocks. Undefined where those can't tell: a time before the
+ * cycle began, or, in a plan that doesn't save that, before Sharpen's latest
+ * check-in.
  */
 export function phaseAt(
   program: Pick<
@@ -39,6 +40,7 @@ export function phaseAt(
     | 'phaseStartDate'
     | 'sppUnlockedAt'
     | 'sspUnlockedAt'
+    | 'cycleStartedAt'
     | 'sspReassessmentCompletedAt'
   >,
   at: number
@@ -46,5 +48,6 @@ export function phaseAt(
   if (at >= program.phaseStartDate) return program.currentPhase
   if (program.sspUnlockedAt && at >= program.sspUnlockedAt) return 'SSP'
   if (program.sppUnlockedAt && at >= program.sppUnlockedAt) return 'SPP'
-  return at >= (program.sspReassessmentCompletedAt ?? 0) ? 'GPP' : undefined
+  const began = program.cycleStartedAt ?? program.sspReassessmentCompletedAt ?? 0
+  return at >= began ? 'GPP' : undefined
 }
