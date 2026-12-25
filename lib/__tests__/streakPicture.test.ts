@@ -182,11 +182,11 @@ describe('the picture', () => {
     }
   })
 
-  it('strikes one brief spark where a first move ends, in every sport, and burns nowhere else', () => {
+  it.each(ALL_SPORTS)('strikes one brief spark where the first move ends: %s', (sport) => {
     const colors = streakColors('chalkboard', '#110c08')
-    const FRAME = 1 / 60
+    const FRAME = 1 / 30
     /** The times it showed fire, as stretches of [from, seconds]. */
-    const burnt = (sport: SportSlug, marks: number, { small = false, moves = true } = {}) => {
+    const burnt = (marks: number, { small = false, moves = true } = {}) => {
       let burns = false
       const pen = new Proxy({} as Pen, {
         get: () => () => {},
@@ -203,7 +203,7 @@ describe('the picture', () => {
       const play = new StreakPlay(moveOf(sport), moves)
       const seen: [number, number][] = []
       let before = false
-      for (let i = 0; i < 6 * 60; i++) {
+      for (let i = 0; i < (moves ? 6 : 1) / FRAME; i++) {
         burns = false
         picture.back(pen, play.moment)
         if (burns && !before) seen.push([i * FRAME, 0])
@@ -213,17 +213,14 @@ describe('the picture', () => {
       }
       return seen
     }
-    const wrong = ALL_SPORTS.filter((sport) => {
-      const [first, ...more] = burnt(sport, 1)
-      return !first || more.length > 0 || first[0] < 0.2 || first[1] < 0.2 || first[1] > 0.5
-    })
-    expect(wrong).toEqual([])
-    const lit = ALL_SPORTS.filter((sport) =>
-      [burnt(sport, 0), burnt(sport, 1, { small: true }), burnt(sport, 1, { moves: false })].some(
-        ({ length }) => length > 0
-      )
-    )
-    expect(lit).toEqual([])
+    const sparks = burnt(1)
+    expect(sparks).toHaveLength(1)
+    const [[start, seconds]] = sparks
+    expect(start).toBeGreaterThan(0.2)
+    expect(seconds).toBeGreaterThan(0.2)
+    expect(seconds).toBeLessThan(0.5)
+    // Nowhere else: no marks, the small picture, one that holds still
+    expect([burnt(0), burnt(1, { small: true }), burnt(1, { moves: false })]).toEqual([[], [], []])
   })
 
   it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {

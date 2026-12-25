@@ -524,20 +524,17 @@ describe('the spark before the first week', () => {
     expect(wrong).toEqual([])
   })
 
-  it('is no stream under steady taps, however short the move is', () => {
-    const many = ALL_SPORTS.flatMap((sport) =>
-      [0.15, 0.25, 0.35, 0.45].flatMap((gap) => {
-        // At most where the first one ends and where the last one does
-        const { length } = sparks(sport, LOOKS.first, 'taps', gap).starts
-        return length === 1 || length === 2 ? [] : [[sport, gap, length]]
-      })
-    )
+  it.each([0.15, 0.25, 0.35, 0.45])('is no stream under steady taps %f s apart', (gap) => {
+    const many = ALL_SPORTS.flatMap((sport) => {
+      // At most where the first one ends and where the last one does
+      const { length } = sparks(sport, LOOKS.first, 'taps', gap).starts
+      return length === 1 || length === 2 ? [] : [[sport, length]]
+    })
     expect(many).toEqual([])
   })
 
-  it('is not there where a fire went out and nobody has trained', () => {
-    const lit = ALL_SPORTS.filter((sport) => sparks(sport, LOOKS.out, 'taps').starts.length)
-    expect(lit).toEqual([])
+  it.each(ALL_SPORTS)('is not there where a fire went out and nobody has trained: %s', (sport) => {
+    expect(sparks(sport, LOOKS.out, 'taps').starts).toEqual([])
   })
 })
 
