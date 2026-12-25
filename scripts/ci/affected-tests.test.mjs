@@ -1,4 +1,4 @@
-import { affectedTests, buildGraph, isShared, readLinks } from './affected-tests.mjs'
+import { affectedTests, buildGraph, isShared, parseOptions, readLinks } from './affected-tests.mjs'
 
 const pick = (sources, changed, deleted = []) => {
   const graph = buildGraph([...Object.keys(sources), ...deleted], (file) => sources[file] ?? '')
@@ -37,6 +37,10 @@ describe('which tests a change can break', () => {
       import { type C, real } from './mixed'
     `)
     expect(imports).toEqual(['./mixed'])
+    // A type of our own above a re-export must not swallow the re-export.
+    expect(readLinks("export type Mode = number\n\nexport { bump } from './bump'").imports).toEqual(
+      ['./bump']
+    )
   })
 
   it('counts every platform version of an import', () => {
@@ -92,6 +96,17 @@ describe('which tests a change can break', () => {
     }
     expect(pick(sources, ['convex/plans.ts'])).toEqual(['convex/__tests__/guards.test.ts'])
     expect(pick({ ...sources, 'app/x.tsx': '' }, ['app/x.tsx'])).toEqual([])
+  })
+
+  it('reads its options, and refuses one it does not know', () => {
+    expect(parseOptions([])).toEqual({ list: false, base: 'origin/main', workers: '2' })
+    expect(parseOptions(['--list', '--base=HEAD~1', '--workers', '1'])).toEqual({
+      list: true,
+      base: 'HEAD~1',
+      workers: '1',
+    })
+    for (const typo of [['--lst'], ['lib/a.ts'], ['--base']])
+      expect(() => parseOptions(typo)).toThrow('Unknown option')
   })
 
   it('knows the files that reach every test', () => {

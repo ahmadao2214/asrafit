@@ -41,7 +41,10 @@ export const isShared = (file) => SHARED.some((pattern) => pattern.test(file))
 /** What one source file imports, which paths it names, and whether it lists folders. */
 export function readLinks(source) {
   // A type is gone before a test runs, so an `import type` can't break one.
-  const code = source.replace(/\b(?:import|export)\s+type\s[^'"`;]*?from\s*(['"])[^'"]+\1/g, '')
+  const code = source.replace(
+    /\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s*from\s*(['"])[^'"]+\1/g,
+    ''
+  )
   const imports = new Set()
   const specifier =
     /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire(?:\.resolve|\.requireActual)?\s*\(\s*|\bjest\.\w+(?:<[^>]*>)?\s*\(\s*|\brequireActual(?:<[^(]*>)?\s*\(\s*)(['"`])([^'"`\n]+)\1/g
@@ -178,14 +181,24 @@ function changedFiles(base) {
   ].sort()
 }
 
-function main(argv) {
-  const list = argv.includes('--list')
-  const option = (name, fallback) => {
-    const at = argv.indexOf(name)
-    return at === -1 ? fallback : argv[at + 1]
+/** Reads the command line. An option it doesn't know is an error, or a typo would run the tests. */
+export function parseOptions(argv) {
+  const options = { list: false, base: 'origin/main', workers: '2' }
+  const args = argv.flatMap((arg) => {
+    const at = arg.startsWith('--') ? arg.indexOf('=') : -1
+    return at === -1 ? [arg] : [arg.slice(0, at), arg.slice(at + 1)]
+  })
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--list') options.list = true
+    else if ((args[i] === '--base' || args[i] === '--workers') && args[i + 1])
+      options[args[i].slice(2)] = args[++i]
+    else if (args[i] !== '--') throw new Error(`Unknown option ${args[i]}`)
   }
-  const base = option('--base', 'origin/main')
-  const workers = option('--workers', '2')
+  return options
+}
+
+function main(argv) {
+  const { list, base, workers } = parseOptions(argv)
   const changed = changedFiles(base)
   const files = [...new Set([...git(['ls-files', '-z']), ...changed])]
   const graph = buildGraph(files, (file) => {
