@@ -9,6 +9,8 @@ import { ALL_SPORTS, type SportSlug } from '../sportTokens'
 /** About the room a scene has on a 390 x 844 phone, in points. */
 const SIZE = { width: 358, height: 440 }
 const FRAME = 1 / 60
+/** The slowest frame a scene keeps time with. It takes the same steps and draws a sixth as often. */
+const SLOW_FRAME = 1 / 10
 
 /** A finger's way across the scene, in shares of its width and height. One place is a tap. */
 type Way = readonly (readonly [number, number])[]
@@ -49,13 +51,17 @@ function playing(sport: SportSlug, calm: boolean) {
     play.drawings.some(
       ({ move, mesh, version }) => !move.every(Number.isFinite) || version !== mesh.version
     )
+  /** Every mesh it has drawn. */
+  const meshes = new Set<unknown>()
   /** Moves it on until it comes to rest, where the app stops asking for frames too. */
-  const run = (seconds: number, until = () => false) => {
-    for (let left = seconds; left > 1e-9 && !until() && !play.still; left -= FRAME) {
-      play.advance(FRAME)
+  const run = (seconds: number, until = () => false, frame = FRAME) => {
+    for (let left = seconds; left > 1e-9 && !until() && !play.still; left -= frame) {
+      play.advance(frame)
       if (broken()) throw new Error(`${sport} drew something wrong`)
+      for (const { mesh } of play.drawings) meshes.add(mesh)
     }
   }
+  const wait = (seconds: number, until?: () => boolean) => run(seconds, until, SLOW_FRAME)
   const touch = (way: Way) => {
     const [[x, y], ...rest] = way
     play.down(1, x * SIZE.width, y * SIZE.height)
@@ -84,7 +90,7 @@ function playing(sport: SportSlug, calm: boolean) {
       run(1.4, () => heard.length > before)
     }
   }
-  return { play, heard, run, touch, land }
+  return { play, heard, meshes, run, wait, touch, land }
 }
 
 describe('the scenes on History empty', () => {
@@ -102,67 +108,39 @@ describe('the scenes on History empty', () => {
     expect(toyWords('quidditch')).toBe(TOY_WORDS['general-fitness'])
   })
 
-  for (const calm of [false, true]) {
-    describe(calm ? 'with Reduce Motion' : 'played', () => {
-      it.each(ALL_SPORTS)('%s lands its joke once, then puts itself back', (sport) => {
-        const { play, heard, run, land } = playing(sport, calm)
-        run(0.5)
-        expect(heard).toEqual([])
-        land()
-        expect(heard).toEqual(['payoff'])
-        run(40, () => heard.length > 1)
-        // And it doesn't go off again by itself
-        run(8)
-        expect(heard).toEqual(['payoff', 'rest'])
-        if (calm) {
-          run(20)
-          expect(play.still).toBe(true)
-        }
-      })
-    })
-  }
+  it.each(ALL_SPORTS)(
+    '%s lands its joke once, puts itself back, rests after about a minute, and wakes',
+    (sport) => {
+      const { play, heard, meshes, run, wait, touch, land } = playing(sport, false)
+      run(0.5)
+      expect(heard).toEqual([])
+      expect(play.pace).toBe('waiting')
+      land()
+      expect(heard).toEqual(['payoff'])
+      expect(play.pace).toBe('playing')
+      wait(40, () => heard.length > 1)
+      wait(4)
+      const made = meshes.size
+      land()
+      wait(75)
+      // It didn't go off again by itself, and playing it again made no new mesh
+      expect(heard).toEqual(['payoff', 'rest', 'payoff', 'rest'])
+      expect(meshes.size).toBe(made)
+      expect(play.pace).toBe('still')
+      touch(TAP)
+      expect(play.pace).toBe('playing')
+    }
+  )
 
-  it('stands still under Reduce Motion until a touch', () => {
-    const restless = ALL_SPORTS.filter((sport) => {
-      const { play, run } = playing(sport, true)
-      run(14)
-      return !play.still
-    })
-    expect(restless).toEqual([])
-  })
-
-  it.each(ALL_SPORTS)('%s comes to rest about a minute after a touch, and wakes', (sport) => {
-    const { play, heard, run, touch, land } = playing(sport, false)
-    run(1)
-    expect(play.pace).toBe('waiting')
+  it.each(ALL_SPORTS)('%s stands still under Reduce Motion but for a touch', (sport) => {
+    const { play, heard, wait, land } = playing(sport, true)
+    wait(14)
+    expect(play.pace).toBe('still')
     land()
-    expect(play.pace).toBe('playing')
-    run(75)
+    expect(heard).toEqual(['payoff'])
+    wait(60)
     expect(heard).toEqual(['payoff', 'rest'])
     expect(play.pace).toBe('still')
-    touch(TAP)
-    expect(play.pace).toBe('playing')
-  })
-
-  it.each(ALL_SPORTS)('%s makes no new meshes when it is played again', (sport) => {
-    const { play, heard, run, land } = playing(sport, false)
-    const meshes = new Set<unknown>()
-    const note = () => {
-      for (const { mesh } of play.drawings) meshes.add(mesh)
-      return false
-    }
-    const round = () => {
-      const before = heard.length
-      land()
-      run(40, () => note() || heard.length > before + 1)
-      run(4, note)
-    }
-    round()
-    const first = meshes.size
-    round()
-    round()
-    expect(heard).toHaveLength(6)
-    expect(meshes.size).toBe(first)
   })
 
   it('goes on where it was when its room changes', () => {
