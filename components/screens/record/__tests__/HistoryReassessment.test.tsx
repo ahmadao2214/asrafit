@@ -3,6 +3,7 @@ import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'reac
 import { fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
+import { TOY_WORDS } from '../../../../lib/historyToys/words'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import { FeedbackOpener } from '../../../feedback/opener'
 import { CheckInScreen } from '../CheckInScreen'
@@ -76,7 +77,7 @@ describe('the feedback flag on History', () => {
 
 describe('HistoryEmptyScreen', () => {
   it.each(SCHEMES)(
-    'paints boardSurface, draws one program board, and one neutral start button on %s',
+    'paints boardSurface, with one scene and its line, and one neutral start button on %s',
     (scheme) => {
       const theme = sportTheme('basketball', scheme)
       const onStartWorkout = jest.fn()
@@ -94,9 +95,10 @@ describe('HistoryEmptyScreen', () => {
       expect(flatStyle(rendered.getByTestId('history-empty')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(rendered.getByTestId('history-empty-board')).toBeTruthy()
-      expect(boardsOf(rendered)).toHaveLength(1)
-      expect(rendered.getByText('No workouts logged yet')).toBeTruthy()
+      expect(rendered.getAllByRole('image')).toHaveLength(1)
+      expect(rendered.getByLabelText(TOY_WORDS.basketball.picture)).toBeTruthy()
+      expect(rendered.getByText('No workouts yet')).toBeTruthy()
+      expect(rendered.getByText(TOY_WORDS.basketball.opening)).toBeTruthy()
 
       const start = rendered.getByTestId('history-empty-start')
       const startStyle = flatStyle(start)

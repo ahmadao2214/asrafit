@@ -14,7 +14,7 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, on Program’s month the phase the athlete is in, and the picked part of the position field, the one place it fills an area, and nowhere else.
+- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, on Program’s month the phase the athlete is in, the picked part of the position field, and one or two things in the scene on History empty. Those last two are the only places it fills an area. Use it nowhere else.
 - `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
@@ -69,7 +69,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
 - **About.** Years in the sport and years of strength training, each circled with the marker, then Month and Year fields that each open a sheet. Gender comes last, in one row, and can be skipped.
-- **History empty.** The play already drawn, before the first session.
+- **History empty.** Before the first finished workout. One small 3D scene for the sport, on the board’s own ground, that answers a finger: a drag or a tap plays its joke, and it puts itself back. It is lit in flat paper colours with a chalk outline, and `marker` is its one accent. Under it, centred: “No workouts yet” (Display), the scene’s one dry line, and Go to today’s workout at the bottom. When the joke lands, the line changes to its second one, with one buzz. Nothing explains how to play it, and it makes no sound. Under Reduce Motion nothing moves by itself. Where nothing can draw it, the sport’s mark stands there still. A sport the app doesn’t know gets General Fitness. No court. `lib/historyToys/words.ts` holds the words, `lib/historyToys/scenes` one file for each sport.
 
 **Instrument screens**, none of which draws a play unless its line says so
 
@@ -96,7 +96,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Paywall.** A still of the athlete’s play, on the instrument ground. The still’s own ground is `boardSurface`.
 - **Sign in, Save plan, Check-in, Profile.** Nothing beyond the instrument rules.
 
-The First Run draws no play, and changing an answer never adds a screen. Execute and Set edit never get a court. History empty is the only empty state that gets the board.
+The First Run draws no play, and changing an answer never adds a screen. Execute and Set edit never get a court. No empty state draws a court.
 
 ## The Today scoreboard
 

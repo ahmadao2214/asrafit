@@ -63,7 +63,7 @@ url: ${VERIFY_URL}
     visible:
       id: tour-hint-history
     timeout: 15000
-- assertVisible: "No workouts logged yet"
+- assertVisible: "No workouts yet"
 - assertVisible: ".*sets and loads.*"
 - takeScreenshot: 04-history
 - tapOn: "See Profile"

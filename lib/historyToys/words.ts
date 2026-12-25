@@ -1,0 +1,144 @@
+import { knownSportSlug, type SportSlug } from '../sportTokens'
+
+export interface ToyWords {
+  /** The one line under "No workouts yet". */
+  opening: string
+  /** Takes its place when the joke lands, until the scene puts itself back. */
+  payoff: string
+  /** What a screen reader hears for the picture. */
+  picture: string
+}
+
+/** Every sport's words, in one place to read and change. */
+export const TOY_WORDS: Record<SportSlug, ToyWords> = {
+  basketball: {
+    opening: 'Somebody moved into the hoop.',
+    payoff: 'Full house.',
+    picture: 'A bird’s nest with three eggs sitting in a basketball hoop',
+  },
+  soccer: {
+    opening: 'They’ve been mowing around the ball.',
+    payoff: 'Found it. Good as new.',
+    picture: 'A soccer ball in a patch of long grass',
+  },
+  'track-sprints-jumps': {
+    opening: 'So far, only a snail has cleared it.',
+    payoff: 'New record, though.',
+    picture: 'A snail resting on top of a hurdle',
+  },
+  football: {
+    opening: 'A plant moved into the helmet. Rent-free.',
+    payoff: 'Moved out. The helmet’s yours.',
+    picture: 'A football helmet with a plant growing in it',
+  },
+  baseball: {
+    opening: 'The bat’s been making cookies.',
+    payoff: 'Batter’s up.',
+    picture: 'A baseball bat rolling out dough, next to cookies iced like baseballs',
+  },
+  softball: {
+    opening: 'The bucket’s mostly been a seat.',
+    payoff: 'Oh right, the balls.',
+    picture:
+      'A bucket of softballs with a well-worn cushion on top, under a parasol, with a cold drink beside it',
+  },
+  volleyball: {
+    opening: 'The net’s been great for naps.',
+    payoff: 'And it’s up.',
+    picture: 'A volleyball in a nightcap, asleep in a sagging net',
+  },
+  tennis: {
+    opening: 'The tennis balls got jobs.',
+    payoff: 'Free agents.',
+    picture: 'A chair with a tennis ball on each foot and a racket leaning against the seat',
+  },
+  badminton: {
+    opening: 'The shuttle’s been moonlighting.',
+    payoff: 'Clocked off.',
+    picture: 'A table lamp with a badminton shuttlecock for a shade',
+  },
+  pickleball: {
+    opening: 'The paddle’s been serving cheese.',
+    payoff: 'Now that’s a serve.',
+    picture: 'A pickleball paddle used as a cheese board, with the ball sitting among the snacks',
+  },
+  lacrosse: {
+    opening: 'The pocket’s been straining pasta.',
+    payoff: 'And that meatball was the ball.',
+    picture: 'A lacrosse stick straining spaghetti over a glass pot',
+  },
+  'field-hockey': {
+    opening: 'The stick’s been on bathroom duty.',
+    payoff: 'All out. Back to the field.',
+    picture: 'A field hockey stick hanging up, with a roll of toilet paper on its hook',
+  },
+  rugby: {
+    opening: 'So far, the posts are just a swing set.',
+    payoff: 'Right between the posts.',
+    picture: 'A rugby ball sitting on a swing that hangs from the rugby posts',
+  },
+  'ultimate-frisbee': {
+    opening: 'So far, only the dog’s been practicing.',
+    payoff: 'Good catch. Your turn.',
+    picture: 'A dog holding a flying disc in its mouth',
+  },
+  cricket: {
+    opening: 'Tea’s run a little long.',
+    payoff: 'Tea’s over.',
+    picture: 'A cup of tea and a biscuit balanced on three cricket stumps',
+  },
+  'ice-hockey': {
+    opening: 'The puck’s been on ice.',
+    payoff: 'Thawed. Good to go.',
+    picture: 'A hockey stick and puck frozen in a block of ice',
+  },
+  swimming: {
+    opening: 'The duck’s had the lane to itself.',
+    payoff: 'Room for two, then.',
+    picture: 'A rubber duck in swim goggles, floating in a lane',
+  },
+  running: {
+    opening: 'The shoes are still in the box.',
+    payoff: 'Out at last. Untie them first.',
+    picture: 'New running shoes in an open shoebox, wrapped in tissue paper',
+  },
+  golf: {
+    opening: 'A mushroom got to the tee first.',
+    payoff: 'Hole in one. It counts.',
+    picture: 'A golf ball sitting on top of a mushroom',
+  },
+  wrestling: {
+    opening: 'The cactus is still undefeated.',
+    payoff: 'Pinned. Mind the spines.',
+    picture: 'A cactus in a wrestling singlet and headgear, waiting on a wrestling mat',
+  },
+  'martial-arts': {
+    opening: 'The boards make a nice tea table.',
+    payoff: 'Belt well earned.',
+    picture: 'Breaking boards on two blocks, being used as a tea table',
+  },
+  gymnastics: {
+    opening: 'The rings have a new regular.',
+    payoff: 'Stuck the landing.',
+    picture: 'A bat asleep in a sleep mask, hanging from the gymnastics rings',
+  },
+  cheerleading: {
+    opening: 'The megaphone makes a lovely vase.',
+    payoff: 'Ready? Okay!',
+    picture: 'A cheer megaphone used as a vase, with pom-poms for flowers',
+  },
+  weightlifting: {
+    opening: 'The bar’s been collecting cobwebs.',
+    payoff: 'That’s one clean bar.',
+    picture: 'An empty barbell with a cobweb on it',
+  },
+  'general-fitness': {
+    opening: 'The treadmill’s mostly been holding laundry.',
+    payoff: 'There it is. Ready when you are.',
+    picture: 'A treadmill with laundry hanging on it',
+  },
+}
+
+/** A sport the app doesn't know gets General Fitness, never another sport's joke. */
+export const toySport = (sport: string): SportSlug => knownSportSlug(sport) ?? 'general-fitness'
+export const toyWords = (sport: string): ToyWords => TOY_WORDS[toySport(sport)]

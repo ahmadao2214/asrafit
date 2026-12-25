@@ -159,6 +159,7 @@ import { crossInk, lineInk } from '../../lib/calendarInk'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
 import { SportOwner } from '../../hooks/useRememberAthleteSport'
 import { rememberAthleteSport } from '../../lib/loadingMark'
+import { TOY_WORDS } from '../../lib/historyToys/words'
 import { sportTheme } from '../../lib/sportTokens'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
@@ -292,10 +293,10 @@ describe('History tab', () => {
       expect((await renderPage()).getByTestId('history-loading')).toBeTruthy()
     })
 
-    it('shows History empty as the board screen, with the play already drawn', async () => {
+    it('shows History empty as the board screen, with no court', async () => {
       const view = await renderPage()
-      expect(view.getByText('No workouts logged yet')).toBeTruthy()
-      expect(boardsOf(view)).toHaveLength(1)
+      expect(view.getByText('No workouts yet')).toBeTruthy()
+      expect(view.queryByLabelText(/^Basketball /, { includeHiddenElements: true })).toBeNull()
       expect(paint(view.getByTestId('history-empty')).backgroundColor).toBe(
         sportTheme('basketball', mockScheme).boardSurface.hex
       )
@@ -311,11 +312,11 @@ describe('History tab', () => {
       expect(view.getByTestId('history-empty')).toBeTruthy()
     })
 
-    it("draws the athlete's own court", async () => {
+    it("shows the scene for the athlete's own sport", async () => {
       mockProgram = { sportName: 'Soccer' }
       const view = await renderPage()
-      expect(view.getByLabelText(/^Soccer /, { includeHiddenElements: true })).toBeTruthy()
-      expect(view.queryByLabelText(/^Basketball /, { includeHiddenElements: true })).toBeNull()
+      expect(view.getByLabelText(TOY_WORDS.soccer.picture)).toBeTruthy()
+      expect(view.getByText(TOY_WORDS.soccer.opening)).toBeTruthy()
     })
   })
 
