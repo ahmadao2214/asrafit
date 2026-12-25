@@ -41,14 +41,15 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   sled_pull: [55, 3, -0.5075, 0.7651, 2.1657, -0.004, 0.46],
   tank_push: [57, 3, -0.3837, 0.6454, 2.3169, -0.004, 0.46],
   tank_pull: [54, 3, -0.5369, 0.7637, 2.2489, -0.004, 0.46],
-  // The cable station or band post in the frame. The pulls are seen from behind, where they work.
+  // The cable station or band post in the frame. The rows are seen from behind, where they
+  // work. The face pull and the pulldown are seen from in front, where the hands and the handle are.
   low_high_woodchop: [-10, 3, -0.4693, 1.0087, 2.2717, -0.0412, 0.46],
   cable_woodchop: [-45, 3, 0.6748, 1.0722, 2.4203, -0.027, 0.46],
   band_woodchop: [-45, 3, 0.591, 1.0659, 2.2822, -0.027, 0.46],
-  adapt_face_pull: [115, 3, -0.6475, 1.0874, 2.2967, -0.0123, 0.46],
+  adapt_face_pull: [45, 3, -0.476, 1.0074, 2.2704, -0.024, 0.46],
   adapt_cable_row: [112, 3, -0.6616, 1.0819, 2.3005, -0.0056, 0.46],
   adapt_single_arm_cable_row: [-112, 3, 0.7662, 1.0801, 2.291, -0.0169, 0.46],
-  adapt_straight_arm_pulldown: [110, 3, -0.649, 1.0818, 2.2886, -0.0141, 0.46],
+  adapt_straight_arm_pulldown: [60, 3, -0.6121, 1.0293, 2.2718, -0.0193, 0.46],
 }
 
 /**
