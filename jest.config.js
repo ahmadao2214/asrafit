@@ -80,6 +80,8 @@ module.exports = {
         '^react-native-reanimated/mock$': '<rootDir>/jest/reanimatedPackageMock.js',
         '^react-native-reanimated$': '<rootDir>/jest/reanimatedMock.tsx',
         '^react-native-worklets$': '<rootDir>/jest/workletsMock.ts',
+        // With worklets there, Gesture Handler sets up a native runtime as it loads
+        '^\\./installUIRuntimeBindings$': '<rootDir>/jest/noRuntimeBindings.ts',
       },
       // standard-navigation is ESM inside expo-router, which a waiting button reaches to know
       // whether its screen is focused.

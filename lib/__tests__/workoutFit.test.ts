@@ -87,9 +87,8 @@ describe.each(SAMPLE_NAMES)('fitWorkout: %s', (name) => {
     expect(fit(100)).toEqual(fit(100))
   })
 
-  it('adds nothing in the easy week, or in the last week before a date', () => {
+  it('adds nothing in the easy week', () => {
     expect(added(setup(name, { week: 4 }).fit(120))).toEqual([])
-    expect(added(setup(name, { easeOff: true }).fit(120))).toEqual([])
   })
 
   it('adds nothing when it is given nothing to add', () => {

@@ -124,6 +124,8 @@ export function MovableRows<T extends { id: string }>({
       // An open row over it may have closed since, so its place is read again each time
       const wanted = now.startTop + now.dy + (scroll.offset.current - now.startOffset)
       const last = boxes[boxes.length - 1]
+      // The list got shorter than the place it was picked up from: it is let go in a moment
+      if (!boxes[from]) return
       const top = Math.max(
         boxes[0].top,
         Math.min(wanted, last.top + last.height - boxes[from].height)

@@ -64,6 +64,13 @@ describe('saving a change', () => {
     const again = run(failed, { type: 'CHANGED', mine: B }, { type: 'SEND' })
     expect(run(again, { type: 'STORED', sent: A, version: 5 })).toEqual({ ...again, version: 5 })
     expect(run(again, { type: 'NO_ANSWER', sent: A })).toBe(again)
+    // Changed before the answer was given up on: the older one is stored, the newer goes next
+    const newer = run(sending, { type: 'CHANGED', mine: B }, { type: 'NO_ANSWER', sent: A })
+    expect(run(newer, { type: 'STORED', sent: A, version: 5 })).toEqual({
+      is: 'waiting',
+      version: 5,
+      mine: B,
+    })
   })
 
   it('stops when the workout moved on, and holds the change for the news', () => {
@@ -167,6 +174,12 @@ describe('opening a workout', () => {
       sync: startSync(5),
       note: null,
     })
+  })
+
+  it('lets it go when the rules no longer allow it', () => {
+    const rows = { [squat]: { sets: { n: 99, held: true } } }
+    const draft = { ...two, hand: { ...two.hand, rows } }
+    expect(open(server(), { ...kept, draft }).draft).toBe(three)
   })
 
   it('lets it go when another phone saved since, or the workout was finished', () => {

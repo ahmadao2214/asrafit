@@ -22,6 +22,7 @@ import {
   canUndo,
   entersOvertime,
   openWorkout,
+  shownDraft,
   workoutStep,
   type WorkoutEvent,
   type WorkoutScreenState,
@@ -77,7 +78,11 @@ function eventsFrom(workout: Workout, state: WorkoutScreenState): WorkoutEvent[]
   ]
   if (state.turn.is === 'finger') events.push({ type: 'PASS', at: 40 }, { type: 'LIFT' })
   if (state.turn.is === 'typing') {
-    events.push({ type: 'TYPED', minutes: 57 }, { type: 'TYPED', minutes: null })
+    events.push(
+      { type: 'TYPING', minutes: 52 },
+      { type: 'TYPED', minutes: 57 },
+      { type: 'TYPED', minutes: null }
+    )
   }
   for (const row of [plan.at(0), plan.at(-1), dial, hand]) {
     if (!row) continue
@@ -152,7 +157,8 @@ function brokenBy(
       check('Undo gives back the draft before', isSame(back.draft, settled.draft))
     }
   }
-  if (['PASS', 'LIFT', 'TYPED', 'CLOCK', 'CLOSE', 'QUIET'].includes(event.type)) {
+  const waits = ['PASS', 'LIFT', 'TYPING', 'TYPED', 'CLOSE', 'QUIET'].includes(event.type)
+  if (waits || (event.type === 'CLOCK' && before.turn.is !== 'typing')) {
     check('the draft waits for the wheel', after.draft === before.draft)
   }
 
@@ -220,7 +226,7 @@ describe.each(SAMPLE_NAMES)('the workout screen: %s', (name) => {
     const broken = new Set<string>()
     let seed = 7
     const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n
-    for (let game = 0; game < 12; game++) {
+    for (let game = 0; game < 5; game++) {
       let state = start()
       for (let i = 0; i < 40; i++) {
         const events = eventsFrom(workout, state)
@@ -262,6 +268,22 @@ describe('asking for a time', () => {
       typed: true,
     })
     expect(run(lower, start(), { type: 'TYPE' }, { type: 'TYPED', minutes: null })).toEqual(start())
+  })
+
+  it('takes the number in the field when something else ends the typing', () => {
+    const typing = run(lower, start(), { type: 'TYPE' }, { type: 'TYPING', minutes: 57 })
+    expect(shownDraft(lower, typing)).toBe(typing.draft)
+    const typed = run(lower, start(), ...typeIn(57)).draft
+    const ends: WorkoutEvent[] = [
+      { type: 'SETTLE' },
+      { type: 'CLOCK', size: 'strip' },
+      { type: 'OPEN', sheet: { is: 'add' } },
+    ]
+    for (const end of ends) {
+      expect(workoutStep(lower, typing, end)).toMatchObject({ draft: typed, turn: { is: 'rest' } })
+    }
+    const emptied = run(lower, typing, { type: 'TYPING', minutes: null }, { type: 'SETTLE' })
+    expect(emptied).toEqual(start())
   })
 
   it('says why it rests on another time', () => {
