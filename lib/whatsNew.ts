@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Your warm-up and workout now show a picture beside each exercise.',
   },
   {
+    id: 'coach-checked-weights',
+    date: '2026-12-24',
+    title: 'Better starting weights',
+    line: 'A coach checked them: most presses start heavier, lunges lighter.',
+  },
+  {
     id: 'sled-demo-steps',
     date: '2026-12-24',
     title: 'A real sled in the sled demos',
