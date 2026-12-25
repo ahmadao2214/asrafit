@@ -3,6 +3,12 @@ import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { feedbackNotificationTables } from './feedbackNotificationTables'
+import {
+  sectionValidator,
+  sessionRowValidator,
+  suggestedLoadValidator,
+  warmupPhaseValidator,
+} from './sessionRows'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SHARED VALIDATORS
@@ -40,24 +46,6 @@ const sessionStatusValidator = v.union(
 )
 
 const intensityValidator = v.union(v.literal('Low'), v.literal('Moderate'), v.literal('High'))
-
-/** A related lift's weight as a workout showed it when it started. */
-const suggestedLoadValidator = v.object({
-  weight: v.number(),
-  source: v.union(v.literal('estimate'), v.literal('logged')),
-  /** The max an estimate came from. */
-  from: v.optional(
-    v.object({
-      slug: v.union(
-        v.literal('back_squat'),
-        v.literal('bench_press'),
-        v.literal('trap_bar_deadlift')
-      ),
-      name: v.string(),
-      oneRepMax: v.number(),
-    })
-  ),
-})
 
 const oneRepMaxSourceValidator = v.union(
   v.literal('user_input'), // Athlete entered manually
@@ -250,25 +238,8 @@ export default defineSchema({
         orderIndex: v.number(),
         superset: v.optional(v.string()), // Group ID for supersets: "A", "B"
         intensityPercent: v.optional(v.number()), // e.g., 65 for "65% of 1RM"
-        section: v.optional(
-          v.union(
-            v.literal('warmup'),
-            v.literal('main'),
-            v.literal('circuit'),
-            v.literal('finisher')
-          )
-        ), // Workout section grouping
-        warmupPhase: v.optional(
-          v.union(
-            v.literal('foam_rolling'),
-            v.literal('mobility'),
-            v.literal('core_isometric'),
-            v.literal('core_dynamic'),
-            v.literal('walking_drills'),
-            v.literal('movement_prep'),
-            v.literal('power_primer')
-          )
-        ), // Warmup phase within section: "warmup"
+        section: v.optional(sectionValidator), // Workout section grouping
+        warmupPhase: v.optional(warmupPhaseValidator), // Warmup phase within section: "warmup"
       })
     ),
   })
@@ -574,7 +545,11 @@ export default defineSchema({
       })
     ),
 
-    // Exercise order (indices into template.exercises array)
+    // The workout as Start showed it (sessionRows.ts). Missing on sessions
+    // started before it was saved: their rows come from the template.
+    rows: v.optional(v.array(sessionRowValidator)),
+
+    // Exercise order (indices into `rows`, which start out as the template's)
     // Allows athletes to reorder exercises during workout execution
     exerciseOrder: v.optional(v.array(v.number())),
 

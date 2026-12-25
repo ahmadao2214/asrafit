@@ -152,12 +152,6 @@ describe('a suggested weight', () => {
   it('converts a weight from the phase it was lifted in to this one', async () => {
     const a = await athlete()
     const sessionId = await train(a, 0, { goblet_squat: [[60, 20]] })
-    await a.t.run(async (ctx) => {
-      const session = (await ctx.db.get(sessionId))!
-      await ctx.db.patch(sessionId, {
-        scalingSnapshot: { ...session.scalingSnapshot!, phase: 'SSP' },
-      })
-    })
     const exercise = EXERCISES.find((e) => e.slug === 'goblet_squat')!
     const doseIn = (phase: 'GPP' | 'SSP'): LoadDose =>
       getExerciseDose({
@@ -167,9 +161,25 @@ describe('a suggested weight', () => {
         yearsOfExperience: 3,
         exercise,
       })
-    const weight = (await preview(a, 1)).goblet_squat.targetWeight
-    expect(weight).toBe(convertLoad(60, doseIn('SSP'), doseIn('GPP')))
-    expect(weight).toBeLessThan(60)
+    // Done in SSP: its rows say so, and before rows were saved, its snapshot did
+    const { reps, rpe } = doseIn('SSP')
+    for (const saved of [true, false]) {
+      await a.t.run(async (ctx) => {
+        const session = (await ctx.db.get(sessionId))!
+        await ctx.db.patch(
+          sessionId,
+          saved
+            ? { rows: session.rows!.map((row) => ({ ...row, reps, rpeTarget: rpe })) }
+            : {
+                rows: undefined,
+                scalingSnapshot: { ...session.scalingSnapshot!, phase: 'SSP' },
+              }
+        )
+      })
+      const weight = (await preview(a, 1)).goblet_squat.targetWeight
+      expect(weight).toBe(convertLoad(60, doseIn('SSP'), doseIn('GPP')))
+      expect(weight).toBeLessThan(60)
+    }
   })
 
   it('never puts less than the empty bar on a barbell lift', async () => {

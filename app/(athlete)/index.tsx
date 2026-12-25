@@ -117,8 +117,8 @@ function TodayContent({
   growStreak: boolean
   onStreakGrown: () => void
 }) {
-  // The calendar can still say the workout's phase is locked, which turns Start
-  // Workout into View Workout, so the button can't receive the handoff yet.
+  // Start Workout waits for the workout's session, so the button can't receive
+  // the handoff yet.
   const pendingStart =
     model.status === 'today' &&
     !!model.data.scorebug &&

@@ -69,11 +69,20 @@ describe('before a workout', () => {
     )
   })
 
-  it('holds its place while the streak loads, with no tag in between', () => {
-    const rendered = render(<TodayScreen {...TODAY} streak={undefined} />, { wrapper })
-    expect(rendered.queryByText('Pre-game')).toBeNull()
+  it('leaves the strip out until a day is trained, with no tag in its place', () => {
+    const rendered = render(<TodayScreen {...TODAY} streak={streak(0, 'unlit', 0)} />, { wrapper })
     expect(rendered.queryByTestId('today-streak')).toBeNull()
+    expect(rendered.queryByTestId('today-status')).toBeNull()
+    expect(mockPicture).not.toHaveBeenCalled()
     expect(rendered.getByTestId('today-workout-name')).toHaveTextContent('Lower Body Foundation')
+  })
+
+  it('is the marks alone before the first week, read as the days trained', () => {
+    const rendered = render(<TodayScreen {...TODAY} streak={streak(0, 'unlit', 1)} />, { wrapper })
+    const strip = rendered.getByTestId('today-streak')
+    expect(mockPicture).toHaveBeenCalled()
+    expect(within(strip).queryByText(/./)).toBeNull()
+    expect(strip.props.accessibilityLabel).toBe('Streak: 1 day trained this week')
   })
 
   it('stays off a locked workout and off the setup board', () => {
@@ -123,12 +132,11 @@ describe('after a workout', () => {
     expect(rendered.queryByText('Up next')).toBeNull()
   })
 
-  it('has words before the first week, never a zero, and one week is a week', () => {
+  it('is the marks alone before the first week, and one week is a week', () => {
     const rendered = render(<TodayScreen {...TODAY_DONE} streak={streak(0, 'unlit')} />, {
       wrapper,
     })
-    expect(rendered.getByText('One more lights it')).toBeTruthy()
-    expect(rendered.queryByText('0')).toBeNull()
+    expect(within(rendered.getByTestId('today-streak')).queryByText(/./)).toBeNull()
     rendered.rerender(<TodayScreen {...TODAY_DONE} streak={streak(1)} />)
     expect(rendered.getByText('week')).toBeTruthy()
   })
@@ -156,7 +164,16 @@ describe('on a rest day', () => {
     expect(rendered.getByText('Rest day · Up next')).toBeTruthy()
     fireEvent.press(rendered.getByTestId('today-up-next'))
     expect(onOpenUpNext).toHaveBeenCalledTimes(1)
-    expect(rendered.queryByText('Off day')).toBeNull()
+  })
+
+  it('is the rest day board, with no tag, until a day is trained', () => {
+    const rendered = render(<TodayScreen {...TODAY_REST_DAY} streak={streak(0, 'unlit', 0)} />, {
+      wrapper,
+    })
+    expect(rendered.queryByTestId('today-streak')).toBeNull()
+    expect(rendered.queryByTestId('today-status')).toBeNull()
+    expect(rendered.getByText('Rest day')).toBeTruthy()
+    expect(rendered.getByTestId('today-up-next')).toBeTruthy()
   })
 
   it('still says it is a rest day with nothing ahead', () => {

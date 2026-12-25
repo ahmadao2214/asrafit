@@ -28,6 +28,7 @@ import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
 import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
 import type { LoadFields } from './suggestedLoads'
+import { shownRows } from './sessionRows'
 export { loadTemplateExercises } from './exerciseSelection'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
@@ -223,18 +224,20 @@ function savedLoad(saved: NonNullable<Snapshot['prescriptions']>[number] | undef
 }
 
 /**
- * A session's rows at the dose it started with: its scaling snapshot's dose
- * version, or the old intensity scaling for a session from before snapshots.
+ * A session's rows at the dose it started with: the ones it saved. For a
+ * session from before rows were saved, the template's (`rows`) at its scaling
+ * snapshot's dose version, or at the old intensity scaling without a snapshot.
  * Execute, Today's paused card and the review of a finished session all read
  * this, never the dose a fresh start would get today.
  */
 export function sessionDosedRows<Row extends TemplateRow>(
-  session: Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'targetIntensity'> &
+  session: Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'targetIntensity' | 'rows'> &
     Partial<Pick<Doc<'gpp_workout_sessions'>, 'equipmentSetup'>>,
   rows: readonly Row[],
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   maxes: Readonly<Record<string, number>> = {}
 ) {
+  if (session.rows) return shownRows(session.rows, exercises)
   const snapshot = session.scalingSnapshot
   if (!snapshot) return legacyIntensityRows(rows, exercises, sessionIntensity(session), maxes)
   const prescriptions = savedPrescriptions(snapshot, rows)
