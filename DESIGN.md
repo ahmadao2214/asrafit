@@ -14,7 +14,7 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, on Program’s month the phase the athlete is in, the picked part of the position field, and one or two things in the scene on History empty. Those last two are the only places it fills an area. Use it nowhere else.
+- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, on Program’s month the phase the athlete is in, the box to agree on Save your plan with its line, the picked part of the position field, and one or two things in the scene on History empty. Those last two are the only places it fills an area. Use it nowhere else.
 - `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
@@ -94,7 +94,8 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **Position sheet.** A sheet on Profile the height of the screen, opened by the Position, Event or Style row under Category. The First Run's field again, one line that says what a change does, in room kept for it, and a button named for the result: Switch my plan, Save, or Keep my plan.
 - **Settings.** Appearance is Use device, Whiteboard or Chalkboard.
 - **Paywall.** A still of the athlete’s play, on the instrument ground. The still’s own ground is `boardSurface`.
-- **Sign in, Save plan, Check-in, Profile.** Nothing beyond the instrument rules.
+- **Save your plan.** A sheet over the finish, as tall as what it holds. Its title is in Display, like the questions before it. Google and Apple keep their own white buttons on both grounds (`components/brandColors.ts`, the only place those hexes appear), and email is an outline; none is ever greyed out. Under them, one box and one sentence, with its three documents linked. The box, its check and the line “Check this box to continue”, which shows when a button is tapped first, are in `marker`. Email, name and code are steps of their own, each with one filled button.
+- **Sign in, Check-in, Profile.** Nothing beyond the instrument rules.
 
 The First Run draws no play, and changing an answer never adds a screen. Execute and Set edit never get a court. No empty state draws a court.
 

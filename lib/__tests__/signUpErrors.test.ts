@@ -12,7 +12,7 @@ const clerkError = (code: string, extra: Record<string, string> = {}) => ({
 describe('getVerificationErrorMessage', () => {
   it('explains an incorrect code', () => {
     expect(getVerificationErrorMessage(clerkError('form_code_incorrect'))).toBe(
-      'That code is incorrect. Please try again.'
+      "That code isn't right. Check your email and try again."
     )
   })
 

@@ -35,6 +35,10 @@ const PROP_KINDS: (PropKind | undefined)[] = [
   'row_handle',
   'pull_bar',
   'band',
+  'taut_band',
+  'knee_band',
+  'chest_band',
+  'foot_band',
 ]
 const ENV_KINDS: (EnvKind | undefined)[] = [
   null,

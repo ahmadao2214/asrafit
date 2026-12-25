@@ -1,5 +1,7 @@
 import React from 'react'
 import {
+  AccessibilityInfo,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -7,8 +9,9 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
+import * as Reanimated from 'react-native-reanimated'
 import { Svg } from 'react-native-svg'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -57,6 +60,14 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
   return (StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {}) as ViewStyle &
     TextStyle
 }
+
+// React Native's AccessibilityInfo is one set of mocks for the whole file, and a spy on a mock
+// keeps the calls it already had. The tests run in any order.
+beforeEach(() => {
+  jest.clearAllMocks()
+  // CI shuffles the tests, so one that turns Reduce Motion on must not leave it on
+  mockReduced.value = false
+})
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
@@ -230,67 +241,191 @@ describe('SavePlanSheet', () => {
     mockReduced.value = false
   })
 
-  it('opens, renders hairline OAuth buttons, validates email in words colour, and submits valid email', () => {
-    const theme = sportTheme('basketball', 'chalkboard')
-    const wordsHex = theme.chalk.hex
-    const onSubmitEmail = jest.fn()
-    const onContinueWithGoogle = jest.fn()
-    const onContinueWithApple = jest.fn()
+  it.each(SCHEMES)('opens on %s with nothing greyed out, in the brands’ own colors', (scheme) => {
+    const theme = sportTheme('basketball', scheme)
+    const words = scheme === 'chalkboard' ? theme.chalk.hex : theme.ink.hex
+    const view = render(
+      <SavePlanSheet open onOpenChange={jest.fn()} scheme={scheme} testID="save-sheet" />,
+      { wrapper: AllTheProviders }
+    )
+    expect(view.getByText('Save your plan')).toBeTruthy()
+    expect(view.queryByTestId('save-sheet-email-input')).toBeNull()
+    for (const [way, backgroundColor, borderColor] of [
+      ['google', '#FFFFFF', '#747775'],
+      ['apple', '#FFFFFF', '#000000'],
+      ['email', 'transparent', hexWithAlpha(words, MUTED_ALPHA)],
+    ] as const) {
+      const button = view.getByTestId(`save-sheet-${way}`)
+      expect(flatStyle(button)).toMatchObject({ backgroundColor, borderColor, minHeight: 48 })
+      expect(flatStyle(button).opacity ?? 1).toBe(1)
+      expect(button.props.accessibilityState.disabled).toBe(false)
+    }
+  })
 
-    const { getByTestId, getByText, queryByTestId } = render(
+  it.each([
+    ['google', {}, 'onContinueWithGoogle'],
+    ['apple', {}, 'onContinueWithApple'],
+    ['email', {}, 'onChooseEmail'],
+    ['signed-in', { signedInAs: 'a@b.co' }, 'onSaveSignedIn'],
+  ] as const)('starts %s only once the box is checked', (button, props, handler) => {
+    const start = jest.fn()
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation()
+    const view = render(
       <SavePlanSheet
         open
         onOpenChange={jest.fn()}
-        sport="basketball"
-        scheme="chalkboard"
-        onContinueWithGoogle={onContinueWithGoogle}
-        onContinueWithApple={onContinueWithApple}
+        testID="save-sheet"
+        {...props}
+        {...{ [handler]: start }}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(view.queryByTestId('save-sheet-accept-hint')).toBeNull()
+    fireEvent.press(view.getByTestId(`save-sheet-${button}`))
+    fireEvent.press(view.getByTestId(`save-sheet-${button}`))
+    expect(view.getByText('Check this box to continue')).toBeTruthy()
+    // Each early tap takes a screen reader to the box again, which says what to do with it.
+    expect(view.getByTestId('save-sheet-accept').props.accessibilityHint).toBe(
+      'Check this box to continue'
+    )
+    expect(focus.mock.calls.filter(([, event]) => event === 'focus')).toHaveLength(2)
+    // Checking the box clears the line, and doesn't carry on by itself.
+    fireEvent.press(view.getByTestId('save-sheet-accept'))
+    expect(view.queryByTestId('save-sheet-accept-hint')).toBeNull()
+    expect(start).not.toHaveBeenCalled()
+    fireEvent.press(view.getByTestId(`save-sheet-${button}`))
+    expect(start).toHaveBeenCalledTimes(1)
+    focus.mockRestore()
+  })
+
+  // Unknown counts as reduced, as it does everywhere.
+  it.each([
+    [false, 1],
+    [true, 0],
+    [null, 0],
+  ])('with Reduce Motion %s, an early tap lifts the row %i times', (reduced, times) => {
+    mockReduced.value = reduced
+    const rise = jest.spyOn(Reanimated, 'withSequence')
+    const view = render(<SavePlanSheet open onOpenChange={jest.fn()} testID="save-sheet" />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(view.getByTestId('save-sheet-google'))
+    expect(view.getByText('Check this box to continue')).toBeTruthy()
+    expect(rise).toHaveBeenCalledTimes(times)
+    rise.mockRestore()
+  })
+
+  it('toggles the box from its sentence, and not from a link in it', () => {
+    const view = render(<SavePlanSheet open onOpenChange={jest.fn()} testID="save-sheet" />, {
+      wrapper: AllTheProviders,
+    })
+    const checked = () => view.getByTestId('save-sheet-accept').props.accessibilityState.checked
+    fireEvent.press(view.getByText(/^I agree to the/))
+    expect(checked()).toBe(true)
+    fireEvent.press(view.getByTestId('save-sheet-link-disclaimer'))
+    expect(view.getByText('Not Medical Advice or Physical Therapy')).toBeTruthy()
+    fireEvent.press(view.getByTestId('save-sheet-disclaimer-back'))
+    expect(checked()).toBe(true)
+    expect(view.getByTestId('save-sheet-link-terms').props.accessibilityLabel).toBe(
+      'Terms of Service'
+    )
+  })
+
+  it('never shows one person’s or one age’s agreement as another’s', () => {
+    const props = { open: true, onOpenChange: jest.fn(), testID: 'save-sheet' }
+    const view = render(<SavePlanSheet {...props} ageGroup="18-35" />, { wrapper: AllTheProviders })
+    const box = () => view.getByTestId('save-sheet-accept').props
+    fireEvent.press(view.getByTestId('save-sheet-accept'))
+    expect(box().accessibilityState.checked).toBe(true)
+    view.rerender(<SavePlanSheet {...props} ageGroup="14-17" />)
+    expect(box().accessibilityState.checked).toBe(false)
+    expect(box().accessibilityLabel).toMatch(/^I have my parent or legal guardian's permission/)
+    fireEvent.press(view.getByTestId('save-sheet-accept'))
+    view.rerender(<SavePlanSheet {...props} ageGroup="14-17" person={1} />)
+    expect(box().accessibilityState.checked).toBe(false)
+  })
+
+  it('checks the address on the email step, in the words color, under the field', () => {
+    const wordsHex = sportTheme('basketball', 'chalkboard').chalk.hex
+    const onSubmitEmail = jest.fn()
+    const view = render(
+      <SavePlanSheet
+        open
+        onOpenChange={jest.fn()}
+        step="email"
         onSubmitEmail={onSubmitEmail}
         testID="save-sheet"
       />,
       { wrapper: AllTheProviders }
     )
-
-    expect(getByText('Save your plan')).toBeTruthy()
-    // The title says it: no line under it until a later step has something to add
-    expect(queryByTestId('save-sheet-supporting')).toBeNull()
-
-    // Hairline outline buttons: transparent fill, 1px border in words at 0.72 opacity.
-    const googleBtn = getByTestId('save-sheet-google')
-    const googleStyle = flatStyle(googleBtn)
-    expect(googleStyle.backgroundColor).toBe('transparent')
-    expect(googleStyle.borderWidth).toBe(1)
-    expect(googleStyle.borderColor).toBe(hexWithAlpha(wordsHex, MUTED_ALPHA))
-    expect(googleStyle.minHeight).toBe(48)
-
-    fireEvent.press(googleBtn)
-    fireEvent.press(getByTestId('save-sheet-apple'))
-    expect(onContinueWithGoogle).not.toHaveBeenCalled()
-    expect(onContinueWithApple).not.toHaveBeenCalled()
-    expect(getByTestId('save-sheet-accept').props.accessibilityLabel).toMatch(
-      /^I agree to the Terms/
-    )
-    fireEvent.press(getByTestId('save-sheet-accept'))
-    fireEvent.press(googleBtn)
-    expect(onContinueWithGoogle).toHaveBeenCalledTimes(1)
-
-    fireEvent.press(getByTestId('save-sheet-apple'))
-    expect(onContinueWithApple).toHaveBeenCalledTimes(1)
-
-    // Empty email validation in words colour (never red).
-    fireEvent.press(getByTestId('save-sheet-submit'))
+    expect(view.getByText("What's your email?")).toBeTruthy()
+    expect(view.queryByTestId('save-sheet-accept')).toBeNull()
+    fireEvent.press(view.getByTestId('save-sheet-submit'))
+    const error = () => view.getByTestId('save-sheet-email-error')
+    expect(error().props.children).toBe('Enter your email address.')
+    expect(flatStyle(error()).color).toBe(wordsHex)
+    const input = view.getByTestId('save-sheet-email-input')
+    expect(flatStyle(input).borderTopColor ?? flatStyle(input).borderColor).toBe(wordsHex)
+    fireEvent.changeText(input, 'not-an-email')
+    expect(view.queryByTestId('save-sheet-email-error')).toBeNull()
+    fireEvent(input, 'submitEditing')
+    expect(error().props.children).toBe('Enter a valid email address.')
     expect(onSubmitEmail).not.toHaveBeenCalled()
-    const errorNode = getByTestId('save-sheet-email-error')
-    expect(getByText('Enter your email address to save your plan.')).toBeTruthy()
-    expect(flatStyle(errorNode).color).toBe(wordsHex)
-
-    // Typing clears validation and valid email submits trimmed value.
-    const input = getByTestId('save-sheet-email-input')
     fireEvent.changeText(input, '  athlete@wanderfit.test  ')
-    expect(queryByTestId('save-sheet-email-error')).toBeNull()
-
-    fireEvent.press(getByTestId('save-sheet-submit'))
+    fireEvent.press(view.getByTestId('save-sheet-submit'))
     expect(onSubmitEmail).toHaveBeenCalledWith('athlete@wanderfit.test')
+  })
+
+  it('turns Continue into Sign in instead until the address changes', () => {
+    const onSignInInstead = jest.fn()
+    const onSubmitEmail = jest.fn()
+    const view = render(
+      <SavePlanSheet
+        open
+        onOpenChange={jest.fn()}
+        step="email"
+        initialEmail="a@b.co"
+        accountExists
+        fieldErrors={{ email: 'This email already has an account.' }}
+        onSignInInstead={onSignInInstead}
+        onSubmitEmail={onSubmitEmail}
+        testID="save-sheet"
+      />,
+      { wrapper: AllTheProviders }
+    )
+    expect(view.getByText('This email already has an account.')).toBeTruthy()
+    expect(view.queryByTestId('save-sheet-submit')).toBeNull()
+    fireEvent.press(view.getByTestId('save-sheet-sign-in'))
+    expect(onSignInInstead).toHaveBeenCalledTimes(1)
+    fireEvent.changeText(view.getByTestId('save-sheet-email-input'), 'b@b.co')
+    expect(view.queryByText('This email already has an account.')).toBeNull()
+    fireEvent.press(view.getByTestId('save-sheet-submit'))
+    expect(onSubmitEmail).toHaveBeenCalledWith('b@b.co')
+  })
+
+  it('shows the button that is working and stops the others', () => {
+    const start = jest.fn()
+    const props = {
+      open: true,
+      onOpenChange: jest.fn(),
+      onContinueWithGoogle: start,
+      onContinueWithApple: start,
+      onChooseEmail: start,
+      testID: 'save-sheet',
+    }
+    const view = render(<SavePlanSheet {...props} />, { wrapper: AllTheProviders })
+    fireEvent.press(view.getByTestId('save-sheet-accept'))
+    fireEvent.press(view.getByTestId('save-sheet-google'))
+    view.rerender(<SavePlanSheet {...props} isSubmitting />)
+    const bar = (way: string) =>
+      view.queryByTestId(`save-sheet-${way}-loading-bar`, { includeHiddenElements: true })
+    expect([bar('google') !== null, bar('apple'), bar('email')]).toEqual([true, null, null])
+    fireEvent.press(view.getByTestId('save-sheet-apple'))
+    fireEvent.press(view.getByTestId('save-sheet-email'))
+    fireEvent.press(view.getByTestId('save-sheet-accept'))
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(view.getByTestId('save-sheet-accept').props.accessibilityState.checked).toBe(true)
+    expect(flatStyle(view.getByTestId('save-sheet-apple')).opacity ?? 1).toBe(1)
   })
 
   it('does not render sheet content when closed', () => {
@@ -446,7 +581,8 @@ describe('SavePlanSheet sign-up steps', () => {
       />,
       { wrapper: AllTheProviders }
     )
-    expect(getByText('Create your account for a@b.co.')).toBeTruthy()
+    expect(getByText('Create your account')).toBeTruthy()
+    expect(getByText('For a@b.co')).toBeTruthy()
     expect(getByText('Enter your first name.')).toBeTruthy()
     expect(queryByTestId('sheet-google')).toBeNull()
     fireEvent.changeText(getByTestId('sheet-name'), 'Sam')
@@ -477,7 +613,7 @@ describe('SavePlanSheet sign-up steps', () => {
       <SavePlanSheet {...base} signedInAs="a@b.co" onSaveSignedIn={onSaveSignedIn} />,
       { wrapper: AllTheProviders }
     )
-    expect(getByText('Signed in as a@b.co')).toBeTruthy()
+    expect(getByTestId('sheet-signed-in-as').props.children).toBe('a@b.co')
     expect(queryByTestId('sheet-google')).toBeNull()
     expect(queryByTestId('sheet-email-input')).toBeNull()
     fireEvent.press(getByTestId('sheet-signed-in'))
@@ -488,10 +624,13 @@ describe('SavePlanSheet sign-up steps', () => {
   })
 
   it('holds while the plan saves', () => {
-    const { getByTestId, getByText } = render(<SavePlanSheet {...base} step="saving" />, {
-      wrapper: AllTheProviders,
-    })
+    const { getByTestId, getByText, queryByTestId } = render(
+      <SavePlanSheet {...base} step="saving" />,
+      { wrapper: AllTheProviders }
+    )
     expect(getByTestId('sheet-saving')).toBeTruthy()
+    // It can't be stopped halfway, so nothing offers to.
+    expect(queryByTestId('sheet-close')).toBeNull()
     expect(getByText('Saving your plan…')).toBeTruthy()
   })
 
@@ -505,7 +644,7 @@ describe('SavePlanSheet sign-up steps', () => {
   })
 
   it.each([
-    ['sheet-submit', {}],
+    ['sheet-submit', { step: 'email' }],
     ['sheet-signed-in', { signedInAs: 'a@b.co' }],
     ['sheet-name-continue', { step: 'name' }],
     ['sheet-create', { step: 'account' }],
@@ -571,7 +710,7 @@ describe('SavePlanSheet sign-up steps', () => {
   })
 
   // Each step's button has to reach the sheet, or it sits behind the keyboard (#457).
-  it.each(['choose', 'name', 'account', 'code'] as const)(
+  it.each(['email', 'name', 'account', 'code'] as const)(
     'gives the sheet the %s button to keep above the keyboard',
     (step) => {
       const view = render(<SavePlanSheet {...base} step={step} />, { wrapper: AllTheProviders })
@@ -579,23 +718,124 @@ describe('SavePlanSheet sign-up steps', () => {
     }
   )
 
-  it('guards email submit and Change email while isSubmitting is true', () => {
+  it('guards email submit, Back and Change email while isSubmitting is true', () => {
     const onSubmitEmail = jest.fn()
-    const onChangeEmail = jest.fn()
-    const choose = render(
-      <SavePlanSheet {...base} initialEmail="a@b.co" isSubmitting onSubmitEmail={onSubmitEmail} />,
-      { wrapper: AllTheProviders }
-    )
-    fireEvent(choose.getByTestId('sheet-email-input'), 'submitEditing')
+    const onBack = jest.fn()
+    const props = { ...base, isSubmitting: true, onSubmitEmail, onBack }
+    const email = render(<SavePlanSheet {...props} step="email" initialEmail="a@b.co" />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent(email.getByTestId('sheet-email-input'), 'submitEditing')
     expect(onSubmitEmail).not.toHaveBeenCalled()
-    choose.unmount()
+    fireEvent.press(email.getByTestId('sheet-back'))
+    expect(onBack).not.toHaveBeenCalled()
+    email.unmount()
 
-    const account = render(
-      <SavePlanSheet {...base} step="account" isSubmitting onChangeEmail={onChangeEmail} />,
-      { wrapper: AllTheProviders }
-    )
-    fireEvent.press(account.getByTestId('sheet-change-email'))
-    expect(onChangeEmail).not.toHaveBeenCalled()
+    // Gone while the code is checked, so a late success can't save to the old address.
+    const code = render(<SavePlanSheet {...props} step="code" />, { wrapper: AllTheProviders })
+    expect(code.queryByTestId('sheet-change-email')).toBeNull()
+  })
+
+  it('goes back a step from the header where there is one, and closes elsewhere', () => {
+    const onBack = jest.fn()
+    const onOpenChange = jest.fn()
+    const view = render(<SavePlanSheet {...base} onBack={onBack} onOpenChange={onOpenChange} />, {
+      wrapper: AllTheProviders,
+    })
+    for (const step of ['email', 'name', 'account'] as const) {
+      view.rerender(<SavePlanSheet {...base} step={step} onBack={onBack} />)
+      expect(view.queryByTestId('sheet-close')).toBeNull()
+      expect(view.UNSAFE_getByType(SystemSheet).props.onBack).toBe(onBack)
+      fireEvent.press(view.getByTestId('sheet-back'))
+    }
+    expect(onBack).toHaveBeenCalledTimes(3)
+    for (const step of ['choose', 'code'] as const) {
+      view.rerender(<SavePlanSheet {...base} step={step} onOpenChange={onOpenChange} />)
+      expect(view.queryByTestId('sheet-back')).toBeNull()
+      expect(view.UNSAFE_getByType(SystemSheet).props.onBack).toBeUndefined()
+      fireEvent.press(view.getByTestId('sheet-close'))
+    }
+    expect(onOpenChange.mock.calls).toEqual([[false], [false]])
+  })
+
+  it('moves a screen reader to the title of each new step, and to the disclaimer’s', () => {
+    jest.useFakeTimers()
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation()
+    const settle = () => act(() => jest.advanceTimersByTime(1000))
+    const focused = () =>
+      focus.mock.calls.map(([node]) => (node as unknown as { props: { testID: string } }).props)
+    try {
+      const view = render(<SavePlanSheet {...base} />, { wrapper: AllTheProviders })
+      settle()
+      expect(focus).not.toHaveBeenCalled()
+      for (const [step, title] of [
+        ['email', "What's your email?"],
+        ['name', 'What should we call you?'],
+        ['code', 'Check your email'],
+        ['choose', 'Save your plan'],
+      ] as const) {
+        focus.mockClear()
+        view.rerender(<SavePlanSheet {...base} step={step} />)
+        settle()
+        expect(focused()).toEqual([
+          expect.objectContaining({ testID: 'sheet-title', children: title }),
+        ])
+      }
+      focus.mockClear()
+      fireEvent.press(view.getByTestId('sheet-link-disclaimer'))
+      settle()
+      expect(focused()).toEqual([expect.objectContaining({ testID: 'sheet-disclaimer-title' })])
+    } finally {
+      focus.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['ios', 1],
+    ['android', 0],
+  ] as const)('on %s, announces a new code %i times', (os, times) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os)
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {})
+    try {
+      const view = render(<SavePlanSheet {...base} step="code" />, { wrapper: AllTheProviders })
+      expect(announce).not.toHaveBeenCalled()
+      view.rerender(<SavePlanSheet {...base} step="code" notice="New code sent." />)
+      expect(announce.mock.calls).toEqual(['New code sent.'].slice(0, times).map((said) => [said]))
+    } finally {
+      announce.mockRestore()
+      platform.restore()
+    }
+  })
+
+  it('takes Save my plan with too few digits, and says how many it needs', () => {
+    const onSubmitCode = jest.fn()
+    const view = render(<SavePlanSheet {...base} step="code" onSubmitCode={onSubmitCode} />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.changeText(view.getByTestId('sheet-code'), '42')
+    fireEvent.press(view.getByTestId('sheet-verify'))
+    expect(view.getByTestId('sheet-error').props.children).toBe('Enter all 6 digits.')
+    expect(onSubmitCode).not.toHaveBeenCalled()
+    fireEvent.changeText(view.getByTestId('sheet-code'), '424')
+    expect(view.queryByTestId('sheet-error')).toBeNull()
+  })
+
+  it('says when a new code is out, and drops a field’s error once it is typed in', () => {
+    const view = render(<SavePlanSheet {...base} step="code" notice="New code sent." />, {
+      wrapper: AllTheProviders,
+    })
+    expect(view.getByTestId('sheet-notice').props.children).toBe('New code sent.')
+    const fieldErrors = { name: 'Enter your first name.', password: 'Use at least 8 characters.' }
+    view.rerender(<SavePlanSheet {...base} step="account" fieldErrors={fieldErrors} />)
+    fireEvent.changeText(view.getByTestId('sheet-name'), 'S')
+    expect(view.queryByText(fieldErrors.name)).toBeNull()
+    expect(view.getByText(fieldErrors.password)).toBeTruthy()
+    // The same mistake sent again shows again.
+    view.rerender(<SavePlanSheet {...base} step="account" fieldErrors={{ ...fieldErrors }} />)
+    expect(view.getByText(fieldErrors.name)).toBeTruthy()
   })
 })
 

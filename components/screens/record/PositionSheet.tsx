@@ -11,6 +11,7 @@ import { PositionPicker } from '../../position/PositionPicker'
 import {
   ActionButton,
   MAX_FONT_SCALE,
+  MAX_SHEET_WIDTH,
   Supporting,
   SystemSheet,
   SystemThemeProvider,
@@ -22,7 +23,6 @@ import {
 /** The sheet's own handle and title, and what sits under the field. */
 const SHEET_TOP = 84
 const SHEET_FOOT = 138
-const SHEET_WIDTH = 402
 const NOTE_LINE = 20
 
 export interface PositionSheetProps {
@@ -156,7 +156,7 @@ export function PositionSheet({
           {...editor}
           slug={slug}
           onClose={() => onOpenChange(false)}
-          width={Math.min(window.width, SHEET_WIDTH) - SPACE[4] * 2}
+          width={Math.min(window.width, MAX_SHEET_WIDTH) - SPACE[4] * 2}
           height={room}
           noteHeight={noteHeight}
           testID={testID}

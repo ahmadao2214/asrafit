@@ -252,31 +252,72 @@ export interface LoggedSet {
   skipped: boolean
 }
 
+/** The sets done with a weight, and whether each reached the prescribed reps. */
+function weightedSets(sets: readonly LoggedSet[], prescribedReps: string) {
+  const asked = parseDose(prescribedReps)?.value ?? 0
+  return sets.flatMap(({ completed, skipped, weight, repsCompleted }) =>
+    completed && !skipped && weight && weight > 0
+      ? [{ weight, reached: (repsCompleted ?? asked) >= asked }]
+      : []
+  )
+}
+
+/** Under this share of the plan, a weight says what was in the room, not what they can lift. */
+export const FAR_UNDER_PLAN = 0.75
+
+/**
+ * Whether a workout leaves the suggestion behind a fitted weight as it was.
+ * Every set reached its reps, and the heaviest was the weight `shown` (0 for
+ * none), or a heavier one still far under the plan. A miss, a lighter weight or one near
+ * the plan says something about the athlete, so it counts instead.
+ */
+export function keepsPlan(
+  sets: readonly LoggedSet[],
+  prescribedReps: string,
+  shown: number,
+  planned: number
+): boolean {
+  const done = weightedSets(sets, prescribedReps)
+  const heaviest = Math.max(0, ...done.map(({ weight }) => weight))
+  return (
+    done.every(({ reached }) => reached) &&
+    (heaviest === shown || (heaviest > shown && heaviest < planned * FAR_UNDER_PLAN))
+  )
+}
+
 /**
  * The weight one workout's sets carry forward: the heaviest at which every set
- * reached the prescribed reps, or 5 lb under the lightest tried when none did.
+ * reached the prescribed reps, or 5 lb under the lightest missed when none did.
  * 0 when that is under `floor`: there is nothing lighter to load. Null when no
  * set was logged with a weight.
+ *
+ * `fitted` is for a row their own weights made lighter than `planned`. Its
+ * completed sets can be far under what they can lift, so when every miss was
+ * heavier than `shown`, 5 lb under the lightest one counts too, if that is
+ * more. But never over `planned`, also when they completed nothing: a set they
+ * failed can't raise the plan.
  */
 export function carriedWeight(
   sets: readonly LoggedSet[],
   prescribedReps: string,
-  floor = 0
+  floor = 0,
+  fitted?: { shown: number; planned: number }
 ): number | null {
-  const asked = parseDose(prescribedReps)?.value ?? 0
   const reached = new Map<number, boolean>()
-  for (const set of sets) {
-    if (!set.completed || set.skipped || !set.weight || set.weight <= 0) continue
-    reached.set(
-      set.weight,
-      (reached.get(set.weight) ?? true) && (set.repsCompleted ?? asked) >= asked
-    )
+  for (const set of weightedSets(sets, prescribedReps)) {
+    reached.set(set.weight, (reached.get(set.weight) ?? true) && set.reached)
   }
   if (reached.size === 0) return null
-  const done = [...reached].filter(([, all]) => all).map(([weight]) => weight)
-  if (done.length > 0) return Math.max(...done)
-  const lighter = Math.min(...reached.keys()) - STEP
-  return lighter >= floor ? Math.max(0, lighter) : 0
+  const weights = (all: boolean) => [...reached].flatMap(([lb, done]) => (done === all ? [lb] : []))
+  const heaviestDone = Math.max(0, ...weights(true))
+  const missed = weights(false)
+  if (missed.length === 0) return heaviestDone
+  const lightestMissed = Math.min(...missed)
+  const under = lightestMissed - STEP
+  const lighter = under >= floor ? Math.max(0, under) : 0
+  if (heaviestDone === 0) return fitted ? Math.min(lighter, fitted.planned) : lighter
+  if (!fitted || lightestMissed <= fitted.shown) return heaviestDone
+  return Math.max(heaviestDone, Math.min(lighter, fitted.planned))
 }
 
 /**

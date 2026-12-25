@@ -1,25 +1,16 @@
 import React, { useEffect, useRef } from 'react'
 import { AccessibilityInfo, Platform, type HostInstance } from 'react-native'
 import { XStack } from 'tamagui'
-import { Supporting, TextAction } from '../../system'
+import { Supporting, TextAction, focusOn } from '../../system'
 import type { ScheduleMoveState } from '../../../lib/trainingScreens'
 import { MIN_TOUCH } from './TrainingParts'
+
+export { focusOn }
 
 /** A notice the athlete also hears: its live region speaks, except on iOS. */
 export function sayNotice(text: string, onNotice?: (notice: string | null) => void) {
   onNotice?.(text)
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text)
-}
-
-/** Moves keyboard and screen reader focus to a control. */
-export function focusOn(node: unknown) {
-  if (!node) return
-  if (Platform.OS === 'web') {
-    ;(node as { focus?: () => void }).focus?.()
-    return
-  }
-  // The host view itself: no findNodeHandle, which the New Architecture drops.
-  AccessibilityInfo.sendAccessibilityEvent(node as never, 'focus')
 }
 
 /**
