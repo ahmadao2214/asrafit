@@ -1,4 +1,4 @@
-import { equipmentSetupValidator } from './equipmentValidators'
+import { equipmentSetupValidator, homeWeightsValidator } from './equipmentValidators'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
@@ -397,6 +397,8 @@ export default defineSchema({
    */
   user_programs: defineTable({
     equipmentSetup: v.optional(equipmentSetupValidator),
+    // Apart from `equipmentSetup`, which installed apps save whole: they would erase it
+    homeWeights: v.optional(homeWeightsValidator),
     userId: v.id('users'),
     intakeResponseId: v.id('intake_responses'), // Links to intake that created this
 

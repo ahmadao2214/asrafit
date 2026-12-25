@@ -24,6 +24,7 @@ import {
   type LoggedSet,
 } from './relatedLoads'
 import { lacksBarbell } from './equipmentCatalog'
+import { fitToOwned, type HomeWeights, type OwnedFit } from './homeWeights'
 import { savedMainRow } from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
@@ -48,6 +49,13 @@ export interface LoadFields {
   eachHand?: true
   /** There is no weight, and a max for this lift would give one. */
   maxNeeded?: LiftName
+  /**
+   * Set when the weights the athlete owns decided this row. `targetWeight` is
+   * then one of them, lighter than `ownedFit.suggested` unless they own that
+   * too. Without a `targetWeight`, nothing they own can be used. A workout
+   * already started saves the weight and not this.
+   */
+  ownedFit?: OwnedFit
 }
 
 type Row = {
@@ -148,7 +156,8 @@ const coreExercise = (ctx: QueryCtx, slug: CoreLift) =>
 /**
  * The rows with their suggested weights. Back squat, bench press and trap bar
  * deadlift keep the share of their own max they already have; without one, they
- * say which max is missing.
+ * say which max is missing. At home, a suggestion then becomes a weight the
+ * athlete owns (homeWeights.ts).
  */
 export async function suggestLoads<R extends Row>(
   ctx: QueryCtx,
@@ -156,7 +165,8 @@ export async function suggestLoads<R extends Row>(
   rows: readonly R[],
   profile: Pick<DoseProfile, 'ageGroup' | 'yearsOfExperience'>,
   maxes: Readonly<Record<string, number>>,
-  setup: Setup
+  setup: Setup,
+  homeWeights: HomeWeights | undefined
 ): Promise<(R & LoadFields)[]> {
   const noBarbell = lacksBarbell(setup)
   const eachHand = (row: R) => weightIsEachHand(row.exercise?.slug, noBarbell)
@@ -187,7 +197,24 @@ export async function suggestLoads<R extends Row>(
     ).then((found) => new Map(found.filter((entry) => entry !== null))),
   ])
 
-  return rows.map((row): R & LoadFields => {
+  const fitted = (row: R & LoadFields): R & LoadFields => {
+    if (row.targetWeight === undefined || !row.loadSource || !row.exercise) return row
+    const owned = fitToOwned({
+      slug: row.exercise.slug,
+      suggested: row.targetWeight,
+      eachHand: !!row.eachHand,
+      setup,
+      homeWeights,
+    })
+    if (!owned) return row
+    if (owned.weight !== undefined)
+      return { ...row, targetWeight: owned.weight, ownedFit: owned.fit }
+    // Nothing they own can be used: back to effort
+    const { targetWeight: _weight, loadSource: _source, estimatedFrom: _from, ...effort } = row
+    return { ...(effort as R & LoadFields), ownedFit: owned.fit }
+  }
+
+  const suggested = rows.map((row): R & LoadFields => {
     const weighted = !isWarmupRow(row) && !row.isBodyweight
     const hand = weighted && eachHand(row) ? { eachHand: true as const } : {}
     const slug = row.exercise?.slug
@@ -229,4 +256,5 @@ export async function suggestLoads<R extends Row>(
         }
       : { ...row, ...hand }
   })
+  return suggested.map(fitted)
 }

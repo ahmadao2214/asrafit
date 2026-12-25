@@ -213,7 +213,9 @@ export async function resolvedRows(
   ])
   const templateWeek = templateWeekAt(program, { phase: template.phase, week })
   const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
-  return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup) : rows
+  return weights
+    ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup, program.homeWeights)
+    : rows
 }
 
 /**

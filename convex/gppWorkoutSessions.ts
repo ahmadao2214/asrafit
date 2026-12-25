@@ -1230,7 +1230,8 @@ export const startSession = mutation({
       dosedRows(template, exerciseMap, profile, maxes, equipment),
       profile,
       maxes,
-      equipment.setup
+      equipment.setup,
+      userProgram.homeWeights
     )
     const preview = args.previewExerciseIds
     const skipped = new Set(args.skipEquipmentIndices)

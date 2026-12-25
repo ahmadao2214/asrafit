@@ -2,7 +2,7 @@
 
 An athlete can enter a max for three lifts: back squat, bench press and trap bar deadlift. This gives the exercises close to those three a starting weight. Decided on 2026-12-23. A coach has since reviewed the weights, and 14 of the 22 ratios changed.
 
-The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies them to a workout.
+The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies them to a workout. At home, `convex/homeWeights.ts` then turns the weight into one the athlete owns.
 
 ## What the athlete sees
 
@@ -25,6 +25,24 @@ The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies th
 11. The three main lifts work exactly as before. Rows, pull-ups, overhead presses, carries, swings and throws stay on effort.
 
 Two limits: only the last 60 finished workouts are searched for a logged weight, and a weight logged before this shipped isn't reused for a lift with a dumbbell in each hand, because it could mean one or both.
+
+## Weights the athlete owns
+
+A home athlete can save the dumbbells and kettlebells they have. Each suggestion, whether an estimate or their own last weight, then becomes one of them. No screen offers this yet, so nobody has any saved.
+
+1. It is the heaviest weight they own at or under the suggestion. Never over it, not even by 5 lb.
+2. A lift with one in each hand needs a pair. A lift held as one weight can use half of a pair.
+3. A lift done with a dumbbell or a kettlebell looks at both. A tie goes to the dumbbell.
+4. If everything they own is lighter, it is their heaviest.
+5. If everything they own is heavier, or they have one and the lift needs two, there is no weight and the effort shows instead.
+6. If the weight they last lifted is gone, the same rule starts from that weight.
+7. With nothing saved, the suggestion stays as it was.
+
+**When it applies.** Only at home, a single workout switched to Home included, and only to the kinds picked in their equipment. Dumbbells they unpick stay saved and are ignored. If a kind is picked but not filled in, and nothing filled in can be used, the suggestion stays, because the right weight may be there.
+
+**What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
+
+**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A started workout saves the fitted weight, not `ownedFit`.
 
 ## The ratios
 
@@ -98,6 +116,7 @@ The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, 
 
 ## Checks
 
+- `convex/__tests__/homeWeights.test.ts` covers each rule for the weights an athlete owns, and reads them back on every screen's query.
 - `convex/__tests__/relatedLoads.test.ts` runs 108 athlete profiles at eight strengths and names any odd weight: a harder variation heavier than the easier one, or a beginner starting above an experienced adult.
 - The same file pins all 66 reviewed weights, so a changed ratio or dose that moves one fails there.
 - **Beta goal:** 7 in 10 first suggestions within 5 lb of what the athlete lifted. An exercise that misses gets a new ratio or goes back to effort.
