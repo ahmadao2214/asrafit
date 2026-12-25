@@ -61,14 +61,6 @@
       "env_bone": "Handle"
     },
     {
-      "clip": "trap_bar_deadlift",
-      "slugs": ["trap_bar_deadlift"],
-      "body": "UltSportsAnimBundle/DumbbellAnimPack/Animations/AS_Dumbbell_002_Suitcase_Deadlift.FBX",
-      "prop": "trapbar",
-      "trapbar_left_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_002_left.FBX",
-      "trapbar_right_anim": "UltSportsAnimBundle/DumbbellAnimPack/Equipment/Dumbbell_Animations/AS_Dumbbell_002_right.FBX"
-    },
-    {
       "clip": "single_leg_glute_bridge",
       "slugs": ["single_leg_glute_bridge"],
       "body": "UltSportsAnimBundle/CalisthenicsAnimPack/Animations/AS_Calisthenics_024_Single_Leg_Glute_Bridge.FBX"

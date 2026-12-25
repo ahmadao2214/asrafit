@@ -253,7 +253,7 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   jump_squat: 0.547,
   hip_90_90: 0.496,
   hip_thrust: 0.292,
-  trap_bar_deadlift: 0.458,
+  trap_bar_deadlift: 0.12,
   single_leg_glute_bridge: 0.588,
   bench_press: 0.291,
   kroc_row: 0.343,
