@@ -12,8 +12,10 @@ import {
   picksInGroup,
 } from '../../../lib/exercisePicks'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import { rowWeight } from '../../../lib/rowWeight'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { Draft, DraftRow, Workout } from '../../../lib/workoutDraft'
+import { detailOf, type Editing } from '../../../lib/workoutEditing'
 import { pickCostText } from '../../../lib/workoutScreenText'
 import {
   Body,
@@ -27,7 +29,7 @@ import {
 } from '../../system'
 import { ExercisePicture } from './ExercisePicture'
 import { ROW_PRESS } from './TrainingParts'
-import { LARGE_TEXT } from './WorkoutRow'
+import { DrawnWeight, LARGE_TEXT } from './WorkoutRow'
 
 const PICTURE = 56
 const ICON = 20
@@ -39,6 +41,8 @@ export interface ExercisePickerProps {
   open: boolean
   workout: Workout
   draft: Draft
+  /** What each exercise takes here. */
+  details: Editing['details']
   /** The row to swap. Without one, the pick is added. */
   row?: DraftRow
   onPick: (slug: string) => void
@@ -56,6 +60,7 @@ export function ExercisePicker({
   open,
   workout,
   draft,
+  details,
   row,
   onPick,
   onClose,
@@ -96,7 +101,7 @@ export function ExercisePicker({
     >
       {open ? (
         <Picks
-          {...{ workout, draft, row, search, group, scheme, athlete }}
+          {...{ workout, draft, details, row, search, group, scheme, athlete }}
           onGroup={setGroup}
           onPick={onPick}
         />
@@ -146,6 +151,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (typed: str
 function Picks({
   workout,
   draft,
+  details,
   row,
   search,
   group,
@@ -153,7 +159,10 @@ function Picks({
   athlete,
   onGroup,
   onPick,
-}: Pick<ExercisePickerProps, 'workout' | 'draft' | 'row' | 'scheme' | 'athlete' | 'onPick'> & {
+}: Pick<
+  ExercisePickerProps,
+  'workout' | 'draft' | 'details' | 'row' | 'scheme' | 'athlete' | 'onPick'
+> & {
   search: string
   group: number | null
   onGroup: (group: number | null) => void
@@ -166,13 +175,20 @@ function Picks({
     const found = search ? findPicks(can, search) : group === null ? best : picksInGroup(can, group)
     return found.map(({ slug, name }) => {
       const cost = pickCost(workout, draft, slug, row)
-      return { slug, name, cost: 'refused' in cost ? '' : pickCostText(cost.minutes) }
+      // The weight they would use, so a light one is seen before it is picked
+      const weight = rowWeight(detailOf({ workout, details }, draft, { id: row?.id ?? '', slug }))
+      return {
+        slug,
+        name,
+        weight: weight?.lb ? weight : null,
+        cost: 'refused' in cost ? '' : pickCostText(cost.minutes),
+      }
     })
-  }, [can, best, search, group, workout, draft, row])
-  const picks = list.map(({ slug, name, cost }) => (
+  }, [can, best, search, group, workout, draft, details, row])
+  const picks = list.map(({ slug, name, weight, cost }) => (
     <PickerRow
       key={slug}
-      label={[name, cost].filter(Boolean).join('. ')}
+      label={[name, weight?.spoken, cost].filter(Boolean).join('. ')}
       onPress={() => onPick(slug)}
       testID={`workout-pick-${slug}`}
     >
@@ -182,9 +198,18 @@ function Picks({
         {...(isLarge ? null : { flexDirection: 'row' as const, items: 'center' as const })}
         gap={isLarge ? 0 : '$3'}
       >
-        <Body fontWeight="500" flex={isLarge ? undefined : 1}>
-          {name}
-        </Body>
+        <YStack flex={isLarge ? undefined : 1} gap={2}>
+          <Body fontWeight="500">{name}</Body>
+          {weight ? (
+            <XStack>
+              <DrawnWeight
+                weight={weight}
+                ground={roles.instrumentBackground}
+                testID={`workout-pick-${slug}-weight`}
+              />
+            </XStack>
+          ) : null}
+        </YStack>
         {cost ? (
           <Supporting numeric shrink={0} whiteSpace="nowrap">
             {cost}

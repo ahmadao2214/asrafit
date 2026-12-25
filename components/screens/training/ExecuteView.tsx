@@ -167,6 +167,9 @@ function HeightTween({ children }: { children: ReactNode }) {
   )
 }
 
+/** "55 lb × 2" for a dumbbell in each hand, as the workout's rows say it. */
+const loadText = ({ load, eachHand }: ExecuteSetRow) => `${load}${eachHand ? ' × 2' : ''}`
+
 /**
  * The set in hand: large, so its reps and load read at arm's length mid-set
  * ("6 reps · 135 lb", Title, tabular). One trailing disclosure cue on the
@@ -203,20 +206,9 @@ function HeroSetRow({
               <Title aria-hidden maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}>
                 ·
               </Title>
-              <YStack testID={`${id}-load-column`}>
-                <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
-                  {set.load}
-                </Title>
-                {/* Under the load, never the reps. Said once: the other sets are the same dumbbells */}
-                {set.eachHand ? (
-                  <Supporting
-                    maxFontSizeMultiplier={HERO_MAX_FONT_SCALE}
-                    testID={`${id}-each-hand`}
-                  >
-                    each hand
-                  </Supporting>
-                ) : null}
-              </YStack>
+              <Title numeric maxFontSizeMultiplier={HERO_MAX_FONT_SCALE} testID={`${id}-load`}>
+                {loadText(set)}
+              </Title>
             </XStack>
           ) : null}
         </XStack>
@@ -271,7 +263,7 @@ function CompactSetRow({ set, testID }: { set: ExecuteSetRow; testID: string }) 
         </Body>
         {set.load ? (
           <Body numeric testID={`${id}-load`}>
-            {set.load}
+            {loadText(set)}
           </Body>
         ) : null}
       </XStack>

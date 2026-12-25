@@ -87,6 +87,25 @@ describe('the first page', () => {
     const row = rowNamed(lower, swapped, pick.name)
     expect(bestPicks(lower, swapped, row)[0].slug).toBe(squat.slug)
   })
+
+  it('puts what the app replaced first, not the plan’s own when they lack the gear for it', () => {
+    const squat = rowNamed(lower, plan, 'Back Squat')
+    const [was] = bestPicks(lower, plan, squat)
+    const changed = {
+      ...lower,
+      places: Object.fromEntries(
+        Object.entries(lower.places).map(([key, place]) => [
+          key,
+          { ...place, rows: place.rows.map((r) => (r.id === squat.id ? { ...r, was } : r)) },
+        ])
+      ),
+    }
+    const picks = bestPicks(changed, plan, { ...squat, slug: 'bulgarian_split_squat' })
+    const slugs = picks.map((pick) => pick.slug)
+    expect(slugs.indexOf(was.slug)).toBe(0)
+    expect(slugs.lastIndexOf(was.slug)).toBe(0)
+    expect(slugs).not.toContain('back_squat')
+  })
 })
 
 describe('the search', () => {

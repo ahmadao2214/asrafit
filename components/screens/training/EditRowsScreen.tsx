@@ -12,11 +12,11 @@ import type { RowsEditingView } from '../../../hooks/useRowsEditing'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { openAdd, pickEdit } from '../../../lib/exercisePicks'
 import { changedSince, rowProgress } from '../../../lib/sessionEdit'
+import { rowWeight, shelfFor } from '../../../lib/rowWeight'
 import { STILL_SAVING_SHEET, STILL_SAVING_SHEET_OFFLINE } from '../../../lib/saveMessages'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { mainRows, placeKey, rowsOf, type Workout } from '../../../lib/workoutDraft'
 import { detailOf, missingFor } from '../../../lib/workoutEditing'
-import { targetLoadInFull } from '../../../lib/workoutScreens'
 import {
   noteText,
   NOT_SAVED_NOTE,
@@ -185,7 +185,8 @@ function Rows({
         {rows.map((row) => {
           const { isBegun, isDone, ...skips } = rowProgress(marks[row.id], row.sets)
           const detail = detailOf(plan, draft, row)
-          const load = detail && targetLoadInFull(detail)
+          const weight = rowWeight(detail)
+          const shelf = shelfFor(weight, page.homeWeights)
           const needs = missingFor(workout, draft, row)
           const mine = changedSince(opened, row)
           const isOpen = openId === row.id && !isLocked
@@ -195,15 +196,17 @@ function Rows({
               key={row.id}
               slug={row.slug}
               name={row.name}
-              line={isDone ? skippedText(skips) : rowLine(row, { load, needs, isOpen })}
+              {...(isDone
+                ? { line: skippedText(skips) }
+                : rowLine(row, { weight, needs, range: detail, isOpen, hasShelf: !!shelf }))}
               isRestMine={mine.rest && row.sets > 1 && needs.length === 0 && !isOpen && !isDone}
-              dose={rowDose(row)}
+              dose={rowDose(row, detail)}
               look={mine.sets ? 'mine' : 'planned'}
               isDone={isDone}
               spoken={
                 isDone
                   ? [row.name, 'Done', skippedText(skips)].filter(Boolean).join('. ')
-                  : spokenRow(draft, row, { load, needs }, mine)
+                  : spokenRow(draft, row, { weight, needs, range: detail }, mine)
               }
               athlete={athlete}
               scheme={scheme}
@@ -215,6 +218,7 @@ function Rows({
                 row={row}
                 workout={workout}
                 draft={draft}
+                shelf={isDone ? null : shelf}
                 act={act}
                 onControls={onControls}
                 isBegun={isBegun}
@@ -253,6 +257,7 @@ function Rows({
         open={sheet.is === 'add' || swapping !== undefined}
         workout={workout}
         draft={draft}
+        details={plan.details}
         row={swapping}
         onPick={(slug) => {
           act(pickEdit(slug, swapping))

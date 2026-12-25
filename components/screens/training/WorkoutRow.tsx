@@ -4,6 +4,7 @@ import { Check, Minus, Plus } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import type { RowWeight } from '../../../lib/rowWeight'
 import type { Scheme } from '../../../lib/sportTokens'
 import {
   Body,
@@ -17,6 +18,7 @@ import {
   useScaledType,
   useSystemRoles,
 } from '../../system'
+import { WeightMark } from '../../equipment/FlatWeight'
 import { Arrive } from './Arrive'
 import { ExercisePicture, ROW_PICTURE } from './ExercisePicture'
 import { GRIP_WIDTH } from './MovableRows'
@@ -81,11 +83,44 @@ function Dose({
   )
 }
 
+/** A weight with its drawing: the number in full, or the effort where there is no number. */
+export function DrawnWeight({
+  weight,
+  ground,
+  testID,
+}: {
+  weight: RowWeight
+  /** What it stands on. */
+  ground: ColorTokens
+  testID?: string
+}) {
+  const roles = useSystemRoles()
+  const { kind, lb, plan, text } = weight
+  return (
+    <XStack items="center" gap="$1.5" testID={testID}>
+      {kind ? (
+        <YStack mt={-3}>
+          <WeightMark kind={kind} lb={lb} plan={plan} ground={ground as string} />
+        </YStack>
+      ) : null}
+      <Supporting
+        {...LINE}
+        whiteSpace="nowrap"
+        {...(lb ? { color: roles.words, opacity: 1, fontWeight: '500' as const } : null)}
+      >
+        {text}
+      </Supporting>
+    </XStack>
+  )
+}
+
 export interface WorkoutRowProps {
   slug?: string
   name: string
   /** Under the name. Empty for nothing. */
   line: string
+  /** After the line: the weight of theirs to pick up. */
+  drawn?: RowWeight
   /** The rest in `line` was set by the athlete. */
   isRestMine?: boolean
   dose: string
@@ -112,6 +147,7 @@ export function WorkoutRow({
   slug,
   name,
   line,
+  drawn,
   isRestMine = false,
   dose,
   look,
@@ -131,6 +167,7 @@ export function WorkoutRow({
   const isLarge = useFontScale() >= LARGE_TEXT
   const isUnder = isLarge && !isDone
   const isLifted = isHeld || isOpen
+  const ground = isLifted ? roles.boardSurface : roles.instrumentBackground
   const [rest, ...others] = line.split(' · ')
   const end = isDone ? (
     <YStack width={28} items="flex-end">
@@ -140,12 +177,7 @@ export function WorkoutRow({
     <Dose text={dose} look={isOff ? 'read' : look} testID={`${testID}-dose`} />
   )
   return (
-    <YStack
-      mx={-OVERHANG}
-      rounded={14}
-      bg={isLifted ? roles.boardSurface : roles.instrumentBackground}
-      testID={testID}
-    >
+    <YStack mx={-OVERHANG} rounded={14} bg={ground} testID={testID}>
       <XStack items="stretch" minH={ROW_HEIGHT}>
         {grip}
         <Pressable
@@ -180,19 +212,26 @@ export function WorkoutRow({
               <Body {...NAME} opacity={isOff ? MUTED_OPACITY : 1} testID={`${testID}-name`}>
                 {name}
               </Body>
-              {line ? (
-                <Supporting {...LINE} testID={`${testID}-line`}>
-                  {isRestMine ? (
-                    <>
-                      <Text color={roles.words} fontWeight="600">
-                        {rest}
-                      </Text>
-                      {others.length > 0 ? ` · ${others.join(' · ')}` : ''}
-                    </>
-                  ) : (
-                    line
-                  )}
-                </Supporting>
+              {line || drawn ? (
+                <XStack items="center" columnGap={10} flexWrap="wrap">
+                  {line ? (
+                    <Supporting {...LINE} testID={`${testID}-line`}>
+                      {isRestMine ? (
+                        <>
+                          <Text color={roles.words} fontWeight="600">
+                            {rest}
+                          </Text>
+                          {others.length > 0 ? ` · ${others.join(' · ')}` : ''}
+                        </>
+                      ) : (
+                        line
+                      )}
+                    </Supporting>
+                  ) : null}
+                  {drawn ? (
+                    <DrawnWeight weight={drawn} ground={ground} testID={`${testID}-weight`} />
+                  ) : null}
+                </XStack>
               ) : null}
               {isUnder && end ? <XStack>{end}</XStack> : null}
             </YStack>

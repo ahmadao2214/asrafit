@@ -54,6 +54,7 @@ let mockQueries: Record<string, unknown>
 const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
 const mockSave = jest.fn().mockResolvedValue({ saved: true, version: 1 })
 const mockPause = jest.fn().mockResolvedValue({ success: true })
+const mockSetWeights = jest.fn().mockResolvedValue(null)
 const track = jest.spyOn(analytics, 'track')
 const mockSetFocus = jest.fn().mockResolvedValue(undefined)
 const mockSetMax = jest.fn().mockResolvedValue(undefined)
@@ -81,6 +82,7 @@ jest.mock('convex/react', () => ({
       setTodayFocus: mockSetFocus,
       setMaxBySlug: mockSetMax,
       saveDraft: mockSave,
+      setHomeWeights: mockSetWeights,
     })[name] ?? jest.fn(),
 }))
 
@@ -99,6 +101,7 @@ jest.mock('../../convex/_generated/api', () => ({
     userPrograms: {
       getUnlockedPhases: 'getUnlockedPhases',
       getReassessmentStatus: 'getReassessmentStatus',
+      setHomeWeights: 'setHomeWeights',
     },
     workoutDrafts: { forWorkout: 'forWorkout', howTo: 'howTo', save: 'saveDraft' },
     scheduleOverrides: { setTodayFocus: 'setTodayFocus', getTodayWorkout: 'getTodayWorkout' },
@@ -838,6 +841,119 @@ describe('A workout', () => {
         await pick(view, 'home')
         isAt(view, 'At home')
         expect(askedFor()).toEqual(HOME)
+      })
+    })
+
+    describe('at home with their own weights', () => {
+      const pairs = (...weights: number[]) => ({
+        dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) },
+      })
+      const base = { ...serverWorkout('lower', { homeWeights: pairs(10, 25) }, [HOME]), slot }
+      const [{ place, plan, details }] = base.places
+      const index = plan.rows.findIndex((planned) => planned.slug === 'goblet_squat')
+      const goblet = plan.rows[index]
+      const lunge = plan.choices.find((choice) => choice.slug === 'walking_lunge')!
+      // As the server answers for 25s where the goblet squat wants 60
+      const at = <T,>(list: readonly T[], next: T) =>
+        list.map((one, i) => (i === index ? next : one))
+      const light = (suggested: number) => ({
+        targetWeight: 25,
+        ownedFit: { gear: 'dumbbell' as const, suggested },
+        weightKind: 'dumbbell' as const,
+        repsTo: 20,
+      })
+      const fitted = {
+        ...base,
+        places: [
+          {
+            place,
+            plan: {
+              ...plan,
+              rows: at(plan.rows, {
+                ...goblet,
+                slug: lunge.slug,
+                name: lunge.name,
+                was: { ...goblet.own, slug: goblet.slug, name: goblet.name },
+              }),
+            },
+            details: {
+              ...details,
+              rows: at(details.rows, { ...light(40), eachHand: true }),
+              was: at(details.rows, light(60)),
+            },
+          },
+        ],
+      }
+      const squat = 'workout-lift-walking_lunge'
+      const words = (view: View) => view.getByTestId(`${squat}-press`).props.accessibilityLabel
+      beforeEach(() => {
+        mockQueries.forWorkout = fitted
+        mockQueries.home = fitted
+      })
+
+      it('says the weight and the range, and opens on their shelf', async () => {
+        const view = await renderRoute()
+        expect(view.getByTestId(`${squat}-weight`, HIDDEN)).toHaveTextContent('25 lb × 2')
+        expect(view.getByTestId(`${squat}-dose`)).toHaveTextContent(/–20$/)
+        expect(words(view)).toContain('25 pounds, two of them, the plan wants 40')
+        await press(view, `${squat}-press`)
+        expect(view.getByTestId(`${squat}-shelf`, HIDDEN)).toHaveTextContent(
+          /25 lb × 2.*Plan 40 lb × 2/
+        )
+      })
+
+      it('has what it replaced first in Swap, and starts with it', async () => {
+        const view = await renderRoute()
+        await press(view, `${squat}-press`)
+        await press(view, `${squat}-swap`)
+        const [pick] = view.getAllByTestId(/^workout-pick-[a-z_]+$/, HIDDEN)
+        expect(pick.props.testID).toBe('workout-pick-goblet_squat')
+        expect(view.getByTestId('workout-pick-goblet_squat-weight', HIDDEN)).toHaveTextContent(
+          '25 lb'
+        )
+        expect(view.queryByTestId('workout-pick-back_squat', HIDDEN)).toBeNull()
+        await press(view, 'workout-pick-goblet_squat')
+        expect(
+          view.getByTestId('workout-lift-goblet_squat-press').props.accessibilityLabel
+        ).toContain('25 pounds, the plan wants 60')
+        await start(view)
+        const shown = mockStart.mock.lastCall![0].edited.shown.map((one: any) => one.slug)
+        expect(shown).toContain('goblet_squat')
+        expect(shown).not.toContain('walking_lunge')
+      })
+
+      const addThirty = async (view: View) => {
+        await press(view, 'workout-place-open')
+        await press(view, 'workout-weights-dumbbell')
+        await press(view, 'workout-weights-rack-30')
+        expect(mockSetWeights).not.toHaveBeenCalled()
+        await press(view, 'workout-weights-done')
+      }
+
+      it('saves their weights when the rack closes, and Start waits for the new rows', async () => {
+        let stored = (_: unknown) => {}
+        mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
+        const view = await renderRoute()
+        await addThirty(view)
+        expect(mockSetWeights.mock.calls).toEqual([[{ homeWeights: pairs(10, 25, 30) }]])
+        await press(view, 'workout-place-close')
+        await start(view)
+        expect(mockStart).not.toHaveBeenCalled()
+        await act(async () => stored(null))
+        await start(view)
+        expect(mockStart).toHaveBeenCalledTimes(1)
+      })
+
+      it('keeps them when the save fails, and tries again when asked', async () => {
+        mockSetWeights.mockRejectedValueOnce(new Error('offline'))
+        const view = await renderRoute()
+        await addThirty(view)
+        expect(view.getByTestId('workout-weights-error', HIDDEN)).toBeTruthy()
+        expect(view.getByTestId('workout-weights-dumbbell', HIDDEN)).toHaveTextContent(/30 lb/)
+        await press(view, 'workout-weights-retry')
+        expect(mockSetWeights).toHaveBeenCalledTimes(2)
+        expect(mockSetWeights.mock.lastCall![0]).toEqual({ homeWeights: pairs(10, 25, 30) })
+        expect(view.queryByTestId('workout-weights-error', HIDDEN)).toBeNull()
       })
     })
 

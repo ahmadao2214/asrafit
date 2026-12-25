@@ -3,6 +3,7 @@ import { mainRows, minutesShown, placeKey, planDraft, rowsOf, type Draft } from 
 import {
   detailOf,
   editingStep,
+  hasPlace,
   lineOf,
   missingFor,
   openEditing,
@@ -13,7 +14,12 @@ import {
   type ServerWorkout,
 } from '../workoutEditing'
 import type { WorkoutEvent } from '../workoutScreenState'
-import { NEWER_DRAFT_NOTE, NOT_SAVED_NOTE, PLAN_CHANGED_NOTE } from '../workoutScreenText'
+import {
+  changeCost,
+  NEWER_DRAFT_NOTE,
+  NOT_SAVED_NOTE,
+  PLAN_CHANGED_NOTE,
+} from '../workoutScreenText'
 
 const DEVICE = 'here'
 const whole = workoutFixture('lower')
@@ -92,13 +98,29 @@ describe('a workout being changed', () => {
     expect(run(theirs, act({ type: 'REST', id: squat.id, by: 1 })).notice).toBe('')
   })
 
-  it('keeps an unsaved change when the plan is new, and lets the old places go', () => {
+  it('keeps an unsaved change when the plan is new, and asks for the old places again', () => {
     const both = run(opened, news({ places: [placeOf(GYM), placeOf(HOME)] }))
     const next = run(both, lessSquats, news({ planKey: 'plan 2' }))
     expect(next.planKey).toBe('plan 2')
     expect(next.sync).toMatchObject({ is: 'waiting', mine: { planKey: 'plan 2' } })
     expect(next.notice).toBe(PLAN_CHANGED_NOTE)
-    expect(Object.keys(next.workout.places)).toEqual([placeKey(GYM)])
+    expect([GYM, HOME].map((place) => hasPlace(next, place))).toEqual([true, false])
+    const again = run(next, news({ planKey: 'plan 2', places: [placeOf(HOME)] }))
+    expect(hasPlace(again, HOME)).toBe(true)
+  })
+
+  it('can still undo to a place from before their weights changed (regression)', () => {
+    const atHome = run(
+      opened,
+      news({ places: [placeOf(HOME)], homeWeights: null }),
+      act({ type: 'PLACE', to: HOME, homeGear: HOME.gear })
+    )
+    const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 as const }] } }
+    const lighter = run(atHome, news({ places: [placeOf(HOME)], homeWeights }))
+    expect([GYM, HOME].map((place) => hasPlace(lighter, place))).toEqual([false, true])
+    // The clock says what the change of place cost, which takes both plans
+    expect(() => changeCost(lighter.workout, lighter.screen)).not.toThrow()
+    expect(rowsIn(run(lighter, act({ type: 'UNDO' })))).toEqual(rowsIn(opened))
   })
 
   it('adds a place without touching what is on screen', () => {

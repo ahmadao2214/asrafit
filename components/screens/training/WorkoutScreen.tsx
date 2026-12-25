@@ -268,6 +268,7 @@ function Reading({
             slug={row.slug}
             name={row.name}
             line={row.line}
+            drawn={row.drawn}
             dose={row.dose}
             look="read"
             isOff={row.dose === 'Skipped'}

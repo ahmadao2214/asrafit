@@ -23,6 +23,7 @@ import {
   type PlacePlan,
   type Workout,
 } from './workoutDraft'
+import type { HomeWeights, WeightKind } from './homeRack'
 import type { EquipmentSetup } from './trainingEquipment'
 import {
   openWorkout,
@@ -44,13 +45,18 @@ export type RowDetail = Pick<
   | 'maxNeeded'
   | 'equipmentNeeds'
   | 'isBodyweight'
->
+  | 'rpeTarget'
+  | 'repsTo'
+  | 'repsFrom'
+> & { weightKind?: WeightKind }
 
 export interface PlaceDetails {
   /** As dosed for the place, one for each row of the plan. */
   rows: readonly RowDetail[]
   /** The plan's own exercise in each row. */
   own: readonly RowDetail[]
+  /** What stood there before their own weights changed it. */
+  was?: readonly RowDetail[]
   /** One for each choice. */
   choices: readonly RowDetail[]
 }
@@ -61,13 +67,18 @@ export interface ServerWorkout extends ServerDraft {
   places: readonly { place: EquipmentSetup; plan: PlacePlan; details: PlaceDetails }[]
   /** What it opens with while nothing is saved. */
   first: Draft
+  /** What they own. Null for nothing saved, undefined from an older backend. */
+  homeWeights?: HomeWeights | null
 }
 
 export interface Editing {
   workout: Workout
   /** By `placeKey`, like the workout's places. */
   details: Readonly<Record<string, PlaceDetails>>
+  /** Places from before the plan or the weights changed, by `placeKey`. Undo still needs them. */
+  old: readonly string[]
   planKey: string
+  homeWeights?: HomeWeights | null
   screen: WorkoutScreenState
   sync: DraftSync
   /** Why the workout isn't as the athlete left it. Goes with their next change. */
@@ -98,7 +109,9 @@ export function openEditing(server: ServerWorkout, device: string, kept: Kept | 
   return {
     workout,
     details: detailsIn(server),
+    old: [],
     planKey: server.planKey,
+    homeWeights: server.homeWeights,
     screen: openWorkout(draft),
     sync,
     notice: noteOf(note),
@@ -121,20 +134,22 @@ function onScreen(editing: Editing, event: WorkoutEvent): Editing {
 
 function fromServer(editing: Editing, server: ServerWorkout, device: string): Editing {
   const { screen, sync, planKey } = editing
-  const isSamePlan = server.planKey === planKey
-  const here = placeKey(screen.draft.place)
   const plans = plansIn(server)
-  // Another plan makes every place it didn't send an old one. The one on screen comes along
-  // until its new version does
-  const keeps = isSamePlan || !plans[here]
+  // Another plan, or other weights, make every place it didn't send an old one
+  const isCurrent =
+    server.planKey === planKey &&
+    JSON.stringify(server.homeWeights) === JSON.stringify(editing.homeWeights)
+  const old = isCurrent ? editing.old : Object.keys(editing.workout.places)
   const next: Editing = {
     ...editing,
     workout: {
       athlete: server.athlete,
-      places: keeps ? { ...editing.workout.places, ...plans } : plans,
+      places: { ...editing.workout.places, ...plans },
     },
-    details: keeps ? { ...editing.details, ...detailsIn(server) } : detailsIn(server),
+    details: { ...editing.details, ...detailsIn(server) },
+    old: old.filter((key) => !plans[key]),
     planKey: server.planKey,
+    homeWeights: server.homeWeights,
   }
   const news = onServer(next.workout, { sync, planKey, device }, server, server.first)
   switch (news.is) {
@@ -185,7 +200,7 @@ export function lineOf(editing: Editing, open?: DraftRow): { text: string; isRet
 export function detailOf(
   editing: Pick<Editing, 'workout' | 'details'>,
   draft: Draft,
-  row: DraftRow
+  row: Pick<DraftRow, 'id' | 'slug'>
 ): RowDetail | undefined {
   const key = placeKey(draft.place)
   const plan = editing.workout.places[key]
@@ -193,8 +208,15 @@ export function detailOf(
   if (!plan || !details) return undefined
   const at = plan.rows.findIndex((planned) => planned.id === row.id)
   if (at >= 0 && plan.rows[at].slug === row.slug) return details.rows[at]
+  if (at >= 0 && plan.rows[at].was?.slug === row.slug && details.was) return details.was[at]
   if (at >= 0 && plan.rows[at].own.slug === row.slug) return details.own[at]
   return details.choices[plan.choices.findIndex((choice) => choice.slug === row.slug)]
+}
+
+/** Whether a place can be shown at once: its plan is here, and still the one the server has. */
+export const hasPlace = ({ workout, old }: Editing, place: EquipmentSetup): boolean => {
+  const key = placeKey(place)
+  return !!workout.places[key] && !old.includes(key)
 }
 
 /** Equipment this place lacks for what stands in a row: the plan's own exercise can stay without it. */

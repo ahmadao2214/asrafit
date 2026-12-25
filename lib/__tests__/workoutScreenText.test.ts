@@ -50,24 +50,52 @@ describe('a row', () => {
     expect(rowDose({ sets: 1, reps: '8' })).toBe('1 × 8')
   })
 
+  const plain = { text: '185 lb', spoken: '185 pounds', lb: 185, isPair: false }
+  const theirs = {
+    text: '25 lb × 2',
+    spoken: '25 pounds, two of them, the plan wants 40',
+    kind: 'dumbbell' as const,
+    lb: 25,
+    isPair: true,
+    plan: 40,
+  }
+
   it('has its rest and weight under the name, and its reps once open', () => {
-    expect(rowLine(row, { load: '185 lb', isOpen: false })).toBe('2:00 rest · 185 lb')
-    expect(rowLine(row, { load: '185 lb', isOpen: true })).toBe('8 reps · 185 lb')
-    expect(rowLine(row, { isOpen: false })).toBe('2:00 rest')
+    expect(rowLine(row, { weight: plain, isOpen: false })).toEqual({ line: '2:00 rest · 185 lb' })
+    expect(rowLine(row, { weight: plain, isOpen: true })).toEqual({ line: '8 reps · 185 lb' })
+    expect(rowLine(row, { isOpen: false })).toEqual({ line: '2:00 rest' })
+  })
+
+  it('draws a weight they own after the rest, and leaves it to the shelf once open', () => {
+    const range = { repsTo: 20 }
+    expect(rowLine(row, { weight: theirs, range, isOpen: false })).toEqual({
+      line: '2:00 rest',
+      drawn: theirs,
+    })
+    expect(rowLine(row, { weight: theirs, range, isOpen: true, hasShelf: true })).toEqual({
+      line: '8–20 reps',
+    })
+    // They train at home and haven't saved what they own
+    expect(rowLine(row, { weight: theirs, isOpen: true })).toEqual({ line: '8 reps · 25 lb × 2' })
+    expect(rowDose(row, range)).toBe('4 × 8–20')
+    expect(rowDose({ sets: 3, reps: '8 each side' }, { repsFrom: 5 })).toBe('3 × 5–8/side')
   })
 
   it('names missing gear, and leaves rest off a single set', () => {
-    expect(rowLine(row, { needs: ['barbell', 'rack'], isOpen: false })).toBe(
-      'Needs barbell and rack'
-    )
-    expect(rowLine({ ...row, sets: 1 }, { isOpen: false })).toBe('')
-    expect(rowLine({ ...row, sets: 0 }, { isOpen: false })).toBe('')
+    expect(rowLine(row, { needs: ['barbell', 'rack'], isOpen: false })).toEqual({
+      line: 'Needs barbell and rack',
+    })
+    expect(rowLine({ ...row, sets: 1 }, { isOpen: false })).toEqual({ line: '' })
+    expect(rowLine({ ...row, sets: 0 }, { weight: plain, isOpen: false })).toEqual({ line: '' })
   })
 
   it('is read aloud in words, with who set it', () => {
     const planned = run(lower)
-    expect(spokenRow(planned.draft, row, { load: '185 lb' })).toBe(
-      'Back Squat. 4 sets of 8 reps. 2 minutes rest. 185 lb'
+    expect(spokenRow(planned.draft, row, { weight: plain })).toBe(
+      'Back Squat. 4 sets of 8 reps. 2 minutes rest. 185 pounds'
+    )
+    expect(spokenRow(planned.draft, row, { weight: theirs, range: { repsTo: 20 } })).toBe(
+      'Back Squat. 4 sets of 8 to 20 reps. 2 minutes rest. 25 pounds, two of them, the plan wants 40'
     )
     const mine = run(lower, { type: 'SETS', id: squat, by: -1 })
     expect(spokenRow(mine.draft, rowNamed(lower, mine, 'Back Squat'))).toBe(

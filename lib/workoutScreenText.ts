@@ -1,4 +1,5 @@
 /** What the workout screen says before Start: rows, the clock, refusals and notes. */
+import { rangedReps, type RepsRange } from '../convex/gearFit'
 import { HEAVY_AND_EXPLOSIVE_MIN_REST_SECONDS } from '../convex/intensityScaling'
 import {
   isSame,
@@ -26,6 +27,7 @@ import {
   type Side,
 } from './workoutFit'
 import { workoutMinutes } from './workoutMinutes'
+import type { RowWeight } from './rowWeight'
 import { countInWords, isTimedReps } from './workoutScreens'
 import type { rowProgress } from './sessionEdit'
 import type { WorkoutScreenState } from './workoutScreenState'
@@ -37,9 +39,9 @@ const LEAST_COST_SECONDS = 5
 /** "8/side", "30s/side", "20 m": short enough to stand beside a long name. */
 const shortReps = (reps: string) => reps.replace(/ each (?=\w)/, '/')
 
-/** "4 × 8/side", or "30s/side" when a hold is done once. */
-export function rowDose(row: Pick<DraftRow, 'sets' | 'reps'>): string {
-  const reps = shortReps(row.reps)
+/** "4 × 8/side", "4 × 8–20", or "30s/side" when a hold is done once. */
+export function rowDose(row: Pick<DraftRow, 'sets' | 'reps'>, range: RepsRange = {}): string {
+  const reps = shortReps(rangedReps(row.reps, range))
   return row.sets === 1 && isTimedReps(row.reps) ? reps : `${row.sets} × ${reps}`
 }
 
@@ -57,15 +59,41 @@ export function skippedText({
 
 export const restText = (seconds: number) => `${formatClock(seconds)} rest`
 
-/** The line under a row's name. Open, the rest has its own control, so the reps stand there. */
+export interface RowExtra {
+  weight?: RowWeight | null
+  needs?: readonly string[]
+  range?: RepsRange
+}
+
+/** "8–20 reps", "30 seconds each side". */
+const openReps = (row: DraftRow, range: RepsRange | undefined) =>
+  countInWords(rangedReps(row.reps, range ?? {})).replace(/^(\d+) to (\d+)/, '$1–$2')
+
+/**
+ * The line under a row's name. Open, the rest has its own control, so the reps
+ * stand there. `drawn` is a weight that stands after the line with its drawing;
+ * one with nothing to draw is part of the words.
+ */
 export function rowLine(
   row: DraftRow,
-  { load, needs = [], isOpen }: { load?: string | null; needs?: readonly string[]; isOpen: boolean }
-): string {
-  if (row.sets === 0) return isOpen ? countInWords(row.reps) : ''
-  if (needs.length > 0 && !isOpen) return `Needs ${needs.join(' and ')}`
-  const first = isOpen ? countInWords(row.reps) : row.sets > 1 ? restText(row.restSeconds) : ''
-  return [first, load].filter(Boolean).join(' · ')
+  {
+    weight,
+    needs = [],
+    range,
+    isOpen,
+    hasShelf,
+  }: RowExtra & { isOpen: boolean; hasShelf?: boolean }
+): { line: string; drawn?: RowWeight } {
+  if (row.sets === 0) return { line: isOpen ? openReps(row, range) : '' }
+  if (needs.length > 0 && !isOpen) return { line: `Needs ${needs.join(' and ')}` }
+  if (isOpen) {
+    // The shelf shows the weight. An effort says how a set should end, not what to open the row for
+    const load = !hasShelf && weight?.lb && weight.text
+    return { line: [openReps(row, range), load].filter(Boolean).join(' · ') }
+  }
+  const rest = row.sets > 1 ? restText(row.restSeconds) : ''
+  if (weight?.kind) return { line: rest, drawn: weight }
+  return { line: [rest, weight?.text].filter(Boolean).join(' · ') }
 }
 
 /** Which of a row's numbers the athlete set, for its outline and its words. */
@@ -78,15 +106,15 @@ export function whatIsMine(draft: Draft, row: DraftRow): { sets: boolean; rest: 
 export function spokenRow(
   draft: Draft,
   row: DraftRow,
-  extra: { load?: string | null; needs?: readonly string[] } = {},
+  extra: RowExtra = {},
   mine = whatIsMine(draft, row)
 ): string {
   if (row.sets === 0) return `${row.name}. Skipped`
   const isMine = mine.sets || (mine.rest && row.sets > 1)
   return [
-    `${row.name}. ${row.sets} ${row.sets === 1 ? 'set' : 'sets'} of ${countInWords(row.reps)}`,
+    `${row.name}. ${row.sets} ${row.sets === 1 ? 'set' : 'sets'} of ${countInWords(rangedReps(row.reps, extra.range ?? {}))}`,
     row.sets > 1 && `${spokenTime(row.restSeconds)} rest`,
-    extra.load,
+    extra.weight?.spoken,
     extra.needs?.length && `Needs ${extra.needs.join(' and ')}`,
     isMine ? 'Set by you' : row.from === 'dial' && 'Added to fill your time',
   ]

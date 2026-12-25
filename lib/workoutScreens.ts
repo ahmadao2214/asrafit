@@ -24,6 +24,7 @@ import {
   type Tempo,
 } from '../convex/intensityScaling'
 import { heavierLift, type BeforeFinish, type FinishKind, type HeavierLift } from './finish/choose'
+import { rangedReps } from '../convex/gearFit'
 import type { LiftName, LoadFields } from '../convex/suggestedLoads'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
@@ -111,7 +112,7 @@ export type ExecuteSetState = 'done' | 'current' | 'upcoming' | 'skipped'
 export interface ExecuteSetRow {
   /** 1-based. */
   number: number
-  /** "6 reps", "1 rep", or "30s": what was logged, or what is planned. */
+  /** "6 reps", "1 rep", "8–20 reps" or "30s": what was logged, or what is planned. */
   reps: string
   /**
    * "135 lb", "About 55 lb" on the set in hand while its load is an estimate,
@@ -241,7 +242,10 @@ export interface PrescribedExercise extends LoadFields {
 export const LOAD_UNIT = 'lb'
 
 const setsOf = (exercise: PrescribedExercise) => exercise.scaledSets ?? exercise.sets
+/** The coach's reps, which every count is read from. */
 const repsOf = (exercise: PrescribedExercise) => exercise.scaledReps ?? exercise.reps
+/** The reps to show: a range where the weight is lighter or heavier than planned. */
+const repsShown = (exercise: PrescribedExercise) => rangedReps(repsOf(exercise), exercise)
 const restOf = (exercise: PrescribedExercise) => exercise.scaledRestSeconds ?? exercise.restSeconds
 const nameOf = (exercise: PrescribedExercise) => exercise.exercise?.name || 'Exercise'
 
@@ -307,9 +311,9 @@ function estimateExplanation(exercise: PrescribedExercise): string | undefined {
   )
 }
 
-/** "4 × 6". */
+/** "4 × 6", or "4 × 8–20". */
 export function prescriptionOf(exercise: PrescribedExercise): string {
-  return `${setsOf(exercise)} × ${repsOf(exercise)}`
+  return `${setsOf(exercise)} × ${repsShown(exercise)}`
 }
 
 /** "4 × 6 · 135 lb", "3 × 8 · About 55 lb", or "3 × 30s" with no load. */
@@ -394,7 +398,7 @@ export function countInWords(reps: string): string {
 
 /** "4 sets of 6 reps": the prescription in words, never "4 times 6". */
 export function spokenPrescription(exercise: PrescribedExercise): string {
-  return `${plural(setsOf(exercise), 'set', 'sets')} of ${countInWords(repsOf(exercise))}`
+  return `${plural(setsOf(exercise), 'set', 'sets')} of ${countInWords(repsShown(exercise))}`
 }
 
 export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
@@ -752,9 +756,14 @@ function showsEstimate(
   )
 }
 
-/** The reps an unlogged set will be logged at: its own plan, else the prescription. */
-function setPlannedReps(set: SetData | undefined, prescribedReps: string): number {
-  return (!isLoggedSet(set) ? set?.repsCompleted : undefined) ?? prescribedCount(prescribedReps)
+/**
+ * The reps an unlogged set will be logged at: its own plan, else the prescription.
+ * With a weight over the plan that is the fewest it asks for, so a tap on Log Set
+ * never says they did more with it than they may have.
+ */
+function setPlannedReps(set: SetData | undefined, exercise: PrescribedExercise): number {
+  const own = !isLoggedSet(set) ? set?.repsCompleted : undefined
+  return own ?? exercise.repsFrom ?? prescribedCount(repsOf(exercise))
 }
 
 /** What Log Set writes for the next set: its planned reps at its planned load. */
@@ -769,7 +778,7 @@ export function quickLog(
     data: {
       ...sets[setIndex],
       // A hold's seconds are logged as its count, as they always have been
-      repsCompleted: setPlannedReps(sets[setIndex], repsOf(exercise)),
+      repsCompleted: setPlannedReps(sets[setIndex], exercise),
       weight: setPlannedLoad(sets, setIndex, exercise.targetWeight),
       completed: true,
       skipped: false,
@@ -805,6 +814,7 @@ export function executeData(input: {
   const reps = repsOf(exercise)
   // A count the prescription states with its own unit is read as a number
   const plainReps = isPlainReps(reps)
+  const range = /^\d+–\d+/.exec(repsShown(exercise))
   const current = nextSetIndex(sets)
   const nextExercise =
     input.next === undefined
@@ -816,7 +826,7 @@ export function executeData(input: {
     const done = isLoggedSet(set)
     const count =
       (done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ??
-      (plainReps ? reps : prescribedCount(reps))
+      (range ? range[0] : plainReps ? reps : prescribedCount(reps))
     const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
     const load =
       index === current && showsEstimate(sets, index, exercise)
@@ -939,7 +949,7 @@ export function setEditData(input: {
     countLabel: countWord(reps),
     reps: logged
       ? (set?.repsCompleted ?? set?.durationSeconds ?? prescribedCount(reps))
-      : setPlannedReps(set, reps),
+      : setPlannedReps(set, exercise),
     load,
     loadUnit: LOAD_UNIT,
     ...(exercise.eachHand && { loadEachHand: true }),

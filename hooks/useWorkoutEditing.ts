@@ -7,9 +7,10 @@ import { draftOf } from '../lib/keptDrafts'
 import { keptDrafts } from '../lib/keptDraftsStorage'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { isSame, placeKey, type Draft } from '../lib/workoutDraft'
+import { isSame, type Draft } from '../lib/workoutDraft'
 import {
   editingStep,
+  hasPlace,
   openEditing,
   startOf,
   type Editing,
@@ -157,15 +158,14 @@ export function useWorkoutEditing({
     act({ type: 'PLACE', ...heading })
     setHeading(null)
   }, [there, heading, ready, isTyping, dispatch, act])
-  const places = editing?.workout.places
   const setPlace = useCallback(
     (to: EquipmentSetup, homeGear: readonly string[]) => {
-      if (places?.[placeKey(to)]) {
+      if (editing && hasPlace(editing, to)) {
         setHeading(null)
         act({ type: 'PLACE', to, homeGear })
       } else setHeading({ to, homeGear })
     },
-    [places, act]
+    [editing, act]
   )
 
   // ── Saving ───────────────────────────────────────────────────────────────
