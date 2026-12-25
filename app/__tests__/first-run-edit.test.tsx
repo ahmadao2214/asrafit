@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { testDraft, Wrapper as wrapper } from '../../jest/firstRunTestUtils'
 import { stack, StackApp, stackPath } from '../../jest/firstRunStack'
 import { analytics } from '../../lib/analytics'
-import type { FirstRunAnswers } from '../../lib/firstRun'
+import { toIsoDate, type FirstRunAnswers } from '../../lib/firstRun'
 import { clearFirstRunGender } from '../../lib/firstRunGender'
 
 jest.mock('../../lib/firstRunStorage', () => ({
@@ -250,6 +250,28 @@ describe('tapping an answer in the scorebug', () => {
     expect(stackPath()).toEqual(['reveal?edit'])
     expect(answers()?.equipmentPreset).toBe('bodyweight')
     expect(track).not.toHaveBeenCalled()
+  })
+})
+
+describe('a saved date that has passed', () => {
+  const passed = { ...done, seasonStart: toIsoDate(new Date()) }
+
+  it('opens the date question again from the finish, with nothing picked', async () => {
+    await open('reveal', { answers: passed, lastStep: 'reveal' })
+    expect(stackPath()).toEqual(['season?edit'])
+    expect(front().queryAllByTestId(/^season-day-.*-circle$/)).toEqual([])
+    await press('first-run-primary-cta')
+    expect(stackPath()).toEqual(['season?edit'])
+    await press('season-choice-none')
+    await press('first-run-primary-cta')
+    expect(stackPath()).toEqual(['reveal?edit'])
+    expect(answers()?.seasonStart).toBeNull()
+  })
+
+  it('asks only that question again when they were still on About', async () => {
+    await open('about', { answers: passed, lastStep: 'about' })
+    await press('first-run-primary-cta')
+    expect(stackPath()).toEqual(['about', 'season?edit'])
   })
 })
 

@@ -29,6 +29,7 @@ import {
   checkMonth,
   DEFAULT_SEASON_WEEKS,
   hasCurrentAgeCheck,
+  hasDateAnswer,
   isComplete,
   seasonWeeksArg,
   skillLevelLabel,
@@ -402,6 +403,8 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
   const { answer, latest, change, submit, cancelAdvance } = useLatestAnswer<
     string | null | undefined
   >(draft?.answers.seasonStart, (seasonStart) => save({ seasonStart }))
+  // A saved draft's date can pass: the question opens again with nothing picked.
+  const answered = () => hasDateAnswer({ seasonStart: latest() })
   if (!ready || !draft) return { ready: false, props: null }
 
   return {
@@ -410,13 +413,13 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
       sport,
       scheme,
       scorebug,
-      seasonStart: answer,
+      seasonStart: hasDateAnswer({ seasonStart: answer }) ? answer : undefined,
       primaryLabel,
       onChangeSeasonStart: (seasonStart) => {
         if (seasonStart !== latest()) change(seasonStart)
       },
       onContinue: async () => {
-        if (latest() === undefined) return
+        if (!answered()) return
         await submit((seasonStart) =>
           advance('days', {
             weeks_until_season: seasonWeeksArg(seasonStart ?? null, now) ?? DEFAULT_SEASON_WEEKS,
@@ -713,10 +716,12 @@ export function useFirstRunReveal(): AdaptedReveal {
   const answers = draft.answers
   if (!isComplete(answers) || !answered) {
     const missing = firstUnanswered(answers, positionAsked)
-    // The question can turn on after they answered the later ones: don't ask those again.
+    // Position can turn on, and a date can pass, after they answered the later
+    // questions: don't ask those again.
     const wasDone =
       draft.lastStep === 'reveal' ||
-      (missing === STEP_ROUTES.position && answers.years !== undefined)
+      ((missing === STEP_ROUTES.position || missing === STEP_ROUTES.season) &&
+        answers.years !== undefined)
     return { state: 'redirect', to: wasDone ? editHref(missing) : href(missing) }
   }
   if (!ready) return { state: 'loading' }

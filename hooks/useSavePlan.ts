@@ -113,17 +113,28 @@ export function useSavePlan() {
       requireReady()
 
       const now = new Date()
-      const args = intakeArgs(draft.answers, now)
+      const { targetDate, ...args } = intakeArgs(draft.answers, now)
       const base = {
         ...args,
         sportId: args.sportId as Id<'sports'>,
         firstLaunchAt: draft.firstLaunchAt,
         expectedClerkId,
       }
+      // The plan starts on the athlete's day, as the reveal shows it.
+      const today = { ...base, ...localDayArgs(now) }
+      const saveWithDate = async () => {
+        try {
+          return await completeIntake(targetDate ? { ...today, targetDate } : today)
+        } catch (error) {
+          // A server without the date still saves the plan, as it did before.
+          if (!rejectsArgs(error, ['targetDate'])) throw error
+          requireReady()
+          return await completeIntake(today)
+        }
+      }
       let result
       try {
-        // The plan starts on the athlete's day, as the reveal shows it.
-        result = await completeIntake({ ...base, ...localDayArgs(now) })
+        result = await saveWithDate()
       } catch (error) {
         // The app ships before the server (docs/BUILDS.md): an older
         // completeIntake rejects the day fields, so save without them.
@@ -181,9 +192,13 @@ function rethrow(error: unknown): never {
 
 /** True only for an older server's validator refusing `today` or `timezoneOffsetMinutes`. */
 export function rejectsLocalDayArgs(error: unknown): boolean {
+  return rejectsArgs(error, ['today', 'timezoneOffsetMinutes'])
+}
+
+function rejectsArgs(error: unknown, names: readonly string[]): boolean {
   const message = String((error as Error)?.message ?? '')
   return (
     message.includes('ArgumentValidationError') &&
-    /extra field `(today|timezoneOffsetMinutes)`/.test(message)
+    names.some((name) => message.includes(`extra field \`${name}\``))
   )
 }
