@@ -6,9 +6,11 @@ import {
   syncStep,
   unsavedIn,
   type DraftSync,
+  type Kept,
   type ServerDraft,
   type SyncEvent,
   type Unsaved,
+  withSent,
 } from '../draftSync'
 import { edit, mainRows, planDraft, rowsOf, type Draft } from '../workoutDraft'
 
@@ -149,8 +151,8 @@ describe('news from the server', () => {
 })
 
 describe('opening a workout', () => {
-  const kept = { ...B, version: 4 }
-  const open = (news: ServerDraft, mine: typeof kept | null) =>
+  const kept: Kept = { ...B, version: 4 }
+  const open = (news: ServerDraft, mine: Kept | null) =>
     openingDraft(workout, DEVICE, news, first, mine)
 
   it('shows what is saved, or the plan', () => {
@@ -174,6 +176,28 @@ describe('opening a workout', () => {
       sync: startSync(5),
       note: null,
     })
+  })
+
+  it('stays over an earlier change that was already on its way when it was made', () => {
+    const late = server({ draft: three, version: 5 })
+    expect(open(late, { ...kept, sent: [first, three] }).draft).toBe(two)
+  })
+
+  it('does not put an older change over a later one that was saved (regression)', () => {
+    // The phone couldn't keep the later one, so the older one was still there
+    const later = withSets(two, 1)
+    expect(open(server({ draft: later, version: 5 }), { ...kept, sent: [first] })).toEqual({
+      draft: later,
+      sync: startSync(5),
+      note: null,
+    })
+  })
+
+  it('remembers each try once, the last ones only', () => {
+    const tries = [first, three, two, three].reduce<Draft[]>(withSent, [])
+    expect(tries).toEqual([first, two, three])
+    const many = Array.from({ length: 9 }, (_, i) => ({ ...first, order: [String(i)] }))
+    expect(many.reduce<Draft[]>(withSent, [])).toEqual(many.slice(-5))
   })
 
   it('lets it go when the rules no longer allow it', () => {
