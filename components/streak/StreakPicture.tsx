@@ -1,4 +1,12 @@
-import { Component, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  Component,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 import Animated, { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -77,10 +85,22 @@ export function StreakPicture(props: StreakPictureProps) {
   const { width, height, grow, onGrow } = props
   return (
     <OrEmpty {...{ width, height, grow, onGrow }}>
-      {/* The campfire is another picture: it waits for its own athlete */}
-      <Drawing key={props.streak.fire === 'held' ? 'held' : 'fire'} {...props} />
+      <OfSport {...props} />
     </OrEmpty>
   )
+}
+
+/** General Fitness carries a sofa, wherever the athletes can be drawn. */
+function OfSport(props: StreakPictureProps) {
+  const [failed, setFailed] = useState(false)
+  const held = props.streak.fire === 'held'
+  // Both the sofa and what draws it are loaded only for who gets it
+  if (props.sport === 'general-fitness' && !held && !failed && loadWebGPU()) {
+    const { SofaPicture } = require('./SofaPicture') as typeof import('./SofaPicture')
+    return <SofaPicture {...props} onFailed={() => setFailed(true)} />
+  }
+  // The campfire is another picture: it waits for its own athlete
+  return <Drawing key={held ? 'held' : 'fire'} {...props} />
 }
 
 function Drawing({

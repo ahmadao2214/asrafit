@@ -20,9 +20,9 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 ## What it looks like
 
 - The fire trails behind what moves. It never covers the athlete's head or body.
-- 16 sports use their ball, puck, disc or shuttlecock. The other nine use the app's own athlete doing that sport's move, in the athlete and skin tone the person already has.
+- 16 sports use their ball, puck, disc or shuttlecock. The other nine use the app's own athlete, in the athlete and skin tone the person already has: eight do their sport's move, and General Fitness is two athletes carrying a sofa with a seat for every week, up to ten.
 - It plays once in a few seconds, then holds still. With Reduce Motion on, the final picture is simply there.
-- If a phone can't draw the athlete, it shows the fire and the number.
+- If a phone can't draw the athlete, it shows the fire and the number. For General Fitness that is the fire of a kettlebell swing.
 
 ## Where it shows
 
@@ -50,7 +50,7 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 1. **The count.** The rule above, and the dates of a hold.
 2. **Today.** The small and big pictures, for all 25 sports.
 3. **Hold.** The Profile row, the campfire and the one question.
-4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off.
+4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off. General Fitness has its own: the sofa.
    - It works whenever the big picture shows, from the first workout on. Only on hold is there nothing to play with.
    - No fire comes out of it before one burns: the first marks trail the ball in chalk, and what it hits throws chalk. When it is back home, the same one small spark as after a workout. However many taps came before it, there is one.
    - Only a touch that lands on the ball or the athlete plays. Everywhere else the page scrolls and its rows open.

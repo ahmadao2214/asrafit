@@ -1,6 +1,7 @@
-/** What the three finishes share: how the screen plays, touches and draws any of them. */
+/** What the finishes share: how the screen plays, touches and draws any of them. */
 import type { Pen } from '../boardInk'
 import type { SkinTone } from '../exerciseFigure/skinTone'
+import type { CreateFigureRenderer } from '../exerciseFigure/types'
 import type { Scheme } from '../sportTokens'
 import type { ChalkDust } from './dust'
 
@@ -37,11 +38,26 @@ export interface Layer {
 export interface FinishEvents {
   /** The moment to feel. */
   onHit?: () => void
+  /** A finger did something small. */
+  onTouch?: () => void
   /** The words can show now. */
   onReady?: () => void
 }
 
+/** The app's own athlete in a finish, on a canvas over the drawing. */
+export interface FinishFigure {
+  createRenderer: CreateFigureRenderer<Float32Array>
+  /** The frame now. The same array every time. */
+  packed: () => Float32Array
+  /** Where its canvas goes in the picture. It is as tall. */
+  canvas: (size: { width: number; height: number }) => { x: number; width: number }
+  /** It can be drawn: until then nothing starts. */
+  shown: () => void
+}
+
 export interface FinishPlay {
+  /** The athlete, for a finish that has one. */
+  readonly figure?: FinishFigure
   /** Nothing has happened yet. */
   readonly waiting: boolean
   /** The chalk in it, if it has any. */
