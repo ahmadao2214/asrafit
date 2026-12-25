@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import { AccessibilityInfo, Platform, Pressable, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path, Rect } from 'react-native-svg'
 import { XStack, YStack } from 'tamagui'
 import type { HistoryLift } from '../../../lib/historyProgress'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -14,6 +13,7 @@ import {
   SystemSheet,
   SystemThemeProvider,
   TextAction,
+  TickMark,
   hexWithAlpha,
   spaceActivates,
   systemRoles,
@@ -22,33 +22,6 @@ import {
 } from '../../system'
 
 const ROW_HEIGHT = 60
-
-function Tick({ on }: { on: boolean }) {
-  const roles = useSystemRoles()
-  const color = on ? roles.marker : hexWithAlpha(roles.words, MUTED_OPACITY)
-  return (
-    <Svg width={28} height={28} fill="none">
-      <Rect
-        x={3}
-        y={3}
-        width={22}
-        height={22}
-        rx={6}
-        stroke={color as string}
-        strokeWidth={on ? 2 : 1.5}
-      />
-      {on ? (
-        <Path
-          d="M8.5 14.5l4 4 7.5-9"
-          stroke={color as string}
-          strokeWidth={2.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : null}
-    </Svg>
-  )
-}
 
 function LiftChoice({
   lift,
@@ -91,7 +64,7 @@ function LiftChoice({
             </Supporting>
           ) : null}
         </YStack>
-        <Tick on={on} />
+        <TickMark on={on} />
       </XStack>
     </Pressable>
   )

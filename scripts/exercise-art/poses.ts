@@ -78,7 +78,7 @@ export const POSES: Readonly<Record<string, Pose>> = {
   explosive_pushup: { turn: 60, phase: 0.45 },
   explosive_pushup_warmup: { turn: 60, phase: 0.6 },
   ez_curl_skullcrusher: { turn: 60 },
-  face_pull: { turn: 80, phase: 0.3, zoom: 1.5, at: [0.4, 0.3] },
+  face_pull: { turn: 60, phase: 0.45 },
   farmers_carry: { turn: 45, zoom: 1.1 },
   feet_elevated_inverted_row: { turn: 60 },
   foam_roll_adductors: { turn: 60 },
@@ -212,7 +212,7 @@ export const POSES: Readonly<Record<string, Pose>> = {
   walking_spiderman: { turn: 60 },
   wall_handstand_push_up: { turn: 60 },
   wall_push_up: { turn: 60 },
-  weighted_pull_up: { turn: 60, phase: 0.4, zoom: 1.5, at: [0.5, 0.3] },
+  weighted_pull_up: { turn: 60, phase: 0.4, zoom: 1.35, at: [0.5, 0.38] },
   worlds_greatest_stretch: { turn: 60 },
   zercher_carry: { turn: 60 },
 }

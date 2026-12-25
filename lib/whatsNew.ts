@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Your warm-up and workout now show a picture beside each exercise.',
   },
   {
+    id: 'band-and-pull-up-demos',
+    date: '2026-12-25',
+    title: 'See where the band goes',
+    line: 'Demos for band rows, assisted pull-ups, band bird dogs and band-assisted Nordic curls now show how to set up the band. Weighted pull-ups show the dumbbell.',
+  },
+  {
     id: 'cable-band-demos',
     date: '2026-12-25',
     title: 'Real cables and bands in the demos',
