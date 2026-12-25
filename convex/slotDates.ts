@@ -109,7 +109,8 @@ export type PhaseDates = { phase: Phase; from: string; to: string; locked: boole
  * draws them, seven days from each week's start. Read through `slotDates`, so
  * History and Program can't disagree. Phases can overlap by some days after an
  * early check-in, and leave a gap after a late one. Empty without the athlete's
- * own intake, when there is no calendar either.
+ * own intake, when there is no calendar either. A phase not in the plan is
+ * left out.
  *
  * What is done only matters once the open phases run into the first locked
  * one (see `drawn`), so what the program holds is read only then.
@@ -149,11 +150,11 @@ export async function phaseDates(
     if (runsInto) dates = slotDates(program, await loadProgramCompletion(ctx, program), day)
   }
 
-  const lastWeek = dates.schedule.weeksPerPhase
-  return PHASES.map((phase) => ({
+  const { weeksIn } = dates.schedule
+  return PHASES.filter(weeksIn).map((phase) => ({
     phase,
     from: dates.weekStart({ phase, week: 1 }),
-    to: isoDate(addDays(parseDate(dates.weekStart({ phase, week: lastWeek })), 6)),
+    to: isoDate(addDays(parseDate(dates.weekStart({ phase, week: weeksIn(phase) })), 6)),
     locked: !isPhaseUnlocked(program, phase),
   }))
 }

@@ -228,6 +228,12 @@ refuses that argument, and the app doesn't retry without it: plan saves and the
 Profile gender save would fail. Keep the bug report, tour and expiry functions,
 and the arguments they accept, for installed apps that call them.
 
+The same goes for the date an athlete trains for (#593). The app sends
+`targetDate` with every plan save that has a date, and nothing in the app can
+save again without it: production hides why a save was refused. So any rollback
+keeps the optional `targetDate` argument on `completeIntake`, and the optional
+`user_programs.targetDate` in the schema, because saved plans hold it.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

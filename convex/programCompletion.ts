@@ -16,7 +16,7 @@ import { isAboveLevel } from './programShape'
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { userTrainingYears } from './userPrograms'
 import { changedSlots, inProgram } from './trainingDays'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import { templateWeekAt } from './weekPlan'
 
 /**
  * What the athlete has done in their program, slot by slot. Today, the
@@ -69,15 +69,16 @@ export async function loadProgramCompletion(
     const key = slotKey(template)
     if (!defaults.has(key)) defaults.set(key, template)
   }
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   const layoutTemplates = [...defaults.values()]
   const changed = changedSlots(program, intake)
   const planned = changed?.planned
   // Every slot the templates fill, planned or not
-  const allSlots = programLayout(layoutTemplates, [], weeksPerPhase)
+  const allSlots = programLayout(layoutTemplates, [], program)
   const plannedKeys = planned && new Set(allSlots.filter(planned).map(slotKey))
-  const defaultAt = (slot: SlotRef) =>
-    defaults.get(slotKey({ ...slot, week: mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) }))
+  const defaultAt = (slot: SlotRef) => {
+    const week = templateWeekAt(program, slot)
+    return week === undefined ? undefined : defaults.get(slotKey({ ...slot, week }))
+  }
 
   // Check only the saved picks. A missing or unsafe swap must fall back in
   // the layout itself so the workout Today offers also earns completion.
@@ -152,7 +153,7 @@ export async function loadProgramCompletion(
       if (doc) byId.set(doc._id, doc)
     }
     const slots = new Map(allSlots.map((slot) => [slotKey(slot), slot]))
-    const layout = programLayout(layoutTemplates, saved, weeksPerPhase, planned)
+    const layout = programLayout(layoutTemplates, saved, program, planned)
     const hold = (slot: LayoutSlot, session: Session) =>
       heldBySession.set(slotKey(slot), { ...slot, templateId: session.templateId })
     const taken = (key: string, session: Session) =>
@@ -209,7 +210,7 @@ export async function loadProgramCompletion(
       (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
     )
     const layoutWith = (picked: readonly LayoutOverride[]) =>
-      programLayout(layoutTemplates, [...picked, ...heldBySession.values()], weeksPerPhase, planned)
+      programLayout(layoutTemplates, [...picked, ...heldBySession.values()], program, planned)
     const original = layoutWith(assigned)
     const earned = match(original, recorded)
     const slotOverrides = assigned.filter(

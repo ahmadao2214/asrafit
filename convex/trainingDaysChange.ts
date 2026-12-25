@@ -110,8 +110,8 @@ const sameDays = (a: readonly number[], b: readonly number[]) =>
   sorted(a).join() === sorted(b).join()
 const sorted = (days: readonly number[]) => [...days].sort((a, b) => a - b)
 /** A week and the ones after it in its phase. */
-const weeksFrom = ({ phase, week }: ProgramWeek, { weeksPerPhase }: TrainingSchedule) =>
-  Array.from({ length: weeksPerPhase - week + 1 }, (_, i) => ({ phase, week: week + i }))
+const weeksFrom = ({ phase, week }: ProgramWeek, { weeksIn }: TrainingSchedule) =>
+  Array.from({ length: weeksIn(phase) - week + 1 }, (_, i) => ({ phase, week: week + i }))
 const sameWeek = (a: ProgramWeek, b: ProgramWeek) => a.phase === b.phase && a.week === b.week
 const isoAfter = (iso: string, days: number) => isoDate(addDays(parseDate(iso), days))
 const weekdayOf = (iso: string) => parseDate(iso).getDay()
@@ -183,12 +183,13 @@ function firstNewWeek(
   const { program, today } = input
   if (program.reassessmentPendingForPhase) return undefined
   const phase = program.currentPhase
+  const weeks = schedule.weeksIn(phase)
   const moved = new Map(input.dateOverrides.map((o) => [slotKey(o), o.dateISO]))
   const slotsOf = (week: number) => schedule.slots.filter((s) => sameWeek(s, { phase, week }))
   let from = program.currentDay > 1 ? program.currentWeek + 1 : program.currentWeek
-  for (let week = from; week <= schedule.weeksPerPhase; week++)
+  for (let week = from; week <= weeks; week++)
     if (input.openWeeks.has(week) || slotsOf(week).some(input.isDone)) from = week + 1
-  for (let week = from; week <= schedule.weeksPerPhase; week++) {
+  for (let week = from; week <= weeks; week++) {
     const slots = slotsOf(week)
     const dates = [
       weekStartDate(program, schedule, { phase, week }),
@@ -427,9 +428,10 @@ function fitOverrides(
     answers.set(id, answers.has(id) && answers.get(id) !== answer ? undefined : answer)
   const conflicts: OverrideConflict[] = []
   // Without an override there is nothing to fit
-  const weeksToFit = overrides.moves.size + overrides.swaps.size > 0 ? after.weeksPerPhase : 0
-  for (const inPhase of PHASES.slice(PHASES.indexOf(phase)))
-    for (let w = inPhase === phase ? first.week : 1; w <= weeksToFit; w++) {
+  const phasesToFit =
+    overrides.moves.size + overrides.swaps.size > 0 ? PHASES.slice(PHASES.indexOf(phase)) : []
+  for (const inPhase of phasesToFit)
+    for (let w = inPhase === phase ? first.week : 1; w <= after.weeksIn(inPhase); w++) {
       const week: ProgramWeek = { phase: inPhase, week: w }
       const plan = apply(overrides, week, 'plan')
       // The calendar shows a later phase without its swaps, so there is
@@ -675,7 +677,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
   const current = trainingDaysNow(program, intake, today)
 
   if (!first) {
-    const lastWeek = { phase, week: schedule.weeksPerPhase }
+    const lastWeek = { phase, week: schedule.weeksIn(phase) }
     const carried = schedule.trainingDays(lastWeek)
     const unchanged = sameDays(days, next ?? carried)
     const week: ProgramWeek = { phase: NEXT_PHASE[phase], week: 1 }
@@ -699,7 +701,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
         fromWeekday(days, weekdayOf(start))
       ),
       workoutsPerWeek: days.length,
-      phaseTotal: { workouts: days.length * schedule.weeksPerPhase, endDate: null },
+      phaseTotal: { workouts: days.length * schedule.weeksIn(week.phase), endDate: null },
       conflicts: [],
       exceptions: [],
     }
@@ -818,8 +820,8 @@ export async function planFor(
   ])
   const phase = program.currentPhase
   const finishedWeeks = new Set<number>()
-  const { weeksPerPhase } = trainingSchedule(program, intake)
-  for (let week = 1; week <= weeksPerPhase; week++) {
+  const weeks = trainingSchedule(program, intake).weeksIn(phase)
+  for (let week = 1; week <= weeks; week++) {
     const inWeek = completion.sessions.some((s) =>
       s.scalingSnapshot?.slotKey?.startsWith(`${phase}-${week}-`)
     )

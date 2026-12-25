@@ -39,13 +39,23 @@ describe('phase words', () => {
 
 describe('programWeek', () => {
   it('counts weeks across the whole plan', () => {
-    expect([programWeek('GPP', 1, 4), programWeek('SPP', 2, 4), programWeek('SSP', 4, 4)]).toEqual([
-      1, 6, 12,
-    ])
+    const weeks = { GPP: 4, SPP: 4, SSP: 4 }
+    expect([
+      programWeek('GPP', 1, weeks),
+      programWeek('SPP', 2, weeks),
+      programWeek('SSP', 4, weeks),
+    ]).toEqual([1, 6, 12])
+  })
+
+  it('counts phases of different lengths, and none for one not in the plan', () => {
+    const uneven = { GPP: 3, SPP: 4, SSP: 5 }
+    expect([programWeek('SPP', 1, uneven), programWeek('SSP', 5, uneven)]).toEqual([4, 12])
+    expect(programWeek('SPP', 2, { GPP: 0, SPP: 4, SSP: 4 })).toBe(2)
   })
 
   it('clamps a phase week into the phase', () => {
-    expect([programWeek('GPP', 0, 4), programWeek('SPP', 9, 4)]).toEqual([1, 8])
+    const weeks = { GPP: 4, SPP: 4, SSP: 4 }
+    expect([programWeek('GPP', 0, weeks), programWeek('SPP', 9, weeks)]).toEqual([1, 8])
   })
 })
 
