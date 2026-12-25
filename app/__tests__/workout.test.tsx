@@ -406,7 +406,8 @@ describe('A workout', () => {
 
     it('keeps changes under the copy it is, however it was opened (regression)', async () => {
       // From History the link names no copy. Today looks for the one it shows
-      mockQueries.getWorkoutWithScaling = { ...template, slot }
+      const today = { phase: 'GPP', week: 1, day: 3 }
+      mockQueries.getWorkoutWithScaling = { ...template, slot: today, heldSlot: slot }
       const view = await renderRoute()
       await press(view, row(first, '-press'))
       await press(view, row(first, '-remove'))
@@ -431,6 +432,24 @@ describe('A workout', () => {
       } finally {
         jest.useRealTimers()
       }
+    })
+
+    it('opens with a change made after one that arrived late, and remembers that one', async () => {
+      const without = (...ids: string[]) => {
+        const draft = planDraft(GYM)
+        const rows = Object.fromEntries(ids.map((id) => [id, { removed: true as const }]))
+        return { ...draft, hand: { ...draft.hand, rows } }
+      }
+      const early = without(first.id)
+      const kept = { draft: without(first.id, second.id), planKey: 'plan', version: 0 }
+      await keptDrafts.keep('user_1:template_1:', { ...kept, sent: [early] })
+      mockQueries.forWorkout = {
+        ...server,
+        saved: { draft: early, version: 1, savedBy: 'this-phone', planChanged: false },
+      }
+      const view = await renderRoute()
+      expect(view.queryByTestId(row(second))).toBeNull()
+      expect((await keptDrafts.read('user_1:template_1:'))?.sent).toContainEqual(early)
     })
 
     it('opens with a change the server never got', async () => {
@@ -779,7 +798,10 @@ describe('A workout', () => {
       const open = { completed: false, skipped: false, sets: [set] }
       const session = {
         startedAt: 1,
-        template: { ...template, exercises: [drill, { ...squat, dropped: true }, deadlift] },
+        template: {
+          ...template,
+          exercises: [{ ...drill, sets: 12 }, { ...squat, dropped: true }, deadlift],
+        },
         exercises: [
           { exerciseId: drill.exerciseId, ...open },
           {
@@ -802,7 +824,7 @@ describe('A workout', () => {
       mockQueries.getById = { ...session, workoutStartedAt: 2 }
       await act(async () => view.rerender(<WorkoutRoute />))
       expect(warmup()).toMatch(/Done/)
-      expect(minutes()).toBeLessThanOrEqual(ahead)
+      expect(minutes()).toBeLessThan(ahead)
     })
 
     it("shows its own session's dose, not today's plan (regression)", async () => {

@@ -388,6 +388,15 @@ describe('where a draft goes', () => {
     expect(page!.saved!.draft).toEqual(draft)
   })
 
+  it('is saved for the copy the workout page names, not where Start would move it (regression)', async () => {
+    const a = await athlete()
+    const args = { templateId: a.ids.templates[1] }
+    const page = await a.me.query(api.programTemplates.getWorkoutWithScaling, args)
+    expect(page).toMatchObject({ slot: DAY(1), heldSlot: DAY(2) })
+    const { slot } = (await a.me.query(api.workoutDrafts.forWorkout, args))!
+    expect(slot).toEqual(page!.heldSlot)
+  })
+
   it('moves with its workout when Start shifts the days', async () => {
     const a = await athlete()
     await saved(a)

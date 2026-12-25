@@ -143,7 +143,7 @@ export function useWorkoutScreen(
     userId: user?._id,
     templateId: id,
     slot,
-    heldBy: slot ?? template?.slot ?? undefined,
+    heldBy: slot ?? template?.heldSlot ?? undefined,
     now,
     enabled: canEdit,
   })

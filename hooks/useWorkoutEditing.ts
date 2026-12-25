@@ -7,7 +7,7 @@ import { draftOf } from '../lib/keptDrafts'
 import { keptDrafts } from '../lib/keptDraftsStorage'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import { athleteDayOf } from '../lib/trainingScreens'
-import { placeKey, type Draft } from '../lib/workoutDraft'
+import { isSame, placeKey, type Draft } from '../lib/workoutDraft'
 import {
   editingStep,
   openEditing,
@@ -35,7 +35,7 @@ interface Phone {
   kept: Kept | null
 }
 
-const NOTHING_SENT = { visit: null, version: 0, drafts: [] }
+const NOTHING_SENT = { visit: null, drafts: [] }
 
 interface Open {
   visit: string
@@ -74,6 +74,8 @@ export function useWorkoutEditing({
   /** A place asked for that the phone has no plan of yet. */
   const [heading, setHeading] = useState<EquipmentSetup | null>(null)
 
+  /** What was sent without an answer yet, kept with a newer change (`Kept`). */
+  const sent = useRef<{ visit: string | null; drafts: Draft[] }>(NOTHING_SENT)
   /** Start took the changes along: nothing of this visit is kept or saved any more. */
   const isTaken = useRef(false)
 
@@ -87,6 +89,7 @@ export function useWorkoutEditing({
     return () => {
       isOver = true
       setPhone(null)
+      sent.current = NOTHING_SENT
       setState(null)
       setHeading(null)
     }
@@ -116,15 +119,13 @@ export function useWorkoutEditing({
   const act = useCallback((event: WorkoutEvent) => dispatch({ type: 'DO', event }), [dispatch])
   const sync = useCallback((event: SyncEvent) => dispatch({ type: 'SYNC', event }), [dispatch])
 
-  /** What was sent since the version before it, kept with a newer change (`Kept`). */
-  const sent = useRef<{ visit: string | null; version: number; drafts: Draft[] }>(NOTHING_SENT)
-
   useEffect(() => {
     if (!server || !ready) return
-    // A try from before the app closed can still arrive
-    if (sent.current.visit !== ready.visit && ready.kept) {
-      const { version, sent: drafts = [] } = ready.kept
-      sent.current = { visit: ready.visit, version, drafts }
+    // A try from before this visit can still arrive, also the one made as it ended
+    if (sent.current.visit !== ready.visit) {
+      const { kept } = ready
+      const drafts = kept ? withSent(kept.sent ?? [], kept.draft) : []
+      sent.current = { visit: ready.visit, drafts }
     }
     setState((was) =>
       was && was.visit === ready.visit
@@ -197,13 +198,7 @@ export function useWorkoutEditing({
   latestSend.current = send
   useEffect(() => {
     if (!sending) return
-    const before = sent.current
-    const isSameBase = before.visit === visit && before.version === base.current
-    sent.current = {
-      visit,
-      version: base.current,
-      drafts: withSent(isSameBase ? before.drafts : [], sending.draft),
-    }
+    sent.current = { visit, drafts: withSent(sent.current.drafts, sending.draft) }
     // An answer can come after another workout opened here, and it says nothing about that one
     const hear = (event: SyncEvent) =>
       setState((was) => {
@@ -214,6 +209,9 @@ export function useWorkoutEditing({
       .current(sending, base.current)
       .then((answer) => {
         if (!answer) return
+        const { current } = sent
+        const drafts = current.drafts.filter((one) => !isSame(one, sending.draft))
+        if (current.visit === visit) sent.current = { visit, drafts }
         hear(
           answer.saved
             ? { type: 'STORED', sent: sending, version: answer.version }
@@ -240,10 +238,7 @@ export function useWorkoutEditing({
           .keep(visit, {
             ...unsaved,
             version,
-            sent:
-              sent.current.visit === visit && sent.current.version === version
-                ? sent.current.drafts
-                : [],
+            sent: sent.current.visit === visit ? sent.current.drafts : [],
           })
           .catch(() => undefined)
       : keptDrafts.forget(visit).catch(() => undefined))
