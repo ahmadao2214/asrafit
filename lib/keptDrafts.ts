@@ -27,7 +27,9 @@ export const draftOf = (userId: string, templateId: string, slot: SlotRef | unde
   `${userId}:${templateId}:${slot ? slotKey(slot) : ''}`
 
 const draftKey = (workout: string) => `workoutDraft.${workout.replace(/[^\w.-]/g, '_')}`
-const partKey = (workout: string, i: number) => `${draftKey(workout)}.${i}`
+/** A draft has two places. The new one is written beside the old one, which stays until it is whole. */
+type Side = 'a' | 'b'
+const partKey = (workout: string, side: Side, i: number) => `${draftKey(workout)}.${side}${i}`
 
 /** `newId`: a random id for a phone that has none. */
 export function createKeptDrafts(storage: TextStorage, newId: () => string): KeptDrafts {
@@ -40,10 +42,24 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
     return done
   }
 
+  /** Which side holds the draft, and in how many parts: `a2`. */
+  const marked = async (workout: string) => {
+    const [, side, parts] =
+      /^([ab])(\d+)$/.exec((await storage.getItem(draftKey(workout))) ?? '') ?? []
+    return side ? { side: side as Side, parts: Number(parts) } : null
+  }
+
+  /** Also what a write cut short left there. From the last part, so another cut leaves no gap. */
+  const clear = async (workout: string, side: Side) => {
+    let parts = 0
+    while ((await storage.getItem(partKey(workout, side, parts))) !== null) parts++
+    while (parts > 0) await storage.removeItem(partKey(workout, side, --parts))
+  }
+
   const forget = async (workout: string) => {
-    const parts = Number(await storage.getItem(draftKey(workout))) || 0
     await storage.removeItem(draftKey(workout))
-    for (let i = 0; i < parts; i++) await storage.removeItem(partKey(workout, i))
+    await clear(workout, 'a')
+    await clear(workout, 'b')
   }
 
   return {
@@ -58,10 +74,12 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
     read: (workout) =>
       inTurn(async () => {
         try {
-          const parts = Number(await storage.getItem(draftKey(workout))) || 0
-          if (parts === 0) return null
+          const mark = await marked(workout)
+          if (!mark) return null
           const text = await Promise.all(
-            Array.from({ length: parts }, (_, i) => storage.getItem(partKey(workout, i)))
+            Array.from({ length: mark.parts }, (_, i) =>
+              storage.getItem(partKey(workout, mark.side, i))
+            )
           )
           // The rest can still read as a draft, only not as the athlete's
           if (text.includes(null)) return null
@@ -72,7 +90,9 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
       }),
     keep: (workout, draft) =>
       inTurn(async () => {
-        await forget(workout)
+        const old = (await marked(workout))?.side ?? 'b'
+        const side = old === 'a' ? 'b' : 'a'
+        await clear(workout, side)
         // Letters outside plain English are written as codes, so a letter is a byte
         const text = JSON.stringify(draft).replace(
           /[\u0080-\uffff]/g,
@@ -80,10 +100,11 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
         )
         const parts = Math.ceil(text.length / PART)
         for (let i = 0; i < parts; i++) {
-          await storage.setItem(partKey(workout, i), text.slice(i * PART, (i + 1) * PART))
+          await storage.setItem(partKey(workout, side, i), text.slice(i * PART, (i + 1) * PART))
         }
-        // Last, so a half-written draft is never read
-        await storage.setItem(draftKey(workout), String(parts))
+        // Only a whole draft takes over from the old one
+        await storage.setItem(draftKey(workout), `${side}${parts}`)
+        await clear(workout, old)
       }),
     forget: (workout) => inTurn(() => forget(workout)),
   }

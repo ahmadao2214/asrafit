@@ -74,10 +74,35 @@ describe('what a phone keeps', () => {
     expect(await drafts.read('a')).toBeNull()
   })
 
+  it('has the last whole change wherever a write stops, and leaves nothing behind', async () => {
+    const outcomes = new Set<string>()
+    for (let stop = 0; stop < 40; stop++) {
+      const { open, held, storage } = phone()
+      await open().keep('a', kept(100))
+      let writes = 0
+      const failing = (work: (...args: never[]) => Promise<void>) =>
+        (async (...args: never[]) => {
+          if (writes++ >= stop) throw new Error('closed')
+          return work(...args)
+        }) as never
+      const cut = createKeptDrafts(
+        { ...storage, setItem: failing(storage.setItem), removeItem: failing(storage.removeItem) },
+        () => 'phone'
+      )
+      await cut.keep('a', kept(200)).catch(() => undefined)
+      const read = (await open().read('a'))?.draft.order?.length
+      outcomes.add(String(read))
+      await open().keep('a', kept(1))
+      expect(await open().read('a')).toEqual(kept(1))
+      expect(held.size).toBe(2)
+    }
+    expect([...outcomes]).toEqual(['100', '200'])
+  })
+
   it('reads a draft cut short as nothing', async () => {
     const { open, held } = phone()
     await open().keep('a', kept(200))
-    held.delete('workoutDraft.a.1')
+    held.delete('workoutDraft.a.a1')
     expect(await open().read('a')).toBeNull()
   })
 })
