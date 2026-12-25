@@ -5,7 +5,8 @@ url: ${VERIFY_URL}
 # dumbbells, taps pick kettlebells in kilograms, and one Save keeps them all.
 # Reopened, they are still there and can be changed. Gym has neither row.
 # An id with both a testID and a label matches either, so where the words matter
-# the id is the label alone.
+# the id is the label alone. The sheet grows or shrinks to each page, so a tap
+# waits for it to stand still.
 - runFlow: ../subflows/_evidence-start.yaml
 - runFlow: ../subflows/_open-sign-in.yaml
 - runFlow: ../subflows/_sign-in.yaml
@@ -36,6 +37,7 @@ url: ${VERIFY_URL}
     visible:
       id: 'Dumbbells, Add weights'
     timeout: 30000
+- waitForAnimationToEnd
 - takeScreenshot: 01-rows
 # Dumbbells: a finger across the first shelf takes 5 to 25, all in pairs.
 - tapOn:
@@ -44,6 +46,7 @@ url: ${VERIFY_URL}
     visible:
       id: '5 pounds'
     timeout: 15000
+- waitForAnimationToEnd
 - swipe:
     start: 33%, 43%
     end: 67%, 43%
@@ -62,18 +65,14 @@ url: ${VERIFY_URL}
     visible:
       id: 'Kettlebells, Add weights'
     timeout: 15000
+- waitForAnimationToEnd
 # Kettlebells in kilograms: 16 and 24, one of each.
 - tapOn:
     id: 'profile-weights-kettlebell|Kettlebells, Add weights'
-# The sheet is still growing to this page, so a tap can land beside kg.
-- repeat:
-    while:
-      notVisible:
-        id: '16 kilograms, 35 pounds'
-    times: 3
-    commands:
-      - tapOn:
-          id: 'profile-weights-unit-kg|kg'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-weights-unit-kg|kg'
+- waitForAnimationToEnd
 - tapOn:
     id: 'profile-weights-rack-35|16 kilograms, 35 pounds'
 - tapOn:
@@ -98,6 +97,7 @@ url: ${VERIFY_URL}
     visible:
       id: 'Kettlebells, 35, 53 lb'
     timeout: 15000
+- waitForAnimationToEnd
 - tapOn:
     id: 'profile-equipment-save|Save changes'
 - extendedWaitUntil:
@@ -113,9 +113,11 @@ url: ${VERIFY_URL}
     visible:
       id: 'Dumbbells, 5–25 lb'
     timeout: 30000
+- waitForAnimationToEnd
 - takeScreenshot: 04-reopened
 - tapOn:
     id: 'profile-weights-dumbbell|Dumbbells, 5–25 lb'
+- waitForAnimationToEnd
 - tapOn:
     id: 'profile-weights-rack-5|5 pounds, pair'
 - tapOn:
@@ -124,6 +126,7 @@ url: ${VERIFY_URL}
     visible:
       id: 'Dumbbells, 10–25 lb'
     timeout: 15000
+- waitForAnimationToEnd
 - tapOn:
     id: 'profile-equipment-save|Save changes'
 - extendedWaitUntil:
