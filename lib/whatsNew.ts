@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Workouts end with a stuck pickle jar. Your streak is a sofa that gets a seat every week.',
   },
   {
+    id: 'trap-bar-demo',
+    date: '2026-12-24',
+    title: 'A real trap bar in the demo',
+    line: 'Trap Bar Deadlift now shows you inside the bar, hands at your sides, knees bent.',
+  },
+  {
     id: 'streak-hold',
     date: '2026-12-24',
     title: 'Hurt or away? Keep your streak',
