@@ -27,6 +27,7 @@ import {
   WorkoutEquipment,
   type WorkoutEquipmentProps,
 } from './WorkoutEquipment'
+import { ExercisePicture } from './ExercisePicture'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { MaxSheet, type MaxSheetProps } from '../record/MaxSheet'
@@ -74,6 +75,7 @@ export function SessionRow({
   supporting,
   value,
   valueLabel,
+  picture,
   grip,
   children,
   selected = false,
@@ -86,6 +88,8 @@ export function SessionRow({
   value?: string
   /** Read aloud in place of `value`: "4 sets of 6 reps" for "4 × 6". */
   valueLabel?: string
+  /** The exercise's picture, before the words. */
+  picture?: React.ReactNode
   children?: React.ReactNode
   /** The row is being put in order: it shows its grip and opens nothing. */
   grip: boolean
@@ -100,6 +104,7 @@ export function SessionRow({
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
+      {picture}
       <XStack
         flex={1}
         minW={0}
@@ -219,7 +224,7 @@ export interface WorkoutDetailScreenProps {
         onAddMax?: () => void
       })
     | null
-  /** Which athlete the lift sheet's form demo draws (`athleteForGender`). Default `standard`. */
+  /** Which athlete the pictures and the lift sheet's form demo draw (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
   /** The warm-up opened from its row. */
   warmupSheet?: WorkoutDetailSheet<WarmupSheetData> | null
@@ -249,12 +254,13 @@ function WorkoutDetailInner({
   onStartWorkout,
   onNoticeAction,
   feedback,
+  athlete,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<
     WorkoutDetailScreenProps,
-    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'maxSheet' | 'athlete'
+    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'maxSheet'
   > & { hiddenFromAccessibility?: boolean }) {
   // A drag that starts on a grip can't scroll the page, and a quick flick there
   // swapped two lifts. So the grips show only while the athlete is reordering.
@@ -377,6 +383,14 @@ function WorkoutDetailInner({
                 supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
                 valueLabel={lift.prescriptionLabel}
+                picture={
+                  <ExercisePicture
+                    slug={lift.slug}
+                    athlete={athlete}
+                    scheme={scheme}
+                    testID={`${testID}-lift-${lift.id}-picture`}
+                  />
+                }
                 grip={reordering}
                 selected={isDragging || isDropTarget}
                 dragHandleProps={dragHandleProps}
@@ -423,6 +437,7 @@ export function WorkoutDetailScreen({
           sport={sport}
           scheme={scheme}
           testID={testID}
+          athlete={athlete}
           hiddenFromAccessibility={sheetOpen}
           {...rest}
         />

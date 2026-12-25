@@ -38,21 +38,35 @@ export const WORKOUT_DETAIL: WorkoutDetailData = {
   equipment: 'Barbell · Dumbbells · Bench',
   warmup: { summary: '4 steps · 3 min 30 s' },
   lifts: [
-    { id: 'back-squat', name: 'Back Squat', prescription: '4 × 6', note: '135 lb' },
-    { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', prescription: '3 × 5', note: '185 lb' },
+    {
+      id: 'back-squat',
+      slug: 'back_squat',
+      name: 'Back Squat',
+      prescription: '4 × 6',
+      note: '135 lb',
+    },
+    {
+      id: 'trap-bar-deadlift',
+      slug: 'trap_bar_deadlift',
+      name: 'Trap Bar Deadlift',
+      prescription: '3 × 5',
+      note: '185 lb',
+    },
     {
       id: 'single-leg-rdl',
+      slug: 'single_leg_rdl',
       name: 'Single-Leg Romanian Deadlift',
       prescription: '3 × 8',
       note: '30 lb · each side',
     },
     {
       id: 'walking-lunge',
+      slug: 'walking_lunge',
       name: 'Walking Lunge',
       prescription: '3 × 10',
       note: '25 lb · each side',
     },
-    { id: 'plank', name: 'Plank', prescription: '3 × 30s', note: 'Bodyweight' },
+    { id: 'plank', slug: 'plank', name: 'Plank', prescription: '3 × 30s', note: 'Bodyweight' },
   ],
   notice: null,
   primaryLabel: 'Start Workout',
@@ -65,6 +79,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
   lifts: [
     {
       id: 'back-squat',
+      slug: 'back_squat',
       name: 'Back Squat',
       logged: '135 lb × 6, 6, 6, 6 · RPE 7',
       status: 'Done',
@@ -73,6 +88,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'trap-bar-deadlift',
+      slug: 'trap_bar_deadlift',
       name: 'Trap Bar Deadlift',
       logged: '185 lb × 5, 5, 5 · RPE 8',
       status: 'Done',
@@ -81,6 +97,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'single-leg-rdl',
+      slug: 'single_leg_rdl',
       name: 'Single-Leg Romanian Deadlift',
       logged: '30 lb × 8, 8',
       status: 'Partial',
@@ -89,6 +106,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'walking-lunge',
+      slug: 'walking_lunge',
       name: 'Walking Lunge',
       logged: '25 lb × 10, 10, 10',
       status: 'Done',
@@ -97,6 +115,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'plank',
+      slug: 'plank',
       name: 'Plank',
       logged: '30s, 30s, 30s',
       status: 'Done',

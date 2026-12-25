@@ -35,6 +35,8 @@ import { phaseWord } from './sportScreen'
 /** One lift in a list: its name, "4 × 6", and the line under the name. */
 export interface LiftRow {
   id: string
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
@@ -69,6 +71,8 @@ export interface WorkoutDetailData {
 
 export interface ReviewLift {
   id: string
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   /** "135 lb × 6, 6, 6, 6 · RPE 7", or "Not logged". */
   logged: string
@@ -410,6 +414,7 @@ export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
   const ids = liftIds(exercises)
   return exercises.map((exercise, index) => ({
     id: ids[index],
+    slug: exercise.exercise?.slug,
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
     prescriptionLabel: spokenPrescription(exercise),
@@ -522,6 +527,7 @@ export function loggedSummary(
 export interface CompletedExercise {
   exerciseId: string
   exerciseName: string
+  exerciseSlug?: string
   prescribedSets: number
   prescribedReps: string
   /** A timed log whose original prescription is unavailable. */
@@ -565,6 +571,7 @@ export function workoutReviewData(input: {
     const prescribed = planFor(exercise.exerciseId)
     return {
       id: `${exercise.exerciseId}-${index}`,
+      slug: exercise.exerciseSlug,
       name: exercise.exerciseName,
       // In the unit the session showed while it was logged, the plan line's own:
       // an older backend reports the template's reps here, as it is today

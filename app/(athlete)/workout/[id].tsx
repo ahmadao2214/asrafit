@@ -37,7 +37,7 @@ export default function WorkoutDetailRoute() {
 function WorkoutDetailContent() {
   const router = useRouter()
   // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
-  // `athlete` follows the gender on Profile: the lift sheet's form demo draws the same figure as Execute
+  // `athlete` follows the gender on Profile: the pictures and the lift sheet's form demo draw the same figure as Execute
   const { sport, scheme, athlete, sportPending } = useAthleteTheme()
   // `slot` (GPP-3-1): which week's copy was opened, for a workout the phase repeats
   const {
@@ -119,6 +119,7 @@ function WorkoutDetailContent() {
       <WorkoutReviewScreen
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         onBack={handleBack}
         feedback={feedback}
         {...screen.review}

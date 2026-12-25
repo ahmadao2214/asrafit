@@ -56,6 +56,7 @@ const squat: PrescribedExercise = {
   percentOf1RM: 75,
   exercise: {
     name: 'Back Squat',
+    slug: 'back_squat',
     tags: ['lower_body', 'bilateral', 'strength'],
     equipment: ['barbell', 'bodyweight'],
     instructions: '1. Brace your core\n2. Knees track over toes\n\n- Drive through mid-foot',
@@ -66,7 +67,7 @@ const plank: PrescribedExercise = {
   sets: 3,
   reps: '30s',
   isBodyweight: true,
-  exercise: { name: 'Plank', equipment: ['bodyweight'] },
+  exercise: { name: 'Plank', slug: 'plank', equipment: ['bodyweight'] },
 }
 const lunge: PrescribedExercise = {
   exerciseId: 'lunge',
@@ -403,6 +404,7 @@ describe('workoutDetailData', () => {
     expect(data.lifts).toEqual([
       {
         id: 'back_squat',
+        slug: 'back_squat',
         name: 'Back Squat',
         prescription: '4 × 6',
         prescriptionLabel: '4 sets of 6 reps',
@@ -410,6 +412,7 @@ describe('workoutDetailData', () => {
       },
       {
         id: 'plank',
+        slug: 'plank',
         name: 'Plank',
         prescription: '3 × 30s',
         prescriptionLabel: '3 sets of 30 seconds',

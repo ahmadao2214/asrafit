@@ -3,6 +3,7 @@ import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { ReviewLift, WorkoutReviewData } from '../../../lib/workoutScreens'
 import type { FeedbackOrigin } from '../../feedback'
 import {
@@ -14,12 +15,15 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { ExercisePicture } from './ExercisePicture'
 import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
 
 export interface WorkoutReviewScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: WorkoutReviewData
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   onBack?: () => void
   /** Left out when the workout can't be done again (a locked phase). */
   onDoAgain?: () => void
@@ -41,7 +45,17 @@ function liftLabel(lift: ReviewLift): string {
  * for a Partial lift what fell short), how it went on the right (the status,
  * the plan under it). The name and the status lead; the rest supports.
  */
-function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
+function ReviewRow({
+  lift,
+  athlete,
+  scheme,
+  testID,
+}: {
+  lift: ReviewLift
+  athlete?: Athlete
+  scheme: Scheme
+  testID: string
+}) {
   const roles = useSystemRoles()
   const done = lift.status === 'Done'
   return (
@@ -55,6 +69,12 @@ function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
         accessible
         accessibilityLabel={liftLabel(lift)}
       >
+        <ExercisePicture
+          slug={lift.slug}
+          athlete={athlete}
+          scheme={scheme}
+          testID={`${testID}-lift-${lift.id}-picture`}
+        />
         <YStack flex={1} minW={0} gap="$0.5">
           <Body fontWeight="600">{lift.name}</Body>
           <Supporting numeric testID={`${testID}-lift-${lift.id}-logged`}>
@@ -91,6 +111,7 @@ function WorkoutReviewInner({
   sport,
   scheme,
   data,
+  athlete,
   onBack,
   onDoAgain,
   starting = false,
@@ -110,7 +131,7 @@ function WorkoutReviewInner({
       {/* One list: each lift beside its plan. No plan line when the workout is gone. */}
       <YStack gap="$2" testID={`${testID}-lifts`}>
         {data.lifts.map((lift) => (
-          <ReviewRow key={lift.id} lift={lift} testID={testID} />
+          <ReviewRow key={lift.id} lift={lift} athlete={athlete} scheme={scheme} testID={testID} />
         ))}
       </YStack>
 

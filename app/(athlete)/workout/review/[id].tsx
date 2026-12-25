@@ -28,7 +28,7 @@ export default function SessionReviewRoute() {
 function SessionReviewContent() {
   const router = useRouter()
   // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
-  const { sport, scheme, sportPending } = useAthleteTheme()
+  const { sport, scheme, athlete, sportPending } = useAthleteTheme()
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>()
   // History opens this, so Back goes to History unless another tab is named
   const origin = from ? workoutOriginTab(from) : 'history'
@@ -84,6 +84,7 @@ function SessionReviewContent() {
     <WorkoutReviewScreen
       sport={sport}
       scheme={scheme}
+      athlete={athlete}
       onBack={handleBack}
       data={screen.data}
       feedback={{

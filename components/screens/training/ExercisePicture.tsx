@@ -1,0 +1,71 @@
+import React from 'react'
+import { Image, StyleSheet } from 'react-native'
+import { YStack } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import { skinToneHexes } from '../../../lib/exerciseFigure/skinTone'
+import { EXERCISE_PICTURES } from '../../../lib/exercisePictures'
+import { RADIUS_ROLES } from '../../../lib/spaceScale'
+import type { Scheme } from '../../../lib/sportTokens'
+import { useActiveSkinTone } from '../../../hooks/useFigureSkinTone'
+import { hexWithAlpha, useSystemRoles } from '../../system'
+
+/** The picture beside an exercise in a list, points. */
+export const ROW_PICTURE = 40
+/** Just enough to hold a picture that is cut off at its edge. */
+const TILE_OPACITY = 0.06
+
+/**
+ * The athlete doing one exercise, still, in their own skin tone. Decorative: the name beside it
+ * says it. An exercise without a picture keeps the empty tile, so the names stay in line, and
+ * never borrows another's. `bun scripts/exercise-art/build.ts` draws them.
+ */
+export function ExercisePicture({
+  slug,
+  athlete = 'standard',
+  scheme,
+  size = ROW_PICTURE,
+  testID,
+}: {
+  slug: string | undefined
+  /** `athleteForGender` of the athlete's gender. It goes to the picture and nowhere else. */
+  athlete?: Athlete
+  scheme: Scheme
+  size?: number
+  testID?: string
+}) {
+  const roles = useSystemRoles()
+  const [, skin] = skinToneHexes(useActiveSkinTone())
+  const picture =
+    slug && Object.hasOwn(EXERCISE_PICTURES, slug) ? EXERCISE_PICTURES[slug][athlete] : null
+  return (
+    <YStack
+      width={size}
+      height={size}
+      shrink={0}
+      rounded={RADIUS_ROLES.control}
+      overflow="hidden"
+      bg={hexWithAlpha(roles.words, TILE_OPACITY)}
+      pointerEvents="none"
+      aria-hidden
+      testID={testID}
+    >
+      {picture
+        ? (['skin', scheme] as const).map((layer) => (
+            <Image
+              key={layer}
+              source={picture[layer]}
+              style={[
+                StyleSheet.absoluteFill,
+                { width: size, height: size },
+                layer === 'skin' && { tintColor: skin },
+              ]}
+              resizeMode="contain"
+              // Android fades images in unless told not to
+              fadeDuration={0}
+              accessible={false}
+            />
+          ))
+        : null}
+    </YStack>
+  )
+}
