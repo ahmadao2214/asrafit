@@ -75,7 +75,7 @@ export type TodayScreenModel =
       starting: boolean
       /** Starting is slow: the workout still opens when it lands. */
       startSlow: boolean
-      /** The saved exercise order or the unlocked phases are still loading: Start waits. */
+      /** The workout's session, which may hold a saved exercise order, is still loading: Start waits. */
       startPending: boolean
       /** The check-in was sent and hasn't landed. */
       checkInSaving: boolean

@@ -141,9 +141,9 @@ The board rises in once, all inside 600 ms, and again for the parts that change 
 
 The rule and the order it ships in: `docs/streak/SPEC.md`. The component is `components/screens/training/TodayStreak.tsx`; the picture is `StreakPicture` (`components/streak`, `lib/streakPicture`).
 
-- **Before a workout**: the picture at 104×68 at the top of the board, then “6 weeks” in Display. The strip is 76pt tall. Today waits for the streak before it shows the board, so nothing moves. With no day trained yet there is no strip.
+- **Before a workout**: the picture at 104×68 at the top of the board, then “6 weeks” in Display. The strip is 76pt tall. Today waits for the streak before it shows the board, so nothing moves. With no streak and no day trained this week there is no strip.
 - **Workout done**: no board and no button. The picture runs edge to edge, 220 to 340pt tall by the phone's height. Under it the number at 56 with “weeks” in Display, a row with a tick and the workout's name that opens it, and the next workout.
-- **Rest day**: the same, still, over “Rest day · Up next” and that workout. Before the first day trained it is the Rest day board.
+- **Rest day**: the same, still, over “Rest day · Up next” and that workout. With no streak and no day trained this week it is the Rest day board.
 - **On hold** (hurt or away, a switch in Profile): only this, whatever the day. The athlete sits by a small campfire, with the sport's ball beside them. Under it the number, “On hold” in Supporting, and the one button, “I’m back”.
 - **Asked once** when the fire went out: “Were you hurt or away?”, with Yes and No as text beside it, over the board.
 - **Words.** Before the first week there are none: the marks, one for each day trained, stand alone. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.

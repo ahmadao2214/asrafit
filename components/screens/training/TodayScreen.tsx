@@ -78,9 +78,8 @@ export interface TodayScreenProps {
   /** The check-in was sent and hasn't landed: a line says so in place of its card. */
   checkInSaving?: boolean
   /**
-   * Whether today's workout is already done, or its phase open, is still
-   * loading: Start Workout waits (disabled) so it can't start a redo or a
-   * locked workout.
+   * The workout's session, which may hold the athlete's exercise order, is
+   * still loading: Start Workout waits (disabled).
    */
   startPending?: boolean
   /**
@@ -255,7 +254,7 @@ function TodayInner({
         : 'Check Program for your next workout.'
       : 'Tap the workout title to review the exercises.'
   )
-  // Before the first day trained there is nothing to draw, so Today is the boards alone
+  // No streak and no day trained this week: nothing to draw, so Today is the boards alone
   const shown = streak && !streakIsEmpty(streak) ? streak : null
   // A finished day and a rest day are the streak's: no board, only what comes next under it
   const hero = !held && (status === 'final' || status === 'off') ? shown : null
