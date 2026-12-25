@@ -967,6 +967,9 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'userMaxes:deleteMax': (a) => ({ maxId: a.maxId }),
   'userMaxes:deleteAllMaxes': () => ({}),
   'userPrograms:setEquipmentSetup': () => ({ equipmentSetup: { mode: 'home', gear: [] } }),
+  'userPrograms:setHomeWeights': () => ({
+    homeWeights: { dumbbell: { fixed: [{ lb: 25, count: 2 }] } },
+  }),
   'userPrograms:saveStrengthTrainingExperience': (a) => ({
     intakeResponseId: a.intakeResponseId,
     strengthTrainingExperience: '1-2',

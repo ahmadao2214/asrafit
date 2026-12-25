@@ -277,6 +277,60 @@ describe('changing a started workout', () => {
 })
 
 describe('with a second phone', () => {
+  it('keeps every weight fitted to what they own, and fits the ones that join', async () => {
+    const a = await athlete()
+    for (const exerciseSlug of ['bench_press', 'back_squat', 'trap_bar_deadlift'])
+      await a.me.mutation(api.userMaxes.setMaxBySlug, {
+        exerciseSlug,
+        oneRepMax: 250,
+        source: 'user_input',
+      })
+    await a.me.mutation(api.userPrograms.setEquipmentSetup, {
+      equipmentSetup: { mode: 'home', gear: ['dumbbell', 'bench'] },
+    })
+    const own = (...weights: number[]) =>
+      a.me.mutation(api.userPrograms.setHomeWeights, {
+        homeWeights: { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } },
+      })
+    await own(20)
+    const id = await start(a, 0)
+    const before = await doc(a, id)
+    /** A lift's row, with the plan behind its weight. */
+    const lift = ({ rows, scalingSnapshot }: typeof before, slug: string) => {
+      const is = (row: { exerciseId: string }) => row.exerciseId === a.ids.exerciseIds[slug]
+      const { targetWeight, ownedFit, sets } = rows!.find(is)!
+      return { targetWeight, ownedFit, sets, ...scalingSnapshot!.prescriptions!.find(is) }
+    }
+    const [bench, squat] = await Promise.all(
+      ['db_bench_press', 'goblet_squat'].map((slug) => rowOf(a, id, slug))
+    )
+    const was = lift(before, 'db_bench_press')
+    expect(was).toMatchObject({ targetWeight: 20, unfitted: { weight: was.ownedFit!.suggested } })
+
+    // They buy heavier ones on the way: what is in the workout stays, what joins uses them
+    await own(20, 25)
+    await (
+      await phone(a, id)
+    ).change(
+      { type: 'SETS', id: String(bench), by: 1 },
+      { type: 'SWAP', id: String(squat), slug: 'bulgarian_split_squat' },
+      { type: 'ADD', slug: 'single_leg_rdl' }
+    )
+    const now = await doc(a, id)
+    expect(lift(now, 'db_bench_press')).toEqual({ ...was, sets: was.sets + 1 })
+    for (const slug of ['bulgarian_split_squat', 'single_leg_rdl']) {
+      const joined = lift(now, slug)
+      expect([slug, joined.targetWeight]).toEqual([slug, 25])
+      expect(joined.unfitted?.weight).toBe(joined.ownedFit!.suggested)
+    }
+    // The screen says the same
+    const { details, workout } = await read(a, id)
+    const shownRow = Object.values(workout.places)[0].rows.findIndex(
+      (row) => row.slug === 'db_bench_press'
+    )
+    expect(details.rows[shownRow]).toMatchObject({ targetWeight: 20, ownedFit: was.ownedFit })
+  })
+
   it('refuses a change made on older rows, and one that would lose a logged set', async () => {
     const a = await athlete()
     const id = await start(a, 0)

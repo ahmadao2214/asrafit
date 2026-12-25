@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { mainRepeat } from '../ci/main-repeat.mjs'
 import {
   BLOCKED_CONVEX_HOSTS,
   PLACEHOLDER_CONVEX_URL,
@@ -1895,29 +1896,46 @@ export function buildE2EPlan({
   available = listWebFlows(),
   maxShards = 4,
   runtimeFiles,
+  draft = false,
+  repeat = null,
 } = {}) {
   const resolvedRuntimeFiles = runtimeFiles ?? convexRuntimeFiles()
   const mode = selectBackendMode({ eventName, changedFiles, runtimeFiles: resolvedRuntimeFiles })
-  const { flows, reason } = selectAffectedFlows(changedFiles, {
+  const affected = selectAffectedFlows(changedFiles, {
     available,
     eventName,
     runtimeFiles: resolvedRuntimeFiles,
   })
-  const shards = balanceShards(flows, maxShards)
+  // A push that repeats its pull request still runs the flows when the backend changed, or when
+  // main's last web run was dropped or failed: that run deploys main's functions to wander-fit-e2e
+  const skipped =
+    eventName === 'pull_request' && draft
+      ? 'waiting: web tests run when this draft is marked ready'
+      : eventName === 'push' &&
+          repeat?.repeat === true &&
+          repeat.mainDeployed === true &&
+          !needsConvexPreview(repeat.changedFiles, { runtimeFiles: resolvedRuntimeFiles })
+        ? `skipped (${repeat.reason})`
+        : null
+  const flows = skipped ? [] : affected.flows
   return {
     mode,
     runE2E: flows.length > 0,
     flows,
-    shards,
-    reason,
+    shards: balanceShards(flows, maxShards),
+    reason: skipped ?? affected.reason,
+    repeat: eventName === 'push' && repeat?.repeat === true,
   }
 }
 
-function planE2E() {
+async function planE2E() {
   const eventName = process.env.GITHUB_EVENT_NAME || ''
   const changedFiles = eventName === 'pull_request' ? prChangedFiles() : []
   const maxShards = Number(process.env.VERIFY_MAX_SHARDS || 4)
-  const plan = buildE2EPlan({ eventName, changedFiles, maxShards })
+  const draft = process.env.VERIFY_PR_DRAFT === 'true'
+  const repeat = eventName === 'push' ? await mainRepeat({ cwd: root }) : null
+  if (repeat) console.log(`repeats its pull request: ${repeat.repeat} (${repeat.reason})`)
+  const plan = buildE2EPlan({ eventName, changedFiles, maxShards, draft, repeat })
   console.log(
     `e2e plan: mode=${plan.mode}, run_e2e=${plan.runE2E}, flows=${plan.flows.length}, shards=${plan.shards.length} (${plan.reason})`
   )
@@ -1930,6 +1948,7 @@ function planE2E() {
         `flows=${JSON.stringify(plan.flows)}`,
         `shards=${JSON.stringify(plan.shards)}`,
         `reason=${plan.reason}`,
+        `repeat=${plan.repeat}`,
         '',
       ].join('\n')
     )
@@ -2364,7 +2383,7 @@ async function main() {
   } else if (command === 'backend-mode') {
     backendMode()
   } else if (command === 'plan') {
-    planE2E()
+    await planE2E()
   } else if (command === 'deploy') {
     deployBackend()
   } else if (command === 'record-url') {

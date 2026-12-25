@@ -1287,7 +1287,8 @@ export const startSession = mutation({
         ),
       profile,
       maxes,
-      equipment.setup
+      equipment.setup,
+      userProgram.homeWeights
     )
     const sourceIds = athletes?.sourceIds ?? template.exercises.map((row) => row.exerciseId)
     const preview = edited ? undefined : args.previewExerciseIds

@@ -186,6 +186,7 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
     profile,
     maxes,
     place,
+    homeWeights: program.homeWeights,
     own,
     workout,
     draft: startedDraft(started, place, order),
@@ -202,7 +203,17 @@ export const forSession = query({
     if (!session || session.userId !== user._id || !canChangeRows(session)) return null
     const started = await startedWorkout(ctx, user, session)
     if (!started) return null
-    const { workout, draft, place, rows, own: plansOwn, exercises, profile, maxes } = started
+    const {
+      workout,
+      draft,
+      place,
+      rows,
+      own: plansOwn,
+      exercises,
+      profile,
+      maxes,
+      homeWeights,
+    } = started
     const plan = workout.places[placeKey(place)]
 
     const planned = plan.rows.map((row) => ({ ...rows[Number(row.id)] }))
@@ -228,7 +239,8 @@ export const forSession = query({
       [...own, ...choiceRows(plan.choices, { exercises, profile, maxes }, place)],
       profile,
       maxes,
-      place
+      place,
+      homeWeights
     )
     return {
       rowsVersion: session.rowsVersion ?? 0,
@@ -266,7 +278,7 @@ async function newRows(
   started: Started,
   changes: readonly RowChange[]
 ) {
-  const { rows, own, exercises, profile, maxes, place } = started
+  const { rows, own, exercises, profile, maxes, place, homeWeights } = started
   const drafted = changes.flatMap((change) => {
     if (change.is !== 'new') return []
     const { position, row } = change
@@ -302,7 +314,7 @@ async function newRows(
       },
     ]
   })
-  const loaded = await suggestLoads(ctx, user._id, drafted, profile, maxes, place)
+  const loaded = await suggestLoads(ctx, user._id, drafted, profile, maxes, place, homeWeights)
   const sourceIds = drafted.map((row) => row.sourceId)
   const saved = rowsToSave(loaded, sourceIds, new Set())
   return new Map(

@@ -1,4 +1,4 @@
-import { equipmentSetupValidator } from './equipmentValidators'
+import { equipmentSetupValidator, homeWeightsValidator } from './equipmentValidators'
 import { workoutDraftValidator } from './draftValidators'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { defineSchema, defineTable } from 'convex/server'
@@ -8,6 +8,7 @@ import {
   sectionValidator,
   sessionRowValidator,
   suggestedLoadValidator,
+  unfittedLoadValidator,
   warmupPhaseValidator,
 } from './sessionRows'
 
@@ -398,6 +399,8 @@ export default defineSchema({
    */
   user_programs: defineTable({
     equipmentSetup: v.optional(equipmentSetupValidator),
+    // Apart from `equipmentSetup`, which installed apps save whole: they would erase it
+    homeWeights: v.optional(homeWeightsValidator),
     userId: v.id('users'),
     intakeResponseId: v.id('intake_responses'), // Links to intake that created this
 
@@ -628,7 +631,8 @@ export default defineSchema({
         // Main lifts as prescribed at Start. No max on a row means no target
         // was available, even if the athlete adds a max during the workout.
         // `suggested` is the weight a related lift showed (suggestedLoads.ts),
-        // and `eachHand` that its weight is one dumbbell's.
+        // `unfitted` the plan behind one fitted to what the athlete owns, and
+        // `eachHand` that its weight is one dumbbell's.
         prescriptions: v.optional(
           v.array(
             v.object({
@@ -636,6 +640,7 @@ export default defineSchema({
               exerciseId: v.id('exercises'),
               oneRepMax: v.optional(v.number()),
               suggested: v.optional(suggestedLoadValidator),
+              unfitted: v.optional(unfittedLoadValidator),
               eachHand: v.optional(v.boolean()),
               equipmentSkipped: v.optional(v.boolean()),
             })

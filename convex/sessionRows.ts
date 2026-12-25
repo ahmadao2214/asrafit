@@ -14,6 +14,7 @@
 import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
+import { ownedFitValidator } from './equipmentValidators'
 import type { PrescribedFields } from './intensityScaling'
 import { canSwapBarForPair } from './relatedLoads'
 import type { LoadFields } from './suggestedLoads'
@@ -50,6 +51,21 @@ export const suggestedLoadValidator = v.object({
   from: v.optional(estimatedFromValidator),
 })
 
+/**
+ * The plan behind a row the athlete's own weights decided, also where none of
+ * them could be used: the last weight worked out without looking at what they
+ * own, and the dose it was for. Later workouts start from this one, so neither
+ * fitting nor rounding adds up over the phases.
+ */
+export const unfittedLoadValidator = v.object({
+  weight: v.number(),
+  reps: v.string(),
+  rpe: v.optional(v.object({ min: v.number(), max: v.number() })),
+  percent: v.optional(v.number()),
+  /** The max it came from, while it is an estimate. */
+  from: v.optional(estimatedFromValidator),
+})
+
 export const sessionRowValidator = v.object({
   // The plan's exercise, and the one done in its place (the same one mostly)
   sourceId: v.id('exercises'),
@@ -70,6 +86,7 @@ export const sessionRowValidator = v.object({
   targetWeight: v.optional(v.number()),
   loadSource: v.optional(v.union(v.literal('estimate'), v.literal('logged'))),
   estimatedFrom: v.optional(estimatedFromValidator),
+  ownedFit: v.optional(ownedFitValidator),
   eachHand: v.optional(v.literal(true)),
   hasOneRepMax: v.boolean(),
   isBodyweight: v.boolean(),
@@ -124,6 +141,7 @@ export function rowsToSave(
     targetWeight: row.targetWeight,
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
+    ownedFit: row.ownedFit,
     eachHand: row.eachHand,
     hasOneRepMax: row.hasOneRepMax,
     isBodyweight: row.isBodyweight,
@@ -149,6 +167,7 @@ export const prescriptionOf = (
     row.targetWeight !== undefined && {
       suggested: { weight: row.targetWeight, source: row.loadSource, from: row.estimatedFrom },
     }),
+  unfitted: row.unfitted,
   // A lift done with a bar or dumbbells says which, even when it is the
   // bar: one that doesn't is from before the app asked
   eachHand: row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),
