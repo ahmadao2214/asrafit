@@ -14,7 +14,7 @@ The Figma file `gK252qSTkr3F7wLEyHXFZ6` holds the design intent for three sports
 
 `sportTheme` returns these six roles and no others. Each role is a colour (`Token`: OKLCH plus `hex`).
 
-- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, and on Program’s month the phase the athlete is in, and nowhere else.
+- `marker` — the pen, in the accent: `#fb5d35` on a chalkboard, `#a92f0d` on a whiteboard. Use it for the route, the athlete dot, the chosen item (a selected day, a selected radio, the active tab), Program’s Back to this week, the dot on App settings’ What’s new row, and on History the chosen week, this week’s dot, the lifts’ lines and ticks, and its text actions (Show all, Choose, Done, ‹ History), Program’s See in History, on Program’s month the phase the athlete is in, and the picked part of the position field, the one place it fills an area, and nowhere else.
 - `boardSurface` — the board surface, the ground of a board screen, and the ground of a play still. It is neutral and carries no accent: `#181512` on a chalkboard, `#f4f1ee` on a whiteboard.
 - `ink` — neutral dark. Words on a whiteboard. The filled-button label on a chalkboard.
 - `chalk` — neutral light. Words on a chalkboard. The filled-button label on a whiteboard.
@@ -63,8 +63,9 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 **Board screens**
 
 - **First Run.** The question gets the screen. Only the scorebug sits above it, with Back in its step tile: no court, no logo, no sport mark. An answered scorebug cell opens its question.
-- **Sport.** The sport question.
-- **First-game date.** A date. No week-count chips. The suggested date is dashed until one is chosen.
+- **Sport.** The sport question. A tapped sport is drawn on in `marker`, then makes its sport's own move once and stops: a football spirals, a golf ball is hit off its tee (`lib/sportIconMoves.ts`). Whatever flies off leaves by the tile's edge.
+- **Position.** Only for a sport that asks, right after it. The sport's own field, drawn in the words, with a name on each part. A tap picks the part it lands in: `marker` spreads from the finger to fill it, and the sport's ball travels to its name with that position's own move, such as a set for a setter or a slap shot in ice hockey (`lib/positionMoves.ts`). Its finer words show under it. A sport with no field, and any sport at a text size too large for the field, lists the names in capitals, and the sport's icon travels between them. “Not sure yet” sits under both and is an answer. A new tap takes the ball from wherever it is. Under Reduce Motion, and for a pick by key or screen reader, the fill and the ball are just there.
+- **Date.** “What date are you training for?”, with the sport's own word for an event in the line under it (General Fitness has no line). A calendar, with no week-count chips. No date comes picked: Continue waits for a day, circled in `marker`, or “No date yet”.
 - **Days.** The days question and the week's workouts. No plan total.
 - **Equipment.** Bodyweight, Some equipment, Full gym. Gear is picked on a sheet.
 - **About.** Years in the sport and years of strength training, each circled with the marker, then Month and Year fields that each open a sheet. Gender comes last, in one row, and can be skipped.
@@ -73,7 +74,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 **Instrument screens**, none of which draws a play unless its line says so
 
 - **Splash.** Start on plain Basketball Chalkboard. Draw the AF outline in chalk, then use Daybreak + Handoff into Today.
-- **Your plan.** One athlete performs the three phases, about half the screen tall, with no court. Under it: category and level, the plan's length, one line that follows the move, and a line for each phase that fills with it, over its name. Save stays at the bottom, over Preview Week 1 and Edit answers, each a sheet. The phases' dates are on Preview Week 1 only.
+- **Your plan.** One athlete performs the three phases, about half the screen tall, with no court. Under it: the position alone, or category and level without one, the plan's length, one line that follows the move, and a line for each phase that fills with it, over its name. Save stays at the bottom, over Preview Week 1 and Edit answers, each a sheet. The phases' dates are on Preview Week 1 only.
 - **Today.** The Today scoreboard, or the streak once the day is done or on a rest day (both below). No play and no court. The date is the heading, in Overline. No plan week (Program has it), no phase word on the board or the heading, no week bars. The only lines that name a phase are the check-in card (“Your Build phase is over”, “A 3-step check-in unlocks Train”, “Start check-in ›”: one bordered card, pressable end to end, the action in `marker` text, never a fill) and the locked line (“Unlocks after your Train check-in.”), because there the phase is the news. The tab bar opens Program.
 - **Program.** The Program tab: two views of one schedule, Week first, with the Week | Month switch at the top left and the feedback flag at the top right. Every visit opens on this week. Week is its dates between two arrows, then where it is in the plan (“Sharpen · Week 2 of 4”; a week that holds the end of one plan week and the start of the next names both, “Build · Weeks 1–2 of 4” or “Build week 4, then Train week 1”), then seven rows, Sunday to Saturday, each workout with a grip and Move. On another week, “Back to this week” in `marker` takes a row that is always there, so nothing moves; right after the First Run saves, the same row says what is up next. A locked phase’s week says when it opens, and its workouts are muted but still open. Month is a wall calendar the athlete crosses off: a hand-drawn cross for a finished workout, one stroke for one not finished, a drawn ring on today, and the workouts ahead, each its first word on a soft tile where its cross will land, fainter when it can’t move. Where a phase starts, its name sits on a thin line over that week, with a lock while it is locked. The phase the athlete is in is the one in `marker`: its name, its line and its tiles. Every other phase is in the words, and so are the crosses and the ring. Under the month, the tapped day: its date, then each workout. A finished or unfinished one is History’s row, without the date, and opens as it does there; under them, one See in History in `marker`. A workout being moved: its own day and the one under the finger take a 2pt `marker` outline, days that take it a dashed hairline (the outline stands in for the tile), and the rest of the month fades to 0.4. One line docked over the tab bar says “Pick a day for …” with Cancel, or why a move didn’t happen.
 - **Workout detail.** The session’s lifts.
@@ -90,6 +91,7 @@ An instrument screen’s ground is `instrumentBackground`. One neutral button us
 - **What’s new.** Words only: days, then a title and one line each. Nothing to press but Back.
 - **Max sheet.** A sheet on Profile.
 - **Training days sheet.** A short sheet on Profile, opened by the Training days row. The First Run's seven day tiles, Monday first, a chosen one outlined in `marker`; one line once they change, “Starts Dec 29”; Save. No workouts, totals or explanations: Program shows those.
+- **Position sheet.** A sheet on Profile the height of the screen, opened by the Position, Event or Style row under Category. The First Run's field again, one line that says what a change does, in room kept for it, and a button named for the result: Switch my plan, Save, or Keep my plan.
 - **Settings.** Appearance is Use device, Whiteboard or Chalkboard.
 - **Paywall.** A still of the athlete’s play, on the instrument ground. The still’s own ground is `boardSurface`.
 - **Sign in, Save plan, Check-in, Profile.** Nothing beyond the instrument rules.
@@ -142,6 +144,8 @@ The rule and the order it ships in: `docs/streak/SPEC.md`. The component is `com
 - **Before a workout**: the picture at 104×68 at the top of the board, then “6 weeks” in Display. The strip is 76pt tall and keeps that height while the streak loads.
 - **Workout done**: no board and no button. The picture runs edge to edge, 220 to 340pt tall by the phone's height. Under it the number at 56 with “weeks” in Display, a row with a tick and the workout's name that opens it, and the next workout.
 - **Rest day**: the same, still, over “Rest day · Up next” and that workout.
+- **On hold** (hurt or away, a switch in Profile): only this, whatever the day. The athlete sits by a small campfire, with the sport's ball beside them. Under it the number, “On hold” in Supporting, and the one button, “I’m back”.
+- **Asked once** when the fire went out: “Were you hurt or away?”, with Yes and No as text beside it, over the board.
 - **Words.** Before the first week: “Two more light it”, never a zero. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.
 - **Motion.** The picture plays its move once per finished workout, in a few seconds, then holds still. It waits until Today is in front, and a check-in comes first. The rating request waits for the next visit. Reduce Motion shows the final picture.
 - The fire trails what moves and never covers the athlete. It is always the app's own figure, never another drawing of a person. Without WebGPU the fire and the number are there without the athlete.
@@ -239,7 +243,7 @@ const theme = sportTheme('basketball', 'chalkboard')
 
 A drawing uses `SLOT_TABLE` in `lib/drawingSlots.ts`: surface, marker, finish and the athlete dot, plus a ball where the sport has one. Every seeded sport has its own playing surface. A sport that scores finishes by scoring (hoop, goal, endzone, home plate, net). Any other finishes on a line (track, pool, mat) or a flag (running, golf), and carries no ball (except golf).
 
-The ball and the sport mark are the sport's own drawing, in one colour: the ball is filled with the words, with its seams cut out in `boardSurface`.
+The ball and the sport mark are the sport's own drawing, in one colour: the ball is filled with the words, with its seams cut out in `boardSurface`. A sport mark moves only in the First Run's sport step and the position picker, once for each pick. Everywhere else it is still.
 
 ## Read aloud
 

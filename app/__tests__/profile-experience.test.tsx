@@ -26,6 +26,7 @@ jest.mock('convex/react', () => ({
 
 jest.mock('../../convex/_generated/api', () => ({
   api: {
+    streak: { setHold: 'setHold', answerAway: 'answerAway' },
     users: { setGender: 'setGender', setName: 'setName' },
     trainingDaysChange: { getTrainingDays: 'getTrainingDays' },
     userPrograms: {

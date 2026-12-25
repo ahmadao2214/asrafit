@@ -1,26 +1,36 @@
 <!doctype html>
-<html lang="en" data-study="power"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="description" content="Plan your week around your sport and try a three-exercise workout. Get two weeks of beta access without a card.">
+<html lang="en" data-theme="chalkboard"><head><meta charset="utf-8"><meta id="viewport" name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="description" content="Pick your sport and position, plan your week and try a workout. Get two weeks of beta access without a card.">
 <link rel="canonical" href="https://asrafit.app/">
 <link rel="preload" href="/fonts/BarlowCondensed.be7ab080bafcf52d.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/Archivo.5d9c359fda60a0c6.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/PlusJakartaSans.919ba3385d85a636.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/demo/89b6696cbb255b8b.js" as="script">
 <link rel="icon" href="/assets/af.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/af.png">
 <meta property="og:url" content="https://asrafit.app/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ASRAFIT · Earn your spot. Keep getting better.">
-<meta property="og:description" content="Strength training built around your sport. Plan your week and try a workout.">
+<meta property="og:description" content="Strength training built around your sport and position. Plan your week and try a workout.">
 <meta property="og:image" content="https://asrafit.app/assets/asrafit.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="waitlist-endpoint" content="https://fleet-mallard-22.convex.site/waitlist"><title>ASRAFIT · Strength training for your sport</title>
-<style>@font-face{font-family:Barlow;src:url(/fonts/BarlowCondensed.be7ab080bafcf52d.woff2) format("woff2");font-weight:700;font-display:swap}@font-face{font-family:Archivo;src:url(/fonts/Archivo.5d9c359fda60a0c6.woff2) format("woff2");font-weight:400 900;font-display:swap}
+<script>try{if(localStorage.getItem('asrafit-board')==='whiteboard')document.documentElement.dataset.theme='whiteboard'}catch{}</script>
+<style>@font-face{font-family:Barlow;src:url(/fonts/BarlowCondensed.be7ab080bafcf52d.woff2) format("woff2");font-weight:700;font-display:swap}@font-face{font-family:Jakarta;src:url(/fonts/PlusJakartaSans.919ba3385d85a636.woff2) format("woff2");font-weight:400 800;font-display:swap}
 *{box-sizing:border-box}
-html{--ink:#1b1b18;--page:#f3f1eb;--paper:#fffef9;--accent:#bc401e;--line:#dedcd3;--faint:#65645f;--display:Barlow,Impact,sans-serif;--gap:clamp(18px,5vw,88px);font:17px/1.42 Archivo,Arial,sans-serif;letter-spacing:-.017em;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased}
-body,h1,h2,h3,p,figure{margin:0}a,button,input,select{font:inherit;color:inherit;letter-spacing:inherit;touch-action:manipulation}button,input,select{padding:0;border:0;min-width:0;background:transparent}a{color:inherit;text-underline-offset:4px}button,select,summary,a{cursor:pointer}button{min-height:44px}svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
-[hidden]{display:none!important}:focus-visible{outline:3px solid #2575bf;outline-offset:2px}
+html{--gap:clamp(18px,5vw,88px);font:17px/1.42 Jakarta,system-ui,sans-serif;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased;--page:#f4f1ee;--paper:#fdf7f1;--ink:#25211d;--faint:#6a6158;--accent:#a92f0d;--line:#ddd3c9;--on:#fff;--display:Barlow,"Arial Narrow",Impact,sans-serif}
+body,h1,h2,h3,p,figure{margin:0}
+a,button,input,select{font:inherit;color:inherit;letter-spacing:inherit;touch-action:manipulation}
+button,input,select{padding:0;border:0;min-width:0;background:transparent}
+a{color:inherit;text-underline-offset:4px}
+button,select,summary,a{cursor:pointer}
+button{min-height:44px}
+svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #2575bf;outline-offset:2px}
 .shell{width:min(1240px,100% - var(--gap)*2);margin:auto}
-.row,.action,.brand,.join,.back{display:flex;align-items:center;gap:10px}.row{justify-content:space-between}
+.row,.action,.brand,.join,.back{display:flex;align-items:center;gap:10px}
+.row{justify-content:space-between}
 header{position:absolute;inset:env(safe-area-inset-top) 0 auto;z-index:3}
 header .row{height:92px}
 .brand{font:700 29px/1 var(--display);letter-spacing:-.03em;text-decoration:none;transform:skew(-8deg);gap:6px;text-transform:uppercase}
@@ -29,34 +39,37 @@ header .action{font-size:15px;font-weight:600;min-height:44px;text-decoration:no
 h1,h2,h3{font:700 1em/.94 var(--display);letter-spacing:-.031em}
 h1{font-size:clamp(56px,6.95vw,96px);text-transform:uppercase}
 h1 span{display:block;white-space:nowrap}
-h1 em{display:inline-block;transform:skew(-8deg);color:var(--accent);font-style:normal}
+h1 em{display:inline-block;transform:skew(-8deg);font-style:normal}
 .copy p{font-size:clamp(18px,1.5vw,22px);margin:24px 0 29px;letter-spacing:-.028em}
-.join{width:fit-content;background:var(--ink);color:white;justify-content:center;font-size:17px;font-weight:650;min-height:56px;gap:24px;border-radius:50px;padding:0 25px 0 29px}
+.join{justify-content:center;font-size:17px;font-weight:650;border-radius:50px;--a:var(--accent)}
 .join svg,.try svg{width:19px;transition:transform .2s}
-@media(hover:hover){.join:hover svg,.try:hover svg{transform:translateX(3px)}button:hover:not(.join,.day,.try){color:var(--accent)}}
+@media(hover:hover){
+ .join:hover svg,.try:hover svg{transform:translateX(3px)}
+ button:hover:not(.join,.day,.try){color:var(--accent)}
+}
 button:active{opacity:.76}
 .scene{position:relative;overflow:clip}
 .stage{display:grid;grid-template-columns:1.23fr 1fr;align-items:center;padding-block:112px 66px;min-height:100svh}
 .pin .stage{position:sticky;top:0;padding-block:0;height:100svh}
-.pin .scene{height:245svh}
 .copy{z-index:1}
 /* In the unpinned layout, the phone stacks every demo screen in one column. */
-@media(min-width:841px){html:not(.pin) .copy{align-self:start}}
+@media(min-width:841px){
+ html:not(.pin) .copy{align-self:start}
+}
 .rail{position:relative;display:flex;align-items:center;justify-content:center}
-.phone{width:min(100%,398px);position:relative;border-radius:52px;background:linear-gradient(120deg,#b7b4ad,#4b4945 14%,#dddcd4 33%,#88847c 48%,#45443f 84%,#bab8af);padding:4px;box-shadow:0 1px 0 1px #22221f,0 17px 24px -12px #30291430,0 48px 54px -26px #332b1836;isolation:isolate}
-.glass{border-radius:49px;border:7px solid #171715;background:var(--paper);overflow:hidden;position:relative}
-.system{height:45px;display:flex;align-items:center;justify-content:space-between;padding-inline:8%;font-size:14px;font-weight:750;letter-spacing:-.03em;position:relative}
-.system:before{content:"";background:#111;width:28%;height:24px;border-radius:20px;position:absolute;left:36%}
+.phone{width:min(100%,398px);position:relative;border-radius:52px;background:linear-gradient(120deg,#b7b4ad,#4b4945 14%,#dddcd4 33%,#88847c 48%,#45443f 84%,#bab8af);padding:4px;box-shadow:0 1px 0 1px #22221f,0 17px 24px -12px #30291430,0 48px 54px -26px #332b1836;isolation:isolate;container-type:inline-size}
+.glass{border-radius:49px;border:7px solid #171715;background:var(--paper);position:relative}
+.system{display:flex;align-items:center;justify-content:space-between;padding-inline:8%;font-size:14px;font-weight:750;letter-spacing:-.03em;position:relative}
+.system:before{content:"";background:#111;border-radius:20px;position:absolute}
 .system svg{width:53px;height:16px}
 .home{height:21px;display:grid;place-items:center}
 .home:after{content:"";width:32%;height:4px;border-radius:2px;background:#222}
 .viewport{position:relative;min-height:0}
-.pin .viewport{height:clamp(494px,66svh,574px)}
-.screen{padding:9px 20px 11px;display:flex;flex-direction:column;background:var(--paper);gap:16px;min-width:0}
-.pin .screen{position:absolute;inset:0}
-.screen h2{font-size:37px;letter-spacing:-.025em}
+.screen{display:flex;flex-direction:column;min-width:0}
+.pin .screen{position:absolute;inset:0;visibility:var(--vis,visible)}
+.screen h2{letter-spacing:-.025em}
 .pair{display:grid;grid-template-columns:1fr 1.1fr;gap:8px}
-.field{border:1px solid #cbc8c0;background:#fff;border-radius:10px;position:relative;display:flex;align-items:center;font-size:16px;min-width:0;height:48px}
+.field{border:1px solid #cbc8c0;border-radius:10px;position:relative;display:flex;align-items:center;font-size:16px;min-width:0;height:48px}
 .field svg{height:16px;width:16px;position:absolute;right:9px;pointer-events:none}
 .field span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 28px 0 11px;letter-spacing:-.03em;color:var(--faint)}
 .field:focus-within{outline:2px solid #2575bf;outline-offset:1px}
@@ -64,27 +77,15 @@ button:active{opacity:.76}
 .field input,.field select{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
 .field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
 .caption{font-size:15px;font-weight:650;margin-bottom:7px}
-.days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.day{font-size:14px;font-weight:650;position:relative;isolation:isolate}
+.days{display:grid;grid-template-columns:repeat(7,1fr)}
+.day{font-weight:650;position:relative;isolation:isolate}
 .day:before{content:"";position:absolute;inset:0;margin:auto;aspect-ratio:1;width:min(95%,42px);background:#eeede7;border-radius:50%;z-index:-1}
-.day[aria-pressed=true]{color:white}
 .day[aria-pressed=true]:before{background:var(--ink)}
-.plan{display:flex;flex:1;flex-direction:column;justify-content:center;min-height:0;border-top:1px solid var(--line);padding-top:16px}
-#planTitle{font-size:26px;line-height:1.04;overflow-wrap:anywhere}
-.chart{flex:1;display:grid;grid-template-columns:26px 1fr;gap:7px;min-height:122px;max-height:200px;margin:12px 0 2px}
-.scale,.grid{display:grid;grid-template-rows:repeat(7,1fr);gap:4px}
-.scale span{font-size:12px;line-height:1;align-self:center;color:var(--faint)}
-.scale .on{font-weight:700;color:var(--ink)}
-.grid{flex:1;position:relative}
-.grid i{border-radius:3px;background:#ecebe6;position:relative}
-.grid i.hit{background:#343531}
-.grid i.next{background:var(--accent);box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--accent);z-index:1}
-.grid i.after{opacity:.25}
-.phases{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 0 33px;gap:6px}
-.phases span{font-size:13px;font-weight:650;border-top:2px solid;padding-top:3px}
-.try{display:flex;align-items:center;justify-content:center;gap:12px;min-height:48px;width:100%;background:var(--ink);border-radius:24px;color:white;font-weight:650;font-size:16px}
+.plan{border-top:1px solid var(--line)}
+#planTitle{overflow-wrap:anywhere;letter-spacing:-.025em}
+.try{display:flex;align-items:center;justify-content:center;gap:12px;min-height:48px;width:100%;font-weight:650;font-size:16px}
 .notice{font-size:14px;color:#733214;line-height:1.2}
-.lift{z-index:2;gap:10px}
+.lift{z-index:2;gap:10px;isolation:isolate}
 .lift .row{font-size:15px;font-weight:580}
 .back{gap:4px;font-weight:650}
 .back svg{width:17px;transform:rotate(180deg)}
@@ -92,15 +93,14 @@ button:active{opacity:.76}
 .demo img{position:absolute;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .demo button{position:absolute;bottom:0;right:0;border-radius:50%;display:grid;place-items:center;width:44px;border:1px solid var(--line);background:#ffffffde}
 .step{display:flex;gap:13px;align-items:center}
-.step b{min-width:2ch;font-size:21px;text-align:center}.step button{width:44px;border:1px solid #cbc9bf;border-radius:50%;font-size:24px}
-#feedback{margin-left:auto;color:var(--accent)}
+.step b{min-width:2ch;font-size:21px;text-align:center}
+.step button{width:44px;border:1px solid #cbc9bf;border-radius:50%;font-size:24px}
 .pin .lift{clip-path:inset(50%);will-change:clip-path}
 .pin #work>:not(#lineup),.pin #lineup .choose span,.pin #lineup .grip{opacity:var(--labels,1)}
 .pin .lift>*:not(.demo),.pin .demo button{opacity:var(--parts,1)}
 .pin .demo img{transform:var(--shift,none)}
-html:not(.pin) .demo{height:295px;flex:none}
+html:not(.pin) .demo{flex:none}
 html:not(.pin) .lift{border-top:1px solid var(--line);margin-top:12px}
-html:not(.pin) .chart{height:170px;flex:none}
 #faq{background:var(--paper);position:relative}
 .faq{display:grid;grid-template-columns:1fr 1.1fr;gap:7%;padding:108px 0}
 .faq h2{font-size:clamp(50px,5.8vw,94px);text-transform:uppercase}
@@ -114,7 +114,8 @@ details[open] summary:after{content:"−"}
 details p{color:#50504b;max-width:49ch}
 details p+p{margin-top:-10px!important}
 footer{padding:24px 0 calc(30px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex-wrap:wrap}
-footer nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}footer nav{align-items:center;display:flex;gap:5px 19px;flex-wrap:wrap;font-size:14px}
+footer nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+footer nav{align-items:center;display:flex;gap:5px 19px;flex-wrap:wrap;font-size:14px}
 dialog{color:var(--ink);border:0;border-radius:20px;background:var(--paper);padding:0;margin:auto;max-height:92svh;width:min(430px,94vw);max-width:94vw;overscroll-behavior:contain}
 html:has(dialog[open]){overflow:hidden}
 dialog::backdrop{background:#13130f73}
@@ -124,39 +125,41 @@ dialog::backdrop{background:#13130f73}
 [data-close]{font-size:22px;width:44px}
 .pad h2{font-size:40px;margin:0 0 17px}
 .doc{width:min(720px,94vw);overflow-wrap:anywhere}
-.doc h1{font-size:44px}.doc h2{font-size:28px;margin:28px 0 12px}.doc p{margin:12px 0}.doc h3{font-size:24px}
+.doc h1{font-size:44px}
+.doc h2{font-size:28px;margin:28px 0 12px}
+.doc p{margin:12px 0}
+.doc h3{font-size:24px}
 .route{display:flex;align-items:center;gap:12px;padding:15px 14px;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-size:16px;font-weight:650;margin:10px 0}
-.route.main{color:white;background:var(--ink)}
 .route small{display:block;font-weight:400;opacity:.87;font-size:14px;margin-top:2px}
 .route svg:last-child{margin-left:auto}
-.available{font-size:14px;margin-top:18px;display:flex;gap:8px;color:var(--faint)}
 #links h2{margin-bottom:20px}
 #phone{display:flex;align-items:center;gap:16px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 #phone p{font-size:15px;line-height:1.4;margin:5px 0 0;color:var(--faint)}
 .qr-svg{flex:none;width:148px;height:148px;stroke:none;display:block}
-@media(max-width:390px){#phone{flex-direction:column;text-align:center}}
-@media(min-width:841px) and (max-height:735px){.pin .viewport{height:476px}.pin .screen{gap:10px}.pin .phone{width:355px}.pin .stage{padding-top:45px}}
-@media(min-width:841px) and (max-width:1050px){.stage{gap:3%;grid-template-columns:1.12fr 1fr}.screen{padding-inline:16px}.copy p{font-size:18px}}
+@media(max-width:390px){
+ #phone{flex-direction:column;text-align:center}
+}
+@media(min-width:841px) and (max-width:1050px){
+ .stage{gap:3%;grid-template-columns:1.12fr 1fr}
+ .copy p{font-size:18px}
+}
 @media(max-width:840px){
- header{position:relative;inset:auto;padding-top:env(safe-area-inset-top)}header .row{height:65px}.brand{font-size:24px}.brand svg{width:31px}.shell{width:min(100% - 40px,630px)}
+ header{position:relative;inset:auto;padding-top:env(safe-area-inset-top)}
+ header .row{height:65px}
+ .brand{font-size:24px}
+ .brand svg{width:31px}
+ .shell{width:min(100% - 40px,630px)}
  .stage,.pin .stage{display:block;min-height:0;height:auto;width:100%;position:static;padding:0}
  .scene,.pin .scene{height:auto}
  .copy{text-align:center;padding:clamp(23px,4.9svh,65px) 0 0}
  h1{font-size:min(11.6vw,74px);line-height:.96}
  .copy p{font-size:clamp(16px,4.45vw,20px);margin:16px 10px 19px}
- .join{margin-inline:auto;min-height:50px;font-size:16px;gap:17px}
+ .join{margin-inline:auto;font-size:16px}
  .rail{padding-block:40px 55px}
- .pin .rail{height:calc(235svh + 95px);display:block;padding-block:35px 0}
+ .pin .rail{display:block;padding-block:35px 0}
  .phone{margin:auto;width:min(100% - 34px,390px);border-radius:46px}
  .glass{border-radius:43px;border-width:6px}
- .system{height:41px}
  .pin .phone{position:sticky;top:var(--stick,16px)}
- .pin .viewport{height:clamp(458px,100svh - 128px,540px)}
- .screen{padding:8px 16px 10px;gap:15px}
- .screen h2{font-size:34px}
- .day{font-size:13px}
- .days{margin-inline:-6px;gap:0}
- .plan{padding-top:12px}
  .faq{display:block;padding:58px 0}
  .faq>div:first-child{text-align:center;margin-bottom:44px}
  .faq p{margin:11px 0 22px}
@@ -165,56 +168,54 @@ dialog::backdrop{background:#13130f73}
 @media(max-width:370px),(max-width:840px) and (max-height:665px){
  .copy{padding-top:14px}
  .copy p{margin-block:13px 15px;font-size:16px}
- .screen,.pin .screen{padding-inline:11px;gap:9px}
  .phone{width:min(100% - 22px,365px)}
  .field{height:44px}
  .field span{font-size:15px;padding:0 22px 0 7px}
  .field svg{right:6px;width:14px}
- .screen h2{font-size:30px}
- #planTitle{font-size:24px}
- .chart{gap:4px;grid-template-columns:22px 1fr;margin-top:9px}
- .scale span{font-size:11px}
- .phases{margin-left:26px;margin-top:8px}
- .grid,.scale{gap:3px}
- .day{font-size:12px}
  .pad{padding-inline:15px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-
 .rail,.copy{min-width:0}
 @media(min-width:841px) and (max-width:1100px){
  .stage{grid-template-columns:minmax(0,1fr) minmax(330px,40%);gap:4%}
  .copy h1{font-size:min(6.3vw,calc((90vw - 368px)/7.78))}
- .pin .phone{width:min(100%,385px)}
  .rail .screen{padding-inline:12px}
  .field span{font-size:15px;padding-left:8px}
  .field svg{right:7px;width:14px}
 }
-@media(min-width:1101px){.copy h1{font-size:min(6.5vw,87px)}}
-@media(max-width:840px){.scene{padding-bottom:4px}}
-@media(max-width:365px){.day{font-size:12px}.field span{font-size:14px}.field{overflow:hidden}.field svg{width:12px;right:4px}.field span{padding-right:16px}}
-.lift{isolation:isolate}
+@media(min-width:1101px){
+ .copy h1{font-size:min(6.5vw,87px)}
+}
+@media(max-width:840px){
+ .scene{padding-bottom:4px}
+}
+@media(max-width:365px){
+ .field span{font-size:14px;padding-right:16px}
+ .field{overflow:hidden}
+ .field svg{width:12px;right:4px}
+}
 .lift:before{content:"";position:absolute;inset:0;pointer-events:none;background:var(--accent);opacity:var(--glow,0);z-index:-1}
 .plan{position:relative}
 :focus-visible{outline-color:#343431}
-.join{--a:#c63c15;min-height:56px;background:var(--a);padding:6px 7px 6px 24px;gap:20px;box-shadow:inset 0 1px 0 #fff3,inset 0 -2px 0 #77230755,0 3px 5px #82280813;transition:background-color .16s ease-out,transform .16s ease-out}
-.join svg{background:#fff9ee;color:var(--a);padding:11px;border-radius:50%;width:43px;height:43px;stroke-width:2.4;transform:rotate(-30deg);transition:transform .2s ease-out}
-@media(hover:hover){.join:hover{background:#b13210}.join:hover svg{transform:rotate(0)}}
+.join{min-height:56px;padding:6px 7px 6px 24px;gap:20px;transition:background-color .16s ease-out,transform .16s ease-out}
+.join svg{padding:11px;border-radius:50%;width:43px;height:43px;stroke-width:2.4;transform:rotate(-30deg);transition:transform .2s ease-out}
+@media(hover:hover){
+ .join:hover{filter:brightness(1.08)}
+ .join:hover svg{transform:rotate(0)}
+}
 .join:active,.try:active{transform:scale(.96);opacity:1}
 .try{transition:transform .16s ease-out}
-.system,.day,.when,.month,.date-cell,.book,.agenda,.slot{font-variant-numeric:tabular-nums}
+.system,.day,.when,.month,.date-cell,.book,.slot{font-variant-numeric:tabular-nums}
 .system:before{height:27px;width:30%;left:35%}
 .system{height:49px}
 .pin .phone{width:min(100%,396px,max(304px,(100svh - 102px)*.48158));aspect-ratio:70.6/146.6}
 .pin .glass{display:flex;flex-direction:column;height:100%}
 .pin .viewport{flex:1;height:auto;min-height:0}
 .pin .stage{padding-top:48px}
-.phone{container-type:inline-size}
 .screen,.pin .screen{padding:12px 20px;gap:20px}
 .screen h2{font-size:38px}
 .plan{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:start;padding-top:10px}
 #chart{display:flex;flex-direction:column;flex:1;min-height:0;max-height:none;gap:0;margin:0;position:relative}
-#planTitle{font:700 25px/1.12 var(--display);letter-spacing:-.025em}
+#planTitle{font:700 25px/1.12 var(--display)}
 .book{display:flex;align-items:center;justify-content:space-between;gap:3px;margin-right:-9px}
 .pager{display:flex;align-items:center}
 .pager button{display:grid;place-items:center;width:44px}
@@ -224,42 +225,26 @@ dialog::backdrop{background:#13130f73}
 #grid{height:100%;position:relative;display:grid;min-height:0;gap:0}
 #grid.week{grid-template-rows:repeat(7,minmax(0,1fr))}
 .slot{display:grid;align-items:center;grid-template-columns:36px 36px minmax(0,1fr);gap:7px;border-top:1px solid #1e1e1710;font-size:15px}
-.slot .label{color:#66645e;font-weight:500;font-size:14px}
+.slot .label{font-weight:500;font-size:14px}
 .slot .when{height:30px;width:30px;display:grid;place-items:center;justify-self:center;font-weight:650;border-radius:50%}
 .slot .what{padding-left:5px;font-weight:640}
-.slot.off .what{color:#77746d;font-weight:400}
-.slot.off .when{color:#77746d;font-weight:450}
-.slot.train .when,.month .train .when{background:#f8e4d9;color:#973514}
-.train .when.next,.agenda .next{color:white;background:var(--accent)}
+.slot.off .what{font-weight:400}
+.slot.off .when{font-weight:450}
 .slot.event .what{color:var(--accent)}
 .month{grid-template-columns:repeat(7,1fr);grid-template-rows:24px repeat(var(--weeks),minmax(0,1fr))}
 .month>span{align-self:center;text-align:center;font-size:13px;color:var(--faint)}
 .date-cell{display:grid;place-items:center;font-size:15px}
 .date-cell .when{width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
 .date-cell.train{font-weight:650}
-.date-cell.event .when{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.date-cell.event .when{color:var(--accent)}
 .date-cell.past{color:#9b9993}
-.key{display:flex;align-items:center;gap:14px;font-size:13px;line-height:18px;margin-top:10px}
-.key span{display:flex;gap:6px;align-items:center}
-.key span:before{content:"";width:9px;height:9px;border-radius:50%;background:#f1c8b5}
-.key span:last-child:before{background:transparent;border:1px solid var(--accent)}
-#grid.agenda{grid-template-rows:repeat(3,minmax(0,1fr));gap:0}
-.session{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
-.session .stamp{height:56px;width:52px;display:grid;align-content:center;text-align:center;font-size:12px;font-weight:650;line-height:1.1;background:#f2efe7;border-radius:12px;flex:none}
-.session .stamp.next{background:var(--accent);color:white}
-.stamp b{font:700 26px/1.08 var(--display)}
-.session strong{display:block;font-size:16px;line-height:1.22}
-.session small{display:block;color:#686660;font-size:14px;margin-top:3px}
-#grid.empty{place-items:center;grid-template-rows:auto;color:var(--faint);text-align:center;font-size:15px}
 #openLift:disabled{opacity:.44;cursor:default}
 html:not(.pin) #chart{flex:none;height:308px}
 html:not(.pin) .phone{min-width:0}
-.day{min-height:44px}
 .demo button[aria-label=Play] svg{margin-left:3px}
 @media(max-width:840px){
  .pin .stage{padding-top:0}
  .pin .phone{width:min(100% - 28px,386px,max(284px,(100svh - 32px)*.48158))}
- .pin .rail{height:calc(240svh + 95px)}
  .join{min-height:52px;padding:6px 7px 6px 23px;gap:17px}
  .join svg{width:40px;height:40px;padding:10px}
 }
@@ -268,36 +253,29 @@ html:not(.pin) .phone{min-width:0}
  .system{height:44px}
  .system:before{height:23px}
  .screen h2{font-size:34px}
- .field{height:46px}.field span{font-size:15px;padding-left:8px}
+ .field{height:46px}
+ .field span{font-size:15px;padding-left:8px}
  .field svg{width:14px;right:6px}
  .slot{grid-template-columns:30px 32px minmax(0,1fr);gap:5px;font-size:14px}
  .slot .label{font-size:13px}
- .day{font-size:13px}
- .days{margin-inline:-8px}
- .session{gap:11px}
- .session strong{font-size:15px}
- .session small{font-size:13px}
  .date-cell .when{width:27px;height:27px}
 }
 @container(max-width:301px){
  .screen,.pin .screen{gap:9px;padding:4px 10px 6px}
  .plan{padding-top:1px}
  .system{height:38px}
- .field{height:44px}.field span{padding:0 19px 0 6px;font-size:14px}
+ .field{height:44px}
+ .field span{padding:0 19px 0 6px;font-size:14px}
  .field svg{right:4px;width:12px}
  .screen h2{font-size:30px}
  .caption{margin-bottom:2px}
- #planTitle{font-size:22px}
- .day{font-size:12px}
  .slot .when,.date-cell .when{width:24px;height:24px;font-size:13px}
  .date-cell{font-size:13px}
- .key{margin-top:5px}
- .session .stamp{width:45px;height:48px}
- .session strong{font-size:14px}
- .session small{margin-top:2px}
  .try{min-height:44px}
 }
-@media(prefers-reduced-motion:reduce){.join:active,.try:active{transform:none}}
+@media(prefers-reduced-motion:reduce){
+ .join:active,.try:active{transform:none}
+}
 @media(max-width:840px) and (max-height:608px){
  .pin .phone{width:max(262px,calc((100svh - 18px)*.48158))}
 }
@@ -312,21 +290,15 @@ html:not(.pin) .phone{min-width:0}
  .field svg{display:none}
  .slot{gap:3px;font-size:13px;grid-template-columns:27px 27px minmax(0,1fr)}
  .slot .what{padding-left:2px}
- .day{font-size:11.5px}
  .day:before{width:94%}
  .month{grid-template-rows:20px repeat(var(--weeks),minmax(0,1fr))}
  .date-cell .when{width:23px;height:23px}
- .stamp b{font-size:21px}
 }
 #grid.month i{border:0}
-.slot.off .what,.slot.off .when{color:#68665e}
 .slot.train .what{letter-spacing:-.023em}
-
-.pin .scene{height:360svh}
-@media(max-width:840px){.pin .scene{height:auto}.pin .rail{height:calc(360svh + 95px)}}
 .planner-head{gap:2px}
 .planner-head h2{font-size:clamp(25px,9.7cqw,37px)}
-.toggle{display:flex;border-radius:24px;background:#eeede7;padding:3px}
+.toggle{display:flex;border-radius:24px;padding:3px}
 .toggle button{display:grid;place-items:center;width:40px;min-height:34px;border-radius:18px;color:#615e56;position:relative}
 .toggle button:after{content:"";position:absolute;inset:-5px 0}
 .toggle button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #211b111f}
@@ -334,13 +306,15 @@ html:not(.pin) .phone{min-width:0}
 .days{margin-inline:-2px;gap:4px}
 .day,.day[aria-pressed=true]{display:grid;place-items:center;align-content:center;gap:3px;min-height:53px;border:1px solid #d5d2c9;border-radius:12px;color:#67645c;font-size:clamp(11px,3.7cqw,14px)}
 .day:before{display:none}
-.day[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.day[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
 .day svg{width:14px;height:11px;stroke-width:2.7;transform:translateY(3px) scale(.92);opacity:0}
 .day span{transform:translateY(7px)}
 .day[aria-pressed=true] svg,.day[aria-pressed=true] span{transform:none;opacity:1}
 .day svg,.day span{transition:transform .18s cubic-bezier(.23,1,.32,1),opacity .15s}
 .day:active{transform:scale(.96);opacity:1}
-@media(hover:hover) and (pointer:fine){.day:hover{border-color:var(--accent)}}
+@media(hover:hover) and (pointer:fine){
+ .day:hover{border-color:var(--accent)}
+}
 #foot{display:flex;min-height:36px;justify-content:space-between;align-items:center;gap:2px;font-size:clamp(11px,3.65cqw,14px);white-space:nowrap}
 #trainingKey{display:flex;align-items:center;gap:5px;color:var(--faint)}
 #trainingKey:before{content:'';width:10px;height:10px;border-radius:50%;background:#efbda5}
@@ -352,39 +326,18 @@ html:not(.pin) .phone{min-width:0}
 .event .when{position:relative;color:#a52c0c;font-weight:700}
 .date-cell.event .when{box-shadow:none}
 .event .ring{position:absolute;width:122%;height:122%;stroke-width:2.65;overflow:visible;stroke-dasharray:1;animation:circle .33s cubic-bezier(.25,.7,.2,1)}
-@keyframes circle{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes circle{
+ from{stroke-dashoffset:1}
+ to{stroke-dashoffset:0}
+}
 #plan{gap:clamp(9px,3.95cqw,16px)}
 #planTitle{font-size:clamp(19px,6.7cqw,26px)}
 #chart .slot .when,#chart .date-cell .when{width:clamp(21px,7.95cqw,30px);height:clamp(21px,7.95cqw,30px)}
 #plan:has(.notice:not([hidden])){gap:7px}
-.slot.event{background:#fdf0e6}
 .slot.event .label{color:#823014}
 #plan .notice{font-size:13px;line-height:1.15}
 #plan .book{flex:none}
 #plan .slot{font-size:clamp(12px,4.4cqw,16px)}
-.pin .recap{opacity:0}
-.screen.recap{overflow:hidden}
-.recap p,.context{font-size:14px;font-weight:500;color:var(--faint)}
-.recap p{margin-top:8px}
-#seal{flex:1;min-height:0;background:radial-gradient(ellipse at center,#fffaf1,#f9ece0);border-radius:18px;color:var(--accent);display:flex;justify-content:center;align-items:center;position:relative}
-#seal svg{height:98%;width:96%;position:absolute;stroke-width:3.6}
-#seal text{fill:currentColor;stroke:none;text-anchor:middle;font:700 78px var(--display);letter-spacing:-.04em}
-#seal #unit{font:700 14px Archivo,sans-serif;letter-spacing:.12em}
-#scallop{stroke-dasharray:1}
-.totals{display:flex;padding-block:6px}
-.totals>span{flex:1;text-align:center;font-size:14px;color:var(--faint);line-height:1.2}
-.totals>span+span{border-left:1px solid var(--line)}
-.totals b{display:block;font:700 33px var(--display);color:var(--ink)}
-.logbook{display:flex;flex:1;flex-direction:column;justify-content:center;gap:15px}
-.logbook h3{font-size:clamp(22px,7.6cqw,30px)}
-#histTotal{color:var(--accent);font-weight:650;font-size:15px}
-.repRow{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;height:clamp(48px,17cqw,64px);font-size:15px}
-.repRow strong{width:7ch;text-align:right;font-weight:650}
-.repRow i{flex:1;height:10px;border-radius:5px;background:#f3e9df}
-.repRow b{display:block;height:100%;border-radius:inherit;background:var(--accent);transform-origin:left;transform:scaleX(var(--grow,1))}
-#planAgain{align-self:center}
-html:not(.pin) .recap{min-height:480px;border-top:1px solid var(--line);margin-top:15px}
-html:not(.pin) #seal{min-height:210px}
 #signup{font-size:15px}
 #signup h2{margin-bottom:7px}
 #signup>p{color:var(--faint)}
@@ -408,7 +361,6 @@ html:not(.pin) #seal{min-height:210px}
  .days{gap:3px}
  .toggle button{width:33px;min-height:30px}
  #plan .caption{font-size:14px}
- .recap h2{font-size:30px}
  .slot .label,.slot .when{font-size:12px}
  #plan .plan{padding-top:0}
  #plan .book{margin-block:-3px}
@@ -428,25 +380,18 @@ html:not(.pin) #seal{min-height:210px}
  #foot,#target{font-size:10.5px}
  #trainingKey{gap:3px}
  #target{gap:3px}
- .recap p,.context{font-size:12px}
 }
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.day:active{transform:none}}
+@media(prefers-reduced-motion:reduce){
+ *,*:before,*:after{animation:none!important;transition:none!important}
+ .day:active{transform:none}
+}
 #trainingKey.showEvent{color:#ac3516;font-weight:620;gap:4px}
 #trainingKey.showEvent:before{display:none}
 #trainingKey svg{width:14px;height:14px}
-.totals>span span{font-size:inherit}
-#seal.partial #scallop{opacity:0}
-#seal.partial svg>path:not(#scallop){display:none}
-#seal.partial svg>circle{stroke-dasharray:5 5;stroke-width:2}
-.steps{margin-top:14px;display:flex;gap:6px}
-.steps i{flex:1;height:5px;background:#edeae3;overflow:hidden;border-radius:10px}
-.steps i:before{content:'';display:block;background:var(--accent);height:100%;transform-origin:left;transform:scaleX(0);transition:transform .19s cubic-bezier(.23,1,.32,1)}
-.steps i.checked:before{transform:scaleX(1)}
-@container(max-width:293px){.planner-head h2{font-size:clamp(21px,8.7cqw,25px)}}
+@container(max-width:293px){
+ .planner-head h2{font-size:clamp(21px,8.7cqw,25px)}
+}
 .glass,.pin .viewport{overflow:clip}
-.pin .recap{box-shadow:0 -15px 32px -26px #33150350}
-.pin .recap[inert]{pointer-events:none}
-.pin #lift{z-index:1}.pin #finish{z-index:2}.pin #record{z-index:3}
 #grid button{min-height:0;text-align:left}
 #grid .slot.train{position:relative;padding-right:12px}
 .slot.train>svg{position:absolute;right:-2px;color:var(--faint);width:16px;height:16px}
@@ -457,7 +402,7 @@ html:not(.pin) #seal{min-height:210px}
  .move:hover{background:#f9f7f1}
 }
 #work .back,#lift .back{font-size:15px}
-#work,#lift,#finish{gap:clamp(9px,4cqw,16px)}
+#work,#lift{gap:clamp(9px,4cqw,16px)}
 #work h2,#lift h2{font-size:clamp(25px,9cqw,35px);line-height:1.02}
 #workMeta,#orderHint{color:var(--faint);font-size:clamp(12px,4cqw,15px)}
 #workMeta{margin-top:6px}
@@ -477,53 +422,15 @@ html:not(.pin) #seal{min-height:210px}
 .held .grip{cursor:grabbing;color:var(--accent)}
 #workDate,#setNum{font-size:clamp(12px,4cqw,15px)}
 #lift .pager{margin-right:-10px}
-#lift .steps .current:before{background:#f4bea7;transform:scaleX(1)}
-#lift .steps .checked:before{background:var(--accent);transform:scaleX(1)}
 #lift .demo img{mix-blend-mode:multiply}
-#lift .demo button{background:#fff}
-#lift #feedback{font-size:13px}
-#lift .step{gap:8px}
 #lift .row{gap:4px}
-#finish{background:var(--chalk,#110c08);color:var(--chalkText,#ede7df);gap:clamp(7px,3.4cqw,14px);padding-top:4cqw}
-#finish h2{font-size:clamp(24px,8.8cqw,34px)}
-#finish p{font-size:clamp(12px,4cqw,15px);line-height:1.28}
-#stamp{margin-top:6px;opacity:.8}
-#stats,#breakdown{border:1px solid #ede7df65;border-radius:12px}
-#stats{display:flex;gap:0;padding:2.5cqw 0}
-#stats div{flex:1;line-height:1;font-size:clamp(18px,6.5cqw,25px);padding-inline:5cqw;font-variant-numeric:tabular-nums}
-#stats div+div{border-left:1px solid #ede7df42}
-#stats small{font-size:clamp(11px,3.7cqw,14px);opacity:.8;margin-top:6px;display:block}
-#board{position:relative;display:block;flex:1;min-height:0;width:100%;touch-action:pan-y;border-radius:11px;overflow:hidden;isolation:isolate;outline-color:var(--chalkText)}
-#board:active{opacity:1}
-#board canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#logged{font:600 clamp(10px,3.55cqw,13px) Archivo,sans-serif;text-transform:uppercase;letter-spacing:.1em;opacity:.75;margin-bottom:6px}
-#breakdown{padding-inline:3cqw}
-#breakdown>div{display:grid;grid-template-columns:16px 1fr max-content;align-items:center;gap:6px;min-height:clamp(30px,11.5cqw,44px);font-size:clamp(12px,4cqw,15px);line-height:1.18}
-#breakdown>div+div{border-top:1px solid #ede7df44}
-#breakdown span:last-child{opacity:.8;font-size:.93em}
-#breakdown svg{width:15px;height:15px}
-#finish #done{background:var(--chalkText);color:var(--chalk);border-radius:12px}
-.pin #work{z-index:1}
-.pin #lift{z-index:2}
-.pin #finish{z-index:3}
 .pin .screen[inert]{pointer-events:none}
 .pin .glass{background:var(--paper)}
 .pin .glass:before{content:"";position:absolute;background:var(--chalk);opacity:var(--night,0);inset:0}
-.pin .dark .system{color:var(--chalkText)}
-.pin .dark .home:after{background:var(--chalkText)}
 .pin .home{position:relative}
 html:not(.pin) #work{border-top:1px solid var(--line)}
-html:not(.pin) .move{height:96px}
-html:not(.pin) #finish{padding-block:26px}
-html:not(.pin) #board{flex:none;height:58cqw}
 @container(max-width:300px){
- #work,#lift,#finish{gap:7px}
- #finish h2{font-size:25px}
- #finish{padding-top:5px}
- #stats{padding-block:6px}
- #breakdown>div{min-height:29px;font-size:11.5px}
- #stats small{margin-top:4px}
- #reflection{font-size:12px}
+ #work,#lift{gap:7px}
  #work h2,#lift h2{font-size:23px}
  .slot.train>svg{width:12px}
  #grid .slot.train{padding-right:9px}
@@ -533,14 +440,7 @@ html:not(.pin) #board{flex:none;height:58cqw}
  #work .grip{width:40px}
 }
 .choose{user-select:none;-webkit-user-select:none}
-#lift .demo{overflow:hidden}
-#lift .demo img.portrait{width:135%;max-height:100%}
 #lift .demo img{pointer-events:none}
-#board{max-height:60cqw}
-#finish{justify-content:space-between}
-#finish .try{flex-shrink:0}
-#finish #board{min-height:130px}
-#board:focus-visible{outline-color:#fff}
 #routes .route>svg:first-child{width:24px;height:24px}
 .headerTools,#boardSwitch{display:flex;align-items:center;gap:22px}
 #boardSwitch{font-size:14px;font-weight:590;gap:9px}
@@ -549,17 +449,17 @@ html:not(.pin) #board{flex:none;height:58cqw}
 #boardSwitch[aria-checked=true] .railSwitch{background:var(--accent)}
 #boardSwitch[aria-checked=true] i{transform:translateX(15px)}
 @media(max-width:480px){
-.headerTools{gap:16px}
-#boardSwitch{font-size:13px;gap:6px}
-header .action{gap:3px;font-size:13px}
-header .brand{font-size:21px;gap:3px}
-header .brand svg{width:26px}
+ .headerTools{gap:16px}
+ #boardSwitch{font-size:13px;gap:6px}
+ header .action{gap:3px;font-size:13px}
+ header .brand{font-size:21px;gap:3px}
+ header .brand svg{width:26px}
 }
 @media(max-width:352px){
-.headerTools{gap:10px}
-header .brand{font-size:19px}
-header .brand svg{width:21px}
-#boardSwitch{font-size:12px}
+ .headerTools{gap:10px}
+ header .brand{font-size:19px}
+ header .brand svg{width:21px}
+ #boardSwitch{font-size:12px}
 }
 #moveMode{position:relative}
 #moveMode[aria-pressed=true]{color:var(--accent)}
@@ -579,8 +479,6 @@ header .brand svg{width:21px}
 #work .grip{touch-action:none}
 #lift{gap:clamp(7px,2.85cqw,12px)}
 #lift h2{min-height:1.04em;line-height:1.04;font-size:clamp(22px,8.5cqw,34px)}
-#lift .demo video{pointer-events:none;width:100%;height:100%;object-fit:contain;position:absolute;transform:var(--shift,none);mask-image:radial-gradient(ellipse 71% 70%,#000 82%,transparent 100%)}
-#lift .demo video.portrait{width:129%}
 #lift .demo button{min-height:39px;width:39px;color:var(--ink);background:var(--paper)}
 #lift .adjust{border-top:1px solid var(--line);padding-top:2.8cqw}
 #lift .step{gap:0}
@@ -597,16 +495,7 @@ header .brand svg{width:21px}
 .logrow.here{font-weight:660}
 .logrow.here span:first-child:empty{border:2px solid var(--accent)}
 .logrow span:last-child{font-variant-numeric:tabular-nums;font-size:.94em;letter-spacing:-.03em}
-#editForm .pair{margin:20px 0;gap:14px}
-#editForm label{font-size:15px;font-weight:600}
-#editForm input{display:block;font-size:20px;width:100%;padding:10px;margin-top:6px;border-radius:10px;border:1px solid var(--line);background:var(--page)}
-#stats,#breakdown{border-color:color-mix(in srgb,currentColor 36%,transparent)}
-#stats div+div,#breakdown>div+div{border-color:color-mix(in srgb,currentColor 22%,transparent)}
-#finish #breakdown>div{font-size:clamp(11px,3.8cqw,15px)}
-#finish{background:var(--paper);color:var(--ink)}
-#finish #done,.try,.route.main{background:var(--ink);color:var(--paper)}
-#board:focus-visible{outline-color:var(--ink)}
-#finish #board{min-height:100px}
+.try,.route.main{background:var(--ink);color:var(--paper)}
 #work .move img{mix-blend-mode:normal}
 @container(max-width:300px){
  #grid button.slot.train{padding-right:23px}
@@ -629,7 +518,6 @@ header .brand svg{width:21px}
  #load{font-size:12px;gap:0}
  #lift #editNumber{padding-inline:6px}
 }
-html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--ink:#f7f2e9;--faint:#b9b4ab;--line:#403c36;--accent:#ff966d}
 [data-theme=chalkboard] .home:after{background:var(--ink)}
 [data-theme=chalkboard] .system:before{background:#060605}
 [data-theme=chalkboard] .field,[data-theme=chalkboard] .toggle,[data-theme=chalkboard] #signup input[type=email],[data-theme=chalkboard] #signup select{background:#25221e;border-color:#554f48}
@@ -640,7 +528,6 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 [data-theme=chalkboard] .day[aria-pressed=false],[data-theme=chalkboard] .step button,[data-theme=chalkboard] #signup fieldset label{border-color:#504a43}
 [data-theme=chalkboard] .slot{border-color:#ffffff10}
 [data-theme=chalkboard] .train .when,[data-theme=chalkboard] .slot.event,[data-theme=chalkboard] #signup fieldset label:has(:checked){color:#ffbc99;background:#442a20}
-[data-theme=chalkboard] .train .when.next{color:#201309;background:var(--accent)}
 [data-theme=chalkboard] #target,[data-theme=chalkboard] #trainingKey.showEvent,[data-theme=chalkboard] .event .when,[data-theme=chalkboard] .event .what,[data-theme=chalkboard] #notice,[data-theme=chalkboard] #problem{color:var(--accent)}
 [data-theme=chalkboard] .move:hover{background:#211f1b}
 [data-theme=chalkboard] #submitSignup{color:#fff}
@@ -650,103 +537,153 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 #openLift.picking{background:transparent;color:var(--ink);justify-content:space-between;border-radius:0;border-top:1px solid var(--line);font-size:15px}
 #openLift.picking span:last-child{color:var(--accent)}
 #openLift.picking span:first-child{font-weight:530}
-[data-study="plan"] .copy>p,[data-study="power"] .copy>p{max-width:25em;text-wrap:balance}
-.result{display:grid;align-items:center;grid-template-columns:auto 1fr;gap:24px;text-align:left;border-block:1px solid var(--line);padding:24px 0 19px;margin-top:clamp(32px,6.7svh,80px);max-width:535px}
-.result b{color:var(--accent);font:700 clamp(54px,5.6vw,84px)/1 var(--display);letter-spacing:-.04em;text-transform:uppercase;white-space:nowrap}
-.copy .result p{margin:0;font-size:clamp(16px,1.29vw,19px);line-height:1.36;letter-spacing:-.018em;text-wrap:pretty}
-.sourceBtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--faint);font-size:14px;font-weight:520;text-decoration:underline;text-underline-offset:4px}
-.sourceBtn svg{width:15px;height:15px;transform:rotate(-42deg)}
-.result .sourceBtn{margin-bottom:-10px}
-.studyJump{display:inline-flex;align-items:center;gap:6px;font-size:16px;font-weight:570;min-height:44px}
+.copy>p{max-width:25em;text-wrap:balance}
 .choices{display:flex;align-items:center;gap:28px}
 .choices .join{margin-inline:0}
 /* Under the buttons whenever the page sits at the top: scrolling plays the phone. */
 .copy{position:relative}
 .scrollCue{position:absolute;top:calc(100% + 26px);left:0;display:flex;align-items:center;font-size:15px;font-weight:620;color:var(--ink);pointer-events:none;user-select:none;opacity:0;transition:opacity .18s ease-out}
 .scrollCue.on{opacity:.8;transition-duration:.4s;transition-timing-function:cubic-bezier(.23,1,.32,1)}
-.research{background:var(--paper);scroll-margin-top:0}
-.research .inside{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;padding-block:clamp(48px,6vw,94px);border-bottom:1px solid var(--line)}
-.research h2,.faq .final{font-size:clamp(52px,5.5vw,82px);line-height:.98;text-transform:uppercase;letter-spacing:-.034em;text-wrap:balance}
-.research h2 em,.final em{display:inline-block;color:var(--accent);transform:skew(-8deg);font-style:normal}
-.research p{margin:18px 0 3px;font-size:clamp(18px,1.55vw,22px);line-height:1.44;letter-spacing:-.02em;max-width:23em;text-wrap:pretty}
-.research .sourceBtn{color:var(--accent);font-size:16px}
+.faq .final{line-height:.98;text-transform:uppercase;letter-spacing:-.034em;text-wrap:balance}
+.final em{display:inline-block;color:var(--accent);transform:skew(-8deg);font-style:normal}
 .faq .final{font-size:clamp(43px,4.9vw,72px)}
 .faq .final+p{font-size:18px;letter-spacing:-.02em}
-#cite{max-width:min(460px,100% - 28px)}
-#cite h2{font-size:34px;line-height:1.05}
-#cite p{font-size:16px;line-height:1.48;margin-top:14px}
-#cite a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);margin-top:10px}
 @media(max-width:840px){
- [data-study="plan"] .copy>p,[data-study="power"] .copy>p{max-width:min(92%,23em);margin-inline:auto}
+ .copy>p{max-width:min(92%,23em);margin-inline:auto}
  .choices{justify-content:center;gap:20px}
- .studyJump{font-size:15px}
  .copy{position:relative}
  .scrollCue{top:calc(100% + 10px);right:0;justify-content:center;font-size:14px}
- .result{width:min(100% - 40px,440px);margin:32px auto 0;gap:17px;padding-block:18px 12px}
- .result b{font-size:clamp(42px,13vw,62px)}
- .copy .result p{font-size:15px}
- .result .sourceBtn{font-size:13px}
- .pin[data-study="plan"] .rail{padding-top:35px}
- .research .inside{display:flex;flex-direction:column;gap:24px;padding:46px 0 36px;max-width:485px}
- .research h2,.faq .final{font-size:clamp(38px,10.5vw,58px)}
- .research p{font-size:17px;margin-top:13px}
-
+ .faq .final{font-size:clamp(38px,10.5vw,58px);max-width:11.6em;margin:auto}
  .faq .final+p{font-size:16px}
- .faq .final{max-width:11.6em;margin:auto}
 }
-@media(max-width:357px){.choices{gap:14px}.choices .join{font-size:14px;gap:12px;padding-left:15px}.result{gap:13px}.copy .result p{font-size:14px}}
-@media(min-width:841px) and (max-height:730px){.result{margin-top:25px;padding-block:15px}.copy .result p{font-size:16px}}
-
-.research .inside{grid-template-columns: .83fr 1.17fr;gap:6%}
-.progression{width:100%;min-width:0}
-.progression>.row{padding-bottom:17px}
-.pickSport{position:relative;display:inline-flex;align-items:center;gap:12px;font-weight:600;border:1px solid var(--line);border-radius:24px;padding:0 16px;min-height:44px}
-.pickSport:focus-within{outline:2px solid var(--accent);outline-offset:3px}
-.pickSport select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
-.pickSport svg{width:17px}
-#motionSwitch{display:grid;place-items:center;width:44px;margin-right:-6px}
-#motionSwitch svg{width:18px;height:18px}
-.pathway{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-inline:-3%;text-align:center}
-.pathway figure{min-width:0;overflow:visible}
-.pathway video{display:block;width:100%;aspect-ratio:1;object-fit:contain;margin:8px auto 6px;mask-image:radial-gradient(ellipse 70% 70%,#000 65%,transparent 100%)}
-.pathway video:is([data-slug=box_jump],[data-slug=broad_jump]){transform:scaleX(-1)}
-.pathway figcaption{max-width:14ch;margin:auto;font-size:clamp(14px,1.22vw,18px);letter-spacing:-.017em;line-height:1.2;font-weight:570;text-wrap:balance}
-.transfer{border-top:1px solid var(--line);margin-top:24px;padding:20px 0}
-.transfer h3{font-size:clamp(31px,3.2vw,46px);text-transform:uppercase;line-height:1.02}
-.transfer p{font-size:clamp(16px,1.4vw,20px);margin:7px 0 0;max-width:40ch;line-height:1.36}
-@media(max-width:840px){
- .research .inside{align-items:stretch;gap:18px;padding-block:35px}
- .research h2 br{display:none}
- .research h2{max-width:11em}
- .research h2 br+em{margin-left:.11em}
- .progression>.row{padding-bottom:20px}
- .pathway video{width:117%;margin:3px -8.5% 6px}
- .pathway video.wide{width:100%;margin:calc(8.5% + 3px) auto calc(8.5% + 6px)}
- .pathway figcaption{font-size:clamp(13px,3.65vw,16px);max-width:12ch}
- .transfer{padding:16px 0 18px;margin-top:19px}
- .transfer p{margin-top:5px}
+@media(max-width:357px){
+ .choices{gap:14px}
+ .choices .join{font-size:14px;gap:12px;padding-left:15px}
 }
 #grid:not(.rearrange) .dayGrip{display:none}
 #grid:not(.rearrange) button.slot.train{padding-right:8px}
 #grid:not(.rearrange) button[data-date]{touch-action:pan-y pinch-zoom}
-.pathway figure{position:relative;overflow:visible}
-.pathway video{pointer-events:none}
-@media(max-width:840px){
- .pathway video:not(.wide){clip-path:inset(0 7.4%)}
-}
-.pathway figure:not(:last-child):after{content:'';position:absolute;right:0;top:41%;transform:translate(50%,-50%);width:clamp(12px,2vw,19px);height:12px;background:var(--faint);clip-path:polygon(0 43%,76% 43%,55% 10%,64% 0,100% 50%,64% 100%,55% 90%,76% 57%,0 57%);z-index:1}
-.progression>.row{padding-bottom:5px}
-.transfer{position:relative;text-align:center;padding:23px 0 0;margin-top:31px}
-.transfer:before{content:'';position:absolute;top:-5px;left:calc(50% - 5px);width:9px;height:9px;transform:rotate(45deg);background:var(--paper);border-right:1px solid var(--accent);border-bottom:1px solid var(--accent);outline:6px solid var(--paper)}
-.transfer h3{color:var(--accent);font-size:clamp(29px,3vw,43px);text-wrap:balance}
-#skillScene{display:block;aspect-ratio:28/15;pointer-events:none;width:100%;max-width:496px;height:auto;margin:8px auto 0;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.transfer p{margin:2px auto 0;max-width:37ch;text-wrap:balance}
-@media(min-width:841px){.research .inside{padding-block:clamp(34px,4vw,70px)}.pathway video{max-width:185px}}
-@media(max-width:840px){.transfer{margin-top:23px;padding-top:17px}.research .inside{padding-block:28px;gap:12px}.transfer p{font-size:16px}.progression>.row{padding-bottom:0}}
 #supported-sports p{margin:0 0 12px}
 #supported-sports ul{list-style:none;columns:2;column-gap:18px;margin:0 0 20px;padding:0;font-size:16px;line-height:1.38}
 #supported-sports li{break-inside:avoid;padding:4px 0;overflow-wrap:break-word}
-@media(max-width:379px){#supported-sports ul{font-size:15px;column-gap:12px}}
+@media(max-width:379px){
+ #supported-sports ul{font-size:15px;column-gap:12px}
+}
+/* ── The refresh: Ember, the app's type, and three new screens ── */
+html{font-family:Jakarta,system-ui,sans-serif;letter-spacing:-.01em;color-scheme:light;transition:none}
+html[data-theme=chalkboard]{color-scheme:dark;--page:#181512;--paper:#110c08;--ink:#ede7df;--faint:#b8afa5;--line:#4a433c;--accent:#fb5d35;--on:#181512}
+body{overflow-x:clip}
+.join{background:var(--a);color:var(--on);text-decoration:none;box-shadow:none;width:fit-content}
+.join svg{background:var(--on);color:var(--a)}
+@media(hover:hover){
+ .join:hover{background:var(--a)}
+}
+h1 span{transition:color .25s ease}
+h1 .hot,h1 .hot em{color:var(--accent)}
+h1:not(:has(.hot)) em{color:var(--accent)}
+h1 em{color:inherit;transition:color .25s ease}
+.pin .scene{height:640svh}
+@media(max-width:840px){
+ .pin .scene{height:auto}
+ .pin .rail{height:calc(640svh + 95px)}
+}
+.screen{background:var(--paper)}
+.pin .screen{z-index:var(--z)}
+.pin #plan,.pin #work,.pin #lift{z-index:var(--z)}
+.field,.toggle{background:transparent}
+.toggle{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.field{border-color:var(--line)}
+.when{font-variant-numeric:tabular-nums}
+.slot.train .when,.month .train .when{background:color-mix(in srgb,var(--accent) 16%,var(--paper));color:var(--accent)}
+.train .when.next,[data-theme=chalkboard] .train .when.next{background:var(--accent);color:var(--on)}
+.slot.event{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.slot{border-color:color-mix(in srgb,var(--ink) 9%,transparent)}
+.system svg{color:inherit}
+.day,.day[aria-pressed=true]{border-color:var(--line)}
+.day[aria-pressed=true]{border-color:var(--accent)}
+#phase{color:var(--faint);font-size:clamp(12px,3.8cqw,14px);font-weight:500}
+#plan .pair{display:block}
+#plan .field{width:100%}
+.slot .label,.slot.off .what,.slot.off .when,.day{color:var(--faint)}
+.day[aria-pressed=true]{color:var(--accent)}
+.try{border-radius:14px}
+/* one picture out of the sheet */
+.pic{background:var(--stills) no-repeat;background-size:700% 700%;display:block;flex:none}
+.choose .pic{width:clamp(56px,23cqw,84px);aspect-ratio:1;max-height:100%}
+#lift .demo{overflow:visible}
+#lift .demo .pic,#lift .demo video{position:absolute;height:min(100%,100cqw);width:auto;aspect-ratio:1;mask-image:none;transform:var(--shift,none);pointer-events:none;object-fit:contain}
+#lift .demo button{border-color:var(--line);z-index:1}
+.pin #work>:not(#lineup),.pin #lineup .choose>span:last-child,.pin #lineup .grip{opacity:var(--labels,1)}
+/* 1. Your spot */
+#spot{gap:clamp(8px,3cqw,12px)}
+.who{position:relative;display:flex;align-items:center;gap:10px;min-height:48px;align-self:flex-start;font:700 clamp(34px,12cqw,46px)/1 var(--display);letter-spacing:-.02em;margin-left:-2px}
+.who svg.ch{width:24px;height:24px;stroke-width:2.2;margin-top:6px;color:var(--faint)}
+.who select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
+.who:focus-within{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+#ask{color:var(--faint);font-size:clamp(14px,4.4cqw,16px);margin-top:-4px;min-height:1.4em}
+#field{flex:1;min-height:0;position:relative;cursor:default}
+#pitch{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#pitch>svg:first-child{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;stroke-width:initial}
+#pitch button{position:absolute;transform:translate(-50%,-50%);padding:0 10px;min-height:44px;font:700 clamp(20px,6.7cqw,25px)/1 var(--display);color:var(--ink);white-space:nowrap;opacity:1}
+#pitch button u{text-decoration:none;background:var(--paper);padding:2px 6px;border-radius:3px}
+#pitch button.on{color:var(--on)}
+#pitch button.on u{background:var(--accent)}
+#pitch path[data-zone]{transition:opacity .22s ease}
+#ball{position:absolute;left:0;top:0;width:clamp(30px,10.4cqw,40px);height:clamp(30px,10.4cqw,40px);pointer-events:none;stroke:none;z-index:2;will-change:transform}
+#ball.tap{transition:transform .46s cubic-bezier(.3,.9,.3,1)}
+/* 5. The bump */
+#bump{padding:0;gap:0}
+#hit{flex:1;min-height:0;width:100%;position:relative;touch-action:pan-y;border-radius:0}
+#hit:active{opacity:1}
+#hit canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#hit:focus-visible{outline-offset:-4px}
+.said{padding:0 20px 14px;position:relative}
+.said p{color:var(--faint);font-size:clamp(13px,4.1cqw,15px);margin-top:4px}
+#bump .try{margin:0 20px 12px;width:auto}
+/* 6. The season */
+#season{padding:0}
+#season canvas{width:100%;height:100%;display:block;touch-action:pan-y;cursor:ew-resize}
+#season canvas:focus-visible{outline-offset:-4px}
+/* 7. The streak */
+#streak{padding:0;gap:0;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#streak .body{position:relative;z-index:1;flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 20px 0}
+#fire{flex:1;min-height:0;width:calc(100% + 40px);margin:0 -20px;display:block}
+.cnt{display:flex;align-items:flex-end;min-height:clamp(70px,25cqw,96px)}
+.cnt .n{font:700 clamp(28px,9.4cqw,36px)/1 var(--display);display:inline-flex;align-items:baseline;gap:9px}
+.cnt big{line-height:.92;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.cnt .side{font-weight:600;color:var(--accent);line-height:1.25;padding-bottom:6px;white-space:nowrap}
+#weeks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px -4px 0}
+#weeks button{height:44px;min-height:44px;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;transition:border-color .15s}
+#weeks button svg{width:26px;height:26px;stroke:none}
+#weeks button:disabled{cursor:default;border-color:color-mix(in srgb,var(--line) 45%,transparent)}
+#weeks button.last{border-color:var(--accent)}
+#hint{color:var(--faint);font-size:clamp(12px,3.8cqw,14px);text-align:center;padding:9px 0 10px}
+#streak .tabs{height:0;flex:none}
+/* stacked, for less motion and short windows */
+html:not(.pin) .screen{border-top:1px solid var(--line);margin-top:0;padding-block:18px}
+html:not(.pin) #spot{border:0;height:640px}
+html:not(.pin) #bump{height:600px}
+html:not(.pin) #season{height:620px}
+html:not(.pin) #streak{height:620px}
+html:not(.pin) .demo{height:320px}
+html:not(.pin) .move{height:92px}
+html:not(.pin) #season,html:not(.pin) #streak,html:not(.pin) #bump{padding:0}
+footer nav a{color:var(--faint)}
+@container(max-width:300px){
+ .who{font-size:32px;min-height:44px}
+ #weeks button{height:40px;min-height:40px}
+ #hint{font-size:11.5px;padding:6px 0}
+}
+.lb{width:84px;height:40px;border:1px solid var(--accent);border-radius:10px;font-size:16px;padding:0 10px;text-align:right;background:transparent;outline:0}
+#lift .demo video,#lift .demo .pic,.choose .pic{mix-blend-mode:darken}
+[data-theme=chalkboard] :is(#lift .demo video,#lift .demo .pic,.choose .pic){mix-blend-mode:lighten}
+#pitch.stacked button u{padding:0 1px}
+#pitch.stacked button.on u{background:none}
+/* The still picture only stands in until the clip has a frame to show */
+#still:has(+video[style*="opacity: 1"]){visibility:hidden}
+.cnt{gap:10px}
+.cnt big{font-size:clamp(64px,23cqw,100px)}
+.cnt .side{font-size:clamp(12px,3.6cqw,15px)}
 </style></head><body id="top">
 <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
 <path id="arrow" d="M3 12H21m-7-7 7 7-7 7"/><g id="globe"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5"/><path d="M3 9h18M3 15h18"/></g>
@@ -757,28 +694,32 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <main>
 <section class="scene"><div class="stage shell">
 <div class="copy">
-<h1><span>Earn your spot.</span><span>Keep getting <em>better.</em></span></h1>
+<h1><span class="hot">Earn your spot.</span><span>Keep getting <em>better.</em></span></h1>
 <p>Strength training for your sport, from your first lift to game day.</p><div class="choices">
-<button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
-<a class="studyJump" href="#evidence">Why lift?</a></div>
+<button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button></div>
 <div class="scrollCue" id="scrollCue" aria-hidden="true">Scroll to try a workout</div></div>
 <div class="rail">
 <div class="phone">
 <div class="glass">
 <div class="system" aria-hidden="true"><span id="time"></span><svg viewBox="0 0 58 16"><path d="M2 13v-2m4 2V9m4 4V6m4 7V3" stroke-width="3"/><path d="M20 5q6-6 13 0m-11 3q4-4 9 0m-7 3q2-2 5 0m-3 2h1"/><rect x="38" y="3" width="17" height="10" rx="3" stroke-width="1"/><rect x="40" y="5" width="13" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M57 7v2"/></svg></div>
 <div class="viewport">
+<section class="screen" id="spot" aria-label="Your sport and position">
+<label class="who"><span id="which"></span><svg class="ch" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><select id="sport" aria-label="Your sport"></select></label>
+<p id="ask">What do you play most?</p>
+<div id="field"><div id="pitch" role="group" aria-label="Your position"></div></div>
+<button class="try" id="toWeek">See your week <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
+</section>
 <section class="screen editor" id="plan" aria-label="Sample training plan">
 <div class="row planner-head"><h2>Plan your week</h2><div class="toggle" role="group" aria-label="Schedule view">
 <button id="week" aria-label="Week" title="Week" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg></button>
 <button id="month" aria-label="Month" title="Month" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h.1m4 0h.1m4 0h.1M8 17.5h.1m4 0h.1"/></svg></button>
 </div></div>
 <div class="pair">
-<label class="field"><span id="which">Your sport</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><select id="sport" aria-label="Your sport"><option value="">Your sport</option></select></label>
 <label class="field"><span id="when">Game or tryout</span><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></svg><input type="date" aria-label="Game or tryout date" id="date"></label>
 </div>
 <div><div class="caption">Days you can lift</div><div class="days" id="days" role="group" aria-label="Days you can lift"></div></div>
 <div class="plan">
-<div class="book"><h3 id="planTitle" aria-live="polite"></h3>
+<div class="book"><div><h3 id="planTitle" aria-live="polite"></h3><p id="phase"></p></div>
 <div class="pager"><button id="moveMode" aria-label="Move a workout" aria-pressed="false" title="Move a workout"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4m5 12H5l4 4"/></svg></button><button id="prev" aria-label="Previous week"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
 <button id="next" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
 <div id="chart" aria-label="Sample schedule" role="group"><div id="grid"></div>
@@ -790,7 +731,7 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <div class="row"><button id="toPlan" class="back"><svg viewBox="0 0 24 24"><use href="#arrow"/></svg>Plan</button><div class="pager"><button id="earlier" aria-label="Previous workout"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button><span id="workDate"></span><button id="later" aria-label="Next workout"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
 <div><h2 id="workName"></h2><p id="workMeta"></p></div>
 <div id="lineup" role="list" aria-label="Exercise order"></div>
-<div id="orderHint" role="status">Drag the handles to change the order.</div>
+<div id="orderHint" role="status" hidden></div>
 <button class="try" id="startWorkout">Start workout</button>
 </section>
 <section class="screen lift" id="lift" aria-label="Exercise demo">
@@ -798,48 +739,32 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <div class="pager"><button id="before" aria-label="Previous exercise"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
 <span id="setNum" aria-live="polite"></span><button id="after" aria-label="Next exercise"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
 <h2 id="exercise"></h2>
-<div class="demo"><video id="athlete" width="448" height="448" muted loop playsinline preload="none" disablepictureinpicture></video><button id="pause" aria-label="Play"></button></div>
-<div class="row adjust"><div class="step"><button id="minus" aria-label="One fewer rep">−</button><button id="editNumber" aria-label="Edit reps"><b id="reps">10</b> reps</button><button id="plus" aria-label="One more rep">+</button></div>
+<div class="demo"><span class="pic" id="still"></span><video id="athlete" width="448" height="448" muted loop playsinline preload="none" disablepictureinpicture></video><button id="pause" aria-label="Play"></button></div>
+<div class="row adjust"><div class="step"><button id="minus" aria-label="One fewer rep">−</button><span id="editNumber"><b id="reps">10</b> reps</span><button id="plus" aria-label="One more rep">+</button></div>
 <button id="load"><span id="loadLabel">Add load</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div>
 <div class="liveBlock"><div class="row loghead">Workout log <span id="sessionCount"></span></div><div id="live" aria-live="polite"></div></div>
 <button class="try" id="log">Log set</button>
 </section>
-<section id="finish" class="screen" aria-label="Session summary">
-<div><h2 id="endTitle">Session complete</h2><p id="stamp"></p></div>
-<div id="stats"></div>
-<button id="board" aria-label="Workout stats"><canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas></button>
-<p id="reflection"></p>
-<div><h3 id="logged">Logged</h3><div id="breakdown"></div></div>
+<section class="screen" id="bump" aria-label="Workout done">
+<button id="hit" aria-label="Bump fists again"><canvas aria-hidden="true"></canvas></button>
+<div class="said"><h2 id="didName"></h2><p id="did"></p></div>
 <button class="try" id="done">Done</button>
 </section>
+<section class="screen" id="season" aria-label="Your season"><canvas id="seasonChart" role="slider" tabindex="0" aria-label="Week of the season" aria-valuemin="1" aria-valuemax="12"></canvas></section>
+<section class="screen" id="streak" aria-label="Your streak">
+<div class="body"><canvas id="fire" role="img" aria-label="Your streak"></canvas>
+<div class="cnt" aria-live="polite"><span class="n" id="count"></span><span class="side" id="risk"></span></div>
+<div id="weeks" role="group" aria-label="Twelve weeks"></div><p id="hint"></p></div><div class="tabs"></div>
+</section>
 </div><div class="home"></div></div></div></div></div></section>
-<section class="research" id="evidence" aria-labelledby="why">
-<div class="shell inside">
-<div class="finding"><h2 id="why">From the gym <br>to the <em>game.</em></h2>
-<p>On average, young athletes who did resistance training gained strength and jumped higher.</p>
-<button class="sourceBtn" data-cite>Review of 43 studies <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button></div>
-<div class="progression">
-<div class="row">
-<label class="pickSport"><span id="picked" aria-hidden="true"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><select id="exampleSport" aria-label="Sport for your plan and training example"></select></label>
-<button id="motionSwitch" type="button" aria-label="Pause exercises"></button>
-</div>
-<div class="pathway">
-<figure><video muted playsinline loop preload="none" aria-hidden="true"></video><figcaption></figcaption></figure>
-<figure><video muted playsinline loop preload="none" aria-hidden="true"></video><figcaption></figcaption></figure>
-<figure><video muted playsinline loop preload="none" aria-hidden="true"></video><figcaption></figcaption></figure>
-</div>
-<div class="transfer" aria-live="polite" aria-atomic="true">
-<h3 id="skill"></h3><video id="skillScene" width="672" height="360" muted playsinline loop preload="none"></video>
-<p id="connection"></p></div>
-</div></div></section>
 <section id="faq"><div class="shell faq"><div>
 <h2 class="final">Show up knowing you put in <em>the work.</em></h2><p>Two weeks free. No card required.</p>
 <button class="join" data-access>Get beta access <svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
 </div><div>
 <details id="supported-sports"><summary>Which sports does ASRAFIT support?</summary><p>You can try ten sports here. The app offers 25 training options, including General Fitness.</p><ul role="list"><li>Badminton</li><li>Baseball</li><li>Basketball</li><li>Cheerleading</li><li>Cricket</li><li>Field Hockey</li><li>Football</li><li>General Fitness</li><li>Golf</li><li>Gymnastics</li><li>Ice Hockey</li><li>Lacrosse</li><li>Martial Arts</li><li>Pickleball</li><li>Rugby</li><li>Running</li><li>Soccer</li><li>Softball</li><li>Swimming</li><li>Tennis</li><li>Track (Sprints/Jumps)</li><li>Ultimate Frisbee</li><li>Volleyball</li><li>Weightlifting</li><li>Wrestling</li></ul></details>
 <details><summary>Who can join?</summary><p>Athletes 14 and up, including adults. If you’re under 18, get permission from a parent or guardian first.</p></details>
-<details><summary>How does the plan work?</summary><p>You start with basic lifts, then work on the movements your sport demands. The plan changes with your experience, training days and season date.</p></details>
-<details><summary>What if I don’t have a tryout date?</summary><p>Leave the date blank for a 12-week plan. In the app, choose “No set season.”</p></details>
+<details><summary>How does the plan work?</summary><p>You start with basic lifts, then work on the movements your sport demands. The plan changes with your position, experience, training days and season date.</p></details>
+<details><summary>What if I don’t have a tryout date?</summary><p>Leave the date blank for a 12-week plan. In the app, choose “No date yet.”</p></details>
 <details><summary>What equipment do I need?</summary><p>Whatever you have. Each workout has a Gym, Home or Bodyweight setting. At home, tick the gear you own, like dumbbells; with none, pick Bodyweight. A lift that needs something you don't have is swapped for the closest movement you can do.</p></details>
 <details><summary>How does training work for teens?</summary><p>For ages 14–17, workouts start with technique and manageable loads. You won’t need to test your maximum lift on day one. Ask a qualified coach to check your form.</p></details>
 <details><summary>How is this different from a ChatGPT plan?</summary><p>ASRAFIT puts each workout on your calendar, guides you through the sets and keeps your training history in one place.</p></details>
@@ -849,7 +774,6 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 </div></div>
 <footer class="shell row"><a class="brand" href="#top"><svg viewBox="12 23 78 54" aria-hidden="true"><use href="#mark"/></svg>ASRAFIT</a><nav><a href="/support">Support</a><button data-doc="privacy">Privacy policy</button><button data-doc="terms">Terms</button><button data-doc="refunds">Refunds</button><button data-doc="delete-account">Delete account</button></nav></footer>
 </section></main>
-<dialog id="edit" aria-labelledby="editName"><div class="dtop row">Edit set<button data-close aria-label="Close">×</button></div><form id="editForm" class="pad"><h2 id="editName"></h2><div class="pair"><label>Reps<input id="editReps" type="number" min="1" max="30" required step="1" inputmode="numeric"></label><label>Load (lb)<input id="lbs" type="number" inputmode="decimal" placeholder="0" step="0.01" min="0" max="9999"></label></div><button class="try" type="submit">Apply</button></form></dialog>
 <dialog id="access" aria-label="Join the beta"><div class="dtop row"><img src="/assets/icon.png" width="36" height="36" alt="AsraFit" loading="lazy" decoding="async"><button data-close aria-label="Close">×</button></div>
 <div class="pad"><form id="signup" method="post">
 <h2>Get beta access</h2>
@@ -873,20 +797,11 @@ html[data-theme=chalkboard]{color-scheme:dark;--page:#110f0d;--paper:#181613;--i
 <div id="links"><h2>Open AsraFit</h2><div id="routes"></div>
 <div id="phone" hidden><div id="code"></div><div><strong>Continue on your phone</strong><p>Scan to choose TestFlight, Android or the web app.</p></div></div>
 </div></div></dialog>
-<dialog id="cite" aria-labelledby="sourceTitle"><div class="dtop row">Research<button data-close aria-label="Close source">×</button></div><div class="pad"><h2 id="sourceTitle">What improved?</h2><p>Lesinski and colleagues reviewed 43 controlled studies of athletes ages 6–18. On average, resistance training improved muscle strength and vertical jump performance compared with active control groups.</p><p>The review didn’t test ASRAFIT or measure how these example progressions affect individual sport skills.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4941165/" target="_blank" rel="noopener">British Journal of Sports Medicine, 2016 ↗</a></div></dialog><dialog id="doc" class="doc" aria-label="ASRAFIT pilot policies"><div class="dtop row"><button id="prevDoc" hidden>← Back</button><span>ASRAFIT · Pilot draft</span><button data-close aria-label="Close policy">✕</button></div><div class="pad" id="docBody"></div></dialog>
-<script>(()=>{(()=>{var{defineProperty:T,getOwnPropertyNames:f0,getOwnPropertyDescriptor:g0}=Object,u0=Object.prototype.hasOwnProperty;var l=new WeakMap,x0=($)=>{var X=l.get($),J;if(X)return X;if(X=T({},"__esModule",{value:!0}),$&&typeof $==="object"||typeof $==="function")f0($).map((Q)=>!u0.call(X,Q)&&T(X,Q,{get:()=>$[Q],enumerable:!(J=g0($,Q))||J.enumerable}));return l.set($,X),X};var m0=($,X)=>{for(var J in X)T($,J,{get:X[J],enumerable:!0,configurable:!0,set:(Q)=>X[J]=()=>Q})};var V1={};m0(V1,{rgba:()=>k0,chalkClapPalette:()=>b0});var g=860;var t=0.19;var e=112;var $0=-45;var X0=47;var J0=2.05,Q0=1.55;var b=Math.PI*2,s=b+0.19,L=($,X=0,J=1)=>Math.max(X,Math.min(J,$)),w=($)=>1-(1-L($))**3,k=($)=>{let X=L($);return X*X*(3-2*X)},y=($,X)=>[Math.sin($)*X,-Math.cos($)*X],f=($,X)=>{let J=Math.max(1,Math.floor(X));return($%J+J)%J};function V0($){let X=$>>>0;return()=>{return X=Math.imul(X,1664525)+1013904223>>>0,X/4294967296}}var Z0=5484;function Y0($,X){let J=Math.max(0.01,Math.min($/340,X/236));return{scale:J,cx:$/2,cy:X/2,halfWidth:$/2/J,halfHeight:X/2/J}}function u($,X=1){let J=$*15+0.16*Math.sin(3*$)+0.09*Math.sin(7*$);return(85.7+7.6*Math.sqrt(0.525+0.5*Math.cos(J))+0.82*Math.sin($*4)+0.6*Math.cos($*7)+0.34*Math.sin($*19))*X}function q0($,X,J){let Q=Math.max(1,Math.ceil($*175)),V=[];for(let Z=0;Z<=Q;Z++){let Y=$*Z/Q,q=u(Y)+(X?Z/Q*1.7:0);V.push(y(Y,q+(J?(J()-0.5)*0.56:0)))}return V}function G0($,X){return Array.from({length:360},(J,Q)=>{let V=b*Q/359;return y(V,u(V)-2-$*0.78+X())})}function j0($,X){let J=$.length-1,Q=[];for(let V=0;V<J*5;V++){let[Z,Y]=$[Math.floor(X()*J)],q=0.16+0.78*X();Q.push({x:Z+X()*5-2.5,y:Y+X()*5-2.5,w:0.28+X()*0.62,h:0.28+X()*0.5,alpha:q})}return Q}function B0($,X,J){let Q=[];for(let V=0;V<X*5;V++){let Z=J()*$,Y=(J()-0.5)*(J()*9+5),[q,G]=y(Z,u(Z)+Y),D=J()<0.25,B=J()*0.61;Q.push({x:q,y:G,w:J()*0.76+0.2,h:0.48,alpha:B,chalk:D})}return Q}function D0($,X,J,Q){let V=[];for(let Z=0;Z<9;Z++){let Y=Q()*$*2-$,q=Q()*X*2-X,G=(Q()-0.5)*0.94,D=[];for(let B=0;B<42;B++){let P=Q()*24,K=[-80+24*Q(),P],N=[0,P-19],_=[50+48*Q(),P-4],A=Q()*(J?0.014:0.009),H=0.3+Q()*1.5;D.push({from:K,control:N,to:_,alpha:A,width:H})}V.push({x:Y,y:q,rotation:G,strands:D})}return V}function K0($,X,J){let Q=$*2*X*2/80240,V=Math.round(26000*Q),Z=[];for(let Y=0;Y<V;Y++){let q=0.012+J()*0.067,G=J()*$*2-$,D=J()*X*2-X;Z.push({x:G,y:D,w:0.24+J()*0.54,h:0.42,alpha:q})}return Z}var S={start:[-135,-100],end:[125,87],stops:[0,0.35,0.59,1],sheenStop:1,alpha:0.54};function O0($,X,J){return{radius:42+$*117+X*24,alpha:J?0.19*$+0.15*X:0.1*$+0.07*X,stretchX:1.5,top:-118}}function i($,X){let J=$-X*0.75,Q=Math.max(Math.abs(J),Math.abs($)),V=Math.sqrt(Math.max(0,6724-Q**2));return Math.max(0,V*2-6)}function h0($,X,J,Q){let V=Array.from($);if(!V.length)return 0;let Z=0;for(let Y of V)Z+=X(Y,J);return Z+Q*(V.length-1)}function c0($){let X=$.indexOf(" · ");if(X>0)return[$.slice(0,X),$.slice(X+3)];let J=[];for(let Z=0;Z<$.length;Z++)if($[Z]===" ")J.push(Z);if(!J.length)return null;let Q=$.length/2,V=J.reduce((Z,Y)=>Math.abs(Y-Q)<Math.abs(Z-Q)?Y:Z);return[$.slice(0,V),$.slice(V+1)]}function x($,X,J){let Q=J.size??11,V=J.wrap?c0($):null,Z=(K,N,_)=>{let A=N*1.3,H=K.length>1?-41:J.baseline;return K.map((M,O)=>({text:M,baseline:H-(K.length-1-O)*A,width:h0(M,X,N,_)}))},Y=(K,N)=>K.every((_)=>_.width<=i(_.baseline,N)),q=(K)=>Math.min(J.spacing,0.7*(K/Q));for(let K=Q;K>=8.499999999;K-=0.25){let N=J.spacing*(K/Q),_=[[[$],N],[[$],q(K)]];if(V)_.push([V,N],[V,q(K)]);for(let[A,H]of _){let M=Z(A,K,H);if(Y(M,K))return{size:K,spacing:H,squeeze:1,lines:M}}}let G=8.5,D=q(G),B=Z(V??[$],G,D),P=Math.min(1,...B.map((K)=>K.width>0?i(K.baseline,G)/K.width:1));return{size:G,spacing:D,squeeze:P,lines:B}}function p0($){if($.length<=3)return 84;if($.includes("/"))return 80;return 75}var a=0.82;function F0($,X,J,Q=150){let V=(K)=>{let N=Math.max(...Array.from("0123456789",(_)=>X(_,K)));return Array.from($,(_)=>/\d/.test(_)?N:_===" "?9*K/75:X(_,K))},Z=p0($),Y=V(Z),q=Y.reduce((K,N)=>K+N,0),G=q>0?Math.min(1,Q/q):1;if(G<a)Z*=G/a,Y=V(Z),q=Y.reduce((K,N)=>K+N,0),G=q>0?Math.min(1,Q/q):1;let D=Z/75,B=J&&J.ascent>0?J.ascent*D:Z*0.7,P=J?J.descent*D:0;return{size:Z,squeeze:G,cells:Y,total:q,baseline:(B-P)/2-2*D,clipTop:-36,clipHeight:73}}function P0($,X){let J=0;return Array.from($,(Q)=>{if(!/\d/.test(Q))return{char:Q,isDigit:!1,offsetY:0,nextChar:null};let V=J*22,Z=(X-100-V)/(420-V),Y=(3+J%2)*(1-w(Z)),q=Math.floor(Y),G=Y-q,D=(Number(Q)-q+10)%10;return J++,{char:String(D),isDigit:!0,offsetY:G,nextChar:G>0?String((D+9)%10):null}})}function U0($,X,J,Q=1){if(X<=0)return[];let V=[];for(let Z=0;Z<=64;Z++){let Y=X*Z/64;V.push([(Y-0.5)*$*Q,(60-2.6*Math.sin(2.6*Y)-Y*1.3+(J?0.19*Math.sin(79*Y):0))*Q])}return V}var C0=($)=>L($*1.12,42,118);function N0($,X=1){if($<=0||$>=200)return[];let J=[];for(let Q=0;Q<12;Q++){let V=Q*b/12+0.04*Math.sin(Q*14),Z=L(($-Q%4*6)/182),Y=97+11*k((Z-0.32)/0.68),q=97+(10+Q%3*1.6)*w(Z/0.44);if(q<=Y)continue;let G=(D,B)=>{let[P,K]=y(D,B);return[P*X,K*X]};J.push({points:[G(V,Y),G(V+0.006,(Y+q)/2),G(V-0.004,q)],words:Q%3===0,alpha:1-k((Z-0.5)*2),width:2.4*X})}return J}function I0($){let X=Boolean($.reduceMotion),J=$.unit&&$.unit>0?$.unit:1,Q=Math.max(1,Math.floor($.slideCount)),V=$.startAt!==void 0?f($.startAt,Q):0,Z=0,Y=!X&&$.startAt===void 0,q=$.startAt!==void 0,G=!1,D=null,B=null,P=0,K=(O)=>{V=f(O,Q),$.onSlideChange?.(V)},N=(O)=>{if(!X)$.onLock?.(V,O)},_=()=>{if(Y=!1,B){if(!B.locked&&B.direction!==0)N("flip");B=null,P=0}},A=(O,U,W)=>{let j=Q<=1?0:U,F=V;if(j!==0)K(V+j);if(X||j===0&&Math.abs(O)<0.000001){B=null,P=0;return}let C=j*Math.PI-O,R=Math.max(0,W*Math.sign(C)),v=L(Math.abs(C)*152/(1+R*52),115,j?440:230),z=L(R*v/Math.max(0.01,Math.abs(C)),0.72,2.75);B={start:Z,from:F,initial:O,distance:C,direction:j,duration:v,momentum:z,locked:j===0},P=O},H=(O,U,W,j)=>{let F=(U-O.x0)/J,I=j-O.time;if(I>0&&F!==O.delta)O.speed=O.speed*0.3+0.7*(F-O.delta)/I,O.time=j;if(!Number.isFinite(O.speed))O.speed=0;O.delta=F,O.angle=Math.sign(F)*Math.PI*0.94*(1-Math.exp(-Math.abs(F)/122)),O.moved||=Math.abs(F)>5||Math.abs(W-O.y0)>5},M=(O,U)=>{if(D||Q<=1)return!1;if(_(),G=!0,!U||X)return K(V+O),!0;return A(0,O,0),!0};return{pointer(O,U,W,j,F){let I=F!==void 0&&Number.isFinite(F)?F:Z;if(O==="down"){if(D)return;G=!0,_(),D={id:U,x0:W,y0:j,time:I,speed:0,delta:0,angle:0,moved:!1};return}let C=D;if(!C||C.id!==U)return;if(H(C,W,j,I),O==="move")return;if(D=null,O==="cancel"){A(C.moved?C.angle:0,0,0);return}if(!C.moved){A(0,1,0);return}let R=C.speed*Math.exp(-Math.max(0,I-C.time)/80),v=C.delta>0?1:C.delta<0?-1:0,z=Math.abs(C.delta)>62||Math.abs(C.delta)>9&&R*v>0.38;A(C.angle,z?v:0,R*Math.PI/170)},step(O){if(Z=O,Y){if(!q&&Z>=660)q=!0,N("entrance");if(Z>=860)Y=!1}if(B){let U=B,W=Z-U.start,j=L(W/U.duration),F=k(j)+U.momentum*j*(1-j)**2,I=Math.max(0,W-U.duration),C=U.direction*0.074*Math.sin(I*0.038)*Math.exp(-I/53);if(P=U.initial+U.distance*F+C,!U.locked&&W>=U.duration)U.locked=!0,N("flip");if(W>=U.duration+(U.direction?200:0))B=null,P=0}},now:()=>Z,settled:()=>X||!D&&!B&&!Y,next:(O=!0)=>M(1,O),prev:(O=!0)=>M(-1,O),updateSlides(O,U,W){if(Q=Math.max(1,Math.floor(O)),V=Math.min(Math.max(0,Math.floor(U)),Q-1),B&&B.direction!==0)B.from=W!==void 0?Math.min(Math.max(0,Math.floor(W)),Q-1):Math.min(Math.max(0,B.from),Q-1)},outgoingIndex:()=>B&&B.direction!==0?B.from:null,engaged:()=>G||q,activeIndex:()=>V,slideCount:()=>Q,dragging:()=>D!==null,state(){let O=Y?L(Z,0,860):860,U=0;if(!X){if(D)U=D.moved?D.angle:0;else if(B)U=P}let W=Math.abs(U)>Math.PI/2,j=U>0?1:-1,F=V;if(B&&B.direction!==0)F=W?V:B.from;else if(W)F=V+j;let I=W?U-j*Math.PI:U,C=B&&!X&&Z-B.start>=B.duration?Z-B.start-B.duration:null,R=s*k((O-360)/400);return{phase:D?"drag":B?"flip":Y?"entrance":"settled",elapsed:O,angle:U,rotation:I,translateX:Math.sin(U)*12,displayIndex:f(F,Q),washBloom:w(O/360),washPulse:C!==null&&C<200?Math.sin(Math.PI*C/200):Math.sin(Math.PI*L(O/510)),sealSweep:R,closureSweep:R>=s?b:R-b,understrokeProgress:w((O-660)/200),tickTime:C!==null?C:O-660,odometerTime:g,labelAlpha:w((O-100)/84)}}}}function W0($){return $.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}function m($){return $*$*$}function h($,X,J){let Q=J*Math.PI/180,V=X*Math.cos(Q),Z=X*Math.sin(Q),Y=$+0.3963377774*V+0.2158037573*Z,q=$-0.1055613458*V-0.0638541728*Z,G=$-0.0894841775*V-1.291485548*Z,D=m(Y),B=m(q),P=m(G);return[4.0767416621*D-3.3077115913*B+0.2309699292*P,-1.2684380046*D+2.6097574011*B-0.3413193965*P,-0.0041960863*D-0.7034186147*B+1.707614701*P]}function _0($){return $.every((X)=>X>=-0.000001&&X<=1.000001)}function A0($,X){if(!_0(h($,0,X)))return 0;let J=0,Q=0.5;for(let V=0;V<48;V++){let Z=(J+Q)/2;if(_0(h($,Z,X)))J=Z;else Q=Z}return J}function o0($){let X=Math.min(1,Math.max(0,$)),J=X<=0.0031308?12.92*X:1.055*X**0.4166666666666667-0.055;return Math.round(Math.min(1,Math.max(0,J))*255)}function c($,X,J){return"#"+h($,X,J).map(o0).map((V)=>V.toString(16).padStart(2,"0")).join("")}var d0=["basketball","soccer","track-sprints-jumps","football","baseball","softball","volleyball","tennis","badminton","lacrosse","field-hockey","rugby","ultimate-frisbee","cricket","ice-hockey","swimming","running","golf","wrestling","martial-arts","gymnastics","cheerleading","weightlifting","general-fitness"];var R0="basketball",r0=new Map([["track","track-sprints-jumps"]]),n0=new Set(d0);function l0($){return n0.has($)}function o($){if(!$)return R0;let X=W0($);if(l0(X))return X;return r0.get(X)??R0}var s0={basketball:49.013,soccer:154.358,"track-sprints-jumps":31.072,football:58,baseball:26,softball:102,volleyball:252,tennis:118,badminton:188,lacrosse:215,"field-hockey":168,rugby:142,"ultimate-frisbee":42,cricket:22,"ice-hockey":232,swimming:222,running:244,golf:138,wrestling:18,"martial-arts":285,gymnastics:322,cheerleading:352,weightlifting:35,"general-fitness":178};var H0=70,L0={chalkboard:{markerL:0.7,markerFraction:0.62,boardL:0.2,boardFraction:0.22,inkL:0.27,chalkL:0.93,instrumentL:0.16,neutralC:0.012},whiteboard:{markerL:0.48,markerFraction:0.75,boardL:0.96,boardFraction:0.12,inkL:0.25,chalkL:0.95,instrumentL:0.98,neutralC:0.01}};function M0($,X,J){let Q=X*A0($,J);return{l:$,c:Q,h:J,hex:c($,Q,J)}}function p($,X){return{l:$,c:X,h:H0,hex:c($,X,H0)}}function z0($){let X=L0[$];return{ink:p(X.inkL,X.neutralC),chalk:p(X.chalkL,X.neutralC),instrumentBackground:p(X.instrumentL,X.neutralC)}}var i0={chalkboard:z0("chalkboard"),whiteboard:z0("whiteboard")};function v0($,X){let J=L0[X],Q=s0[o($)],V=i0[X],Z=X==="chalkboard"?V.chalk:V.ink;return{sport:$,scheme:X,marker:M0(J.markerL,J.markerFraction,Q),boardSurface:M0(J.boardL,J.boardFraction,Q),ink:V.ink,chalk:V.chalk,button:Z,instrumentBackground:V.instrumentBackground}}function b0($,X){let J=v0(o($),X),Q=X==="chalkboard";return{surface:J.boardSurface.hex,words:Q?J.chalk.hex:J.ink.hex,marker:J.marker.hex,chalk:J.chalk.hex,instrumentBackground:J.instrumentBackground.hex,dark:Q}}function k0($,X){let J=parseInt($.replace(/^#/,"").slice(0,6),16);return`rgba(${J>>16},${J>>8&255},${J&255},${X})`}var y0=Math.PI*2,a0=()=>Math.min(3,typeof window<"u"&&window.devicePixelRatio||1);function r($,X,J){$.setTransform(J*X.scale,0,0,J*X.scale,J*X.cx,J*X.cy),$.lineCap="round",$.lineJoin="round"}function d($,X,J,Q){let V=document.createElement("canvas");V.width=Math.round($*Q),V.height=Math.round(X*Q);let Z=V.getContext("2d");if(!Z)return null;return r(Z,J,Q),Z}function T0($,X){if(!X)return;$.save(),$.setTransform(1,0,0,1,0,0),$.drawImage(X.canvas,0,0),$.restore()}function E($,X,J,Q,V){if(X.length<2||V<=0)return;$.beginPath(),$.moveTo(X[0][0],X[0][1]);for(let Z=1;Z<X.length;Z++)$.lineTo(X[Z][0],X[Z][1]);$.strokeStyle=J,$.lineWidth=Q,$.globalAlpha=Math.min(1,V),$.stroke(),$.globalAlpha=1}function n($,X,J){for(let Q of X)$.globalAlpha=Q.alpha,$.fillStyle=J(Q),$.fillRect(Q.x,Q.y,Q.w,Q.h);$.globalAlpha=1}function S0($,X,J,Q,V){let Z=q0(X,J,Q.dark?V:void 0);if($.save(),$.translate(-0.6,1.05),E($,Z,Q.words,Q.dark?5.3:4.4,Q.dark?0.37:0.13),$.restore(),E($,Z,Q.marker,Q.dark?4.3:3.9,Q.dark?0.96:0.84),!Q.dark)return;$.save(),$.globalCompositeOperation="destination-out",n($,j0(Z,V),()=>Q.words),$.restore(),n($,B0(X,Z.length-1,V),(Y)=>Y.chalk?Q.chalk:Q.marker)}function t0($,X,J,Q,V){let Z=V0(Z0),{halfWidth:Y,halfHeight:q}=Q,G=d($,X,Q,V);if(G){if(G.fillStyle=J.surface,G.fillRect(-Y,-q,Y*2,q*2),!J.dark){let P=G.createLinearGradient(S.start[0],S.start[1],S.end[0],S.end[1]);S.stops.forEach((K,N)=>P.addColorStop(K,N===S.sheenStop?J.instrumentBackground:J.surface)),G.fillStyle=P,G.globalAlpha=S.alpha,G.fillRect(-Y,-q,Y*2,q*2),G.globalAlpha=1}G.strokeStyle=J.dark?J.chalk:J.marker;for(let P of D0(Y,q,J.dark,Z)){G.save(),G.translate(P.x,P.y),G.rotate(P.rotation);for(let K of P.strands)G.beginPath(),G.moveTo(K.from[0],K.from[1]),G.quadraticCurveTo(K.control[0],K.control[1],K.to[0],K.to[1]),G.globalAlpha=K.alpha,G.lineWidth=K.width,G.stroke();G.restore()}if(G.globalAlpha=1,J.dark)n(G,K0(Y,q,Z),()=>J.chalk)}let D=d($,X,Q,V);if(D){if(J.dark)for(let P=0;P<10;P++)E(D,G0(P,Z),J.chalk,5.2,0.014*(1-P/10));S0(D,y0,!1,J,Z)}let B=d($,X,Q,V);if(B)S0(B,t,!0,J,Z);return{field:G,seal:D,closure:B}}function E0($){let X=document.createElement("canvas").getContext("2d"),J=new Map,Q=(Y)=>`700 ${Y}px ${$}`;return{font:Q,measure:(Y,q)=>{let G=`${q}|${Y}`,D=J.get(G);if(D===void 0){if(X)X.font=Q(q);D=X?.measureText(Y)?.width??0,J.set(G,D)}return D},ink:(Y,q)=>{if(X)X.font=Q(q);let G=X?.measureText(Y);return{ascent:G?.actualBoundingBoxAscent??0,descent:G?.actualBoundingBoxDescent??0}}}}function e0($,X,J){let Q=x($.unit,J.measure,{baseline:X0,spacing:Q0,wrap:!1});return{hero:$.hero,heroLayout:F0($.hero,X.measure,X.ink("8",75)),eyebrow:x($.eyebrow,J.measure,{baseline:$0,spacing:J0,wrap:!0}),unit:Q,understroke:C0((Q.lines[0]?.width??0)*Q.squeeze)}}function w0($,X,J){$.save(),$.font=J.font(X.size),$.textAlign="left",$.scale(X.squeeze,1);for(let Q of X.lines){let V=-Q.width/2;for(let Z of Array.from(Q.text))$.fillText(Z,V,Q.baseline),V+=J.measure(Z,X.size)+X.spacing}$.restore()}function $1($,X,J,Q){let V=X.heroLayout;$.save(),$.font=Q.font(V.size),$.textAlign="center",$.scale(V.squeeze,1),$.beginPath(),$.rect(-V.total/2-3,V.clipTop,V.total+6,V.clipHeight),$.clip();let Z=-V.total/2;P0(X.hero,J).forEach((Y,q)=>{let G=Z+V.cells[q]/2;if(Z+=V.cells[q],$.fillText(Y.char,G,V.baseline+Y.offsetY*V.size),Y.nextChar)$.fillText(Y.nextChar,G,V.baseline+(Y.offsetY-1)*V.size)}),$.restore()}function X1($,X,J,Q,V){$.save(),$.setTransform(1,0,0,1,0,0),$.clearRect(0,0,$.canvas.width,$.canvas.height),$.restore(),T0($,V);let Z=O0(X.washBloom,X.washPulse,J.dark);if(Z.alpha<=0)return;$.save(),$.translate(0,Z.top),$.scale(Z.stretchX,1);let Y=$.createRadialGradient(0,0,0,0,0,Z.radius);Y.addColorStop(0,J.marker),Y.addColorStop(1,k0(J.marker,0)),$.fillStyle=Y,$.globalAlpha=Math.min(1,Z.alpha);let q=Q.halfWidth/Z.stretchX;$.fillRect(-q,0,q*2,Q.halfHeight*2),$.restore()}function J1($,X,J,Q,V,Z){$.save(),$.setTransform(1,0,0,1,0,0),$.clearRect(0,0,$.canvas.width,$.canvas.height),$.restore();let Y=(q,G)=>{if(!q||G<=0)return;if($.save(),G<y0)$.beginPath(),$.moveTo(0,0),$.arc(0,0,e,-Math.PI/2,G-Math.PI/2),$.closePath(),$.clip();T0($,q),$.restore()};if(Y(Q.seal,X.sealSweep),Y(Q.closure,X.closureSweep),V){if($.fillStyle=J.words,w0($,V.eyebrow,Z.body),X.labelAlpha>0)$.globalAlpha=X.labelAlpha,$1($,V,X.odometerTime,Z.display),$.globalAlpha=1;w0($,V.unit,Z.body);let q=U0(V.understroke,X.understrokeProgress,J.dark);if(E($,q,J.marker,3.5,0.92),J.dark)E($,q.map(([G,D])=>[G,D+1.5]),J.chalk,0.8,0.38)}for(let q of N0(X.tickTime))E($,q.points,q.words?J.words:J.marker,q.width,q.alpha)}function Q1($){let X=$.children[0],J=$.children[1],Q={display:E0("Barlow,Impact"),body:E0("Archivo,sans-serif")},V="",Z,Y,q,G,D=[],B,P="",K=0,N=0,_=matchMedia("(prefers-reduced-motion:reduce)");function A(){let j=q.state();G(j),J.style.transform=j.angle?"perspective(760px) translateX("+j.translateX*Y.scale+"px) rotateY("+j.rotation+"rad)":"none";let F=D[j.displayIndex];$.setAttribute("aria-label",F.eyebrow+" "+F.hero+" "+F.unit+". Show next stat")}function H(){let{clientWidth:j,clientHeight:F}=$,I=a0(),C=[j,F,I,B.surface].join();if(!j||!F||V===C)return;V=C,Y=Y0(j,F);for(let z of[X,J])z.width=Math.round(j*I),z.height=Math.round(F*I);let R=X.getContext("2d"),v=J.getContext("2d");r(R,Y,I),r(v,Y,I),Z=t0(j,F,B,Y,I),G=(z)=>{X1(R,z,B,Y,Z.field),J1(v,z,B,Z,D[z.displayIndex].layout,Q)}}function M(){cancelAnimationFrame(K),q=I0({slideCount:D.length,reduceMotion:_.matches,unit:Y.scale}),q.step(g*N),A()}function O(){if(!D.length)return;if(D.forEach((j)=>j.layout=e0(j,Q.display,Q.body)),H(),Y)M()}new ResizeObserver(()=>{if(B){if(H(),G&&q)A()}}).observe($),document.fonts.ready.then(O);function W(){cancelAnimationFrame(K);let j=performance.now()-q.now();function F(I){if(q.step(I-j),A(),!q.settled())K=requestAnimationFrame(F)}if(q.settled())A();else K=requestAnimationFrame(F)}$.onclick=(j)=>{if(j.detail===0&&q)q.next(),W()},$.onkeydown=(j)=>{if(["ArrowRight","ArrowLeft"].includes(j.key))j.preventDefault(),j.key==="ArrowRight"?q.next():q.prev(),W()};for(let j of["down","move","up","cancel"])$.addEventListener("pointer"+j,(F)=>{if(!q||!F.isPrimary||j==="down"&&F.button!==0)return;if(j==="down")$.setPointerCapture(F.pointerId),cancelAnimationFrame(K);else if(!$.hasPointerCapture(F.pointerId))return;if(q.pointer(j,F.pointerId,F.clientX,F.clientY,F.timeStamp),j==="down"||j==="move")A();else W()});return{data(j,F,I){let C=JSON.stringify([j,F,_.matches,I]);if(P===C)return;P=C,B=b0(j,I),$.style.background=B.surface,$.closest(".phone").style.setProperty("--chalk",B.instrumentBackground),$.closest(".phone").style.setProperty("--chalkText",B.words),D=F,O()},seek(j){if(!q||N===j)return;let F=N;if(N=j,j<F||q.settled()&&j<1)M();else q.step(j*g),A()}}}window.mountBoard=Q1;})();
-})();</script><script id="beta-access">
+<dialog id="doc" class="doc" aria-label="ASRAFIT pilot policies"><div class="dtop row"><button id="prevDoc" hidden>← Back</button><span>ASRAFIT · Pilot draft</span><button data-close aria-label="Close policy">✕</button></div><div class="pad" id="docBody"></div></dialog>
+<script id="beta-access">
 'use strict';
 const $=id=>document.getElementById(id),all=s=>Array.from(document.querySelectorAll(s));
-const sampleSport="Basketball"
-// Selector order, with each sport's training category from convex/seedData.ts.
-const sports={"Basketball":2,"Volleyball":2,"Soccer":1,"Tennis":3,"Football":4,"Badminton":3,"Pickleball":3,"Running":1,"Baseball":3,"Softball":3};
 const docs={"privacy":"\n    <h1>Privacy Policy</h1>\n    <p class=\"doc-meta\">Pilot version 2026-12-22.1. This is a working draft for the AsraFit pilot. An attorney will review it before public launch.</p>\n\n    <p>AsraFit (\"we\", \"us\") provides the AsraFit strength and conditioning app on iPhone, Android and the web, and this website (together, the \"Services\"). This policy explains what we collect, how we use it, who handles it and how athletes, parents and legal guardians can make a privacy request.</p>\n\n    <h2 id=\"eligibility\">1. Age and guardian permission</h2>\n    <ul>\n      <li><strong>Minimum age.</strong> AsraFit is for athletes aged 14 and older. We do not knowingly collect personal information from anyone under 13.</li>\n      <li><strong>Age check.</strong> Older versions ask you to choose an age group. If the app asks for your birth month and year, your device works out your age group and clears your answers after the check. You can sign up starting the month after your 14th birthday. Returning athletes can sign in without another check.</li>\n      <li>We receive only your age group (14–17, 18–35 or 36+) for training. Your device saves the group and check version in your draft. For ages 14–17 it also saves the month you completed the check so that it can ask again if you finish signing up in a later month.</li>\n      <li>If the check says you’re too young, sign-up pauses on that device for 30 days. The device stores the time of the check to enforce the pause. If you made a mistake, <a href=\"/support\">contact support</a>. Leave your birth date out of your message.</li>\n      <li><strong>Private by default.</strong> AsraFit has no public profiles, social feeds, leaderboards or messaging between athletes.</li>\n      <li><strong>No ads.</strong> We do not sell personal information, show third-party ads, or track you across other apps. We do not use the advertising identifier (IDFA).</li>\n      <li><strong>Parents and guardians.</strong> Athletes aged 14 to 17 need permission from a parent or legal guardian. If you’re their parent or legal guardian and want to access or delete their account, use the <a href=\"/support\">support form</a>. Use the same form if you think a child under 13 has given us personal information. We verify requests before acting on them.</li>\n    </ul>\n\n    <h2 id=\"collect\">2. What we collect</h2>\n    <h3>Account</h3>\n    <ul>\n      <li>Your profile name comes from the first name you enter or the name Apple or Google shares at sign-in.</li>\n      <li><strong>Gender (optional).</strong> You can add your gender when you save your plan or later in Profile, or leave it blank. We save your choice to show it on your private profile and to choose the athlete drawn in your exercise demos. It does not change your training plan. Choosing \"Prefer not to say\" in Profile removes a saved answer, and we keep no record that you declined. We do not include gender in analytics, crash reports or the training information a connected assistant can read.</li>\n      <li>We use your email address for sign-in, account checks and replies to your requests.</li>\n      <li>We record your account ID and sign-in method (email code, Google or Apple).</li>\n      <li>We record which version of the Terms you accepted and when. For athletes aged 14 to 17, we also record when you confirmed permission from your parent or legal guardian.</li>\n    </ul>\n    <h3>Training information you give us</h3>\n    <ul>\n      <li><strong>Intake answers.</strong> We save your sport, season or tryout date (or \"No set season\"), training days per week, age group and training experience.</li>\n      <li><strong>Program and workouts.</strong> We save your three-phase program (GPP, SPP, SSP), schedule changes, check-in answers, and when you finish each workout. We also save the exercises, sets, reps, weights, duration and effort ratings you log, plus any workout notes or core lift one-rep maxes you enter.</li>\n      <li><strong>Feedback.</strong> We save your ratings, feature requests and bug reports. A report includes the screen, app version and platform. Signed-in reports can include the affected workout, exercise and set. Where available, you can review these details before sending. We store your feedback in Convex. If we send a feedback alert by email, it includes only counts by category.</li>\n    </ul>\n    <h3>This website</h3>\n    <ul>\n      <li><strong>Beta sign-up form.</strong> We collect your email, whether you’re an athlete aged 14 to 17, an adult athlete or a parent, and any parent email, season date or plan preference you submit. We use this information to send beta access and understand which plan people prefer.</li>\n      <li><strong>Support form.</strong> We collect your email, the kind of request and your message.</li>\n      <li><strong>Form limits.</strong> We use temporary records of IP addresses and email addresses to limit repeated submissions to either form over a 15-minute window. A cleanup runs every minute to remove expired records.</li>\n    </ul>\n    <h3>Crash reports and usage analytics</h3>\n    <ul>\n      <li><strong>Crash reports.</strong> When the app crashes, we receive the error, app version, device type and operating system. Reports can include your sign-in account ID. Crash reports exclude your name and email.</li>\n      <li><strong>Usage analytics.</strong> PostHog receives app activity, such as the screens you open, and may receive your age group, training frequency, workout duration, completed set counts, ratings and feedback categories. We link events to your account ID when you sign in. We ask PostHog to skip location lookup for each event. Older versions may let PostHog estimate your general location from your IP address.</li>\n      <li>To stop new PostHog events, turn off <strong>Share usage analytics</strong> under Profile → App settings → Privacy. Older versions call the switch <strong>Share anonymous usage analytics</strong>. With either label, events are linked to your account when you sign in. We still save workouts, count how many athletes return for a second week and receive error reports.</li>\n      <li><strong>App updates.</strong> On iPhone and Android, Expo receives an installation ID when the app checks for updates. The request may include up to 1,024 characters of a previous fatal error.</li>\n      <li><strong>Screen replays.</strong> We do not record your screen during the pilot.</li>\n    </ul>\n    <h3>What we do not collect</h3>\n    <ul>\n      <li>Precise or GPS location, contacts, photos, camera or microphone data, Apple Health or Health Connect data, or advertising identifiers.</li>\n      <li>Your full birth date.</li>\n    </ul>\n\n    <h2 id=\"use\">3. How we use information</h2>\n    <p>We use your information only for the purposes described in this policy.</p>\n    <ol>\n      <li>Create your account and sign you in.</li>\n      <li>Build and personalize your training program and save your workout history.</li>\n      <li>Show the optional gender you add on your private profile, and choose the athlete drawn in your exercise demos.</li>\n      <li>Keep your schedule and progress in sync across your devices.</li>\n      <li>Find and fix crashes and understand which parts of the app athletes use.</li>\n      <li>Answer support, privacy and account deletion requests.</li>\n      <li>Keep the Services secure and meet legal obligations.</li>\n    </ol>\n    <p>We do not sell your personal information and do not share it for advertising.</p>\n\n    <h2 id=\"processors\">4. Companies that process data for us</h2>\n    <p>We use these services to run AsraFit.</p>\n    <div class=\"table-scroll\">\n      <table>\n        <thead>\n          <tr><th scope=\"col\">Provider</th><th scope=\"col\">What it does</th><th scope=\"col\">Data it handles</th></tr>\n        </thead>\n        <tbody>\n          <tr><td>Clerk</td><td>Sign-in and account security</td><td>Email address, name, sign-in tokens, account ID</td></tr>\n          <tr><td>Convex</td><td>Database and backend</td><td>Name, email, account ID, gender if you add it, intake answers, program, one-rep maxes, workout logs, feedback, website form submissions, and the short-lived IP address record for form limits</td></tr>\n          <tr><td>Vercel</td><td>Hosts this website and the web app</td><td>IP address and standard request logs</td></tr>\n          <tr><td>Sentry</td><td>Crash reports</td><td>Error details, app version, device and operating system type, sign-in account ID</td></tr>\n          <tr><td>PostHog</td><td>Usage analytics</td><td>App events, device and session identifiers and AsraFit account ID</td></tr>\n          <tr><td>Expo</td><td>App updates</td><td>Installation ID, app version and error details</td></tr>\n        </tbody>\n      </table>\n    </div>\n    <h3>Connecting an AI assistant</h3>\n    <p>Anyone with an AsraFit account, including athletes aged 14–17, can sign in through Clerk to connect an assistant. When you connect, the assistant’s provider receives your account ID even if <strong>Assistant access</strong> is off. ChatGPT also receives your email address. Clerk lets the assistant renew its sign-in without asking you each time. Check the sign-in screen for other details you may share, such as your name or profile photo.</p>\n    <p>Workout sharing starts off for everyone. You can turn it on with <strong>Assistant access</strong> in Profile → App settings, including if you’re 14–17. We check your permission each time an assistant asks. The assistant’s provider may set its own minimum age.</p>\n    <p>If you allow access, the permission applies to your whole AsraFit account. A connected assistant’s provider can read:</p>\n    <ul>\n      <li><strong>Your plan:</strong> sport, skill level, training phase, season start, training days, equipment, whether a check-in is due, and each workout’s date, length, status, exercises, sets, reps and suggested weights.</li>\n      <li><strong>Your training record:</strong> your maxes, the workouts you finished, when and how long they took, the reps, weight, time and effort you logged for each set, and how many weeks in a row you’ve followed your plan.</li>\n      <li><strong>Internal IDs</strong> for your workouts and exercises.</li>\n    </ul>\n    <p>It can’t read notes you typed, your gender or your age group. It can change your training days, which day a workout is on, today’s workout, the order of exercises, and your equipment. The assistant must ask you to confirm each change. It can’t log sets, save a max or start a workout. We save your latest permission choice, including the disclosure version and when you allowed or withdrew access.</p>\n    <p>If you’ve allowed access, turn off <strong>Assistant access</strong> in Profile → App settings to stop all connected assistants from reading your training data or previewing or saving changes. The switch leaves their sign-ins in place. Turning access back on restores access for any assistant that is still signed in. To disconnect one assistant, remove the connector in that assistant’s settings. The provider’s own policy governs information it already received.</p>\n    <p>If you install the iPhone beta, Apple's TestFlight handles the install under Apple's own terms. We will update this policy before we add another provider, such as a payment processor.</p>\n    <p>We may also disclose information when the law requires it, or to protect the safety or rights of our athletes or of AsraFit.</p>\n\n    <h2 id=\"deletion\">5. Retention and account deletion</h2>\n    <p>We keep your account and training records while your account is active. You can delete your account at any time.</p>\n    <ol>\n      <li><strong>In the app.</strong> Go to Profile → App settings → Delete account.</li>\n      <li><strong>Without the app.</strong> Follow the steps to <a href=\"/delete-account\" data-doc=\"delete-account\">delete your account</a>.</li>\n    </ol>\n    <p>We delete your Clerk sign-in record and your profile (including gender if you added it), intake answers, program, one-rep maxes, schedule, workout records and feedback linked to your account from Convex. Convex may finish removing records after we delete your Clerk account. Account deletion is permanent.</p>\n    <p>We ask PostHog to delete your analytics profile and events. Where automatic retries are available, we check again after at least an hour. If we still can’t confirm that your profile is gone after retries, we need to follow up manually. PostHog removes events separately, so they can remain after your account closes. Sentry error reports may still contain your sign-in ID. An assistant provider may keep information it already received under its own policy.</p>\n    <p>If your version lets you report a bug while signed out, we delete that report 90 days after you send it. Those reports are separate from your account, so deleting your account does not change that date. Leave personal details out of your report. To limit repeated submissions, we may use a temporary code derived from your IP address for a 15-minute window. The report does not contain this code or your IP address.</p>\n    <p>We keep a record of requests sent through the support form, including deletion requests. Our daily cleanup deletes a request after we close it and at least 90 days have passed since you sent it.</p>\n\n    <h2 id=\"security\">6. Security</h2>\n    <p>We use HTTPS to encrypt data in transit. On iPhone and Android, we keep sign-in tokens in secure device storage (iOS Keychain or Android Keystore). Our servers check that athletes can read only their own records. Protect your device and keep your email sign-in codes private.</p>\n\n    <h2 id=\"cookies\">7. Cookies and local storage</h2>\n    <p>The app and the web app store what is needed to keep you signed in and to hold your set-up answers before you create an account. The web app keeps its analytics ID in memory only, so it is gone when you close the tab. This website stores your beta sign-up state in your browser and uses no advertising or tracking cookies.</p>\n\n    <h2 id=\"rights\">8. Your privacy rights</h2>\n    <p>Your privacy rights depend on where you live. They may include the following.</p>\n    <ul>\n      <li>Find out what personal information we hold about you and access it.</li>\n      <li>Correct inaccurate information.</li>\n      <li>Ask us to delete your personal information.</li>\n      <li>Exercise these rights without being treated differently.</li>\n    </ul>\n    <p>To use any of these rights, send a request through the <a href=\"/support\">support form</a>.</p>\n\n    <h2 id=\"changes\">9. Changes to this policy</h2>\n    <p>We may update this policy as AsraFit changes. When we make an important change we will update the version date at the top and tell you in the app or by email.</p>\n\n    <h2 id=\"contact\">10. Contact us</h2>\n    <p>For privacy questions, parent or guardian requests, and general support, use the <a href=\"/support\">support form</a>.</p>\n  ","terms":"\n    <h1>Terms of Service</h1>\n    <p class=\"doc-meta\">Pilot version 2026-12-22.1. This is a working draft for the AsraFit pilot. An attorney will review it before public launch.</p>\n\n    <p>These Terms of Service and End User License Agreement (the \"Terms\") are an agreement between you and AsraFit (\"we\", \"us\"). If you’re 14 to 17, your parent or legal guardian is also a party to this agreement. The Terms cover the AsraFit app for iPhone, Android and the web, and this website (together, the \"Services\").</p>\n    <p>By creating an account, checking the acceptance box or using the Services, you agree to these Terms and our <a href=\"/privacy/2026-12-22.1\" data-doc=\"privacy\">Privacy Policy</a>. If you do not agree, do not use the Services.</p>\n\n    <h2 id=\"eligibility\">1. Who can use AsraFit</h2>\n    <ul>\n      <li><strong>Minimum age.</strong> You must be at least 14 to use AsraFit. If the app asks for your birth month and year, you can sign up starting the month after your 14th birthday. An underage result pauses sign-up on that device for 30 days.</li>\n      <li><strong>Athletes aged 14 to 17.</strong> You need permission from a parent or legal guardian. If you are 14 to 17 or under the age of majority where you live, you confirm that you read these Terms and the health and fitness disclaimer with your parent or legal guardian. They must agree to your use of AsraFit and to these Terms on your behalf and on their own behalf.</li>\n      <li><strong>Parents and guardians.</strong> If you give an athlete aged 14 to 17 permission to use the Services, you are responsible for supervising their training, checking that they have medical clearance for strength and conditioning, and making sure they follow these Terms.</li>\n    </ul>\n\n    <h2 id=\"health\">2. Health and fitness disclaimer and assumption of risk</h2>\n    <p><strong>Read this section carefully.</strong></p>\n    <ol>\n      <li><strong>General training guidance.</strong> AsraFit provides strength and conditioning programs for education and information only. The app does not provide medical advice, diagnosis, treatment, physical therapy, injury rehabilitation or personal training.</li>\n      <li><strong>Talk to a healthcare professional first.</strong> Consult a qualified healthcare professional before starting any strength, jumping or conditioning program. This is especially important if you’re 14 to 17, have pain or a medical condition, or are returning from an injury.</li>\n      <li><strong>When to stop and when to get supervision.</strong> Stop training immediately and get medical help if you feel sharp or unusual pain, dizziness, light-headedness, chest pain or shortness of breath. If you’re 14 to 17 or new to lifting, learn technique with qualified in-person supervision. Start with light, controlled loads and use appropriate safety equipment.</li>\n      <li><strong>No promised results.</strong> We do not promise any performance gain, tryout result or protection from injury.</li>\n      <li><strong>You accept the risk.</strong> Exercise, weight training and jumping work carry a risk of serious injury or death. As far as the law allows, you (and, for athletes aged 14 to 17, your parent or legal guardian) accept all risks of using the Services and doing the exercises in AsraFit.</li>\n    </ol>\n\n    <h2 id=\"accounts\">3. Accounts and security</h2>\n    <p>Use an email code or Google to sign in on iPhone, Android or the web. On iPhone, you can also use Sign in with Apple when the app offers it.</p>\n    <p>Keep your sign-in details private and give accurate account information. You are responsible for activity on your account. If you think someone else has accessed it, tell us through the <a href=\"/support\">support form</a>. Go to Profile → App settings → Delete account in the app, or follow the steps to <a href=\"/delete-account\" data-doc=\"delete-account\">delete your account</a> without the app.</p>\n\n    <h2 id=\"license\">4. License and ownership</h2>\n    <p>While you follow these Terms, we give you a limited, non-exclusive, non-transferable, revocable license to install and use AsraFit on devices you own or control, for your own non-commercial training.</p>\n    <p>The program templates, phase structures, software, designs, trademarks and animations in the Services belong to AsraFit or its licensors and are protected by law. You may not copy, resell, scrape, reverse engineer or redistribute our training templates or software for commercial use.</p>\n\n    <h2 id=\"use\">5. Acceptable use</h2>\n    <p>When you use AsraFit, you agree to follow these rules.</p>\n    <ul>\n      <li>Answer the age question accurately when you set up AsraFit.</li>\n      <li>Do not try to access another athlete’s data or interfere with the security or availability of the Services.</li>\n      <li>Do not use bots, scrapers or scripts to extract workouts or templates. As an exception, you may use the AsraFit connector to give an assistant access to your own workouts by turning on Assistant access in App settings.</li>\n      <li>Use the Services lawfully.</li>\n    </ul>\n\n    <h2 id=\"pricing\">6. Beta access, pricing and refunds</h2>\n    <ul>\n      <li><strong>Free pilot.</strong> The pilot gives you two weeks of free access to try AsraFit and give feedback. You can choose to continue for four more weeks at no charge. We don’t ask for a payment card or start a subscription. Features and availability may change without notice.</li>\n      <li><strong>Paid plans, when offered.</strong> Any later paid plan, such as a one-time Season Pass or a subscription, will show the total price, the length, any trial terms and whether it renews, before you buy. Refunds follow our <a href=\"/refunds\" data-doc=\"refunds\">Refund Policy</a> and, for in-app purchases, the Apple App Store or Google Play billing rules.</li>\n    </ul>\n\n    <h2 id=\"stores\">7. App store terms (Apple and Google)</h2>\n    <p>These terms apply if you get AsraFit from Apple, including through TestFlight, or from Google Play.</p>\n    <ul>\n      <li>Your agreement under these Terms is with AsraFit.</li>\n      <li>Apple and Google have no obligation to provide maintenance or support for the app.</li>\n      <li>As far as the law allows, Apple and Google give no warranty for the app. AsraFit is responsible for product liability, legal compliance and intellectual property claims about the app.</li>\n      <li>Apple and its subsidiaries are third-party beneficiaries of these Terms for use of the iOS app, and may enforce them against you once you accept them.</li>\n    </ul>\n\n    <h2 id=\"liability\">8. Disclaimers and limit of liability</h2>\n    <p>The Services are provided \"as is\" and \"as available\", without warranties of any kind, express or implied, including implied warranties of merchantability, fitness for a particular purpose and non-infringement.</p>\n    <p>As far as the law allows, AsraFit and its founders, officers, employees and licensors are not liable for any indirect, incidental, special, consequential or punitive damages, or for any personal injury or property damage, arising from your use of the Services or from physical exercise. Where liability cannot be excluded, our total liability is limited to the greater of the amount you paid AsraFit in the twelve months before the claim, or one hundred U.S. dollars ($100).</p>\n    <p>Some places do not allow some of these disclaimers or limits. In those places our liability is limited as far as the law allows.</p>\n\n    <h2 id=\"indemnity\">9. Indemnification</h2>\n    <p>As far as the law allows, you (and your parent or legal guardian, where that applies) agree to cover AsraFit for claims, damages or costs that arise from your breach of these Terms or your misuse of the Services.</p>\n\n    <h2 id=\"termination\">10. Ending your use</h2>\n    <p>We may suspend or end your access if you break these Terms or if the law requires it. You can stop using the Services and delete your account at any time.</p>\n\n    <h2 id=\"disputes\">11. Governing law and disputes</h2>\n    <p>The governing law and dispute terms will be added to these Terms before public launch. Until then, if you have a problem with the Services, tell us through the <a href=\"/support\">support form</a> and we will try to resolve it with you directly.</p>\n\n    <h2 id=\"changes\">12. Changes to these Terms</h2>\n    <p>We may update these Terms. We will tell you about an important change in the app or by email before it takes effect. If you keep using the Services after that date, you accept the change.</p>\n\n    <h2 id=\"contact\">13. Contact us</h2>\n    <p>For legal notices and support, use the <a href=\"/support\">support form</a>.</p>\n  ","refunds":"\n    <h1>Refund Policy</h1>\n    <p class=\"doc-meta\">Pilot version 2026-12-16. This is a working draft for the AsraFit pilot. An attorney will review it before public launch.</p>\n\n    <h2 id=\"pilot\">1. Free pilot and beta</h2>\n    <p>The two-week pilot is free. You can choose to continue for four more weeks at no charge. We don’t collect payment or card details or start a subscription, so there’s no charge to refund.</p>\n\n    <h2 id=\"apple\">2. Purchases through the Apple App Store</h2>\n    <p>If you buy a future paid plan through the App Store, Apple handles billing and refunds under its own policies.</p>\n    <ul>\n      <li>To ask for a refund, sign in at <a href=\"https://reportaproblem.apple.com\" rel=\"noopener\">reportaproblem.apple.com</a> with the Apple Account you used to pay.</li>\n      <li>To manage or cancel a subscription, open Settings on your iPhone, tap your name, then tap Subscriptions.</li>\n    </ul>\n\n    <h2 id=\"google\">3. Purchases through Google Play</h2>\n    <p>If you buy a future paid plan through Google Play, Google handles billing and refunds under its own policies. Use <a href=\"https://play.google.com/store/account/subscriptions\" rel=\"noopener\">your Google Play subscriptions</a> to manage or cancel a subscription. For a refund, contact Google Play support.</p>\n\n    <h2 id=\"web\">4. Purchases on the web</h2>\n    <p>We do not take payments on the web. If we offer web purchases, we’ll post the refund terms here before the first sale.</p>\n\n    <h2 id=\"deletion\">5. Deleting your account does not cancel store billing</h2>\n    <p>If you buy a store subscription in the future and then delete your AsraFit account, cancel the subscription separately in your Apple or Google account settings.</p>\n\n    <h2 id=\"questions\">6. Questions</h2>\n    <p>For help with billing, use the <a href=\"/support\">support form</a>.</p>\n  ","delete-account":"\n    <h1>Delete your AsraFit account</h1>\n    <p class=\"doc-lede\">You can delete your AsraFit account at any time. Account deletion is permanent.</p>\n\n    <h2 id=\"in-app\">In the app</h2>\n    <ol>\n      <li>Open AsraFit and sign in.</li>\n      <li>Tap the Profile tab.</li>\n      <li>Tap App settings.</li>\n      <li>Tap Delete account and confirm.</li>\n    </ol>\n\n    <h2 id=\"without-app\">Without the app</h2>\n    <p>Use the support form if you no longer have the app or if you’re the parent or legal guardian of an athlete aged 14 to 17.</p>\n    <ol>\n      <li>Open the <a href=\"/support?topic=delete_account\">support form</a> and choose \"Delete an account\".</li>\n      <li>Enter the email on your account. If you’re a parent or legal guardian, enter your own email in the email field. In the message, include the athlete’s account email and your relationship to them.</li>\n      <li>We’ll email you to verify the request. After we verify it, we’ll delete the account within 7 business days.</li>\n    </ol>\n\n    <h2 id=\"deleted\">What we delete</h2>\n    <ul>\n      <li>We delete your Clerk sign-in record.</li>\n      <li>We delete your AsraFit profile (including gender if you added it), intake answers, program, one-rep maxes, schedule changes, check-ins, logged workouts and feedback linked to your account from Convex. Convex may finish removing records after we delete your Clerk account.</li>\n    </ul>\n\n    <h2 id=\"kept\">What can remain after account deletion</h2>\n    <ul>\n      <li>If your version lets you report a bug while signed out, that report is separate from your account. We delete it 90 days after you send it.</li>\n      <li>We keep your support form request, including the email and message, as a record of what you asked for. Our daily cleanup deletes it after we close the request and at least 90 days have passed since you sent it.</li>\n      <li>We ask PostHog to delete your analytics profile and events. Where automatic retries are available, we check again after at least an hour. If we still can’t confirm that your profile is gone after retries, we need to follow up manually. PostHog removes events separately, so they can remain after your account closes. Sentry error reports may still contain your sign-in ID. Contact support if you have questions about a record.</li>\n      <li>If you connected an assistant, its provider may keep information it already received under its own policy.</li>\n      <li>If paid plans are offered later, billing records may be kept where the law requires it.</li>\n    </ul>\n\n    <h2 id=\"billing\">Store subscriptions</h2>\n    <p>If you buy a store subscription in the future and then delete your AsraFit account, cancel the subscription separately in your Apple or Google account settings.</p>\n  "};
-const frames={"goblet_squat":{"poster":"/assets/exercises/3cfd4e4d26a18d5e.webp","light":"/assets/exercises/3c2faee2fa9f58de.mp4","dark":"/assets/exercises/42ab6313abe3e802.mp4","n":146,"dur":2.433333333333333},"reverse_lunge":{"poster":"/assets/exercises/856a56af9a2bae25.webp","light":"/assets/exercises/ddb4ca0ad809ee71.mp4","dark":"/assets/exercises/80208bd612dda438.mp4","n":148,"dur":2.466666666666667},"romanian_deadlift":{"poster":"/assets/exercises/269667767e12cf42.webp","light":"/assets/exercises/88ec8abeaf7bd5cc.mp4","dark":"/assets/exercises/2b3b786f631aa366.mp4","n":166,"dur":2.7666666666666666},"bench_press":{"poster":"/assets/exercises/9fe0088d6792590b.webp","light":"/assets/exercises/f10c5230e9a5b1c0.mp4","dark":"/assets/exercises/7688bb0b805956cb.mp4","n":232,"dur":3.8666666666666667},"pull_up":{"poster":"/assets/exercises/a631069709bf8e09.webp","light":"/assets/exercises/7b75da0f9a6c32df.mp4","dark":"/assets/exercises/c8d7f2b930073425.mp4","n":210,"dur":3.5},"overhead_press":{"poster":"/assets/exercises/1c4a9afeb6c9f23d.webp","light":"/assets/exercises/4f2e54b2f88dd284.mp4","dark":"/assets/exercises/5d2ff4cf97e563ad.mp4","n":264,"dur":4.4},"box_jump":{"poster":"/assets/exercises/dd7a178ef7b16ac4.webp","light":"/assets/exercises/6a3870df1fbfe3fb.mp4","dark":"/assets/exercises/281fbaf959cc3d92.mp4","n":167,"dur":2.783333333333333,"thumb":"/assets/exercises/5043702dd44a7b51.webp"},"barbell_front_squat":{"poster":"/assets/exercises/bd5a5521d31c1a0a.webp","light":"/assets/exercises/1789237f429832ef.mp4","dark":"/assets/exercises/a914137938a653ae.mp4","n":212,"dur":3.533333333333333},"db_bench_press":{"poster":"/assets/exercises/c7c8c35a6ed9d0da.webp","light":"/assets/exercises/f4a8dcb991dba603.mp4","dark":"/assets/exercises/c9ed3bc2f22c5e9b.mp4","n":178,"dur":2.966666666666667},"worlds_greatest_stretch":{"poster":"/assets/exercises/19670fcc0591b070.webp","light":"/assets/exercises/337b63731d815232.mp4","dark":"/assets/exercises/4c1b4dcf9d1e185f.mp4","n":242,"dur":4.033333333333333},"split_squat_jump":{"poster":"/assets/exercises/a40dc5272ccaf04d.webp","light":"/assets/exercises/ae12491a70d9dd2f.mp4","dark":"/assets/exercises/5961b866110de1a0.mp4","n":90,"dur":1.5},"sprint":{"light":"/assets/exercises/f9f83e9254802977.mp4","dark":"/assets/exercises/f0b06073d48b7629.mp4","poster":"/assets/exercises/86ecdda5d0408302.webp","darkPoster":"/assets/exercises/69c09d7a4b3b110c.webp","n":150,"dur":2.5},"single_leg_rdl":{"poster":"/assets/exercises/3c322dc0163a7e51.webp","light":"/assets/exercises/4af8b410d3fce959.mp4","dark":"/assets/exercises/e0ea695cda711297.mp4","n":194,"dur":3.2333333333333334},"kneeling_med_ball_rotation":{"poster":"/assets/exercises/43af45ee299d0d96.webp","light":"/assets/exercises/a58a20be1274931e.mp4","dark":"/assets/exercises/60eea55c593fc074.mp4","n":120,"dur":2},"med_ball_rotational_throw":{"light":"/assets/exercises/5570023270c66d25.mp4","dark":"/assets/exercises/ff9e94d98c90976e.mp4","poster":"/assets/exercises/59ec3fd80b4e950a.webp","darkPoster":"/assets/exercises/b7d9953efff92731.webp","n":112,"dur":1.8666666666666667},"kettlebell_swing":{"poster":"/assets/exercises/97d252861ad73a19.webp","light":"/assets/exercises/8b711bd1da56e54b.mp4","dark":"/assets/exercises/56c980673d1372c5.mp4","n":94,"dur":1.5666666666666667}};
-const womensFrames={"goblet_squat":{"poster":"/assets/exercises/542656c5bccdb86f.webp","light":"/assets/exercises/eabc68c05a74c1ac.mp4","dark":"/assets/exercises/6def6dfecaee901b.mp4","n":146,"dur":2.433333333333333},"reverse_lunge":{"poster":"/assets/exercises/8605a92f0640f544.webp","light":"/assets/exercises/373624bdb9fb25c3.mp4","dark":"/assets/exercises/dad1dec52a83385d.mp4","n":148,"dur":2.466666666666667},"romanian_deadlift":{"poster":"/assets/exercises/25b7b29363d9692f.webp","light":"/assets/exercises/9c747a398f87d7cb.mp4","dark":"/assets/exercises/46f23360fd784fd1.mp4","n":166,"dur":2.7666666666666666},"bench_press":{"poster":"/assets/exercises/e25b50ceb8715cdd.webp","light":"/assets/exercises/4923f1d6378ca8f7.mp4","dark":"/assets/exercises/9f0306c234b8d29f.mp4","n":232,"dur":3.8666666666666667},"pull_up":{"poster":"/assets/exercises/38d05e3b043efaf7.webp","light":"/assets/exercises/7e502e0ddc739f78.mp4","dark":"/assets/exercises/9eee188190bbd8c8.mp4","n":210,"dur":3.5},"overhead_press":{"poster":"/assets/exercises/5ced131bdeab4fba.webp","light":"/assets/exercises/38142d7f163b1f8a.mp4","dark":"/assets/exercises/91c85c92ec25bd0e.mp4","n":264,"dur":4.4},"box_jump":{"poster":"/assets/exercises/bc58929514a942c7.webp","light":"/assets/exercises/1f084948a5fc60f0.mp4","dark":"/assets/exercises/f42950bb30723983.mp4","n":167,"dur":2.783333333333333,"thumb":"/assets/exercises/484e3b0ca13d7df0.webp"},"barbell_front_squat":{"poster":"/assets/exercises/6920a93e85997cdc.webp","light":"/assets/exercises/e6c03c368dabcebd.mp4","dark":"/assets/exercises/c9be3174d5e86988.mp4","n":212,"dur":3.533333333333333},"db_bench_press":{"poster":"/assets/exercises/300d04f8ed8484cd.webp","light":"/assets/exercises/64d0c0af11afcd00.mp4","dark":"/assets/exercises/31a4bcac61351b6e.mp4","n":178,"dur":2.966666666666667},"worlds_greatest_stretch":{"poster":"/assets/exercises/decb4b4a0552a56e.webp","light":"/assets/exercises/84f13652fbada2d5.mp4","dark":"/assets/exercises/9d1f5acb1f295002.mp4","n":242,"dur":4.033333333333333},"kneeling_med_ball_rotation":{"poster":"/assets/exercises/a5dc6ad07519b59e.webp","light":"/assets/exercises/728bc10843d586d7.mp4","dark":"/assets/exercises/00a023ddac07780c.mp4","n":120,"dur":2.0},"kettlebell_swing":{"poster":"/assets/exercises/f25029524d1d4bd5.webp","light":"/assets/exercises/54ae3eb233f4724b.mp4","dark":"/assets/exercises/225d91ff807aac25.mp4","n":94,"dur":1.5666666666666667},"jump_squat":{"poster":"/assets/exercises/8436c6dc4639d900.webp","light":"/assets/exercises/7559467418419b11.mp4","dark":"/assets/exercises/bc6f9eaa905049d1.mp4","n":170,"dur":2.8333333333333335},"lateral_lunge":{"poster":"/assets/exercises/2c556da8eff1f73e.webp","light":"/assets/exercises/6a1f6e707504f59e.mp4","dark":"/assets/exercises/c17052c2a0c99293.mp4","n":144,"dur":2.4},"broad_jump":{"poster":"/assets/exercises/c667cbd313f8a021.webp","light":"/assets/exercises/4202108e3a8038a8.mp4","dark":"/assets/exercises/afbd2d2fc026e695.mp4","n":156,"dur":2.6},"sprint":{"light":"/assets/exercises/c2d2b2da29c9e7ae.mp4","dark":"/assets/exercises/7b4edff616cfb7cf.mp4","poster":"/assets/exercises/c65de11f57b2aff1.webp","darkPoster":"/assets/exercises/ac1ea833451f35a9.webp","n":150,"dur":2.5},"med_ball_rotational_throw":{"light":"/assets/exercises/b442c377f42bfa25.mp4","dark":"/assets/exercises/b8ea353a7c5626af.mp4","poster":"/assets/exercises/92f50d464e567304.webp","darkPoster":"/assets/exercises/778639abda3e03a9.webp","n":112,"dur":1.8666666666666667}};
-// One athlete stays with a sport through its workout, drills and finishing move.
-const womensSports=new Set(["Volleyball","Tennis","Badminton","Running","Softball"])
-const footage=(slug,sport)=>(womensSports.has(sport)?womensFrames:frames)[slug]
 const root=document.documentElement,reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const icon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#'+id+'"/></svg>';
 const installs={"ios":["ios","Join on iPhone","Open in TestFlight","https://testflight.apple.com/join/S2DahGvr"],"web":["globe","Open in browser","No installation needed","https://app.asrafit.app/"],"android":["android","Download for Android","Preview APK · 245 MB","https://expo.dev/artifacts/eas/nENbgdPX_4DSzAKre1TVBWXB2ev5HsnSPNLkHoC_92s.apk"]};
@@ -987,29 +902,33 @@ document.addEventListener('click',e=>{
  e.preventDefault();if(a.hasAttribute('data-close'))a.closest('dialog').close();else if(a.dataset.doc)policy(a.dataset.doc);else signup(a.classList.contains('back'))
 })
 if(location.hash==='#access')signup(true)
-</script><script>
-'use strict';
+</script><script src="/assets/demo/89b6696cbb255b8b.js"></script>
+<script>
+'use strict'
+const files={"streak":"/assets/demo/69dc8f2a75ced753.js","stills":{"man":{"chalkboard":"/assets/exercises/8d108d3a7e791346.webp","whiteboard":"/assets/exercises/3e3615aedb533673.webp"},"woman":{"chalkboard":"/assets/exercises/b2195da42f62790d.webp","whiteboard":"/assets/exercises/38a349fa399c7e57.webp"}},"runner":{"chalkboard":{"frames":"/assets/exercises/ef67da08fa93a335.webp","big":"/assets/exercises/a7a7310f561bd422.webp"},"whiteboard":{"frames":"/assets/exercises/06d127bb9d55a1b5.webp","big":"/assets/exercises/1ae3017918d15e55.webp"}}}
 const dayMs=86400000
-function localDay(d){return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/dayMs}
-let today=localDay(new Date()),timer
+// The sample plan starts on the next Sunday: the app's weeks run Sunday to Saturday.
+function nextSunday(d){const day=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/dayMs;return day+(7-(day+4)%7)%7}
+let today=nextSunday(new Date()),timer
 function clock(){
  const now=new Date(),minute=now.getMinutes()
  $('time').textContent=(now.getHours()%12||12)+':'+String(minute).padStart(2,'0')
  clearTimeout(timer);timer=setTimeout(clock,(60-now.getSeconds())*1000-now.getMilliseconds()+20)
- if(localDay(now)!==today){
-  today=localDay(now);$('date').min=iso(today+1);$('date').max=iso(today+364);update()
+ if(nextSunday(now)!==today){
+  today=nextSunday(now);$('date').min=iso(today+1);$('date').max=iso(today+364);update()
  }
 }
 clock();document.addEventListener('visibilitychange',clock)
-const iso=n=>new Date(n*dayMs).toISOString().slice(0,10),monthFormats={},dateFormats=[false,true].map(withDay=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:withDay?'short':undefined,month:'short',day:'numeric'})),fmt=(n,withDay=true)=>dateFormats[+withDay].format(n*dayMs);
+const iso=n=>new Date(n*dayMs).toISOString().slice(0,10),monthFormats={},dateFormats=[false,true].map(withDay=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:withDay?'short':undefined,month:'short',day:'numeric'})),fmt=(n,withDay=true)=>dateFormats[+withDay].format(n*dayMs)
+const monthName=(n,style='short')=>(monthFormats[style]??=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:style})).format(n*dayMs)
 const dow=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],chosen=new Set([1,3,5]);
-const grid=$('grid'),mobile=matchMedia('(max-width:840px)'),phone=document.querySelector('.phone'),rail=document.querySelector('.rail'),stage=document.querySelector('.stage'),scene=document.querySelector('.scene'),lift=$('lift'),plan=$('plan')
-const order=[1,2,3,4,5,6,0],days=$('days')
+const grid=$('grid'),mobile=matchMedia('(max-width:840px)'),phone=document.querySelector('.phone'),rail=document.querySelector('.rail'),spot=$('spot'),stage=document.querySelector('.stage'),scene=document.querySelector('.scene'),lift=$('lift'),plan=$('plan')
+const order=[0,1,2,3,4,5,6],days=$('days')
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(x,a,b)=>clamp((x-a)/(b-a)),ease=t=>t*t*(3-2*t)
 let count=0,columns=12,pinned=false,queued=false,start=0,span=1,progress=0,origin=[0,0],last=-1
 $('date').min=iso(today+1);$('date').max=iso(today+364)
-Object.keys(sports).forEach(s=>$('sport').add(new Option(s,s)))
-$('sport').value=sampleSport
+Object.keys(DEMO.sports).forEach(s=>$('sport').add(new Option(s,s)))
+$('sport').value='Soccer'
 function notice(msg){$('notice').textContent=msg;$('notice').hidden=!msg}
 let mode='week',offset=0,goal=null,firstLift=today,sessionSport=''
 const ring='<svg class="ring" aria-hidden="true" viewBox="0 0 42 40"><path pathLength="1" d="M34 6C22 -1 4 5 3 20C1 34 16 40 30 35C43 31 42 11 31 6C26 3 20 3 15 5"/></svg>'
@@ -1024,6 +943,7 @@ order.forEach(day=>{
  b.dataset.day=day;b.setAttribute('aria-label',dow[day])
  b.onclick=e=>{
   if(chosen.has(day)&&chosen.size===1){notice('Keep one training day.');return}
+   if(!chosen.has(day)&&chosen.size===6){notice('Keep one day to rest.');return}
   chosen.has(day)?chosen.delete(day):chosen.add(day)
   update(false)
   if(e.detail&&!reduce.matches){
@@ -1040,34 +960,32 @@ function monthStart(delta){
  return Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+delta,1)/dayMs
 }
 function update(reset=true){
- const sport=$('sport').value,date=$('date')
+ const date=$('date')
  if(!date.validity.valid){date.value='';notice('Choose a date in the next 52 weeks.')}
  else notice('')
  const end=goal=date.value?date.valueAsNumber/dayMs:null,range=end?end-today:84
  const weeks=3*Math.min(8,Math.max(2,Math.floor(Math.ceil(range/7)/3)))
  const length=Math.min(weeks*7,range)
- $('which').textContent=sport||'Your sport';$('which').classList.toggle('filled',!!sport)
- $('when').textContent=end?fmt(end,false):'Game or tryout';$('when').classList.toggle('filled',!!end)
+  $('when').textContent=end?fmt(end,false):'Game or tryout';$('when').classList.toggle('filled',!!end)
  all('.day').forEach(b=>b.setAttribute('aria-pressed',chosen.has(+b.dataset.day)))
  const to=today+length, slots=[]
  for(let i=today;i<to;i++)if(chosen.has((i+4)%7))slots.push(i)
- count=slots.length;sessionSport=sport;arrange(slots,to)
+ count=slots.length;sessionSport=$('sport').value+':'+(positionId()??'');planWeeks=weeks;arrange(slots,to)
  firstLift=slots[0]??null
  const weekly=mode==='week',maxDate=end||to-1
  const lastIndex=weekly?Math.floor((maxDate-today)/7):monthId(maxDate)-monthId(today)
  offset=reset?0:Math.min(lastIndex,Math.max(0,offset))
- const week=end&&offset===lastIndex?Math.max(today,end-6):today+7*offset
+ const week=today+7*offset
  const first=monthStart(offset),nextMonth=monthStart(offset+1)
  $('prev').disabled=!offset;$('next').disabled=offset===lastIndex
  $('prev').setAttribute('aria-label','Previous '+mode);$('next').setAttribute('aria-label','Next '+mode)
  $('week').setAttribute('aria-pressed',weekly);$('month').setAttribute('aria-pressed',!weekly)
- const names=['Lower body','Upper body','Power & conditioning','Lower body','Upper body','Full body','Recovery']
  function title(n){return schedule.get(n).title}
  const name=n=>dow[(n+4)%7].slice(0,3)
  const num=n=>new Date(n*dayMs).getUTCDate()
- const month=(n,style='short')=>(monthFormats[style]??=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:style})).format(n*dayMs)
  const number=(n,main)=>'<span class="when'+(n===main?' next':'')+'">'+num(n)+(n===end?ring:'')+'</span>'
  let html=''
+ $('phase').textContent=phaseLine(weekly?offset:Math.max(0,Math.floor((Math.max(first,today)-today)/7)))
  grid.className=mode
  $('foot').hidden=weekly&&!end
  $('trainingKey').hidden=weekly
@@ -1078,22 +996,22 @@ function update(reset=true){
  $('target').hidden=!end
  if(end){
   const atGoal=offset===lastIndex
-  $('target').innerHTML=atGoal&&offset?'← Back to today':flag+'Game or tryout · '+fmt(end,false)+(atGoal?'':' ↗')
+  $('target').innerHTML=atGoal&&offset?'← Back to the start':flag+'Game or tryout · '+fmt(end,false)+(atGoal?'':' ↗')
   $('target').disabled=atGoal&&!offset
   $('target').onclick=()=>{offset=atGoal?0:lastIndex;update(false);if(!reduce.matches)grid.animate([{opacity:.6},{opacity:1}],{duration:155})}
  }
  if(weekly){
   const last=week+6
-  $('planTitle').textContent=fmt(week,false)+' – '+(month(week)===month(last)?num(last):fmt(last,false))
+  $('planTitle').textContent=fmt(week,false)+' – '+(monthName(week)===monthName(last)?num(last):fmt(last,false))
   const main=slots.find(n=>n>=week)
   for(let n=week;n<=last;n++){
    const kind=slots.includes(n)?'train':n===end?'event':'off'
-   const text=kind==='train'?title(n):kind==='event'?flag+'Game or tryout':n>=to?'—':'Rest'
+   const text=kind==='train'?title(n):kind==='event'?flag+'Game or tryout':n>=to?'':'Rest'
    html+='<div class="slot '+kind+'" data-date="'+n+'" data-dow="'+((n+4)%7)+'"><span class="label">'+name(n)+'</span>'+number(n,main)+'<span class="what">'+text+'</span></div>'
   }
  }else{
-  $('planTitle').textContent=month(first,'long')+' '+new Date(first*dayMs).getUTCFullYear()
-  const lead=(first+3)%7,main=slots.find(n=>n>=first)
+  $('planTitle').textContent=monthName(first,'long')+' '+new Date(first*dayMs).getUTCFullYear()
+  const lead=(first+4)%7,main=slots.find(n=>n>=first)
   grid.style.setProperty('--weeks',Math.ceil((lead+nextMonth-first)/7))
   html=order.map(day=>'<span>'+dow[day].slice(0,2)+'</span>').join('')+'<i></i>'.repeat(lead)
   for(let n=first;n<nextMonth;n++){
@@ -1120,10 +1038,10 @@ function switchPlan(name){
 $('week').onclick=()=>switchPlan('week');$('month').onclick=()=>switchPlan('month')
 $('prev').onclick=()=>{offset--;update(false);if(!reduce.matches)grid.animate([{opacity:.6},{opacity:1}],{duration:155})}
 $('next').onclick=()=>{offset++;update(false);if(!reduce.matches)grid.animate([{opacity:.6},{opacity:1}],{duration:155})}
-$('sport').onchange=()=>update(false)
+$('sport').onchange=()=>{drawSpot();placeBall(progress);update(false);dressStreak()}
 $('date').onchange=()=>{update();pulse(grid.querySelector('.event'))}
-let theme='whiteboard'
-try{if(localStorage.getItem('asrafit-board')==='chalkboard')theme='chalkboard'}catch{}
+let theme='chalkboard'
+try{if(localStorage.getItem('asrafit-board')==='whiteboard')theme='whiteboard'}catch{}
 function applyBoard(){
  const dark=theme==='chalkboard'
  root.dataset.theme=theme
@@ -1136,38 +1054,18 @@ $('boardSwitch').onclick=()=>{
  theme=theme==='chalkboard'?'whiteboard':'chalkboard'
  try{localStorage.setItem('asrafit-board',theme)}catch{}
  applyBoard()
- summary();updateVideo();measure()
+ drawWorkout();dressStreak();bumpDrawn=-1;if(bump)paintBump();measure()
 }
-const exercises=[
- ['goblet_squat','Goblet squat',10,0],
- ['reverse_lunge','Reverse lunge',8,.49],
- ['romanian_deadlift','Romanian deadlift',8,.5],
- ['bench_press','Bench press',8,.03],
- ['pull_up','Pull-up',5,.48],
- ['overhead_press','Overhead press',8,.5],
- ['box_jump','Box jump',5,.32],
- ['barbell_front_squat','Front squat',6,.48],
- ['db_bench_press','Dumbbell bench press',8,.18],
- ['worlds_greatest_stretch','World’s greatest stretch',5,.4],
-].map(([slug,name,reps,pose])=>({slug,name,reps,pose}))
-const routines=[
- ['Lower body',0,1,2],['Upper body',3,4,5],['Power & conditioning',6,7,1],
- ['Single-leg strength',9,1,2],['Push & pull',4,8,5],['Full body',7,3,2],['Mobility & strength',9,0,4]
-]
-const sessions=new Map(),work=$('work'),finish=$('finish'),board=mountBoard($('board')),lineup=$('lineup')
+const exercises=DEMO.exercises,routines=['Lower Body A','Upper Body A','Power & Conditioning','Lower Body B','Upper Body B','Full Body']
+let planWeeks=12
+const phaseAt=w=>Math.min(2,Math.floor(w/(planWeeks/3)))
+const phaseLine=w=>{const len=planWeeks/3,i=phaseAt(w);return['Build','Train','Sharpen'][i]+' · Week '+(Math.min(len,w-i*len+1))+' of '+len}
+const sessions=new Map(),work=$('work'),lineup=$('lineup')
 let session,active,moving=null,selectedDate=null
 function training(n,i){
- const index=chosen.size===1?i%3:i%chosen.size
- const [title,...ids]=routines[index]
- const alternate=Math.floor(i/Math.max(3,chosen.size))%2===1
- if(alternate&&index===0)ids[0]=7
- if(alternate&&index===1)ids[0]=8
- if(alternate&&index===2)ids[2]=9
- if(index===0&&sports[sessionSport]===2)ids.splice(1,2,6,1)
- if(index===1&&sports[sessionSport]===3)ids[0]=8
- if(index===2&&sports[sessionSport]===1)ids[1]=alternate?2:9
+ const index=i%chosen.size,week=n===null?0:Math.floor((n-today)/7),ids=[...DEMO.plans[phaseAt(week)][categoryNow()][index]]
  const key=[calendarKey,n,index,...ids].join('|')
- if(!sessions.has(key))sessions.set(key,{date:n,title,order:ids,log:new Map(),targets:new Map(),loads:new Map(),key})
+ if(!sessions.has(key))sessions.set(key,{date:n,week,title:routines[index],order:ids,log:new Map(),targets:new Map(),loads:new Map(),key})
  return sessions.get(key)
 }
 let schedule=new Map(),lastDay=today,calendarKey='',pickFrom=null,editing=false,drag=null
@@ -1304,7 +1202,15 @@ function walkWorkouts(step){
 }
 $('earlier').onclick=()=>walkWorkouts(-1)
 $('later').onclick=()=>walkWorkouts(1)
-const clip=id=>({...exercises[id],...footage(exercises[id].slug,sessionSport)}),target=id=>session.targets.get(id)??clip(id).reps
+// Reps drop with each phase. A sprint counts seconds.
+const planned=({kind},phase)=>kind==='run'?20:kind==='fast'?[6,5,4][phase]:[10,8,6][phase]
+const target=id=>session.targets.get(id)??planned(exercises[id],phaseAt(session.week))
+// One picture holds every exercise's still, seven by seven. It waits for the page, or the first scroll.
+let stillsWanted=false
+const placeStill=(el,id)=>{el.style.backgroundPosition=(id%7)/6*100+'% '+Math.floor(id/7)/6*100+'%'}
+const dressStills=()=>{if(stillsWanted)phone.style.setProperty('--stills','url('+files.stills[sportNow().athlete][theme]+')')}
+function wantStills(){if(!stillsWanted){stillsWanted=true;dressStills()}}
+addEventListener('load',wantStills);addEventListener('scroll',wantStills,{once:true,passive:true})
 function selectSession(data){
  const changed=session!==data
  session=data;selectedDate=session.date
@@ -1320,17 +1226,18 @@ function selectSession(data){
 const dots='<svg aria-hidden="true" viewBox="0 0 20 24" fill="currentColor" stroke="none">'+[5,12,19].map(y=>[7,13].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="1.6" fill="currentColor" stroke="none"/>').join('')).join('')+'</svg>'
 const tickMark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>'
 function drawWorkout(){
+ moving?.cancel()
  $('earlier').disabled=!adjacentWorkout(-1);$('later').disabled=!adjacentWorkout(1);$('workName').textContent=session.title
  $('workDate').textContent=session.date===null?'Sample workout':fmt(session.date)
- $('workMeta').textContent='3 exercises · 1 set each'
- $('startWorkout').textContent=session.log.size===3?'See results':session.log.size?'Resume workout':'Start workout'
- $('orderHint').textContent='Drag the handles to change the order.'
+ dressStills();$('workMeta').textContent=roleName()+' · '+phaseLine(session.week)
+ $('startWorkout').textContent=session.log.size===3?'Finish':session.log.size?'Resume workout':'Start workout'
+ $('orderHint').textContent='';$('orderHint').hidden=true
  lineup.replaceChildren()
  session.order.forEach((id,i)=>{
-  const x=clip(id),row=document.createElement('div'),logged=session.log.has(id)
+  const x=exercises[id],row=document.createElement('div'),logged=session.log.has(id)
   row.className='move';row.dataset.id=id;row.setAttribute('role','listitem')
-  row.innerHTML='<button class="choose"><img alt="" draggable="false"><span><b>'+x.name+'</b><small>'+(logged?'✓ Logged · ':'')+loggedText(id)+'</small></span></button><button class="grip" aria-label="Move '+x.name+'" aria-describedby="orderHint" aria-expanded="false">'+dots+'</button>'
-  row.querySelector('img').src=x.thumb||x.poster
+  row.innerHTML='<button class="choose"><span class="pic"></span><span><b>'+x.name+'</b><small>'+(logged?'✓ Logged · ':'')+loggedText(id)+'</small></span></button><button class="grip" aria-label="Move '+x.name+'" aria-describedby="orderHint" aria-expanded="false">'+dots+'</button>'
+  placeStill(row.querySelector('.pic'),id)
   const pick=row.querySelector('.choose')
   pick.onpointerdown=e=>{if(e.pointerType==='mouse')beginDrag(e,i)}
   pick.onclick=()=>{if(!pick.moved){selectExercise(id);go(lift)}pick.moved=false}
@@ -1344,15 +1251,15 @@ function drawWorkout(){
  })
  display();summary()
 }
-function quantity(n){return n+(n===1?' rep':' reps')}
+const isTimed=id=>exercises[id].kind==='run',unit=(n,id)=>isTimed(id)?' sec':n===1?' rep':' reps'
 function showArrows(handle,i){
  const open=handle.getAttribute('aria-expanded')==='true'
  all('.grip').forEach(b=>b.setAttribute('aria-expanded','false'))
  const hint=$('orderHint')
- hint.textContent='Drag the handles to change the order.'
+ hint.textContent='';hint.hidden=true
  if(open)return
  handle.setAttribute('aria-expanded','true')
- hint.textContent=''
+ hint.hidden=false
  for(const step of [-1,1]){
   const b=document.createElement('button')
   b.textContent=step===-1?'↑ Move up':'↓ Move down';b.disabled=i+step<0||i+step>=3
@@ -1369,7 +1276,6 @@ function reorder(from,to,focus=false){
  const b=lineup.children[to].querySelector('.grip')
  if(focus)b.focus({preventScroll:true})
  else pulse(b.parentNode)
-
 }
 function beginDrag(e,i){
  if(!e.isPrimary||e.button!==0||moving)return
@@ -1399,10 +1305,10 @@ function beginDrag(e,i){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&moving)moving.cancel()})
 function loadOf(id){return session.loads.get(id)||0}
-function measureSet(reps,load){return quantity(reps)+(load?' · '+load+' lb':'')}
+function measureSet(id,reps,load){return reps+unit(reps,id)+(load?' · '+load+' lb':'')}
 function loggedText(id){
  const entry=session.log.get(id)
- return entry?measureSet(entry.reps,entry.lb):measureSet(target(id),loadOf(id))
+ return entry?measureSet(id,entry.reps,entry.lb):measureSet(id,target(id),loadOf(id))
 }
 function selectExercise(id){
  if(id===undefined)return
@@ -1410,61 +1316,78 @@ function selectExercise(id){
  if(!reduce.matches){manual=true;playback(true)}
  pulse($('exercise'))
 }
+let liveRows=''
 function display(){
- const x=clip(active),index=session.order.indexOf(active),v=target(active),entry=session.log.get(active),lb=loadOf(active)
+ const x=exercises[active],index=session.order.indexOf(active),v=target(active),entry=session.log.get(active),lb=loadOf(active)
  updateVideo()
  $('exercise').textContent=x.name
  $('setNum').textContent=(index+1)+' of 3'
  $('before').disabled=index===0;$('after').disabled=index===2
- $('reps').textContent=v;$('reps').nextSibling.textContent=v===1?' rep':' reps';$('minus').disabled=v<=1;$('plus').disabled=v>=30
- $('loadLabel').textContent=lb?lb+' lb':'Add load'
+ $('reps').textContent=v;$('reps').nextSibling.textContent=unit(v,active);$('minus').disabled=v<=1;$('plus').disabled=v>=60
+ $('loadLabel').textContent=lb?lb+' lb':'Add load';$('load').style.visibility=x.unloaded?'hidden':''
  $('log').textContent=entry?(v!==entry.reps||entry.lb!==lb?'Update set':session.log.size===3?'Finish workout':'Next exercise'):'Log set'
  $('sessionCount').textContent=session.log.size+' / 3'
- $('live').innerHTML=session.order.map(id=>{
+ const rows=session.order.map(id=>{
   const entry=session.log.get(id)
-  return '<button class="logrow'+(id===active?' here':'')+'" data-ex="'+id+'" aria-label="'+clip(id).name+(entry?', logged '+loggedText(id):', not logged')+'"><span>'+(entry?tickMark:'')+'</span><span>'+clip(id).name+'</span><span>'+(entry?loggedText(id):'—')+'</span></button>'
+  return '<button class="logrow'+(id===active?' here':'')+'" data-ex="'+id+'" aria-label="'+exercises[id].name+(entry?', logged '+loggedText(id):', not logged')+'"><span>'+(entry?tickMark:'')+'</span><span>'+exercises[id].name+'</span><span>'+(entry?loggedText(id):'—')+'</span></button>'
  }).join('')
+ // Rows that say the same stay put, so a tap that closes the load field still lands on its row.
+ if(rows!==liveRows)$('live').innerHTML=liveRows=rows
 }
 $('live').onclick=e=>{
  const row=e.target.closest('[data-ex]')
  if(!row)return
  const id=+row.dataset.ex
- if(id===active)openEdit()
- else selectExercise(id)
+ if(id!==active)selectExercise(id)
 }
-function summary(){
- const n=session.log.size,partial=n>0&&n<3,order=session.order,shown=n?order.filter(id=>session.log.has(id)):order
- const total=shown.reduce((s,id)=>s+(session.log.get(id)?.reps??target(id)),0)
- const weight=shown.reduce((s,id)=>s+(session.log.get(id)?.reps??target(id))*(session.log.get(id)?.lb??loadOf(id)),0)
- $('endTitle').textContent=partial?'Session so far':'Session complete'
- $('stamp').textContent=session.title+' · '+(n&&session.date!==null?fmt(session.date):'Sample workout')
- $('stats').innerHTML=[[shown.length,shown.length===1?'exercise':'exercises'],[shown.length,shown.length===1?'set':'sets'],[total,total===1?'rep':'reps']].map(([v,k])=>'<div>'+v+'<small>'+k+'</small></div>').join('')
- $('breakdown').innerHTML=order.map(id=>'<div>'+(!n||session.log.has(id)?tickMark:'<span></span>')+'<span>'+clip(id).name+'</span><span>'+(!n||session.log.has(id)?loggedText(id):'Up next')+'</span></div>').join('')
- $('reflection').textContent=partial?(3-n===1?'One exercise left.':'Two exercises left.'):'Every planned set logged.'
- $('done').textContent=partial?'Resume workout':'Back to plan'
- const card=(hero,eyebrow,unit)=>({hero:String(hero),eyebrow,unit})
- const deck=[card(shown.length,session.title.toUpperCase(),shown.length===1?'SET LOGGED':'SETS LOGGED'),card(total,'TOTAL REPS',total===1?'REP LOGGED':'REPS LOGGED'),card(shown.length+' / 3',session.title.toUpperCase(),'EXERCISES')]
- if(weight)deck.splice(1,0,card(+weight.toFixed(2),'TOTAL VOLUME','LB MOVED'))
- // The board tints its seal by sport. Weightlifting's hue, 35°, is the accent's, so every sport ends on one colour.
- board.data('Weightlifting',deck,theme)
-}
-function changeReps(delta){session.targets.set(active,Math.max(1,Math.min(30,target(active)+delta)));display()}
+function changeReps(delta){session.targets.set(active,Math.max(1,Math.min(60,target(active)+delta*(isTimed(active)?5:1))));display()}
 $('plus').onclick=()=>changeReps(1);$('minus').onclick=()=>changeReps(-1)
 function cycle(step){selectExercise(session.order[session.order.indexOf(active)+step])}
 $('before').onclick=()=>cycle(-1);$('after').onclick=()=>cycle(1)
+// The load is typed in place. A phone's keyboard may move or shrink the window, so the scene
+// holds still from here until the keyboard is gone, then goes back to where it was. The keyboard
+// covers the page here, and shrinks it for the signup form, which keeps its buttons in view.
+let typing=null
+const keyboard=mode=>$('viewport').content=$('viewport').content.replace(/resizes-\w+/,'resizes-'+mode)
+function letGo(){
+ const {y,h}=typing
+ const done=()=>{
+  clearTimeout(late);removeEventListener('resize',grown)
+  if(!typing||document.querySelector('input.lb'))return
+  typing=null
+  // Not while the keyboard is still closing: that would shrink the page for a moment.
+  setTimeout(()=>{if(!typing)keyboard('content')},1000)
+  if(pinned&&!traveling&&y!==null&&Math.abs(scrollY-y)>1)scrollTo(0,y)
+  measure()
+ }
+ const grown=()=>{if(innerHeight>h-80)done()}
+ const late=setTimeout(done,1000)
+ addEventListener('resize',grown);grown()
+}
 function openEdit(){
- $('editName').textContent=clip(active).name
- $('editReps').value=target(active);$('lbs').value=loadOf(active)||''
- $('edit').showModal();playback(false)
+ const old=loadOf(active),box=document.createElement('input')
+ playback(false);typing??={y:scrollY,h:innerHeight};keyboard('visual')
+ Object.assign(box,{type:'number',inputMode:'decimal',enterKeyHint:'done',min:0,max:999,step:5,value:old||'',placeholder:'lb'});box.setAttribute('aria-label','Load in pounds');box.className='lb'
+ const id=active,{loads}=session
+ let over=false
+ const close=keep=>{
+  if(over)return
+  over=true
+  if(keep)loads.set(id,Math.max(0,Math.min(999,Number(box.value)||0)))
+  removeEventListener('wheel',leave);removeEventListener('touchmove',leave)
+  box.remove();$('load').hidden=false;drawWorkout();letGo()
+ },leave=()=>{typing.y=null;close(true)}
+ // Scrolling on means the visitor is done typing.
+ addEventListener('wheel',leave,{passive:true});addEventListener('touchmove',leave,{passive:true})
+ box.onblur=()=>close(true)
+ box.onkeydown=e=>{
+  if(e.key==='Enter')close(true)
+  if(e.key==='Escape'){e.stopPropagation();close(false)}
+  if(e.key==='PageDown'||e.key==='PageUp')leave()
+ }
+ $('load').hidden=true;$('load').after(box);box.focus();box.select()
 }
-$('edit').onclose=queue
-$('load').onclick=$('editNumber').onclick=openEdit
-$('editForm').onsubmit=e=>{
- e.preventDefault()
- session.targets.set(active,Number($('editReps').value))
- session.loads.set(active,Number($('lbs').value))
- $('edit').close();display()
-}
+$('load').onclick=openEdit
 $('log').onclick=()=>{
  const entry=session.log.get(active),reps=target(active),lb=loadOf(active)
  if(!entry||entry.reps!==reps||entry.lb!==lb){
@@ -1474,7 +1397,7 @@ $('log').onclick=()=>{
  }
  const a=session.order,i=a.indexOf(active)
  const next=[a[(i+1)%3],a[(i+2)%3]].find(id=>!session.log.has(id))
- if(next===undefined){go(finish);return}
+ if(next===undefined){go(bumpScreen);return}
  selectExercise(next)
 }
 $('openLift').onclick=()=>editing?toggleMove():go(work)
@@ -1482,25 +1405,375 @@ $('toPlan').onclick=()=>go(plan)
 $('back').onclick=()=>go(work)
 $('startWorkout').onclick=()=>{
  const next=session.order.find(id=>!session.log.has(id))
- if(next===undefined)return go(finish)
+ if(next===undefined)return go(bumpScreen)
  selectExercise(next);go(lift)
 }
-$('done').onclick=()=>go(session.log.size>0&&session.log.size<3?work:plan)
+$('done').onclick=()=>go(seasonScreen)
+$('toWeek').onclick=()=>{if(sportNow().positions)chosenPosition[$('sport').value]=positionId();go(plan)}
+
+// ── Your spot ──
+const pitch=$('pitch'),chosenPosition={},rolledPosition={}
+const sportNow=()=>DEMO.sports[$('sport').value]
+const positionId=()=>chosenPosition[$('sport').value]??rolledPosition[$('sport').value]
+const positionNow=()=>sportNow().positions?.find(p=>p.id===positionId())
+const categoryNow=()=>positionNow()?.category??sportNow().category
+const roleName=()=>positionNow()?.name??$('sport').value
+const layerPaint={
+ body:'fill="var(--ink)"',
+ patch:'fill="var(--paper)"',
+ seam:'fill="none" stroke="var(--paper)" stroke-width="2.8" stroke-linecap="round"',
+}
+// Where a tap put the ball, on a court with no positions.
+let droppedAt=null
+function drawSpot(){
+ const name=$('sport').value,{positions=[],field,mark}=sportNow(),[x,y,w,h]=field.crop
+ const zones=field.zones.map(z=>'<path data-zone="'+z.id+'" fill="var(--accent)" opacity="0" d="'+z.d+'"/>'+(z.hole?'<path data-zone="'+z.id+'" fill="var(--paper)" opacity="0" d="'+z.hole+'"/>':'')).join('')
+ const borders=field.borders?'<path d="'+field.borders+'" fill="none" stroke="var(--faint)" stroke-opacity=".6" stroke-dasharray="6 5"/>':''
+ const lines=field.lines.map(l=>'<path d="'+l.d+'" fill="none" stroke="var(--ink)" stroke-opacity="'+l.o+'" stroke-width="'+l.w+'"'+(l.dash?' stroke-dasharray="'+l.dash.join(' ')+'"':'')+' stroke-linecap="round"/>').join('')
+ // The app draws a baseball field from behind home plate, so its lines are turned the other way up.
+ const ground='<g'+(field.turned?' transform="rotate(180 170 250)"':'')+'>'+lines+'</g>'
+ const names=positions.map(p=>{
+  const [px,py]=field.zones.find(z=>z.id===p.id).at
+  return '<button data-position="'+p.id+'" style="left:'+(px-x)/w*100+'%;top:'+(py-y)/h*100+'%"><u>'+p.name+'</u></button>'
+ }).join('')
+ const ball='<svg id="ball" viewBox="0 0 100 100" aria-hidden="true">'+mark.map(l=>'<path '+layerPaint[l.kind]+' d="'+l.d+'"/>').join('')+'</svg>'
+ $('which').textContent=name
+ $('ask').hidden=!positions.length
+ pitch.innerHTML='<svg viewBox="'+field.crop.join(' ')+'" aria-hidden="true">'+zones+borders+ground+'</svg>'+names+ball
+ pitch.classList.toggle('stacked',!!field.turned)
+ pitch.querySelectorAll('[data-position]').forEach(b=>b.onclick=e=>{
+  e.stopPropagation()
+  chosenPosition[name]=b.dataset.position
+  $('ball').classList.add('tap');showPosition();placeBall(progress);update(false)
+ })
+ droppedAt=null;sizeField();showPosition()
+}
+function showPosition(){
+ const id=positionId()
+ pitch.querySelectorAll('[data-zone]').forEach(z=>z.setAttribute('opacity',z.dataset.zone===id?1:0))
+ pitch.querySelectorAll('[data-position]').forEach(b=>{
+  b.classList.toggle('on',b.dataset.position===id)
+  b.setAttribute('aria-pressed',b.dataset.position===id)
+ })
+}
+function sizeField(){
+ const [,,w,h]=sportNow().field.crop,box=$('field'),scale=Math.min(box.clientWidth/w,box.clientHeight/h,1.5)
+ pitch.style.width=w*scale+'px';pitch.style.height=h*scale+'px'
+}
+// The shoe runs the app's trail; a ball crosses the net three times. `u` is 0 at the start, 1 at the end.
+function courtPath({slug,field},u){
+ const [x,y,w,h]=field.crop
+ if(slug==='running'){
+  const at=(.08+u*.62)*(field.trail.length-1),i=Math.floor(at),[a,b]=[field.trail[i],field.trail[i+1]]
+  return {x:mixed(a[0],b[0],at-i),y:mixed(a[1],b[1],at-i),turn:0,lift:0}
+ }
+ const hits=[[.28,.86],[.74,.2],[.3,.7],[.68,.13]],at=u*3,i=Math.min(2,Math.floor(at)),[a,b]=[hits[i],hits[i+1]]
+ return {x:x+w*mixed(a[0],b[0],at-i),y:y+h*mixed(a[1],b[1],at-i),turn:slug==='badminton'?(i%2?0:180)-90:u*420,lift:Math.sin((at-i)*Math.PI)}
+}
+const mixed=(a,b,t)=>a+(b-a)*t
+function placeBall(p){
+ const name=$('sport').value,sport=sportNow(),ball=$('ball')
+ if(!ball||!pitch.clientWidth)return
+ const [left,top,w]=sport.field.crop,scale=pitch.clientWidth/w,size=ball.clientWidth||38,u=pinned?mix(p,.008,.08):1
+ let x,y,turn=0,lift=0
+ // Beside a position's name, on the side with room for it.
+ const beside=id=>{
+  const half=pitch.querySelector('[data-position="'+id+'"] u').offsetWidth/2,[zx,zy]=sport.field.zones.find(z=>z.id===id).at
+  const gap=half+size/2+5,cx=(zx-left)*scale
+  return [cx-gap<size/2-10?cx+gap:cx-gap,(zy-top)*scale]
+ }
+ if(sport.positions){
+  // From the back of the field to the front, the way the ball travels.
+  const path=[...sport.field.zones].sort((a,b)=>b.at[1]-a.at[1]||a.at[0]-b.at[0]).map(z=>z.id)
+  const at=u*(path.length-1),i=Math.min(path.length-2,Math.floor(at)),step=ease(at-i),here=path[Math.round(i+step)]
+  if(rolledPosition[name]!==here){
+   rolledPosition[name]=here
+   if(!chosenPosition[name]){showPosition();update(false)}
+  }
+  if(chosenPosition[name])[x,y]=beside(chosenPosition[name])
+  else{
+   const [a,b]=[beside(path[i]),beside(path[i+1])]
+   x=mixed(a[0],b[0],step)-Math.sin(step*Math.PI)*20;y=mixed(a[1],b[1],step);turn=at*200
+  }
+ }else{
+  const at=droppedAt??courtPath(sport,u)
+  x=(at.x-left)*scale;y=(at.y-top)*scale;turn=at.turn;lift=at.lift
+ }
+ ball.style.transform='translate('+(x-size/2)+'px,'+(y-size/2)+'px) scale('+(1+.28*lift)+') rotate('+turn+'deg)'
+}
+$('field').onclick=e=>{
+ const {positions,field}=sportNow()
+ if(positions)return
+ const box=pitch.getBoundingClientRect(),[x,y,w,h]=field.crop
+ droppedAt={x:x+clamp((e.clientX-box.left)/box.width)*w,y:y+clamp((e.clientY-box.top)/box.height)*h,turn:0,lift:0}
+ $('ball').classList.add('tap');placeBall(progress)
+}
+
+// ── The bump: the scroll throws it, and after the hit it plays by itself ──
+const cssColor=name=>getComputedStyle(phone).getPropertyValue(name).trim()
+/** A cleared canvas, sharp on this screen, drawn on in CSS pixels. */
+function surface(canvas,w,h){
+ const density=Math.min(3,devicePixelRatio||1),[W,H]=[Math.round(w*density),Math.round(h*density)]
+ if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+ const g=canvas.getContext('2d')
+ g.setTransform(density,0,0,density,0,0);g.clearRect(0,0,w,h)
+ return g
+}
+// Seconds into the bump: the scroll starts with the fists on screen and stops just before they meet.
+const BUMP_FROM=.35,BUMP_HIT=2.12,BUMP_STEP=1/60
+const bumpScreen=$('bump'),hitArea=$('hit'),hitCanvas=hitArea.firstElementChild
+let bump=null,bumpSize='',bumpTime=0,bumpPlays=false,bumpDrawn=-1,bumpFrame=0,bumpThen=0
+function newBump(){
+ const size={width:hitArea.clientWidth,height:hitArea.clientHeight,wordsHeight:0,wordsLeft:20}
+ const buzz=()=>{if(navigator.userActivation?.isActive)try{navigator.vibrate?.(26)}catch{}}
+ bump=new DEMO.BumpPlay(size,700,{onHit:buzz})
+ bumpSize=[size.width,size.height].join();bumpTime=0;bumpPlays=false;bumpDrawn=-1
+}
+function paintBump(){
+ const w=hitArea.clientWidth,h=hitArea.clientHeight
+ if(!w||!h)return
+ const g=surface(hitCanvas,w,h),pen=DEMO.webPen(g,{scheme:theme,detail:1,extra:0}),{dust}=bump
+ const paint={scheme:theme,tone:sportNow().athlete==='woman'?'b':'d'}
+ const fists={
+  coach:()=>{g.scale(1,-1);DEMO.drawCoachFist(pen,theme)},
+  athlete:()=>DEMO.drawAthleteFist(pen,theme,paint.tone),
+ }
+ for(const part of bump.layers()){
+  g.save();g.translate(part.x,part.y);g.rotate(part.angle);g.scale(part.scaleX,part.scaleY)
+  const draw=fists[part.name]??part.draw
+  draw(pen,paint);g.restore()
+ }
+ // The shaded grains first, then the light ones on top.
+ for(const shaded of [1,0]){
+  g.fillStyle=DEMO.FINISH_COLORS[theme].dust[shaded]
+  dust.eachCore((x,y,r)=>{g.beginPath();g.arc(x+shaded*4,y+shaded*6,r,0,7);g.fill()})
+  dust.eachGrain((i,r)=>{if(dust.shaded[i]===shaded)g.fillRect(dust.x[i]-r,dust.y[i]-r,r*2,r*2)})
+ }
+}
+function runBump(now){
+ bumpFrame=0
+ // Scrolled away in the middle of it: the fists have met by the time you come back.
+ if(bumpScreen.inert&&pinned){bump.finish();paintBump();return}
+ const seconds=Math.min(.034,(now-bumpThen)/1000||.016)
+ bumpThen=now
+ const more=bump.advance(seconds)
+ paintBump()
+ if(more)bumpFrame=requestAnimationFrame(runBump)
+}
+function wakeBump(){if(!bumpFrame){bumpThen=performance.now();bumpFrame=requestAnimationFrame(runBump)}}
+function seekBump(p){
+ if(!hitArea.clientWidth)return
+ if(!bump||bumpSize!==[hitArea.clientWidth,hitArea.clientHeight].join())newBump()
+ const near=mix(p,.6,.665),advanceTo=t=>{while(bumpTime+BUMP_STEP<=t){bump.advance(BUMP_STEP);bumpTime+=BUMP_STEP}}
+ if(near===1){
+  if(!bumpPlays){advanceTo(BUMP_HIT-.05);bumpPlays=true;wakeBump()}
+  return
+ }
+ const t=BUMP_FROM+(BUMP_HIT-.03-BUMP_FROM)*near
+ cancelAnimationFrame(bumpFrame);bumpFrame=0
+ if(bumpPlays||t<bumpTime)newBump()
+ advanceTo(t)
+ if(bumpDrawn!==bumpTime){bumpDrawn=bumpTime;paintBump()}
+}
+/** With no scroll scene, the fists have already met. */
+function restBump(){
+ const size=[hitArea.clientWidth,hitArea.clientHeight].join()
+ if(!hitArea.clientWidth||bump&&bumpSize===size&&bumpDrawn===Infinity)return
+ if(!bump||bumpSize!==size){newBump();bump.finish()}
+ bumpDrawn=Infinity;paintBump()
+}
+{
+ const at=e=>{const box=hitArea.getBoundingClientRect();return [e.pointerId,e.clientX-box.left,e.clientY-box.top,e.timeStamp]}
+ const play=()=>{if(reduce.matches){bump.finish();paintBump()}else wakeBump()}
+ hitArea.onpointerdown=e=>{if(e.isPrimary&&bump)bump.down(...at(e))}
+ hitArea.onpointermove=e=>{
+  if(!bump)return
+  for(const move of e.getCoalescedEvents?.()??[e])bump.move(...at(move))
+  if(e.buttons)wakeBump()
+ }
+ hitArea.onpointerup=e=>{if(bump){bump.up(e.pointerId);play()}}
+ hitArea.onpointercancel=()=>bump?.cancel()
+ // Enter, Space and screen readers click without a pointer.
+ hitArea.onclick=e=>{if(!e.detail&&bump){bump.down(-1,0,0,performance.now());bump.up(-1);play()}}
+}
+function summary(){
+ const logged=session.order.filter(id=>session.log.has(id)),shown=logged.length?logged:session.order
+ const heaviest=Math.max(...shown.map(id=>session.log.get(id)?.lb??loadOf(id)))
+ const reps=shown.filter(id=>!isTimed(id)).reduce((sum,id)=>sum+(session.log.get(id)?.reps??target(id)),0)
+ const sets=shown.length+(shown.length===1?' set':' sets')+(shown.length<3?' of 3':'')
+ const best=heaviest?heaviest+' lb top set':reps?reps+unit(reps,shown.find(id=>!isTimed(id))):''
+ $('didName').textContent=session.title
+ $('did').textContent=[sets,best].filter(Boolean).join(' · ')
+}
+
+// ── The season: the app's History for twelve weeks, drawn by the scroll or a finger ──
+const seasonScreen=$('season'),seasonChart=$('seasonChart')
+const WEEKS=12,WEEK_X=34,WEEK_GAP=26.5
+const PHASE_NAMES=['Build','Train','Sharpen']
+const PHASE_COLORS={chalkboard:['#e74416','#fb5d35','#fca48d'],whiteboard:['#c53911','#a92f0d','#6e1c05']}
+// A sample season: how far each lift has come by each week, and two weeks with a workout missed.
+const SAMPLE_LIFTS=[
+ {from:135,gain:50,weeks:[0,.1,.06,.25,.3,.28,.45,.55,.5,.7,.86,1]},
+ {from:40,gain:15,weeks:[0,.05,.2,.18,.3,.42,.4,.56,.7,.68,.85,1]},
+]
+const SHORT_WEEKS=[2,7]
+let seasonAt=0,seasonHeld=null,seasonDrawn=''
+const inks=new Map()
+function inkOf(key,strokes){
+ if(!inks.has(key))inks.set(key,strokes().map(s=>[new Path2D(s.outline),new Path2D(s.skips??'')]))
+ return inks.get(key)
+}
+/** `at` is 0 before the season and 1 at its end. Drawn on a board 360 wide. */
+function drawSeason(at){
+ const w=seasonChart.clientWidth,h=seasonChart.clientHeight
+ if(!w||!h)return
+ seasonAt=at
+ const g=surface(seasonChart,w,h),zoom=w/360,tall=h/zoom/620,Y=y=>y*tall,weekX=i=>WEEK_X+i*WEEK_GAP
+ const ink=cssColor('--ink'),faint=cssColor('--faint'),accent=cssColor('--accent'),paper=cssColor('--paper')
+ const write=(text,x,y,{size=14.5,weight=500,color=ink,align='left',display=false}={})=>{
+  g.font=display?'700 '+size+'px Barlow,sans-serif':weight+' '+size+'px Jakarta,sans-serif'
+  g.fillStyle=color;g.textAlign=align;g.fillText(text,x,y)
+ }
+ const dot=(x,y,r,color)=>{g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+ const stroke=([outline,skips],color)=>{g.fillStyle=color;g.fill(outline);g.strokeStyle=paper;g.lineWidth=.7;g.stroke(skips)}
+ g.scale(zoom,zoom)
+ const perWeek=chosen.size,trained=at*WEEKS*perWeek
+ const week=Math.min(WEEKS-1,Math.floor(Math.max(0,trained-.001)/perWeek))
+ const isMissed=(i,day)=>perWeek>1&&day===perWeek-1&&SHORT_WEEKS.includes(i)
+ const done=Array.from({length:perWeek},(_,day)=>!isMissed(week,day)&&week*perWeek+day<trained).filter(Boolean).length
+ write(done+' of '+perWeek+' this week',20,Y(44),{size:33,display:true})
+ write('Week '+(week+1)+' of '+WEEKS,20,Y(66),{color:faint})
+ // Each month's name over its first week, unless the name before it would touch.
+ let lastMonth=''
+ for(let i=0;i<WEEKS;i++){
+  const month=monthName(today+i*7+6)
+  if(month!==lastMonth&&i!==1)write(month,weekX(i)-8,Y(104),{color:faint})
+  lastMonth=month
+ }
+ const gap=Math.min(27,Y(92)/Math.max(2,perWeek)),size=Math.min(9,gap*.36),floor=Y(206)
+ for(let i=0;i<WEEKS;i++)for(let day=0;day<perWeek;day++){
+  const x=weekX(i),y=floor-day*gap,drawn=clamp(trained-(i*perWeek+day))
+  if(!drawn||isMissed(i,day)){dot(x,y,1.9,faint);continue}
+  const cross=inkOf([theme,i,day,perWeek,tall.toFixed(2)].join(),()=>DEMO.crossInk('wk'+i+'d'+day,{x,y,size,done:true,scheme:theme}))
+  cross.forEach((s,j)=>{
+   const part=clamp(drawn*2-j)
+   if(!part)return
+   g.save()
+   if(part<1){g.beginPath();g.rect(x-16,y-14,32,28*part);g.clip()}
+   stroke(s,i===week?accent:ink)
+   g.restore()
+  })
+ }
+ dot(weekX(week),floor+Y(20)+2,6.5,accent)
+ PHASE_NAMES.forEach((name,i)=>{
+  const x=24+i*106,y=Y(250)
+  g.globalAlpha=week>=i*4?1:.35
+  g.fillStyle=PHASE_COLORS[theme][i]
+  g.fillRect(x,y,100,3);g.fillRect(x,y-5,3,13);g.fillRect(x+97,y-5,3,13)
+  write(name,x,y+27,{size:15})
+  g.globalAlpha=1
+ })
+ const days=DEMO.plans[0][categoryNow()]
+ SAMPLE_LIFTS.forEach(({from,gain,weeks},i)=>{
+  const top=Y(330+i*140),bottom=top+Y(88),now=Math.min(WEEKS-1,at*(WEEKS-.5)),k=Math.floor(now)
+  const share=mixed(weeks[k],weeks[Math.min(WEEKS-1,k+1)],now-k),lb=Math.round((from+gain*share)/5)*5
+  write(DEMO.exercises[days[i][0]].name,20,top,{size:16})
+  write(lb+' lb',lb>from?284:340,top,{size:17,weight:650,align:'right'})
+  if(lb>from)write('up '+(lb-from),340,top,{size:14,color:faint,align:'right'})
+  const line=inkOf([theme,'lift',i,tall.toFixed(2)].join(),()=>DEMO.lineInk(weeks.map((v,j)=>[weekX(j),bottom-v*Y(58)]),{width:3.4,scheme:theme}))
+  g.save();g.beginPath();g.rect(0,top+6,weekX(now),Y(100));g.clip()
+  line.forEach(s=>stroke(s,accent))
+  g.restore()
+  dot(weekX(now),bottom-share*Y(58),5,accent)
+ })
+ seasonChart.setAttribute('aria-valuenow',week+1)
+ seasonChart.setAttribute('aria-valuetext','Week '+(week+1)+', '+done+' of '+perWeek+' workouts')
+}
+{
+ const hold=at=>{seasonHeld=Math.max(.02,clamp(at));drawSeason(seasonHeld)}
+ const under=e=>{const box=seasonChart.getBoundingClientRect();return ((e.clientX-box.left)/box.width*360-WEEK_X+WEEK_GAP/2)/(WEEK_GAP*WEEKS)}
+ let dragging=false
+ seasonChart.onpointerdown=e=>{
+  if(!e.isPrimary||e.button)return
+  dragging=true;seasonChart.setPointerCapture(e.pointerId);hold(under(e))
+ }
+ seasonChart.onpointermove=e=>{if(dragging)hold(under(e))}
+ seasonChart.onpointerup=seasonChart.onpointercancel=()=>dragging=false
+ seasonChart.onkeydown=e=>{
+  const step={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key]
+  if(!step)return
+  e.preventDefault()
+  hold(Math.max(1,Math.round(seasonAt*WEEKS)+step)/WEEKS)
+ }
+}
+
+// ── The streak: throw the ball, and miss a week to see what it costs ──
+const streakScreen=$('streak'),missed=new Set()
+// The burning ball is its own file, fetched on the way to it. The count works without it.
+let burning=null,burningFile=null,burningTries=0,weeksShown=0,streakDrawn=''
+function loadBurning(){
+ // A browser remembers a failed import by its address, so another try asks for a new one.
+ burningFile??=import(files.streak+(burningTries++?'?'+burningTries:'')).then(({makeStreak})=>{
+  burning=makeStreak(streakScreen,{canvas:$('fire'),sports:DEMO.sports,pictures:files.runner})
+  dressStreak();queue()
+ }).catch(()=>setTimeout(()=>{burningFile=null;queue()},burningTries<5?3000:60000))
+}
+/** The app's rule: one short week burns low, two in a row put it out. */
+function streakState(){
+ let weeks=0,short=0,lost=0
+ for(let w=1;w<=weeksShown;w++){
+  if(!missed.has(w)){weeks++;short=0}
+  else if(weeks&&++short===2){lost=weeks;weeks=0}
+ }
+ return {weeks,lost,low:weeks>0&&short>0,out:!weeks&&lost>0}
+}
+function drawStreak(grow=false){
+ const state=streakState(),key=JSON.stringify([state,weeksShown,[...missed],theme,!!burning])
+ if(key===streakDrawn&&!grow)return
+ streakDrawn=key
+ $('count').innerHTML=state.out?'Light it again':!state.weeks?'One more lights it':'<big>'+state.weeks+'</big>'+(state.weeks===1?'week':'weeks')
+ $('risk').textContent=state.low?'Train or it goes out':''
+ const focused=document.activeElement?.dataset?.week
+ $('weeks').innerHTML=Array.from({length:WEEKS},(_,i)=>{
+  const w=i+1,ahead=w>weeksShown,miss=missed.has(w),latest=w===weeksShown
+  const mark=ahead||miss?'<circle cx="15" cy="15" r="2.4" fill="var(--faint)"/>':DEMO.crossInk('s'+w,{x:15,y:15,size:9,done:true,scheme:theme}).map(s=>'<path fill="var('+(latest?'--accent':'--ink')+')" d="'+s.outline+'"/>').join('')
+  return '<button data-week="'+w+'"'+(ahead?' disabled':'')+(latest?' class="last"':'')+' aria-pressed="'+!miss+'" aria-label="Week '+w+', '+(ahead?'to come':miss?'missed':'trained')+'"><svg viewBox="0 0 30 30" aria-hidden="true">'+mark+'</svg></button>'
+ }).join('')
+ if(focused)$('weeks').querySelector('[data-week="'+focused+'"]')?.focus({preventScroll:true})
+ // The fire grows with workouts, three to a week.
+ burning?.week(state.out?{n:0,old:Math.max(3,state.lost*3),gone:true}:{n:state.weeks*3,risk:state.low},grow)
+}
+$('weeks').onclick=e=>{
+ const week=Number(e.target.closest('[data-week]:enabled')?.dataset.week)
+ if(!week)return
+ const back=missed.delete(week)
+ if(!back)missed.add(week)
+ drawStreak(back)
+}
+function dressStreak(){
+ const {slug}=sportNow()
+ burning?.set({sport:slug,light:theme!=='chalkboard'})
+ burning?.warm()
+ $('hint').textContent=(slug==='running'?'Hold, then let go.':slug==='badminton'?'Throw the birdie.':'Throw the ball.')+' Tap a week to miss it.'
+ streakDrawn='';drawStreak()
+}
+
 const video=$('athlete')
 // The demo clip loads after the page, so it doesn't slow the first screen.
 addEventListener('load',()=>{if(video.preload==='none'){video.preload='auto';queue()}})
 // Repeat visits open from the phone (sw.js). Local previews skip it, so an edit shows on the next reload.
 if('serviceWorker'in navigator&&isSecureContext&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))
-let mediaKey='',seekGoal=null,playing=false,manual=null,frame=0
+let mediaKey='',mediaId=-1,seekGoal=null,playing=false,manual=null,frame=0
 video.muted=true
 function updateVideo(){
- const x=clip(active),src=theme==='chalkboard'?x.dark:x.light,key=x.slug+src
- if(key===mediaKey)return
- const pos=mediaKey.startsWith(x.slug)?video.currentTime:0
- mediaKey=key;seekGoal=pos
- video.poster=x.poster;video.src=src
+ const x=exercises[active],src=x.files[sportNow().athlete][theme]
+ placeStill($('still'),active)
+ if(src===mediaKey)return
+ // The same lift on the other board carries on from its frame. A new one starts at its still.
+ seekGoal=active===mediaId?video.currentTime:x.key*x.frames/30
+ mediaKey=src;mediaId=active
+ video.style.opacity=0;video.src=src
  video.setAttribute('aria-label',x.name+' demonstration')
- video.classList.toggle('portrait',[0,1,2,4,5,6,7].includes(active))
  if(playing)startVideo()
 }
 function startVideo(){
@@ -1510,20 +1783,21 @@ function startVideo(){
 function applySeek(){
  if(playing||video.seeking||video.readyState<2||seekGoal===null)return
  const target=seekGoal;seekGoal=null
- if(Math.abs(video.currentTime-target)>.007)video.currentTime=target
+ if(Math.abs(video.currentTime-target)>.007||video.style.opacity==='0')video.currentTime=target
 }
-video.onseeked=video.onloadeddata=applySeek
+video.onseeked=()=>{video.style.opacity=1;applySeek()}
+video.onloadeddata=applySeek;video.onplaying=()=>video.style.opacity=1
 // iOS Safari loads only a paused clip's metadata, so scrolling had no frame to show. Playing it once, muted, loads one.
 let primed=''
 function prime(){
  if(playing||video.preload==='none'||video.readyState>=2||primed===mediaKey)return
  const key=primed=mediaKey
- video.play().then(()=>{if(!playing&&key===mediaKey){video.pause();seekGoal=frame/60;applySeek()}}).catch(e=>{if(e.name==='AbortError'&&key===mediaKey)primed=''})
+ video.play().then(()=>{if(!playing&&key===mediaKey){video.pause();seekGoal=(frame+.5)/30;applySeek()}}).catch(e=>{if(e.name==='AbortError'&&key===mediaKey)primed=''})
 }
 function setFrame(phase){
- const x=clip(active)
- frame=Math.min(x.n-1,Math.round(phase*x.n))
- seekGoal=frame/60;prime();applySeek()
+ const {key,frames}=exercises[active],times=Math.max(1,Math.round(80/frames))
+ frame=Math.round((key+phase*times)*frames)%frames
+ seekGoal=(frame+.5)/30;prime();applySeek()
 }
 function playback(on){
  if(on===playing&&$('pause').innerHTML)return
@@ -1555,11 +1829,15 @@ function allowSwipe(el,change){
 allowSwipe(lift,cycle);allowSwipe(work,walkWorkouts)
 $('pause').onclick=()=>{manual=!playing;playback(manual)}
 let traveling=null
-const stops=new Map([[plan,.04],[work,.27],[lift,.51],[finish,.98]])
+const screens=[spot,plan,work,lift,bumpScreen,seasonScreen,streakScreen]
+// When each screen comes in, and where a button lands on it.
+const entry=[null,[.105,.15],[.255,.3],[.37,.46],[.575,.62],[.72,.76],[.875,.915]]
+const stops=new Map([[spot,0],[plan,.2],[work,.335],[lift,.52],[bumpScreen,.7],[seasonScreen,.868],[streakScreen,1]])
+screens.forEach((s,i)=>s.style.setProperty('--z',i+1))
 function go(el){
  if(!pinned){
   el.scrollIntoView({block:'center'})
-  el.querySelector('button').focus({preventScroll:true})
+  el.querySelector('button,[tabindex]')?.focus({preventScroll:true})
   return
  }
  const y=start+span*stops.get(el)
@@ -1568,59 +1846,71 @@ function go(el){
  queue()
 }
 function measure(){
+ if(typing)return
  const small=mobile.matches
  pinned=!reduce.matches&&innerHeight>=(small?555:655)
  root.classList.toggle('pin',pinned)
  if(pinned&&plan.scrollHeight>plan.clientHeight+3){root.classList.remove('pin');pinned=false}
- const top=small?Math.max(4,Math.min(72,(rail.offsetHeight-95)/7.2-phone.offsetHeight/2)):0
+ const top=small?Math.max(4,Math.min(72,innerHeight/2-phone.offsetHeight/2)):0
  phone.style.setProperty('--stick',top+'px')
  const section=small?rail:scene
  start=scrollY+section.getBoundingClientRect().top+(small?35-top:0)
  span=Math.max(1,section.offsetHeight-(small?95+phone.offsetHeight:stage.offsetHeight))
+ sizeField();bumpDrawn=-1;burning?.redraw()
  queue()
 }
+const promises=all('h1 span')
 function paint(){
  queued=false
- const p=pinned?clamp((scrollY-start)/span):0
- const changed=p!==progress
+ if(typing)return
+ const p=pinned?clamp((scrollY-start)/span):0,changed=p!==progress
  progress=p
- const w=ease(mix(p,.14,.225)),l=ease(mix(p,.35,.485)),f=ease(mix(p,.724,.824))
- plan.inert=pinned&&w>.06
- if(editing&&(plan.inert||plan.getBoundingClientRect().bottom<0||plan.getBoundingClientRect().top>innerHeight))toggleMove()
- work.inert=pinned&&(w<.97||l>.03)
- lift.inert=pinned&&(l<.97||f>.04)
- finish.inert=pinned&&f<.97
- plan.style.opacity=pinned?1-w:1
- work.style.transform=pinned?'translateY('+((1-w)*101)+'%)':'none'
+ const k=entry.map(e=>e?ease(mix(p,e[0],e[1])):1),l=k[3]
+ screens.forEach((s,i)=>{
+  const next=k[i+1]??0
+  s.inert=pinned&&(k[i]<.97||next>.05)
+  s.style.setProperty('--vis',!pinned||k[i]>0&&next<1?'visible':'hidden')
+  s.style.opacity=pinned&&i!==2?1-next*(i===3?1:.75):1
+  if(s!==lift)s.style.transform=pinned&&k[i]<1?'translateY('+((1-k[i])*101)+'%)':'none'
+ })
+ if(editing&&plan.inert)toggleMove()
+ promises[0].classList.toggle('hot',!pinned||p<.12);promises[1].classList.toggle('hot',pinned&&p>.7)
+ placeBall(p)
  work.style.opacity=pinned?1-ease(mix(l,.116,.45)):1
- work.style.setProperty('--labels',pinned?1-ease(mix(p,.347,.379)):1)
- lift.style.opacity=pinned?1-f:1
- lift.style.transform=pinned?'translateY('+(-6*f)+'%)':'none'
- finish.style.transform=pinned?'translateY('+((1-f)*101)+'%)':'none'
+ work.style.setProperty('--labels',pinned?1-ease(mix(p,entry[3][0],entry[3][0]+.03)):1)
  if(pinned&&l>0&&l<1){
-  const thumb=lineup.querySelector('[data-id="'+active+'"] img')
-  const box=thumb.getBoundingClientRect(),v=work.getBoundingClientRect()
-  const x=box.left-v.left+box.width/2,y=box.top-v.top+box.height/2
-  const a=lift.clientWidth,h=lift.clientHeight,frameBox=$('athlete').parentElement
-  const dx=x-a/2,dy=y-frameBox.offsetTop-frameBox.offsetHeight/2
-  lift.style.clipPath='inset('+[y-25,a-x-25,h-y-25,x-25].map(val=>Math.max(0,val)*(1-l)+'px').join(' ')+' round '+18*(1-l)+'px)'
+  const thumb=lineup.querySelector('[data-id="'+active+'"] .pic')
+  const box=thumb.getBoundingClientRect(),v=work.getBoundingClientRect(),frameBox=video.parentElement
+  const x=box.left-v.left+box.width/2,y=box.top-v.top+box.height/2,a=lift.clientWidth,h=lift.clientHeight
+  const dx=x-a/2,dy=y-frameBox.offsetTop-frameBox.offsetHeight/2,z0=box.width/Math.max(1,video.offsetWidth)
+  lift.style.clipPath='inset('+[y-box.height/2,a-x-box.width/2,h-y-box.height/2,x-box.width/2].map(val=>Math.max(0,val)*(1-l)+'px').join(' ')+' round '+18*(1-l)+'px)'
   lift.style.setProperty('--parts',ease(mix(l,.93,1)))
-  lift.style.setProperty('--shift','translate('+dx*(1-l)+'px,'+dy*(1-l)+'px) scale('+(.19+.81*l)+')')
+  lift.style.setProperty('--shift','translate('+dx*(1-l)+'px,'+dy*(1-l)+'px) scale('+(z0+(1-z0)*l)+')')
  }else{
   lift.style.clipPath=!pinned||l===1?'none':'inset(50%)'
   lift.style.setProperty('--parts',1);lift.style.setProperty('--shift','none')
  }
- if(!pinned||f>0)board.seek(pinned?mix(p,.796,.961):1)
+ if(!pinned)restBump()
+ else if(k[4]>0&&k[5]<1)seekBump(p)
+ if(changed)seasonHeld=null
+ if(!pinned||k[5]>0&&k[6]<1){
+  const at=seasonHeld??(pinned?Math.max(.02,mix(p,.765,.862)):1),key=[at,theme,seasonChart.clientWidth,seasonChart.clientHeight,calendarKey].join()
+  if(key!==seasonDrawn){seasonDrawn=key;drawSeason(at)}
+ }
+ const covered=!!document.querySelector('dialog[open]')
+ if(pinned?p>.5:streakScreen.getBoundingClientRect().top<innerHeight*2)loadBurning()
+ burning?.show((!pinned||k[6]>0)&&!covered)
+ const weeks=pinned?1+Math.min(WEEKS-1,Math.floor(mix(p,.915,.98)*(WEEKS-.01))):WEEKS
+ if(weeks!==weeksShown&&(!pinned||k[6]>0)){weeksShown=weeks;drawStreak()}
  const rect=lift.getBoundingClientRect()
- const shown=!document.querySelector("dialog[open]")&&!lift.inert&&rect.bottom>75&&rect.top<innerHeight-75&&!document.hidden
+ const shown=!covered&&!lift.inert&&rect.bottom>75&&rect.top<innerHeight-75&&!document.hidden
  if(traveling&&Math.abs(p-stops.get(traveling))<.001){
   if(traveling===lift)manual=!reduce.matches
   traveling=null
  }else if(changed&&pinned)manual=null
  if(pinned&&manual===null){
   playback(false)
-  const c=clip(active)
-  setFrame(mix(p,.42,.724))
+  if(l>0&&k[4]<1)setFrame(mix(p,.44,.575))
  }else playback(shown&&(manual===true||(!pinned&&!reduce.matches&&manual!==false)))
 }
 function queue(){if(!queued){queued=true;requestAnimationFrame(paint)}}
@@ -1635,107 +1925,10 @@ addEventListener('scroll',queue,{passive:true})
  setTimeout(()=>{ready=true;sync()},reduce.matches?0:800)
 }
 addEventListener('resize',measure)
-reduce.addEventListener('change',()=>{manual=null;playback(false);summary();measure()})
+reduce.addEventListener('change',()=>{manual=null;playback(false);measure()})
 document.addEventListener('visibilitychange',queue)
-new MutationObserver(queue).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});update();document.fonts.ready.then(measure)
-document.querySelector('[data-cite]').onclick=()=>$('cite').showModal()
-const pathways={"Basketball":[["goblet_squat","box_jump","split_squat_jump"],"Dunk","Drive up through your legs and finish above the rim."],"Football":[["reverse_lunge","kettlebell_swing","barbell_front_squat"],"Touchdown catch","Reach for the pass in stride and pull it into your chest."],"Baseball":[["goblet_squat","kneeling_med_ball_rotation","med_ball_rotational_throw"],"Home run","A strong base lets you turn your hips fast and drive the ball deep."],"Soccer":[["reverse_lunge","single_leg_rdl","sprint"],"Upper 90","A quick approach and a strong plant give you a base to strike through the ball."],"Running":[["reverse_lunge","kettlebell_swing","sprint"],"Final straight","Train a quicker push through the hips for the final straight."],"Volleyball":[["goblet_squat","jump_squat","box_jump"],"Spike","Turn your approach into a two-foot jump and meet the ball above the net."],"Tennis":[["lateral_lunge","kneeling_med_ball_rotation","med_ball_rotational_throw"],"Forehand winner","Load your outside leg, then turn your hips and shoulders through the ball."],"Badminton":[["reverse_lunge","broad_jump","box_jump"],"Jump smash","Push off the floor to meet the shuttle high and hit it down."],"Pickleball":[["reverse_lunge","single_leg_rdl","kneeling_med_ball_rotation"],"Third-shot drop","Stay low and lift with your legs to drop the ball softly over the net."],"Softball":[["reverse_lunge","kneeling_med_ball_rotation","med_ball_rotational_throw"],"Home run","Brace on your front leg as your hips turn the bat through the pitch."]}
-const drillNames={"med_ball_rotational_throw": "Rotational throw", "lateral_lunge": "Lateral lunge", "kettlebell_swing": "Kettlebell swing", "sprint": "Sprint", "split_squat_jump": "Single-leg jump", "step_up": "Step-up", "shuttle_sprint": "Shuttle sprint", "push_press": "Push press", "barbell_front_squat": "Front squat", "single_leg_rdl": "Single-leg RDL", "kneeling_med_ball_rotation": "Kneeling rotation", "med_ball_chest_pass": "Chest pass", "jump_squat": "Jump squat", "deceleration_skater_jump": "Skater jump", "overhead_press": "Overhead press", "box_jump": "Box jump", "back_squat": "Back squat", "romanian_deadlift": "Romanian deadlift", "broad_jump": "Broad jump", "goblet_squat": "Goblet squat", "pogo_hops": "Pogo hops", "reverse_lunge": "Reverse lunge", "push_up": "Push-up", "db_bench_press": "Dumbbell press"}
-const selector=$('exampleSport'), motionSwitch=$('motionSwitch'), drills=all('.pathway video')
-Object.keys(sports).forEach(s=>selector.add(new Option(s,s)))
-const illustration=$('skillScene')
-const skills={"Basketball":{"light":"/assets/exercises/408cf612244645b5.mp4","dark":"/assets/exercises/67d17653ec346809.mp4","poster":"/assets/exercises/fc8c507e7b2bf450.webp","darkPoster":"/assets/exercises/feff545a349830fa.webp","n":184,"dur":3.066666666666667},"Football":{"light":"/assets/exercises/375217d90e9e3f69.mp4","dark":"/assets/exercises/67d9f8b412017929.mp4","poster":"/assets/exercises/64101e9b9fa67010.webp","darkPoster":"/assets/exercises/899ad2f512e47084.webp","n":168,"dur":2.8},"Baseball":{"light":"/assets/exercises/2fe94a173539d289.mp4","dark":"/assets/exercises/f0bff88886c45720.mp4","poster":"/assets/exercises/eef62ff6cfbb842c.webp","darkPoster":"/assets/exercises/11657b94d6631874.webp","n":168,"dur":2.8},"Soccer":{"light":"/assets/exercises/a2ae531c152dfeed.mp4","dark":"/assets/exercises/6c6fdbe339a48074.mp4","poster":"/assets/exercises/6d6e227ecad0aad4.webp","darkPoster":"/assets/exercises/58e9220f291b715e.webp","n":192,"dur":3.2},"Running":{"light":"/assets/exercises/611266b7934baf47.mp4","dark":"/assets/exercises/06a86c672be29ac1.mp4","poster":"/assets/exercises/ff5eb9ca3a6816b9.webp","darkPoster":"/assets/exercises/549ace5db65df522.webp","n":180,"dur":3.0},"Volleyball":{"light":"/assets/exercises/eac5236c182dd662.mp4","dark":"/assets/exercises/36b2b01abc13cd14.mp4","poster":"/assets/exercises/a10b13563611c1c8.webp","darkPoster":"/assets/exercises/7a8442233706fab1.webp","n":192,"dur":3.2},"Tennis":{"light":"/assets/exercises/7bf48d744d9e6640.mp4","dark":"/assets/exercises/0b593e6d13875de2.mp4","poster":"/assets/exercises/5c8aead13969e82f.webp","darkPoster":"/assets/exercises/20461678d30290ca.webp","n":180,"dur":3.0},"Badminton":{"light":"/assets/exercises/10bebf3daed9eec3.mp4","dark":"/assets/exercises/2cac6c17e6dee16a.mp4","poster":"/assets/exercises/6baf28c48918659c.webp","darkPoster":"/assets/exercises/49f92965f22b03e1.webp","n":192,"dur":3.2},"Pickleball":{"light":"/assets/exercises/a1c1e3c5d2672b8d.mp4","dark":"/assets/exercises/3f5996e83c822026.mp4","poster":"/assets/exercises/f31baf5cadefb968.webp","darkPoster":"/assets/exercises/8331093c0fab9358.webp","n":186,"dur":3.1},"Softball":{"light":"/assets/exercises/2fb6827544d62a67.mp4","dark":"/assets/exercises/61925a865d57b231.mp4","poster":"/assets/exercises/0c4aaed116f3dc82.webp","darkPoster":"/assets/exercises/006dae013a1239b8.webp","n":162,"dur":2.7}}
-let showing=''
-// near: the clips are within a screen of view. blocked: the browser refused autoplay, not the person.
-let inView=false,pausedByUser=reduce.matches,warm=false,near=false,stale=false,blocked=false
-function syncMotion(){
- const run=inView&&!document.hidden&&!pausedByUser&&!document.querySelector('dialog[open]')
- for(const v of [...drills,illustration]){
-  if(!run){v.pause();continue}
-  if(!v.paused)continue
-  v.play().catch(e=>{
-   if(e.name==='NotAllowedError'&&!pausedByUser){pausedByUser=blocked=true;syncMotion()}
-  })
- }
- const label=pausedByUser?'Play animations':'Pause animations'
- motionSwitch.setAttribute('aria-label',label)
- motionSwitch.title=label
- motionSwitch.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(pausedByUser?'<path fill="currentColor" d="M6 4v16l13-8Z"/>':'<path stroke-width="4" d="M8 5v14m8-14v14"/>')+'</svg>'
-}
-function showPath(){
- // Choosing a sport is a tap, so a browser that blocked autoplay (Brave can) lets the clips play now.
- if(blocked&&navigator.userActivation?.isActive)pausedByUser=blocked=false
- const name=$('sport').value||sampleSport
- const [slugs,skill,connection]=pathways[name]
- selector.value=name
- $('picked').textContent=name
- $('skill').textContent=skill
- $('connection').textContent=connection
- illustration.setAttribute('aria-label',name+' · '+skill+'. '+connection)
- // Far from the screen, the clips swap when they come near: a phone has few video decoders, so don't reload four clips nobody sees.
- if(showing&&!near){stale=true;syncMotion();return}
- stale=false
- if(showing!==name||illustration.dataset.theme!==theme){
-  const asset=skills[name],dark=theme==='chalkboard'
-  const time=showing===name&&!pausedByUser?illustration.currentTime:0
-  showing=name
-  illustration.dataset.theme=theme
-  illustration.muted=true
-  illustration.preload=time||warm?"auto":"none"
-  illustration.poster=dark?asset.darkPoster:asset.poster
-  illustration.src=dark?asset.dark:asset.light
-  if(time)illustration.currentTime=time
- }
- drills.forEach((v,i)=>{
-  const slug=slugs[i],asset=footage(slug,name),src=theme==='chalkboard'?asset.dark:asset.light
-  if(v.getAttribute('src')===src)return
-  const time=v.dataset.slug===slug?v.currentTime:0
-  v.dataset.slug=slug
-  v.classList.toggle('wide',/lunge|skater|push_up|bench|throw|sprint|broad_jump|single_leg|chest_pass/.test(slug))
-  v.nextElementSibling.textContent=drillNames[slug]
-  v.muted=true;v.poster=(theme==='chalkboard'&&asset.darkPoster)||asset.thumb||asset.poster
-  v.preload=warm&&!reduce.matches?"auto":"none"
-  v.src=src
-  if(time)v.currentTime=time
- })
- syncMotion()
-}
-selector.onchange=()=>{
- $('sport').value=selector.value
- $('sport').dispatchEvent(new Event('change'))
-}
-$('sport').addEventListener('change',showPath)
-$('boardSwitch').addEventListener('click',showPath)
-motionSwitch.onclick=()=>{pausedByUser=!pausedByUser;blocked=false;syncMotion()}
-reduce.addEventListener('change',()=>{pausedByUser=reduce.matches;blocked=false;if(pausedByUser){showing='';showPath()}else syncMotion()})
-document.addEventListener('visibilitychange',syncMotion)
-const modalObserver=new MutationObserver(syncMotion)
-all('dialog').forEach(el=>modalObserver.observe(el,{attributes:true,attributeFilter:['open']}))
-// Swap stale clips before the in-view observer plays them, so a jump to the drills never starts the old sport.
-new IntersectionObserver(([entry])=>{near=entry.isIntersecting;if(near&&stale)showPath()},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
-new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;syncMotion()}).observe(document.querySelector('.progression'))
-// These clips load after the page, not with it: a screen before they scroll into view,
-// or a second after the page has loaded unless the phone is saving data.
-function warmClips(){if(warm)return;warm=true;if(!reduce.matches)for(const v of [...drills,illustration])v.preload='auto'}
-new IntersectionObserver(([entry],seen)=>{if(entry.isIntersecting){seen.disconnect();warmClips()}},{rootMargin:'100% 0px'}).observe(document.querySelector('.progression'))
-addEventListener('load',()=>{if(!navigator.connection?.saveData)setTimeout(warmClips,1000)})
-showPath()
-function visit(target){
- measure()
- if(target==='intro')scrollTo(0,0)
- if(target==='finish')$('faq').scrollIntoView({block:'start'})
- if(target==='demo'){if(pinned)scrollTo(0,start+span*.56);else lift.scrollIntoView({block:'center'})}
- if(target==='plan'){if(pinned)scrollTo(0,start+span*.04);else plan.scrollIntoView({block:'center'})}
- if(target==='proof'){
-  if($('evidence')){
-   if(root.dataset.study==='plan'&&!mobile.matches)scrollTo(0,0)
-   else $('evidence').scrollIntoView({block:root.dataset.study==='plan'?'center':'start'})
-  }else{
-   const evidence=all('details').at(-1)
-   evidence.open=true;evidence.scrollIntoView({block:'center'})
-  }
- }
-}
+new MutationObserver(queue).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
+drawSpot();placeBall(0);update();dressStreak();document.fonts.ready.then(()=>{seasonDrawn='';measure()})
 </script></body></html>
 
 <!-- The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. -->

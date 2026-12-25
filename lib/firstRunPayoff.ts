@@ -14,32 +14,28 @@ import {
   type YearsChoice,
 } from './firstRun'
 import { countdownTo } from './firstRunScorebug'
-import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName, type CategoryId } from './firstRunStory'
+import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName } from './firstRunStory'
+import { CATEGORY_NAMES, isCategoryId, type CategoryId } from './positions'
 import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
-import { boardSpecFor } from './sportBoards'
 import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
 
-export type { CategoryId } from './firstRunStory'
+export type { CategoryId } from './positions'
 
 export const DEFAULT_CATEGORY: CategoryId = 2
 
-export const CATEGORY_LABELS: Readonly<Record<CategoryId, string>> = {
-  1: 'ENDURANCE',
-  2: 'POWER',
-  3: 'ROTATION',
-  4: 'STRENGTH',
-}
-
 /** A sport row's `gppCategoryId`, or the default for one that has none. */
 export function categoryFor(gppCategoryId: number | null | undefined): CategoryId {
-  return gppCategoryId === 1 || gppCategoryId === 3 || gppCategoryId === 4
-    ? gppCategoryId
-    : DEFAULT_CATEGORY
+  return isCategoryId(gppCategoryId) ? gppCategoryId : DEFAULT_CATEGORY
 }
 
-/** "POWER · NOVICE", over the finish's headline. */
-export function identityLine(categoryId: CategoryId, skillLevel: SkillLevel): string {
-  return `${CATEGORY_LABELS[categoryId]} · ${skillLevel.toUpperCase()}`
+/** Over the finish's headline: the position alone, or "POWER · NOVICE" without one. */
+export function identityLine(
+  categoryId: CategoryId,
+  skillLevel: SkillLevel,
+  position?: string
+): string {
+  if (position) return position.toUpperCase()
+  return `${CATEGORY_NAMES[categoryId]} · ${skillLevel}`.toUpperCase()
 }
 
 /** What the athlete on the stage is about to do, for the sports whose payoff is their own move. */
@@ -80,8 +76,8 @@ function ownSharpenLine(sport: Sport | string): string | undefined {
 
 /**
  * The finish's one quiet line, about what the athlete on the stage is doing.
- * A sport with its own move names it; every other is told where its plan leads: its first
- * event, but only when the plan ends before it (`RunwaySummary.endsInTime`).
+ * A sport with its own move names it; every other is told where its plan leads: the athlete's
+ * date, but only when the plan ends before it (`RunwaySummary.endsInTime`).
  */
 export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime = true): string {
   switch (cue) {
@@ -92,9 +88,7 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
     case 'sharpen':
       return (
         ownSharpenLine(sport) ??
-        (endsInTime
-          ? `Take it to your ${boardSpecFor(sport).firstEvent.toLowerCase()}.`
-          : 'Bring it to game speed.')
+        (endsInTime ? 'Take it to your big day.' : 'Bring it to game speed.')
       )
     case 'ready':
       return 'Week 1 starts here.'
@@ -104,20 +98,18 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
 // ─── Runway ─────────────────────────────────────────────────────────────────
 
 export interface RunwaySummary extends ProgramShape {
-  /** The last workout lands before the first event. False with no set season. */
+  /** The last workout lands before the athlete's date. False with no date yet. */
   endsInTime: boolean
-  /** "12 weeks to first game", counted as the scorebug counts it, or "12-week plan". */
+  /** "12 weeks to March 20", counted as the scorebug counts it, or "12-week plan". */
   headline: string
 }
 
 export function buildRunwaySummary({
-  sport,
   seasonStart,
   trainingDays,
   years,
   now,
 }: {
-  sport: Sport | string
   seasonStart: string | null
   /** An empty list is no days, not the default week. */
   trainingDays: readonly number[]
@@ -132,7 +124,7 @@ export function buildRunwaySummary({
     trainingDaysPerWeek: daysPerWeek,
   })
   // By date, not by week: the weeks left are rounded up, so a plan that fills
-  // them can still end after the first game.
+  // them can still end after the date.
   const lastSession = lastSessionDate(trainingDays, shape.sessionCount, now)
   const endsInTime =
     seasonStart !== null && lastSession !== null && lastSession < parseLocalDate(seasonStart)
@@ -140,7 +132,7 @@ export function buildRunwaySummary({
     ...shape,
     endsInTime,
     headline: endsInTime
-      ? `${countdownWords(seasonStart, now)} to ${boardSpecFor(sport).firstEvent.toLowerCase()}`
+      ? `${countdownWords(seasonStart, now)} to ${longDate(parseLocalDate(seasonStart))}`
       : `${shape.programWeeks}-week plan`,
   }
 }
@@ -153,6 +145,11 @@ function countdownWords(date: string, now: Date): string {
 function parseLocalDate(isoDate: string): Date {
   const [y, m, d] = isoDate.split('-').map(Number)
   return new Date(y, m - 1, d)
+}
+
+/** "March 20", on one line: at 360pt "52 weeks to September 30" would leave the day alone on the next. */
+function longDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }).replace(' ', '\u00a0')
 }
 
 function shortDate(date: Date): string {
@@ -192,7 +189,7 @@ export interface PhaseSpec {
   weeks: string
   /**
    * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Build and Train span whole weeks from the
-   * first training day; Sharpen ends on the final workout so it can't pass the first game.
+   * first training day; Sharpen ends on the final workout so it can't pass the athlete's date.
    */
   dateRange: string
 }

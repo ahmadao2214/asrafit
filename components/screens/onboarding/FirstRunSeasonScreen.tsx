@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, ChevronRight } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack, type ColorTokens } from 'tamagui'
 import { MAX_SEASON_WEEKS, seasonStartForWeeks } from '../../../lib/firstRun'
+import { dateHint } from '../../../lib/firstRunScreens'
 import { questionRoom, shareRoom } from '../../../lib/firstRunStage'
 import { monthGrid } from '../../../lib/firstRunStory'
-import { boardSpecFor } from '../../../lib/sportBoards'
 import { resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { TYPE_SCALE } from '../../../lib/typeScale'
-import { Body, MUTED_OPACITY, hexWithAlpha, spaceActivates, systemRoles } from '../../system'
+import { Body, MUTED_OPACITY, hexWithAlpha, systemRoles } from '../../system'
+import { useRadioNavigation } from '../../system/useRadioNavigation'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import { ChoiceCheck, ChoicePressable, MarkerStroke } from './FirstRunChoice'
 import { FirstRunShell } from './FirstRunShell'
@@ -20,7 +21,7 @@ import { useStageWindow } from './FirstRunStage'
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
 /** Six weeks of days share the room, no wider than a seventh of a phone. */
 const DAY_ROW = { min: 44, max: 50 } as const
-/** The month, the weekday letters, No set season and the gaps. */
+/** The month, the weekday letters, No date yet and the gaps. */
 const AROUND_DAYS = 44 + 12 + 16 + 12 + 12 + 52
 
 function monthOf(iso: string): { y: number; m: number } {
@@ -36,13 +37,9 @@ export interface FirstRunSeasonScreenProps {
   sport: Sport | string
   scheme: Scheme
   scorebug?: FirstRunScorebugSummary
-  /** Local ISO date `YYYY-MM-DD`, or `null` when "No set season" is chosen. */
-  seasonStart: string | null
-  /** False while the date shown is only our suggestion. */
-  dateChosen?: boolean
+  /** Local ISO date `YYYY-MM-DD`, `null` for "No date yet", `undefined` before an answer. */
+  seasonStart: string | null | undefined
   onChangeSeasonStart: (next: string | null) => void
-  /** Month shown, and the date a tap restores, when no season is set. */
-  defaultDate?: string
   onContinue: () => void
   onBack?: () => void
   primaryLabel?: string
@@ -51,7 +48,7 @@ export interface FirstRunSeasonScreenProps {
 
 /**
  * One day. The athlete's date is circled with the coach's marker, like the
- * answers on the About step. Our suggestion gets one light pass of the pen.
+ * answers on the About step.
  */
 function SeasonDay({
   iso,
@@ -59,7 +56,6 @@ function SeasonDay({
   label,
   row,
   selected,
-  chosen,
   disabled,
   pen,
   ink,
@@ -70,15 +66,14 @@ function SeasonDay({
   label: string
   row: number
   selected: boolean
-  chosen: boolean
   disabled: boolean
   pen: ColorTokens
   ink: ColorTokens
   onPress: () => void
 }) {
   // A date that was already there keeps its circle; only a new one is drawn.
-  const rested = useRef(chosen)
-  if (!chosen) rested.current = false
+  const rested = useRef(selected)
+  if (!selected) rested.current = false
   const color = String(pen)
   return (
     <ChoicePressable
@@ -86,6 +81,7 @@ function SeasonDay({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
+      aria-pressed={selected}
       disabled={disabled}
       onPress={onPress}
       style={{
@@ -98,7 +94,7 @@ function SeasonDay({
     >
       {selected ? (
         <Svg
-          testID={`season-day-${iso}-${chosen ? 'circle' : 'suggestion'}`}
+          testID={`season-day-${iso}-circle`}
           aria-hidden
           pointerEvents="none"
           style={{ position: 'absolute' }}
@@ -106,24 +102,20 @@ function SeasonDay({
           height={row}
           viewBox="0 0 58 48"
         >
-          {/* A key each, so choosing the suggestion draws its circle. */}
           <MarkerStroke
-            key={chosen ? 'chosen' : 'suggested'}
             d="M38 4C20 1.5 3.5 13 3.5 27C3.5 40 20 46 36 42.5C51 39 58.5 27 54 15.5C50 5.5 32 1.5 16 10"
             color={color}
-            width={chosen ? 2.4 : 1.4}
+            width={2.4}
             length={190}
-            drawn={!chosen || rested.current}
+            drawn={rested.current}
           />
-          {chosen ? (
-            <MarkerStroke
-              d="M44 7.5C31 3 15 8.5 8 20.5M19 40.5Q40 45.5 51.5 30"
-              color={color}
-              width={1.1}
-              length={60}
-              drawn={rested.current}
-            />
-          ) : null}
+          <MarkerStroke
+            d="M44 7.5C31 3 15 8.5 8 20.5M19 40.5Q40 45.5 51.5 30"
+            color={color}
+            width={1.1}
+            length={60}
+            drawn={rested.current}
+          />
         </Svg>
       ) : null}
       <Text
@@ -142,35 +134,36 @@ function SeasonDay({
 }
 
 /**
- * First Run step 2: a month calendar for the first game.
- * A date. No week-count chips.
+ * First Run: the date the athlete trains for, on a month calendar. Nothing
+ * comes picked. Continue waits for an answer, and "No date yet" is one.
  */
 export function FirstRunSeasonScreen({
   sport,
   scheme,
   scorebug,
   seasonStart,
-  dateChosen = seasonStart !== null,
   onChangeSeasonStart,
-  defaultDate = '2027-05-15',
   onContinue,
   onBack,
   primaryLabel = 'Continue',
   testID = 'first-run-season-screen',
 }: FirstRunSeasonScreenProps) {
   const slug = resolveSportSlug(sport)
-  const spec = boardSpecFor(slug)
-  const firstEventLabel = spec.firstEvent.toLowerCase()
+  const hint = dateHint(slug)
   const roles = systemRoles(slug, scheme)
   const mutedColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  const hasDate = seasonStart !== null
-  const anchor = seasonStart ?? defaultDate
+  const noDate = seasonStart === null
 
-  const room = questionRoom(useStageWindow(), useSafeAreaInsets())
+  const room = questionRoom(useStageWindow(), useSafeAreaInsets(), hint !== undefined)
   const dayRow = shareRoom(room - AROUND_DAYS, 6, DAY_ROW.min, DAY_ROW.max)
 
   const now = useMemo(() => new Date(), [])
-  const [month, setMonth] = useState(() => monthOf(anchor))
+  const [month, setMonth] = useState(() => {
+    if (seasonStart) return monthOf(seasonStart)
+    // Tomorrow is the first day to pick, so the month always has one.
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    return { y: tomorrow.getFullYear(), m: tomorrow.getMonth() }
+  })
   const bounds = useMemo(() => {
     return {
       first: { y: now.getFullYear(), m: now.getMonth() },
@@ -191,22 +184,24 @@ export function FirstRunSeasonScreen({
     setMonth({ y: next.getFullYear(), m: next.getMonth() })
   }
 
-  // A second tap brings the date back.
-  const toggleSeason = () => onChangeSeasonStart(hasDate ? null : anchor)
+  const chooseNoDate = () => onChangeSeasonStart(null)
+  const { rowRef, webProps } = useRadioNavigation(noDate, chooseNoDate)
 
   return (
     <FirstRunShell
       sport={slug}
       scheme={scheme}
-      step={2}
+      step="season"
       scorebug={{ ...scorebug, seasonStart, now: scorebug?.now ?? now }}
-      title={`When is your ${firstEventLabel}?`}
+      title="What date are you training for?"
+      supporting={hint}
       primaryLabel={primaryLabel}
+      primaryDisabled={seasonStart === undefined}
       onPrimaryPress={onContinue}
       onBack={onBack}
       testID={testID}
     >
-      <YStack gap="$3" opacity={hasDate ? 1 : 0.72} testID="season-calendar">
+      <YStack gap="$3" opacity={noDate ? 0.72 : 1} testID="season-calendar">
         <XStack items="center" justify="space-between">
           <Pressable
             testID="season-prev-month"
@@ -270,7 +265,7 @@ export function FirstRunSeasonScreen({
               )
             }
             const disabled = cell.disabled || cell.iso > latest
-            const selected = hasDate && cell.iso === seasonStart
+            const selected = cell.iso === seasonStart
             const label = new Date(month.y, month.m, cell.day).toLocaleDateString('en-US', {
               weekday: 'long',
               month: 'long',
@@ -284,7 +279,6 @@ export function FirstRunSeasonScreen({
                 label={label}
                 row={dayRow}
                 selected={selected}
-                chosen={selected && dateChosen}
                 disabled={disabled}
                 pen={roles.marker}
                 ink={disabled ? mutedColor : roles.words}
@@ -296,28 +290,29 @@ export function FirstRunSeasonScreen({
       </YStack>
 
       <ChoicePressable
+        ref={rowRef}
         testID="season-choice-none"
-        role="checkbox"
-        accessibilityRole="checkbox"
-        accessibilityLabel="No set season"
-        accessibilityState={{ checked: !hasDate }}
-        aria-checked={!hasDate}
-        onPress={toggleSeason}
-        {...spaceActivates(toggleSeason)}
+        role="radio"
+        accessibilityRole="radio"
+        accessibilityLabel="No date yet"
+        accessibilityState={{ checked: noDate }}
+        aria-checked={noDate}
+        {...webProps}
+        onPress={chooseNoDate}
         style={{
           minHeight: 52,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
           borderRadius: RADIUS_ROLES.container,
-          borderWidth: hasDate ? 1 : 2,
-          paddingHorizontal: hasDate ? 16 : 15,
-          borderColor: String(hasDate ? mutedColor : roles.marker),
+          borderWidth: noDate ? 2 : 1,
+          paddingHorizontal: noDate ? 15 : 16,
+          borderColor: String(noDate ? roles.marker : mutedColor),
         }}
       >
-        <Body fontWeight="600">No set season</Body>
+        <Body fontWeight="600">No date yet</Body>
         <ChoiceCheck
-          checked={!hasDate}
+          checked={noDate}
           fill={String(roles.marker)}
           ink={roles.boardSurface}
           border={String(mutedColor)}

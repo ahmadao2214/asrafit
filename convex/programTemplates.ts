@@ -5,6 +5,7 @@ import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
 import {
+  CATEGORY_IDS,
   INTENSITY_CONFIG,
   BODYWEIGHT_INTENSITY_CONFIG,
   scaleRepsOrDuration,
@@ -25,18 +26,19 @@ import { athleteDayArgs } from './athleteClock'
 import { slotKey, workoutSlotArgs } from './blockCompletion'
 import { loadProgramCompletion } from './programCompletion'
 import { isAboveLevel } from './programShape'
+import { CATEGORY_NAMES, isCategoryId } from '../lib/positions'
 
 /**
  * Program Templates - The Logic Engine
  *
  * Templates define the exact workout prescription for each combination of:
- * - GPP Category (1-4)
+ * - GPP Category (1-7)
  * - Phase (GPP, SPP, SSP)
  * - Skill Level (Novice, Moderate, Advanced)
  * - Week (1-4)
  * - Day (1-7)
  *
- * 4 × 3 × 3 × 4 × 7 = 1,008 templates, one for every day.
+ * 7 × 3 × 3 × 4 × 7 = 1,764 templates, one for every day.
  */
 
 // Shared validators
@@ -238,14 +240,14 @@ export const exists = query({
 })
 
 /**
- * Check whether program templates are seeded across all 4 GPP categories,
- * reading at most one document per category (4 reads instead of scanning all
- * 1,008 templates). Used by verify doctor and deploy.
+ * Check whether program templates are seeded across every GPP category,
+ * reading at most one document per category (7 reads instead of scanning all
+ * 1,764 templates). Used by verify doctor and deploy.
  */
 export const seedStatus = query({
   args: {},
   handler: async (ctx) => {
-    for (const categoryId of [1, 2, 3, 4]) {
+    for (const categoryId of CATEGORY_IDS) {
       const template = await ctx.db
         .query('program_templates')
         .withIndex('by_category_phase', (q) => q.eq('gppCategoryId', categoryId))
@@ -622,14 +624,6 @@ export const getWorkoutWithScaling = query({
           equipment.setup
         )
 
-    // Category name mapping for display
-    const categoryNames: Record<number, string> = {
-      1: 'Endurance',
-      2: 'Power',
-      3: 'Rotational',
-      4: 'Strength',
-    }
-
     return {
       ...template,
       exercises: scaledExercises.map((row) => ({
@@ -669,7 +663,7 @@ export const getWorkoutWithScaling = query({
       // User-friendly scaling info for display
       scalingInfo: {
         ageGroup,
-        categoryName: categoryNames[categoryId] || 'General',
+        categoryName: isCategoryId(categoryId) ? CATEGORY_NAMES[categoryId] : 'General',
       },
     }
   },

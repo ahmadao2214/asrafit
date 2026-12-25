@@ -16,7 +16,7 @@ const row = { sets: 3, reps: '8', restSeconds: 60, section: 'main' }
 
 function* cases() {
   for (const exercise of EXERCISES)
-    for (const categoryId of [1, 2, 3, 4] as const)
+    for (const categoryId of [1, 2, 3, 4, 5, 6, 7] as const)
       for (const phase of PHASES) yield { exercise, categoryId, phase }
 }
 
@@ -79,7 +79,7 @@ describe('the tempo on the lift sheet', () => {
     const explosive = results.filter(
       (r) => slugs.includes(r.c.exercise.slug) && r.c.phase === 'GPP'
     )
-    expect(explosive).toHaveLength(12)
+    expect(explosive).toHaveLength(21)
     expect(explosive.filter((r) => r.shown !== undefined)).toEqual([])
   })
 })

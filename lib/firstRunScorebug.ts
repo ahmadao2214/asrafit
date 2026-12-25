@@ -20,12 +20,6 @@ export function shortSportName(slug: SportSlug): string {
   return SHORT_SPORT_LABELS[slug] ?? boardSpecFor(slug).name.toUpperCase()
 }
 
-export function seasonCellLabel(slug: SportSlug): string {
-  if (slug === 'general-fitness') return 'FINISH'
-  const firstEvent = boardSpecFor(slug).firstEvent
-  return firstEvent.replace(/^First\s+/i, '1ST ').toUpperCase()
-}
-
 export interface Countdown {
   count: number
   unit: 'day' | 'week'
@@ -45,7 +39,7 @@ export function countdownTo(date: string, now: Date): Countdown {
     : { count: Math.round(days / 7), unit: 'week' }
 }
 
-/** "12 WKS", "9 DAYS", "OPEN" with no set season, or a dash before an answer. An old draft's can be over. */
+/** "12 WKS", "9 DAYS", "OPEN" for No date yet, or a dash before an answer. An old draft's can be over. */
 export function seasonCellValue(seasonStart: string | null | undefined, now: Date): string {
   if (seasonStart === null) return 'OPEN'
   if (!seasonStart || !/^\d{4}-\d{2}-\d{2}$/.test(seasonStart)) return '—'

@@ -11,7 +11,7 @@ export function hasBall(sport: SportSlug): boolean {
   return SPORT_BALLS[sport] !== undefined
 }
 
-function drawBall(
+export function drawBall(
   pen: Pen,
   sport: SportSlug,
   [x, y]: Point,

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useWebKeyboardInset } from '../../../hooks/useWebKeyboardInset'
 import { useKeyboardOffset } from '../../../hooks/useWindowInsets'
 import { YStack } from 'tamagui'
-import type { FirstRunQuestionStep } from '../../../lib/firstRunScreens'
+import type { FirstRunQuestion } from '../../../lib/firstRunScreens'
 import { STAGE_MAX_WIDTH, stageHeight } from '../../../lib/firstRunStage'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import {
@@ -27,7 +27,7 @@ import {
 export interface FirstRunShellProps {
   sport: Sport | string
   scheme: Scheme
-  step: FirstRunQuestionStep
+  step: FirstRunQuestion
   /** Live draft answers shown in the Broadcast Scorebug. */
   scorebug?: FirstRunScorebugSummary
   title: string

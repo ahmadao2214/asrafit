@@ -230,12 +230,19 @@ describe('web flows', () => {
       `id: "first-run-promise-tagline|Earn your spot. Keep getting better."`,
       'assertNotVisible: "WELCOME BACK"',
       'tapOn: "Choose your sport"',
-      'assertVisible: "1/6"',
+      'assertVisible: "1/7"',
       'id: "Basketball"',
+      'visible: "What do you play most?"',
+      'assertVisible: "2/7"',
+      'id: "position-picker-guard|',
+      'visible: "GUARD"',
+      'takeScreenshot: 02a-position',
       'id: "Pickleball"',
-      'tapOn: "No set season"',
-      'id: "Back. Step 2 of 6.*First game, in .*"',
-      'id: "Back. Step 2 of 6.*First game, No set season.*"',
+      'visible: "1/6"',
+      'id: "Back. Step 2 of 6.*Target date, not answered.*"',
+      'id: "Back. Step 2 of 6.*Target date, in .*"',
+      'tapOn: "No date yet"',
+      'id: "Back. Step 2 of 6.*Target date, No date yet.*"',
       'id: "day-toggle-2|Tuesday"',
       'visible: ".*, added to your week"',
       'notVisible: ".*, added to your week"',
@@ -262,12 +269,12 @@ describe('web flows', () => {
       'tapOn: "Done"',
       'tapOn: "Edit answers"',
       'id: "first-run-reveal-about|About you: .*Female. Edit"',
-      'id: "first-run-reveal-season|First game: No set season. Edit"',
+      'id: "first-run-reveal-season|Target date: No date yet. Edit"',
       'assertVisible: "Bodyweight"',
       'id: "first-run-reveal-days|Training days: .*"',
       'visible: "Edit answers"',
       'id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"',
-      'id: "first-run-reveal-season|First game: .*"',
+      'id: "first-run-reveal-season|Target date: .*"',
       'tapOn: "Save my plan"',
       'id: "save-plan-email-input|Email address"',
       'assertVisible: "Save your plan"',
@@ -286,7 +293,7 @@ describe('web flows', () => {
       'id: "tour-hint-week"',
       'takeScreenshot: 09-program',
       'tapOn: "Skip"',
-      'tapOn: "Today"',
+      'id: "tab-today|Today"',
       'id: today-workout-card',
       'assertVisible: "Start Workout"',
       'takeScreenshot: 10-first-workout',
@@ -1030,6 +1037,7 @@ describe('sharding and affected-flow selection', () => {
           'app-tour',
           'profile',
           'profile-experience',
+          'profile-position',
           'settings-legal',
           'settings-telemetry',
           'sign-in',
@@ -1050,6 +1058,14 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/ExperienceSheet.tsx'], { available }).flows
     ).toEqual(['profile-experience'])
+    expect(
+      selectAffectedFlows(['components/screens/record/PositionSheet.tsx'], { available }).flows
+    ).toEqual(['profile-position'])
+    expect(
+      selectAffectedFlows(['components/position/PositionPicker.tsx', 'lib/positionFields.ts'], {
+        available,
+      }).flows
+    ).toEqual(['first-run', 'profile-position'])
     expect(
       selectAffectedFlows(
         [

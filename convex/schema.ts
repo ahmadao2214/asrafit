@@ -186,13 +186,15 @@ export default defineSchema({
    *   2: Explosive/Vertical (Basketball, Volleyball)
    *   3: Rotational/Unilateral (Baseball, Tennis, Golf)
    *   4: General Strength (Wrestling, Football, General)
+   *   5: Speed (Badminton, Ultimate Frisbee)
+   *   6: Defense, 7: Keeper (only through a position)
    *
-   * NOTE: MVP won't delve into sport positions (e.g., QB vs Linebacker).
-   * All positions benefit from their sport's GPP category for general adaptations.
+   * A sport's category is the one it trains in without a position. The athlete's
+   * position can lead to another: lib/positions.ts has the map.
    */
   sports: defineTable({
     name: v.string(), // "Soccer", "Basketball", etc.
-    gppCategoryId: v.number(), // 1-4
+    gppCategoryId: v.number(), // 1-7
     description: v.optional(v.string()),
   })
     .index('by_category', ['gppCategoryId'])
@@ -203,7 +205,7 @@ export default defineSchema({
    * Provides metadata about each category's focus areas.
    */
   gpp_categories: defineTable({
-    categoryId: v.number(), // 1-4
+    categoryId: v.number(), // 1-7
     name: v.string(), // "Continuous/Directional"
     shortName: v.string(), // "Endurance"
     description: v.string(),
@@ -222,7 +224,7 @@ export default defineSchema({
    */
   program_templates: defineTable({
     // Matrix coordinates
-    gppCategoryId: v.number(), // 1-4
+    gppCategoryId: v.number(), // 1-7
     phase: phaseValidator, // "GPP", "SPP", "SSP"
     skillLevel: skillLevelValidator, // "Novice", "Moderate", "Advanced"
     week: v.number(), // 1-4 (within a phase)
@@ -373,8 +375,12 @@ export default defineSchema({
     // Time-based intake (for planning)
     weeksUntilSeason: v.optional(v.number()), // How long until their season starts
 
+    // The position, event or style (an id in lib/positions). Missing: the sport
+    // has no question, it wasn't asked yet, or the athlete wasn't sure.
+    position: v.optional(v.string()),
+
     // Calculated results
-    assignedGppCategoryId: v.number(), // Derived from sport
+    assignedGppCategoryId: v.number(), // Derived from sport and position
     assignedSkillLevel: skillLevelValidator, // Derived from experience + assessments
 
     // Assessment type
@@ -424,7 +430,10 @@ export default defineSchema({
     intakeResponseId: v.id('intake_responses'), // Links to intake that created this
 
     // Assignment Results (from linked intake)
-    gppCategoryId: v.number(), // 1-4
+    gppCategoryId: v.number(), // 1-7
+    // What the athlete plays now (an id in lib/positions). It can change from
+    // Profile, so read it here and not on an intake record.
+    position: v.optional(v.string()),
     skillLevel: skillLevelValidator, // "Novice", "Moderate", "Advanced"
     ageGroup: v.optional(ageGroupValidator), // "14-17", "18-35", "36+" - affects intensity ceiling (optional for migration)
 
@@ -481,6 +490,9 @@ export default defineSchema({
     // The stretches the athlete was hurt or away: the streak loses nothing
     // for them (lib/streak). Local dates. The last one is open while on hold.
     streakHolds: v.optional(v.array(v.object({ from: v.string(), until: v.optional(v.string()) }))),
+    // The local date the athlete answered "Were you hurt or away?", so a fire
+    // that went out is asked about once.
+    streakAwayAnsweredOn: v.optional(v.string()),
 
     // Unused: nothing sets these on a program
     pausedAt: v.optional(v.number()),
@@ -598,7 +610,7 @@ export default defineSchema({
      */
     scalingSnapshot: v.optional(
       v.object({
-        categoryId: v.number(), // 1-4 (Endurance, Power, Rotational, Strength)
+        categoryId: v.number(), // 1-7, see lib/positions
         phase: phaseValidator, // GPP, SPP, SSP
         ageGroup: ageGroupValidator, // 14-17, 18-35, 36+
         yearsOfExperience: v.number(), // Used to determine experience bucket

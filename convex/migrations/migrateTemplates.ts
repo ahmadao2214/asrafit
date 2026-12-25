@@ -1,6 +1,7 @@
 import { internalMutation } from '../_generated/server'
 import { v } from 'convex/values'
 import { generateTemplate, PHASES, SKILL_LEVELS, WEEKS, DAYS } from '../generateTemplates'
+import { CATEGORY_IDS } from '../intensityScaling'
 import type { GppCategoryId } from '../generateTemplates'
 
 /**
@@ -26,8 +27,8 @@ export const migrateTemplates = internalMutation({
   },
   handler: async (ctx, args) => {
     const categoryId = args.categoryId as GppCategoryId
-    if (![1, 2, 3, 4].includes(categoryId)) {
-      throw new Error('Invalid category ID. Must be 1, 2, 3, or 4.')
+    if (!CATEGORY_IDS.includes(categoryId)) {
+      throw new Error(`Invalid category ID. Must be one of ${CATEGORY_IDS.join(', ')}.`)
     }
 
     const results = {
@@ -170,12 +171,14 @@ export const relinkSessions = internalMutation({
         continue
       }
 
+      // The category it was done in: the athlete may have changed position since.
+      const categoryId = session.scalingSnapshot?.categoryId ?? program.gppCategoryId
       // Look up the new template by assignment coordinates
       const newTemplate = await ctx.db
         .query('program_templates')
         .withIndex('by_assignment', (q) =>
           q
-            .eq('gppCategoryId', program.gppCategoryId)
+            .eq('gppCategoryId', categoryId)
             .eq('phase', snapshot.phase)
             .eq('skillLevel', program.skillLevel)
             .eq('week', snapshot.week)
@@ -186,7 +189,7 @@ export const relinkSessions = internalMutation({
       if (!newTemplate) {
         results.sessionsFailed++
         results.errors.push(
-          `Session ${session._id}: no matching template for cat=${program.gppCategoryId} phase=${snapshot.phase} skill=${program.skillLevel} w=${snapshot.week} d=${snapshot.day}`
+          `Session ${session._id}: no matching template for cat=${categoryId} phase=${snapshot.phase} skill=${program.skillLevel} w=${snapshot.week} d=${snapshot.day}`
         )
         continue
       }

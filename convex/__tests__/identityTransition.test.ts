@@ -840,6 +840,13 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
     exerciseIds: [a.exerciseId],
     expectedClerkId: 'user_ProdA1',
   }),
+  'streak:answerAway': () => ({
+    away: true,
+    about: '2026-11-01',
+    today: '2026-11-16',
+    timezoneOffsetMinutes: 0,
+    expectedClerkId: 'user_ProdA1',
+  }),
   'streak:setHold': () => ({
     held: true,
     today: '2026-11-16',
@@ -926,6 +933,7 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
     ageGroup: '18-35',
   }),
   'userPrograms:changeExperience': (a) => ({ experience: '3+', expectedUserId: a.userId }),
+  'userPrograms:changePosition': (a) => ({ position: null, expectedUserId: a.userId }),
   'userPrograms:advanceToNextDay': (a) => ({ programId: a.userProgramId }),
   'userPrograms:deleteProgram': () => ({}),
   'userPrograms:completeReassessment': () => ({

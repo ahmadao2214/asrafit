@@ -20,6 +20,8 @@ const IGNORED_FORMAT_PATTERNS = [
   /^dist-verify\//,
   /^e2e-artifacts\//,
   /^assets\/lottie\//,
+  /^landing\/assets\//,
+  /^landing\/demo\/[^/]+\.json$/,
   /^tsconfig\.base\.json$/,
   /^bun\.lock$/,
 ]

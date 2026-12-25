@@ -6,8 +6,10 @@ export {
 } from './FirstRunScorebug'
 export { FirstRunShell, type FirstRunShellProps } from './FirstRunShell'
 export { FirstRunSportScreen, type FirstRunSportScreenProps } from './FirstRunSportScreen'
+export { FirstRunPositionScreen, type FirstRunPositionScreenProps } from './FirstRunPositionScreen'
 export { FirstRunSeasonScreen, type FirstRunSeasonScreenProps } from './FirstRunSeasonScreen'
 export { FirstRunDaysScreen, type FirstRunDaysScreenProps } from './FirstRunDaysScreen'
+export { EquipmentArtPreload } from './EquipmentArt'
 export {
   FirstRunEquipmentScreen,
   type FirstRunEquipmentScreenProps,

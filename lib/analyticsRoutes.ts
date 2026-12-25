@@ -59,6 +59,7 @@ export const WEB_ROUTE_PATTERNS: readonly string[] = [
   '/google-save-callback',
   '/history',
   '/maxes',
+  '/position',
   '/profile',
   '/program',
   '/results',

@@ -1,12 +1,15 @@
 import { currentPhaseWord, trainingCategory, TRAINING_CATEGORIES } from '../trainingScience'
 
 describe('trainingCategory', () => {
-  it('names each of the four GPP categories', () => {
-    expect([1, 2, 3, 4].map((id) => trainingCategory(id)?.name)).toEqual([
+  it('names each training category', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map((id) => trainingCategory(id)?.name)).toEqual([
       'Endurance',
       'Power',
-      'Rotational',
+      'Rotation',
       'Strength',
+      'Speed',
+      'Defense',
+      'Keeper',
     ])
   })
 

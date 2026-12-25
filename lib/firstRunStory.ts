@@ -4,10 +4,6 @@
  * Pure functions only.
  */
 
-// ─── Categories ─────────────────────────────────────────────────────────────
-
-export type CategoryId = 1 | 2 | 3 | 4
-
 // ─── Days ───────────────────────────────────────────────────────────────────
 
 /** Monday first, as athletes plan their week. Index 0 = Sunday. */
@@ -37,7 +33,7 @@ export function daysSummary(days: readonly number[]): { count: string; list: str
 export interface CalendarCell {
   day: number
   iso: string
-  /** Today or earlier: not a first game. */
+  /** Today or earlier: not a date to train for. */
   disabled: boolean
 }
 

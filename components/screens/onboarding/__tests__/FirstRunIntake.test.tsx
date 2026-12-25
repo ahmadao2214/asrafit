@@ -28,7 +28,10 @@ jest.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
-jest.mock('../../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+const mockReduced = { current: true }
+jest.mock('../../../../hooks/useReducedMotion', () => ({
+  useReducedMotion: () => mockReduced.current,
+}))
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -42,7 +45,10 @@ const checked = (id: string) => {
 const canContinue = () =>
   !screen.getByTestId('first-run-primary-cta').props.accessibilityState?.disabled
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockReduced.current = true
+})
 
 describe('Step 1, the sport', () => {
   const base = {
@@ -72,6 +78,52 @@ describe('Step 1, the sport', () => {
     expect([checked('sport-row-basketball'), checked('sport-row-soccer')]).toEqual([true, false])
     press('sport-row-soccer')
     expect(base.onSelectSport).toHaveBeenCalledWith('soccer')
+  })
+
+  describe('on the web', () => {
+    const { OS } = Platform
+    const dom = globalThis as { HTMLElement?: unknown }
+    beforeEach(() => {
+      Platform.OS = 'web'
+      dom.HTMLElement = class {}
+    })
+    afterEach(() => {
+      Platform.OS = OS
+      delete dom.HTMLElement
+    })
+
+    const click = (detail: number) =>
+      fireEvent.press(screen.getByTestId('sport-row-soccer'), {
+        nativeEvent: { detail, offsetX: 20, offsetY: 30 },
+      })
+    it.each([
+      ['a tap', () => click(1), true],
+      ['the arrow keys', () => click(0), false],
+      [
+        'the space bar',
+        () =>
+          fireEvent(screen.getByTestId('sport-row-soccer'), 'keyDown', {
+            key: ' ',
+            preventDefault: () => {},
+          }),
+        false,
+      ],
+    ] as const)('draws and moves a mark picked with %s: %#', (_, choose, moves) => {
+      mockReduced.current = false
+      const { rerender } = render(<FirstRunSportScreen {...base} />, { wrapper })
+      choose()
+      expect(base.onSelectSport.mock.calls).toEqual([['soccer']])
+      rerender(<FirstRunSportScreen {...base} sport="soccer" />)
+      const mark = screen.getByTestId('sport-icon-soccer-picked', HIDDEN)
+      // The pen's lines, which only a mark that goes on to move has.
+      const drawn = mark.findAll((node) => node.props.strokeDashoffset !== undefined)
+      expect(drawn.length > 0).toBe(moves)
+    })
+  })
+
+  it('asks once whether a screen reader is on, not once a tile', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    expect(AccessibilityInfo.isScreenReaderEnabled).toHaveBeenCalledTimes(1)
   })
 
   it('searches every sport, the popular ones too', () => {
@@ -239,51 +291,76 @@ describe('Step 1, the sport', () => {
   })
 })
 
-it('Step 2 circles the date in marker, and lightly while it is our suggestion', () => {
+describe('Step 2, the date', () => {
   const base = {
     sport: 'basketball',
     scheme: 'chalkboard' as const,
     onChangeSeasonStart: jest.fn(),
     onContinue: jest.fn(),
-    seasonStart: '2027-05-15',
   }
-  const marks = () =>
-    ['suggestion', 'circle'].filter((mark) =>
-      screen.queryByTestId(`season-day-2027-05-15-${mark}`, { includeHiddenElements: true })
-    )
-  const { rerender } = render(<FirstRunSeasonScreen {...base} dateChosen={false} />, { wrapper })
-  expect(marks()).toEqual(['suggestion'])
-  rerender(<FirstRunSeasonScreen {...base} dateChosen />)
-  expect(marks()).toEqual(['circle'])
-  rerender(<FirstRunSeasonScreen {...base} seasonStart={null} />)
-  expect(marks()).toEqual([])
-})
+  const circles = () =>
+    screen
+      .queryAllByTestId(/^season-day-.*-circle$/, { includeHiddenElements: true })
+      .map(({ props }) => props.testID)
+  const canContinue = () =>
+    !screen.getByTestId('first-run-primary-cta').props.accessibilityState.disabled
 
-it('Step 2 asks for the sport’s first event, and takes a day or no season', () => {
-  const onChangeSeasonStart = jest.fn()
-  const base = { scheme: 'chalkboard' as const, onChangeSeasonStart, onContinue: jest.fn() }
-  const { rerender } = render(
-    <FirstRunSeasonScreen {...base} sport="basketball" seasonStart="2027-05-15" />,
-    { wrapper }
-  )
-  expect(screen.getByText('When is your first game?')).toBeTruthy()
-  press('season-day-2027-05-16')
-  expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
-  press('season-next-month')
-  expect(screen.getByText('June 2027')).toBeTruthy()
-  press('season-choice-none')
-  expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
+  it('opens with nothing picked, and Continue waits', () => {
+    render(<FirstRunSeasonScreen {...base} seasonStart={undefined} />, { wrapper })
+    expect(screen.getByText('What date are you training for?')).toBeTruthy()
+    expect(circles()).toEqual([])
+    expect(checked('season-choice-none')).toBe(false)
+    expect(canContinue()).toBe(false)
+  })
 
-  rerender(
-    <FirstRunSeasonScreen
-      {...base}
-      sport="track-sprints-jumps"
-      seasonStart={null}
-      defaultDate="2027-05-15"
-    />
-  )
-  expect(screen.getByText('When is your first meet?')).toBeTruthy()
-  expect(checked('season-choice-none')).toBe(true)
+  it('opens on a month with a day to pick, even on the last of one', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 31, 9) })
+    try {
+      render(<FirstRunSeasonScreen {...base} seasonStart={undefined} />, { wrapper })
+      expect(screen.getByText('January 2027')).toBeTruthy()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('takes a day, circled in marker, or No date yet', () => {
+    const onChangeSeasonStart = jest.fn()
+    const props = { ...base, onChangeSeasonStart }
+    const { rerender } = render(<FirstRunSeasonScreen {...props} seasonStart="2027-05-15" />, {
+      wrapper,
+    })
+    expect(circles()).toEqual(['season-day-2027-05-15-circle'])
+    // React Native Web drops accessibilityState, so the web needs aria-pressed.
+    const pressed = (day: number) =>
+      screen.getByTestId(`season-day-2027-05-${day}`).props['aria-pressed']
+    expect([pressed(15), pressed(16)]).toEqual([true, false])
+    expect(canContinue()).toBe(true)
+    press('season-day-2027-05-16')
+    expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-16')
+    press('season-next-month')
+    expect(screen.getByText('June 2027')).toBeTruthy()
+    press('season-choice-none')
+    expect(onChangeSeasonStart).toHaveBeenLastCalledWith(null)
+
+    rerender(<FirstRunSeasonScreen {...props} seasonStart={null} />)
+    expect(screen.getByLabelText('No date yet')).toBeTruthy()
+    expect(checked('season-choice-none')).toBe(true)
+    expect(circles()).toEqual([])
+    expect(canContinue()).toBe(true)
+  })
+
+  it.each([
+    ['basketball', 'Your next game, a tryout or another big day'],
+    ['gymnastics', 'Your next competition, a tryout or another big day'],
+    ['tennis', 'Your next match, a tryout or another big day'],
+    ['running', 'Your next race, a tryout or another big day'],
+    ['general-fitness', undefined],
+  ])('names the event in the words of %s', (sport, hint) => {
+    render(<FirstRunSeasonScreen {...base} sport={sport} seasonStart={undefined} />, { wrapper })
+    expect(screen.getByText('What date are you training for?')).toBeTruthy()
+    expect(screen.queryByTestId('first-run-supporting')?.props.children).toBe(hint)
+    if (!hint) expect(screen.queryByText(/competition|match|game|race|tryout/i)).toBeNull()
+  })
 })
 
 describe('Step 3, the days', () => {

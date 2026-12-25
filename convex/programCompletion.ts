@@ -136,35 +136,35 @@ export async function loadProgramCompletion(
     if (key) recorded.set(key, session)
   }
 
-  // After a level change the slots hold the new level's workouts, but one the
-  // athlete finished or opened before it keeps its slot. Only the session holds
-  // it there: a repeated phase, or a discarded workout, gets the new level.
-  const heldByLevel = new Map<string, LayoutOverride>()
-  const onLevel = new Set<string>(templates.map((t) => t._id))
-  const offLevel = [...counted, ...open.filter((s) => !s.redo)].filter(
-    (s) => !onLevel.has(s.templateId)
+  // After a change of level or position the slots hold the new workouts, but one
+  // the athlete finished or opened before it keeps its slot. Only the session
+  // holds it there: a repeated phase, or a discarded workout, gets the new one.
+  const heldBySession = new Map<string, LayoutOverride>()
+  const current = new Set<string>(templates.map((t) => t._id))
+  const earlier = [...counted, ...open.filter((s) => !s.redo)].filter(
+    (s) => !current.has(s.templateId)
   )
-  if (offLevel.length) {
+  if (earlier.length) {
     const docs = await Promise.all(
-      [...new Set(offLevel.map((s) => s.templateId))].map((id) => ctx.db.get(id))
+      [...new Set(earlier.map((s) => s.templateId))].map((id) => ctx.db.get(id))
     )
     for (const doc of docs) {
-      if (doc && doc.gppCategoryId === program.gppCategoryId) byId.set(doc._id, doc)
+      if (doc) byId.set(doc._id, doc)
     }
     const slots = new Map(allSlots.map((slot) => [slotKey(slot), slot]))
     const layout = programLayout(layoutTemplates, saved, weeksPerPhase, planned)
     const hold = (slot: LayoutSlot, session: Session) =>
-      heldByLevel.set(slotKey(slot), { ...slot, templateId: session.templateId })
+      heldBySession.set(slotKey(slot), { ...slot, templateId: session.templateId })
     const taken = (key: string, session: Session) =>
-      heldByLevel.has(key) || (recorded.has(key) && recorded.get(key) !== session)
-    const known = offLevel.filter((s) => byId.has(s.templateId))
+      heldBySession.has(key) || (recorded.has(key) && recorded.get(key) !== session)
+    const known = earlier.filter((s) => byId.has(s.templateId))
     for (const session of known) {
       const key = session.scalingSnapshot?.slotKey
       const slot = key && slots.get(key)
       if (!slot || taken(key, session) || isExtra(session, layout)) continue
       hold(slot, session)
     }
-    // Older sessions saved no slot: theirs holds the same workout at this level
+    // Older sessions saved no slot: theirs holds the same workout in this plan
     for (const session of known.filter((s) => !s.scalingSnapshot?.slotKey)) {
       const done = byId.get(session.templateId)!
       const slot = layout.find((candidate) => {
@@ -209,7 +209,7 @@ export async function loadProgramCompletion(
       (o) => recorded.get(slotKey(o))?.scalingSnapshot?.fallbackFor !== o.templateId
     )
     const layoutWith = (picked: readonly LayoutOverride[]) =>
-      programLayout(layoutTemplates, [...picked, ...heldByLevel.values()], weeksPerPhase, planned)
+      programLayout(layoutTemplates, [...picked, ...heldBySession.values()], weeksPerPhase, planned)
     const original = layoutWith(assigned)
     const earned = match(original, recorded)
     const slotOverrides = assigned.filter(
@@ -297,7 +297,7 @@ export async function loadProgramCompletion(
      */
     pickToSave: (slot: SlotRef): Id<'program_templates'> | undefined => {
       const id = templateAt(slot)
-      const held = id && heldByLevel.has(slotKey(slot)) ? byId.get(id) : undefined
+      const held = id && heldBySession.has(slotKey(slot)) ? byId.get(id) : undefined
       return (held && defaults.get(slotKey(held))?._id) ?? id
     },
     /** Completed sessions that count as progress (no Redos, this block only). */

@@ -14,6 +14,7 @@ import type {
   FirstRunAboutScreenProps,
   FirstRunDaysScreenProps,
   FirstRunEquipmentScreenProps,
+  FirstRunPositionScreenProps,
   FirstRunRevealScreenProps,
   FirstRunSeasonScreenProps,
   FirstRunSportScreenProps,
@@ -38,21 +39,22 @@ import { categoryFor } from '../lib/firstRunPayoff'
 import type { FirstRunStep } from '../lib/firstRunDraft'
 import { STEP_ROUTES } from '../lib/firstRunRoutes'
 import {
+  asksPosition,
   availableSportSlugs,
+  comesAfter,
   draftSportSlug,
   equipmentAnswer,
   equipmentPatch,
   equipmentReady,
   firstUnanswered,
   needsEquipment,
-  seasonScreenState,
   shownSport,
   shownTrainingDays,
   sportIdForSlug,
-  FIRST_RUN_QUESTION_STEP,
   type FirstRunQuestion,
 } from '../lib/firstRunScreens'
 import { genderToSave } from '../lib/gender'
+import { categoryForPosition } from '../lib/positions'
 import { selectionFeedback } from '../lib/haptics'
 import type { SportSlug } from '../lib/sportTokens'
 import { useFirstRunDraft } from './useFirstRunDraft'
@@ -187,10 +189,7 @@ function useLatestAnswer<T>(stored: T, write: (answer: T) => Promise<unknown>) {
 
 /** How many pages in the stack ask a question after this one. */
 function laterPages(routes: readonly { name: string }[], question: FirstRunQuestion): number {
-  const step = FIRST_RUN_QUESTION_STEP
-  return routes.filter(
-    ({ name }) => name in step && step[name as FirstRunQuestion] > step[question]
-  ).length
+  return routes.filter(({ name }) => comesAfter(name, question)).length
 }
 
 /** The draft, the sports list, and the sport the screens paint with. */
@@ -211,11 +210,14 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
   const chosen = draftSportSlug(sports, draft?.answers.sportId)
   const sport = shownSport(chosen)
   const ready = draft !== null && sports !== undefined
+  const positionAsked = asksPosition(sports, sport)
   const now = useMemo(() => new Date(), [])
   // Back without history (a relaunch that resumed mid-way) goes to the step before.
   const backTo = (route: string) => () =>
     router.canGoBack() ? router.back() : router.replace(href(editing ? STEP_ROUTES.reveal : route))
   const scorebug = {
+    asksPosition: positionAsked,
+    position: draft?.answers.position,
     seasonStart: draft?.answers.seasonStart,
     trainingDays: draft?.answers.trainingDays,
     // Only once answered: a draft that hasn't met the step shows no gear yet.
@@ -229,8 +231,7 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
       const route = STEP_ROUTES[question]
       // Still one edit: whichever question it ends on goes back to the finish.
       if (editing) router.replace(editHref(route))
-      else if (FIRST_RUN_QUESTION_STEP[question] > FIRST_RUN_QUESTION_STEP[here])
-        router.push(href(route))
+      else if (comesAfter(question, here)) router.push(href(route))
       else {
         // Back to it, and past every later question, so the stack stays in the
         // questions' order: Android's Back and the swipe never lead forward.
@@ -251,11 +252,25 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
     chosen,
     sport,
     ready,
+    positionAsked,
     now,
     scorebug,
     backTo,
     primaryLabel,
   }
+}
+
+type FirstRunBase = ReturnType<typeof useFirstRunBase>
+
+/** The category the plan trains in: the position's, or the sport's own without one. */
+function resolvedCategory(
+  { sports, sport, positionAsked }: Pick<FirstRunBase, 'sports' | 'sport' | 'positionAsked'>,
+  position: string | null | undefined
+) {
+  const own = sports?.find((row) => row._id === sportIdForSlug(sports, sport))?.gppCategoryId
+  return categoryFor(
+    positionAsked && own !== undefined ? categoryForPosition(sport, position, own) : own
+  )
 }
 
 /**
@@ -264,9 +279,9 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
  * draw without it, so nothing waits for it, and a server that can't answer
  * leaves them as they are.
  */
-function useFirstRunWeek({ draft, sports, sport }: ReturnType<typeof useFirstRunBase>) {
-  const sportId = draft?.answers.sportId ?? sportIdForSlug(sports, sport)
-  const categoryId = categoryFor(sports?.find((row) => row._id === sportId)?.gppCategoryId)
+function useFirstRunWeek(base: FirstRunBase) {
+  const { draft, sports } = base
+  const categoryId = resolvedCategory(base, draft?.answers.position)
   const loaded = !!draft && !!sports
   const skillLevel = skillLevelLabel(draft?.answers.years ?? 'new')
   // useQueries hands back an error where useQuery throws it at the error boundary.
@@ -288,8 +303,8 @@ function useFirstRunWeek({ draft, sports, sport }: ReturnType<typeof useFirstRun
 }
 
 export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
-  const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo, primaryLabel } =
-    useFirstRunBase('sport')
+  const base = useFirstRunBase('sport')
+  const { scheme, draft, save, sports, chosen, sport, ready, scorebug, backTo, primaryLabel } = base
   const advance = useReachStep('sport', ready)
   const availableSports = useMemo(() => availableSportSlugs(sports), [sports])
   if (!ready || !draft) return { ready: false, props: null }
@@ -305,19 +320,22 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
         const id = sportIdForSlug(sports, slug)
         if (!id) return
         selectionFeedback()
-        // The same sport keeps its years, even when the draft holds a row from before a rename.
-        void save(slug === chosen ? { sportId: id } : { sportId: id, years: undefined })
+        // The same sport keeps its years and position, even when the draft holds a row from before a rename.
+        void save(
+          slug === chosen ? { sportId: id } : { sportId: id, years: undefined, position: undefined }
+        )
       },
       onContinue: async () => {
         // Nothing tapped yet: keep the sport shown as picked.
         const id = chosen ? draft.answers.sportId : sportIdForSlug(sports, sport)
         if (!id) return
-        if (!chosen) await save({ sportId: id, years: undefined })
+        if (!chosen) await save({ sportId: id, years: undefined, position: undefined })
+        // A new sport has its own position and years, so an edit asks for them on the way back.
+        const missing = base.positionAsked && draft.answers.position === undefined
         advance(
-          'season',
+          base.positionAsked ? 'position' : 'season',
           { sport_category_id: sports?.find((row) => row._id === id)?.gppCategoryId },
-          // A new sport has its own years, so an edit asks for them on the way back.
-          draft.answers.years ? undefined : 'about'
+          missing ? 'position' : draft.answers.years ? undefined : 'about'
         )
       },
       onBack: backTo(STEP_ROUTES.promise),
@@ -326,42 +344,88 @@ export function useFirstRunSport(): Adapted<FirstRunSportScreenProps> {
   }
 }
 
+/**
+ * The position step, for the sports that have one. "Not sure yet" is an answer
+ * (null) and keeps the sport's own category. A relaunch or a link can land here
+ * with a sport that doesn't ask: that goes on to the season.
+ */
+export function useFirstRunPosition(): Adapted<FirstRunPositionScreenProps> {
+  const base = useFirstRunBase('position')
+  const { router, editing, scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } =
+    base
+  const visible = ready && base.positionAsked
+  const advance = useReachStep('position', visible)
+  const skip = ready && !base.positionAsked
+  useFocusEffect(
+    useCallback(() => {
+      if (skip) router.replace(editing ? editHref(STEP_ROUTES.reveal) : href(STEP_ROUTES.season))
+    }, [skip, editing, router])
+  )
+  const { answer, latest, change, submit, cancelAdvance } = useLatestAnswer<
+    string | null | undefined
+  >(draft?.answers.position, (position) => save({ position }))
+  if (!visible || !draft) return { ready: false, props: null }
+
+  return {
+    ready: true,
+    props: {
+      sport,
+      scheme,
+      scorebug: { ...scorebug, position: answer },
+      position: answer,
+      primaryLabel,
+      onSelectPosition: (position) => {
+        if (position !== latest()) change(position)
+      },
+      onContinue: async () => {
+        if (latest() === undefined) return
+        await submit((position) =>
+          advance(
+            'season',
+            { sport_category_id: resolvedCategory(base, position) },
+            draft.answers.years ? undefined : 'about'
+          )
+        )
+      },
+      onBack: () => {
+        cancelAdvance()
+        backTo(STEP_ROUTES.sport)()
+      },
+    },
+  }
+}
+
 export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
-  const { scheme, draft, save, sport, ready, now, scorebug, backTo, primaryLabel } =
+  const { scheme, draft, save, sport, ready, positionAsked, now, scorebug, backTo, primaryLabel } =
     useFirstRunBase('season')
   const advance = useReachStep('season', ready)
-  const { answer, change, submit, cancelAdvance } = useLatestAnswer<string | null | undefined>(
-    draft?.answers.seasonStart,
-    (picked) => save({ seasonStart: seasonScreenState(picked, now, null).seasonStart })
-  )
-  // The date before No set season, so a tap on the calendar row brings it back.
-  const lastPicked = useRef<string | null>(null)
-  if (typeof answer === 'string') lastPicked.current = answer
+  const { answer, latest, change, submit, cancelAdvance } = useLatestAnswer<
+    string | null | undefined
+  >(draft?.answers.seasonStart, (seasonStart) => save({ seasonStart }))
   if (!ready || !draft) return { ready: false, props: null }
 
-  const shown = (value: string | null | undefined) =>
-    seasonScreenState(value, now, lastPicked.current)
   return {
     ready: true,
     props: {
       sport,
       scheme,
       scorebug,
-      ...shown(answer),
-      dateChosen: typeof answer === 'string',
+      seasonStart: answer,
       primaryLabel,
-      onChangeSeasonStart: change,
-      onContinue: () =>
-        // Stores the default date too, if the athlete kept it.
-        submit((latest) => {
+      onChangeSeasonStart: (seasonStart) => {
+        if (seasonStart !== latest()) change(seasonStart)
+      },
+      onContinue: async () => {
+        if (latest() === undefined) return
+        await submit((seasonStart) =>
           advance('days', {
-            weeks_until_season:
-              seasonWeeksArg(shown(latest).seasonStart, now) ?? DEFAULT_SEASON_WEEKS,
+            weeks_until_season: seasonWeeksArg(seasonStart ?? null, now) ?? DEFAULT_SEASON_WEEKS,
           })
-        }),
+        )
+      },
       onBack: () => {
         cancelAdvance()
-        backTo(STEP_ROUTES.sport)()
+        backTo(positionAsked ? STEP_ROUTES.position : STEP_ROUTES.sport)()
       },
     },
   }
@@ -638,25 +702,26 @@ export type AdaptedReveal =
  */
 export function useFirstRunReveal(): AdaptedReveal {
   const base = useFirstRunBase()
-  const { router, scheme, draft, sport, ready } = base
+  const { router, scheme, draft, sport, ready, positionAsked } = base
   const { categoryId, templates } = useFirstRunWeek(base)
   const now = useCurrentDate()
   const gender = useFirstRunGender()
-  const complete = !!draft && isComplete(draft.answers)
+  const answered = draft?.answers.position !== undefined || !positionAsked
+  const complete = !!draft && isComplete(draft.answers) && answered
   useReachStep('reveal', ready && complete)
   if (!draft) return { state: 'loading' }
   const answers = draft.answers
-  if (!isComplete(answers)) {
-    const missing = firstUnanswered(answers)
-    return {
-      state: 'redirect',
-      to: draft.lastStep === 'reveal' ? editHref(missing) : href(missing),
-    }
+  if (!isComplete(answers) || !answered) {
+    const missing = firstUnanswered(answers, positionAsked)
+    // The question can turn on after they answered the later ones: don't ask those again.
+    const wasDone =
+      draft.lastStep === 'reveal' ||
+      (missing === STEP_ROUTES.position && answers.years !== undefined)
+    return { state: 'redirect', to: wasDone ? editHref(missing) : href(missing) }
   }
   if (!ready) return { state: 'loading' }
 
-  const edit = (step: 'sport' | 'season' | 'days' | 'equipment' | 'about') => () =>
-    router.push(editHref(STEP_ROUTES[step]))
+  const edit = (step: FirstRunQuestion) => () => router.push(editHref(STEP_ROUTES[step]))
 
   return {
     state: 'ready',
@@ -670,6 +735,8 @@ export function useFirstRunReveal(): AdaptedReveal {
       equipment: equipmentAnswer(answers),
       years: answers.years,
       categoryId,
+      position: positionAsked ? answers.position : undefined,
+      onEditPosition: positionAsked ? edit('position') : undefined,
       templates,
       now,
       onBack: () => (router.canGoBack() ? router.back() : router.replace(href(STEP_ROUTES.about))),

@@ -159,7 +159,7 @@ describe('Home replacements', () => {
 
   it('covers every generated lift and warm-up that needs gear', () => {
     const generated = new Set<string>()
-    for (const category of [1, 2, 3, 4] as const) {
+    for (const category of [1, 2, 3, 4, 5, 6, 7] as const) {
       for (const phase of PHASES) {
         for (const skill of SKILL_LEVELS) {
           for (const week of WEEKS) {

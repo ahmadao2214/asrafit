@@ -186,15 +186,15 @@ describe('landing drills in the plans', () => {
     expect(PHASE_EXERCISE_POOLS.GPP[1].power.basic[0]).toBe('snap_down')
     expect(PHASE_EXERCISE_POOLS.GPP[2].power.basic[0]).toBe('snap_down')
     // Power work, then conditioning, then the cooldown stretch.
-    // The chest pass is the week's second push (three-day balance, slice 4).
     expect(powerDay(1, 'Novice')).toEqual([
       'snap_down',
-      'med_ball_chest_pass',
-      'kettlebell_swing',
+      'skater_jump',
+      'shuttle_sprint',
       'rower',
       'hip_flexor_stretch',
     ])
     // Category 2 lands first, then still jumps.
+    // The chest pass is the week's second push (three-day balance, slice 4).
     expect(powerDay(2, 'Novice')).toEqual([
       'snap_down',
       'pogo_hops',

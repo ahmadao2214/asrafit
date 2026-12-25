@@ -5,15 +5,15 @@
  * call these, so the rules are tested without rendering.
  */
 import {
-  DEFAULT_SEASON_WEEKS,
   hasUnfinishedGear,
   DEFAULT_TRAINING_DAYS,
   normalizeTrainingDays,
-  seasonStartForWeeks,
   type FirstRunAnswers,
 } from './firstRun'
 import { STEP_ROUTES } from './firstRunRoutes'
 import { getSportSlug } from './intakeUI'
+import { positionQuestion } from './positions'
+import { boardSpecFor } from './sportBoards'
 import { DEFAULT_SPORT, knownSportSlug, type Scheme, type SportSlug } from './sportTokens'
 import {
   BODYWEIGHT_SETUP,
@@ -31,6 +31,8 @@ export const FIRST_RUN_SCHEME: Scheme = 'chalkboard'
 export interface SeededSport {
   _id: string
   name: string
+  /** This backend has the workouts for the sport's positions. Older ones leave it out. */
+  asksPosition?: boolean
 }
 
 /** The slug of the sport the draft holds, or null when none is chosen (or it isn't seeded). */
@@ -41,6 +43,15 @@ export function draftSportSlug(
   if (!sports || !sportId) return null
   const sport = sports.find((s) => s._id === sportId)
   return knownSportSlug(sport?.name)
+}
+
+/** Whether the First Run asks what this athlete plays: the backend can train it, and this app can draw it. */
+export function asksPosition(
+  sports: readonly SeededSport[] | undefined,
+  sport: SportSlug
+): boolean {
+  const row = sports?.find((s) => knownSportSlug(s.name) === sport)
+  return !!row?.asksPosition && positionQuestion(sport) !== null
 }
 
 /** The sports both this app can draw and this deployment can save, so no tile ignores its tap. */
@@ -71,21 +82,23 @@ export function shownSport(chosen: SportSlug | null): SportSlug {
   return chosen ?? DEFAULT_SPORT
 }
 
+/** Where an athlete's word for an event isn't the one on the sport's board. */
+const MATCH_SPORTS: readonly SportSlug[] = ['tennis', 'badminton', 'cricket']
+
+function eventWord(sport: SportSlug): string {
+  if (MATCH_SPORTS.includes(sport)) return 'match'
+  const word = boardSpecFor(sport).firstEvent.replace(/^First /, '')
+  return word === 'meet' ? 'competition' : word
+}
+
 /**
- * The season screen's props. Unanswered, the calendar starts on the default
- * date (`DEFAULT_SEASON_WEEKS` out); "No set season" is `null`. `defaultDate`
- * is the date a tap on the calendar row brings back after No set season:
- * the last date the athlete picked, or the default.
+ * The line under "What date are you training for?", in the sport's own word for
+ * an event. General Fitness has no event, so it has no line.
  */
-export function seasonScreenState(
-  stored: string | null | undefined,
-  now: Date,
-  lastPicked: string | null
-): { seasonStart: string | null; defaultDate: string } {
-  const fallback = seasonStartForWeeks(DEFAULT_SEASON_WEEKS, now)
-  if (stored === null) return { seasonStart: null, defaultDate: lastPicked ?? fallback }
-  const picked = stored ?? fallback
-  return { seasonStart: picked, defaultDate: picked }
+export function dateHint(sport: SportSlug): string | undefined {
+  if (sport === 'general-fitness') return undefined
+  const event = eventWord(sport)
+  return `Your next ${event}, a tryout or another big day`
 }
 
 /** The days the screens show: the draft's, or Mon/Wed/Fri before the question is answered. */
@@ -100,9 +113,12 @@ export function needsEquipment(answers: FirstRunAnswers): boolean {
 
 /** Where to send an athlete who reaches the reveal with a gap in the answers. */
 export function firstUnanswered(
-  answers: FirstRunAnswers
+  answers: FirstRunAnswers,
+  /** The sport asks for a position (`asksPosition`). */
+  positionAsked = false
 ): (typeof STEP_ROUTES)[keyof typeof STEP_ROUTES] {
   if (!answers.sportId) return STEP_ROUTES.sport
+  if (positionAsked && answers.position === undefined) return STEP_ROUTES.position
   if (answers.seasonStart === undefined) return STEP_ROUTES.season
   if (!answers.trainingDays?.length) return STEP_ROUTES.days
   if (needsEquipment(answers)) return STEP_ROUTES.equipment
@@ -117,17 +133,31 @@ export function programWelcomeParams(kept: boolean, nextLabel?: string): Record<
 
 // ─── Steps ──────────────────────────────────────────────────────────────────
 
-/** The numbered questions. The reveal is the last step and reads FINAL. */
-export const FIRST_RUN_QUESTION_STEP = {
-  sport: 1,
-  season: 2,
-  days: 3,
-  equipment: 4,
-  about: 5,
-} as const
-export type FirstRunQuestion = keyof typeof FIRST_RUN_QUESTION_STEP
-export type FirstRunQuestionStep = (typeof FIRST_RUN_QUESTION_STEP)[FirstRunQuestion]
-export const FIRST_RUN_TOTAL_STEPS = 6
+/** The questions in order. Only some sports ask for a position. */
+export const FIRST_RUN_QUESTIONS = [
+  'sport',
+  'position',
+  'season',
+  'days',
+  'equipment',
+  'about',
+] as const
+export type FirstRunQuestion = (typeof FIRST_RUN_QUESTIONS)[number]
+
+/** Whether a page's name is a question that comes after this one. */
+export function comesAfter(page: string, question: FirstRunQuestion): boolean {
+  const order: readonly string[] = FIRST_RUN_QUESTIONS
+  return order.indexOf(page) > order.indexOf(question)
+}
+
+/** The step tile's "2/7". The finish is the last step. */
+export function stepCount(
+  question: FirstRunQuestion,
+  positionAsked: boolean
+): { step: number; total: number } {
+  const asked = FIRST_RUN_QUESTIONS.filter((q) => q !== 'position' || positionAsked)
+  return { step: asked.indexOf(question) + 1, total: asked.length + 1 }
+}
 
 // ─── Equipment ──────────────────────────────────────────────────────────────
 

@@ -38,6 +38,30 @@ export const GPP_CATEGORIES = [
       'Sports requiring overall strength, grappling, and work capacity. Focus on absolute strength, grip endurance, and general conditioning.',
     tags: ['absolute_strength', 'grip_endurance', 'work_capacity', 'bilateral_power'],
   },
+  {
+    categoryId: 5,
+    name: 'Speed',
+    shortName: 'Speed',
+    description:
+      'Positions that win with sprints and quick cuts. Focus on acceleration, single-leg strength, and hamstring strength.',
+    tags: ['acceleration', 'deceleration_mechanics', 'single_leg_stability', 'reactive_strength'],
+  },
+  {
+    categoryId: 6,
+    name: 'Defense',
+    shortName: 'Defense',
+    description:
+      'Positions that hold ground, stop hard, and turn. Focus on heavy lower-body strength, carries, and stopping mechanics.',
+    tags: ['absolute_strength', 'deceleration_mechanics', 'work_capacity', 'bilateral_power'],
+  },
+  {
+    categoryId: 7,
+    name: 'Keeper',
+    shortName: 'Keeper',
+    description:
+      'Positions that guard a goal, a plate, or the back court. Focus on side-to-side power, getting off the ground, and overhead reach.',
+    tags: ['lateral_power', 'vertical_power', 'landing_tolerance', 'hip_power'],
+  },
 ]
 
 // ── SPORTS ──
@@ -48,7 +72,6 @@ export const SPORTS = [
   { name: 'Field Hockey', gppCategoryId: 1 },
   { name: 'Lacrosse', gppCategoryId: 1 },
   { name: 'Rugby', gppCategoryId: 1 },
-  { name: 'Ultimate Frisbee', gppCategoryId: 1 },
   { name: 'Running', gppCategoryId: 1 },
 
   // Category 2: Explosive/Vertical
@@ -63,7 +86,6 @@ export const SPORTS = [
   { name: 'Softball', gppCategoryId: 3 },
   { name: 'Tennis', gppCategoryId: 3 },
   { name: 'Golf', gppCategoryId: 3 },
-  { name: 'Badminton', gppCategoryId: 3 },
   { name: 'Pickleball', gppCategoryId: 3 },
   { name: 'Cricket', gppCategoryId: 3 },
 
@@ -75,6 +97,10 @@ export const SPORTS = [
   { name: 'Martial Arts', gppCategoryId: 4 },
   { name: 'Weightlifting', gppCategoryId: 4 },
   { name: 'General Fitness', gppCategoryId: 4 },
+
+  // Category 5: Speed
+  { name: 'Badminton', gppCategoryId: 5 },
+  { name: 'Ultimate Frisbee', gppCategoryId: 5 },
 ]
 
 // ── TAGS GLOSSARY ──
@@ -324,11 +350,15 @@ export const REPLACED_INSTRUCTIONS: Record<string, string> = {
     'Hold kettlebells in front rack position (resting on forearms at shoulders). Walk while maintaining upright posture against the forward load.',
   goblet_carry:
     'Hold a dumbbell or kettlebell at chest height (goblet position). Walk with controlled steps, keeping torso upright and core engaged.',
+  hamstring_curl:
+    'Using a leg curl machine, curl heels toward glutes while keeping hips pressed down. Control the weight on the way back.',
   half_kneeling_press:
     'From half-kneeling position (one knee down), press weight overhead. The position challenges hip stability while pressing.',
   jog: 'Light jog at conversational pace. Focus on relaxed shoulders, quick turnover, and landing softly.',
   jump_squat: 'Perform a squat, then explode upward into a jump. Land softly and repeat.',
   knee_plank: 'Hold plank position with knees on the ground. Easier than standard plank.',
+  knee_side_plank:
+    'Side plank position but with bottom knee bent and on floor. Easier entry point to side plank progression.',
   lateral_single_leg_bounds:
     'Explosive lateral bounds, maximizing distance on each jump. Full power lateral plyometric movement.',
   pallof_press_march:
@@ -1803,7 +1833,7 @@ export const EXERCISES = [
     equipment: ['cable_machine'],
     difficulty: 'beginner' as const,
     instructions:
-      'Using a leg curl machine, curl heels toward glutes while keeping hips pressed down. Control the weight on the way back.',
+      'Set the leg curl machine so the pad sits just above your heels and your knees line up with its hinge. Curl your heels toward your glutes and keep your hips pressed into the pad. Lower the weight slowly until your legs are almost straight. Feel it in the back of your thighs. The common fault is the hips lifting to help: use less weight if they do.',
     progressions: {
       harder: 'band_assisted_nordic_curl',
     },
@@ -2405,7 +2435,7 @@ export const EXERCISES = [
     equipment: ['bodyweight'],
     difficulty: 'beginner' as const,
     instructions:
-      'Side plank position but with bottom knee bent and on floor. Easier entry point to side plank progression.',
+      'Lie on your side with your elbow under your shoulder, forearm on the floor, and both knees bent. Lift your hips until your body makes one straight line from head to knees. Hold that line and keep breathing, then do the same on the other side. Feel it along the side of your waist nearest the floor. The common fault is the hips dropping or rolling forward.',
     progressions: {
       harder: 'side_plank',
     },

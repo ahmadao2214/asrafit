@@ -6,6 +6,7 @@ export {
   SystemThemeContext,
   SystemThemeProvider,
   hexWithAlpha,
+  markerInk,
   systemRoles,
   useSystemRoles,
   type SystemColorRoles,
@@ -42,3 +43,4 @@ export {
   type SurfaceCardProps,
 } from './Card'
 export { SheetCaretContext, SystemSheet, type LineSpan, type SystemSheetProps } from './SystemSheet'
+export { pressPoint, useByTouch } from './pressPoint'

@@ -23,7 +23,7 @@ import {
 import { occurrenceSlot, programLayout, slotKey, type LayoutSlot } from '../blockCompletion'
 
 const BY_SLUG = new Map(EXERCISES.map((e) => [e.slug, e]))
-const CATEGORIES: CategoryId[] = [1, 2, 3, 4]
+const CATEGORIES: CategoryId[] = [1, 2, 3, 4, 5, 6, 7]
 const AGES: AgeGroup[] = ['14-17', '18-35', '36+']
 /** 0, half a year and one year are novices (one year included). */
 const YEARS = [0, 0.5, 1, 2, 3, 8]

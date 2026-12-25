@@ -30,12 +30,12 @@ const GAP = 8
  * show take (BASKETBALL, 14 DAYS, 4/WK, NONE, 18-35), with its padding and rule. It
  * never follows the words in it, so an answer can't move its neighbours.
  */
-export const SCOREBUG_SHARE: Readonly<Record<FirstRunQuestion, number>> = {
+export const SCOREBUG_SHARE: Readonly<Record<Exclude<FirstRunQuestion, 'position'>, number>> = {
   sport: 84,
-  season: 57,
+  season: 56,
   days: 45,
   equipment: 45,
-  about: 45,
+  about: 46,
 }
 
 /** What the stage is sized from: the window, and the text size the phone draws at. */
