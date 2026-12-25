@@ -198,10 +198,8 @@ describe('changing a started workout', () => {
     ).rejects.toThrow('not allowed')
   })
 
-  it('keeps a set logged on a lift that was skipped for its equipment', async () => {
-    const a = await athlete()
-    const id = await start(a, 0)
-    const squat = await rowOf(a, id, 'goblet_squat')
+  /** As Start leaves a lift whose equipment isn't there. */
+  const skipAtStart = async (a: Athlete, id: SessionId, squat: number) => {
     const skip = { completed: false, skipped: true }
     await a.t.run(async (ctx) => {
       const { rows, exercises, scalingSnapshot } = (await ctx.db.get(id))!
@@ -220,6 +218,13 @@ describe('changing a started workout', () => {
         },
       })
     })
+  }
+
+  it('keeps a set logged on a lift that was skipped for its equipment', async () => {
+    const a = await athlete()
+    const id = await start(a, 0)
+    const squat = await rowOf(a, id, 'goblet_squat')
+    await skipAtStart(a, id, squat)
     // Nothing done yet: it can still go, and starts over with other sets
     expect((await read(a, id)).workout.logged).toEqual({})
 
@@ -233,6 +238,23 @@ describe('changing a started workout', () => {
     expect(now.exercises[squat].sets).toHaveLength(now.rows![squat].sets)
     expect(now.rows![squat].equipmentSkipped).toBeUndefined()
     expect(JSON.stringify(now.scalingSnapshot)).not.toContain('equipmentSkipped')
+  })
+
+  it('takes a set logged on such a lift by a phone that still has it skipped', async () => {
+    const a = await athlete()
+    const id = await start(a, 0)
+    const squat = await rowOf(a, id, 'goblet_squat')
+    await skipAtStart(a, id, squat)
+    const old = await phone(a, id)
+    await (await phone(a, id)).change({ type: 'SETS', id: String(squat), by: -1 })
+    await old.log(squat, 8)
+    const { exercises, rows } = await doc(a, id)
+    const sets = exercises[squat].sets.slice(0, rows![squat].sets)
+    expect(sets.map((set) => [set.completed, set.skipped])).toEqual(
+      sets.map((_, i) => [i === 0, false])
+    )
+    // A set another phone logged is still never written over
+    await expect(old.log(squat, 12)).rejects.toThrow('WORKOUT_SET_CONFLICT')
   })
 
   it('shows the weight of a swapped-in lift, from the same max as before Start', async () => {

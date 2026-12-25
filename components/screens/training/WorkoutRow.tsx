@@ -395,7 +395,7 @@ export function RowControls({
         ) : null}
         {onSkipRest ? (
           <TextAction
-            label="Skip the rest"
+            label="Skip remaining sets"
             accessibilityLabel={`Skip the remaining sets of ${name}`}
             onPress={onSkipRest}
             testID={`${testID}-skip-rest`}

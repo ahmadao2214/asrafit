@@ -606,7 +606,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [claimPause, saveNow, enqueue, saveRows, sessionId]
   )
 
-  /** "Skip the rest": every set of a row that is still open. What is logged stays. */
+  /** "Skip remaining sets": every set of a row that is still open. What is logged stays. */
   const skipRest = useCallback(
     (id: string) => {
       const slot = mainTemplateIndices(templateExercises).findIndex((index) => rowId(index) === id)

@@ -251,7 +251,7 @@ url: ${VERIFY_URL}
     timeout: 30000
 - tapOn:
     id: 'Back Squat\\. .+'
-- assertVisible: 'Skip the rest'
+- assertVisible: 'Skip remaining sets'
 - assertNotVisible: 'Remove'
 - tapOn:
     id: 'Side Plank Hip Dip\\. .+'
