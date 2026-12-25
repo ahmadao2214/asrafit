@@ -264,9 +264,9 @@ test('the streak follows the app’s rule: one short week burns low, two in a ro
   await page.click('[data-week="11"]')
   expect(await streak()).toEqual(['12weeks', ''])
   expect(await page.getAttribute('[data-week="11"]', 'aria-label')).toBe('Week 11, trained')
-  // A fire that never burned is not "again".
+  // A fire that never burned is not "again": like the app, no words.
   for (let week = 1; week <= 12; week++) await page.click(`[data-week="${week}"]`)
-  expect(await streak()).toEqual(['One more lights it', ''])
+  expect(await streak()).toEqual(['', ''])
 })
 
 test('a phone rolls the ball through the positions, then keeps the one that was tapped', async () => {
