@@ -169,11 +169,13 @@ function drawn(
   return out
 }
 
-/** How far out anything is drawn over the loop, -1 to 1 from edge to edge, and how much was seen. */
+/** How far out anything is drawn over the loop, -1 to 1 from edge to edge, and how much was seen:
+ * the athlete over the loop, and in the first frame each prop and the rack. The props are counted
+ * apart because the rack, the ring and the cable's end are there without them. */
 function framed(clip: Clip | WornClip, athlete: Athlete) {
   const { consts, frames } = motions[clip]
   const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
-  const seen = { gear: 0, athlete: 0 }
+  const seen = { athlete: 0, prop: 0, prop2: 0, rack: 0 }
   let edge = 0
   for (let i = 0; i < frames.length - 1; i += 6) {
     const block = player.packed(i / consts.fps)
@@ -188,7 +190,8 @@ function framed(clip: Clip | WornClip, athlete: Athlete) {
         b < 55 ? part <= 7 : b !== 57 || i === 0
       )) {
         edge = Math.max(edge, Math.abs(view(0, 3, p)), Math.abs(view(8, 7, p)))
-        seen[bone < 55 ? 'athlete' : 'gear']++
+        if (bone < 55) seen.athlete++
+        else if (i === 0 && bone < 58) seen[(['prop', 'prop2', 'rack'] as const)[bone - 55]]++
       }
   }
   return { edge, seen }
@@ -198,8 +201,11 @@ describe.each([...CLIPS, ...WORN_CLIPS])('%s in its picture', (clip) => {
   it.each(['standard', 'female'] as const)(
     'keeps the gear and the %s athlete inside for the whole loop',
     (athlete) => {
+      const { consts } = motions[clip]
       const { edge, seen } = framed(clip, athlete)
-      expect(seen.gear).toBeGreaterThan(30)
+      expect(seen.prop).toBeGreaterThan(30)
+      if (consts.prop2) expect(seen.prop2).toBeGreaterThan(30)
+      if (consts.env) expect(seen.rack).toBeGreaterThan(30)
       expect(seen.athlete).toBeGreaterThan(1000)
       expect(edge).toBeLessThan(0.98)
       // And not small in the middle of it. The pass-through keeps the camera it had.
@@ -550,6 +556,22 @@ describe('gear on the athlete', () => {
         expect(Math.abs(ankle[0])).toBeLessThan(ANKLE_BAR.half - 0.05)
       }
     })
+    // And it is drawn there, past both ankles.
+    const player = createChalkPlayer(
+      'band_assisted_nordic_curl',
+      MOTION_BASE64.band_assisted_nordic_curl
+    )
+    const [y, z] = ANKLE_BAR.at
+    const pad = meshesForClip(consts)
+      .flatMap((mesh) => drawn(mesh, player.packed(0), (b) => b === 57))
+      .map(({ p }) => p)
+      .filter((p) => {
+        const off = Math.hypot(p[1] - consts.envM![1][3] - y, p[2] - z)
+        return Math.abs(off - ANKLE_BAR.r) < 0.002
+      })
+    expect(pad.length).toBeGreaterThan(30)
+    expect(Math.min(...pad.map((p) => p[0]))).toBeLessThan(0.02 - ANKLE_BAR.half)
+    expect(Math.max(...pad.map((p) => p[0]))).toBeGreaterThan(ANKLE_BAR.half - 0.02)
   })
 
   it('band bird dog: the band runs from the hand to the foot on the same side', () => {

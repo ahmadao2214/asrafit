@@ -191,7 +191,6 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   jog: 'jog',
   lateral_skip: 'lateral_skip',
   nordic_curl: 'nordic_curl',
-  // Same body path as the Nordic curl; the band is not drawn.
   band_assisted_nordic_curl: 'band_assisted_nordic_curl',
   pallof_press: 'pallof_press',
   pallof_press_march: 'pallof_press_march',
