@@ -483,5 +483,12 @@ url: ${VERIFY_URL}
 - assertVisible: ".*sets? logged"
 - assertVisible:
     id: "workout-review-lift-.*-done|.*, Done, Plan .*"
+# No set was given an RPE. Correcting the reps of set 1 used to save the 7 the
+# sheet shows by default, and the first lift then read "· RPE 7" here.
+- assertVisible:
+    id: "workout-review-lift-.*-logged"
+- assertNotVisible:
+    id: "workout-review-lift-.*-logged"
+    text: ".*RPE.*"
 - takeScreenshot: 07-saved-log
 - runFlow: ../subflows/_evidence-stop.yaml

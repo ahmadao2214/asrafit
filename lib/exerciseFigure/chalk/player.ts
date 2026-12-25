@@ -36,6 +36,11 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   rower: [74, 4, -0.01, 0.662, 3.02, -0.041, 0.47],
   ski_erg: [118, 4, -0.22, 1.08, 2.42, -0.02, 0.36],
   air_bike: [68, 5, -0.17, 0.94, 2.12, -0.03, 0.42],
+  // Looks down enough to show the tops of the plates.
+  sled_push: [58, 3, -0.3972, 0.6205, 2.3307, -0.004, 0.46],
+  sled_pull: [55, 3, -0.5075, 0.7651, 2.1657, -0.004, 0.46],
+  tank_push: [57, 3, -0.3837, 0.6454, 2.3169, -0.004, 0.46],
+  tank_pull: [54, 3, -0.5369, 0.7637, 2.2489, -0.004, 0.46],
 }
 
 /**
@@ -71,12 +76,6 @@ export function equipmentFit(c: ClipConsts): ClipConsts {
   if (!c.envDims || !c.envM) return c
   const [x, y, z, r] = c.envDims
   if (c.clip === 'feet_elevated_inverted_row') return { ...c, envDims: [x, y, 0.425, r] } // measured heel height
-  if (c.clip === 'sled_pull' || c.clip === 'tank_pull') {
-    // Recess the toe end of the chassis 13 cm. The grips still meet the hands.
-    const envM = c.envM.map((row) => row.slice())
-    envM[1][3] -= 0.065
-    return { ...c, envDims: [x, y - 0.065, z, r], envM }
-  }
   return c
 }
 

@@ -663,6 +663,99 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
     expect(onResendCode).toHaveBeenCalledWith('a@b.co')
   })
 
+  describe('the first code cell, which also takes a whole code', () => {
+    const codeStep = (initialCode: string) => {
+      const view = render(
+        <SignInScreen
+          sport="basketball"
+          scheme="chalkboard"
+          initialStep="code"
+          initialEmail="a@b.co"
+          initialCode={initialCode}
+          testID="signin"
+        />,
+        { wrapper: AllTheProviders }
+      )
+      const cell = (index: number) => view.getByTestId(`signin-code-input-digit-${index}`)
+      return {
+        first: () => cell(0),
+        code: () => [0, 1, 2, 3, 4, 5].map((index) => cell(index).props.value).join(''),
+      }
+    }
+    /** The field hands over its whole text, cut at maxLength, as a phone does. */
+    const enter = (field: ReturnType<ReturnType<typeof codeStep>['first']>, text: string) =>
+      fireEvent.changeText(field, text.slice(0, field.props.maxLength))
+
+    it.each([
+      ['after the digit', '19', '923456'],
+      ['before the digit', '91', '923456'],
+      ['the same digit again', '11', '123456'],
+      ['over the selected digit', '9', '923456'],
+    ])('replaces only the first digit: typed %s', (_where, text, code) => {
+      const step = codeStep('123456')
+      fireEvent(step.first(), 'focus')
+      enter(step.first(), text)
+      expect(step.code()).toBe(code)
+    })
+
+    it('replaces a lone first digit', () => {
+      const step = codeStep('1')
+      fireEvent(step.first(), 'focus')
+      enter(step.first(), '19')
+      expect(step.code()).toBe('9')
+    })
+
+    it('fills all six from a pasted or autofilled code', () => {
+      for (const [held, text] of [
+        ['', '482910'],
+        ['123456', '482910'],
+        ['123456', '182910'],
+        // Pasted after the digit that is there
+        ['123456', '1482910'],
+        ['1', '1482910'],
+      ]) {
+        const step = codeStep(held)
+        fireEvent(step.first(), 'focus')
+        enter(step.first(), text)
+        expect(step.code()).toBe(text.slice(-6))
+      }
+    })
+
+    it.each([
+      ['before the digit', 0, '1829101', '182910'],
+      ['after the digit', 1, '1182911', '182911'],
+    ])(
+      'fills all six from a code that starts with the digit there: pasted %s',
+      (_where, caret, text, code) => {
+        const step = codeStep('123456')
+        fireEvent(step.first(), 'focus')
+        const caretAt = (at: number) =>
+          fireEvent(step.first(), 'selectionChange', {
+            nativeEvent: { selection: { start: at, end: at } },
+          })
+        caretAt(caret)
+        // Some platforms report where the cursor landed before the new text
+        caretAt(caret + 6)
+        enter(step.first(), text)
+        expect(step.code()).toBe(code)
+      }
+    )
+
+    it('keeps every digit of a part of a code pasted over the selected digit', () => {
+      const step = codeStep('123456')
+      fireEvent(step.first(), 'focus')
+      enter(step.first(), '508')
+      expect(step.code()).toBe('508456')
+    })
+
+    it('keeps every digit typed before the focus has moved on', () => {
+      const step = codeStep('')
+      fireEvent(step.first(), 'focus')
+      for (const text of ['4', '42', '424', '4242', '42424', '424242']) enter(step.first(), text)
+      expect(step.code()).toBe('424242')
+    })
+  })
+
   it('blocks duplicate Enter submits while isSubmitting is true', () => {
     const onSendCode = jest.fn()
     const onVerifyCode = jest.fn()
