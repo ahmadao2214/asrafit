@@ -148,7 +148,14 @@ export function WarmupSheet({
                     scheme={scheme}
                     testID={`${testID}-step-${step.id}-picture`}
                   />
-                  <YStack flex={1} minW={wordsWidth} gap="$0.5">
+                  <YStack
+                    grow={1}
+                    shrink={1}
+                    minW={wordsWidth}
+                    gap="$0.5"
+                    // Not the name's own width, or a short value would wrap beside a long name
+                    style={{ flexBasis: wordsWidth }}
+                  >
                     <Body fontWeight="600">{step.name}</Body>
                     {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
                   </YStack>
