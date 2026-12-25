@@ -252,6 +252,15 @@ function gearTags(slug: string) {
   return requirements.get(slug) ?? alternatives.get(slug) ?? seedGear.get(slug) ?? []
 }
 
+/** The gear an athlete can save their own weights for. */
+export type WeightKind = 'dumbbell' | 'kettlebell'
+
+/** Which of them a lift can be done with, dumbbells first. */
+export function weightKindsFor(slug: string): WeightKind[] {
+  const tags = gearTags(slug)
+  return (['dumbbell', 'kettlebell'] as const).filter((kind) => tags.includes(kind))
+}
+
 /**
  * The Home options worth offering for one workout: those a lift in it needs,
  * or that one of its replacements needs. An option no row can use is left out.
