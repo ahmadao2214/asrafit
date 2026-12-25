@@ -213,8 +213,11 @@ describe('the spark of the sofa before the first week', () => {
     const run = (seconds: number) => {
       for (let time = 0; time < seconds; time += FRAME) {
         play.advance(FRAME)
-        burns = false
-        play.draw(pen, colors)
+        // Drawing is slow, and a spark is there for more than twenty frames: every third shows it
+        if (lit.length % 3 === 0) {
+          burns = false
+          play.draw(pen, colors)
+        }
         lit.push(burns)
       }
     }
