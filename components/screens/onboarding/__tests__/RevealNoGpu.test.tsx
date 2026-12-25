@@ -160,7 +160,8 @@ describe('the finish of a plan for a date', () => {
       .map((bar) => String(bar.props.accessibilityLabel).split(/[^A-Za-z]/)[0])
 
   it('shows only the phases that fit, each with the line of its own move', () => {
-    show({ ...adult, seasonStart: '2027-02-16' })
+    const eightWeeks = { ...adult, seasonStart: '2027-02-16' }
+    show(eightWeeks)
     expect(words('headline')).toBe('8 weeks to February\u00a016')
     expect(phaseNames()).toEqual(['Train', 'Sharpen'])
     // It opens on the plan's first phase, not on the Build it doesn't have
@@ -169,6 +170,13 @@ describe('the finish of a plan for a date', () => {
     press('reveal-phase-1')
     expect(words('cue')).toBe('Put it in the upper 90.')
     expect(at('phase-1').props.accessibilityState.selected).toBe(true)
+
+    // An edit that changes the plan opens the new one on its first phase
+    press('reveal-phase-0')
+    screen.rerender(reveal({ ...eightWeeks, strengthTrainingExperience: 'new' }))
+    expect(phaseNames()).toEqual(['Build', 'Train'])
+    expect(words('cue')).toBe('Master the base.')
+    expect(at('phase-0').props.accessibilityState.selected).toBe(true)
   })
 
   it('says the workouts are light until a date ten days away', () => {

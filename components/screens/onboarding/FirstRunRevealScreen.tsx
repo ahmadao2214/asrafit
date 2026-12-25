@@ -512,6 +512,7 @@ function FirstRunReveal({
   }, [still, held, phase])
 
   // Coming back from an edit with a different plan plays it again.
+  const firstMove = moves[0]
   const planKey = [
     slug,
     seasonStart,
@@ -526,7 +527,9 @@ function FirstRunReveal({
       if (playedPlan.current === planKey) return
       playedPlan.current = planKey
       figure.current?.replay()
-    }, [planKey])
+      // Nothing plays while the figure holds still, so it opens on the first phase
+      if (still) figure.current?.selectPhase(firstMove)
+    }, [planKey, still, firstMove])
   )
 
   const edit = (then: () => void) => () => {
