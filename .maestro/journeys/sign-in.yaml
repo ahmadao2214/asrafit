@@ -6,7 +6,10 @@ url: ${VERIFY_URL}
     id: "report-bug|Report a bug|send-feedback|Send feedback"
 - assertVisible: "Continue with Google"
 - assertNotVisible: "Continue with Apple"
-- runFlow: ../subflows/_sign-in.yaml
+- runFlow:
+    file: ../subflows/_sign-in.yaml
+    env:
+      RETYPE_FIRST_DIGIT: "1"
 - extendedWaitUntil:
     visible:
       id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
