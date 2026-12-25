@@ -1904,13 +1904,14 @@ export function buildE2EPlan({
     eventName,
     runtimeFiles: resolvedRuntimeFiles,
   })
-  // A push that repeats its pull request still runs the flows when the backend changed: that run
-  // is what deploys main's functions to wander-fit-e2e
+  // A push that repeats its pull request still runs the flows when the backend changed, or when
+  // main's last web run was dropped or failed: that run deploys main's functions to wander-fit-e2e
   const skipped =
     eventName === 'pull_request' && draft
       ? 'waiting: web tests run when this draft is marked ready'
       : eventName === 'push' &&
           repeat?.repeat === true &&
+          repeat.mainDeployed === true &&
           !needsConvexPreview(repeat.changedFiles, { runtimeFiles: resolvedRuntimeFiles })
         ? `skipped (${repeat.reason})`
         : null

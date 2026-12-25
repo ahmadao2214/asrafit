@@ -191,7 +191,9 @@ describe('CI workflow speed and budgets', () => {
     const gate = checks.jobs['unit-bun']
     expect(gate.name).toBe('Unit tests (Bun)')
     expect(gate.needs).toEqual(['e2e-plan', 'unit-bun-shard'])
-    expect(gate.if).toBe("${{ always() && needs.e2e-plan.outputs.repeat != 'true' }}")
+    expect(gate.if).toBe(
+      "${{ always() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}"
+    )
     expect(gate.steps.map((s) => s.run)).toEqual([
       'test "${{ needs.unit-bun-shard.result }}" = success',
     ])

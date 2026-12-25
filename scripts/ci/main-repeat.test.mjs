@@ -17,6 +17,7 @@ describe('isRepeat', () => {
     parents: ['main1', 'branch'],
     tree: 't',
     branchTree: 't',
+    level: true,
     changedFiles: ['components/Button.tsx'],
     checks: allPassed,
   }
@@ -32,6 +33,8 @@ describe('isRepeat', () => {
       'two merges in one push': { before: 'main0' },
       'unknown previous main': { before: undefined },
       'branch behind main': { branchTree: 'other' },
+      'something reverted on main since': { level: false },
+      'unknown whether level': { level: undefined },
       'unreadable tree': { tree: '', branchTree: '' },
       'unknown files': { changedFiles: null },
       'new packages': { changedFiles: ['bun.lock'] },
@@ -90,7 +93,24 @@ describe('mainRepeat on a real repository', () => {
     git('checkout', '-q', 'main')
   })
   afterEach(() => fs.rmSync(cwd, { recursive: true, force: true }))
-  const checksFor = async () => allPassed
+  const checkRuns = (conclusions) =>
+    Object.entries(conclusions).map(([name, conclusion], id) => ({
+      id,
+      name,
+      conclusion,
+      app: { slug: 'github-actions' },
+    }))
+  // Answers as GitHub would, from the test's own repository
+  const github =
+    ({ mainChecks = allPassed } = {}) =>
+    async (route) => {
+      const compared = route.match(/^compare\/(\w+)\.\.\.(\w+)$/)
+      if (compared)
+        return { behind_by: Number(git('rev-list', '--count', `${compared[2]}..${compared[1]}`)) }
+      const onMain = route.startsWith(`commits/${git('rev-parse', 'HEAD^1')}/`)
+      return { check_runs: checkRuns(onMain ? mainChecks : allPassed) }
+    }
+  const read = github()
   const merged = () => {
     const env = { GITHUB_PUSH_BEFORE: git('rev-parse', 'HEAD') }
     git('merge', '-q', '--no-ff', '-m', 'merge', 'branch')
@@ -99,20 +119,40 @@ describe('mainRepeat on a real repository', () => {
 
   it('sees a repeat, and lists what the merge changed', async () => {
     const env = merged()
-    const result = await mainRepeat({ cwd, env, checksFor })
-    expect([result.repeat, result.changedFiles]).toEqual([true, ['feature.ts']])
+    const result = await mainRepeat({ cwd, env, read })
+    expect([result.repeat, result.changedFiles, result.mainDeployed]).toEqual([
+      true,
+      ['feature.ts'],
+      true,
+    ])
+  })
+
+  it('says main was not deployed when its last web run was dropped or failed', async () => {
+    const env = merged()
+    const seen = []
+    for (const mainChecks of [{}, { 'Web E2E (advisory)': 'failure' }]) {
+      seen.push((await mainRepeat({ cwd, env, read: github({ mainChecks }) })).mainDeployed)
+    }
+    expect(seen).toEqual([false, false])
+  })
+
+  it('runs in full when main gained a change and lost it again', async () => {
+    commit('other.ts')
+    git('revert', '--no-edit', 'HEAD')
+    const result = await mainRepeat({ cwd, env: merged(), read })
+    expect(result).toMatchObject({ repeat: false, reason: 'the branch did not hold all of main' })
   })
 
   it('runs in full when main had moved on', async () => {
     commit('other.ts')
-    expect((await mainRepeat({ cwd, env: merged(), checksFor })).repeat).toBe(false)
+    expect((await mainRepeat({ cwd, env: merged(), read })).repeat).toBe(false)
   })
 
   it('runs in full when GitHub cannot be read', async () => {
     const down = async () => {
       throw new Error('GitHub answered 503')
     }
-    const result = await mainRepeat({ cwd, env: merged(), checksFor: down })
+    const result = await mainRepeat({ cwd, env: merged(), read: down })
     expect(result).toEqual({
       repeat: false,
       reason: 'could not tell: GitHub answered 503',
@@ -125,7 +165,12 @@ describe('what the plan skips', () => {
   const available = ['sign-in', 'today-program']
   const plan = (options) =>
     buildE2EPlan({ available, runtimeFiles: ['convex/a.ts'], changedFiles: [], ...options })
-  const repeat = { repeat: true, reason: 'same files', changedFiles: ['components/Button.tsx'] }
+  const repeat = {
+    repeat: true,
+    reason: 'same files',
+    changedFiles: ['components/Button.tsx'],
+    mainDeployed: true,
+  }
 
   it('leaves the web flows out of a draft, and runs them once it is ready', () => {
     const pr = { eventName: 'pull_request', changedFiles: ['components/Button.tsx'] }
@@ -142,6 +187,11 @@ describe('what the plan skips', () => {
     expect(
       skip({ eventName: 'push', repeat: { ...repeat, changedFiles: ['convex/a.ts'] } })
     ).toEqual({ tests: true, runE2E: true })
+    // Main's last web run was dropped, so its functions may not be on wander-fit-e2e yet
+    expect(skip({ eventName: 'push', repeat: { ...repeat, mainDeployed: false } })).toEqual({
+      tests: true,
+      runE2E: true,
+    })
     expect(skip({ eventName: 'push', repeat: { repeat: false } })).toEqual({
       tests: false,
       runE2E: true,
@@ -168,11 +218,12 @@ describe('checks.yml', () => {
     )
   })
 
-  it('skips a test job only on the plan’s own word, so a failed plan skips nothing', () => {
+  // The event is in the workflow itself, so no script can skip a pull request's tests
+  it('skips a test job only on a push, and only on the plan’s own word', () => {
     for (const name of ['unit-bun-shard', 'unit-rn', 'static', 'progression']) {
       expect({ name, if: jobs[name].if }).toEqual({
         name,
-        if: "${{ !cancelled() && needs.e2e-plan.outputs.repeat != 'true' }}",
+        if: "${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}",
       })
     }
   })
