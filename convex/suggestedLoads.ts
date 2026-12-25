@@ -5,6 +5,7 @@
  * them here, and Start saves them with the session, so an open or finished
  * workout keeps the weight it showed.
  */
+import type { Infer } from 'convex/values'
 import type { QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import type { ParameterRange, DoseProfile } from './intensityScaling'
@@ -17,6 +18,7 @@ import {
   estimateLoad,
   canSwapBarForPair,
   isCoreLift,
+  keepsPlan,
   loadFloor,
   weightIsEachHand,
   type CoreLift,
@@ -24,7 +26,8 @@ import {
   type LoggedSet,
 } from './relatedLoads'
 import { lacksBarbell } from './equipmentCatalog'
-import { savedMainRow } from './sessionRows'
+import { fitToOwned, type HomeWeights, type OwnedFit } from './homeWeights'
+import { savedMainRow, type unfittedLoadValidator } from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Exercise = Doc<'exercises'>
@@ -48,6 +51,14 @@ export interface LoadFields {
   eachHand?: true
   /** There is no weight, and a max for this lift would give one. */
   maxNeeded?: LiftName
+  /**
+   * Set when the weights the athlete owns decided this row. `targetWeight` is
+   * then one of them, lighter than `ownedFit.suggested` unless they own that
+   * too. Without a `targetWeight`, nothing they own can be used.
+   */
+  ownedFit?: OwnedFit
+  /** With `ownedFit`: the plan the next workout starts from. Start saves it. */
+  unfitted?: Infer<typeof unfittedLoadValidator>
 }
 
 type Row = {
@@ -76,9 +87,15 @@ const doseOf = (row: Pick<Row, 'scaledReps' | 'rpeTarget' | 'percentOf1RM'>): Lo
   percent: row.percentOf1RM,
 })
 
-interface LastLogged {
+interface Load {
   weight: number
   dose: LoadDose
+}
+
+/** What they lifted, and the suggestion behind it where that weight was only what they own. */
+interface LastLogged extends Load {
+  /** `estimatedFrom` is set while it is still an estimate: they have not lifted it. */
+  plan?: Load & Pick<LoadFields, 'estimatedFrom'>
 }
 
 /**
@@ -86,6 +103,9 @@ interface LastLogged {
  * done at. A session saved its own `eachHand`: a pair's weight from before the
  * app said "each hand" could be one dumbbell or both, so it isn't used. Nor is
  * a bar lift's from a home workout then, which could have been dumbbells.
+ *
+ * Lifting a weight fitted to what they own, as asked, says nothing about the
+ * suggestion behind it (`keepsPlan`). That one carries on, neither up nor down.
  */
 function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLogged | null {
   const snapshot = session.scalingSnapshot
@@ -108,8 +128,25 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
           profile: snapshot,
         })
   )
-  const weight = carriedWeight(sets, dose.reps, loadFloor(exercise.slug, eachHand))
-  return weight === null ? null : { weight, dose }
+  // What their own weights left on the row: 0 where none of them could be used
+  const shown = row?.ownedFit && (row.targetWeight ?? 0)
+  const planned = row?.ownedFit?.suggested
+  // Shown the plan itself, they are like anyone with nothing saved
+  const fitted =
+    shown !== undefined && planned !== undefined && shown < planned ? { shown, planned } : undefined
+  const floor = loadFloor(exercise.slug, eachHand)
+  const weight = carriedWeight(sets, dose.reps, floor, fitted)
+  if (weight === null) return null
+  if (
+    !saved?.unfitted ||
+    shown === undefined ||
+    planned === undefined ||
+    !keepsPlan(sets, dose.reps, shown, planned)
+  )
+    return { weight, dose }
+  const { weight: unfitted, from, ...unfittedDose } = saved.unfitted
+  const plan = { weight: unfitted, dose: unfittedDose }
+  return { weight, dose, plan: planned > weight ? { ...plan, estimatedFrom: from } : plan }
 }
 
 /** Each lift's last logged weight, from the athlete's finished workouts, newest first. */
@@ -148,7 +185,8 @@ const coreExercise = (ctx: QueryCtx, slug: CoreLift) =>
 /**
  * The rows with their suggested weights. Back squat, bench press and trap bar
  * deadlift keep the share of their own max they already have; without one, they
- * say which max is missing.
+ * say which max is missing. At home, a suggestion then becomes a weight the
+ * athlete owns (homeWeights.ts).
  */
 export async function suggestLoads<R extends Row>(
   ctx: QueryCtx,
@@ -156,7 +194,8 @@ export async function suggestLoads<R extends Row>(
   rows: readonly R[],
   profile: Pick<DoseProfile, 'ageGroup' | 'yearsOfExperience'>,
   maxes: Readonly<Record<string, number>>,
-  setup: Setup
+  setup: Setup,
+  homeWeights: HomeWeights | undefined
 ): Promise<(R & LoadFields)[]> {
   const noBarbell = lacksBarbell(setup)
   const eachHand = (row: R) => weightIsEachHand(row.exercise?.slug, noBarbell)
@@ -187,6 +226,33 @@ export async function suggestLoads<R extends Row>(
     ).then((found) => new Map(found.filter((entry) => entry !== null))),
   ])
 
+  /** The row with its suggestion, as a weight they own where they saved some. */
+  const withLoad = (
+    row: R & LoadFields,
+    load: { targetWeight: number } & Pick<LoadFields, 'loadSource' | 'estimatedFrom'>,
+    { weight, dose }: Load
+  ): R & LoadFields => {
+    const owned = fitToOwned({
+      slug: row.exercise!.slug,
+      suggested: load.targetWeight,
+      eachHand: !!row.eachHand,
+      setup,
+      homeWeights,
+    })
+    if (!owned) return { ...row, ...load }
+    const { reps, rpe, percent } = dose
+    const unfitted = {
+      weight,
+      reps,
+      rpe: rpe && { min: rpe.min, max: rpe.max },
+      percent,
+      from: load.estimatedFrom,
+    }
+    // Nothing they own can be used: back to effort, and the plan is kept
+    if (owned.weight === undefined) return { ...row, ownedFit: owned.fit, unfitted }
+    return { ...row, ...load, targetWeight: owned.weight, ownedFit: owned.fit, unfitted }
+  }
+
   return rows.map((row): R & LoadFields => {
     const weighted = !isWarmupRow(row) && !row.isBodyweight
     const hand = weighted && eachHand(row) ? { eachHand: true as const } : {}
@@ -195,38 +261,44 @@ export async function suggestLoads<R extends Row>(
     const lift = RELATED_LIFTS[slug]
     const parent = isCoreLift(slug) ? slug : lift?.parent
     const last = lift && logged.get(row.exerciseId)
-    if (last) {
-      const weight = convertLoad(last.weight, last.dose, doseOf(row), loadFloor(slug, noBarbell))
+    const max = parent && core.get(parent)
+    const asked = doseOf(row)
+    const convert = ({ weight, dose }: Load) =>
+      convertLoad(weight, dose, asked, loadFloor(slug, noBarbell))
+    const estimate =
+      lift && max?.oneRepMax
+        ? estimateLoad({ slug, dose: asked, parentMax: max.oneRepMax, noBarbell, ...profile })
+        : null
+    // A plan they have not lifted is estimated again from the max they have
+    // now, up or down, but never under what their last workout did
+    const stillEstimate = !!last?.plan?.estimatedFrom && !!max?.oneRepMax
+    if (last && !(stillEstimate && estimate && estimate >= convert(last))) {
+      const from: LastLogged['plan'] = last.plan && !stillEstimate ? last.plan : last
+      const weight = convert(from)
       // Nothing lighter to offer after a miss: back to effort, never to an
       // estimate, which could be heavier than what they missed
       return weight > 0
-        ? { ...row, ...hand, targetWeight: weight, loadSource: 'logged' }
+        ? withLoad(
+            { ...row, ...hand },
+            from.estimatedFrom
+              ? { targetWeight: weight, loadSource: 'estimate', estimatedFrom: from.estimatedFrom }
+              : { targetWeight: weight, loadSource: 'logged' },
+            from
+          )
         : { ...row, ...hand }
     }
-    const max = parent && core.get(parent)
     if (!parent || !max) return { ...row, ...hand }
     if (!max.oneRepMax) return { ...row, ...hand, maxNeeded: { slug: parent, name: max.name } }
-    const weight =
-      lift &&
-      estimateLoad({
-        slug,
-        dose: doseOf(row),
-        parentMax: max.oneRepMax,
-        noBarbell,
-        ...profile,
-      })
-    return weight
-      ? {
-          ...row,
-          ...hand,
-          targetWeight: weight,
-          loadSource: 'estimate',
-          estimatedFrom: {
-            slug: parent,
-            name: max.name,
-            oneRepMax: max.oneRepMax,
+    return estimate
+      ? withLoad(
+          { ...row, ...hand },
+          {
+            targetWeight: estimate,
+            loadSource: 'estimate',
+            estimatedFrom: { slug: parent, name: max.name, oneRepMax: max.oneRepMax },
           },
-        }
+          { weight: estimate, dose: asked }
+        )
       : { ...row, ...hand }
   })
 }
