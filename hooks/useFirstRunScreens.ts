@@ -29,6 +29,7 @@ import {
   checkMonth,
   DEFAULT_SEASON_WEEKS,
   hasCurrentAgeCheck,
+  hasDateAnswer,
   isComplete,
   seasonWeeksArg,
   skillLevelLabel,
@@ -211,7 +212,8 @@ function useFirstRunBase(here: FirstRunQuestion = 'about') {
   const sport = shownSport(chosen)
   const ready = draft !== null && sports !== undefined
   const positionAsked = asksPosition(sports, sport)
-  const now = useMemo(() => new Date(), [])
+  // The screens name dates and count days, so they move on at midnight.
+  const now = useCurrentDate()
   // Back without history (a relaunch that resumed mid-way) goes to the step before.
   const backTo = (route: string) => () =>
     router.canGoBack() ? router.back() : router.replace(href(editing ? STEP_ROUTES.reveal : route))
@@ -402,6 +404,8 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
   const { answer, latest, change, submit, cancelAdvance } = useLatestAnswer<
     string | null | undefined
   >(draft?.answers.seasonStart, (seasonStart) => save({ seasonStart }))
+  // A saved draft's date can pass: the question opens again with nothing picked.
+  const holds = (seasonStart: string | null | undefined) => hasDateAnswer({ seasonStart }, now)
   if (!ready || !draft) return { ready: false, props: null }
 
   return {
@@ -410,13 +414,13 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
       sport,
       scheme,
       scorebug,
-      seasonStart: answer,
+      seasonStart: holds(answer) ? answer : undefined,
       primaryLabel,
       onChangeSeasonStart: (seasonStart) => {
         if (seasonStart !== latest()) change(seasonStart)
       },
       onContinue: async () => {
-        if (latest() === undefined) return
+        if (!holds(latest())) return
         await submit((seasonStart) =>
           advance('days', {
             weeks_until_season: seasonWeeksArg(seasonStart ?? null, now) ?? DEFAULT_SEASON_WEEKS,
@@ -433,10 +437,8 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
 
 export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
   const base = useFirstRunBase('days')
-  const { scheme, draft, save, sport, ready, scorebug, backTo, primaryLabel } = base
+  const { scheme, draft, save, sport, ready, now, scorebug, backTo, primaryLabel } = base
   const { templates } = useFirstRunWeek(base)
-  // The rows name dates, so they move on at midnight.
-  const now = useCurrentDate()
   const advance = useReachStep('days', ready)
   const { answer, change, submit, cancelAdvance } = useLatestAnswer(
     shownTrainingDays(draft?.answers.trainingDays),
@@ -449,7 +451,7 @@ export function useFirstRunDays(): Adapted<FirstRunDaysScreenProps> {
     props: {
       sport,
       scheme,
-      scorebug: { ...scorebug, now },
+      scorebug,
       trainingDays: answer,
       templates,
       now,
@@ -702,9 +704,8 @@ export type AdaptedReveal =
  */
 export function useFirstRunReveal(): AdaptedReveal {
   const base = useFirstRunBase()
-  const { router, scheme, draft, sport, ready, positionAsked } = base
+  const { router, scheme, draft, sport, ready, positionAsked, now } = base
   const { categoryId, templates } = useFirstRunWeek(base)
-  const now = useCurrentDate()
   const gender = useFirstRunGender()
   const answered = draft?.answers.position !== undefined || !positionAsked
   const complete = !!draft && isComplete(draft.answers) && answered
@@ -713,10 +714,12 @@ export function useFirstRunReveal(): AdaptedReveal {
   const answers = draft.answers
   if (!isComplete(answers) || !answered) {
     const missing = firstUnanswered(answers, positionAsked)
-    // The question can turn on after they answered the later ones: don't ask those again.
+    // Position can turn on, and a date can pass, after they answered the later
+    // questions: don't ask those again.
     const wasDone =
       draft.lastStep === 'reveal' ||
-      (missing === STEP_ROUTES.position && answers.years !== undefined)
+      ((missing === STEP_ROUTES.position || missing === STEP_ROUTES.season) &&
+        answers.years !== undefined)
     return { state: 'redirect', to: wasDone ? editHref(missing) : href(missing) }
   }
   if (!ready) return { state: 'loading' }

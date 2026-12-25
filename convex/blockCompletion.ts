@@ -1,5 +1,6 @@
 import { v } from 'convex/values'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import type { ProgramPhase } from './phaseUnlocks'
+import { weeksBefore, weeksOf, type PlanWeeks } from './weekPlan'
 
 /**
  * Which completed sessions still mark a workout as done.
@@ -51,13 +52,13 @@ export function countsAsDone(session: BlockSession, program: BlockProgram): bool
   return since === undefined || session.startedAt >= since
 }
 
-const PHASES = ['GPP', 'SPP', 'SSP']
+const PHASES: readonly ProgramPhase[] = ['GPP', 'SPP', 'SSP']
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * Where the program calendar counts each phase's slots from.
  *
- * The calendar lays the three phases end to end, weeksPerPhase weeks each,
+ * The calendar lays the phases end to end, each as long as `weeksOf` says,
  * from an anchor date. Counting every phase from program.createdAt only
  * matches while every block starts on time. A repeated block, a late
  * check-in or a new cycle after SSP starts a phase later, so each check-in
@@ -95,16 +96,15 @@ export function calendarStart(program: ScheduleProgram): Date {
  * trainingDays.ts).
  */
 export function anchorsAfterCheckIn(
-  program: ScheduleProgram,
-  nextPhase: string,
+  program: ScheduleProgram & PlanWeeks,
+  nextPhase: ProgramPhase,
   startedAt: number,
-  weeksPerPhase: number,
   previousEnd: number = -Infinity
 ): CalendarAnchors {
   const from = PHASES.indexOf(nextPhase)
   const previous = from > 0 ? phaseAnchor(program, PHASES[from - 1]).getTime() : -Infinity
   const anchor = Math.max(
-    Math.max(startedAt, previousEnd) - from * weeksPerPhase * 7 * DAY_MS,
+    Math.max(startedAt, previousEnd) - weeksBefore(program, nextPhase) * 7 * DAY_MS,
     previous
   )
   const anchors: CalendarAnchors = {}
@@ -161,19 +161,18 @@ export type LayoutOverride = { phase: string; week: number; day: number; templat
 export function programLayout(
   templates: readonly LayoutTemplate[],
   slotOverrides: readonly LayoutOverride[],
-  weeksPerPhase: number,
+  plan: PlanWeeks,
   planned?: (slot: SlotRef) => boolean
 ): LayoutSlot[] {
   const overrides = new Map(slotOverrides.map((o) => [slotKey(o), String(o.templateId)]))
   const layout: LayoutSlot[] = []
   for (const phase of PHASES) {
-    for (let week = 1; week <= weeksPerPhase; week++) {
-      const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
+    for (const [index, templateWeek] of weeksOf(plan, phase).entries()) {
       const days = templates
         .filter((t) => t.phase === phase && t.week === templateWeek)
         .sort((a, b) => a.day - b.day)
       for (const t of days) {
-        const slot = { phase, week, day: t.day }
+        const slot = { phase, week: index + 1, day: t.day }
         layout.push({ ...slot, templateId: overrides.get(slotKey(slot)) ?? String(t._id) })
       }
     }

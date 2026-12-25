@@ -7,7 +7,8 @@ import { isoDate } from '../convex/athleteClock'
 import { streakOf } from '../lib/streak'
 import { plannedIn } from '../lib/weeksOnPlan'
 import type { Id } from '../convex/_generated/dataModel'
-import type { Phase, TrainingDaySet } from '../convex/trainingDays'
+import { PHASES, type Phase, type TrainingDaySet } from '../convex/trainingDays'
+import { longestPhase, type WeekPlan } from '../convex/weekPlan'
 
 /**
  * One athlete and their training days in January 2030, driven through the
@@ -53,12 +54,15 @@ export async function setup(
   trainingDaySets: TrainingDaySet[] | undefined,
   {
     weeksPerPhase = 4,
+    weekPlan,
     nextPhaseDays,
     days = [1, 3, 5],
     start: firstDay = 7,
     otherLevels = [],
   }: {
     weeksPerPhase?: number
+    /** Phases of different lengths. The athlete starts in the first one that has weeks. */
+    weekPlan?: WeekPlan
     nextPhaseDays?: number[]
     days?: number[]
     start?: number
@@ -67,6 +71,7 @@ export async function setup(
   } = {}
 ) {
   clock.now = at(firstDay, 9)
+  const currentPhase = PHASES.find((phase) => !weekPlan || weekPlan[phase].length > 0)!
   const t = convexTest(schema, modules)
   const { programId, templates } = await t.run(async (ctx) => {
     const userId = await ctx.db.insert('users', {
@@ -97,10 +102,13 @@ export async function setup(
       gppCategoryId: 2,
       skillLevel: 'Moderate',
       ageGroup: '18-35',
-      currentPhase: 'GPP',
+      currentPhase,
       currentWeek: 1,
       currentDay: 1,
-      weeksPerPhase,
+      weeksPerPhase: weekPlan ? longestPhase({ weekPlan }) : weeksPerPhase,
+      weekPlan,
+      sppUnlockedAt: currentPhase === 'GPP' ? undefined : clock.now,
+      sspUnlockedAt: currentPhase === 'SSP' ? clock.now : undefined,
       phaseStartDate: clock.now,
       trainingDaySets,
       nextPhaseDays,
