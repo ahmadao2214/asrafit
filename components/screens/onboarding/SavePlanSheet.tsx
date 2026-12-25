@@ -600,15 +600,15 @@ function SavePlanSheetInner({
       }
     >
       <YStack gap="$4">
-        <Supporting testID={`${testID}-supporting`}>
-          {step === 'code'
-            ? `Enter the 6-digit code we sent to ${codeSentTo ?? email}.`
-            : step === 'name'
-              ? 'What should we call you?'
-              : step === 'account'
-                ? `Create your account for ${codeSentTo ?? email}.`
-                : 'Keep your plan on all your devices.'}
-        </Supporting>
+        {step === 'code' || step === 'name' || step === 'account' ? (
+          <Supporting testID={`${testID}-supporting`}>
+            {step === 'code'
+              ? `Enter the 6-digit code we sent to ${codeSentTo ?? email}.`
+              : step === 'name'
+                ? 'What should we call you?'
+                : `Create your account for ${codeSentTo ?? email}.`}
+          </Supporting>
+        ) : null}
 
         {error && step !== 'choose' ? (
           <Supporting
