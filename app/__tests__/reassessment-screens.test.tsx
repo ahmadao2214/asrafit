@@ -41,7 +41,10 @@ let mockParams: Record<string, string> = {}
 let mockScheme: 'chalkboard' | 'whiteboard' = 'whiteboard'
 
 jest.mock('convex/react', () => ({
-  useQuery: (name: string, args: unknown) => (args === 'skip' ? undefined : mockQueries[name]),
+  useQuery: (name: string, args: unknown) => {
+    const answer = args === 'skip' ? undefined : mockQueries[name]
+    return typeof answer === 'function' ? answer(args) : answer
+  },
   useMutation: (name: string) =>
     name === 'mocked-setMultipleMaxes' ? mockSetMultipleMaxes : mockCompleteReassessment,
 }))
@@ -520,6 +523,34 @@ describe('results route → ReassessmentScreen', () => {
     mockParams = { ...ON_MAXES, difficulty: 'too_hard' }
     const notEarned = render(<DecisionRoute />, { wrapper: AllTheProviders })
     expect(notEarned.queryByText(/skill level goes up/)).toBeNull()
+  })
+
+  it('names and starts the phase of the new day when it is left open past midnight', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 21, 23, 59, 59) })
+    try {
+      // A plan with a date: one day less, and there is only room for Sharpen
+      const answers: Record<string, unknown> = { '2026-12-21': PENDING }
+      setData({ status: ({ today }: { today: string }) => answers[today] })
+      mockParams = ON_MAXES
+      const view = render(<DecisionRoute />, { wrapper: AllTheProviders })
+      expect(view.getByText('Confirm & start Train')).toBeTruthy()
+
+      act(() => jest.advanceTimersByTime(3000))
+      // Still asking: the screen stays
+      expect(view.getByText('Confirm & start Train')).toBeTruthy()
+      answers['2026-12-22'] = { ...PENDING, nextPhase: 'SSP' }
+      view.rerender(<DecisionRoute />)
+      expect(view.getByText('Confirm & start Sharpen')).toBeTruthy()
+
+      await act(async () => {
+        fireEvent.press(view.getByTestId('reassessment-confirm'))
+      })
+      expect(mockCompleteReassessment).toHaveBeenCalledWith(
+        expect.objectContaining({ today: '2026-12-22' })
+      )
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('Move on saves the check-in, draws Train on this screen, and stays until Go to Today', async () => {

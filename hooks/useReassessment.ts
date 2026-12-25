@@ -36,6 +36,7 @@ import { tellAthlete } from '../lib/tellAthlete'
 import { trackCheckIn, useCheckInSaving } from '../lib/pendingCheckIn'
 import { localDayArgs } from '../lib/weeksOnPlan'
 import { useAuth } from './useAuth'
+import { useCurrentDate } from './useCurrentDate'
 import { useOfflineLine } from './useOffline'
 import { useSlow } from './useSlow'
 import { useRememberAthleteSport } from './useRememberAthleteSport'
@@ -76,9 +77,10 @@ function useCheckInContext(hold: () => boolean) {
   const isFocused = useIsFocused()
   const { user } = useAuth()
   const scheme = useSportScheme()
-  // The next phase of a plan with a date starts on the athlete's own day
-  const [now] = useState(() => new Date())
-  const status = useQuery(api.userPrograms.getReassessmentStatus, user ? localDayArgs(now) : 'skip')
+  // The next phase of a plan with a date depends on the athlete's own day. The save
+  // sends the day the screen shows, so it starts the phase it names.
+  const day = localDayArgs(useCurrentDate())
+  const status = useQuery(api.userPrograms.getReassessmentStatus, user ? day : 'skip')
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
   // The check-in can be the first screen of a cold start, so it tells the loading
   // mark the athlete's own sport. `sport` below falls back to basketball, for the theme only.
@@ -103,7 +105,9 @@ function useCheckInContext(hold: () => boolean) {
     router,
     scheme,
     sport: resolveSportSlug(programState?.sportName),
-    loading: status === undefined || programState === undefined,
+    day,
+    // A new day asks again, behind the words already there
+    loading: (status === undefined && !lastPending.current) || programState === undefined,
     pending: pending ?? lastPending.current,
   }
 }
@@ -264,7 +268,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
   // Once the choice is saving or saved, "not pending" is the save landing, not a reason to leave.
   const held = useRef(false)
   const hold = useRef(() => held.current).current
-  const { athlete, router, scheme, sport, loading, pending } = useCheckInContext(hold)
+  const { athlete, router, scheme, sport, loading, pending, day } = useCheckInContext(hold)
   const onBack = useBack()
   const answers = useCheckInAnswers()
   const completeReassessment = useMutation(api.userPrograms.completeReassessment)
@@ -317,7 +321,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
             notes: answers.notes || undefined,
             maxesUpdated: answers.maxesUpdated,
             decision: decisionOf(choice),
-            ...localDayArgs(),
+            ...day,
           })
           trackCheckIn(athlete, request)
           await request
