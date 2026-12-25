@@ -241,8 +241,15 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean }
   ) => {
     const equipment = workoutEquipment(user, program.equipmentSetup)
-    const exerciseMap = await loadTemplateExercises(ctx, [template], [], equipment)
     const slot = completion.slotForClient(held)
+    const last = held && completion.isSlotDone(held) ? completion.lastSessionFor(held) : undefined
+    const finished = last?.rows && last
+    const exerciseMap = await loadTemplateExercises(
+      ctx,
+      [template],
+      finished ? [finished] : [],
+      equipment
+    )
     // The week of the slot the workout fills, as startSession will save it
     const { plan, profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
@@ -250,15 +257,18 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     })
     let exercises
     try {
-      const maxes = await loadMaxes(ctx, user._id)
-      exercises = await suggestLoads(
-        ctx,
-        user._id,
-        dosedRows(template, exerciseMap, profile, maxes, equipment),
-        profile,
-        maxes,
-        equipment.setup
-      )
+      const maxes = finished ? {} : await loadMaxes(ctx, user._id)
+      // One already done counts the lifts it had, whatever the plan lists now
+      exercises = finished
+        ? sessionDosedRows(finished, template.exercises, exerciseMap)
+        : await suggestLoads(
+            ctx,
+            user._id,
+            dosedRows(template, exerciseMap, profile, maxes, equipment),
+            profile,
+            maxes,
+            equipment.setup
+          )
     } catch (error) {
       if (error instanceof ExerciseUnavailable) return null
       throw error

@@ -13,7 +13,7 @@
  */
 import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { isWarmupExercise } from '../lib/executionOrder'
+import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
 import type { PrescribedFields } from './intensityScaling'
 import type { LoadFields } from './suggestedLoads'
 
@@ -135,15 +135,30 @@ export function shownRows(
   })
 }
 
+/** The saved row each log record belongs to, whatever order an older app sent the log in. */
+export function savedRowsByRecord(session: SessionWithRows) {
+  const rows = session.rows ?? []
+  const records = alignCompletionsToTemplate(rows, session.exercises)
+  return new Map(records.flatMap((record, i) => (record ? [[record, rows[i]] as const] : [])))
+}
+
 /**
- * The saved main row a log record belongs to: the one in its place, else the
- * first with its exercise (an older app can send a log in another order).
+ * Whether the plan still lists what the session started from, place by place.
+ * If not, the session's order means nothing for the plan's exercises.
  */
-export function savedRowOf(session: SessionWithRows, index: number): SessionRow | undefined {
-  const { exerciseId } = session.exercises[index]
-  const inPlace = session.rows?.[index]
-  if (inPlace?.exerciseId === exerciseId && !isWarmupExercise(inPlace)) return inPlace
-  return savedMainRow(session, exerciseId)
+export function matchesPlan(
+  session: Pick<SessionWithRows, 'rows'>,
+  plan: Doc<'program_templates'>['exercises']
+) {
+  const { rows } = session
+  return (
+    !rows ||
+    (rows.length === plan.length &&
+      rows.every(
+        (row, i) =>
+          row.sourceId === plan[i].exerciseId && isWarmupExercise(row) === isWarmupExercise(plan[i])
+      ))
+  )
 }
 
 /** The first saved main row for an exercise. */

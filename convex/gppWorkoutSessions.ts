@@ -19,7 +19,12 @@ import { getActiveIdentity, getContinuityUser, getCurrentUser } from './authHelp
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import type { Doc, Id } from './_generated/dataModel'
-import { alignCompletionsToTemplate, isWarmupExercise, savedOrderOf } from '../lib/executionOrder'
+import {
+  alignCompletionsToTemplate,
+  isWarmupExercise,
+  normalizeExerciseOrder,
+  savedOrderOf,
+} from '../lib/executionOrder'
 import {
   abandonedPause,
   activeSeconds,
@@ -50,7 +55,7 @@ import {
 } from './doses'
 import { suggestLoads } from './suggestedLoads'
 import { canSwapBarForPair } from './relatedLoads'
-import { rowsToSave, savedMainRow, savedRowOf } from './sessionRows'
+import { matchesPlan, rowsToSave, savedMainRow, savedRowsByRecord } from './sessionRows'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -323,8 +328,24 @@ export async function openingOrder(
     .order('desc')
     .first()
   const held = completion.slotHolding(slot, templateId)
-  const session = latest && held ? await copySession(ctx, completion, held, latest) : null
+  const found = latest && held ? await copySession(ctx, completion, held, latest) : null
+  const template = found?.rows && (await ctx.db.get(templateId))
+  const session = found && orderForPlan(found, template)
   return savedOrderOf({ plannedOrder: completion.plannedOrder(slot, templateId) }, session)
+}
+
+/**
+ * The session without its order when it is over and the plan has changed since:
+ * the order's places are the session's own rows, and the next start would put
+ * them on other exercises.
+ */
+function orderForPlan(
+  session: Doc<'gpp_workout_sessions'>,
+  template: Doc<'program_templates'> | null | undefined
+) {
+  const stale =
+    session.status !== 'in_progress' && template && !matchesPlan(session, template.exercises)
+  return stale ? { ...session, exerciseOrder: undefined } : session
 }
 
 /** Whether an open session is of this copy: the slot it will fill is this one. */
@@ -410,7 +431,7 @@ export const getSessionForTemplate = query({
       const template = await ctx.db.get(userSession.templateId)
 
       return {
-        ...sessionForClient(userSession),
+        ...sessionForClient(orderForPlan(userSession, template)),
         template,
       }
     } catch (error) {
@@ -824,6 +845,7 @@ export async function reviewedLifts(
     slotOf.set(index, slot)
   })
 
+  const savedRows = savedRowsByRecord(session)
   const lifts = await Promise.all(
     session.exercises.map(async (record, index) => {
       if (!isMainRecord(session, index)) return null
@@ -838,7 +860,7 @@ export async function reviewedLifts(
           : undefined
       const source = sourceId && sourceId !== record.exerciseId ? await ctx.db.get(sourceId) : null
       const doseExercise = source && CONDITIONING_MACHINES.has(source.slug) ? source : exercise
-      const saved = savedRowOf(session, index)
+      const saved = savedRows.get(record)
       const prescription =
         (saved && { sets: saved.sets, reps: saved.reps }) ??
         sessionPrescription(session, doseExercise) ??
@@ -1298,7 +1320,7 @@ export const startSession = mutation({
         template.exercises.map((row) => row.exerciseId),
         skipped
       ),
-      exerciseOrder: args.exerciseOrder,
+      exerciseOrder: args.exerciseOrder && normalizeExerciseOrder(args.exerciseOrder, rows),
       targetIntensity: args.targetIntensity,
       scalingSnapshot,
       equipmentSetup: equipment.setup,
