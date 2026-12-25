@@ -82,7 +82,7 @@ A plus means both items are required. A bench here is flat. It does not imply an
 | `overhead_press`, `push_press` | Barbell or DB | **Gap without weights.** Review strict pressing separately from explosive leg drive. |
 | `pull_up` | Pull-up bar | **Gap.** A row loses vertical pulling. |
 | `assisted_pull_up` | Pull-up bar + band | **Gap.** Removing assistance can exceed the athlete’s strength. |
-| `weighted_pull_up` | Pull-up bar + DB | `pull_up` (bar). Check adequate effort without the load. The shared demo omits the distinction. **Gap without bar.** |
+| `weighted_pull_up` | Pull-up bar + DB | `pull_up` (bar). Check adequate effort without the load. **Gap without bar.** |
 | `lat_pulldown` | Cable | `assisted_pull_up` (bar + band). Check assistance, bar mounting and ability to move bodyweight. |
 | `db_row` | DB + bench | `band_row` (band). Check loss of unilateral work and trunk support. |
 | `kroc_row` | DB | **Gap.** Band rows lose heavy single-arm loading. |

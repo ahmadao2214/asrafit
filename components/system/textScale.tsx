@@ -45,3 +45,8 @@ export function useScaledType(
   const factor = cap ? Math.min(preview, cap) : preview
   return { fontSize: type.size * factor, lineHeight: Math.round(type.lineHeight * factor) }
 }
+
+/** How tall a line of this type is drawn on this phone, to centre an icon or a box on it. */
+export function useDrawnLine(type: { lineHeight: number }, cap: number): number {
+  return type.lineHeight * Math.min(useFontScale(), cap)
+}
