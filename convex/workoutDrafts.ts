@@ -90,7 +90,7 @@ export function sourceOf(
   }
 }
 
-type DosedRow = ReturnType<typeof dosedRows>[number]
+export type DosedRow = ReturnType<typeof dosedRows>[number]
 
 /** The plan's rows as dosed for one place, and as they are without looking at equipment. */
 interface Placed {
@@ -100,7 +100,7 @@ interface Placed {
   ids: string[]
 }
 
-function placeRows(source: WorkoutSource, place: EquipmentSetup | undefined): Placed {
+export function placeRows(source: WorkoutSource, place: EquipmentSetup | undefined): Placed {
   const { user, template, exercises, profile, maxes } = source
   const equipment = workoutEquipment(user, place)
   const rows = dosedRows(template, exercises, profile, maxes, equipment)

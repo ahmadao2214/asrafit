@@ -65,6 +65,14 @@ const isTouched = (set: SetData) => set.completed || set.skipped
 export const touchedSets = (record: Pick<ExerciseCompletion, 'sets'> | undefined) =>
   (record?.sets.findLastIndex(isTouched) ?? -1) + 1
 
+type OpenRow = { dropped?: boolean; equipmentSkipped?: boolean }
+
+/** Skipped at Start for its equipment, and nothing done since: it can still change. */
+export const isSkippedAtStart = (
+  row: OpenRow | undefined,
+  record: Pick<ExerciseCompletion, 'sets'> | undefined
+) => !!row?.equipmentSkipped && !record?.sets.some((set) => set.completed && !set.skipped)
+
 /** What was done to one row since `base`, undone. */
 export function withoutChanges(base: Draft, draft: Draft, id: string): Draft {
   const { [id]: _changed, ...others } = draft.hand.rows
@@ -197,12 +205,10 @@ export function ontoRows<T extends string>(
   return now.map((record, i) => (log[i]?.exerciseId === record.exerciseId ? log[i] : record))
 }
 
-type OpenRow = { dropped?: boolean }
-
 /**
  * What an open workout does when its rows change under it: its own log and the
- * last one it saved, both on the new rows. `lost`: a set logged here was for an
- * exercise that is gone.
+ * last one it saved, both on the new rows. `fresh`: the positions that start
+ * over. `lost`: a set logged here was for an exercise that is gone.
  */
 export function followRows<T extends string>({
   log,
@@ -220,12 +226,15 @@ export function followRows<T extends string>({
 }) {
   // A row taken out or put back starts over, like one with another exercise
   const isSameRow = (record: ExerciseCompletion<T> | undefined, i: number) =>
-    record?.exerciseId === stored[i].exerciseId && !!was[i]?.dropped === !!now[i]?.dropped
+    record?.exerciseId === stored[i].exerciseId &&
+    !!was[i]?.dropped === !!now[i]?.dropped &&
+    (!!now[i]?.equipmentSkipped || !isSkippedAtStart(was[i], record))
   const onto = (records: readonly ExerciseCompletion<T>[] = []) =>
     stored.map((record, i) => (isSameRow(records[i], i) ? records[i] : record))
   return {
     log: onto(log),
     base: onto(base),
+    fresh: stored.flatMap((_, i) => (isSameRow(log[i], i) ? [] : [i])),
     lost: log.some((record, i) => !isSameRow(record, i) && !isSameLog(record, base?.[i])),
   }
 }

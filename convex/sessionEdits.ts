@@ -11,6 +11,7 @@ import { getContinuityUser } from './authHelpers'
 import { loadMaxes } from './doses'
 import { handValidator } from './draftValidators'
 import { unloadedAtHome } from './equipmentCatalog'
+import { ExerciseUnavailable } from './exerciseSelection'
 import {
   buildEmptySetCompletions,
   getOwnInProgressSession,
@@ -18,6 +19,7 @@ import {
 } from './gppWorkoutSessions'
 import { normalizeAgeGroup } from './intensityScaling'
 import {
+  matchesPlan,
   prescriptionOf,
   rowsToSave,
   shownRows,
@@ -25,7 +27,15 @@ import {
   type SessionRow,
 } from './sessionRows'
 import { suggestLoads } from './suggestedLoads'
-import { choiceRows, detailOf, loadLibrary, plannedNumbers } from './workoutDrafts'
+import {
+  choiceRows,
+  detailOf,
+  loadLibrary,
+  placeRows,
+  plannedNumbers,
+  sourceOf,
+  type DosedRow,
+} from './workoutDrafts'
 import { workoutEquipment } from './workoutEquipment'
 import { choiceDose, choicesFor, movementOf } from './workoutRows'
 import {
@@ -34,6 +44,7 @@ import {
   normalizeExerciseOrder,
 } from '../lib/executionOrder'
 import {
+  isSkippedAtStart,
   losesLog,
   rowChanges,
   rowId,
@@ -54,14 +65,24 @@ const MOST_ROWS = 100
 const canChangeRows = (session: Pick<Session, 'rows' | 'scalingSnapshot' | 'status'>) =>
   session.status === 'in_progress' && !!session.rows && !!session.scalingSnapshot
 
-/** The sets a row has to keep. One skipped at Start for its equipment has none. */
+/** The sets a row has to keep. One skipped at Start for its equipment has none until one is done. */
 const loggedIn = (rows: readonly SessionRow[], records: readonly (Record_ | undefined)[]) =>
   Object.fromEntries(
     rows.flatMap((row, i) => {
-      const sets = row.equipmentSkipped || row.dropped ? 0 : touchedSets(records[i])
+      const sets = row.dropped || isSkippedAtStart(row, records[i]) ? 0 : touchedSets(records[i])
       return sets > 0 ? [[rowId(i), sets] as const] : []
     })
   )
+
+/** The plan's rows as Start would give them now. Null when it would refuse. */
+function planNow(...from: Parameters<typeof placeRows>) {
+  try {
+    return placeRows(...from)
+  } catch (error) {
+    if (error instanceof ExerciseUnavailable) return null
+    throw error
+  }
+}
 
 /** A started workout as the workout screen edits it, on the athlete it was started for. */
 async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Session) {
@@ -86,11 +107,25 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
     skillLevel: program.skillLevel,
   }
   const place = workoutEquipment(user, session.equipmentSetup).setup
+  const template = await ctx.db.get(session.templateId)
+  const planned =
+    template && matchesPlan({ rows: rows.filter((row) => !row.joined) }, template.exercises)
+      ? planNow(sourceOf({ user, template, profile, library, program, maxes }), place)
+      : null
+  /**
+   * What the plan has in this row's place, as Start would give it, where that
+   * isn't in it now. Never the template's exercise itself: that one can be above
+   * the athlete's level. None when the plan changed since.
+   */
+  const plansOwn = (row: SessionRow, i: number): DosedRow | undefined =>
+    row.joined || isWarmupExercise(row)
+      ? undefined
+      : [planned?.rows[i], planned?.own[i]].find((one) => one && one.exerciseId !== row.exerciseId)
+  const own = rows.map(plansOwn)
   const started = rows.flatMap((row, i): StartedRow[] => {
     if (isWarmupExercise(row)) return []
     const exercise = exercises.get(row.exerciseId)!
-    const source = exercises.get(row.sourceId)!
-    const planned = movementOf(
+    const now = movementOf(
       exercise,
       {
         scaledSets: row.plannedSets ?? row.sets,
@@ -100,13 +135,14 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
       },
       row
     )
-    const own =
-      source === exercise
-        ? planned
-        : movementOf(source, choiceDose(source, profile, maxes[source._id]), row)
+    const plans = own[i]
     return [
       {
-        planned: { ...planned, id: rowId(i), own },
+        planned: {
+          ...now,
+          id: rowId(i),
+          own: plans?.exercise ? movementOf(plans.exercise, plans, row) : now,
+        },
         sets: row.sets,
         restSeconds: row.restSeconds,
         joined: !!row.joined,
@@ -150,6 +186,7 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
     profile,
     maxes,
     place,
+    own,
     workout,
     draft: startedDraft(started, place, order),
   }
@@ -165,19 +202,24 @@ export const forSession = query({
     if (!session || session.userId !== user._id || !canChangeRows(session)) return null
     const started = await startedWorkout(ctx, user, session)
     if (!started) return null
-    const { workout, draft, place, rows, exercises, profile, maxes } = started
+    const { workout, draft, place, rows, own: plansOwn, exercises, profile, maxes } = started
     const plan = workout.places[placeKey(place)]
 
     const planned = plan.rows.map((row) => ({ ...rows[Number(row.id)] }))
-    const own = planned.map((row) => {
-      const exercise = exercises.get(row.sourceId)!
-      return {
-        ...row,
-        exerciseId: exercise._id,
-        exercise,
-        ...choiceDose(exercise, profile, maxes[exercise._id]),
-        ...(unloadedAtHome(exercise.slug, place) && { isBodyweight: true }),
-      }
+    // The weights of an exercise that can come back. The others have none to show here
+    const own = plan.rows.map((row) => {
+      const position = Number(row.id)
+      const { sourceId: _source, ...now } = rows[position]
+      const exercise = exercises.get(now.exerciseId)!
+      return (
+        plansOwn[position] ?? {
+          ...now,
+          exercise,
+          scaledSets: now.sets,
+          scaledReps: now.reps,
+          scaledRestSeconds: now.restSeconds,
+        }
+      )
     })
     // One call: each looks back through the athlete's finished workouts
     const others = await suggestLoads(
@@ -224,7 +266,7 @@ async function newRows(
   started: Started,
   changes: readonly RowChange[]
 ) {
-  const { rows, exercises, profile, maxes, place } = started
+  const { rows, own, exercises, profile, maxes, place } = started
   const drafted = changes.flatMap((change) => {
     if (change.is !== 'new') return []
     const { position, row } = change
@@ -232,9 +274,15 @@ async function newRows(
     const exercise = exercises.get(row.slug)!
     // Back in the workout as it was: its own dose and weight
     if (old?.exerciseId === exercise._id) return []
+    const plans = own[position]
+    const isPlans = plans?.exerciseId === exercise._id
     const origin: RowOrigin = { ...plannedNumbers(row), ...(!old && { joined: true as const }) }
     return [
       {
+        ...choiceDose(exercise, profile, maxes[exercise._id]),
+        ...(unloadedAtHome(exercise.slug, place) && { isBodyweight: true }),
+        // What the plan had here comes back with the plan's dose, not a general one
+        ...(isPlans && plans),
         position,
         sourceId: old?.sourceId ?? exercise._id,
         exerciseId: exercise._id,
@@ -242,8 +290,6 @@ async function newRows(
         section: old?.section ?? ('main' as const),
         notes: old?.notes,
         orderIndex: old?.orderIndex ?? position,
-        ...choiceDose(exercise, profile, maxes[exercise._id]),
-        ...(unloadedAtHome(exercise.slug, place) && { isBodyweight: true }),
         sets: row.sets,
         reps: row.reps,
         restSeconds: row.restSeconds,
@@ -353,13 +399,13 @@ export const save = mutation({
       const made = fresh.get(position)
       newRow[position] = made?.row ?? withNumbers(old!, change)
       const { exerciseId, sets } = newRow[position]
-      const startsOver = change.is === 'new' || !!old?.equipmentSkipped
+      const startsOver = change.is === 'new' || isSkippedAtStart(old, records[position])
       log[position] = startsOver ? openRecord(exerciseId, sets) : resized(log[position], sets)
       protectedSets[position] = startsOver
         ? []
         : protectedSets[position].filter((set) => set < log[position].sets.length)
       if (made) prescriptions[entryOf(position)] = made.prescription
-      else if (old?.equipmentSkipped) {
+      else if (prescriptions[entryOf(position)]?.equipmentSkipped) {
         const { equipmentSkipped: _skipped, ...entry } = prescriptions[entryOf(position)]
         prescriptions[entryOf(position)] = entry
       }

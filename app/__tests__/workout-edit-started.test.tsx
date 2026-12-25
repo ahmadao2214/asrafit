@@ -149,13 +149,14 @@ function swapped() {
   }
 }
 
-const app = (
+// A new element each time: React skips a rerender with the same one
+const app = () => (
   <TamaguiProvider config={config}>
     <WorkoutExecutionScreen />
   </TamaguiProvider>
 )
 async function openEdit() {
-  const screen = render(app)
+  const screen = render(app())
   fireEvent.press(screen.getByTestId('execute-queue-tab'))
   await act(async () => {
     fireEvent.press(screen.getByTestId('execute-queue-edit'))
@@ -197,7 +198,7 @@ describe('changing the exercises of a started workout', () => {
       return { saved: true }
     })
     await screen.tap('execute-edit-done')
-    screen.rerender(app)
+    screen.rerender(app())
     expect(mockSaveRows.mock.calls).toEqual([
       [
         {
@@ -321,9 +322,109 @@ describe('changing the exercises of a started workout', () => {
     expect(mockSaveRows).not.toHaveBeenCalled()
   })
 
+  it('says so when the workout can’t change after all', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    mockPage = null
+    const screen = await openEdit()
+    expect(screen.queryByTestId('execute-edit')).toBeNull()
+    expect(screen.getByTestId('execute-queue-drawer')).toBeTruthy()
+    expect(alert.mock.calls.map(([title]) => title)).toEqual(['These exercises can’t change now'])
+    alert.mockRestore()
+  })
+
+  it('leaves out a set that was added but not logged', async () => {
+    mockSession.exercises[0].sets = [logged, logged, logged]
+    const screen = render(app())
+    fireEvent.press(screen.getByTestId('execute-add-set'))
+    expect(screen.getByTestId('execute-set-4')).toBeTruthy()
+    fireEvent.press(screen.getByTestId('execute-queue-tab'))
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('execute-queue-edit'))
+    })
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('execute-edit-done'))
+    })
+    fireEvent.press(screen.getByTestId('execute-queue-close'))
+    expect(screen.queryByTestId('execute-set-4')).toBeNull()
+  })
+
+  it('keeps a lift that came back open while older saves were still on their way', async () => {
+    // The squat was taken out: its log is skipped and no screen shows it
+    const out = { completed: true, skipped: true }
+    mockSession.rowsVersion = 1
+    mockSession.template.exercises[1].dropped = true
+    mockSession.exercises[1] = { ...mockSession.exercises[1], skipped: true, sets: [out, out] }
+    const answers: (() => void)[] = []
+    mockUpdate.mockImplementation(
+      () => new Promise((resolve) => answers.push(() => resolve({ success: true })))
+    )
+    const screen = render(app())
+    const log = async () => {
+      fireEvent.press(screen.getByTestId('execute-primary'))
+      await act(async () => {
+        jest.advanceTimersByTime(5000)
+      })
+    }
+    await log()
+    expect(answers).toHaveLength(1)
+    await log()
+
+    // Back in the workout, with both saves of the older rows unanswered
+    mockSession = {
+      ...mockSession,
+      rowsVersion: 2,
+      template: {
+        ...mockSession.template,
+        exercises: [row('bench_press', 3), row('goblet_squat', 2)],
+      },
+      exercises: [
+        mockSession.exercises[0],
+        { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [open, open] },
+      ],
+    }
+    await act(async () => screen.rerender(app()))
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        answers.splice(0).forEach((answer) => answer())
+        jest.advanceTimersByTime(5000)
+      })
+    }
+    const later = mockUpdate.mock.calls.slice(1).map(([args]) => args)
+    expect(later.length).toBeGreaterThan(0)
+    for (const { exercises, baseExercises } of later) {
+      for (const [, squat] of [exercises, baseExercises]) {
+        expect(squat.sets.map((set: any) => !!set.skipped)).toEqual([false, false])
+      }
+    }
+    const [bench] = later.at(-1)!.exercises
+    expect(bench.sets.map((set: any) => set.completed)).toEqual([true, true, true])
+  })
+
+  it('keeps the finish as it was when another phone changes the rows after it', async () => {
+    const screen = render(app())
+    for (let i = 0; i < 6; i++) {
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('execute-primary'))
+        jest.advanceTimersByTime(1000)
+      })
+    }
+    const line = screen.getByTestId('finish-line').props.children
+    expect(screen.getByTestId('finish-line')).toHaveTextContent(/· 5 sets$/)
+    mockSession = {
+      ...mockSession,
+      rowsVersion: 1,
+      template: {
+        ...mockSession.template,
+        exercises: [row('bench_press', 3, { dropped: true }), row('goblet_squat', 2)],
+      },
+    }
+    await act(async () => screen.rerender(app()))
+    expect(screen.getByTestId('finish-line').props.children).toEqual(line)
+  })
+
   it('isn’t offered for a workout started by an older app', () => {
     mockSession.canChangeRows = false
-    const screen = render(app)
+    const screen = render(app())
     fireEvent.press(screen.getByTestId('execute-queue-tab'))
     expect(screen.queryByTestId('execute-queue-edit')).toBeNull()
   })

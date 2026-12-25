@@ -91,6 +91,7 @@ export function useExecuteScreen(
     elapsedSecondsNow,
     complete,
     beforeFinish,
+    rows,
   } = execution
   const rest = useRestTimer()
   const { start: startRest, skip: endRest } = rest
@@ -112,7 +113,9 @@ export function useExecuteScreen(
   const lastEditedSetRef = useRef(0)
   // The finish summary: the sets and the time are frozen at the moment the
   // athlete finished, so completion writes don't change it under the athlete
-  const [frozen, setFrozen] = useState<FrozenFinish | null>(null)
+  const [frozen, setFrozen] = useState<(FrozenFinish & { slots: (number | undefined)[] }) | null>(
+    null
+  )
   const [completing, setCompleting] = useState(false)
   const completingRef = useRef(false)
   // Set once the block's time is up: `null` when the phase isn't known
@@ -159,9 +162,20 @@ export function useExecuteScreen(
       elapsedSeconds: elapsedSecondsNow(),
       exercises,
       completions,
+      slots: exercises.map((_, position) => completionSlotAt(queue.order, rows, position)),
     })
     void complete()
-  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish, sport])
+  }, [
+    template,
+    complete,
+    elapsedSecondsNow,
+    exercises,
+    completionAt,
+    beforeFinish,
+    sport,
+    queue.order,
+    rows,
+  ])
 
   const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(
@@ -170,14 +184,13 @@ export function useExecuteScreen(
         ? finishData({
             ...frozen,
             completions: savedCompletions
-              ? frozen.exercises.map((_, position) => {
-                  const slot = completionSlotAt(queue.order, template?.exercises ?? [], position)
-                  return slot === undefined ? undefined : savedCompletions[slot]
-                })
+              ? frozen.slots.map((slot) =>
+                  slot === undefined ? undefined : savedCompletions[slot]
+                )
               : frozen.completions,
           })
         : null,
-    [frozen, queue.order, savedCompletions, template?.exercises]
+    [frozen, savedCompletions]
   )
 
   const shownConflict = useRef(0)
@@ -304,7 +317,7 @@ export function useExecuteScreen(
     [exercises, queue.position, completionAt, hasWarmup]
   )
 
-  const { currentRowId, skipRest } = execution
+  const { currentRowId, skipRest, dropAddedSets } = execution
   const rowsEditing = useRowsEditing({
     sessionId,
     isShown: stage === 'edit',
@@ -625,6 +638,7 @@ export function useExecuteScreen(
                   onClose: closeOverlay,
                   onEdit: execution.canChangeRows
                     ? () => {
+                        dropAddedSets()
                         openRowsEditing()
                         send('openEdit')
                       }

@@ -119,6 +119,16 @@ describe('a started workout as a draft', () => {
     const one = after(teen, { type: 'SETS', id: '1', by: 1 }, { type: 'SETS', id: '4', by: 1 })
     expect(edit(teen, one, { type: 'SETS', id: '1', by: 1 })).toEqual({ refused: 'day is full' })
   })
+
+  it('counts sets logged past a row’s own number in the day of 14–17', () => {
+    // Two extra sets of the bench were logged: 12 with the rows' 10, so the day is full
+    const teen = workoutWith({ '1': 5 }, '14-17')
+    expect(edit(teen, draft, { type: 'SETS', id: '4', by: 1 })).toEqual({ refused: 'day is full' })
+    expect(edit(teen, draft, { type: 'ADD', slug: 'curl' })).toEqual({ refused: 'day is full' })
+    const one = workoutWith({ '1': 4 }, '14-17')
+    const full = after(one, { type: 'SETS', id: '4', by: 1 })
+    expect(edit(one, full, { type: 'SETS', id: '2', by: 1 })).toEqual({ refused: 'day is full' })
+  })
 })
 
 describe('an exercise with something logged', () => {
@@ -197,6 +207,7 @@ describe('a log on rows that changed', () => {
     expect(calm).toEqual({
       log: [log[0], now[1], now[2]],
       base: [base[0], now[1], now[2]],
+      fresh: [1, 2],
       lost: false,
     })
     const late = [base[0], record('row', 8, null)]
@@ -204,5 +215,26 @@ describe('a log on rows that changed', () => {
     // Taken out on another phone while a set of it was logged here
     const out = followRows({ log, base, stored: base, was: [{}, {}], now: [{ dropped: true }, {}] })
     expect(out).toMatchObject({ log: base, lost: true })
+  })
+
+  it('starts a lift over when it comes back from being skipped for its equipment', () => {
+    const skip = { completed: false, skipped: true }
+    const skipped = { ...record('row', null, null), sets: [skip, skip] }
+    const rows = { was: [{ equipmentSkipped: true }], now: [{}] }
+    const stored = [record('row', null, null, null)]
+    expect(followRows({ log: [skipped], base: [skipped], stored, ...rows })).toEqual({
+      log: stored,
+      base: stored,
+      fresh: [0],
+      lost: false,
+    })
+    // Done here all the same: the set stays
+    const done = { ...skipped, sets: [record('row', 8).sets[0], skip] }
+    expect(followRows({ log: [done], base: [skipped], stored, ...rows })).toEqual({
+      log: [done],
+      base: stored,
+      fresh: [],
+      lost: false,
+    })
   })
 })

@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { ROWS_NOT_SAVED, ROWS_NOT_SAVED_TITLE } from '../lib/saveMessages'
+import {
+  ROWS_CANT_CHANGE,
+  ROWS_CANT_CHANGE_TITLE,
+  ROWS_NOT_SAVED,
+  ROWS_NOT_SAVED_TITLE,
+} from '../lib/saveMessages'
 import { CLOSED, hasChanges, rowsStep, type RowsPage } from '../lib/rowsEditing'
 import { keptSets, type SetMark } from '../lib/sessionEdit'
 import { tellAthlete } from '../lib/tellAthlete'
@@ -40,7 +45,11 @@ export function useRowsEditing({
       : 'skip'
   ) as RowsPage | null | undefined
   useEffect(() => {
-    if (page !== undefined) dispatch({ type: 'PAGE', page })
+    if (page === undefined) return
+    if (page === null && state.is === 'loading') {
+      tellAthlete(ROWS_CANT_CHANGE_TITLE, ROWS_CANT_CHANGE)
+    }
+    dispatch({ type: 'PAGE', page })
   }, [page, state.is])
   useEffect(() => {
     if (isShown && state.is === 'closed') onClose()

@@ -5,6 +5,7 @@
  */
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
+import { CONDITIONING_NOTE } from '../intensityScaling'
 import { athlete, finish, start, type Athlete } from '../../jest/athleteFixture'
 import { edit, type Draft, type Edit } from '../../lib/workoutDraft'
 import type { ExerciseCompletion } from '../../lib/workoutExecution'
@@ -149,6 +150,89 @@ describe('changing a started workout', () => {
     expect(now.rows).toEqual(before.rows)
     expect(now.exercises[pull]).toMatchObject({ completed: false, skipped: false })
     expect(now.exerciseOrder).toContain(pull)
+  })
+
+  /** Changes one lift of the plan before Start. */
+  const replan = (a: Athlete, slug: string, change: { notes?: string; slug?: string }) =>
+    a.t.run(async (ctx) => {
+      const template = (await ctx.db.get(a.ids.templates[0]))!
+      const { notes, slug: other = slug } = change
+      await ctx.db.patch(template._id, {
+        exercises: template.exercises.map((row) =>
+          row.exerciseId === a.ids.exerciseIds[slug]
+            ? { ...row, notes, exerciseId: a.ids.exerciseIds[other] }
+            : row
+        ),
+      })
+    })
+
+  it('gives an exercise swapped out and back, one visit each, the plan’s own dose', async () => {
+    const a = await athlete()
+    // A conditioning block has numbers of its own
+    await replan(a, 'goblet_squat', { slug: 'sled_push', notes: CONDITIONING_NOTE })
+    const id = await start(a, 0)
+    const squat = await rowOf(a, id, 'sled_push')
+    const before = await doc(a, id)
+    await (await phone(a, id)).change({ type: 'SWAP', id: String(squat), slug: 'step_up' })
+    expect((await doc(a, id)).rows![squat].exerciseId).toBe(a.ids.exerciseIds.step_up)
+    await (await phone(a, id)).change({ type: 'SWAP', id: String(squat), slug: 'sled_push' })
+    const now = await doc(a, id)
+    expect(now.rows![squat]).toEqual(before.rows![squat])
+    expect(now.scalingSnapshot!.prescriptions).toEqual(before.scalingSnapshot!.prescriptions)
+  })
+
+  it('never offers the plan’s exercise that was above the athlete’s level', async () => {
+    const a = await athlete()
+    await replan(a, 'pull_up', { slug: 'weighted_pull_up' })
+    const id = await start(a, 0)
+    const at = (await doc(a, id)).rows!.findIndex(
+      (row) => row.sourceId === a.ids.exerciseIds.weighted_pull_up
+    )
+    expect((await doc(a, id)).rows![at].exerciseId).not.toBe(a.ids.exerciseIds.weighted_pull_up)
+    await expect(
+      a.me.mutation(api.sessionEdits.save, {
+        sessionId: id,
+        rowsVersion: 0,
+        hand: { rows: { [at]: { swap: 'weighted_pull_up' } }, added: [], never: [] },
+      })
+    ).rejects.toThrow('not allowed')
+  })
+
+  it('keeps a set logged on a lift that was skipped for its equipment', async () => {
+    const a = await athlete()
+    const id = await start(a, 0)
+    const squat = await rowOf(a, id, 'goblet_squat')
+    const skip = { completed: false, skipped: true }
+    await a.t.run(async (ctx) => {
+      const { rows, exercises, scalingSnapshot } = (await ctx.db.get(id))!
+      await ctx.db.patch(id, {
+        rows: rows!.map((row, i) => (i === squat ? { ...row, equipmentSkipped: true } : row)),
+        exercises: exercises.map((one, i) =>
+          i === squat ? { ...one, sets: one.sets.map(() => skip) } : one
+        ),
+        scalingSnapshot: {
+          ...scalingSnapshot!,
+          prescriptions: scalingSnapshot!.prescriptions!.map((one) =>
+            one.exerciseId === a.ids.exerciseIds.goblet_squat
+              ? { ...one, equipmentSkipped: true }
+              : one
+          ),
+        },
+      })
+    })
+    // Nothing done yet: it can still go, and starts over with other sets
+    expect((await read(a, id)).workout.logged).toEqual({})
+
+    await (await phone(a, id)).log(squat, 8)
+    const here = await phone(a, id)
+    expect(here.page.workout.logged![squat]).toBeGreaterThan(0)
+    expect(await here.change({ type: 'REMOVE', id: String(squat) })).toEqual({ saved: false })
+    await here.change({ type: 'SETS', id: String(squat), by: 1 })
+    const now = await doc(a, id)
+    expect(logged(now.exercises[squat])[0]).toBe(8)
+    expect(now.exercises[squat].sets).toHaveLength(now.rows![squat].sets)
+    expect(now.rows![squat].equipmentSkipped).toBeUndefined()
+    expect(JSON.stringify(now.scalingSnapshot)).not.toContain('equipmentSkipped')
   })
 
   it('shows the weight of a swapped-in lift, from the same max as before Start', async () => {

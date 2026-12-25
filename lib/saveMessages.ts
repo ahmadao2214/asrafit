@@ -64,3 +64,7 @@ export const SIGN_OUT_FAILED = 'Check your connection, then sign out again.'
 /** A change to a started workout that the athlete didn't wait for. */
 export const ROWS_NOT_SAVED_TITLE = 'Your exercises didn’t change'
 export const ROWS_NOT_SAVED = 'Open Exercises and tap Edit to try again.'
+
+/** Edit was tapped, but this workout can't take changes, such as after an update of the exercises. */
+export const ROWS_CANT_CHANGE_TITLE = 'These exercises can’t change now'
+export const ROWS_CANT_CHANGE = 'You can still log your sets and finish the workout.'
