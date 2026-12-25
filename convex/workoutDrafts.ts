@@ -39,6 +39,7 @@ import {
   type PlacePlan,
   type Workout,
 } from '../lib/workoutDraft'
+import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 
 type Exercise = Doc<'exercises'>
@@ -302,21 +303,42 @@ type Edited = {
   shown: readonly { slug: string; sets: number; restSeconds: number }[]
 }
 
+type Shown = Edited['shown']
+const isAsShown = (rows: Shown, shown: Shown) =>
+  rows.length === shown.length &&
+  rows.every(
+    ({ slug, sets, restSeconds }, i) =>
+      slug === shown[i].slug && sets === shown[i].sets && restSeconds === shown[i].restSeconds
+  )
+
+/** Whether a workout that already runs is the one this phone wanted to start. */
+export async function isStartedAs(
+  ctx: QueryCtx,
+  { rows = [], exerciseOrder }: Pick<Doc<'gpp_workout_sessions'>, 'rows' | 'exerciseOrder'>,
+  shown: Shown
+) {
+  const order = [
+    ...rows.flatMap((row, i) => (isWarmupExercise(row) ? [i] : [])),
+    ...normalizeExerciseOrder(exerciseOrder, rows),
+  ]
+  const inWorkout = await Promise.all(
+    order
+      .filter((i) => !rows[i].dropped)
+      .map(async (i) => {
+        const { exerciseId, sets, restSeconds } = rows[i]
+        return { slug: (await ctx.db.get(exerciseId))?.slug ?? '', sets, restSeconds }
+      })
+  )
+  return isAsShown(inWorkout, shown)
+}
+
 /** The rows of a start with a draft, or a refusal when they aren't the ones the athlete saw. */
 export function requireEditedRows(source: WorkoutSource, edited: Edited) {
   const workout = workoutIn(source, [edited.draft.place])
   const isAllowed = edited.planKey === planKeyOf(source) && !brokenRule(workout, edited.draft)
   if (!isAllowed) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
   const inWorkout = rowsOf(workout, edited.draft).filter((row) => row.sets > 0)
-  const isAsShown =
-    inWorkout.length === edited.shown.length &&
-    inWorkout.every((row, i) => {
-      const shown = edited.shown[i]
-      return (
-        row.slug === shown.slug && row.sets === shown.sets && row.restSeconds === shown.restSeconds
-      )
-    })
-  if (!isAsShown) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
+  if (!isAsShown(inWorkout, edited.shown)) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
   return editedRows(source, workout, edited.draft)
 }
 
@@ -431,7 +453,7 @@ export const forWorkout = query({
     const [library, maxes, stored] = await Promise.all([
       loadLibrary(ctx),
       loadMaxes(ctx, user._id),
-      slot ? draftIn(ctx, program, slot, template) : null,
+      slot && !plan.redo ? draftIn(ctx, program, slot, template) : null,
     ])
     const source = sourceOf({ user, template, profile, library, program, maxes })
     const planKey = planKeyOf(source)
@@ -446,6 +468,8 @@ export const forWorkout = query({
 
     return {
       slot: completion.slotForClient(slot),
+      /** It is done already. A repeat opens on the plan each time, so its changes aren't saved. */
+      isRepeat: plan.redo,
       planKey,
       athlete: workout.athlete,
       place,
@@ -497,9 +521,11 @@ export const save = mutation({
 
     const stored = await draftIn(ctx, program, slot, template)
     const version = stored?.version ?? 0
-    // Finished, or gone at a check-in, since this one was made
-    if (!stored && args.baseVersion > 0)
+    // Gone at a check-in since this one was made. Or finished: a repeat opens on the plan, not on
+    // changes that were still waiting for a connection
+    if (completion.isSlotDone(slot) || (!stored && args.baseVersion > 0)) {
       return { saved: false as const, why: 'gone' as const, version }
+    }
     if (isOutdated(stored, args)) {
       return { saved: false as const, why: 'newer draft' as const, version }
     }

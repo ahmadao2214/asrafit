@@ -3,6 +3,8 @@ import {
   atTime,
   brokenRule,
   edit,
+  isPlan,
+  isSame,
   mainRows,
   minutesShown,
   onNewPlan,
@@ -187,4 +189,27 @@ describe('when the plan changes under a draft', () => {
     const without: Workout = { ...lower, places: { [placeKey(GYM)]: only } }
     expect(onNewPlan(without, allButOne)).toEqual(planDraft(GYM))
   })
+})
+
+it('is the plan again once an exercise is back where it was', () => {
+  const plan = planDraft(GYM)
+  const away = change(lower, plan, { type: 'MOVE', id: first, by: 1 })
+  expect(isPlan(away)).toBe(false)
+  expect(isPlan(change(lower, away, { type: 'MOVE', id: first, by: -1 }))).toBe(true)
+})
+
+it('gives ages 14–17 a workout they can start at every time, with what they added', () => {
+  const free = teen.places[placeKey(GYM)].choices.filter((choice) => choice.needs.length === 0)
+  let added = atTime(teen, planDraft(GYM), 10, false)
+  for (const { slug } of free) {
+    const next = edit(teen, added, { type: 'ADD', slug })
+    if ('draft' in next && added.hand.added.length < 2) added = next.draft
+  }
+  expect(added.hand.added).toHaveLength(2)
+  const minutes = Array.from({ length: 111 }, (_, i) => 10 + i)
+  const at = minutes.map((asked) => atTime(teen, added, asked, true))
+  expect(at.map((draft) => brokenRule(teen, draft)).filter(Boolean)).toEqual([])
+  expect(at.every((draft) => isSame(draft.hand.added, added.hand.added))).toBe(true)
+  // The plan's own sets don't fit beside them, and that was the one time that was refused
+  expect(brokenRule(teen, { ...added, time: { is: 'plan' } })).toBe('day is full')
 })

@@ -58,6 +58,7 @@ import { suggestLoads } from './suggestedLoads'
 import { clearDrafts, draftIn, moveDrafts, putDraft } from './draftStore'
 import {
   editedArg,
+  isStartedAs,
   loadLibrary,
   requireEditedRows,
   requireNewest,
@@ -1178,6 +1179,8 @@ export const startSession = mutation({
         message: 'Resuming existing workout session',
         cascadeApplied: false,
         slot: args.slot ?? null,
+        /** False: another phone started it otherwise, so the changes sent here aren't in it. */
+        isAsSent: !args.edited || (await isStartedAs(ctx, existingSession, args.edited.shown)),
       }
     }
 
@@ -1378,8 +1381,9 @@ export const startSession = mutation({
       },
     })
 
-    // The phone may not have saved it yet. A workout discarded later opens as it was started
-    if (edited && plan.slot) {
+    // The phone may not have saved it yet. A workout discarded later opens as it was started, and
+    // a repeat on the plan
+    if (edited && plan.slot && !redo) {
       await putDraft(ctx, userProgram, plan.slot, template, {
         draft: edited.draft,
         planKey: edited.planKey,
@@ -1390,6 +1394,7 @@ export const startSession = mutation({
     return {
       sessionId,
       isExisting: false,
+      isAsSent: true,
       message: cascadeApplied
         ? `Workout started! Schedule cascaded (${cascadeAffectedSlots} workouts shifted).`
         : 'Workout session started',
