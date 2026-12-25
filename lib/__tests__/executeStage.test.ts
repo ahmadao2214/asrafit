@@ -20,6 +20,7 @@ describe('nextExecuteStage', () => {
     )
     expect(steps).toEqual([
       'lift -openQueue-> queue',
+      'lift -openEdit-> edit',
       'lift -openInfo-> info',
       'lift -askPause-> askPause',
       'lift -leave-> leaving',

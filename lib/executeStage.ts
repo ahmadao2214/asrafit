@@ -2,7 +2,8 @@
  * What the athlete is doing on Execute, on top of the session itself: one value,
  * so two of them can't be true at once.
  *
- * `edit` is changing the workout's exercises: from the queue, and back to it.
+ * `edit` is changing the workout's exercises: from the queue, or from Finish
+ * while a change is still saving, and back to the queue.
  *
  * `leaving` lasts from "Pause and exit" (or Back from the warm-up, or Finish
  * later) until the pause saves or fails. The pause already carries the log, so
@@ -22,7 +23,13 @@ export type ExecuteEvent =
   | 'stay'
 
 const MOVES: Record<ExecuteStage, Partial<Record<ExecuteEvent, ExecuteStage>>> = {
-  lift: { openQueue: 'queue', openInfo: 'info', askPause: 'askPause', leave: 'leaving' },
+  lift: {
+    openQueue: 'queue',
+    openEdit: 'edit',
+    openInfo: 'info',
+    askPause: 'askPause',
+    leave: 'leaving',
+  },
   queue: { close: 'lift', openEdit: 'edit' },
   edit: { close: 'queue' },
   info: { close: 'lift' },

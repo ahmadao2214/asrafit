@@ -45,13 +45,14 @@ let mockPage: any
 let mockBack = () => true
 const mockSaveRows = jest.fn()
 const mockUpdate = jest.fn()
+const mockComplete = jest.fn()
 
 jest.mock('convex/react', () => ({
   useConvex: () => ({ query: async () => null }),
   useQuery: (name: string, args: unknown) =>
     args === 'skip' ? undefined : ({ getById: mockSession, forSession: mockPage }[name] ?? null),
   useMutation: (name: string) =>
-    ({ saveRows: mockSaveRows, updateProgress: mockUpdate })[name] ??
+    ({ saveRows: mockSaveRows, updateProgress: mockUpdate, completeSession: mockComplete })[name] ??
     jest.fn().mockResolvedValue({ success: true }),
 }))
 jest.mock('../../convex/_generated/api', () => ({
@@ -179,6 +180,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockUpdate.mockResolvedValue({ success: true })
   mockSaveRows.mockResolvedValue({ saved: true })
+  mockComplete.mockResolvedValue({ success: true })
   seed()
 })
 afterEach(() => {
@@ -320,6 +322,83 @@ describe('changing the exercises of a started workout', () => {
     expect(screen.getByTestId('workout-lift-step_up')).toBeTruthy()
     expect(mockSaveRows).toHaveBeenCalledTimes(1)
     alert.mockRestore()
+  })
+
+  describe('Finish while an added exercise is still saving (regression)', () => {
+    /** Every set is logged, a Step Up is added, and its save is slow. */
+    async function finishDuringSave() {
+      mockSession.exercises = mockSession.exercises.map((one: any) => ({
+        ...one,
+        completed: true,
+        sets: one.sets.map(() => logged),
+      }))
+      let land = () => {}
+      mockSaveRows.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            land = () => resolve({ saved: true })
+          })
+      )
+      const screen = await openEdit()
+      await screen.tap('workout-add')
+      await screen.tap('workout-pick-step_up')
+      await screen.tap('execute-edit-done')
+      await act(async () => {
+        jest.advanceTimersByTime(SLOW_SAVE_MS)
+      })
+      await screen.tap('execute-edit-done')
+      await screen.tap('execute-queue-close')
+      const finish = async () => {
+        // Next, then Finish: until the lift is off the screen
+        for (let i = 0; i < 3 && screen.queryByTestId('execute-primary'); i++) {
+          await screen.tap('execute-primary')
+          if (screen.queryByTestId('execute-edit')) break
+        }
+      }
+      await finish()
+      return { screen, finish, land: () => act(async () => land()) }
+    }
+
+    it('shows the change first, and goes on to the exercise once it is saved', async () => {
+      const { screen, land } = await finishDuringSave()
+      expect(screen.queryByTestId('finish')).toBeNull()
+      expect(screen.getByTestId('workout-lift-step_up')).toBeTruthy()
+
+      mockSession = {
+        ...mockSession,
+        rowsVersion: 1,
+        template: {
+          ...mockSession.template,
+          exercises: [...mockSession.template.exercises, row('step_up', 2)],
+        },
+        exercises: [
+          ...mockSession.exercises,
+          { exerciseId: 'step_up', completed: false, skipped: false, sets: [open, open] },
+        ],
+        exerciseOrder: [0, 1, 2],
+      }
+      await land()
+      screen.rerender(app())
+      expect(screen.queryByTestId('execute-edit')).toBeNull()
+      await screen.tap('execute-queue-close')
+      await screen.tap('execute-primary')
+      expect(mockComplete).not.toHaveBeenCalled()
+      expect(screen.getByText('Step Up')).toBeTruthy()
+    })
+
+    it('ends the workout when the athlete goes back and presses Finish again', async () => {
+      const { screen, finish, land } = await finishDuringSave()
+      await screen.tap('execute-edit-done')
+      await screen.tap('execute-queue-close')
+      await finish()
+      expect(screen.getByTestId('finish')).toBeTruthy()
+      // The finish is sent after the change
+      await land()
+      await act(async () => {
+        jest.advanceTimersByTime(10_000)
+      })
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('shows the workout as it is now when another phone changed it first', async () => {

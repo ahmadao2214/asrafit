@@ -222,16 +222,24 @@ export function useExecuteScreen(
     }
   }, [setConflictCount, navigation])
 
+  /** A change to the exercises is still saving, and Finish hasn't shown it yet. */
+  const changeToShow = useRef(false)
   const { next } = execution
   const goNext = useCallback(() => {
     if (stageRef.current === 'leaving') return
     endRest()
     if (queue.isLast) {
+      // It may add an exercise: show it once, still saving, before the workout ends without it.
+      // Going back and pressing Finish again ends it, so no signal never traps the athlete.
+      if (changeToShow.current && send('openEdit')) {
+        changeToShow.current = false
+        return
+      }
       showSummary()
       return
     }
     next()
-  }, [endRest, queue.isLast, showSummary, next])
+  }, [endRest, queue.isLast, showSummary, next, send])
 
   /** The filled button: log the set in hand, or move on once every set is logged. */
   const lastLoggedAt = useRef(0)
@@ -359,6 +367,10 @@ export function useExecuteScreen(
     onClose: closeOverlay,
   })
   const { onBack: leaveRowsEditing, open: openRowsEditing } = rowsEditing
+  const isSavingRows = rowsEditing.state.is === 'saving'
+  useEffect(() => {
+    changeToShow.current = isSavingRows
+  }, [isSavingRows])
 
   const { goTo, reorder: reorderQueue } = queue
   const onJump = useCallback(
