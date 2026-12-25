@@ -9,6 +9,7 @@ import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme, SportSlug } from '../../lib/sportTokens'
 import type { Streak } from '../../lib/streak'
 import {
+  SITTING,
   StreakPlay,
   moveOf,
   streakColors,
@@ -79,7 +80,8 @@ export function StreakPicture(props: StreakPictureProps) {
   const { width, height, grow, onGrow } = props
   return (
     <OrEmpty {...{ width, height, grow, onGrow }}>
-      <Drawing {...props} />
+      {/* The campfire is another picture: it waits for its own athlete */}
+      <Drawing key={props.streak.fire === 'held' ? 'held' : 'fire'} {...props} />
     </OrEmpty>
   )
 }
@@ -103,12 +105,14 @@ function Drawing({
   const { fire, size, marks } = streakLook(streak)
 
   // The motions and the rig are loaded only for a sport that shows the athlete
+  const held = fire === 'held'
   const figure = useMemo(() => {
-    if (!moveOf(sport)) return null
+    const move = held ? SITTING : moveOf(sport)
+    if (!move) return null
     const { createMoveFigure } =
       require('../../lib/streakPicture/figure') as typeof import('../../lib/streakPicture/figure')
-    return createMoveFigure(sport, athlete)
-  }, [sport, athlete])
+    return createMoveFigure(sport, athlete, move)
+  }, [sport, athlete, held])
   const picture = useMemo(
     () =>
       streakPicture({
@@ -131,8 +135,11 @@ function Drawing({
     return () => clearTimeout(timer)
   }, [ready])
 
-  const moves = grow && !reduced
-  const play = useMemo(() => new StreakPlay(moveOf(sport), moves), [sport, moves])
+  const moves = grow && !reduced && !held
+  const play = useMemo(
+    () => new StreakPlay(held ? null : moveOf(sport), moves),
+    [sport, held, moves]
+  )
   // The athlete's hair comes to rest while the fire does
   const [live, setLive] = useState(moves)
   const moment = useRef(play.moment)

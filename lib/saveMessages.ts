@@ -44,6 +44,9 @@ export const SHEET_SAVE_FAILED = 'Could not save. Check your connection and try 
 export const notSavedTitle = (what: string) => `${what} didn’t save`
 export const TRY_FROM_PROFILE = 'Open Profile and try again.'
 
+/** On the row or under the button that puts the streak on hold or takes it off. */
+export const STILL_SAVING_HOLD = 'Still saving. Keep the app open.'
+
 /** In the check-in. */
 export const STILL_SAVING_MAXES = 'Still saving your maxes. You can continue while it finishes.'
 export const STILL_SAVING_CHECK_IN =

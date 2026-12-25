@@ -3,11 +3,20 @@ import React from 'react'
 import { useWindowDimensions } from 'react-native'
 import { Text, XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import { STILL_SAVING_HOLD } from '../../../lib/saveMessages'
 import { sportTheme, type Scheme, type SportSlug } from '../../../lib/sportTokens'
 import type { Streak } from '../../../lib/streak'
 import { streakLabel, streakWords } from '../../../lib/streakPicture'
 import { StreakPicture } from '../../streak/StreakPicture'
-import { Display, MAX_FONT_SCALE, Supporting, useSystemRoles } from '../../system'
+import {
+  Body,
+  Display,
+  MAX_FONT_SCALE,
+  StatusNote,
+  Supporting,
+  TextAction,
+  useSystemRoles,
+} from '../../system'
 
 /** The strip's height, held while the streak loads so the board doesn't move. */
 export const STREAK_STRIP_HEIGHT = 76
@@ -91,7 +100,7 @@ export function StreakHero({
   const roles = useSystemRoles()
   const window = useWindowDimensions()
   const [least, most] = BIG_HEIGHT
-  const { count, risk } = streakWords(streak)
+  const { count, risk, side } = streakWords(streak)
   return (
     <YStack
       testID={testID}
@@ -134,7 +143,49 @@ export function StreakHero({
           <Display accessibilityRole="text">{count}</Display>
         )}
         {risk ? <Risk>{risk}</Risk> : null}
+        {side ? <Supporting>{side}</Supporting> : null}
       </YStack>
+    </YStack>
+  )
+}
+
+/** Asked once, when the fire went out. Yes gives the number back. */
+export function AwayQuestion({
+  onAnswer,
+  saving,
+  slow,
+  testID,
+}: {
+  onAnswer?: (away: boolean) => void
+  /** The answer being saved: the other one can't be pressed meanwhile. */
+  saving: boolean
+  slow: boolean
+  testID: string
+}) {
+  return (
+    <YStack testID={testID}>
+      <XStack items="center" flexWrap="wrap" columnGap="$5">
+        <Body fontWeight="600" grow={1}>
+          Were you hurt or away?
+        </Body>
+        <XStack gap="$5">
+          <TextAction
+            label="Yes"
+            accessibilityLabel="Yes, I was hurt or away"
+            onPress={() => onAnswer?.(true)}
+            disabled={saving}
+            testID={`${testID}-yes`}
+          />
+          <TextAction
+            label="No"
+            accessibilityLabel="No, I wasn’t hurt or away"
+            onPress={() => onAnswer?.(false)}
+            disabled={saving}
+            testID={`${testID}-no`}
+          />
+        </XStack>
+      </XStack>
+      {slow ? <StatusNote testID={`${testID}-slow`}>{STILL_SAVING_HOLD}</StatusNote> : null}
     </YStack>
   )
 }
