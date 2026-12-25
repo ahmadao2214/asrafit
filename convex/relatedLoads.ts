@@ -291,15 +291,16 @@ export function keepsPlan(
  * 0 when that is under `floor`: there is nothing lighter to load. Null when no
  * set was logged with a weight.
  *
- * `shown` is for a row their own weights made lighter. Its completed sets can be far
- * under what they can lift, so when every miss was heavier than `shown`, 5 lb
- * under the lightest one counts too, if that is more.
+ * `fitted` is for a row their own weights made lighter than `planned`. Its
+ * completed sets can be far under what they can lift, so when every miss was
+ * heavier than `shown`, 5 lb under the lightest one counts too, if that is
+ * more. But never over `planned`: a set they failed can't raise the plan.
  */
 export function carriedWeight(
   sets: readonly LoggedSet[],
   prescribedReps: string,
   floor = 0,
-  shown?: number
+  fitted?: { shown: number; planned: number }
 ): number | null {
   const reached = new Map<number, boolean>()
   for (const set of weightedSets(sets, prescribedReps)) {
@@ -311,9 +312,11 @@ export function carriedWeight(
   const missed = weights(false)
   if (missed.length === 0) return heaviestDone
   const lightestMissed = Math.min(...missed)
-  if (heaviestDone > 0 && (shown === undefined || lightestMissed <= shown)) return heaviestDone
-  const lighter = lightestMissed - STEP
-  return Math.max(heaviestDone, lighter >= floor ? lighter : 0)
+  const under = lightestMissed - STEP
+  const lighter = under >= floor ? Math.max(0, under) : 0
+  if (heaviestDone === 0) return lighter
+  if (!fitted || lightestMissed <= fitted.shown) return heaviestDone
+  return Math.max(heaviestDone, Math.min(lighter, fitted.planned))
 }
 
 /**

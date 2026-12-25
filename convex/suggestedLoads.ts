@@ -132,9 +132,10 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
   const shown = row?.ownedFit && (row.targetWeight ?? 0)
   const planned = row?.ownedFit?.suggested
   // Shown the plan itself, they are like anyone with nothing saved
-  const lighter = shown !== undefined && planned !== undefined && shown < planned
+  const fitted =
+    shown !== undefined && planned !== undefined && shown < planned ? { shown, planned } : undefined
   const floor = loadFloor(exercise.slug, eachHand)
-  const weight = carriedWeight(sets, dose.reps, floor, lighter ? shown : undefined)
+  const weight = carriedWeight(sets, dose.reps, floor, fitted)
   if (weight === null) return null
   if (
     !saved?.unfitted ||

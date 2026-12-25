@@ -147,11 +147,14 @@ describe('carriedWeight', () => {
   it('counts 5 lb under a miss above a weight fitted to what they own, if that is more', () => {
     const carried = (...sets: ReturnType<typeof set>[]) => [
       carriedWeight(sets, '8'),
-      carriedWeight(sets, '8', 5, 25),
+      carriedWeight(sets, '8', 5, { shown: 25, planned: 55 }),
     ]
     expect(carried(set(25, 8), set(45, 7))).toEqual([25, 40])
     expect(carried(set(25, 8), set(30, 7))).toEqual([25, 25])
     expect(carried(set(25, 8), set(45, 7), set(60, 2))).toEqual([25, 40])
+    // Never over the plan, unless they completed more
+    expect(carried(set(25, 8), set(100, 1))).toEqual([25, 55])
+    expect(carried(set(60, 8), set(100, 1))).toEqual([60, 60])
     // Not when the weight shown was missed, and never under what they completed
     expect(carried(set(20, 8), set(25, 7), set(45, 7))).toEqual([20, 20])
     expect(carried(set(50, 8), set(45, 7))).toEqual([50, 50])

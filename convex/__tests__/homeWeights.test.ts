@@ -763,6 +763,46 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
     expect((await next('GPP')).targetWeight).toBe(25)
   })
 
+  it('never plans more than before after a failed heavier set', async () => {
+    for (const [owned, max, before, sets, after] of [
+      [
+        [50],
+        100,
+        [undefined, 30],
+        [
+          [25, REACHED],
+          [55, 7],
+        ],
+        [undefined, 30],
+      ],
+      [
+        [25, 60],
+        100,
+        [25, 30],
+        [
+          [25, REACHED],
+          [65, 7],
+        ],
+        [25, 30],
+      ],
+      [
+        [25],
+        180,
+        [25, 55],
+        [
+          [25, REACHED],
+          [100, 1],
+        ],
+        [25, 55],
+      ],
+    ] as [number[], number, unknown[], Lifted, unknown[]][]) {
+      const { next, lift } = await overPhases({ dumbbell: pair(...owned) }, max)
+      expect(seen(await next('GPP'))).toEqual(before)
+      await lift(sets)
+      expect([owned, seen(await next('GPP'))]).toEqual([owned, after])
+    }
+  })
+
   it('treats someone who owns the planned weight like someone with nothing saved', async () => {
     /** The plan and where it came from, after each of three workouts. */
     const plans = async (max: number, sets: Lifted, homeWeights?: HomeWeights) => {
