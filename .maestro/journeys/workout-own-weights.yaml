@@ -66,6 +66,8 @@ url: ${VERIFY_URL}
 - takeScreenshot: 02-place
 - tapOn:
     id: 'workout-weights-dumbbell|Your dumbbells, Add weights'
+# The rack slides in
+- waitForAnimationToEnd
 - tapOn:
     id: 'workout-weights-rack-25|25 pounds'
 - assertVisible:
@@ -77,6 +79,7 @@ url: ${VERIFY_URL}
     visible:
       id: 'Your dumbbells, 25 lb pair'
     timeout: 15000
+- waitForAnimationToEnd
 - tapOn:
     id: 'workout-place-close|Close where you train'
 # Far too light: another exercise, with a range
