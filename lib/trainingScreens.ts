@@ -313,6 +313,8 @@ export interface ProgramStateInput {
   week: number
   day: number
   weeksPerPhase?: number | null
+  /** How many weeks each phase has. Missing from an older server. */
+  phaseWeeks?: Readonly<Record<Phase, number>>
   seasonStartsAt?: number | null
   sportName?: string | null
 }
@@ -528,9 +530,10 @@ export function monthCellLabel(name: string): string {
   return short.split(/\s+/)[0] ?? short
 }
 
-function weeksPerPhaseOf(state: ProgramStateInput): number {
-  const w = state.weeksPerPhase ?? 4
-  return w > 0 ? w : 4
+function phaseWeeksOf(state: ProgramStateInput): Readonly<Record<Phase, number>> {
+  if (state.phaseWeeks) return state.phaseWeeks
+  const w = state.weeksPerPhase || 4
+  return { GPP: w, SPP: w, SSP: w }
 }
 
 function toPhase(phase: Phase | string): Phase {
@@ -567,9 +570,8 @@ function isMain(ex: { section?: string; notes?: string }): boolean {
 
 /** The scorebug from the program state: plan week and phase step of three. */
 export function scorebugFrom(state: ProgramStateInput): ScorebugData {
-  const weeksPerPhase = weeksPerPhaseOf(state)
   return {
-    week: programWeek(state.phase, state.week, weeksPerPhase),
+    week: programWeek(state.phase, state.week, phaseWeeksOf(state)),
     phase: phaseWord(state.phase),
     phaseStep: phaseStep(state.phase),
     phaseOf: PHASES.length,
@@ -891,6 +893,12 @@ export function scheduleDays(input: {
   )
 }
 
+/** How long the phases are, from the calendar. An older server sends one length and no `phases`. */
+interface PlanWeeksInput {
+  phases?: readonly { phase: Phase; start: string; weeks: number }[]
+  weeksPerPhase: number
+}
+
 /**
  * What a calendar week is in the plan: "Build · Week 2 of 4". Plan weeks run
  * seven days from the plan's first, which is often midweek, so a calendar week
@@ -900,7 +908,7 @@ export function scheduleDays(input: {
  */
 function planWeeksLabel(
   planned: readonly { phase: Phase; week: number }[],
-  weeksPerPhase: number
+  { phases, weeksPerPhase }: PlanWeeksInput
 ): string | null {
   const parts = PHASES.flatMap((phase) => {
     const weeks = planned.filter((w) => w.phase === phase).map(({ week }) => week)
@@ -910,6 +918,7 @@ function planWeeksLabel(
         word: phaseWord(phase),
         first: Math.min(...weeks),
         last: Math.max(...weeks),
+        of: phases?.find((p) => p.phase === phase)?.weeks ?? weeksPerPhase,
       },
     ]
   })
@@ -919,7 +928,7 @@ function planWeeksLabel(
   if (parts.length > 1) {
     return parts.map((part) => `${part.word} ${weeksOf(part, 'week', 'weeks')}`).join(', then ')
   }
-  return `${parts[0].word} · ${weeksOf(parts[0], 'Week', 'Weeks')} of ${weeksPerPhase}`
+  return `${parts[0].word} · ${weeksOf(parts[0], 'Week', 'Weeks')} of ${parts[0].of}`
 }
 
 /**
@@ -942,12 +951,13 @@ function weekLockNote(
  * for it: one moved here from another week doesn't rename it, and one moved
  * away still counts.
  */
-export function weekScheduleFrom(input: {
-  calendar: CalendarDataInput
-  anchor: Date
-  today: Date
-  weeksPerPhase: number
-}): WeekScheduleData {
+export function weekScheduleFrom(
+  input: {
+    calendar: CalendarDataInput
+    anchor: Date
+    today: Date
+  } & PlanWeeksInput
+): WeekScheduleData {
   const start = weekStart(input.anchor)
   const from = isoDate(start)
   const to = isoDate(addDays(start, 6))
@@ -972,7 +982,7 @@ export function weekScheduleFrom(input: {
   return {
     title: weekRangeLabel(start),
     supporting:
-      planWeeksLabel(planned, input.weeksPerPhase) ??
+      planWeeksLabel(planned, input) ??
       (days.every((d) => d.kind === 'rest') ? 'No sessions this week' : null),
     lockNote: weekLockNote(planned, days),
     thisWeek: from === isoDate(weekStart(input.today)),
@@ -980,15 +990,18 @@ export function weekScheduleFrom(input: {
   }
 }
 
-/** The day each phase starts, from the calendar's first date of every week of the plan. */
-export function phaseStartsFrom(input: {
-  weekStarts: readonly string[]
-  weeksPerPhase: number
-  unlockedPhases: readonly (Phase | string)[]
-  currentPhase: Phase | string | undefined
-}): PhaseStart[] {
+/** The day each phase of the plan starts. An older server only sends the first date of every week. */
+export function phaseStartsFrom(
+  input: {
+    weekStarts: readonly string[]
+    unlockedPhases: readonly (Phase | string)[]
+    currentPhase: Phase | string | undefined
+  } & PlanWeeksInput
+): PhaseStart[] {
   return PHASES.flatMap((phase, index) => {
-    const start = input.weekStarts[index * input.weeksPerPhase]
+    const start = input.phases
+      ? input.phases.find((p) => p.phase === phase)?.start
+      : input.weekStarts[index * input.weeksPerPhase]
     if (!start) return []
     return [
       {

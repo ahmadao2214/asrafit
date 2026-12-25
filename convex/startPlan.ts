@@ -13,7 +13,7 @@ import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { athleteToday, type AthleteDay } from './athleteClock'
 import { hasDayRecord, trainingSchedule, type WorkoutSlot } from './trainingDays'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import { templateWeekAt } from './weekPlan'
 import { athleteDoseProfile } from './doses'
 import type { DoseProfile } from './intensityScaling'
 
@@ -177,7 +177,6 @@ export async function planStart(
     ? { ...opened, ...cascade?.startsIn }
     : completion.slotFor(template._id, { redo, overrides: cascade?.slotOverrides })
   const from = opened ?? completion.slotFor(template._id, { redo })
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
   return {
     completion,
     redo,
@@ -185,7 +184,7 @@ export async function planStart(
     slot,
     from,
     plannedOrder: from && completion.plannedOrder(from, template._id),
-    doseWeek: slot ? mapUserWeekToTemplateWeek(slot.week, weeksPerPhase) : template.week,
+    doseWeek: (slot && templateWeekAt(program, slot)) ?? template.week,
   }
 }
 
