@@ -15,7 +15,15 @@ import Animated, {
 } from 'react-native-reanimated'
 import type { Pen } from '../../lib/boardInk'
 import { hitFeedback, selectionFeedback } from '../../lib/haptics'
-import { NO_NUDGE, type Nudge, type Playable, type Room, type Toy } from '../../lib/streakPicture'
+import {
+  NO_BODY,
+  NO_NUDGE,
+  type Body,
+  type Nudge,
+  type Playable,
+  type Room,
+  type Toy,
+} from '../../lib/streakPicture'
 import { PenCanvas } from './PenCanvas'
 
 type Paint = ((paint: (pen: Pen) => void) => void) | null
@@ -139,6 +147,7 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
   const frames = useRef(0)
   const at = useSharedValue({ x: 0, y: 0 })
   const shake = useSharedValue({ x: 0, y: 0 })
+  const body = useSharedValue<Body>(NO_BODY)
   const nudge = room?.nudge
   const hold = room?.hold
 
@@ -148,6 +157,7 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
     if (!toy) {
       // Reduce Motion can take it away in the middle of anything
       shake.set({ x: 0, y: 0 })
+      body.set(NO_BODY)
       nudge?.set(NO_NUDGE)
       return
     }
@@ -155,8 +165,9 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
     at.set({ x: x - halfWidth, y: y - halfHeight })
     const [dx, dy] = toy.shake
     shake.set({ x: dx, y: dy })
+    body.set(toy.on ? toy.body : toy.flipped ? { ...NO_BODY, scaleX: -1 } : NO_BODY)
     nudge?.set(toy.nudge)
-  }, [toy, at, shake, nudge, hold])
+  }, [toy, at, shake, body, nudge, hold])
   useEffect(() => {
     place()
     setReady(play.ready)
@@ -230,6 +241,19 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
     transform: [{ translateX: shake.get().x }, { translateY: shake.get().y }],
   }))
 
+  const moved = useAnimatedStyle(() => {
+    const { x, y, scaleX, scaleY, turn } = body.get()
+    return {
+      transform: [
+        { translateX: x },
+        { translateY: y },
+        { scaleX },
+        { scaleY },
+        { rotate: `${turn}rad` },
+      ],
+    }
+  })
+
   /** `wake` asks for frames again after a touch. */
   const touches = useCallback(
     (wake: () => void) => {
@@ -270,5 +294,5 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
       </View>
     ) : null
 
-  return { root, shaken, canvas, touches, drawToy }
+  return { root, shaken, moved, canvas, touches, drawToy }
 }

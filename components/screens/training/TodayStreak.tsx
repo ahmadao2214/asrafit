@@ -7,7 +7,7 @@ import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { STILL_SAVING_HOLD } from '../../../lib/saveMessages'
 import { sportTheme, type Scheme, type SportSlug } from '../../../lib/sportTokens'
 import type { Streak } from '../../../lib/streak'
-import { streakLabel, streakWords, type Nudge } from '../../../lib/streakPicture'
+import { moveOf, streakLabel, streakWords, type Nudge } from '../../../lib/streakPicture'
 import { StreakPicture } from '../../streak/StreakPicture'
 import {
   Body,
@@ -102,6 +102,8 @@ export function StreakHero({
   const window = useWindowDimensions()
   const [least, most] = BIG_HEIGHT
   const { count, risk, side } = streakWords(streak)
+  // A thrown ball flies over the words and the rows; an athlete's fire goes behind them
+  const over = moveOf(sport) ? 0 : 1
   const { frame, hold } = useContext(TrainingFrame)
   const number = useRef<HostInstance>(null)
   const nudge = useSharedValue<Nudge>({ x: 0, y: 0, turn: 0 })
@@ -114,13 +116,12 @@ export function StreakHero({
     <YStack
       testID={testID}
       gap="$2"
-      // A thrown ball flies over the rows under it
-      z={1}
+      z={over}
       accessible
       accessibilityRole="text"
       accessibilityLabel={streakLabel(streak)}
     >
-      <YStack items="center" z={1}>
+      <YStack items="center" z={over}>
         <StreakPicture
           streak={streak}
           sport={sport}
