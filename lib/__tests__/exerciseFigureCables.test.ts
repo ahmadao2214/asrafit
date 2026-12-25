@@ -16,6 +16,7 @@ import {
 } from '../exerciseFigure/motion'
 import {
   BAND,
+  BARBELL_CENTRE,
   CABLE_ROPE,
   CABLE_STATION,
   D_HANDLE,
@@ -604,7 +605,7 @@ describe('gear on the athlete', () => {
           (k) => frames[(i + k + frames.length - 1) % (frames.length - 1)].joints[j]
         )
         expect(len(sub(add(a, c), mul(b, 2)))).toBeLessThan(0.018)
-        if (i < 4) expect(len(sub(c, b))).toBeLessThan(0.003)
+        if (i < 4 || i >= frames.length - 5) expect(len(sub(c, b))).toBeLessThan(0.003)
       }
     // It stretches as the leg goes out and the other arm reaches.
     const out = frames[Math.round(frames.length / 2)].joints
@@ -694,6 +695,20 @@ const played = (clip: string) => {
   return { consts: motion.consts, frames }
 }
 
+/** Both fists closed round a bar that runs from right to left, each on its own side. */
+function onBar({ joints: J }: FrameInputs, centre: Vec3, along: Vec3): void {
+  for (const [s, sign] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    const off = sub(mix(J['middle_01_' + s], J['thumb_03_' + s], 0.5), centre)
+    const out = dot(off, along)
+    expect(out * sign).toBeGreaterThan(0.1)
+    expect(out * sign).toBeLessThan(0.35)
+    expect(len(sub(off, mul(along, out)))).toBeLessThan(0.03)
+  }
+}
+
 describe('the recorded reps', () => {
   it('nordic curl: something holds the ankles down', () => {
     const { consts, frames } = played('nordic_curl')
@@ -706,6 +721,7 @@ describe('the recorded reps', () => {
   it('push press: both hands on a barbell, and the legs drive before the arms press', () => {
     const { consts, frames } = played('push_press')
     expect(consts.prop).toBe('barbell')
+    for (const f of frames) onBar(f, at(f.propM!, [...BARBELL_CENTRE]), column(f.propM!, 0))
     const bend = (a: string, b: string, c: string) =>
       frames.map(({ joints: J }) =>
         Math.min(
@@ -732,6 +748,7 @@ describe('the recorded reps', () => {
     const highest = (clip: string) => {
       const { consts, frames } = played(clip)
       expect(consts.env).toBe('highbar')
+      for (const f of frames) onBar(f, [0, consts.envM![1][3], consts.envDims![1]], [1, 0, 0])
       const top = frames.reduce((a, b) => (b.joints.ball_l[2] > a.joints.ball_l[2] ? b : a)).joints
       for (const { joints: J } of frames)
         for (const s of ['l', 'r'])

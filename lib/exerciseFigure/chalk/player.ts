@@ -54,7 +54,7 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   weighted_pull_up: [45, 3, 0, 1.3328, 2.936, -0.02, 0.36],
   // From in front, where the band is.
   assisted_pull_up: [45, 3, 0, 1.2903, 2.8499, -0.0068, 0.36],
-  // From behind, where the hamstrings are.
+  // From the side and a little behind, where the hamstrings are.
   nordic_curl: [95, 3, -0.6395, 0.6654, 2.1416, -0.0112, 0.46],
   band_assisted_nordic_curl: [110, 3, -0.2684, 0.9876, 2.68, -0.0123, 0.46],
   overhead_plate_carry: [45, 0, -0.078, 1.1149, 2.3963, -0.004, 0.46],

@@ -215,8 +215,8 @@ of it. No band shows how strong it is. The ring where the ends of a rope or band
 isn't in the motion file: it is bone 58, and `chalk/crank.ts` works it out from the hands on every
 frame, as it does for the air bike's cranks.
 
-Three more are whole recordings from the pack, in `clips.manifest.json`: the push press is the press at
-the end of `AS_Barbell_013_Hang_Clean_and_Press`, toes to bar is `AS_PullUpBar_029_Full_Leg_Raises`, and
+Three more are whole recordings from the pack, in `clips.manifest.json`: the push press is
+frames 0 to 84 of `AS_Barbell_013_Hang_Clean_and_Press`, toes to bar is `AS_PullUpBar_029_Full_Leg_Raises`, and
 the hanging leg raise is `AS_PullUpBar_016_Half_Leg_Raises`.
 
 ```sh
