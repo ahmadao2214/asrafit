@@ -121,7 +121,7 @@ export class Stage {
         for (let i = 0; i < 16; i += 5) block[BONE_FLOATS + at + i] = 1
       }
       block[BONE_FLOATS + SCENE_HAIR] = who === 'female' ? 1 : 0
-      return { athlete: who, block, tail: who === 'female' ? createTailClock() : null }
+      return { athlete: who, block, tail: who === 'female' ? createTailClock(true) : null }
     })
     act.reset(act.weeks)
     this.cam = act.camera()

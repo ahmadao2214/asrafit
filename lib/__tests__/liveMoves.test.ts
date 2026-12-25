@@ -1,5 +1,8 @@
 /** The General Fitness moves: the jar that ends a workout and the sofa that is the streak. */
-import { BLOCK_FLOATS } from '../exerciseFigure/chalk/renderer'
+import { PONYTAIL_POINTS } from '../exerciseFigure/chalk/ponytail'
+import { BONE_FLOATS } from '../exerciseFigure/chalk/pose'
+import { BLOCK_FLOATS, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { TAIL_BONE } from '../exerciseFigure/chalk/tail'
 import type { Act } from '../liveMoves/act'
 import { JAR_BONES, Jar } from '../liveMoves/jar'
 import { JarPlay } from '../liveMoves/jarPlay'
@@ -31,6 +34,14 @@ function rest(play: { still: boolean; advance(seconds: number): void }, seconds 
 const seatsIn = (play: SofaPlay) => {
   const props = play.figure.packed().subarray(2 * BLOCK_FLOATS)
   return Array.from({ length: MOST_SEATS }, (_, k) => props[k * 16 + 15]).filter(Boolean).length
+}
+/** How far the tip of her ponytail is behind the middle of her head, in metres. */
+const tipBehindHead = (packed: Float32Array) => {
+  const head = packed.subarray(TAIL_BONE * 16)
+  const tip = packed.subarray(BONE_FLOATS + SCENE_TAIL + (PONYTAIL_POINTS - 1) * 4)
+  const middle = [0, 1].map((r) => head[4 + r] * -0.012 + head[8 + r] * 0.735 + head[12 + r])
+  const level = Math.hypot(head[4], head[5])
+  return ((tip[0] - middle[0]) * head[4] + (tip[1] - middle[1]) * head[5]) / level
 }
 const touch = (play: SofaPlay | JarPlay, path: [number, number][], held = 1) => {
   play.down(1, ...path[0], 0)
@@ -98,6 +109,11 @@ describe('the sofa on Today', () => {
     expect(seatsIn(play)).toBe(after)
     // Nobody touched it, so nothing is felt
     expect(feel).not.toHaveBeenCalled()
+  })
+
+  it.each([0, 4, 10])('has her ponytail behind her head at once, at %i weeks', (weeks) => {
+    const play = new SofaPlay(streak(weeks, weeks ? 'burning' : 'out'), 'female', BIG, false)
+    expect(tipBehindHead(play.figure.packed())).toBeGreaterThan(0.1)
   })
 
   it('gets through a first frame that took no time', () => {
@@ -224,6 +240,42 @@ describe('the jar at the end of a workout', () => {
     play.up(1)
     expect(onHit).toHaveBeenCalledTimes(1)
     expect(run(play)).not.toBeNull()
+  })
+
+  it.each([
+    ['a hold right after it opens', 0.18, [[195, 280]], 180],
+    ['a hold just before the lid is back on', 0.92, [[195, 280]], 180],
+    ['a flick to the side', 0.18, [0, 1, 2, 3, 4].map((i) => [100 + 40 * i, 280]), 1],
+  ] as [string, number, [number, number][], number][])(
+    'opens the second jar once too: %s',
+    (_, after, path, held) => {
+      const feel = events()
+      const play = opened(feel)
+      // They keep at the bigger jar until it gives as well
+      for (let i = 0; i < 1200 && feel.onHit.mock.calls.length < 2; i++) {
+        if (i % 12 === 0) play.down(1, 195, 280, i * 16)
+        play.advance(FRAME)
+        if (i % 12 === 0) play.up(1)
+      }
+      expect(feel.onHit).toHaveBeenCalledTimes(2)
+      for (let time = 0; time < after; time += FRAME) play.advance(FRAME)
+      touch(play, path, held)
+      for (let i = 0; i < 60; i++) play.advance(FRAME)
+      expect(feel.onHit).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it('has her ponytail behind her head from the first frame, also when it starts over', () => {
+    const play = new JarPlay(room, 'female', events())
+    const tips = [tipBehindHead(play.figure.packed())]
+    play.figure.shown()
+    for (let i = 0; i < 60; i++) {
+      play.advance(FRAME)
+      tips.push(tipBehindHead(play.figure.packed()))
+    }
+    play.putOff()
+    tips.push(tipBehindHead(play.figure.packed()))
+    expect(Math.min(...tips)).toBeGreaterThan(0.05)
   })
 
   it('starts over when it is put off while the lid is stuck, and not once it gave', () => {

@@ -49,6 +49,8 @@ const LASTS: Readonly<Record<Beat, number>> = {
   proud: 1.15,
   rest: Infinity,
 }
+/** Seconds the lid is off once it gave. */
+const LID_OFF = 1
 /** When the hand slips, in the tries where it does. */
 const SLIPS: Partial<Record<Beat, number>> = { strain: 0.8, hug: 0.88, knees: 1.08 }
 const isTry = (beat: Beat): beat is Try => (TRIES as readonly Beat[]).includes(beat)
@@ -555,7 +557,7 @@ export class Jar extends Act {
         this.go('gulp')
       } else this.go('rest')
     }
-    if (beat === 'proud' && passes(1)) {
+    if (beat === 'proud' && passes(LID_OFF)) {
       this.jolt.v += 0.6
       this.won = 0
       this.stage.feel()
@@ -682,8 +684,8 @@ export class Jar extends Act {
 
   override down() {
     super.down()
-    if (this.beat !== 'proud' || !this.grow) return
-    // The lid is off and a bigger jar is coming: there is nothing to open until it lands
+    if (this.beat !== 'proud' || !(this.grow || this.age < LID_OFF)) return
+    // The lid is in their hand: there is nothing to open until it is back on, or a bigger jar lands
     this.press = -1
     this.hot(1)
     this.jolt.v += 0.5
@@ -709,11 +711,6 @@ export class Jar extends Act {
   private tapped() {
     this.hot(1)
     this.stage.feel()
-    if (this.beat === 'proud' && this.age < 0.8) {
-      this.jolt.v += 0.5
-      return
-    }
-    if (this.beat === 'proud') this.won = 0
     const way = this.turn % 2 ? -1 : 1
     // It is already letting go. More tapping only makes them pull harder
     if (this.popAt >= 0) {

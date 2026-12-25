@@ -2300,9 +2300,10 @@ const MAX_GAP = 0.25
 /**
  * The ponytail on a fixed 60 Hz clock, stepped from the matrices that are drawn, so it swings
  * through the blends too. `player.ts` samples its single motion at each tick instead; a blend of
- * two motions has nothing to sample, so ticks between frames are interpolated.
+ * two motions has nothing to sample, so ticks between frames are interpolated. `behind` settles
+ * it from behind her head (`Ponytail.reset`), for poses that start with the head tipped forward.
  */
-export function createTailClock() {
+export function createTailClock(behind = false) {
   const tail = createPonytail({
     env: null,
     envDims: null,
@@ -2348,7 +2349,7 @@ export function createTailClock() {
       const moved = Math.abs(cur[h + 14] - last[h + 14]) > 1
       if (!live || !(dt >= 0) || dt > MAX_GAP || moved) {
         prev.set(cur)
-        tail.reset(prev)
+        tail.reset(prev, behind)
         for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
         keep()
         since = 0

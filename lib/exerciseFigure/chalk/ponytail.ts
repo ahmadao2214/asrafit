@@ -34,8 +34,12 @@ export const PONYTAIL_POINTS = 10
 export type Ponytail = {
   /** PONYTAIL_POINTS * 3 world-space metres, root first. Read after each step. */
   readonly points: Float64Array
-  /** Poses include the bones and, for barbell clips, the packed prop matrix. */
-  reset(bones: Float32Array): void
+  /**
+   * Poses include the bones and, for barbell clips, the packed prop matrix. `behind` starts the
+   * tail clear of the back of her head. Without it, a tail that starts over a head tipped
+   * forward can fall in front of her face.
+   */
+  reset(bones: Float32Array, behind?: boolean): void
   /**
    * Advance exactly one 1/60 s frame from bones `prev` to bones `next`. Allocates nothing.
    * `settling` lifts the still-head cap, for the steps at one pose that let the tail fall into
@@ -110,6 +114,11 @@ const OUT: Vec3 = (() => {
   return [0, 0.88 / l, 0.47 / l]
 })()
 
+/** The middle of the head in its bind space. */
+const HEAD_MIDDLE: Vec3 = [0, -0.012, 0.735]
+/** How far behind the middle of her head a tail hangs clear of it, metres. */
+const CLEAR_OF_HEAD = 0.12
+
 /** Radius along the tail, 0 at the tie and 1 at the tip. Metres. */
 export function ponytailGirth(t: number): number {
   const ease = (a: number, b: number) => {
@@ -139,8 +148,8 @@ export const PONYTAIL_EQUIPMENT_RADIUS: Float64Array = (() => {
 
 /** Body capsules: two bones with a bind-space point on each, a radius, and an inset. */
 const BODY: readonly (readonly [string, Vec3, string, Vec3, number, number])[] = [
-  ['head', [0, -0.012, 0.735], 'head', [0, -0.012, 0.735], 0.088, 0],
-  ['neck_01', [0, 0, 0.575], 'head', [0, -0.012, 0.735], 0.052, 0],
+  ['head', HEAD_MIDDLE, 'head', HEAD_MIDDLE, 0.088, 0],
+  ['neck_01', [0, 0, 0.575], 'head', HEAD_MIDDLE, 0.052, 0],
   ['spine_03', [0, 0, 0.177], 'spine_05', [0, 0, 0.457], 0.098, 0],
   ['upperarm_l', [0.191, 0, 0.48], 'upperarm_r', [-0.191, 0, 0.48], 0.07, 0.12],
   ['upperarm_l', [0.191, 0, 0.48], 'lowerarm_l', [0.191, 0, 0.202], 0.043, 0],
@@ -536,7 +545,7 @@ export function createPonytail(
    * the way (her head on a bench), each point instead goes out, to a side, back or up, so the
    * tail starts on top of the bench and never threaded under it.
    */
-  function reset(B: Float32Array) {
+  function reset(B: Float32Array, behind = false) {
     bar?.update(B)
     tieFrame(B, R1, O1)
     tieDirection(R1[2], O1[0], O1[1], O1[2])
@@ -557,8 +566,16 @@ export function createPonytail(
       [-outX, -outY, 0],
       [0, 0, 1],
     ]
+    // Level with the ground, the way the back of her head faces
+    const bl = Math.hypot(B[h + 4], B[h + 5]) || 1
+    const back = [B[h + 4] / bl, B[h + 5] / bl, 0]
+    transform(B, HEAD, HEAD_MIDDLE[0], HEAD_MIDDLE[1], HEAD_MIDDLE[2], T, 0)
     for (let k = 2; k < N; k++) {
       const i = k * 3
+      if (behind) {
+        const out = (P[i - 3] - T[0]) * back[0] + (P[i - 2] - T[1]) * back[1]
+        tries[0] = out < CLEAR_OF_HEAD ? back : [0, 0, -1]
+      }
       let chosen = tries[0]
       for (const d of tries)
         if (clear(k, P[i - 3] + d[0] * SEG, P[i - 2] + d[1] * SEG, P[i - 1] + d[2] * SEG)) {
