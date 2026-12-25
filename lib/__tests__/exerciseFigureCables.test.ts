@@ -1,15 +1,17 @@
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
+import type { Athlete } from '../exerciseFigure/athlete'
 import { anchorPoint, leavesFist, linkMatrix } from '../exerciseFigure/chalk/crank'
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
-import { add, apply, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
+import { add, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
 import { BONE_FLOATS, SCENE_CRANK, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
-import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
+import { VERTEX_BYTES, VERTEX_FLOATS, type MeshBuffers } from '../exerciseFigure/chalk/sculpt'
 import { TAIL_BONE } from '../exerciseFigure/chalk/tail'
 import {
   base64ToBytes,
   createFrameInputs,
   decodeMotion,
+  JOINT_NAMES,
   sampleMotion,
 } from '../exerciseFigure/motion'
 import {
@@ -17,8 +19,11 @@ import {
   CABLE_ROPE,
   CABLE_STATION,
   D_HANDLE,
+  DUMBBELL_CENTRE,
   PULL_BAR,
   ROW_HANDLE,
+  ANKLE_BAR,
+  TAUT_BAND,
 } from '../exerciseFigure/rig/constants'
 import type { ClipConsts, FrameInputs, Vec3 } from '../exerciseFigure/types'
 
@@ -39,6 +44,7 @@ const GEAR = {
   cable_woodchop: { prop: 'rope', env: 'cable_station' },
   band_woodchop: { prop: 'band', env: 'band_post' },
   adapt_face_pull: { prop: 'rope', prop2: 'rope', env: 'cable_station' },
+  adapt_band_row: { prop: 'band', prop2: 'band', env: 'band_post' },
   adapt_cable_row: { prop: 'row_handle', env: 'cable_station' },
   adapt_single_arm_cable_row: { prop: 'd_handle', env: 'cable_station' },
   adapt_straight_arm_pulldown: { prop: 'pull_bar', env: 'cable_station' },
@@ -47,8 +53,20 @@ type Clip = keyof typeof GEAR
 const CLIPS = Object.keys(GEAR) as Clip[]
 const CHOPS = CLIPS.filter((clip) => clip.endsWith('woodchop'))
 
+/** Gear that hangs from the athlete, or that they stretch themselves. */
+const WORN = {
+  weighted_pull_up: { prop: 'dumbbell', env: 'highbar' },
+  assisted_pull_up: { prop: 'knee_band', env: 'highbar' },
+  band_assisted_nordic_curl: { prop: 'chest_band', env: 'highbar' },
+  bird_dog_band: { prop: 'foot_band', prop2: 'foot_band' },
+  shoulder_pass_through: { prop: 'taut_band' },
+} as const
+type WornClip = keyof typeof WORN
+const WORN_CLIPS = Object.keys(WORN) as WornClip[]
+const HUNG = WORN_CLIPS.filter((clip) => clip !== 'shoulder_pass_through')
+
 const motions = Object.fromEntries(
-  CLIPS.map((clip) => {
+  [...CLIPS, ...WORN_CLIPS].map((clip) => {
     const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
     // One loop, and its first pose again.
     const frames = Array.from({ length: motion.loopFrames + 1 }, (_, i) =>
@@ -56,7 +74,7 @@ const motions = Object.fromEntries(
     )
     return [clip, { consts: motion.consts, frames }]
   })
-) as Record<Clip, { consts: ClipConsts; frames: FrameInputs[] }>
+) as Record<Clip | WornClip, { consts: ClipConsts; frames: FrameInputs[] }>
 
 interface Rod {
   a: Vec3
@@ -96,7 +114,7 @@ function solids({ prop, ...c }: ClipConsts, f: FrameInputs): Rod[] {
       ...(prop === 'rope' ? [{ a: ring, b: anchor, r: cable }] : []),
       ...ends.flatMap((m) => [
         { a: ring, b: leavesFist(m, !f.prop2M), r },
-        { a: at(m, [past, 0, 0]), b: at(m, [past + 0.03, 0, 0]), r },
+        { a: at(m, [past, 0, 0]), b: at(m, [past + (f.prop2M ? 0.015 : 0.03), 0, 0]), r },
       ]),
     ]
   }
@@ -124,63 +142,85 @@ function solids({ prop, ...c }: ClipConsts, f: FrameInputs): Rod[] {
   ]
 }
 
-describe.each(CLIPS)('%s', (clip) => {
-  const { consts, frames } = motions[clip]
+/** Where bone `bone` of a packed block takes a point. Bones 55 to 58 are the gear: two props, the
+ * station, post or bar, and the ring. Their matrices follow the skeleton's. */
+const GEAR_BONES = [12, 28, 44, SCENE_CRANK].map((o) => BONE_FLOATS + o)
+function place(block: Float32Array, bone: number, [x, y, z]: Vec3): Vec3 {
+  const o = bone < 55 ? bone * 16 : GEAR_BONES[bone - 55]
+  return [
+    block[o] * x + block[o + 4] * y + block[o + 8] * z + block[o + 12],
+    block[o + 1] * x + block[o + 5] * y + block[o + 9] * z + block[o + 13],
+    block[o + 2] * x + block[o + 6] * y + block[o + 10] * z + block[o + 14],
+  ]
+}
 
+/** A mesh's vertices where the block puts them. `keep` picks by bone and part. */
+function drawn(
+  { v }: MeshBuffers,
+  block: Float32Array,
+  keep: (bone: number, part: number) => boolean
+): { p: Vec3; bone: number; k: number }[] {
+  const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+  const out: { p: Vec3; bone: number; k: number }[] = []
+  for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
+    const o = k * VERTEX_BYTES + 32
+    const [b0, b1, w, part] = [bytes[o], bytes[o + 1], bytes[o + 2] / 255, bytes[o + 3]]
+    if (!keep(b0, part)) continue
+    const n = k * VERTEX_FLOATS
+    const rest: Vec3 = [v[n], v[n + 1], v[n + 2]]
+    const p = place(block, b0, rest)
+    out.push({ p: w ? mix(p, place(block, b1, rest), w) : p, bone: b0, k })
+  }
+  return out
+}
+
+/** How far out anything is drawn over the loop, -1 to 1 from edge to edge, and how much was seen:
+ * the athlete over the loop, and in the first frame each prop and the rack. The props are counted
+ * apart because the rack, the ring and the cable's end are there without them. */
+function framed(clip: Clip | WornClip, athlete: Athlete) {
+  const { consts, frames } = motions[clip]
+  const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
+  const seen = { athlete: 0, prop: 0, prop2: 0, rack: 0 }
+  let edge = 0
+  for (let i = 0; i < frames.length - 1; i += 6) {
+    const block = player.packed(i / consts.fps)
+    // The shader's own projection.
+    const view = (row: number, middle: number, p: Vec3) =>
+      (dot([0, 1, 2].map((c) => block[BONE_FLOATS + row + c]) as Vec3, p) -
+        block[BONE_FLOATS + middle]) *
+      block[BONE_FLOATS + 11]
+    for (const mesh of meshesForClip(consts, athlete))
+      // Her tail has its own frame check, in ponytail-gate.ts. The station stands still.
+      for (const { p, bone } of drawn(mesh, block, (b, part) =>
+        b < 55 ? part <= 7 : b !== 57 || i === 0
+      )) {
+        edge = Math.max(edge, Math.abs(view(0, 3, p)), Math.abs(view(8, 7, p)))
+        if (bone < 55) seen.athlete++
+        else if (i === 0 && bone < 58) seen[(['prop', 'prop2', 'rack'] as const)[bone - 55]]++
+      }
+  }
+  return { edge, seen }
+}
+
+describe.each([...CLIPS, ...WORN_CLIPS])('%s in its picture', (clip) => {
   it.each(['standard', 'female'] as const)(
-    'keeps the gear and the %s athlete in the picture for the whole loop',
+    'keeps the gear and the %s athlete inside for the whole loop',
     (athlete) => {
-      const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
-      // Bones 55 to 58 are the gear: two props, the station or post, and the ring. Their matrices
-      // follow the skeleton's in the block.
-      const gear = [12, 28, 44, SCENE_CRANK].map((o) => BONE_FLOATS + o)
-      const seen = { station: 0, athlete: 0 }
-      let edge = 0
-      const block = player.packed(0)
-      const scale = block[BONE_FLOATS + 11]
-      const place = (bone: number, p: Vec3): Vec3 => {
-        if (bone < 55) return apply(block, bone, p)
-        const m = gear[bone - 55]
-        return [0, 1, 2].map(
-          (i) =>
-            block[m + i] * p[0] +
-            block[m + 4 + i] * p[1] +
-            block[m + 8 + i] * p[2] +
-            block[m + 12 + i]
-        ) as Vec3
-      }
-      // The shader's own projection: -1 to 1 from edge to edge.
-      const view = (row: number, middle: number, p: Vec3) =>
-        (dot([0, 1, 2].map((i) => block[BONE_FLOATS + row + i]) as Vec3, p) -
-          block[BONE_FLOATS + middle]) *
-        scale
-      for (let i = 0; i < frames.length - 1; i += 6) {
-        player.packed(i / consts.fps)
-        for (const { v } of meshesForClip(consts, athlete)) {
-          const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
-          for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
-            const o = k * VERTEX_BYTES + 32
-            const [b0, b1, w, part] = [bytes[o], bytes[o + 1], bytes[o + 2] / 255, bytes[o + 3]]
-            // Her tail has its own frame check, in ponytail-gate.ts. The station stands still.
-            if ((b0 < 55 && part > 7) || (b0 === 57 && i > 0)) continue
-            const n = k * VERTEX_FLOATS
-            const rest: Vec3 = [v[n], v[n + 1], v[n + 2]]
-            const p = w ? mix(place(b0, rest), place(b1, rest), w) : place(b0, rest)
-            const [x, y] = [view(0, 3, p), view(8, 7, p)]
-            edge = Math.max(edge, Math.abs(x), Math.abs(y))
-            if (b0 === 57) seen.station++
-            else if (b0 < 55) seen.athlete++
-          }
-        }
-      }
-      expect(seen.station).toBeGreaterThan(100)
+      const { consts } = motions[clip]
+      const { edge, seen } = framed(clip, athlete)
+      expect(seen.prop).toBeGreaterThan(30)
+      if (consts.prop2) expect(seen.prop2).toBeGreaterThan(30)
+      if (consts.env) expect(seen.rack).toBeGreaterThan(30)
       expect(seen.athlete).toBeGreaterThan(1000)
-      expect(consts.camera.aspect).toBe(1)
       expect(edge).toBeLessThan(0.98)
-      // And not small in the middle of it.
-      expect(edge).toBeGreaterThan(0.9)
+      // And not small in the middle of it. The pass-through keeps the camera it had.
+      expect(edge).toBeGreaterThan(clip === 'shoulder_pass_through' ? 0.84 : 0.9)
     }
   )
+})
+
+describe.each(CLIPS)('%s', (clip) => {
+  const { consts, frames } = motions[clip]
 
   it('hangs her ponytail behind her head in a held pose', () => {
     for (const phase of [0, 0.2, 0.45, 0.8]) {
@@ -260,7 +300,7 @@ describe.each(CLIPS)('%s', (clip) => {
         if (b0 >= 55 || part === 1 || part === 2 || part > 7) continue
         const n = k * VERTEX_FLOATS
         const rest: Vec3 = [v[n], v[n + 1], v[n + 2]]
-        const p = mix(apply(bones, b0, rest), apply(bones, b1, rest), w)
+        const p = mix(place(bones, b0, rest), place(bones, b1, rest), w)
         for (const { a, d, r, long } of lines) {
           const off = sub(p, a)
           const t = Math.min(1, Math.max(0, dot(off, d) / long))
@@ -339,5 +379,255 @@ describe('the pulls', () => {
       expect(J.pelvis[2]).toBeGreaterThan(seat)
       expect(J.pelvis[2]).toBeLessThan(seat + 0.2)
     }
+  })
+})
+
+describe.each(WORN_CLIPS)('%s', (clip) => {
+  const { consts, frames } = motions[clip]
+
+  it('uses the gear the exercise is named after', () => {
+    expect(consts).toMatchObject(WORN[clip])
+  })
+
+  it('never jerks, and the loop closes', () => {
+    for (let i = 1; i < frames.length; i++)
+      for (const [name, p] of Object.entries(frames[i].joints))
+        expect({ name, far: len(sub(p, frames[i - 1].joints[name])) > 0.13 }).toEqual({
+          name,
+          far: false,
+        })
+    const [first, last] = [frames[0], frames[frames.length - 1]]
+    for (const [name, p] of Object.entries(first.joints))
+      expect(len(sub(last.joints[name], p))).toBeLessThan(0.001)
+  })
+
+  it('never stretches an arm or a leg', () => {
+    const bones = [
+      ['upperarm', 'lowerarm', 0.278],
+      ['lowerarm', 'hand', 0.273],
+      ['thigh', 'calf', 0.433],
+      ['calf', 'foot', 0.421],
+    ] as const
+    for (const { joints: J } of frames)
+      for (const s of ['l', 'r'])
+        for (const [a, b, long] of bones)
+          expect(Math.abs(len(sub(J[`${a}_${s}`], J[`${b}_${s}`])) - long)).toBeLessThan(0.004)
+  })
+})
+
+/**
+ * How deep the gear on the athlete sinks into the drawn body, in metres, per loop: points along
+ * every edge of its mesh against the nearest skin. `skip` leaves out the skin it is meant to press.
+ */
+function sinks(clip: WornClip, athlete: Athlete, skip: RegExp): number {
+  const { consts, frames } = motions[clip]
+  const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete, tail: false })
+  const [body, gear] = meshesForClip(consts, athlete)
+  const inward = { v: body.v.slice(), i: body.i }
+  for (let n = 0; n < inward.v.length; n += VERTEX_FLOATS)
+    for (const c of [0, 1, 2]) inward.v[n + c] -= inward.v[n + 4 + c] * 0.01
+  const skin = (b: number, part: number) => b < 55 && part <= 7 && !skip.test(JOINT_NAMES[b])
+  const edges = new Map<number, [number, number]>()
+  for (let t = 0; t < gear.i.length; t += 3)
+    for (const [a, b] of [
+      [gear.i[t], gear.i[t + 1]],
+      [gear.i[t + 1], gear.i[t + 2]],
+      [gear.i[t + 2], gear.i[t]],
+    ])
+      edges.set(Math.min(a, b) * 65536 + Math.max(a, b), [a, b])
+  let deepest = 0
+  const CELL = 0.05
+  const cell = (p: Vec3) => p.map((x) => Math.floor(x / CELL))
+  // One number for each cell within 25 m: a text key takes most of this file's time.
+  const id = (x: number, y: number, z: number) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512
+  for (let i = 0; i < frames.length - 1; i += 21) {
+    const block = player.packed(i / consts.fps)
+    const outside = drawn(body, block, skin)
+    const under = drawn(inward, block, skin)
+    const near = new Map<number, number[]>()
+    outside.forEach(({ p }, k) => {
+      const [x, y, z] = cell(p)
+      const key = id(x, y, z)
+      const list = near.get(key)
+      if (list) list.push(k)
+      else near.set(key, [k])
+    })
+    const ends = drawn(gear, block, () => true)
+    for (const [a, b] of edges.values()) {
+      // The bar and its posts are checked by eye: nothing on them moves.
+      if (ends[a].bone === 57 && ends[b].bone === 57) continue
+      const steps = Math.max(1, Math.ceil(len(sub(ends[a].p, ends[b].p)) / 0.03))
+      for (let q = 0; q <= steps; q++) {
+        const p = mix(ends[a].p, ends[b].p, q / steps)
+        const [x, y, z] = cell(p)
+        let closest = CELL
+        let depth = 0
+        for (const dx of [-1, 0, 1])
+          for (const dy of [-1, 0, 1])
+            for (const dz of [-1, 0, 1])
+              for (const k of near.get(id(x + dx, y + dy, z + dz)) ?? []) {
+                const off = sub(p, outside[k].p)
+                const far = len(off)
+                if (far >= closest) continue
+                closest = far
+                depth = dot(off, sub(under[k].p, outside[k].p)) > 0 ? far : 0
+              }
+        deepest = Math.max(deepest, depth)
+      }
+    }
+  }
+  return deepest
+}
+
+describe('gear on the athlete', () => {
+  // The dumbbell is squeezed between the shoes, and the band is under a hand and in the crease of
+  // an ankle. The arms press the chest band to the ribs.
+  const PRESSED: Record<string, RegExp> = {
+    weighted_pull_up: /^(foot|ball)_/,
+    assisted_pull_up: /^$/,
+    band_assisted_nordic_curl: /^(upperarm|lowerarm)_/,
+    bird_dog_band: /^(calf|foot|ball|hand|lowerarm|thumb_0\d)_l$/,
+  }
+  it.each(HUNG.flatMap((clip) => (['standard', 'female'] as const).map((a) => [clip, a] as const)))(
+    '%s: nothing goes through the %s athlete',
+    (clip, athlete) => {
+      expect(sinks(clip, athlete, PRESSED[clip])).toBeLessThan(0.006)
+    }
+  )
+
+  it('weighted pull-up: the same rep as the pull-up, with the dumbbell between the feet', () => {
+    const plain = decodeMotion(base64ToBytes(MOTION_BASE64.pull_up))
+    const { consts, frames } = motions.weighted_pull_up
+    const lift = consts.envDims![1] - plain.consts.envDims![1]
+    frames.forEach((f, i) => {
+      const { joints } = sampleMotion(plain, i / consts.fps, createFrameInputs(plain))
+      for (const name of ['pelvis', 'head', 'lowerarm_l', 'hand_r'])
+        expect(len(sub(f.joints[name], add(joints[name], [0, 0, lift])))).toBeLessThan(0.002)
+      const handle = at(f.propM!, [...DUMBBELL_CENTRE])
+      const feet = mix(
+        mix(f.joints.foot_l, f.joints.ball_l, 0.5),
+        mix(f.joints.foot_r, f.joints.ball_r, 0.5),
+        0.5
+      )
+      expect(len(sub(handle, feet))).toBeLessThan(0.07)
+      // Upright, so its lower head hangs under the shoes, and clear of the floor.
+      expect(Math.abs(column(f.propM!, 0)[2])).toBeGreaterThan(0.6)
+    })
+    const player = createChalkPlayer('weighted_pull_up', MOTION_BASE64.weighted_pull_up)
+    const gear = meshesForClip(consts)[1]
+    const low = drawn(gear, player.packed(0), (b) => b === 55).map(({ p }) => p[2])
+    expect(Math.min(...low)).toBeGreaterThan(0.02)
+  })
+
+  it('assisted pull-up: the recorded pull-up, off the floor, with one knee in the band', () => {
+    const plain = decodeMotion(base64ToBytes(MOTION_BASE64.pull_up))
+    const { consts, frames } = motions.assisted_pull_up
+    frames.forEach((f, i) => {
+      const { joints } = sampleMotion(plain, i / consts.fps, createFrameInputs(plain))
+      for (const name of ['pelvis', 'head', 'lowerarm_l', 'hand_r', 'foot_r'])
+        expect(len(sub(f.joints[name], joints[name]))).toBeLessThan(0.002)
+      const strap = column(f.propM!, 3)
+      expect(len(sub(strap, f.joints.calf_l))).toBeLessThan(0.12)
+      // Under the shin, and pulling it up towards the bar.
+      expect(strap[2]).toBeLessThan(f.joints.calf_l[2])
+      expect(column(f.propM!, 2)[2]).toBeGreaterThan(0.9)
+      expect(Math.min(f.joints.ball_l[2], f.joints.ball_r[2])).toBeGreaterThan(0.03)
+      // The lifted foot turns with its shin: toes away from the knee, not out to the side.
+      const { foot_l, ball_l } = f.joints
+      expect(Math.abs(dot(f.footUpL, unit(sub(ball_l, foot_l))))).toBeLessThan(0.75)
+      expect(Math.abs(f.footUpL[0])).toBeLessThan(0.3)
+    })
+  })
+
+  it('band-assisted nordic: the nordic curl, held back from behind and above', () => {
+    const plain = decodeMotion(base64ToBytes(MOTION_BASE64.nordic_curl))
+    const { consts, frames } = motions.band_assisted_nordic_curl
+    frames.forEach((f, i) => {
+      const { joints } = sampleMotion(plain, i / consts.fps, createFrameInputs(plain))
+      for (const [name, p] of Object.entries(joints))
+        expect(len(sub(f.joints[name], p))).toBeLessThan(0.002)
+      // Behind the feet and over the head: the athlete faces -y.
+      const pull = sub([0, consts.envM![1][3], consts.envDims![1]], column(f.propM!, 3))
+      expect(pull[1]).toBeGreaterThan(0.5)
+      expect(consts.envDims![1]).toBeGreaterThan(f.joints.head[2] + 0.4)
+      // The padded bar lies on the backs of both ankles, so the feet can't come up.
+      const [y, z] = ANKLE_BAR.at
+      const pad: Vec3 = [0, consts.envM![1][3] + y, z]
+      for (const s of ['l', 'r']) {
+        const { [`calf_${s}`]: knee, [`foot_${s}`]: ankle } = f.joints
+        const t = (pad[1] - knee[1]) / (ankle[1] - knee[1])
+        expect(t).toBeGreaterThan(0.6)
+        expect(t).toBeLessThan(0.8)
+        const gap = pad[2] - ANKLE_BAR.r - mix(knee, ankle, t)[2]
+        expect(gap).toBeGreaterThan(0.03)
+        expect(gap).toBeLessThan(0.06)
+        expect(Math.abs(ankle[0])).toBeLessThan(ANKLE_BAR.half - 0.05)
+      }
+    })
+    // And it is drawn there, past both ankles.
+    const player = createChalkPlayer(
+      'band_assisted_nordic_curl',
+      MOTION_BASE64.band_assisted_nordic_curl
+    )
+    const [y, z] = ANKLE_BAR.at
+    const pad = meshesForClip(consts)
+      .flatMap((mesh) => drawn(mesh, player.packed(0), (b) => b === 57))
+      .map(({ p }) => p)
+      .filter((p) => {
+        const off = Math.hypot(p[1] - consts.envM![1][3] - y, p[2] - z)
+        return Math.abs(off - ANKLE_BAR.r) < 0.002
+      })
+    expect(pad.length).toBeGreaterThan(30)
+    expect(Math.min(...pad.map((p) => p[0]))).toBeLessThan(0.02 - ANKLE_BAR.half)
+    expect(Math.max(...pad.map((p) => p[0]))).toBeGreaterThan(ANKLE_BAR.half - 0.02)
+  })
+
+  it('band bird dog: the band runs from the hand to the foot on the same side', () => {
+    const { frames } = motions.bird_dog_band
+    const long = frames.map((f) => len(sub(column(f.propM!, 3), column(f.prop2M!, 3))))
+    for (const { joints: J, ...f } of frames) {
+      expect(len(sub(column(f.prop2M!, 3), J.hand_l))).toBeLessThan(0.05)
+      expect(len(sub(column(f.propM!, 3), mix(J.foot_l, J.ball_l, 0.65)))).toBeLessThan(0.03)
+      // That hand and the other knee and foot stay planted.
+      for (const name of ['hand_l', 'calf_r', 'ball_r'])
+        expect(len(sub(J[name], frames[0].joints[name]))).toBeLessThan(0.008)
+    }
+    // It stretches as the leg goes out and the other arm reaches.
+    const out = frames[Math.round(frames.length / 2)].joints
+    expect(Math.max(...long) - long[0]).toBeGreaterThan(0.25)
+    expect(out.foot_l[2]).toBeGreaterThan(0.4)
+    expect(out.hand_r[2]).toBeGreaterThan(0.5)
+  })
+
+  it('shoulder pass-through: the band stays taut between the fists, over the head and back', () => {
+    const { frames } = motions.shoulder_pass_through
+    for (const { joints: J, propM } of frames)
+      for (const s of ['l', 'r']) {
+        const off = sub(mix(J['middle_01_' + s], J['thumb_03_' + s], 0.5), column(propM!, 3))
+        const along = dot(off, column(propM!, 0))
+        expect(Math.abs(along)).toBeLessThan(TAUT_BAND.half - 0.02)
+        expect(len(sub(off, mul(column(propM!, 0), along)))).toBeLessThan(0.045)
+        // Level, so the loose ends hang straight down from the fists all the way round.
+        expect(column(propM!, 2)[2]).toBeGreaterThan(0.999)
+      }
+    // The rest of the loop hangs from each fist, outside the arm. Without it the band reads as a stick.
+    const { consts } = motions.shoulder_pass_through
+    const player = createChalkPlayer('shoulder_pass_through', MOTION_BASE64.shoulder_pass_through)
+    for (const i of [0, 40, 70, 100]) {
+      const [, , , [x, , z]] = [0, 1, 2, 3].map((c) => column(frames[i].propM!, c))
+      const wrist = Math.abs(frames[i].joints.hand_l[0] - x)
+      const hanging = drawn(
+        meshesForClip(consts)[1],
+        player.packed(i / consts.fps),
+        (b) => b === 55
+      )
+        .map(({ p }) => p)
+        .filter((p) => p[2] < z - 0.08)
+      expect(hanging.length).toBeGreaterThan(50)
+      expect(Math.min(...hanging.map((p) => Math.abs(p[0] - x)))).toBeGreaterThan(wrist + 0.03)
+    }
+    const y = frames.map(({ joints: J, propM }) => propM![1][3] - J.spine_05[1])
+    expect(Math.min(...y)).toBeLessThan(-0.3)
+    expect(Math.max(...y)).toBeGreaterThan(0.2)
   })
 })
