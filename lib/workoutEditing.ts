@@ -163,9 +163,10 @@ export function editingStep(editing: Editing, event: EditingEvent): Editing {
 }
 
 /** What a start sends: the draft, and the rows the athlete is looking at. */
-export const startOf = ({ workout, planKey, screen: { draft } }: Editing) => ({
+export const startOf = ({ workout, planKey, sync, screen: { draft } }: Editing) => ({
   draft,
   planKey,
+  baseVersion: sync.version,
   shown: shownRows(rowsOf(workout, draft)),
 })
 

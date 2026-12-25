@@ -5,7 +5,8 @@ url: ${VERIFY_URL}
 # is always Back Squat, Trap Bar Deadlift, Walking Lunge … in 45 minutes.
 #
 # A control with a label is found by that label on web and by its testID on a phone,
-# so each id takes either.
+# so each id takes either. That proves a control is there, not what its label says: where the
+# words matter (the time, the sets, "Set by you"), the id is the label alone. This flow is web only.
 - extendedWaitUntil:
     visible:
       id: today-workout-card
@@ -15,16 +16,16 @@ url: ${VERIFY_URL}
     id: "today-open-workout|.*Open workout\\."
 - extendedWaitUntil:
     visible:
-      id: "workout-lift-back_squat-press|Back Squat\\. 3 sets of .+"
+      id: "Back Squat\\. 3 sets of .+"
     timeout: 30000
 - assertVisible:
-    id: "workout-clock-open|45 minutes\\. Open the clock"
+    id: "45 minutes\\. Open the clock"
 - assertNotVisible: 'Undo'
 - takeScreenshot: 01-as-planned
 
 # Type 90: exercises join, in the overtime colour, and the clock says so
 - tapOn:
-    id: "workout-clock-open|45 minutes\\. Open the clock"
+    id: "45 minutes\\. Open the clock"
 - tapOn:
     id: 'workout-clock-type|Type the minutes'
 - extendedWaitUntil:
@@ -74,7 +75,7 @@ url: ${VERIFY_URL}
 
 # Down to 45: what the app added leaves, and the one that was changed stays
 - tapOn:
-    id: "workout-clock-open|90 minutes\\. Overtime\\. Open the clock"
+    id: "90 minutes\\. Overtime\\. Open the clock"
 - tapOn:
     id: 'workout-clock-type|Type the minutes'
 - extendedWaitUntil:
@@ -92,12 +93,12 @@ url: ${VERIFY_URL}
     id: workout-detail-title
 - extendedWaitUntil:
     visible:
-      id: "workout-clock-open|45 minutes\\. Open the clock"
+      id: "45 minutes\\. Open the clock"
     timeout: 10000
 - repeat:
     while:
       notVisible:
-        id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. 4 sets .+Set by you"
+        id: "Side Plank Hip Dip\\. 4 sets .+Set by you"
     times: 4
     commands:
       - swipe:
@@ -105,7 +106,7 @@ url: ${VERIFY_URL}
           end: 50%, 25%
           duration: 400
 - assertVisible:
-    id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. 4 sets .+Set by you"
+    id: "Side Plank Hip Dip\\. 4 sets .+Set by you"
 - assertNotVisible:
     id: "workout-lift-lateral_step_up-press|Lateral Step-Up\\. .+"
 - takeScreenshot: 05-the-changed-one-stays
@@ -197,7 +198,7 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: "workout-lift-dead_bug-press|Dead Bug\\. .+Set by you"
+        id: "Dead Bug\\. .+Set by you"
     times: 4
     commands:
       - swipe:
@@ -205,7 +206,7 @@ url: ${VERIFY_URL}
           end: 50%, 25%
           duration: 400
 - assertVisible:
-    id: "workout-lift-dead_bug-press|Dead Bug\\. .+Set by you"
+    id: "Dead Bug\\. .+Set by you"
 - takeScreenshot: 09-added
 
 # Back to Today, which starts the workout as it was changed

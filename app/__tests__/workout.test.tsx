@@ -105,6 +105,11 @@ jest.mock('../../convex/_generated/api', () => ({
   },
 }))
 
+let mockOffline = false
+jest.mock('../../hooks/useOffline', () => ({
+  ...jest.requireActual('../../hooks/useOffline'),
+  useOfflineLine: () => mockOffline,
+}))
 let mockFocused = true
 jest.mock('expo-router', () => ({
   useIsFocused: () => mockFocused,
@@ -209,6 +214,7 @@ const plain = { ...startOf(opened), device: 'this-phone' }
 describe('A workout', () => {
   beforeEach(() => {
     mockFocused = true
+    mockOffline = false
     jest.clearAllMocks()
     mockStorage.clear()
     resetProgramReturn()
@@ -314,6 +320,60 @@ describe('A workout', () => {
       }
     })
 
+    it('gives a save its full time once the connection is back', async () => {
+      jest.useFakeTimers()
+      try {
+        mockSave.mockReturnValueOnce(new Promise(() => {}))
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        mockOffline = true
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        await act(async () => jest.advanceTimersByTimeAsync(20_000))
+        mockOffline = false
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await act(async () => jest.advanceTimersByTimeAsync(9_000))
+        expect(view.queryByTestId('workout-retry')).toBeNull()
+        await act(async () => jest.advanceTimersByTimeAsync(2_000))
+        expect(view.getByTestId('workout-retry')).toBeTruthy()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('saves a change made just before leaving, also while the plan loads again', async () => {
+      const view = await renderRoute()
+      mockQueries.forWorkout = undefined
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-remove'))
+      expect(mockSave).not.toHaveBeenCalled()
+      await act(async () => view.unmount())
+      expect(mockSave).toHaveBeenCalledTimes(1)
+      expect(mockSave.mock.lastCall![0]).toMatchObject({ slot })
+    })
+
+    it('is done with a change that Start took along: doing it again opens the plan', async () => {
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-remove'))
+      await start(view)
+      expect(await keptDrafts.read('user_1:template_1:')).toBeNull()
+      // Finished in Execute, then done again
+      mockQueries.getSessionForTemplate = { _id: 'session_9', status: 'completed' }
+      mockQueries.getLastCompletedSessionForTemplate = {
+        _id: 'session_9',
+        status: 'completed',
+        startedAt: 1,
+        completedAt: 2,
+        totalDurationSeconds: 60,
+        exercises: [],
+      }
+      await act(async () => view.rerender(<WorkoutRoute />))
+      await press(view, 'workout-review-again')
+      expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+      expect(mockSave).not.toHaveBeenCalled()
+    })
+
     it('opens with a change the server never got', async () => {
       const draft = {
         ...planDraft(GYM),
@@ -408,6 +468,9 @@ describe('A workout', () => {
       await press(view, 'workout-equipment-home')
       // The server hasn't answered: the rows are still the gym's
       expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+      // and Start waits for the ones that were picked
+      await start(view)
+      expect(mockStart).not.toHaveBeenCalled()
       const home = serverWorkout('lower', {}, [HOME])
       const atHome = openEditing(home, 'this-phone', null)
       // As the server answers for home with nothing ticked yet

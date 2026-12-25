@@ -3,7 +3,7 @@
  * just happened go in, the next step comes out. It starts no timer and calls no
  * server; `useDraftSaving` does both.
  */
-import { isSame, onNewPlan, type Draft, type Workout } from './workoutDraft'
+import { brokenRule, isSame, onNewPlan, type Draft, type Workout } from './workoutDraft'
 
 /** A change the server doesn't have yet, and the plan it was made on. */
 export interface Unsaved {
@@ -70,8 +70,9 @@ export function syncStep(sync: DraftSync, event: SyncEvent): DraftSync {
       const known = Math.max(version, event.version)
       const mine = unsavedIn(sync)
       if (!mine || isSame(mine, event.sent)) return { is: 'saved', version: known }
-      // Something newer is already going, or was changed since
-      return isOnItsWay(sync, event.sent)
+      // Changed since: that goes next, also when this answer came too late. Unless a newer try
+      // is already on its way
+      return isOnItsWay(sync, event.sent) || sync.is === 'failed'
         ? { is: 'waiting', version: known, mine }
         : { ...sync, version: known }
     }
@@ -149,9 +150,10 @@ export function openingDraft(
   const { saved, planKey } = server
   const version = saved?.version ?? 0
   const isNewest = kept && (kept.version === version || (saved && saved.savedBy === device))
-  if (kept && isNewest) {
-    const isSamePlan = kept.planKey === planKey
-    const draft = isSamePlan ? kept.draft : onNewPlan(workout, kept.draft)
+  const isSamePlan = kept?.planKey === planKey
+  const draft = kept && (isSamePlan ? kept.draft : onNewPlan(workout, kept.draft))
+  // One the rules no longer allow could be neither saved nor started
+  if (draft && isNewest && !brokenRule(workout, draft)) {
     if (saved && isSame(saved.draft, draft)) return { draft, sync: startSync(version), note: null }
     return {
       draft,

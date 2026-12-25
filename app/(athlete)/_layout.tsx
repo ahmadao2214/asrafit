@@ -34,7 +34,7 @@ export function AthleteTabBar(props: AthleteTabBarProps) {
  *
  * Tabs: Today, Program, History, Profile (the system TabBar,
  * components/system/TabBar). Workout, Training Science, Settings and What's new are routes
- * in the navigator with no tab of their own; Workout detail screens are a Stack
+ * in the navigator with no tab of their own; workout screens are a Stack
  * in app/(athlete)/workout/_layout.tsx, following Expo Router's pattern for
  * stacks inside tabs.
  *

@@ -222,9 +222,25 @@ export const editedArg = {
       planKey: v.string(),
       /** Every row still in the workout, the warm-up included. */
       shown: v.array(shownRowValidator),
+      /** The version it was made from, 0 for none (see `isOutdated`). */
+      baseVersion: v.number(),
       device: v.string(),
     })
   ),
+}
+
+/** Whether another device saved since the version a change was made from. */
+const isOutdated = (
+  stored: Pick<Doc<'workout_drafts'>, 'version' | 'savedBy'> | null,
+  change: { baseVersion: number; device: string }
+) => !!stored && stored.version !== change.baseVersion && stored.savedBy !== change.device
+
+/** Refuses a start with changes older than the saved ones. */
+export function requireNewest(
+  stored: Parameters<typeof isOutdated>[0],
+  edited: Parameters<typeof isOutdated>[1]
+) {
+  if (isOutdated(stored, edited)) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
 }
 
 /** A row of a workout about to start. */
@@ -323,7 +339,12 @@ export function draftedWorkout(source: WorkoutSource, saved: Doc<'workout_drafts
     minutes: minutesShown(workout, draft),
     draft,
     /** What a start of it sends, with the device added. */
-    edited: { draft, planKey, shown: shownRows(rowsOf(workout, draft)) },
+    edited: {
+      draft,
+      planKey,
+      shown: shownRows(rowsOf(workout, draft)),
+      baseVersion: saved.version,
+    },
     /** Every main row in the order shown, the ones left out too, for a new order. */
     mainIds: mainRows(rowsOf(workout, draft)).map((row) => row.id),
   }
@@ -541,7 +562,7 @@ export const save = mutation({
     // Finished, or gone at a check-in, since this one was made
     if (!stored && args.baseVersion > 0)
       return { saved: false as const, why: 'gone' as const, version }
-    if (version !== args.baseVersion && stored?.savedBy !== args.device) {
+    if (isOutdated(stored, args)) {
       return { saved: false as const, why: 'newer draft' as const, version }
     }
     const { profile } = await startDoseProfile(ctx, user._id, program, template, args, {

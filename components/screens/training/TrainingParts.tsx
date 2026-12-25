@@ -106,13 +106,7 @@ export interface TrainingScreenProps {
    */
   scroll?: Pick<
     ScrollViewProps,
-    | 'scrollEnabled'
-    | 'onScroll'
-    | 'onLayout'
-    | 'onContentSizeChange'
-    | 'scrollEventThrottle'
-    | 'onTouchStart'
-    | 'onTouchEnd'
+    'scrollEnabled' | 'onScroll' | 'onLayout' | 'onContentSizeChange' | 'scrollEventThrottle'
   > & { ref?: React.Ref<React.ComponentRef<typeof ScrollView>> }
   testID: string
   children: ReactNode

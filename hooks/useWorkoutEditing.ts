@@ -35,6 +35,13 @@ interface Phone {
   kept: Kept | null
 }
 
+interface Open {
+  visit: string
+  editing: Editing
+  /** The copy it is saved for. Kept while another place's plan loads. */
+  slot: WorkoutSlot | null
+}
+
 /**
  * The workout as the athlete changes it: loads its plan and what was saved,
  * keeps every change on the phone until the server has it, and saves it. Null
@@ -57,12 +64,16 @@ export function useWorkoutEditing({
 }) {
   const visit = enabled && userId && templateId ? draftOf(userId, templateId, slot) : null
   const [phone, setPhone] = useState<Phone | null>(null)
-  const [state, setState] = useState<{ visit: string; editing: Editing } | null>(null)
+  const [state, setState] = useState<Open | null>(null)
   const editing = state && state.visit === visit ? state.editing : null
   /** A place asked for that the phone has no plan of yet. */
   const [heading, setHeading] = useState<EquipmentSetup | null>(null)
 
+  /** Start took the changes along: nothing of this visit is kept or saved any more. */
+  const isTaken = useRef(false)
+
   useEffect(() => {
+    isTaken.current = false
     if (!visit) return
     let isOver = false
     void Promise.all([keptDrafts.device(), keptDrafts.read(visit)]).then(([device, kept]) => {
@@ -106,9 +117,14 @@ export function useWorkoutEditing({
       was && was.visit === ready.visit
         ? {
             ...was,
+            slot: server.slot ?? was.slot,
             editing: editingStep(was.editing, { type: 'SERVER', server, device: ready.device }),
           }
-        : { visit: ready.visit, editing: openEditing(server, ready.device, ready.kept) }
+        : {
+            visit: ready.visit,
+            slot: server.slot,
+            editing: openEditing(server, ready.device, ready.kept),
+          }
     )
   }, [server, ready])
 
@@ -133,7 +149,7 @@ export function useWorkoutEditing({
   // ── Saving ───────────────────────────────────────────────────────────────
 
   const saveDraft = useMutation(api.workoutDrafts.save)
-  const savedSlot = server?.slot ?? undefined
+  const savedSlot = (editing && state?.slot) ?? undefined
   const status = editing?.sync
   const send = useCallback(
     async ({ draft, planKey }: Unsaved, baseVersion: number) => {
@@ -180,7 +196,7 @@ export function useWorkoutEditing({
   }, [sending, sync])
   // With no connection the app's own line says so, and the save goes out when it is back
   const offline = useOfflineLine()
-  const isLate = useSlow(sending !== null, NO_ANSWER_MS) && !offline
+  const isLate = useSlow(sending !== null && !offline, NO_ANSWER_MS)
   useEffect(() => {
     if (isLate && sending) sync({ type: 'NO_ANSWER', sent: sending })
   }, [isLate, sending, sync])
@@ -190,7 +206,7 @@ export function useWorkoutEditing({
   const version = status?.version ?? 0
   const isOpen = editing !== null
   useEffect(() => {
-    if (!visit || !isOpen) return
+    if (!visit || !isOpen || isTaken.current) return
     void (unsaved
       ? keptDrafts.keep(visit, { ...unsaved, version }).catch(() => undefined)
       : keptDrafts.forget(visit).catch(() => undefined))
@@ -203,6 +219,7 @@ export function useWorkoutEditing({
     if (focused) return
     // The other tabs show this workout too, so they get it now
     act({ type: 'SETTLE' })
+    act({ type: 'CLOSE' })
     sync({ type: 'SEND' })
   }, [focused, act, sync])
   const last = useRef({ waiting, send })
@@ -210,7 +227,7 @@ export function useWorkoutEditing({
   useEffect(
     () => () => {
       const { waiting: mine, send: go } = last.current
-      if (mine) void go(mine, base.current).catch(() => undefined)
+      if (mine && !isTaken.current) void go(mine, base.current).catch(() => undefined)
     },
     [visit]
   )
@@ -244,8 +261,9 @@ export function useWorkoutEditing({
     setPlace,
     retry: () => sync({ type: 'SEND' }),
     settled,
-    /** The start took the changes along: the phone lets go of its copy. */
-    forgetKept: () => {
+    /** The start took the changes along: the phone lets go of its copy, before the screen moves on. */
+    onStarted: () => {
+      isTaken.current = true
       if (visit) void keptDrafts.forget(visit).catch(() => undefined)
     },
   }

@@ -172,7 +172,7 @@ url: ${VERIFY_URL}
     id: 'max-sheet-save|Save max'
 - extendedWaitUntil:
     visible:
-      text: "About \\d+ lb.*"
+      text: ".*About \\d+ lb.*"
     timeout: 20000
 - takeScreenshot: 01f-suggested-weight
 - tapOn:

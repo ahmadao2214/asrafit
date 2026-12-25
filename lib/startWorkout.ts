@@ -17,7 +17,7 @@ export const LOCKED_PHASE_MESSAGE = 'This phase is locked.'
 
 /**
  * Why a workout in a locked phase can be read but not started: the check-in
- * that unlocks it, or the phase to finish first. Workout detail and Today
+ * that unlocks it, or the phase to finish first. The workout screen and Today
  * read the same words.
  */
 export function lockedPhaseNotice(

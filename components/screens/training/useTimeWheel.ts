@@ -40,7 +40,7 @@ const END_GAP_MS = 400
 
 type WheelEvent = Extract<
   WorkoutEvent,
-  { type: 'TOUCH' | 'PASS' | 'LIFT' | 'TAP_TIME' | 'ARRIVE' | 'TYPE' | 'TYPED' }
+  { type: 'TOUCH' | 'PASS' | 'LIFT' | 'TAP_TIME' | 'ARRIVE' | 'TYPE' | 'TYPING' | 'TYPED' }
 >
 
 /**
@@ -84,6 +84,15 @@ export function useTimeWheel({
   })
   /** The speed the finger left with, for the glide it starts. */
   const flick = useRef<number | null>(null)
+  /** False once the turn was taken from the finger: another place's rows, or another phone's. */
+  const isHeld = useRef(false)
+  const isFinger = turn.is === 'finger'
+  useEffect(() => {
+    if (!isFinger) return
+    return () => {
+      isHeld.current = false
+    }
+  }, [isFinger])
 
   const onStop = useCallback((at: number) => {
     setPassing(at)
@@ -170,6 +179,7 @@ export function useTimeWheel({
     const take = () => {
       cancelAnimation(position)
       drag.isLive = true
+      isHeld.current = true
       drag.at = clamp(position.get(), 0, LAST_STOP)
       drag.stop = stopAt(drag.at)
       feel.current.quiet = false
@@ -177,6 +187,7 @@ export function useTimeWheel({
       live.current.send({ type: 'TOUCH' })
     }
     const release = (now: number) => {
+      if (drag.isLive ? !isHeld.current : live.current.turn.is !== 'gliding') return
       if (!drag.isLive) take()
       const speed = live.current.still ? 0 : flickSpeed(drag.moves, now)
       flick.current = speed
@@ -208,6 +219,7 @@ export function useTimeWheel({
           drag.dx = dx
           return
         }
+        if (!isHeld.current) return
         const was = drag.at
         const { position: next, pushed } = dragged(was, dx - drag.dx)
         drag.at = next

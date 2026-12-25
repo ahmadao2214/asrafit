@@ -4,7 +4,7 @@ import type { WorkoutSlot } from '../convex/trainingDays'
 export type { WorkoutSlot }
 
 /**
- * Workout detail's route for one copy of a workout. A phase longer than four
+ * The workout screen's route for one copy of a workout. A phase longer than four
  * weeks repeats workouts, so the slot (`GPP-3-1`) says which week's copy.
  */
 export function workoutRoute(

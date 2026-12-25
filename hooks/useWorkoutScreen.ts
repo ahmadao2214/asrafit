@@ -146,7 +146,7 @@ export function useWorkoutScreen(
     now,
     enabled: canEdit,
   })
-  const { editing, isGone, settled, forgetKept } = workout
+  const { editing, isGone, settled } = workout
   const act = useCallback(
     (event: WorkoutEvent) => {
       // Start already sent the workout as it was
@@ -202,7 +202,8 @@ export function useWorkoutScreen(
   // ── What the athlete taps ────────────────────────────────────────────────
 
   const start = async () => {
-    if (!template || ending) return
+    // The rows of the place just picked aren't here yet: this would start the ones before it
+    if (!template || ending || workout.heading) return
     setStartError(null)
     const mine = editing && settled ? settled() : null
     await startWorkout({
@@ -214,13 +215,9 @@ export function useWorkoutScreen(
       makeTodayFocus:
         session?.status !== 'completed' && !!todayWorkout && todayWorkout._id !== template._id,
       pausedElsewhere,
+      onStarted: workout.onStarted,
     })
   }
-  // Started: the server has the changes, and the phone lets go of its copy
-  useEffect(() => {
-    if (isPaused) forgetKept()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPaused])
 
   const openMax = (slug: keyof typeof CORE_LIFT_NAMES) =>
     maxSheet.open([{ slug, name: CORE_LIFT_NAMES[slug], value: null, lastUpdated: null }])
@@ -293,7 +290,8 @@ export function useWorkoutScreen(
               editing ? act({ type: 'OPEN', sheet: { is: 'warmup' } }) : setSheet({ is: 'warmup' })
           : undefined,
         primary,
-        starting: isStarting,
+        // Waits too while the place just picked loads
+        starting: isStarting || !!(editing && workout.heading),
         startSlow,
         startError,
         ending,
@@ -337,7 +335,7 @@ export function useWorkoutScreen(
     ? 'signed-out'
     : template === undefined ||
         unlockedPhases === undefined ||
-        (!!slot && session === undefined) ||
+        (template !== null && session === undefined) ||
         (isCompleted && lastCompletedSession === undefined) ||
         (!!ownSessionId && ownSession === undefined) ||
         (canEdit && !editing && !isGone)

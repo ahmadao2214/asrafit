@@ -2,6 +2,7 @@ import React from 'react'
 import { KeyboardAvoidingView, Platform, View } from 'react-native'
 import { ChevronLeft } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
+import { useWhileOpen } from '../../../hooks/useWhileOpen'
 import type { SessionEnding } from '../../../lib/endingSessions'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { STILL_DISCARDING, STILL_FINISHING_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
@@ -105,6 +106,7 @@ export function WorkoutScreen({
     maxSheet?.open ||
     (editing && editing.editing.screen.sheet.is !== 'none')
   )
+  const page = useWhileOpen(howTo, !!howTo?.open)
   // How the button's request is going comes before anything about the rows
   const status =
     ending === 'finishing'
@@ -187,9 +189,9 @@ export function WorkoutScreen({
             sport={sport}
             scheme={scheme}
             open={howTo.open}
-            data={howTo.data}
-            loadingName={howTo.name}
-            demoSlug={howTo.slug}
+            data={page?.data ?? null}
+            loadingName={page?.name}
+            demoSlug={page?.slug}
             athlete={athlete}
             onAddMax={howTo.onAddMax}
             onClose={howTo.onClose}

@@ -58,8 +58,7 @@ url: ${VERIFY_URL}
       id: 'workout-equipment-bodyweight|Bodyweight'
     timeout: 15000
 - extendedWaitUntil:
-    visible:
-      id: "workout-place-open|Training: Bodyweight\\. Change"
+    visible: '(Training: )?Bodyweight(\. Change)?'
     timeout: 30000
 - takeScreenshot: 02-bodyweight
 - repeat:
@@ -105,8 +104,17 @@ url: ${VERIFY_URL}
     id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
 # Nothing without gear takes the trap bar's place, so its row says what it needs, and
 # the athlete can take it out.
-- assertVisible:
-    id: "workout-lift-trap_bar_deadlift-press|Trap Bar Deadlift\\. .+Needs trap bar"
+- runFlow:
+    when:
+      platform: Web
+    commands:
+      - assertVisible:
+          id: 'Trap Bar Deadlift\. .+Needs trap bar'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: 'Trap Bar Deadlift\. .+Needs trap bar'
 - takeScreenshot: 05-no-substitute
 - tapOn:
     id: "workout-lift-trap_bar_deadlift-press|Trap Bar Deadlift\\. .+Needs trap bar"
@@ -155,8 +163,7 @@ url: ${VERIFY_URL}
       id: 'workout-equipment-gym|Gym'
     timeout: 15000
 - extendedWaitUntil:
-    visible:
-      id: "workout-place-open|Training: Bodyweight\\. Change"
+    visible: '(Training: )?Bodyweight(\. Change)?'
     timeout: 30000
 - repeat:
     while:

@@ -420,13 +420,13 @@ export const inspect = internalQuery({
           const template = await ctx.db.get(session.templateId)
           const slots = session.rows ?? template?.exercises
           const mainIndices = slots ? mainTemplateIndices(slots) : null
-          // Rows the athlete took out before Start keep their place, with nothing to log
+          // Rows the athlete took out before Start keep their place, with nothing to log. They
+          // aren't in `mainIndices`
           const isDropped = (index: number) => session.rows?.[index]?.dropped === true
           const prescriptions =
             session.rows ?? savedPrescriptions(session.scalingSnapshot, template?.exercises ?? [])
           const notLogged: number[] = []
           for (const index of mainIndices ?? []) {
-            if (isDropped(index)) continue
             const slot = slots![index]
             const saved = session.exercises[index]
             const intended = prescriptions[index]
@@ -451,7 +451,7 @@ export const inspect = internalQuery({
             ...(fixture
               ? {
                   templateExerciseIds: template?.exercises.map((row) => row.exerciseId) ?? [],
-                  mainIndices,
+                  mainIndices: slots?.flatMap((row, i) => (isWarmupExercise(row) ? [] : [i])) ?? [],
                   droppedIndices: slots?.flatMap((_, i) => (isDropped(i) ? [i] : [])) ?? [],
                   prescriptions: session.scalingSnapshot?.prescriptions ?? [],
                   loggedIndices: session.exercises.flatMap((row, i) =>

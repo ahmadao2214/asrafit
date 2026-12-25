@@ -526,7 +526,10 @@ function TimeField({ wheel, onNote }: { wheel: TimeWheel; onNote: (note: string 
       <TextInput
         autoFocus
         value={text}
-        onChangeText={(next) => setText(next.replace(/\D/g, ''))}
+        onChangeText={(next) => {
+          setText(next.replace(/\D/g, ''))
+          wheel.send({ type: 'TYPING', minutes: typedTime(next).minutes })
+        }}
         onSubmitEditing={() => finish(text)}
         onBlur={() => finish(text)}
         onKeyPress={({ nativeEvent }) => {

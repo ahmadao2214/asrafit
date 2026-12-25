@@ -1,5 +1,5 @@
 import { useReducer } from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act as rnAct, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import { GYM, workoutFixture } from '../../../../jest/workoutFixture'
 import { steppedTime } from '../../../../lib/timeWheel'
@@ -24,8 +24,10 @@ jest.mock('../../../../scripts/verify/targets.mjs', () => ({}))
 
 const workout = workoutFixture('lower')
 let state: WorkoutScreenState
-const onState = jest.fn((now: WorkoutScreenState) => {
+let sendTo: (event: WorkoutEvent) => void
+const onState = jest.fn((now: WorkoutScreenState, send: (event: WorkoutEvent) => void) => {
   state = now
+  sendTo = send
 })
 
 function Clock({ cost = '' }: { cost?: string }) {
@@ -33,7 +35,7 @@ function Clock({ cost = '' }: { cost?: string }) {
     (was: WorkoutScreenState, event: WorkoutEvent) => workoutStep(workout, was, event),
     openWorkout(planDraft(GYM))
   )
-  onState(now)
+  onState(now, send)
   const wheel = useTimeWheel({
     turn: now.turn,
     minutes: minutesShown(workout, shownDraft(workout, now)),
@@ -65,7 +67,53 @@ const act = (view: Awaited<ReturnType<typeof show>>, actionName: string) =>
     nativeEvent: { actionName },
   })
 
+/** One finger on the drum, `dx` from where it went down, as the touch system reports it. */
+const finger = (view: Awaited<ReturnType<typeof show>>, name: string, dx: number, at: number) =>
+  fireEvent(view.getByTestId('workout-clock-wheel'), name, {
+    nativeEvent: { timestamp: at, touches: [{}] },
+    touchHistory: {
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: at,
+      numberActiveTouches: name === 'responderRelease' ? 0 : 1,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: 0,
+          startPageY: 0,
+          startTimeStamp: 0,
+          currentPageX: dx,
+          currentPageY: 0,
+          currentTimeStamp: at,
+          previousPageX: 0,
+          previousPageY: 0,
+          previousTimeStamp: 0,
+        },
+      ],
+    },
+  })
+
 describe('the workout clock', () => {
+  it('turns with a finger, and lets go of it when something else ends the turn', async () => {
+    const view = await show()
+    const began = minutes()
+    const drag = async () => {
+      await finger(view, 'responderGrant', 0, 1000)
+      await finger(view, 'responderMove', -20, 1200)
+      await finger(view, 'responderMove', -160, 1600)
+    }
+    await drag()
+    expect(state.turn.is).toBe('finger')
+    // Another place's rows arrive under the finger
+    await rnAct(async () => sendTo({ type: 'UNDO' }))
+    const taken = state.draft
+    await finger(view, 'responderMove', -400, 1900)
+    await finger(view, 'responderRelease', -400, 2400)
+    expect([state.turn.is, state.draft]).toEqual(['rest', taken])
+    await drag()
+    await finger(view, 'responderRelease', -160, 2600)
+    expect(minutes()).toBeGreaterThan(began)
+  })
+
   it('is a slider that says the time, five minutes a step', async () => {
     const view = await show()
     const began = minutes()

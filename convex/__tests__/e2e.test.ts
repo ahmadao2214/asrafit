@@ -732,6 +732,18 @@ describe('equipment fixture', () => {
         },
       ],
     })
+
+    // Taken out instead, it keeps its place beside its saved exercise
+    await t.run(async (ctx) => {
+      const session = (await ctx.db.get(started.sessionId))!
+      const saved = session.rows!.map((row, i) =>
+        i === gap ? { ...row, dropped: true as const } : row
+      )
+      await ctx.db.patch(session._id, { rows: saved })
+    })
+    expect(await t.query(internal.e2e.inspect, { email })).toMatchObject({
+      sessions: [{ mainIndices: main, droppedIndices: [gap] }],
+    })
     expect(await readWorkout()).toEqual(original)
     await t.mutation(internal.e2e.provision, { ...persona, state: 'onboarded' })
     expect(isEquipmentFixture((await rowsFor(t)).user!)).toBe(false)

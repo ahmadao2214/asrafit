@@ -39,6 +39,8 @@ export interface StartWorkoutRequest {
   makeTodayFocus?: boolean
   /** Another workout is paused: say so and don't start. */
   pausedElsewhere?: boolean
+  /** The server has the workout as it was sent. */
+  onStarted?: () => void
 }
 
 const tellInAlert = (message: string) => alert(message)
@@ -83,6 +85,7 @@ export function useStartWorkout(
       exerciseOrder,
       makeTodayFocus,
       pausedElsewhere,
+      onStarted,
     }: StartWorkoutRequest) => {
       if (inFlight.current) return
       if (pausedElsewhere) {
@@ -106,6 +109,7 @@ export function useStartWorkout(
           ...(edited && { edited: edited as StartEdited }),
           ...equipment,
         })
+        onStarted?.()
         if (result.isExisting === false && period !== null && period === analytics.capturePeriod) {
           analytics.trackWorkoutOpened({
             phase: template.phase,
@@ -127,7 +131,8 @@ export function useStartWorkout(
         }
       } catch (error) {
         console.error('Failed to start workout')
-        onFailed(startErrorMessage(error))
+        // The screen's own line is out of sight once they left it
+        ;(left.current ? tellInAlert : onFailed)(startErrorMessage(error))
       } finally {
         inFlight.current = false
         setStarting(false)

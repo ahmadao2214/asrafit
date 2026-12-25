@@ -1,11 +1,11 @@
 # Android Back
 
-Regression for #446: on Android, the Back button or gesture closed the app from Workout details, with or without a sheet open. Settings and Training Science did the same.
+Regression for #446: on Android, the Back button or gesture closed the app from an opened workout, with or without a sheet open. Settings and Training Science did the same.
 
 ## Sub-features
 
 - `android-back-closes-sheet`: with a sheet open, Back closes the sheet and stays on the screen. Every `SystemSheet` does this.
-- `android-back-workout-detail`: with no sheet open, Back on Workout details goes to the tab the workout was opened from, Today or Program, like the Back at the top left.
+- `android-back-workout-detail`: with no sheet open, Back on a workout goes to the tab the workout was opened from, Today or Program, like the Back at the top left.
 - `android-back-profile-screens`: Back on App settings goes to Profile. Back on Training Science goes to the screen that opened it, App settings or Profile. In Understanding your numbers it goes to Training Science first.
 
 ## How to get to it (user POV)
