@@ -520,7 +520,7 @@ describe('workoutReviewData', () => {
     expect(review.lifts.map((lift) => lift.slug)).toEqual(['back_squat', undefined, undefined])
   })
 
-  it('puts each lift beside its plan, with the load when it has one', () => {
+  it('gives each lift its plan, with the load when it has one', () => {
     expect(review.lifts.map((lift) => lift.plan)).toEqual([
       'Plan 4 × 6 · 135 lb',
       'Plan 3 × 30s',

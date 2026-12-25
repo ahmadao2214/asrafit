@@ -89,7 +89,7 @@ export interface WorkoutReviewData {
   name: string
   /** "45 min · 16 sets logged". */
   meta: string
-  /** What the athlete did, each lift beside its plan. */
+  /** What the athlete did, each lift over its plan. */
   lifts: ReviewLift[]
 }
 

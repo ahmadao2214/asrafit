@@ -6,6 +6,7 @@ import { alternatives } from '../../convex/exerciseSelection'
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../../convex/generateTemplates'
 import { EXERCISES } from '../../convex/seedData'
 import { POSES } from '../../scripts/exercise-art/poses'
+import { STRIP_ATHLETES, STRIP_LAYERS, stripSize } from '../exercisePictureStrip'
 import { FIGURE_MOTION_PENDING, figureClipForSlug } from '../exerciseFigure/clips'
 
 const CATEGORIES = [1, 2, 3, 4, 5, 6, 7] as const
@@ -88,6 +89,19 @@ describe('exercise pictures', () => {
     expect(readdirSync(FILES).sort()).toEqual(expected.sort())
     const required = [...list.matchAll(/exercises\/([\w-]+\.webp)/g)].map(([, file]) => file)
     expect(required.sort()).toEqual(expected)
+  })
+
+  it('is cut where the files were drawn to be cut', () => {
+    // Change the layout and every file has to be drawn again
+    expect(STRIP_ATHLETES).toEqual(['standard', 'female'])
+    expect(STRIP_LAYERS).toEqual(['skin', 'whiteboard', 'chalkboard'])
+    const { width, height } = stripSize(144)
+    const others = readdirSync(FILES).filter((name) => {
+      // A WebP with transparency keeps its size, less one, in its first header
+      const file = readFileSync(resolve(FILES, name))
+      return file.readUIntLE(24, 3) + 1 !== width || file.readUIntLE(27, 3) + 1 !== height
+    })
+    expect(others).toEqual([])
   })
 
   it('never gives two exercises an identical file', () => {

@@ -104,6 +104,9 @@ if (!values.sheet) {
   const all = Object.keys(POSES).sort()
   const kept = new Set(all.map(fileName))
   for (const file of readdirSync(OUT)) if (!kept.has(file)) rmSync(resolve(OUT, file))
+  const drawn = new Set(readdirSync(OUT))
+  const missing = all.filter((slug) => !drawn.has(fileName(slug)))
+  if (missing.length) throw new Error(`Draw these too: ${missing.join(' ')}`)
   const entry = (slug: string) =>
     `  ${/^[a-z]/.test(slug) ? slug : `'${slug}'`}: require('../assets/images/exercises/${fileName(slug)}'),`
   writeFileSync(

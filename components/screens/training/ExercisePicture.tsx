@@ -65,6 +65,8 @@ export function ExercisePicture({
                   layer === 'skin' && { tintColor: skin },
                 ]}
                 resizeMode="stretch"
+                // Android halves a downloaded image to save memory, which would blur it
+                resizeMethod="scale"
                 // Android fades images in unless told not to
                 fadeDuration={0}
                 accessible={false}
