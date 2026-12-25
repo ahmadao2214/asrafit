@@ -60,7 +60,7 @@ module.exports = {
       displayName: 'react-native',
       preset: 'jest-expo',
       // jest-expo names no engine, so Babel rewrote `const [x, y]` and more for engines older than
-      // Node, which made the drawing tests twice as slow. The phone app is built for Hermes.
+      // Node, which took almost half the time of the slowest test. The phone app is built for Hermes.
       transform: {
         [JS_FILES]: [babelJest, { ...options, caller: { ...options.caller, engine: 'hermes' } }],
       },
