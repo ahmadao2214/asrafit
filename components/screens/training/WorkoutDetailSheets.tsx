@@ -7,7 +7,7 @@ import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from
 import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
 import { ExercisePicture } from './ExercisePicture'
-import { ListCard, useWordsWidth } from './TrainingParts'
+import { ListCard, WordsAndValue } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
 export interface WarmupSheetData {
@@ -103,7 +103,6 @@ export function WarmupSheet({
   /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
 }) {
-  const wordsWidth = useWordsWidth()
   return (
     <SystemSheet
       open={open && data !== null}
@@ -148,30 +147,17 @@ export function WarmupSheet({
                     scheme={scheme}
                     testID={`${testID}-step-${step.id}-picture`}
                   />
-                  <XStack
-                    flex={1}
-                    minW={0}
-                    flexWrap="wrap"
-                    items="center"
-                    columnGap="$3"
-                    rowGap="$1"
+                  <WordsAndValue
                     testID={`${testID}-step-${step.id}-words`}
+                    value={
+                      <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={1}>
+                        {step.prescription}
+                      </SectionTitle>
+                    }
                   >
-                    {/* With less room, the amount goes under the name, as on a workout's rows */}
-                    <YStack
-                      grow={1}
-                      shrink={1}
-                      minW={0}
-                      gap="$0.5"
-                      style={{ flexBasis: wordsWidth }}
-                    >
-                      <Body fontWeight="600">{step.name}</Body>
-                      {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
-                    </YStack>
-                    <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={1}>
-                      {step.prescription}
-                    </SectionTitle>
-                  </XStack>
+                    <Body fontWeight="600">{step.name}</Body>
+                    {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
+                  </WordsAndValue>
                 </XStack>
               </YStack>
             ))}

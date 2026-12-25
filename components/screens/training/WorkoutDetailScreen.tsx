@@ -35,7 +35,7 @@ import {
   MIN_TOUCH,
   TrainingScreen,
   ROW_PRESS,
-  useWordsWidth,
+  WordsAndValue,
 } from './TrainingParts'
 import type { ExerciseDetailData, LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
@@ -97,43 +97,35 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
-  // With less, the value goes under the words
-  const wordsWidth = useWordsWidth()
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
       {picture}
-      <XStack
-        flex={1}
-        minW={0}
-        flexWrap="wrap"
-        items="center"
-        columnGap="$3"
-        rowGap="$1"
+      <WordsAndValue
         testID={`${testID}-words`}
+        value={
+          value ? (
+            <SectionTitle
+              numeric
+              accessibilityRole="text"
+              fontWeight="700"
+              // Shrinks only on its own line, where a value wider than the row wraps
+              shrink={1}
+              testID={`${testID}-value`}
+            >
+              {value}
+            </SectionTitle>
+          ) : null
+        }
       >
-        <YStack grow={1} shrink={1} minW={0} gap="$0.5" style={{ flexBasis: wordsWidth }}>
-          <Body fontWeight="600">{title}</Body>
-          {supporting ? (
-            <Supporting numeric testID={`${testID}-supporting`}>
-              {/* A long weight pushes the needs to a second line: break before "Needs", not after */}
-              {supporting.replace(' · Needs ', ' · Needs\u00a0')}
-            </Supporting>
-          ) : null}
-        </YStack>
-        {value ? (
-          <SectionTitle
-            numeric
-            accessibilityRole="text"
-            fontWeight="700"
-            // Shrinks only on its own line, where a value wider than the row wraps
-            shrink={1}
-            testID={`${testID}-value`}
-          >
-            {value}
-          </SectionTitle>
+        <Body fontWeight="600">{title}</Body>
+        {supporting ? (
+          <Supporting numeric testID={`${testID}-supporting`}>
+            {/* A long weight pushes the needs to a second line: break before "Needs", not after */}
+            {supporting.replace(' · Needs ', ' · Needs\u00a0')}
+          </Supporting>
         ) : null}
-      </XStack>
+      </WordsAndValue>
       {grip ? null : (
         <YStack aria-hidden>
           <ChevronRight size={18} color={roles.words} />

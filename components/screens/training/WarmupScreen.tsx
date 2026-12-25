@@ -35,7 +35,7 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ExercisePicture } from './ExercisePicture'
-import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
+import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen, WordsAndValue } from './TrainingParts'
 
 export interface WarmupResult {
   skipped: boolean
@@ -210,10 +210,16 @@ function PhaseCard({
                   size={PICTURE}
                   testID={`${testID}-step-${index}-picture`}
                 />
-                <Body flex={1}>{step.name}</Body>
-                <Supporting numeric shrink={0}>
-                  {warmupStepPrescription(step)}
-                </Supporting>
+                <WordsAndValue
+                  testID={`${testID}-step-${index}-words`}
+                  value={
+                    <Supporting numeric shrink={1}>
+                      {warmupStepPrescription(step)}
+                    </Supporting>
+                  }
+                >
+                  <Body>{step.name}</Body>
+                </WordsAndValue>
               </XStack>
             </YStack>
           ))}

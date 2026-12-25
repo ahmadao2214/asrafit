@@ -40,9 +40,38 @@ export const MIN_TOUCH = 44
  */
 const WORDS_MIN_WIDTH = 112
 
-/** That width at the reader's text size. Words stop growing at their cap, so it does too. */
-export const useWordsWidth = () =>
-  WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
+/**
+ * A row's words with its value on the right, or under them when there is too
+ * little room to leave the words their width.
+ */
+export function WordsAndValue({
+  children,
+  value,
+  testID,
+}: {
+  children: ReactNode
+  value?: ReactNode
+  testID?: string
+}) {
+  // The words stop growing at their cap, so the width they need does too
+  const wordsWidth = WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  return (
+    <XStack
+      flex={1}
+      minW={0}
+      flexWrap="wrap"
+      items="center"
+      columnGap="$3"
+      rowGap="$1"
+      testID={testID}
+    >
+      <YStack grow={1} shrink={1} minW={0} gap="$0.5" style={{ flexBasis: wordsWidth }}>
+        {children}
+      </YStack>
+      {value}
+    </XStack>
+  )
+}
 
 /**
  * Style for a pressable row. On web a `button` role renders a <button>, whose

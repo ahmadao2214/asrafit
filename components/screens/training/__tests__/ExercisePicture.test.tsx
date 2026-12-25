@@ -129,6 +129,7 @@ describe('Pictures on a workout', () => {
   })
 
   it('in the warm-up sheet, and on the warm-up itself', () => {
+    const wraps = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).flexWrap
     const jacks = ['jumping-jacks.webp', 'female', 'whiteboard']
     const step = { exerciseId: 'e1', slug: 'jumping_jacks', name: 'Jumping Jacks' }
     const { unmount } = render(
@@ -147,8 +148,7 @@ describe('Pictures on a workout', () => {
     )
     expect(shown(['sheet-step-e1-picture'])).toEqual([jacks])
     // On a narrow phone with large text the amount goes under the name
-    const words = StyleSheet.flatten(screen.getByTestId('sheet-step-e1-words').props.style)
-    expect(words.flexWrap).toBe('wrap')
+    expect(wraps('sheet-step-e1-words')).toBe('wrap')
     unmount()
 
     render(
@@ -164,5 +164,6 @@ describe('Pictures on a workout', () => {
       { wrapper }
     )
     expect(shown(['warmup-screen-step-0-picture'])).toEqual([jacks])
+    expect(wraps('warmup-screen-step-0-words')).toBe('wrap')
   })
 })
