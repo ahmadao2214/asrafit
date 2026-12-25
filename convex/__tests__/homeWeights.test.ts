@@ -5,7 +5,7 @@
 import { api, internal } from '../_generated/api'
 import { weightKindsFor } from '../equipmentCatalog'
 import { changeHomeWeights, fitToOwned, type HomeWeights } from '../homeWeights'
-import { RELATED_LIFTS, liftedAsShown } from '../relatedLoads'
+import { RELATED_LIFTS, keepsPlan } from '../relatedLoads'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
 import { athlete, finish, start, train, type Athlete } from '../../jest/athleteFixture'
 
@@ -387,9 +387,9 @@ const MISSED = 1
  * `next` opens a workout in a phase and gives its dumbbell bench press; `lift`
  * then does it, at the weight shown unless told otherwise.
  */
-async function overPhases(homeWeights?: HomeWeights) {
+async function overPhases(homeWeights?: HomeWeights, benchMax = 225) {
   const a = await athlete()
-  await setMax(a, 'bench_press', 225)
+  if (benchMax) await setMax(a, 'bench_press', benchMax)
   await pick(a, both)
   if (homeWeights) await own(a, homeWeights)
   let step = 0
@@ -540,24 +540,151 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     })
   })
 
-  it('counts a workout as done as shown only with every set reached and none heavier', () => {
+  it('keeps the plan for the weight shown, or a heavier one under three quarters of it', () => {
     const set = (weight: number | undefined, repsCompleted?: number, skipped = false) => ({
       weight,
       repsCompleted,
       completed: !skipped,
       skipped,
     })
-    const cases: [Parameters<typeof liftedAsShown>[0], boolean][] = [
+    // Shown 25, planned 60: three quarters is 45
+    const cases: [Parameters<typeof keepsPlan>[0], boolean][] = [
       [[set(25, 8), set(25, 10)], true],
       [[set(25), set(undefined, 8), set(25, 0, true)], true],
       // A lighter set on the way up
       [[set(15, 8), set(25, 8)], true],
       [[set(25, 8), set(25, 7)], false],
-      [[set(25, 8), set(30, 8)], false],
+      [[set(25, 8), set(30, 8)], true],
+      [[set(44.5, 8)], true],
+      [[set(45, 8)], false],
+      [[set(70, 8)], false],
+      // Tried heavier and missed
+      [[set(25, 8), set(30, 7)], false],
       [[set(20, 8)], false],
       [[], false],
     ]
-    for (const [sets, done] of cases)
-      expect([sets, liftedAsShown(sets, '8', 25)]).toEqual([sets, done])
+    for (const [sets, kept] of cases)
+      expect([sets, keepsPlan(sets, '8', 25, 60)]).toEqual([sets, kept])
+    // Shown what was planned: anything heavier counts
+    expect(keepsPlan([set(60, 8)], '8', 55, 55)).toBe(false)
+  })
+})
+
+describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
+  /** What the workout shows, and the plan behind it. */
+  const seen = ({ targetWeight, ownedFit }: Row) => [
+    targetWeight,
+    (ownedFit as { suggested: number } | undefined)?.suggested,
+  ]
+  const with25s = () => overPhases({ dumbbell: pair(25) }, 180)
+
+  it('stays 25 of 55 after five workouts, and is 65 in Sharpen', async () => {
+    const { next, follow } = await with25s()
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+    await follow(times(5, ['GPP']))
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+    expect(seen(await next('SPP'))).toEqual([25, 55])
+    expect(seen(await next('SSP'))).toEqual([25, 65])
+    // Months of it, and more reps than asked
+    await follow(times(20, ['GPP']))
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+  })
+
+  it('follows a new max, up and down, while the plan is still an estimate', async () => {
+    const { a, next, follow } = await with25s()
+    await follow(['GPP', 'GPP'])
+    await setMax(a, 'bench_press', 230)
+    const row = await next('GPP')
+    expect(seen(row)).toEqual([25, 70])
+    expect(row).toMatchObject({ loadSource: 'estimate', estimatedFrom: { oneRepMax: 230 } })
+    await follow(['GPP'])
+    await own(a, { dumbbell: pair(25, 50) })
+    expect(seen(await next('GPP'))).toEqual([50, 70])
+    await own(a, { dumbbell: pair(25) })
+    await setMax(a, 'bench_press', 180)
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+  })
+
+  it('never falls under what they did lift when the max goes down', async () => {
+    const { a, next, lift } = await with25s()
+    await next('GPP')
+    await lift([[35, REACHED]])
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+    // A max of 95 estimates less than the 35 they completed
+    await setMax(a, 'bench_press', 95)
+    expect(await next('GPP')).toMatchObject({ loadSource: 'logged', ownedFit: { suggested: 35 } })
+    // Put right before they train again, nothing is lost
+    await setMax(a, 'bench_press', 180)
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+  })
+
+  it('leaves a weight they really lifted alone when the max changes', async () => {
+    const { a, next, lift, follow } = await with25s()
+    await next('GPP')
+    await lift([[60, REACHED]])
+    await follow(['GPP'])
+    await setMax(a, 'bench_press', 300)
+    const row = await next('GPP')
+    expect(seen(row)).toEqual([25, 60])
+    expect(row.loadSource).toBe('logged')
+    // The gym has 60s
+    await pick(a, { mode: 'gym', gear: [] })
+    expect((await next('GPP')).targetWeight).toBe(60)
+  })
+
+  it('converts the saved plan when there is no max any more', async () => {
+    const { a, next, follow } = await with25s()
+    await follow(['GPP'])
+    await a.t.run(async (ctx) => {
+      for (const max of await ctx.db.query('user_maxes').collect()) await ctx.db.delete(max._id)
+    })
+    const row = await next('GPP')
+    expect(seen(row)).toEqual([25, 55])
+    expect(row).toMatchObject({ loadSource: 'estimate', estimatedFrom: { oneRepMax: 180 } })
+  })
+
+  it('has only what they lifted to go on when there never was a max', async () => {
+    const { next, lift } = await overPhases({ dumbbell: pair(25) }, 0)
+    expect((await next('GPP')).targetWeight).toBeUndefined()
+    await lift([[25, REACHED]])
+    expect(await next('GPP')).toMatchObject({ targetWeight: 25, loadSource: 'logged' })
+  })
+
+  it('keeps the plan after a borrowed 30, for when they buy 50s', async () => {
+    const { a, next, lift } = await with25s()
+    await next('GPP')
+    await lift([[30, REACHED]])
+    expect(seen(await next('GPP'))).toEqual([25, 55])
+    await own(a, { dumbbell: pair(25, 50) })
+    expect(seen(await next('GPP'))).toEqual([50, 55])
+  })
+
+  it('goes by what they lifted from three quarters of the plan up', async () => {
+    for (const [weight, planned] of [
+      [40, 55],
+      [42.5, 42.5],
+      [45, 45],
+      [60, 60],
+    ]) {
+      const { next, lift } = await with25s()
+      await next('GPP')
+      await lift([[weight, REACHED]])
+      expect([weight, ...seen(await next('GPP'))]).toEqual([weight, 25, planned])
+    }
+  })
+
+  it('still counts a miss and a lighter weight', async () => {
+    const missed = await with25s()
+    await missed.next('GPP')
+    await missed.lift([
+      [25, REACHED],
+      [25, REACHED],
+      [25, 7],
+    ])
+    expect(seen(await missed.next('GPP'))).toEqual([undefined, 20])
+    const lighter = await with25s()
+    await lighter.next('GPP')
+    await lighter.lift([[20, REACHED]])
+    expect(seen(await lighter.next('GPP'))).toEqual([undefined, 20])
   })
 })

@@ -262,16 +262,26 @@ function weightedSets(sets: readonly LoggedSet[], prescribedReps: string) {
   )
 }
 
-/** Whether they did what the workout showed: up to this weight, every set at its reps. */
-export function liftedAsShown(
+/** Under this share of the plan, a weight says what was in the room, not what they can lift. */
+export const FAR_UNDER_PLAN = 0.75
+
+/**
+ * Whether a workout leaves the suggestion behind a fitted weight as it was.
+ * Every set reached its reps, and the heaviest was the weight `shown`, or a
+ * heavier one still far under the plan. A miss, a lighter weight or one near
+ * the plan says something about the athlete, so it counts instead.
+ */
+export function keepsPlan(
   sets: readonly LoggedSet[],
   prescribedReps: string,
-  shown: number
+  shown: number,
+  planned: number
 ): boolean {
   const done = weightedSets(sets, prescribedReps)
+  const heaviest = Math.max(0, ...done.map(({ weight }) => weight))
   return (
     done.every(({ reached }) => reached) &&
-    Math.max(0, ...done.map(({ weight }) => weight)) === shown
+    (heaviest === shown || (heaviest > shown && heaviest < planned * FAR_UNDER_PLAN))
   )
 }
 

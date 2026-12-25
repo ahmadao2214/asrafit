@@ -37,17 +37,19 @@ A home athlete can save the dumbbells and kettlebells they have. Each suggestion
 5. If everything they own is heavier, or they have one and the lift needs two, there is no weight and the effort shows instead.
 6. If the weight they last lifted is gone, the same rule starts from that weight. If it was itself a fitted weight, it starts from the suggestion behind it (rule 8).
 7. With nothing saved, the suggestion stays as it was.
-8. Lifting a fitted weight as asked doesn't change the suggestion behind it, up or down. The next workout converts that same suggestion to its own dose and fits it again. If they buy heavier weights, the suggestion is there for them.
+8. Lifting a fitted weight as asked doesn't change the suggestion behind it, up or down. The next workout starts from that same suggestion and fits it again. If they buy heavier weights, the suggestion is there for them.
+9. Lifting more than the workout showed doesn't lower that suggestion while the weight is under three quarters of it. Shown 25 on a suggestion of 55, a borrowed 30 says what was in the room, not what they can lift. From three quarters up (41.25 here), what they lifted counts.
+10. While the suggestion is still an estimate they haven't lifted, each workout estimates it again from the max they have now. A bench press max going from 180 to 230 moves it from 55 to 70, and back down if the max goes back down. It never goes under what they did lift. With no max any more, the saved one is converted.
 
-**Over several phases.** Someone with only 25s whose suggestion is 45 stays on 25 in every phase. Each conversion starts from the first suggestion and its dose, never from an earlier conversion, so rounding doesn't add up either. A missed set, or any weight other than the one shown, starts again from what they lifted, as it does for everyone. After a miss, completing something lighter doesn't bring the old suggestion back. Lifting more does.
+**Over several phases.** Someone with only 25s whose suggestion is 45 stays on 25 in every phase. A suggestion is always worked out from the max, or converted from the last weight they really lifted and its dose, never from an earlier conversion, so rounding doesn't add up. A missed set, a lighter weight, or one near the suggestion starts again from what they lifted, as it does for everyone. After a miss, completing something lighter doesn't bring the old suggestion back. Lifting more does.
 
 **When it applies.** Only at home, a single workout switched to Home included, and only to the kinds picked in their equipment. Dumbbells they unpick stay saved and are ignored. If a kind is picked but not filled in, and nothing filled in can be used, the suggestion stays, because the right weight may be there.
 
 **What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
 
-**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A fitted weight is not an estimate to the assistant connector.
+**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
 
-**What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `suggested.unfitted` in `scalingSnapshot.prescriptions`: the suggestion rule 8 converts, with its dose. A workout from before that was saved carries on from the weight lifted.
+**What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `suggested.unfitted` in `scalingSnapshot.prescriptions`: the suggestion rules 8 to 10 start from, with its dose. A workout from before that was saved carries on from the weight lifted.
 
 ## The ratios
 
