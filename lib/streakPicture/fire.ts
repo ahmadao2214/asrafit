@@ -1,5 +1,5 @@
 import { lerp, type Pen, type Point } from '../boardInk'
-import { drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from './ink'
+import { drawFlame, drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 
 /** The size of one picture, and how much of it there is room for. */
@@ -32,6 +32,28 @@ export function drawMarks(
     })
     strokeInk(pen, beside, width, k * 5 + 3, colors.words, colors, { alpha: 0.75, taper: 16 })
   }
+}
+
+/**
+ * A day trained before the first week is kept: a spark at the end of the marks, far smaller than
+ * the first week's fire. Beside a line of words the whole picture shrinks, so it is drawn larger.
+ */
+export function drawSpark(
+  pen: Pen,
+  at: Point,
+  t: number,
+  power: number,
+  { small }: PictureBox,
+  colors: StreakColors
+): void {
+  const size = (small ? 1.7 : 1) * power
+  drawFlame(pen, at, 7 * size, 24 * size, t, colors)
+}
+
+/** The last place on a path that is at least `far` from its end. */
+export function beforeEnd(path: readonly Point[], far: number): Point {
+  const [x, y] = path[path.length - 1]
+  return path.findLast((point) => Math.hypot(point[0] - x, point[1] - y) >= far) ?? path[0]
 }
 
 /** Where the fire was: five faint strokes, `spread` apart. */

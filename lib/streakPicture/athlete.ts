@@ -2,10 +2,12 @@
 import { TAU, clamp, lerp, rgba, smooth, type Pen, type Point } from '../boardInk'
 import { seeded } from '../finish/shapes'
 import {
+  beforeEnd,
   drawAsh,
   drawFire,
   drawFloor,
   drawMarks,
+  drawSpark,
   type Burn,
   type Circle,
   type PictureBox,
@@ -94,16 +96,29 @@ const coversOf = (move: Move, pose: Pose, place: Place, [dx, dy]: Point) =>
     return [x, y, reach * place.scale]
   })
 
+/**
+ * Where the first days' spark can be seen past the shoe, the plates or the pom-poms: metres back
+ * along the marks, and up.
+ */
+const SPARK_AT: Partial<Record<string, readonly [back: number, up: number]>> = {
+  roundhouse: [0, 0.07],
+  double_leg_lift: [0.45, 0],
+  toe_touch: [0.3, 0],
+  clean_and_jerk: [0.52, 0],
+  kettlebell_swing: [0.24, 0],
+  front_crawl: [0.24, 0],
+}
+
 /** A small picture's path starts here, in points from the left of its box. */
 const SMALL_FROM = 40
 
 /** What every athlete's picture does with its path: marks, fire, or where a fire was. */
 function drawBehind(
   pen: Pen,
-  { look, box, colors }: Setting,
+  { move, look, box, colors }: Setting,
   path: readonly Point[],
   whole: readonly Point[],
-  burn: Burn,
+  burn: Burn & { spark: { power: number; metre: number } },
   t: number,
   { onGround = false }: { onGround?: boolean } = {}
 ): void {
@@ -118,7 +133,12 @@ function drawBehind(
   const seen = box.small ? path.filter(([x]) => x > SMALL_FROM) : path
   if (look.fire === 'none') {
     const raised = seen.map(([x, y]): Point => [x, onGround ? y - 7 : y])
-    if (raised.length > 2) drawMarks(pen, raised, look.marks, 2.6, 8, colors)
+    if (raised.length < 3) return
+    drawMarks(pen, raised, look.marks, 2.6, 8, colors)
+    if (!look.marks) return
+    const [back, up] = SPARK_AT[move.clip] ?? [0, 0]
+    const [x, y] = beforeEnd(raised, back * burn.spark.metre)
+    drawSpark(pen, [x, y - up * burn.spark.metre], t, burn.spark.power, box, colors)
     return
   }
   const cut = (path.length - 1) / Math.max(1, seen.length - 1)
@@ -227,6 +247,7 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
           {
             width: (low ? 9 : lerp(12, 42, look.size) * (long ? 1.3 : 1)) * pairs * power,
             reach: (low ? 15 : lerp(16, 96, look.size)) * pairs * power * roomFor(box),
+            spark: { power, metre: place.scale },
             from: [long ? 0.12 : 0.72, 0],
             keepClear: clear,
           },
@@ -453,6 +474,7 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
         {
           width: (low ? 9 : lerp(18, 46, look.size)) * strong,
           reach: (low ? 15 : lerp(24, 96, look.size)) * strong * roomFor(box),
+          spark: { power, metre: scale },
           from: [0.34, 0],
         },
         t,
@@ -604,6 +626,7 @@ function tuckPicture(setting: Setting): AthletePicture {
         {
           width: (low ? 9 : lerp(15, 48, look.size)) * power,
           reach: (low ? 15 : lerp(24, 96, look.size)) * power * roomFor(box),
+          spark: { power, metre: scale },
           from: [0.5, 0],
         },
         t

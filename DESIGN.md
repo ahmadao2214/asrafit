@@ -146,7 +146,7 @@ The rule and the order it ships in: `docs/streak/SPEC.md`. The component is `com
 - **Rest day**: the same, still, over “Rest day · Up next” and that workout. With no streak and no day trained this week it is the Rest day board.
 - **On hold** (hurt or away, a switch in Profile): only this, whatever the day. The athlete sits by a small campfire, with the sport's ball beside them. Under it the number, “On hold” in Supporting, and the one button, “I’m back”.
 - **Asked once** when the fire went out: “Were you hurt or away?”, with Yes and No as text beside it, over the board.
-- **Words.** Before the first week there are none: the marks, one for each day trained, stand alone. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.
+- **Words.** Before the first week there are none: the marks, one for each day trained, stand alone with one small spark on them. It is a match to the first week's fire, and it never grows. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.
 - **Motion.** The picture plays its move once per finished workout, in a few seconds, then holds still. It waits until Today is in front, and a check-in comes first. The rating request waits for the next visit. Reduce Motion shows the final picture.
 - The fire trails what moves and never covers the athlete. It is always the app's own figure, never another drawing of a person. Without WebGPU the fire and the number are there without the athlete.
 - The number is the one allowance above the Display size here. The picture and its words read as one line: “Streak: 6 weeks. Train or it goes out”.

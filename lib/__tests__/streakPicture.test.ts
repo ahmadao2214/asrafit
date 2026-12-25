@@ -182,6 +182,30 @@ describe('the picture', () => {
     }
   })
 
+  it('has a spark from the first day trained, in every sport and at both sizes', () => {
+    const colors = streakColors('chalkboard', '#110c08')
+    const burns = (sport: SportSlug, small: boolean, marks: number) => {
+      const seen: string[] = []
+      const pen = new Proxy({} as Pen, {
+        get: () => () => {},
+        set: (_, key, value: string) => {
+          if (key === 'fillStyle' || key === 'strokeStyle') seen.push(value.replace(/ /g, ''))
+          return true
+        },
+      })
+      const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+      const look: StreakLook = { fire: 'none', size: 0, marks }
+      const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
+      const picture = streakPicture({ sport, look, ...box, small, colors, figure })
+      picture.back(pen, new StreakPlay(moveOf(sport), false).moment)
+      return seen.some((color) => color.includes(colors.fire[0].replace(/ /g, '')))
+    }
+    for (const small of [true, false]) {
+      expect(ALL_SPORTS.filter((sport) => !burns(sport, small, 1))).toEqual([])
+      expect(ALL_SPORTS.filter((sport) => burns(sport, small, 0))).toEqual([])
+    }
+  })
+
   it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {
     const look: StreakLook = { fire: 'held', size: 0, marks: 0 }
     const colors = streakColors('chalkboard', sportTheme('soccer', 'chalkboard').boardSurface.hex)

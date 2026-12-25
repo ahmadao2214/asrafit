@@ -2,7 +2,16 @@
 import { clamp, lerp, rgba, type Pen, type Point } from '../boardInk'
 import { SPORT_BALLS, SPORT_BALL_RADIUS, SPORT_MARK_GRID } from '../sportMarks'
 import type { SportSlug } from '../sportTokens'
-import { drawAsh, drawFire, drawFloor, drawMarks, type Circle, type PictureBox } from './fire'
+import {
+  beforeEnd,
+  drawAsh,
+  drawFire,
+  drawFloor,
+  drawMarks,
+  drawSpark,
+  type Circle,
+  type PictureBox,
+} from './fire'
 import { drawSmoke, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 import type { Moment } from './play'
@@ -87,6 +96,8 @@ export function drawBallPicture(
   }
   if (look.fire === 'none') {
     drawMarks(pen, path, look.marks, 2.8, 13, colors)
+    // Where they come out from behind the ball
+    if (look.marks) drawSpark(pen, beforeEnd(path, radius + 9), t, power, box, colors)
   } else {
     const low = look.fire === 'low'
     drawFire(
