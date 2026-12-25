@@ -10,7 +10,8 @@ Issue #372: the workout screen is where an athlete changes today's workout, its 
 - `workout-edit-swap-add`: `workout-add` and a row's Swap open the picker (`workout-picker`): a few good picks with the minutes each costs, a search (`workout-picker-search`) and seven groups.
 - `workout-edit-place`: where they train (`workout-place-open`). See [Workout equipment](./workout-equipment.md).
 - `workout-edit-undo`: Undo (`workout-undo`) takes back one change, and a run of taps on one thing is one change. Reset to plan (`workout-reset`) shows after two.
-- `workout-edit-kept`: every change is kept on the phone at once and saved to the account. Leaving and coming back, another phone, and Start on Today all have it. The review shows the workout as it was done, without what was taken out.
+- `workout-edit-kept`: every change is kept on the phone at once and saved to the account. Leaving and coming back, another phone, and Start on Today all have it. The review shows the workout as it was done, without what was taken out. If another phone already started the workout, Start opens it as it runs and says that the changes made here aren't in it.
+- `workout-edit-repeat`: Do workout again (`workout-review-again`) opens on the plan every time. What a repeat changes goes with its Start and is neither saved nor kept for the next one.
 - `workout-edit-started`: Edit (`execute-queue-edit`) in the exercise list of a running workout opens the same rows (`execute-edit`), without the clock, the grips and How to. Nothing is sent until Done (`execute-edit-done`), which goes back to the list. An exercise with a logged set can't be swapped or removed: Skip remaining sets (`-skip-rest`) skips its open sets at once, and the row stays, ticked, with `Last 2 skipped`. After five seconds of saving the button reads Back to workout; after a failure it reads Try again, with Discard (`execute-edit-discard`) beside the note.
 
 ## How to get to it (user POV)
