@@ -1008,7 +1008,7 @@ export function sheetLoggedSet(
   previous: SetData | undefined,
   edit: { reps: number; load: number; rpe: number | null }
 ): SetData {
-  return { ...editedSet(previous, edit), rpe: plannedRpe(previous?.rpe, edit.rpe) }
+  return editedSet(previous, edit)
 }
 
 /**
