@@ -200,18 +200,21 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
 
   /**
    * The first date with no workout, in a plan built for a date: the days right
-   * before it are free, and so is the date. A week that starts later belongs to
-   * what comes after it.
+   * before it are free, and so is the date.
    */
   const freeFrom =
     program.weekPlan && program.targetDate
       ? addDays(parseDate(program.targetDate), -PEAK_SETTINGS.freeDaysBeforeDate)
       : undefined
+  /** The same for one week. One that starts after the date belongs to what comes after it. */
+  const freeFromIn = (at: ProgramWeek) =>
+    freeFrom && weekStart(at) < parseDate(program.targetDate!) ? freeFrom : undefined
   const heldBy = (at: ProgramWeek) => {
     const planned = trainingDays(at).length
-    if (!freeFrom || weekStart(at) >= parseDate(program.targetDate!)) return planned
+    const from = freeFromIn(at)
+    if (!from) return planned
     let held = planned
-    while (held > 0 && dateOf({ ...at, day: held }) >= freeFrom) held--
+    while (held > 0 && dateOf({ ...at, day: held }) >= from) held--
     return held
   }
   // Every slot asks for the weeks before it again
@@ -234,6 +237,7 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
     weekStart,
     dateOf,
     freeFrom,
+    freeFromIn,
     slots,
     /** Missing for a plan too close to its date to hold a workout. */
     lastSlot: slots.at(-1),

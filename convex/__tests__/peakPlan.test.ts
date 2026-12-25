@@ -488,35 +488,42 @@ describe('the check-in of a plan with a date', () => {
     expect(round.sppUnlockedAt).toBeUndefined()
   })
 
-  it('never puts a phase off past the date to make room for moved workouts', async () => {
-    const { t, program, endPhase, checkIn } = await athlete({
+  it('keeps a whole last week, off the day before the date, around workouts moved into it', async () => {
+    const { t, program, endPhase, checkIn, workouts } = await athlete({
       targetDate: '2027-03-29',
       selectedTrainingDays: [0, 1, 2, 3, 4, 5, 6],
     })
-    const { _id: userProgramId, userId } = await program()
+    const saved = await program()
     await endPhase()
-    // Two open Build workouts moved to the end of March
-    const dateOverrides = ['2027-03-27', '2027-03-28'].map((dateISO, i) => ({
-      phase: 'GPP' as const,
-      week: 4,
-      day: 6 + i,
-      dateISO,
-    }))
-    await t.run((ctx) =>
+    const overrides = await t.run((ctx) =>
       ctx.db.insert('user_schedule_overrides', {
-        userId,
-        userProgramId,
+        userId: saved.userId,
+        userProgramId: saved._id,
         slotOverrides: [],
-        dateOverrides,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       })
     )
-    // A week is left. Its six workouts and the two moved ones don't fit in seven days.
-    await checkIn('2027-03-22')
-    const next = await program()
-    expect(next.weekPlan).toEqual({ GPP: [1, 2, 3, 4], SPP: [4], SSP: [] })
-    expect(isoDate(new Date(next.calendarAnchors!.SPP! + 28 * 86_400_000))).toBe('2027-03-22')
+    const lastWeek = [22, 23, 24, 25, 26, 27, 28].map((day) => `2027-03-${day}`)
+    const pairs = lastWeek.flatMap((a, i) => [[a], ...lastWeek.slice(i + 1).map((b) => [a, b])])
+    for (const dates of pairs) {
+      // Open Build workouts moved into the week that is left
+      const dateOverrides = dates.map((dateISO, i) => ({
+        phase: 'GPP' as const,
+        week: 4,
+        day: 6 + i,
+        dateISO,
+      }))
+      await t.run(async (ctx) => {
+        await ctx.db.replace(saved._id, { ...saved, reassessmentPendingForPhase: 'GPP' })
+        await ctx.db.patch(overrides, { dateOverrides })
+      })
+      await checkIn('2027-03-22')
+      expect((await program()).weekPlan).toEqual({ GPP: [1, 2, 3, 4], SPP: [4], SSP: [] })
+      const train = await workouts('2027-03-22', 'SPP')
+      const late = train.filter((line) => line >= '2027-03-28')
+      expect({ dates, workouts: train.length, late }).toEqual({ dates, workouts: 6, late: [] })
+    }
   })
 
   it('starts a full plan without a date once the date has passed', async () => {

@@ -198,6 +198,33 @@ describe('moves and swaps under any choice', () => {
     expect(moved.fingerprint).not.toBe(preview.fingerprint)
   })
 
+  it('gives no workout the free day before the athlete’s date', () => {
+    // The date is Monday the 35th, a week after week 4 starts. A workout of week 3
+    // that is still open was moved into it.
+    for (let to = 28; to <= 33; to++) {
+      const plan = input({
+        days: [0, 1, 2, 3, 4, 5, 6],
+        today: iso(27),
+        dateOverrides: [{ phase: 'GPP', week: 3, day: 3, dateISO: iso(to) }],
+        isDone: (slot) => slot.week < 3 || (slot.week === 3 && slot.day < 3),
+        finishedWeeks: new Set([1, 2, 3]),
+      })
+      Object.assign(plan.program, {
+        currentWeek: 3,
+        currentDay: 3,
+        weekPlan: { GPP: [1, 2, 3, 4], SPP: [], SSP: [] },
+        targetDate: iso(35),
+      })
+      const { schedule, dateOverrides } = written(plan)
+      const moved = new Map(dateOverrides.map((o) => [slotKey(o), o.dateISO]))
+      const dates = schedule.slots
+        .filter((slot) => slot.week === 4)
+        .map((slot) => moved.get(slotKey(slot)) ?? isoDate(schedule.dateOf(slot)))
+      expect(dates).toHaveLength(6)
+      expect(dates.filter((date) => date >= iso(34))).toEqual([])
+    }
+  })
+
   it('finds the last free date when two workouts of a full week traded theirs', () => {
     const move = (week: number, day: number, to: number) => ({
       phase: 'GPP' as const,

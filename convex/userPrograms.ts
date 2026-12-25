@@ -23,10 +23,12 @@ import {
 import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { isWarmupExercise } from '../lib/executionOrder'
 import {
+  addDays,
   changedSlots,
   daysAfterCheckIn,
   defaultTrainingDays,
   hasDayRecord,
+  parseDate,
   PHASES,
   weeksOfWorkouts,
   workoutCounts,
@@ -1711,10 +1713,14 @@ export const completeReassessment = mutation({
         const { isSlotDone } = await loadProgramCompletion(ctx, started)
         const clear = clearOfMoves(started, intake, { dateOverrides, isDone: isSlotDone })
         if (clear.startOn) {
-          const later = nextBlock({ phase: nextPhase, day: clear.startOn })
-          // Not past the athlete's date: then the last days hold two workouts instead
-          if (later.newRound === isFullCycleComplete)
+          // A phase has to keep a whole week before the athlete's date. If it can't
+          // start that late, a day holds two workouts instead.
+          const lastStart =
+            next.dated?.plan?.weekPlan && addDays(parseDate(program.targetDate!), -7)
+          if (!lastStart || clear.startOn <= lastStart) {
+            const later = nextBlock({ phase: nextPhase, day: clear.startOn })
             Object.assign(programUpdate, startBlock(later, clear.startOn))
+          }
         } else dateOverrides = [...dateOverrides, ...clear.moved]
       }
       await ctx.db.patch(override._id, {
