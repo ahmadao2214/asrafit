@@ -37,6 +37,7 @@ export type PropKind =
   | 'knee_band'
   | 'chest_band'
   | 'foot_band'
+  | 'weight_plate'
   | 'band'
   | SportGear
   | null
@@ -87,6 +88,7 @@ export type EnvKind =
   | 'tank'
   | 'cable_station'
   | 'band_post'
+  | 'ankle_bar'
   | SportVenue
   | null
 /** The one landmark of the court or field behind each payoff sport. */

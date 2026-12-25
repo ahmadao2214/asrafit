@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'free-weight-demos',
+    date: '2026-12-25',
+    title: 'Better demos for six more lifts',
+    line: 'Push presses use a barbell and both arms. Kroc rows show the dumbbell, overhead carries the plate, and Nordic curls what holds your feet. Toes to bar now gets there.',
+  },
+  {
     id: 'band-and-pull-up-demos',
     date: '2026-12-25',
     title: 'See where the band goes',
