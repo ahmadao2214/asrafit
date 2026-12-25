@@ -5,9 +5,9 @@
 import { api, internal } from '../_generated/api'
 import { weightKindsFor } from '../equipmentCatalog'
 import { changeHomeWeights, fitToOwned, type HomeWeights } from '../homeWeights'
-import { RELATED_LIFTS } from '../relatedLoads'
+import { RELATED_LIFTS, liftedAsShown } from '../relatedLoads'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
-import { athlete, start, train, type Athlete } from '../../jest/athleteFixture'
+import { athlete, finish, start, train, type Athlete } from '../../jest/athleteFixture'
 
 const pair = (...weights: number[]) => ({
   fixed: weights.map((lb) => ({ lb, count: 2 as const })),
@@ -254,6 +254,11 @@ describe('weights an athlete owns, in their workouts', () => {
       ...before.db_bench_press,
       targetWeight: 50,
       ownedFit: { suggested: before.db_bench_press.targetWeight, gear: 'dumbbell' },
+      unfitted: {
+        weight: before.db_bench_press.targetWeight,
+        reps: before.db_bench_press.scaledReps,
+        rpe: before.db_bench_press.rpeTarget,
+      },
     })
     // One in each hand for want of a bar
     expect(rows.romanian_deadlift).toMatchObject({ targetWeight: 50, eachHand: true })
@@ -268,6 +273,15 @@ describe('weights an athlete owns, in their workouts', () => {
       targetWeightLb: 50,
       weightIsEachHand: true,
     })
+    // A weight they own is no guess; one with nothing saved for it still is
+    const isEstimate = async () =>
+      (await a.t.query(internal.chatHands.readToday, { clerkId: 'clerk_load' })).main.find(
+        (row) => row.name === 'Dumbbell Bench Press'
+      )!.targetWeightIsEstimate
+    expect(await isEstimate()).toBe(false)
+    await own(a, { dumbbell: pair(), kettlebell: pair() })
+    expect(await isEstimate()).toBe(true)
+    await own(a, { dumbbell: pair(25, 50), kettlebell: one(35) })
 
     // A started workout keeps the weight, whatever they buy next
     const sessionId = await start(a, 0)
@@ -278,7 +292,11 @@ describe('weights an athlete owns, in their workouts', () => {
     expect(session.rows!.find(isBench)?.targetWeight).toBe(50)
     expect(session.scalingSnapshot!.prescriptions!.find(isBench)?.suggested?.weight).toBe(50)
     const open = await a.me.query(api.gppWorkoutSessions.getById, { sessionId })
-    expect(bySlug(open!.template!.exercises).db_bench_press.targetWeight).toBe(50)
+    expect(bySlug(open!.template!.exercises).db_bench_press).toMatchObject({
+      targetWeight: 50,
+      ownedFit: rows.db_bench_press.ownedFit,
+    })
+    expect(await isEstimate()).toBe(false)
   })
 
   it('goes back to effort when nothing they own can be used', async () => {
@@ -301,7 +319,8 @@ describe('weights an athlete owns, in their workouts', () => {
 
   it('rule 6: starts from the last weight they lifted once that one is gone', async () => {
     const a = await atHome()
-    await own(a, { dumbbell: pair(25, 40, 50) })
+    await own(a, { dumbbell: pair(25, 40, 50, 55) })
+    // Their own choice, under the 55 shown
     await train(a, 0, { db_bench_press: [[50, 20]] })
     expect((await preview(a, 1)).db_bench_press).toMatchObject({
       targetWeight: 50,
@@ -355,5 +374,190 @@ describe('weights an athlete owns, in their workouts', () => {
     await expect(
       a.t.mutation(api.userPrograms.setHomeWeights, { homeWeights: {} })
     ).rejects.toThrow('Not authenticated')
+  })
+})
+
+type Phase = 'GPP' | 'SPP' | 'SSP'
+type Lifted = [weight: number, reps: number][]
+const REACHED = 20
+const MISSED = 1
+
+/**
+ * An athlete with a 225 lb bench press who trains one phase after another.
+ * `next` opens a workout in a phase and gives its dumbbell bench press; `lift`
+ * then does it, at the weight shown unless told otherwise.
+ */
+async function overPhases(homeWeights?: HomeWeights) {
+  const a = await athlete()
+  await setMax(a, 'bench_press', 225)
+  await pick(a, both)
+  if (homeWeights) await own(a, homeWeights)
+  let step = 0
+  let template = a.ids.templates[0]
+  const next = async (phase: Phase): Promise<Row> => {
+    step += 1
+    template = await a.t.run(async (ctx) => {
+      const { _id, _creationTime, ...first } = (await ctx.db.get(a.ids.templates[0]))!
+      const mine = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(mine._id, {
+        currentPhase: phase,
+        sppUnlockedAt: 1,
+        sspUnlockedAt: 1,
+      })
+      return await ctx.db.insert('program_templates', { ...first, phase, day: 10 + step })
+    })
+    const workout = await a.me.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: template,
+    })
+    return bySlug(workout!.exercises).db_bench_press
+  }
+  const lift = async (sets: Lifted) => {
+    const sessionId = await start({ ...a, ids: { ...a.ids, templates: [template] } }, 0)
+    await finish(a, sessionId, { db_bench_press: sets })
+    // Tests finish within one millisecond; workouts don't
+    await a.t.run((ctx) => ctx.db.patch(sessionId, { completedAt: 1_000_000 + step }))
+    return sessionId
+  }
+  /** The weight shown in each phase, every one of them lifted as asked. */
+  const follow = async (phases: Phase[]) => {
+    const shown: (number | undefined)[] = []
+    for (const phase of phases) {
+      const weight = (await next(phase)).targetWeight
+      shown.push(weight)
+      if (weight) await lift([[weight, REACHED]])
+    }
+    return shown
+  }
+  return { a, next, lift, follow }
+}
+const times = <T>(count: number, list: T[]) => Array.from({ length: count }, () => list).flat()
+
+describe('rule 8: a fitted weight, over the phases of a plan', () => {
+  it('stays at 25 for someone with only 25s', async () => {
+    const { follow } = await overPhases({ dumbbell: pair(25) })
+    expect(await follow(['GPP', 'SPP', 'SSP', 'GPP'])).toEqual([25, 25, 25, 25])
+  })
+
+  it('goes up and down with the dose and not down for good', async () => {
+    const { follow } = await overPhases({ dumbbell: pair(10, 25, 40, 55, 70) })
+    expect(await follow(['SSP', 'GPP', 'SSP', 'GPP', 'SSP'])).toEqual([70, 70, 70, 70, 70])
+  })
+
+  it('has no drift after eight times through the plan, from rounding or fitting', async () => {
+    const { a, next, follow } = await overPhases({ dumbbell: pair(10, 25, 40, 55, 70) })
+    const phases: Phase[] = ['SSP', 'GPP', 'SPP']
+    const suggested = async () => {
+      const found: Row['ownedFit'][] = []
+      for (const phase of phases) found.push((await next(phase)).ownedFit)
+      return found
+    }
+    await follow(phases)
+    const early = await suggested()
+    const shown = await follow(times(8, phases))
+    expect(shown).toEqual(times(8, shown.slice(0, 3)))
+    expect(await suggested()).toEqual(early as object[])
+    // Nor for an adjustable pair, which gives the suggestion itself
+    await own(a, { dumbbell: { fixed: [], adjustable: { from: 5, to: 90, count: 2 } } })
+    const exact = await follow(times(8, phases))
+    expect(exact).toEqual(times(8, exact.slice(0, 3)))
+    expect(new Set(exact).size).toBeGreaterThan(1)
+  })
+
+  it('gives the first suggestion back once they buy it, neither higher nor lower', async () => {
+    const { a, next, follow } = await overPhases()
+    const unfitted = await next('GPP')
+    const first = unfitted.targetWeight!
+    await own(a, { dumbbell: pair(25) })
+    expect(await follow(times(6, ['GPP']))).toEqual(times(6, [25]))
+    // Still the estimate: they have not lifted it yet
+    expect(await next('GPP')).toMatchObject({
+      loadSource: 'estimate',
+      estimatedFrom: unfitted.estimatedFrom,
+      ownedFit: { suggested: first },
+    })
+    await own(a, { dumbbell: pair(25, first, first + 5) })
+    expect((await next('GPP')).targetWeight).toBe(first)
+    await follow(['GPP'])
+    // Lifted now, so it is theirs
+    const row = await next('GPP')
+    expect(row).toMatchObject({ targetWeight: first, loadSource: 'logged' })
+    expect(row).not.toHaveProperty('estimatedFrom')
+  })
+
+  it('starts again from a miss, and lighter completed sets do not undo it', async () => {
+    const { a, next, lift, follow } = await overPhases({ dumbbell: pair(10, 25, 40) })
+    expect((await next('GPP')).targetWeight).toBe(40)
+    await lift([
+      [40, REACHED],
+      [40, MISSED],
+    ])
+    // 5 lb under the miss, fitted
+    expect(await next('GPP')).toMatchObject({ targetWeight: 25, ownedFit: { suggested: 35 } })
+    expect(await follow(times(4, ['GPP']))).toEqual([25, 25, 25, 25])
+    await own(a, { dumbbell: pair(10, 25, 35, 40) })
+    expect((await next('GPP')).targetWeight).toBe(35)
+  })
+
+  it('follows what they lifted when it was not the weight shown', async () => {
+    for (const [sets, carried] of [
+      [[[30, REACHED]], 30],
+      [[[60, REACHED]], 60],
+      // Tried heavier and missed: the weight they did complete
+      [
+        [
+          [40, REACHED],
+          [50, MISSED],
+        ],
+        40,
+      ],
+    ] as [Lifted, number][]) {
+      const { a, next, lift } = await overPhases({ dumbbell: pair(25, 40) })
+      expect((await next('GPP')).targetWeight).toBe(40)
+      await lift(sets)
+      await own(a, { dumbbell: { fixed: [], adjustable: { from: 5, to: 100, count: 2 } } })
+      expect(await next('GPP')).toMatchObject({ targetWeight: carried, loadSource: 'logged' })
+    }
+  })
+
+  it('reads a session from before the suggestion was saved by the weight lifted', async () => {
+    const { a, next, lift } = await overPhases({ dumbbell: pair(25) })
+    await next('GPP')
+    const sessionId = await lift([[25, REACHED]])
+    await a.t.run(async (ctx) => {
+      const { scalingSnapshot, rows } = (await ctx.db.get(sessionId))!
+      const saved = scalingSnapshot!.prescriptions!.map(({ suggested, ...row }) => {
+        return suggested ? { ...row, suggested: { ...suggested, unfitted: undefined } } : row
+      })
+      await ctx.db.patch(sessionId, {
+        scalingSnapshot: { ...scalingSnapshot!, prescriptions: saved },
+        rows: rows!.map(({ ownedFit: _ownedFit, ...row }) => row),
+      })
+    })
+    expect(await next('GPP')).toMatchObject({
+      targetWeight: 25,
+      loadSource: 'logged',
+      ownedFit: { suggested: 25 },
+    })
+  })
+
+  it('counts a workout as done as shown only with every set reached and none heavier', () => {
+    const set = (weight: number | undefined, repsCompleted?: number, skipped = false) => ({
+      weight,
+      repsCompleted,
+      completed: !skipped,
+      skipped,
+    })
+    const cases: [Parameters<typeof liftedAsShown>[0], boolean][] = [
+      [[set(25, 8), set(25, 10)], true],
+      [[set(25), set(undefined, 8), set(25, 0, true)], true],
+      // A lighter set on the way up
+      [[set(15, 8), set(25, 8)], true],
+      [[set(25, 8), set(25, 7)], false],
+      [[set(25, 8), set(30, 8)], false],
+      [[set(20, 8)], false],
+      [[], false],
+    ]
+    for (const [sets, done] of cases)
+      expect([sets, liftedAsShown(sets, '8', 25)]).toEqual([sets, done])
   })
 })

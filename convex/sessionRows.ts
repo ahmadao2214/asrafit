@@ -14,6 +14,7 @@
 import { v, type Infer } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
+import { ownedFitValidator } from './equipmentValidators'
 import type { PrescribedFields } from './intensityScaling'
 import type { LoadFields } from './suggestedLoads'
 
@@ -47,6 +48,19 @@ export const suggestedLoadValidator = v.object({
   source: v.union(v.literal('estimate'), v.literal('logged')),
   /** The max an estimate came from. */
   from: v.optional(estimatedFromValidator),
+  /**
+   * Where a weight fitted to what they own started: the last weight worked out
+   * without looking at what they own, and the dose it was for. Later workouts
+   * convert this one, so neither fitting nor rounding adds up over the phases.
+   */
+  unfitted: v.optional(
+    v.object({
+      weight: v.number(),
+      reps: v.string(),
+      rpe: v.optional(v.object({ min: v.number(), max: v.number() })),
+      percent: v.optional(v.number()),
+    })
+  ),
 })
 
 export const sessionRowValidator = v.object({
@@ -69,6 +83,7 @@ export const sessionRowValidator = v.object({
   targetWeight: v.optional(v.number()),
   loadSource: v.optional(v.union(v.literal('estimate'), v.literal('logged'))),
   estimatedFrom: v.optional(estimatedFromValidator),
+  ownedFit: v.optional(ownedFitValidator),
   eachHand: v.optional(v.literal(true)),
   hasOneRepMax: v.boolean(),
   isBodyweight: v.boolean(),
@@ -108,6 +123,7 @@ export function rowsToSave(
     targetWeight: row.targetWeight,
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
+    ownedFit: row.ownedFit,
     eachHand: row.eachHand,
     hasOneRepMax: row.hasOneRepMax,
     isBodyweight: row.isBodyweight,

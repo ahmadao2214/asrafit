@@ -230,7 +230,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
     sets: row.scaledSets,
     reps: row.scaledReps,
     targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
-    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate',
+    // A weight they own is a real one to pick up, not a guess
+    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate' && !row.ownedFit,
     weightIsEachHand: !row.isBodyweight && row.eachHand === true,
     equipmentChange: row.equipmentChange
       ? {

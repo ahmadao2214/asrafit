@@ -234,6 +234,13 @@ save again without it: production hides why a save was refused. So any rollback
 keeps the optional `targetDate` argument on `completeIntake`, and the optional
 `user_programs.targetDate` in the schema, because saved plans hold it.
 
+The weights an athlete owns (#620) are saved the same way. Any rollback keeps
+the optional `user_programs.homeWeights` in the schema, and on
+`gpp_workout_sessions` the optional `ownedFit` in `rows` and `suggested.unfitted`
+in `scalingSnapshot.prescriptions`: Convex refuses a schema that saved data
+doesn't fit. Once an app that saves them has shipped, it also keeps
+`userPrograms.setHomeWeights`, which that app calls.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

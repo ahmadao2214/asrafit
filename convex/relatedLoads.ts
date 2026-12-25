@@ -252,6 +252,29 @@ export interface LoggedSet {
   skipped: boolean
 }
 
+/** The sets done with a weight, and whether each reached the prescribed reps. */
+function weightedSets(sets: readonly LoggedSet[], prescribedReps: string) {
+  const asked = parseDose(prescribedReps)?.value ?? 0
+  return sets.flatMap(({ completed, skipped, weight, repsCompleted }) =>
+    completed && !skipped && weight && weight > 0
+      ? [{ weight, reached: (repsCompleted ?? asked) >= asked }]
+      : []
+  )
+}
+
+/** Whether they did what the workout showed: up to this weight, every set at its reps. */
+export function liftedAsShown(
+  sets: readonly LoggedSet[],
+  prescribedReps: string,
+  shown: number
+): boolean {
+  const done = weightedSets(sets, prescribedReps)
+  return (
+    done.every(({ reached }) => reached) &&
+    Math.max(0, ...done.map(({ weight }) => weight)) === shown
+  )
+}
+
 /**
  * The weight one workout's sets carry forward: the heaviest at which every set
  * reached the prescribed reps, or 5 lb under the lightest tried when none did.
@@ -263,14 +286,9 @@ export function carriedWeight(
   prescribedReps: string,
   floor = 0
 ): number | null {
-  const asked = parseDose(prescribedReps)?.value ?? 0
   const reached = new Map<number, boolean>()
-  for (const set of sets) {
-    if (!set.completed || set.skipped || !set.weight || set.weight <= 0) continue
-    reached.set(
-      set.weight,
-      (reached.get(set.weight) ?? true) && (set.repsCompleted ?? asked) >= asked
-    )
+  for (const set of weightedSets(sets, prescribedReps)) {
+    reached.set(set.weight, (reached.get(set.weight) ?? true) && set.reached)
   }
   if (reached.size === 0) return null
   const done = [...reached].filter(([, all]) => all).map(([weight]) => weight)

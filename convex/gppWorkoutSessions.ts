@@ -1288,6 +1288,7 @@ export const startSession = mutation({
                       weight: row.targetWeight,
                       source: row.loadSource,
                       from: row.estimatedFrom,
+                      unfitted: row.unfitted,
                     },
                   }),
                 // A lift done with a bar or dumbbells says which, even when it is the

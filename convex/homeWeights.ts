@@ -4,7 +4,7 @@
  * here last. The rule: docs/RELATED_LIFT_WEIGHTS.md. All in pounds.
  */
 import { ConvexError, type Infer } from 'convex/values'
-import type { homeWeightsValidator } from './equipmentValidators'
+import type { homeWeightsValidator, ownedFitValidator } from './equipmentValidators'
 import { weightKindsFor, type WeightKind } from './equipmentCatalog'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 
@@ -58,12 +58,7 @@ export function changeHomeWeights(
 }
 
 /** What the weights an athlete owns made of a suggestion. */
-export interface OwnedFit {
-  /** The weight suggested before it was fitted. Heavier than the row's, or equal to it. */
-  suggested: number
-  /** What the row's weight is. Absent when nothing they own can be used, so the row has none. */
-  gear?: WeightKind
-}
+export type OwnedFit = Infer<typeof ownedFitValidator>
 
 /** The heaviest weight at or under `most`, with `hands` of it to hold. */
 function heaviestUnder(owned: OwnedWeights, most: number, hands: 1 | 2): number | undefined {

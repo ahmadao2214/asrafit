@@ -35,14 +35,19 @@ A home athlete can save the dumbbells and kettlebells they have. Each suggestion
 3. A lift done with a dumbbell or a kettlebell looks at both. A tie goes to the dumbbell.
 4. If everything they own is lighter, it is their heaviest.
 5. If everything they own is heavier, or they have one and the lift needs two, there is no weight and the effort shows instead.
-6. If the weight they last lifted is gone, the same rule starts from that weight.
+6. If the weight they last lifted is gone, the same rule starts from that weight. If it was itself a fitted weight, it starts from the suggestion behind it (rule 8).
 7. With nothing saved, the suggestion stays as it was.
+8. Lifting a fitted weight as asked doesn't change the suggestion behind it, up or down. The next workout converts that same suggestion to its own dose and fits it again. If they buy heavier weights, the suggestion is there for them.
+
+**Over several phases.** Someone with only 25s whose suggestion is 45 stays on 25 in every phase. Each conversion starts from the first suggestion and its dose, never from an earlier conversion, so rounding doesn't add up either. A missed set, or any weight other than the one shown, starts again from what they lifted, as it does for everyone. After a miss, completing something lighter doesn't bring the old suggestion back. Lifting more does.
 
 **When it applies.** Only at home, a single workout switched to Home included, and only to the kinds picked in their equipment. Dumbbells they unpick stay saved and are ignored. If a kind is picked but not filled in, and nothing filled in can be used, the suggestion stays, because the right weight may be there.
 
 **What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
 
-**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A started workout saves the fitted weight, not `ownedFit`.
+**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A fitted weight is not an estimate to the assistant connector.
+
+**What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `suggested.unfitted` in `scalingSnapshot.prescriptions`: the suggestion rule 8 converts, with its dose. A workout from before that was saved carries on from the weight lifted.
 
 ## The ratios
 
