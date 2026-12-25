@@ -7,6 +7,7 @@ import type { Moment, StreakPlay } from '../play'
 import { BallToy } from './ballToy'
 import type { Toy } from './toy'
 
+export { NO_NUDGE } from './toy'
 export type { Nudge, Reach, Room, Toy } from './toy'
 
 /** What there is to play with. On hold, and in the small picture, there is nothing. */
@@ -49,9 +50,14 @@ export class Playable {
     else this.play.advance(seconds)
   }
 
+  /** The move is over, though its fire may still die down: a finger may have the toy. */
+  get ready(): boolean {
+    return this.toy !== null && !this.play.moving
+  }
+
   /** The toy, once a finger may have it: the move is over, though its fire may still die down. */
   take(): Toy | null {
-    if (!this.toy || this.play.moving) return null
+    if (!this.ready) return null
     this.play.finish()
     return this.toy
   }

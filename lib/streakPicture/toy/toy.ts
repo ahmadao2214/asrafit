@@ -32,6 +32,8 @@ export interface Nudge {
 export interface Toy {
   /** Somebody is playing, or it isn't back in its place yet. */
   readonly on: boolean
+  /** A finger is on it. */
+  readonly held: boolean
   readonly reach: Reach
   /** The whole picture is shaken this far. */
   readonly shake: Point

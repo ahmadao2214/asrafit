@@ -102,10 +102,10 @@ export function StreakHero({
   const window = useWindowDimensions()
   const [least, most] = BIG_HEIGHT
   const { count, risk, side } = streakWords(streak)
-  const frame = useContext(TrainingFrame)
+  const { frame, hold } = useContext(TrainingFrame)
   const number = useRef<HostInstance>(null)
   const nudge = useSharedValue<Nudge>({ x: 0, y: 0, turn: 0 })
-  const room = useMemo(() => ({ frame, number, nudge }), [frame, nudge])
+  const room = useMemo(() => ({ frame, hold, number, nudge }), [frame, hold, nudge])
   const nudged = useAnimatedStyle(() => {
     const { x, y, turn } = nudge.get()
     return { transform: [{ translateX: x }, { translateY: y }, { rotate: `${turn}deg` }] }

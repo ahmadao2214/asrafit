@@ -1,4 +1,11 @@
-import React, { createContext, useRef, type ReactNode, type RefObject } from 'react'
+import React, {
+  createContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   Platform,
   Pressable,
@@ -67,7 +74,11 @@ export interface TrainingScreenProps {
 }
 
 /** What the screen's body is seen through, for something in it that moves about. */
-export const TrainingFrame = createContext<RefObject<HostInstance | null>>({ current: null })
+export const TrainingFrame = createContext<{
+  frame: RefObject<HostInstance | null>
+  /** A finger holds it, so the body must not scroll with that finger. */
+  hold: (held: boolean) => void
+}>({ frame: { current: null }, hold: () => {} })
 
 /**
  * The frame every Page 02 screen sits in: the ground, safe-area padding,
@@ -91,6 +102,8 @@ export function TrainingScreen({
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const layer = useHiddenLayer(hiddenFromAccessibility)
   const frame = useRef<HostInstance>(null)
+  const [held, hold] = useState(false)
+  const inFrame = useMemo(() => ({ frame, hold }), [])
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
@@ -98,6 +111,8 @@ export function TrainingScreen({
         <ScrollView
           ref={frame as RefObject<React.ComponentRef<typeof ScrollView> | null>}
           {...scroll}
+          // A browser leaves the scroll alone by itself, where the finger is
+          scrollEnabled={held && Platform.OS !== 'web' ? false : scroll?.scrollEnabled}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
@@ -105,7 +120,7 @@ export function TrainingScreen({
           keyboardShouldPersistTaps="handled"
         >
           <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
-            <TrainingFrame.Provider value={frame}>{children}</TrainingFrame.Provider>
+            <TrainingFrame.Provider value={inFrame}>{children}</TrainingFrame.Provider>
           </YStack>
         </ScrollView>
 

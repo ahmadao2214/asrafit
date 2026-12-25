@@ -1,4 +1,5 @@
 import React from 'react'
+import { StyleSheet, View, type HostInstance } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import {
   clearMockCanvasCalls,
@@ -31,6 +32,7 @@ jest.mock('../../../lib/haptics', () => ({
 }))
 
 import { StreakPicture } from '../StreakPicture'
+import type { ToyRoom } from '../useToy'
 
 const STREAK: Streak = { weeks: 6, fire: 'burning', thisWeek: { trained: 2, toKeep: 2 } }
 const onGrow = jest.fn()
@@ -195,13 +197,97 @@ describe('playing with it', () => {
 
   it('waits until its move is over', () => {
     render(picture({ grow: true }))
-    finger('responderGrant', 0)
-    finger('responderRelease', 60)
-    expect(mockTick).not.toHaveBeenCalled()
+    // Nothing is there to take the finger, so the page scrolls with it
+    expect(toyOnScreen()).toBeNull()
     wait(1500)
     finger('responderGrant', 1500)
     finger('responderRelease', 1560)
     expect(mockTick).toHaveBeenCalledTimes(1)
+  })
+
+  describe('in a room', () => {
+    const NUDGED = { x: 9, y: 9, turn: 9 }
+    const held = jest.fn()
+    let top = -80
+    const at = (y: () => number, height: number) =>
+      ({
+        current: {
+          measureInWindow: (answer: (...box: number[]) => void) => answer(0, y(), 390, height),
+        },
+      }) as unknown as React.RefObject<HostInstance | null>
+    const nudge = {
+      value: NUDGED,
+      get: () => nudge.value,
+      set: (to: typeof NUDGED) => (nudge.value = to),
+    }
+    const room = {
+      frame: at(() => top, 700),
+      number: at(() => 320, 60),
+      hold: held,
+      nudge,
+    } as unknown as ToyRoom
+    /** The canvas over the whole room: where it is, as long as somebody plays. */
+    const stageTop = () => {
+      const stage = screen.queryByTestId('streak-toy-stage', { includeHiddenElements: true })
+      return stage && StyleSheet.flatten(stage.props.style).top
+    }
+    const settle = () => act(async () => {})
+
+    beforeEach(() => {
+      top = -80
+      nudge.value = NUDGED
+      jest
+        .spyOn(View.prototype as never, 'measureInWindow' as never)
+        .mockImplementation(((answer: (...box: number[]) => void) =>
+          answer(0, 0, 390, 300)) as never)
+    })
+    afterEach(() => jest.restoreAllMocks())
+
+    it('is drawn over all of it while somebody plays, and follows a page that scrolls', async () => {
+      render(picture({ room }))
+      expect(stageTop()).toBeNull()
+      finger('responderGrant', 0)
+      await settle()
+      finger('responderRelease', 60)
+      wait(100)
+      expect(stageTop()).toBe(-80)
+      top = -30
+      wait(400)
+      await settle()
+      expect(stageTop()).toBe(-30)
+      wait(14_000)
+      expect(stageTop()).toBeNull()
+    })
+
+    it('keeps the page still only while a finger holds it', () => {
+      const { unmount } = render(picture({ room }))
+      expect(held).not.toHaveBeenCalledWith(true)
+      finger('responderGrant', 0)
+      expect(held).toHaveBeenLastCalledWith(true)
+      wait(500)
+      expect(held).toHaveBeenLastCalledWith(true)
+      finger('responderRelease', 500)
+      expect(held).toHaveBeenLastCalledWith(false)
+      finger('responderGrant', 600)
+      finger('responderTerminate', 700)
+      expect(held).toHaveBeenLastCalledWith(false)
+      finger('responderGrant', 800)
+      unmount()
+      expect(held).toHaveBeenLastCalledWith(false)
+    })
+
+    it('puts the number back when Reduce Motion or leaving ends it', () => {
+      const { rerender, unmount } = render(picture({ room }))
+      finger('responderGrant', 0)
+      nudge.value = NUDGED
+      mockReduced.value = true
+      rerender(picture({ room }))
+      expect(nudge.value).toEqual({ x: 0, y: 0, turn: 0 })
+      expect(held).toHaveBeenLastCalledWith(false)
+      nudge.value = NUDGED
+      unmount()
+      expect(nudge.value).toEqual({ x: 0, y: 0, turn: 0 })
+    })
   })
 
   it('takes no finger with Reduce Motion, on hold, or beside the words', () => {

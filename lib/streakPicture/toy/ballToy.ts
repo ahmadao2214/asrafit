@@ -136,7 +136,7 @@ export class BallToy implements Toy {
   private room: Room
 
   private step: Step = 'still'
-  private held: Held | null = null
+  private grip: Held | null = null
   private x: number
   private y: number
   private vx = 0
@@ -194,6 +194,10 @@ export class BallToy implements Toy {
     return this.step !== 'still'
   }
 
+  get held(): boolean {
+    return this.grip !== null
+  }
+
   get reach(): Reach {
     const half = Math.max(50, this.radius * 1.5)
     return { x: this.x, y: this.y, halfWidth: half, halfHeight: half }
@@ -229,7 +233,7 @@ export class BallToy implements Toy {
       if (!this.burns && !this.look.marks) this.trail = []
     }
     this.step = 'held'
-    this.held = {
+    this.grip = {
       grab: [this.x - x, this.y - y],
       want: [this.x, this.y],
       path: [[at, x, y]],
@@ -244,7 +248,7 @@ export class BallToy implements Toy {
   }
 
   move(x: number, y: number, at: number): void {
-    const { held } = this
+    const { grip: held } = this
     if (!held) return
     held.want = [x + held.grab[0], y + held.grab[1]]
     held.moved = Math.max(held.moved, Math.hypot(x - held.from[0], y - held.from[1]))
@@ -252,7 +256,7 @@ export class BallToy implements Toy {
   }
 
   up(at: number): void {
-    const { held } = this
+    const { grip: held } = this
     if (!held) return
     this.letGo()
     this.warm(1)
@@ -267,13 +271,13 @@ export class BallToy implements Toy {
   }
 
   cancel(): void {
-    if (!this.held) return
+    if (!this.grip) return
     this.letGo()
     this.vx = this.vy = this.spin = 0
   }
 
   private letGo(): void {
-    this.held = null
+    this.grip = null
     this.step = 'free'
     this.touched = this.time
     this.lain = 0
@@ -360,7 +364,7 @@ export class BallToy implements Toy {
   }
 
   private carry(dt: number): void {
-    const { held, feel, radius, room, box } = this
+    const { grip: held, feel, radius, room, box } = this
     if (!held) return
     this.holding += dt
     if (this.holding > 0.25 && this.heat < HEAT + 1) this.warm(dt * 2.9)
