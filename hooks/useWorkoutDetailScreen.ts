@@ -12,6 +12,7 @@ import { phaseWord } from '../lib/sportScreen'
 import { lockedPhaseNotice, startOrderArg } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
 import { SLOT_MOVED_MESSAGE, slotKey } from '../convex/blockCompletion'
+import { ABOVE_LEVEL_MESSAGE } from '../convex/programShape'
 import type { WorkoutSlot } from '../lib/workoutSlot'
 import { useScaledWorkout } from './useScaledWorkout'
 import { useWorkoutEquipment } from './useWorkoutEquipment'
@@ -136,7 +137,9 @@ export function useWorkoutDetailScreen(
   // The slot in the link doesn't hold this workout (any more). Not while this
   // screen's own Start is moving it to today: the route follows that itself
   const moved = !!slot && scaled?.slot === null && !isStarting
-  const canStart = isPhaseUnlocked && !isCompleted && !moved
+  // From before a move to an easier level: the server only takes one already open
+  const aboveLevel = !!template?.aboveLevel && !isPaused
+  const canStart = isPhaseUnlocked && !isCompleted && !moved && !aboveLevel
 
   // A paused or finished workout shows the dose its own session started
   // with, as Execute did; the fresh preview is for a start or a redo
@@ -231,7 +234,9 @@ export function useWorkoutDetailScreen(
       ? lockedPhaseNotice(template.phase, !!reassessmentStatus?.reassessmentPending, checkInSaving)
       : moved
         ? { text: SLOT_MOVED_MESSAGE }
-        : null
+        : aboveLevel
+          ? { text: ABOVE_LEVEL_MESSAGE }
+          : null
 
   const detail = template
     ? workoutDetailData({
