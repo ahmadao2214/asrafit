@@ -172,7 +172,7 @@ url: ${VERIFY_URL}
     id: 'max-sheet-save|Save max'
 - extendedWaitUntil:
     visible:
-      text: ".*About \\d+ lb.*"
+      text: ".+ reps.* · \\d+ lb.*"
     timeout: 20000
 - takeScreenshot: 01f-suggested-weight
 - tapOn:
@@ -232,12 +232,12 @@ url: ${VERIFY_URL}
 # Dark skin tone chosen above. GPU availability varies.
 - takeScreenshot: 01c-execute-demo
 # The set in hand says the weight is an estimate, until one set is logged at it
-- assertVisible: "About \\d+ lb"
+- assertVisible: "About \\d+ lb.*"
 - tapOn:
     id: 'execute-primary|Log Set'
 - assertVisible:
     id: execute-set-1-done
-- assertNotVisible: "About \\d+ lb"
+- assertNotVisible: "About \\d+ lb.*"
 # No reps or load cards: set 2, the set in hand, is the large row
 - assertVisible:
     id: execute-set-2-hero

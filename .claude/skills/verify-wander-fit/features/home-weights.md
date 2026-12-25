@@ -1,6 +1,6 @@
 # Home weights
 
-A home athlete says which dumbbells and kettlebells they own, from Profile. Their workouts then suggest one of those (`docs/RELATED_LIFT_WEIGHTS.md`, "Weights the athlete owns").
+A home athlete says which dumbbells and kettlebells they own, from Profile. Their workouts then follow them ([Own weights in a workout](./workout-own-weights.md)).
 
 ## Sub-features
 
