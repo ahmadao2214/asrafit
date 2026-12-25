@@ -1,12 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Platform,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-  type NativeTouchEvent,
-  type ViewStyle,
-} from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Platform, StyleSheet, View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -16,23 +9,38 @@ import {
   DropPlay,
   PourPlay,
   type FinishEvents,
+  type FinishFigure,
   type FinishKind,
   type FinishPlay,
   type FinishRoom,
 } from '../../lib/finish'
-import { hitFeedback } from '../../lib/haptics'
+import type { Athlete } from '../../lib/exerciseFigure/athlete'
+import { hitFeedback, selectionFeedback } from '../../lib/haptics'
 import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme } from '../../lib/sportTokens'
 import { ReplayMask } from '../ReplayMask'
+import { loadWebGPU } from '../exercise-figure/loadWebGPU'
+import { NO_SCROLL, pictureTouches } from '../pictureTouches'
 import { FinishCanvas } from './FinishCanvas'
 
 /** How much chalk one hit throws. A phone runs JavaScript slower than a browser does. */
 const GRAINS = Platform.OS === 'web' ? 5200 : 3600
-const PLAYS: Record<FinishKind, (room: FinishRoom, events: FinishEvents) => FinishPlay> = {
+const PLAYS: Record<
+  FinishKind,
+  (room: FinishRoom, events: FinishEvents, athlete: Athlete) => FinishPlay
+> = {
   bump: (room, events) => new BumpPlay(room, GRAINS, events),
   drop: (room, events) => new DropPlay(room, GRAINS, events),
   pour: (room, events) => new PourPlay(room, events),
+  // The athlete and the jar are loaded only for who gets them
+  jar: (room, events, athlete) => {
+    const { JarPlay } =
+      require('../../lib/liveMoves/jarPlay') as typeof import('../../lib/liveMoves/jarPlay')
+    return new JarPlay(room, athlete, events)
+  },
 }
+/** An athlete who can't be drawn by now makes way for the Bump. */
+const ATHLETE_WAIT_MS = 2500
 /** The longest step one frame takes: after a stall it carries on, it doesn't jump. */
 const LONGEST_FRAME = 0.034
 /** Waiting for it to start keeps to the clock, so a slow phone doesn't wait longer. */
@@ -44,21 +52,20 @@ const FRAME_BUDGET_MS = 9
 /** This many frames in a row over it, and there is less chalk. One pause is not a slow phone. */
 const SLOW_FRAMES = 4
 
-/** Drags here play with the picture, so the browser must not scroll the page with them. */
-const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : null
-
 /**
- * The picture at the end of a workout: two fists meet, a loaded bar breaks the
- * floor, or a cooler of drink goes over. It plays once, buzzes on the hit and
- * comes to rest. Tapping plays it again and a finger wipes the chalk, lifts the
- * bar or sloshes the drink; nothing on screen says so.
+ * The picture at the end of a workout: two fists meet, a stuck jar opens, a
+ * loaded bar breaks the floor, or a cooler of drink goes over. It plays once, buzzes on the hit and
+ * comes to rest. Tapping plays it again and a finger wipes the chalk, turns the
+ * lid, lifts the bar or sloshes the drink; nothing on screen says so. Where the
+ * athlete can't be drawn, the Jar is the Bump.
  *
  * It fills its parent. `words` is where the words under it start and how much
  * of the bottom they take, or null until that is known.
  */
 export function FinishPicture({
-  kind,
+  kind: chosen,
   scheme,
+  athlete = 'standard',
   words,
   hold = false,
   accessibilityLabel,
@@ -67,6 +74,8 @@ export function FinishPicture({
 }: {
   kind: FinishKind
   scheme: Scheme
+  /** `athleteForGender` of the athlete's gender. It goes to the figure and nowhere else. */
+  athlete?: Athlete
   words: { left: number; height: number } | null
   /** Now is not the time to celebrate: unless it has hit, it waits to start until it is. */
   hold?: boolean
@@ -84,7 +93,15 @@ export function FinishPicture({
   const focused = useScreenFocused()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const [broken, setBroken] = useState(false)
+  const [noAthlete, setNoAthlete] = useState(false)
+  // What draws the athlete is loaded only for the finish that has one
+  const kind = chosen === 'jar' && (noAthlete || !loadWebGPU()) ? 'bump' : chosen
+  const [figure, setFigure] = useState<FinishFigure | null>(null)
+  /** Whether the athlete moves, and how often a still one changed. */
+  const [live, setLive] = useState(false)
+  const [version, setVersion] = useState(0)
   const play = useRef<FinishPlay | null>(null)
+  const playing = useRef(kind)
   const drawRef = useRef<((play: FinishPlay) => void) | null>(null)
   /** Asks for frames again after a touch. Null while it isn't playing. */
   const wake = useRef<(() => void) | null>(null)
@@ -103,13 +120,23 @@ export function FinishPicture({
       wordsHeight: words.height,
       wordsLeft: words.left,
     }
-    const scene = (play.current ??= PLAYS[kind](room, {
-      // One already on its way when it is held still lands, but quietly
-      onHit: () => {
-        if (!held.current) hitFeedback()
+    if (playing.current !== kind) play.current = null
+    playing.current = kind
+    const scene = (play.current ??= PLAYS[kind](
+      room,
+      {
+        // One already on its way when it is held still lands, but quietly
+        onHit: () => {
+          if (!held.current) hitFeedback()
+        },
+        onTouch: () => {
+          if (!held.current) selectionFeedback()
+        },
+        onReady: () => ready.current?.(true),
       },
-      onReady: () => ready.current?.(true),
-    }))
+      athlete
+    ))
+    setFigure(scene.figure ?? null)
     let frame = 0
     let last = 0
     let failed = false
@@ -152,20 +179,27 @@ export function FinishPicture({
             slow = 0
           }
         }
+        setLive(moving)
         if (moving) frame = requestAnimationFrame(tick)
       })
+    /** Draws the picture as it is, for as long as it holds still. */
+    const holdStill = () => {
+      drawRef.current?.(scene)
+      setLive(false)
+      setVersion((n) => n + 1)
+    }
 
     safely(() => {
       scene.resize(room)
       if (!still) return
       scene.finish()
-      drawRef.current?.(scene)
+      holdStill()
       ready.current?.(true)
     })
     if (still) return
     if (!focused || (hold && scene.putOff())) {
       // In the colors of now, and without the finger it may never see lifted
-      safely(() => drawRef.current?.(scene))
+      safely(holdStill)
       scene.cancel()
       return
     }
@@ -180,22 +214,47 @@ export function FinishPicture({
       wake.current = null
       cancelAnimationFrame(frame)
     }
-  }, [broken, kind, size, words, still, focused, hold, scheme, tone])
+  }, [broken, kind, size, words, still, focused, hold, scheme, tone, athlete])
 
-  const touches = useCallback(
-    (event: GestureResponderEvent, use: (on: FinishPlay, touch: NativeTouchEvent) => void) => {
-      const on = play.current
-      if (!on) return
-      // Chalk in the air may still settle while it is held, but nothing plays again
-      if (!wake.current || held.current) return on.cancel()
-      for (const touch of event.nativeEvent.changedTouches) use(on, touch)
-      wake.current()
-    },
-    []
-  )
-  const onDown = (event: GestureResponderEvent) =>
-    touches(event, (on, t) => on.down(t.identifier, t.locationX, t.locationY, t.timestamp))
-  const onUp = (event: GestureResponderEvent) => touches(event, (on, t) => on.up(t.identifier))
+  // A canvas that never comes must not leave the end of a workout empty
+  const drawn = useRef(false)
+  const waits = figure !== null
+  useEffect(() => {
+    if (!waits) return
+    const timer = setTimeout(() => {
+      if (!drawn.current) setNoAthlete(true)
+    }, ATHLETE_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [waits])
+
+  const fingers = () => {
+    const on = play.current
+    // Chalk in the air may still settle while it is held, but nothing plays again
+    if (wake.current && !held.current) return on
+    on?.cancel()
+    return null
+  }
+  const athleteOf = (canvas: { width: number; height: number }, of: FinishFigure) => {
+    const { LiveAthlete } =
+      require('../exercise-figure/LiveAthlete') as typeof import('../exercise-figure/LiveAthlete')
+    return (
+      <LiveAthlete
+        {...canvas}
+        figure={of}
+        scheme={scheme}
+        live={live}
+        version={version}
+        onShown={() => {
+          drawn.current = true
+          of.shown()
+          // What is behind them appears with them, also in a picture that holds still
+          if (play.current?.figure === of) drawRef.current?.(play.current)
+        }}
+        onFailed={() => setNoAthlete(true)}
+        testID="finish-athlete"
+      />
+    )
+  }
 
   return (
     <View
@@ -211,23 +270,14 @@ export function FinishPicture({
       accessible={Boolean(accessibilityLabel)}
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
       accessibilityLabel={accessibilityLabel}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={onDown}
-      onResponderStart={onDown}
-      onResponderMove={(event) =>
-        touches(event, (on, t) => on.move(t.identifier, t.locationX, t.locationY, t.timestamp))
-      }
-      onResponderEnd={onUp}
-      onResponderRelease={onUp}
-      onResponderTerminate={() => play.current?.cancel()}
+      {...pictureTouches(fingers, () => wake.current?.())}
     >
       {/* The fist is in the athlete's skin tone, which a replay never shows */}
       <ReplayMask style={StyleSheet.absoluteFill} pointerEvents="none">
         {size && !broken ? (
           <FinishCanvas {...size} scheme={scheme} tone={tone} drawRef={drawRef} />
         ) : null}
+        {size && figure && kind === 'jar' && !broken ? athleteOf(size, figure) : null}
       </ReplayMask>
     </View>
   )
