@@ -33,6 +33,9 @@ import { useWarmupSequence } from './useWarmupSequence'
 /** The waits before each try at keeping the sets of a finish that failed. */
 const KEEP_SETS_WAITS_MS = [0, 2000, 5000, 15_000]
 
+/** The longest a set waits for the exercises that were just changed to be on this screen. */
+const NEW_ROWS_WAIT_MS = 1000
+
 type ExerciseId = Id<'exercises'>
 type SetTap = { period: symbol | null; order: number }
 type SessionId = Id<'gpp_workout_sessions'>
@@ -193,6 +196,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const versionRef = useRef(0)
   // The version at which a row last started over, by position
   const startedOverRef = useRef(new Map<number, number>())
+  /** Lets the next write go: the log is on the rows this screen changed. */
+  const onNewRowsRef = useRef(() => {})
   const writesRef = useRef<Promise<void> | null>(null)
   const conflictsRef = useRef(0)
   const [setConflictCount, setSetConflictCount] = useState(0)
@@ -454,6 +459,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     baseExercisesRef.current = base
     versionRef.current = rowsVersion
     for (const position of fresh) startedOverRef.current.set(position, rowsVersion)
+    onNewRowsRef.current()
     const start = startExecution(liveExercises, log, undefined)
     reloadSetLog(
       liveExercises,
@@ -580,14 +586,22 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     async (hand: Hand, version: number): Promise<boolean> => {
       claimPause()
       void saveNow()
-      const answer = await enqueue(() =>
-        saveRows({
-          sessionId: sessionId as SessionId,
-          rowsVersion: version,
-          hand: hand as Parameters<typeof saveRows>[0]['hand'],
-        })
-      )
-      return answer.saved
+      return new Promise((resolve, reject) => {
+        void enqueue(async () => {
+          const { saved } = await saveRows({
+            sessionId: sessionId as SessionId,
+            rowsVersion: version,
+            hand: hand as Parameters<typeof saveRows>[0]['hand'],
+          })
+          resolve(saved)
+          if (!saved || versionRef.current > version) return
+          // A set logged meanwhile goes after the log is on the new rows, or it looks like a conflict
+          await new Promise<void>((go) => {
+            onNewRowsRef.current = go
+            setTimeout(go, NEW_ROWS_WAIT_MS)
+          })
+        }).catch(reject)
+      })
     },
     [claimPause, saveNow, enqueue, saveRows, sessionId]
   )

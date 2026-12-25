@@ -374,6 +374,49 @@ describe('the sets a started workout takes', () => {
     const teen = (await a.me.query(api.gppWorkoutSessions.getById, { sessionId: id }))!
     if (!('setRoom' in teen)) throw new Error('No limits')
     const total = (await doc(a, id)).rows!.slice(1).reduce((sum, row) => sum + row.sets, 0)
-    expect(teen.setRoom).toBe(Math.ceil(total * 1.25) - total)
+    const room = Math.ceil(total * 1.25) - total
+    expect(teen.setRoom).toBe(room)
+
+    // An exercise the athlete added stays an extra when they swap it later
+    await (await phone(a, id)).change({ type: 'ADD', slug: 'side_plank' })
+    const { rows } = await doc(a, id)
+    const at = rows!.length - 1
+    const left = room - rows![at].sets
+    await (await phone(a, id)).change({ type: 'SWAP', id: String(at), slug: 'step_up' })
+    expect((await doc(a, id)).rows![at]).toMatchObject({
+      exerciseId: a.ids.exerciseIds.step_up,
+      joined: true,
+    })
+    const after = await a.me.query(api.gppWorkoutSessions.getById, { sessionId: id })
+    expect(after).toMatchObject({ setRoom: left })
+  })
+
+  it('never grow a day that is already over the limit', async () => {
+    const a = await athlete()
+    const id = await start(a, 0)
+    const bench = await rowOf(a, id, 'bench_press')
+    await a.t.run(async (ctx) => {
+      const { scalingSnapshot, rows } = (await ctx.db.get(id))!
+      await ctx.db.patch(id, {
+        scalingSnapshot: { ...scalingSnapshot!, ageGroup: '14-17' },
+        // Twice the plan's sets, as no athlete could have made it
+        rows: rows!.map((row, i) =>
+          i === 0 || i === bench ? row : { ...row, sets: row.sets * 2, plannedSets: row.sets }
+        ),
+      })
+    })
+    const page = await read(a, id)
+    const { sets } = (await doc(a, id)).rows![bench]
+    const send = (n: number) =>
+      a.me.mutation(api.sessionEdits.save, {
+        sessionId: id,
+        rowsVersion: 0,
+        hand: {
+          ...page.draft.hand,
+          rows: { ...page.draft.hand.rows, [bench]: { sets: { n, held: true } } },
+        } as never,
+      })
+    await expect(send(sets + 1)).rejects.toThrow('day is full')
+    expect(await send(sets - 1)).toEqual({ saved: true })
   })
 })

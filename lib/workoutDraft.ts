@@ -311,7 +311,11 @@ export function leastRestOf(workout: Workout, row: DraftRow): number {
 }
 
 /** Sets the day still takes. Sets logged past a row's own number count too. */
-const roomLeft = (workout: Workout, draft: Draft, rows: readonly DraftRow[]) =>
+export const roomLeft = (
+  workout: Workout,
+  draft: Draft,
+  rows: readonly DraftRow[] = rowsOf(workout, draft)
+) =>
   roomInDay(
     planAt(workout, draft.place).rows,
     rows.map((row) => ({ ...row, sets: Math.max(row.sets, workout.logged?.[row.id] ?? 0) })),

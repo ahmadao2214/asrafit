@@ -53,7 +53,7 @@ import {
   type RowChange,
   type StartedRow,
 } from '../lib/sessionEdit'
-import { brokenRule, placeKey, type Choice, type Workout } from '../lib/workoutDraft'
+import { brokenRule, placeKey, roomLeft, type Choice, type Workout } from '../lib/workoutDraft'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Record_ = Session['exercises'][number]
@@ -276,7 +276,10 @@ async function newRows(
     if (old?.exerciseId === exercise._id) return []
     const plans = own[position]
     const isPlans = plans?.exerciseId === exercise._id
-    const origin: RowOrigin = { ...plannedNumbers(row), ...(!old && { joined: true as const }) }
+    const origin: RowOrigin = {
+      ...plannedNumbers(row),
+      ...((!old || old.joined) && { joined: true as const }),
+    }
     return [
       {
         ...choiceDose(exercise, profile, maxes[exercise._id]),
@@ -356,8 +359,10 @@ export const save = mutation({
     const { workout, draft, rows, records } = started
     const next = { ...draft, hand: { ...hand, never: [] } }
     // The app never makes one that breaks a rule. What was already so may stay
-    const broken = brokenRule(workout, next)
-    if (broken && broken !== brokenRule(workout, draft)) {
+    const room = roomLeft(workout, next)
+    const isFuller = room < 0 && room < roomLeft(workout, draft)
+    const broken = isFuller ? 'day is full' : brokenRule(workout, next)
+    if (broken && (isFuller || broken !== brokenRule(workout, draft))) {
       throw new ConvexError(`This change isn't possible: ${broken}`)
     }
     if (losesLog(workout, draft, next)) return { saved: false }

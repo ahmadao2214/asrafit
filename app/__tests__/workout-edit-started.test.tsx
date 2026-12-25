@@ -400,6 +400,39 @@ describe('changing the exercises of a started workout', () => {
     expect(bench.sets.map((set: any) => set.completed)).toEqual([true, true, true])
   })
 
+  it('sends a set logged during a slow save only once the log is on the new rows', async () => {
+    let answer = (_: { saved: boolean }) => {}
+    mockSaveRows.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const screen = await openEdit()
+    await screen.swapSquat()
+    await screen.tap('execute-edit-done')
+    await act(async () => {
+      jest.advanceTimersByTime(SLOW_SAVE_MS)
+    })
+    await screen.tap('execute-edit-done')
+    await screen.tap('execute-queue-close')
+    mockUpdate.mockClear()
+    await screen.tap('execute-primary')
+    await act(async () => {
+      jest.advanceTimersByTime(5000)
+    })
+    // The answer is in, the new rows aren't on screen yet
+    await act(async () => answer({ saved: true }))
+    expect(mockUpdate).not.toHaveBeenCalled()
+    swapped()
+    await act(async () => screen.rerender(app()))
+    const [{ exercises, baseExercises }] = mockUpdate.mock.calls[0]
+    for (const log of [exercises, baseExercises]) {
+      expect(log.map((one: any) => one.exerciseId)).toEqual(['bench_press', 'step_up'])
+    }
+    expect(exercises[0].sets.map((set: any) => set.completed)).toEqual([true, true, false])
+  })
+
   it('keeps the finish as it was when another phone changes the rows after it', async () => {
     const screen = render(app())
     for (let i = 0; i < 6; i++) {
