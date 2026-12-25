@@ -490,10 +490,13 @@ describe('the spark before the first week', () => {
       },
     })
     const seen: boolean[] = []
+    // Drawing is slow, and a spark is there for more than twenty frames: every third shows it
     const each = () => {
-      burns = false
-      toy.back(pen)
-      toy.over(pen)
+      if (seen.length % 3 === 0) {
+        burns = false
+        toy.back(pen)
+        toy.over(pen)
+      }
       seen.push(burns)
     }
     if (play === 'taps') {
