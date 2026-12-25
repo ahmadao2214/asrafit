@@ -6,7 +6,6 @@ import {
   drawFire,
   drawFlint,
   drawFloor,
-  drawMarks,
   type Burn,
   type Circle,
   type PictureBox,
@@ -141,15 +140,14 @@ function strikesOf(move: Move, pose: Pose, put: (point: Point) => Point, metre: 
 /** A small picture's path starts here, in points from the left of its box. */
 const SMALL_FROM = 40
 
-/** What every athlete's picture does with its path: marks, fire, or where a fire was. */
+/** What every athlete's picture does with its path: fire, or where a fire was. */
 function drawBehind(
   pen: Pen,
   { look, box, colors }: Setting,
   path: readonly Point[],
   whole: readonly Point[],
   burn: Burn,
-  t: number,
-  { onGround = false }: { onGround?: boolean } = {}
+  t: number
 ): void {
   if (look.fire === 'out') {
     if (box.small) return
@@ -158,14 +156,10 @@ function drawBehind(
     drawSmoke(pen, end, Math.min(80, end[1] - 10), t, colors)
     return
   }
+  // Before the first week nothing is there
+  if (look.fire === 'none') return
   // Beside the words a long tail would only make everything smaller
   const seen = box.small ? path.filter(([x]) => x > SMALL_FROM) : path
-  if (look.fire === 'none') {
-    const raised = seen.map(([x, y]): Point => [x, onGround ? y - 7 : y])
-    if (raised.length < 3) return
-    drawMarks(pen, raised, look.marks, 2.6, 8, colors)
-    return
-  }
   const cut = (path.length - 1) / Math.max(1, seen.length - 1)
   drawFire(pen, seen, look, { ...burn, cut }, t, box, colors)
 }
@@ -191,7 +185,8 @@ function strikePicture(setting: Setting & { move: StrikeMove }): PlayedPicture {
 
   const pathOf = (lead: Lead, until: number): Point[] => {
     const path: Point[] = []
-    if (lead === 'ground') {
+    // Before the first week there is no trail to leave room for
+    if (lead === 'ground' && look.fire !== 'none') {
       const [u, v] = local(first.ground)
       for (const back of RUN_UP) path.push([u - back, v])
     }
@@ -552,8 +547,7 @@ function cyclePicture(setting: Setting & { move: CycleMove }): PlayedPicture {
             reach: (low ? 15 : lerp(24, 96, look.size)) * strong * roomFor(box),
             from: [0.34, 0],
           },
-          t,
-          { onGround: true }
+          t
         )
       }
       pen.restore()

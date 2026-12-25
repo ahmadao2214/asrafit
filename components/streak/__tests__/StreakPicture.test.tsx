@@ -227,6 +227,20 @@ describe('the sofa, in General Fitness', () => {
     expect(draws()).toBe(false)
   })
 
+  it('keeps the page still under a finger, and lets it go after', () => {
+    const hold = jest.fn()
+    const room = { hold } as unknown as ToyRoom
+    const { unmount } = render(sofa({ room }))
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    expect(hold).toHaveBeenLastCalledWith(true)
+    finger('responderRelease', 200, 60)
+    expect(hold).toHaveBeenLastCalledWith(false)
+    finger('responderGrant', 200, 400)
+    unmount()
+    expect(hold).toHaveBeenLastCalledWith(false)
+  })
+
   it('lets go when its screen is left with a finger still on it', () => {
     const { rerender } = render(sofa())
     act(() => carriers().onShown())
