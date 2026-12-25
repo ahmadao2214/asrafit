@@ -25,14 +25,15 @@ export function formatPounds(value: number): string {
 
 /**
  * The characters a max field keeps: up to four digits, then one decimal place.
- * A decimal point stays while the athlete is still typing it.
+ * A decimal point stays while the athlete is still typing it. A comma is one
+ * too: in many regions the decimal pad has no point.
  */
 export function sanitizePoundsDraft(raw: string): string {
   let out = ''
   let digits = 0
   let seenDot = false
   let decimals = 0
-  for (const ch of raw) {
+  for (const ch of raw.replace(/,/g, '.')) {
     if (ch >= '0' && ch <= '9') {
       if (!seenDot) {
         if (digits >= 4) continue
