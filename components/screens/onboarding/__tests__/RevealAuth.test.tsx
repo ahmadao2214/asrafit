@@ -63,7 +63,11 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
 
 // React Native's AccessibilityInfo is one set of mocks for the whole file, and a spy on a mock
 // keeps the calls it already had. The tests run in any order.
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  // CI shuffles the tests, so one that turns Reduce Motion on must not leave it on
+  mockReduced.value = false
+})
 
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
