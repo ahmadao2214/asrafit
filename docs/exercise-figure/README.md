@@ -166,6 +166,15 @@ cp "$OUT"/assets/{rower,ski_erg,air_bike}.wfm* assets/exercise-figure/
 bun run test -- exerciseFigureMachines
 ```
 
+### Sled and tank
+
+`generate-gaps.py` scripts the four. The pushes hold the two poles of a `sled` (environment 15) on
+runners, or a `tank` (environment 16) on wheels. The pulls turn it round and hold the two handles of a
+strap clipped to its front. The dimensions are how far each strap handle is from the center line, its
+height, how far in front of the sled's middle it is, and the top of the poles, in metres. The first
+three are 0 for a push. `lib/__tests__/exerciseFigureSled.test.ts` checks the stride, the grips, the
+ankles and the clearances.
+
 ## Reference tests
 
 `bun run test -- exerciseFigureRig exerciseFigureMotion` checks the older rig to 1e-5, joints to

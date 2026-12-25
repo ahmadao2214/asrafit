@@ -144,6 +144,22 @@ describe('buildPhaseSpecs', () => {
     ])
   })
 
+  it('gives each phase its own weeks, and leaves out one the plan has none for', () => {
+    const specs = (weekPlan: { GPP: number[]; SPP: number[]; SSP: number[] }, weeks: number) =>
+      buildPhaseSpecs({ weekPlan, sessionCount: weeks * 3, trainingDays: MWF, now: NOW }).map(
+        ({ name, weeks, dateRange }) => `${name} ${weeks} ${dateRange}`
+      )
+    expect(specs({ GPP: [1, 2, 4], SPP: [1, 2, 3, 4], SSP: [1, 2, 3, 4] }, 11)).toEqual([
+      'Build Wks 1–3 Dec 23–Jan 12',
+      'Train Wks 4–7 Jan 13–Feb 9',
+      'Sharpen Wks 8–11 Feb 10–Mar 8',
+    ])
+    expect(specs({ GPP: [], SPP: [1, 4], SSP: [4] }, 3)).toEqual([
+      'Train Wks 1–2 Dec 23–Jan 5',
+      'Sharpen Wk 3 Jan 6–11',
+    ])
+  })
+
   it('opens and ends on the saved calendar’s own days', () => {
     const KEYS = ['GPP', 'SPP', 'SSP'] as const
     const text = (date: Date) =>

@@ -162,6 +162,8 @@ export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {
   lateral_skip: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
   sled_push: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
   tank_push: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 3 },
+  sled_pull: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
+  tank_pull: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
   heel_toe_walk: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
   air_bike: { kind: 'gait', left: [[0, 0.3], [0.75, 1]], loops: 2 },
   // Stretches and mobility: steady and softer

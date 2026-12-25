@@ -74,6 +74,8 @@ export type EnvKind =
   | 'rower'
   | 'ski_erg'
   | 'air_bike'
+  | 'sled'
+  | 'tank'
   | SportVenue
   | null
 /** The one landmark of the court or field behind each payoff sport. */
