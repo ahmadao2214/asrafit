@@ -162,7 +162,7 @@ describe('CI workflow speed and budgets', () => {
     expect(advisory.if).not.toContain('always()')
   })
 
-  it('splits unit tests into two Bun and four Jest shards, and checks static in one job', () => {
+  it('splits unit tests into three Bun and four Jest shards, and checks static in one job', () => {
     expect(checks.jobs.unit).toBeUndefined()
     expect(checks.jobs.typecheck).toBeUndefined()
     expect(checks.jobs.lint).toBeUndefined()
@@ -179,13 +179,13 @@ describe('CI workflow speed and budgets', () => {
     }
 
     const bun = checks.jobs['unit-bun-shard']
-    expect(bun.name).toBe('Unit tests (Bun ${{ matrix.shard }}/2)')
+    expect(bun.name).toBe('Unit tests (Bun ${{ matrix.shard }}/3)')
     expect(bun.strategy['fail-fast']).toBe(false)
-    expect(bun.strategy.matrix.shard).toEqual([1, 2])
+    expect(bun.strategy.matrix.shard).toEqual([1, 2, 3])
     const bunRun = bun.steps.find((s) => (s.run || '').includes('test:unit'))
     expect(bunRun.run).toContain('run-budgeted.mjs')
     expect(bunRun.run).toContain(
-      '--max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/2 --processes 4 --randomize'
+      '--max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/3 --processes 4 --randomize'
     )
     // The required check. A skipped job counts as passed, so it always runs and reads the result.
     const gate = checks.jobs['unit-bun']
@@ -704,8 +704,14 @@ describe('Node test split between bun test and Jest', () => {
     expect(() => takeShard(['--shard=1/2'])).toThrow('with a space')
   })
 
-  it('runs every file in one shard or the other', () => {
-    const files = ['lib/__tests__/weeksOnPlan.test.ts', 'convex/__tests__/userMaxes.test.ts']
+  it('runs every file in exactly one of the three shards', () => {
+    const all = bunTestFiles()
+    expect(splitFiles(all, 3).flat().sort()).toEqual([...all].sort())
+    const files = [
+      'lib/__tests__/weeksOnPlan.test.ts',
+      'convex/__tests__/userMaxes.test.ts',
+      'lib/__tests__/whatsNew.test.ts',
+    ]
     const ran = (...args) => {
       const { status, stdout, stderr } = spawnSync(
         'node',
@@ -716,11 +722,13 @@ describe('Node test split between bun test and Jest', () => {
       const [, tests, of] = /Ran (\d+) tests across (\d+) file/.exec(`${stdout}${stderr}`)
       return [Number(tests), Number(of)]
     }
-    const [one, two, both] = [ran('--shard', '1/2'), ran('--shard', '2/2'), ran()]
-    expect([one[1], two[1], both[1]]).toEqual([1, 1, 2])
+    const shards = ['1/3', '2/3', '3/3'].map((shard) => ran('--shard', shard))
+    const together = ran()
+    expect([...shards, together].map(([, count]) => count)).toEqual([1, 1, 1, 3])
     // The files hold different numbers of tests, so the same one twice would not add up.
-    expect(one[0]).not.toBe(two[0])
-    expect(one[0] + two[0]).toBe(both[0])
+    const tests = shards.map(([count]) => count)
+    expect(new Set(tests).size).toBe(3)
+    expect(tests[0] + tests[1] + tests[2]).toBe(together[0])
   }, 30_000)
 
   it('reads --processes and passes the other args on', () => {

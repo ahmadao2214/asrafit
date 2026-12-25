@@ -25,7 +25,7 @@ url: ${VERIFY_URL}
 - assertNotVisible: "Not finished.*"
 - assertNotVisible:
     id: history-empty
-- assertNotVisible: "(?i)no workouts logged yet"
+- assertNotVisible: "(?i)no workouts yet"
 # One line on top: the streak, the total and the average are gone.
 - assertNotVisible: ".*on plan"
 - assertNotVisible: "15 workouts.*"

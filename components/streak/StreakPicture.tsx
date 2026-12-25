@@ -3,6 +3,7 @@ import {
   useCallback,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -146,10 +147,12 @@ function Drawing({
 
   const [ready, setReady] = useAthleteReady(figure === null || loadWebGPU() === null)
 
-  const moves = grow && !reduced && !held
+  // Goes up when the play broke: then there is a new one, at rest
+  const [broken, onBroken] = useReducer((times: number) => times + 1, 0)
+  const moves = grow && !reduced && !held && !broken
   const move = useMemo(
     () => new StreakPlay(held ? null : moveOf(sport), moves),
-    [sport, held, moves]
+    [sport, held, moves, broken]
   )
   const toy = useMemo(
     () =>
@@ -163,7 +166,7 @@ function Drawing({
             figure,
             felt: createFelt(),
           }),
-    [reduced, sport, fire, size, marks, width, height, small, scheme, ground, figure]
+    [reduced, sport, fire, size, marks, width, height, small, scheme, ground, figure, broken]
   )
   const play = useMemo(() => new Playable(move, toy), [move, toy])
   const { root, shaken, moved, canvas: stage, touches, drawToy } = useToy(play, width, room)
@@ -189,7 +192,7 @@ function Drawing({
     }
     if (picture.front) front.current?.((pen) => picture.front?.(pen, now))
   }, [play, toy, picture, drawToy, width])
-  const { live, wake } = usePlaying({ play, draw, ready, grow, onGrow, moves })
+  const { live, wake } = usePlaying({ play, draw, ready, grow, onGrow, moves, onBroken })
 
   const canvas = { width, height }
   const athleteOf = (moveFigure: MoveFigure, stand: NonNullable<Picture['stand']>) => {
