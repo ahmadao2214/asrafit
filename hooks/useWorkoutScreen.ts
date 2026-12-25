@@ -14,7 +14,7 @@ import { aboveLevelNotice } from '../lib/startWorkout'
 import { athleteDayOf } from '../lib/trainingScreens'
 import { rowsOf, type DraftRow } from '../lib/workoutDraft'
 import type { Editing } from '../lib/workoutEditing'
-import { orderedMainExercises } from '../lib/workoutExecution'
+import { orderedMainExercises, startExecution } from '../lib/workoutExecution'
 import { plannedMinutes } from '../lib/workoutMinutes'
 import {
   lockedLine,
@@ -143,6 +143,7 @@ export function useWorkoutScreen(
     userId: user?._id,
     templateId: id,
     slot,
+    heldBy: slot ?? template?.slot ?? undefined,
     now,
     enabled: canEdit,
   })
@@ -187,14 +188,18 @@ export function useWorkoutScreen(
       )
     })
     const lifts = order.map((i) => exercises[i])
+    // As Execute decides it. A row taken out before Start is saved as done
+    const isWarmupDone =
+      !!logged &&
+      startExecution(exercises, logged, undefined, own?.workoutStartedAt !== undefined).warmupDone
     return {
       lifts,
       rows: readingRows(
         lifts,
         order.map((i) => progress[i])
       ),
-      minutesLeft: minutesLeft(exercises, progress),
-      isWarmupDone: progress.some((done) => done && (done.isOver || done.sets > 0)),
+      minutesLeft: minutesLeft(exercises, progress, isWarmupDone),
+      isWarmupDone,
     }
   }, [isPaused, own, exercises, order])
   const plannedWarmup = useMemo(() => warmupSheetDataOf(exercises), [exercises])

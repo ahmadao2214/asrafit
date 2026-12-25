@@ -40,12 +40,12 @@ describe('a workout that can only be read', () => {
 
   it('counts the minutes still to do, without the warm-up once lifting has begun', () => {
     const all = [warmup, squat, press]
-    const none = minutesLeft(all, [])
-    const begun = minutesLeft(all, [undefined, { sets: 1, isOver: false }])
-    const nearly = minutesLeft(all, [undefined, over])
+    const none = minutesLeft(all, [], false)
+    const begun = minutesLeft(all, [undefined, { sets: 1, isOver: false }], true)
+    const nearly = minutesLeft(all, [undefined, over], true)
     expect(none).toBeGreaterThan(begun)
     expect(begun).toBeGreaterThan(nearly)
-    expect(minutesLeft(all, [over, over, over])).toBe(5)
+    expect(minutesLeft(all, [over, over, over], true)).toBe(5)
   })
 
   it('says how long the warm-up is, or that it is left out', () => {
