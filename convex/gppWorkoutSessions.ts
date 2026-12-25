@@ -50,6 +50,7 @@ import {
 } from './doses'
 import { suggestLoads } from './suggestedLoads'
 import { canSwapBarForPair } from './relatedLoads'
+import { rowsToSave, savedMainRow, savedRowOf } from './sessionRows'
 
 /**
  * GPP Workout Sessions - Execution Tracking
@@ -107,17 +108,20 @@ type SessionCompletion = Doc<'gpp_workout_sessions'>['exercises'][number]
  * A session as queries hand it out: without `lastActiveAt`. That is server
  * bookkeeping for sessions left open (no client reads it), and an open
  * workout's heartbeat rewrites it every 30 seconds; returned, every beat
- * would change these results and re-render Execute and Today.
+ * would change these results and re-render Execute and Today. Nor its saved
+ * `rows`: `getById` hands those out as the workout's exercises.
  */
 export function sessionForClient<
   T extends {
     lastActiveAt?: number
     setLogProtectedSets?: number[][]
+    rows?: unknown
   },
->(session: T): Omit<T, 'lastActiveAt' | 'setLogProtectedSets'> {
+>(session: T): Omit<T, 'lastActiveAt' | 'setLogProtectedSets' | 'rows'> {
   const {
     lastActiveAt: _lastActiveAt,
     setLogProtectedSets: _setLogProtectedSets,
+    rows: _rows,
     ...rest
   } = session
   return rest
@@ -723,7 +727,7 @@ export const getHistoryRange = query({
 
 /**
  * What the session's scaling snapshot prescribes for one exercise, from the
- * exercise's metadata as it is now: how `startSession` sized its sets. Null
+ * exercise's metadata as it is now, for a session that saved no `rows`. Null
  * for older sessions saved before the snapshot existed. The catalog can change
  * after the workout, so a review reads the sets the session saved
  * (`allocatedSets`) and uses this only for reps and for a record that saved
@@ -834,7 +838,9 @@ export async function reviewedLifts(
           : undefined
       const source = sourceId && sourceId !== record.exerciseId ? await ctx.db.get(sourceId) : null
       const doseExercise = source && CONDITIONING_MACHINES.has(source.slug) ? source : exercise
+      const saved = savedRowOf(session, index)
       const prescription =
+        (saved && { sets: saved.sets, reps: saved.reps }) ??
         sessionPrescription(session, doseExercise) ??
         legacySessionPrescription(session, slot, exercise)
 
@@ -902,7 +908,7 @@ function heaviestLifts(
     if (!exercise || ASSISTANCE_LIFTS.has(exercise.slug)) continue
     // As the review reads a count: in the prescription's unit, or for a
     // session from before the scaling snapshot, seconds for a hold
-    const prescribed = sessionPrescription(session, exercise)
+    const prescribed = savedMainRow(session, exerciseId) ?? sessionPrescription(session, exercise)
     const counts = prescribed
       ? parseDose(prescribed.reps)?.unit
       : getDoseKind(exercise) === 'hold'
@@ -1287,6 +1293,11 @@ export const startSession = mutation({
       lastActiveAt: now,
       status: 'in_progress',
       exercises: initialExercises,
+      rows: rowsToSave(
+        rows,
+        template.exercises.map((row) => row.exerciseId),
+        skipped
+      ),
       exerciseOrder: args.exerciseOrder,
       targetIntensity: args.targetIntensity,
       scalingSnapshot,
@@ -1366,10 +1377,10 @@ async function setLogPatch(
     shapes.some((rows) => rows.length !== incoming.length) &&
     shapes.some((rows) => new Set(rows.map((row) => row.exerciseId)).size < rows.length)
   ) {
-    const template = await ctx.db.get(session.templateId)
-    const shape = shapes.find((rows) => rows.length === template?.exercises.length)
-    if (template && shape) {
-      const layout = template.exercises.map((slot, index) => ({
+    const slots = session.rows ?? (await ctx.db.get(session.templateId))?.exercises
+    const shape = shapes.find((rows) => rows.length === slots?.length)
+    if (slots && shape) {
+      const layout = slots.map((slot, index) => ({
         ...slot,
         exerciseId: shape[index].exerciseId,
       }))
@@ -1398,6 +1409,7 @@ async function setLogPatch(
     }
   }
   async function loadDose() {
+    if (session.rows) return sessionDosedRows(session, [], new Map())
     const template = await ctx.db.get(session.templateId)
     if (!template) return []
     const exercises = await loadTemplateExercises(ctx, [template], [session])
