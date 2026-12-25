@@ -202,11 +202,15 @@ describe('CI workflow speed and budgets', () => {
     expect(rn.strategy.matrix.shard).toEqual([1, 2, 3, 4])
     const jestCache = rn.steps.find((s) => s.with?.path === '.jest-cache')
     expect(jestCache.uses).toMatch(/^actions\/cache@/)
-    expect(jestCache.with.key).toContain('shard-${{ matrix.shard }}')
-    expect(jestCache.with.key).toContain(
-      "hashFiles('bun.lock', 'jest.config.js', 'babel.config.js')"
-    )
-    expect(jestCache.with['restore-keys']).toBeTruthy()
+    // Babel's output depends on the Node version and the configs, so a cache from others is no use
+    expect(rn.steps.find((s) => s.id === 'node').uses).toMatch(/^actions\/setup-node@/)
+    const sameOutput =
+      "jest-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}-"
+    expect(jestCache.with.key).toBe(sameOutput + 'shard-${{ matrix.shard }}')
+    expect(jestCache.with['restore-keys'].trim().split('\n')).toEqual([
+      sameOutput,
+      'jest-${{ runner.os }}-',
+    ])
     const rnRun = rn.steps.find((s) => (s.run || '').includes('jest'))
     expect(rnRun.run).toContain('run-budgeted.mjs')
     expect(rnRun.run).toContain(
