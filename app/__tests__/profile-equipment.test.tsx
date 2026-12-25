@@ -5,7 +5,9 @@ import config from '../../tamagui.config'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
 
 let mockProgram: any
+let mockHomeWeights: any
 const mockSaveEquipment = jest.fn()
+const mockSaveWeights = jest.fn()
 jest.mock('convex/react', () => ({
   useQuery: (name: string) => {
     if (name === 'getCurrentProgramState') return mockProgram
@@ -14,7 +16,19 @@ jest.mock('convex/react', () => ({
     if (name === 'getCoreLiftExercises') return []
     return undefined
   },
-  useMutation: (name: string) => (name === 'setEquipmentSetup' ? mockSaveEquipment : jest.fn()),
+  useQueries: (queries: Record<string, { query: string }>) =>
+    queries.answer?.query === 'getCurrentUserProgram' ? { answer: mockHomeWeights } : {},
+  useMutation: (name: string) =>
+    name === 'setEquipmentSetup'
+      ? mockSaveEquipment
+      : name === 'setHomeWeights'
+        ? mockSaveWeights
+        : jest.fn(),
+}))
+jest.mock('convex/server', () => ({ getFunctionName: (query: string) => query }))
+const mockReport = jest.fn()
+jest.mock('../../lib/sentry', () => ({
+  captureBoundaryError: (...args: unknown[]) => mockReport(...args),
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
@@ -25,6 +39,8 @@ jest.mock('../../convex/_generated/api', () => ({
       getCurrentProgramState: 'getCurrentProgramState',
       getIntakeHistory: 'getIntakeHistory',
       setEquipmentSetup: 'setEquipmentSetup',
+      getCurrentUserProgram: 'getCurrentUserProgram',
+      setHomeWeights: 'setHomeWeights',
     },
     userMaxes: { getCoreLiftExercises: 'getCoreLiftExercises', setMaxBySlug: 'setMaxBySlug' },
   },
@@ -60,7 +76,10 @@ const PROGRAM = {
 describe('Profile: Training equipment', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
+    mockHomeWeights = {}
     mockSaveEquipment.mockReset()
+    mockSaveWeights.mockReset()
+    mockReport.mockReset()
     mockUser = { _id: 'user_1', name: 'Test Athlete', email: 'athlete@example.com' }
   })
 
@@ -129,5 +148,46 @@ describe('Profile: Training equipment', () => {
     rerender(<ProfilePage />)
     expect(queryByTestId('profile-equipment')).toBeNull()
     expect(mockSaveEquipment).not.toHaveBeenCalled()
+  })
+
+  it('saves the weights and the equipment, and after a failure only what is left', async () => {
+    const { getByTestId, getByLabelText, queryByTestId, rerender } = render(<ProfilePage />, {
+      wrapper,
+    })
+    fireEvent.press(getByTestId('profile-equipment'))
+    fireEvent.press(getByTestId('profile-equipment-home'))
+    fireEvent.press(getByTestId('profile-equipment-gear-dumbbell'))
+    fireEvent.press(getByTestId('profile-weights-dumbbell'))
+    fireEvent.press(getByTestId('profile-weights-rack-25'))
+    fireEvent.press(getByTestId('profile-weights-done'))
+    mockSaveEquipment.mockRejectedValueOnce(new Error('no'))
+    await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
+    const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 }] } }
+    expect(mockSaveWeights.mock.calls).toEqual([[{ homeWeights }]])
+    expect(getByTestId('profile-equipment-error')).toBeTruthy()
+
+    // The saved weights arrive
+    mockHomeWeights = { homeWeights }
+    rerender(<ProfilePage />)
+    expect(getByLabelText('Dumbbells, 25 lb pair')).toBeTruthy()
+    await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
+    expect(mockSaveWeights).toHaveBeenCalledTimes(1)
+    expect(mockSaveEquipment).toHaveBeenLastCalledWith({
+      equipmentSetup: { mode: 'home', gear: ['dumbbell'] },
+    })
+    expect(queryByTestId('profile-equipment-save')).toBeNull()
+  })
+
+  it('keeps Profile and its equipment working when the weights can’t be read', async () => {
+    mockProgram = { ...PROGRAM, equipmentSetup: { mode: 'home', gear: ['dumbbell'] } }
+    mockHomeWeights = new Error('Server Error')
+    const { getByTestId, getByLabelText } = render(<ProfilePage />, { wrapper })
+    expect(mockReport).toHaveBeenCalledTimes(1)
+    fireEvent.press(getByTestId('profile-equipment'))
+    expect(getByLabelText('Dumbbells, Loading…')).toBeDisabled()
+    fireEvent.press(getByTestId('profile-equipment-gear-bench'))
+    await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
+    expect(mockSaveWeights).not.toHaveBeenCalled()
+    expect(mockSaveEquipment).toHaveBeenCalledTimes(1)
   })
 })

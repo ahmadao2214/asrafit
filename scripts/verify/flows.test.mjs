@@ -1041,6 +1041,7 @@ describe('sharding and affected-flow selection', () => {
         flows: [
           'app-settings',
           'app-tour',
+          'home-weights',
           'profile',
           'profile-experience',
           'profile-position',
@@ -1055,6 +1056,10 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/screens/record/MaxSheet.tsx'], { available }).flows
     ).toEqual(['profile'])
+    expect(
+      selectAffectedFlows(['components/equipment/WeightRack.tsx', 'lib/homeRack.ts'], { available })
+        .flows
+    ).toEqual(['home-weights'])
     expect(
       selectAffectedFlows(
         ['components/screens/record/TrainingDaysSheet.tsx', 'hooks/useTrainingDays.ts'],

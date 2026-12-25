@@ -1,12 +1,5 @@
-import { useMemo, useRef } from 'react'
-import {
-  PanResponder,
-  Platform,
-  View,
-  useWindowDimensions,
-  type AccessibilityActionEvent,
-  type ViewInstance,
-} from 'react-native'
+import { useRef } from 'react'
+import { Platform, View, useWindowDimensions, type AccessibilityActionEvent } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { selectionFeedback } from '../../lib/haptics'
 import {
@@ -27,6 +20,7 @@ import {
   hexWithAlpha,
   useSystemRoles,
 } from '../system'
+import { useSlide } from './useSlide'
 import { AdjustableWeight } from './WeightArt'
 import { RACK_TOUCH } from './WeightRack'
 
@@ -69,43 +63,19 @@ function RangeLine({
     onChange(next)
     selectionFeedback()
   }
-  const lineRef = useRef<ViewInstance>(null)
-  const left = useRef(0)
   const held = useRef<RangeEnd>('to')
-  const drag = (pageX: number, takesHold: boolean) => {
-    const lb = ((pageX - left.current - INSET) / length) * most
-    if (takesHold) held.current = nearestEnd(value, lb)
-    move(held.current, lb)
-  }
-  // The responder is made once; it always calls the latest of these
-  const live = useRef(drag)
-  live.current = drag
-  const drags = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: ({ nativeEvent: { pageX } }) =>
-          lineRef.current?.measure((_x, _y, _width, _height, x) => {
-            left.current = x
-            live.current(pageX, true)
-          }),
-        onPanResponderMove: (event) => live.current(event.nativeEvent.pageX, false),
-        onPanResponderTerminationRequest: () => false,
-      }),
-    []
-  )
+  const poundsAt = (x: number) => ((x - INSET) / length) * most
+  const drag = useSlide({
+    takes: 'any',
+    onStart: ({ x }) => {
+      held.current = nearestEnd(value, poundsAt(x))
+      move(held.current, poundsAt(x))
+    },
+    onMove: ({ x }) => move(held.current, poundsAt(x)),
+  })
 
   return (
-    <View
-      ref={lineRef}
-      testID={testID}
-      style={[
-        { height: 72 },
-        Platform.OS === 'web' ? ({ touchAction: 'none', cursor: 'pointer' } as object) : null,
-      ]}
-      {...drags.panHandlers}
-    >
+    <YStack {...drag} testID={testID} height={72}>
       <YStack
         pointerEvents="none"
         position="absolute"
@@ -218,7 +188,7 @@ function RangeLine({
           </View>
         )
       })}
-    </View>
+    </YStack>
   )
 }
 

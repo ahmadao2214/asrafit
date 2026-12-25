@@ -1,0 +1,119 @@
+url: ${VERIFY_URL}
+---
+# The dumbbells and kettlebells an athlete owns, from Profile > Training
+# equipment. Home with both picked has a row for each. A slide fills a set of
+# dumbbells, taps pick kettlebells in kilograms, and one Save keeps them all.
+# Reopened, they are still there and can be changed. Gym has neither row.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-equipment|Training equipment, Gym'
+    timeout: 30000
+- tapOn:
+    id: 'profile-equipment|Training equipment, Gym'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-equipment-home|Home'
+    timeout: 15000
+- assertNotVisible:
+    id: 'profile-weights-dumbbell|Dumbbells, .*'
+- tapOn:
+    id: 'profile-equipment-home|Home'
+- tapOn:
+    id: 'profile-equipment-gear-dumbbell|Dumbbells'
+- tapOn:
+    id: 'profile-equipment-gear-kettlebell|Kettlebells'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-dumbbell|Dumbbells, Add weights'
+    timeout: 30000
+- takeScreenshot: 01-rows
+# Dumbbells: a finger across the first shelf takes 5 to 25, all in pairs.
+- tapOn:
+    id: 'profile-weights-dumbbell|Dumbbells, Add weights'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-rack-5|5 pounds'
+    timeout: 15000
+- swipe:
+    start: SHELF_LEFT
+    end: SHELF_RIGHT
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-rack-touched|5–25 lb'
+    timeout: 5000
+- assertVisible:
+    id: 'profile-weights-rack-25|25 pounds, pair'
+- takeScreenshot: 02-dumbbells
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-kettlebell|Kettlebells, Add weights'
+    timeout: 15000
+# Kettlebells in kilograms: 16 and 24, one of each.
+- tapOn:
+    id: 'profile-weights-kettlebell|Kettlebells, Add weights'
+- tapOn:
+    id: 'profile-weights-unit-kg|kg'
+- tapOn:
+    id: 'profile-weights-rack-35|16 kilograms, 35 pounds'
+- tapOn:
+    id: 'profile-weights-rack-53|24 kilograms, 53 pounds'
+- assertVisible:
+    id: 'profile-weights-rack-53|24 kilograms, 53 pounds, one'
+- takeScreenshot: 03-kettlebells
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-kettlebell|Kettlebells, 35, 53 lb'
+    timeout: 15000
+- tapOn:
+    id: 'profile-equipment-save|Save changes'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-equipment|Training equipment, Home'
+    timeout: 30000
+# Reopened, both are there. The 5s go, and only that changes.
+- tapOn:
+    id: 'profile-equipment|Training equipment, Home'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-dumbbell|Dumbbells, 5–25 lb'
+    timeout: 30000
+- takeScreenshot: 04-reopened
+- tapOn:
+    id: 'profile-weights-dumbbell|Dumbbells, 5–25 lb'
+- tapOn:
+    id: 'profile-weights-rack-5|5 pounds, pair'
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-dumbbell|Dumbbells, 10–25 lb'
+    timeout: 15000
+- tapOn:
+    id: 'profile-equipment-save|Save changes'
+- extendedWaitUntil:
+    notVisible:
+      id: 'profile-equipment-save|Save changes'
+    timeout: 30000
+- tapOn:
+    id: 'profile-equipment|Training equipment, Home'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-weights-dumbbell|Dumbbells, 10–25 lb'
+    timeout: 30000
+- assertVisible:
+    id: 'profile-weights-kettlebell|Kettlebells, 35, 53 lb'
+- takeScreenshot: 05-changed
+- runFlow: ../subflows/_evidence-stop.yaml

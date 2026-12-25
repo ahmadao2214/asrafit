@@ -1,12 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  PanResponder,
-  Platform,
-  Pressable,
-  View,
-  useWindowDimensions,
-  type ViewInstance,
-} from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Pressable, View, useWindowDimensions } from 'react-native'
 import Animated, {
   Easing,
   ReduceMotion,
@@ -57,6 +50,8 @@ import {
   spaceActivates,
   useSystemRoles,
 } from '../system'
+import type { Point } from './slide'
+import { useSlide } from './useSlide'
 import { AdjustableWeight, RACK_PAINT, RackWeight } from './WeightArt'
 
 const GUTTER = 16
@@ -69,7 +64,6 @@ const DRAWN_WIDTH = 310
 const LOW_SHELF = 60
 /** Android asks for 48. */
 export const RACK_TOUCH = 48
-const SLIDE_SLOP = 10
 /** A browser ends a slide with a click, a moment after the finger lifts. */
 const AFTER_SLIDE_MS = 60
 
@@ -279,7 +273,13 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
   const room = kind === 'kettlebell' && unit === 'kg' ? ROOM.kilograms : ROOM[kind]
   const cell = { width: (width - 2 * UPRIGHT) / PER_SHELF, height: room * scale }
 
-  const [doing, setDoing] = useState<Doing>(IDLE)
+  const [doing, showDoing] = useState<Doing>(IDLE)
+  // A quick slide is over before the screen has drawn again
+  const now = useRef(doing)
+  const setDoing = (next: Doing) => {
+    now.current = next
+    showDoing(next)
+  }
   // The weights Pair and One apply to. A rack opened again starts with all of them.
   const [touched, setTouched] = useState<readonly number[]>(() => value.fixed.map(({ lb }) => lb))
   const [landed, setLanded] = useState<{ weights: readonly number[]; as: Landing }>()
@@ -304,61 +304,39 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
     selectionFeedback()
   }
 
-  const rackRef = useRef<ViewInstance>(null)
-  const corner = useRef({ x: 0, y: 0 })
+  // A browser may end a slide with a click on the weight under the finger
   const slid = useRef(false)
-  const pointAt = (pageX: number, pageY: number) =>
+  const pointAt = (at: Point) =>
     slotAt(
-      { x: pageX - corner.current.x - UPRIGHT, y: pageY - corner.current.y },
+      { x: at.x - UPRIGHT, y: at.y },
       { width: cell.width, height: cell.height + SHELF },
       slots
     )
-  const slideOver = (pageX: number, pageY: number, start?: { x: number; y: number }) => {
-    let slide = doing.step === 'sliding' ? doing : null
-    if (start) {
-      const from = pointAt(start.x, start.y)
-      if (from === null) return
-      slide = { step: 'sliding', slide: startSlide(value, slots, from), at: null }
-    }
-    const to = pointAt(pageX, pageY)
-    if (!slide || to === null || to === slide.at) return
-    const next = slideTo(slide.slide, to, kind)
-    onChange(next.owned)
-    setTouched(next.touched)
-    setLanded({ weights: next.touched, as: 'drop' })
-    setDoing({ ...slide, at: to })
-    selectionFeedback()
-  }
-  const endSlide = () => {
-    setDoing(IDLE)
-    setTimeout(() => (slid.current = false), AFTER_SLIDE_MS)
-  }
-  // The responder is made once; it always calls the latest of these
-  const live = useRef({ slideOver, endSlide })
-  live.current = { slideOver, endSlide }
-  const slides = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponderCapture: () => {
-          rackRef.current?.measure((_x, _y, _width, _height, x, y) => (corner.current = { x, y }))
-          return false
-        },
-        // Sideways only: up and down still scrolls the sheet
-        onMoveShouldSetPanResponderCapture: (_, g) =>
-          Math.abs(g.dx) > SLIDE_SLOP && Math.abs(g.dx) > Math.abs(g.dy),
-        onPanResponderGrant: (event, g) => {
-          slid.current = true
-          const { pageX, pageY } = event.nativeEvent
-          live.current.slideOver(pageX, pageY, { x: g.x0, y: g.y0 })
-        },
-        onPanResponderMove: (event) =>
-          live.current.slideOver(event.nativeEvent.pageX, event.nativeEvent.pageY),
-        onPanResponderRelease: () => live.current.endSlide(),
-        onPanResponderTerminate: () => live.current.endSlide(),
-        onPanResponderTerminationRequest: () => false,
-      }),
-    []
-  )
+  const slide = useSlide({
+    takes: 'sideways',
+    onStart: (at) => {
+      slid.current = true
+      const from = pointAt(at)
+      if (from !== null)
+        setDoing({ step: 'sliding', slide: startSlide(value, slots, from), at: null })
+    },
+    onMove: (at) => {
+      const sliding = now.current
+      if (sliding.step !== 'sliding') return
+      const to = pointAt(at)
+      if (to === null || to === sliding.at) return
+      const next = slideTo(sliding.slide, to, kind)
+      onChange(next.owned)
+      setTouched(next.touched)
+      setLanded({ weights: next.touched, as: 'drop' })
+      setDoing({ ...sliding, at: to })
+      selectionFeedback()
+    },
+    onEnd: () => {
+      setDoing(IDLE)
+      setTimeout(() => (slid.current = false), AFTER_SLIDE_MS)
+    },
+  })
 
   const typing = doing.step === 'typing' ? doing : null
   const submit = () => {
@@ -410,18 +388,14 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
         )}
       </XStack>
 
-      <View
-        ref={rackRef}
+      <YStack
+        {...slide}
         testID={`${testID}-shelves`}
         role="group"
         aria-label={kind === 'dumbbell' ? 'Dumbbells' : 'Kettlebells'}
-        style={[
-          { width, paddingHorizontal: UPRIGHT, marginBottom: SHELF },
-          Platform.OS === 'web'
-            ? ({ touchAction: 'pan-y', userSelect: 'none', cursor: 'pointer' } as object)
-            : null,
-        ]}
-        {...slides.panHandlers}
+        width={width}
+        px={UPRIGHT}
+        mb={SHELF}
       >
         <Upright side="left" />
         <Upright side="right" />
@@ -492,7 +466,7 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
           )}
         </XStack>
         <Shelf />
-      </View>
+      </YStack>
       {typing?.error ? (
         <FeedbackError testID={`${testID}-other-error`}>{typing.error}</FeedbackError>
       ) : null}
@@ -582,7 +556,9 @@ function OtherWeight({
         />
       </YStack>
       <Body>{unit}</Body>
-      <TextAction label="Add" onPress={onSubmit} testID={`${testID}-add`} />
+      <YStack>
+        <TextAction label="Add" onPress={onSubmit} testID={`${testID}-add`} />
+      </YStack>
     </XStack>
   )
 }
