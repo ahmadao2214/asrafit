@@ -186,6 +186,25 @@ afterEach(() => {
 })
 
 describe('changing the exercises of a started workout', () => {
+  it('says "Set by you" only for what is changed here: the clock may have set the rest (regression)', async () => {
+    // Three sets of squats in the plan, two after a shorter time before Start
+    mockPage.workout.places[placeKey(GYM_SETUP)].rows[1].sets = 3
+    mockPage.draft.hand.rows = { '1': { sets: { n: 2, held: true } } }
+    const screen = await openEdit()
+    const spoken = (slug: string) =>
+      screen.getByTestId(`workout-lift-${slug}-press`).props.accessibilityLabel
+    expect(spoken('goblet_squat')).toMatch(/^Goblet Squat\. 2 sets/)
+    expect(spoken('goblet_squat')).not.toMatch(/Set by you/)
+
+    await screen.tap('workout-lift-bench_press-press')
+    await screen.tap('workout-lift-bench_press-sets-more')
+    expect(spoken('bench_press')).toMatch(/4 sets.*Set by you$/)
+    await screen.tap('workout-add')
+    await screen.tap('workout-pick-step_up')
+    expect(spoken('step_up')).toMatch(/Set by you$/)
+    expect(spoken('goblet_squat')).not.toMatch(/Set by you/)
+  })
+
   it('sends the changes once, on Done, and goes back to the list with every logged set', async () => {
     const screen = await openEdit()
     await screen.swapSquat()

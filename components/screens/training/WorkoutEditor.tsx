@@ -37,7 +37,6 @@ import {
   mainRows,
   minutesShown,
   rowsOf,
-  setByHand,
   type Draft,
   type DraftRow,
   type Edit,
@@ -54,7 +53,14 @@ import {
   type WorkoutEvent,
   type WorkoutSheet,
 } from '../../../lib/workoutScreenState'
-import { changeCost, rowDose, rowLine, spokenRow, spokenTime } from '../../../lib/workoutScreenText'
+import {
+  changeCost,
+  rowDose,
+  rowLine,
+  spokenRow,
+  spokenTime,
+  whatIsMine,
+} from '../../../lib/workoutScreenText'
 import { Body, MUTED_OPACITY, StatusNote, TextAction, useSystemRoles } from '../../system'
 import { ExercisePicker } from './ExercisePicker'
 import { MovableRows } from './MovableRows'
@@ -341,7 +347,7 @@ const Rows = memo(
           const detail = detailOf(editing, draft, row)
           const load = detail && targetLoadInFull(detail)
           const needs = missingFor(workout, draft, row)
-          const mine = setByHand(draft, row)
+          const mine = whatIsMine(draft, row)
           const isOpen = openId === row.id && !isHeld
           const isOff = row.sets === 0
           const testID = `workout-lift-${row.slug}`
@@ -352,13 +358,7 @@ const Rows = memo(
               line={rowLine(row, { load, needs, isOpen })}
               isRestMine={mine.rest && row.sets > 1 && needs.length === 0 && !isOpen}
               dose={isOff ? 'Skipped' : rowDose(row)}
-              look={
-                mine.sets || row.from === 'hand'
-                  ? 'mine'
-                  : row.from === 'dial'
-                    ? 'extra'
-                    : 'planned'
-              }
+              look={mine.sets ? 'mine' : row.from === 'dial' ? 'extra' : 'planned'}
               isOff={isOff}
               spoken={spokenRow(draft, row, { load, needs })}
               athlete={athlete}

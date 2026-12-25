@@ -59,6 +59,15 @@ export function startedDraft(
   return { place, time: { is: 'plan' }, hand, order: order.map(rowId) }
 }
 
+/**
+ * Which numbers of a row the athlete changed since Edit opened. A started workout
+ * doesn't keep who set what before that: the clock can have taken a set away.
+ */
+export const changedSince = (opened: readonly DraftRow[], row: DraftRow) => {
+  const was = opened.find((one) => one.id === row.id)
+  return { sets: row.sets !== was?.sets, rest: !!was && row.restSeconds !== was.restSeconds }
+}
+
 const isTouched = (set: SetData) => set.completed || set.skipped
 
 /** How many sets a row has to keep: up to the last one logged or skipped. */

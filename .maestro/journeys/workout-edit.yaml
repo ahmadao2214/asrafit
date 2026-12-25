@@ -247,17 +247,17 @@ url: ${VERIFY_URL}
     id: 'execute-queue-edit|Edit exercises'
 - extendedWaitUntil:
     visible:
-      id: 'Side Plank Hip Dip\\. .+'
+      id: 'Side Plank Hip Dip\. .+'
     timeout: 30000
 - tapOn:
-    id: 'Back Squat\\. .+'
+    id: 'Back Squat\. .+'
 - assertVisible: 'Skip remaining sets'
 - assertNotVisible: 'Remove'
 - tapOn:
-    id: 'Side Plank Hip Dip\\. .+'
+    id: 'Side Plank Hip Dip\. .+'
 - tapOn: 'Remove'
 - assertNotVisible:
-    id: 'Side Plank Hip Dip\\. .+'
+    id: 'Side Plank Hip Dip\. .+'
 - takeScreenshot: 12-changed-while-training
 - tapOn:
     id: 'execute-edit-done|Done'

@@ -68,15 +68,21 @@ export function rowLine(
   return [first, load].filter(Boolean).join(' · ')
 }
 
+/** Which of a row's numbers the athlete set, for its outline and its words. */
+export function whatIsMine(draft: Draft, row: DraftRow): { sets: boolean; rest: boolean } {
+  const { sets, rest } = setByHand(draft, row)
+  return { sets: sets || row.from === 'hand', rest }
+}
+
 /** The whole row read aloud. */
 export function spokenRow(
   draft: Draft,
   row: DraftRow,
-  extra: { load?: string | null; needs?: readonly string[] } = {}
+  extra: { load?: string | null; needs?: readonly string[] } = {},
+  mine = whatIsMine(draft, row)
 ): string {
   if (row.sets === 0) return `${row.name}. Skipped`
-  const mine = setByHand(draft, row)
-  const isMine = row.from === 'hand' || mine.sets || (mine.rest && row.sets > 1)
+  const isMine = mine.sets || (mine.rest && row.sets > 1)
   return [
     `${row.name}. ${row.sets} ${row.sets === 1 ? 'set' : 'sets'} of ${countInWords(row.reps)}`,
     row.sets > 1 && `${spokenTime(row.restSeconds)} rest`,

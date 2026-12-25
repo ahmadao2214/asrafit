@@ -11,10 +11,10 @@ import { XStack, YStack } from 'tamagui'
 import type { RowsEditingView } from '../../../hooks/useRowsEditing'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { openAdd, pickEdit } from '../../../lib/exercisePicks'
-import { rowProgress } from '../../../lib/sessionEdit'
+import { changedSince, rowProgress } from '../../../lib/sessionEdit'
 import { STILL_SAVING_SHEET, STILL_SAVING_SHEET_OFFLINE } from '../../../lib/saveMessages'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
-import { mainRows, placeKey, rowsOf, setByHand, type Workout } from '../../../lib/workoutDraft'
+import { mainRows, placeKey, rowsOf, type Workout } from '../../../lib/workoutDraft'
 import { detailOf, missingFor } from '../../../lib/workoutEditing'
 import { targetLoadInFull } from '../../../lib/workoutScreens'
 import {
@@ -171,6 +171,7 @@ function Rows({
   const { page, screen } = shown
   const { draft, sheet } = screen
   const rows = useMemo(() => mainRows(rowsOf(workout, draft)), [workout, draft])
+  const opened = useMemo(() => mainRows(rowsOf(workout, page.draft)), [workout, page.draft])
   const plan = useMemo(
     () => ({ workout, details: { [placeKey(draft.place)]: page.details } }),
     [workout, draft.place, page.details]
@@ -186,7 +187,7 @@ function Rows({
           const detail = detailOf(plan, draft, row)
           const load = detail && targetLoadInFull(detail)
           const needs = missingFor(workout, draft, row)
-          const mine = setByHand(draft, row)
+          const mine = changedSince(opened, row)
           const isOpen = openId === row.id && !isLocked
           const testID = `workout-lift-${row.slug}`
           return (
@@ -197,12 +198,12 @@ function Rows({
               line={isDone ? skippedText(skips) : rowLine(row, { load, needs, isOpen })}
               isRestMine={mine.rest && row.sets > 1 && needs.length === 0 && !isOpen && !isDone}
               dose={rowDose(row)}
-              look={mine.sets || row.from === 'hand' ? 'mine' : 'planned'}
+              look={mine.sets ? 'mine' : 'planned'}
               isDone={isDone}
               spoken={
                 isDone
                   ? [row.name, 'Done', skippedText(skips)].filter(Boolean).join('. ')
-                  : spokenRow(draft, row, { load, needs })
+                  : spokenRow(draft, row, { load, needs }, mine)
               }
               athlete={athlete}
               scheme={scheme}
