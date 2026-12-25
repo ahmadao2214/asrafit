@@ -189,6 +189,8 @@ export interface SetEditData {
   loadHint?: string
   /** 1 to 10, or null to leave the RPE row out. */
   rpe: number | null
+  /** The set has no RPE, so `rpe` is only what the sheet shows until the athlete picks one. */
+  rpeNotChosen?: boolean
   /** True when RPE describes breathing during timed conditioning. */
   usesConditioningRpe?: boolean
   /** True when the set is currently logged as done. */
@@ -980,6 +982,7 @@ export function setEditData(input: {
     ...(exercise.eachHand && { loadEachHand: true }),
     ...(loadHint && { loadHint }),
     rpe: set?.rpe ?? SET_EDIT_DEFAULT_RPE,
+    ...(set?.rpe == null && { rpeNotChosen: true }),
     ...(isTimedReps(reps) &&
       getDoseKind(exercise.exercise ?? {}) === 'conditioning' && { usesConditioningRpe: true }),
     isLogged: logged,
@@ -1001,8 +1004,7 @@ export function sheetLogsSet(sets: readonly SetData[], setIndex: number): boolea
 
 /**
  * What Set edit's Log Set writes: the set logged at the sheet's reps and load.
- * The RPE is kept only when the athlete chose one (the sheet shows 7 when
- * none was), as for a planned set.
+ * The sheet hands back a null RPE when the athlete chose none.
  */
 export function sheetLoggedSet(
   previous: SetData | undefined,
@@ -1012,8 +1014,7 @@ export function sheetLoggedSet(
 }
 
 /**
- * What Save in Set edit writes. A load of 0 is no load, and the sheet's 7 is no
- * RPE on a set that had none.
+ * What Save in Set edit writes. A load of 0 is no load, and a null RPE is none.
  */
 export function editedSet(
   previous: SetData | undefined,
@@ -1023,7 +1024,7 @@ export function editedSet(
     ...previous,
     repsCompleted: edit.reps,
     weight: edit.load > 0 ? edit.load : undefined,
-    rpe: plannedRpe(previous?.rpe, edit.rpe),
+    rpe: edit.rpe ?? undefined,
     completed: true,
     skipped: false,
   }
@@ -1031,12 +1032,6 @@ export function editedSet(
 
 /** The RPE the set edit sheet shows when a set has none. */
 export const SET_EDIT_DEFAULT_RPE = 7
-
-function plannedRpe(saved: number | undefined, edited: number | null): number | undefined {
-  if (edited == null) return undefined
-  if (saved == null && edited === SET_EDIT_DEFAULT_RPE) return undefined
-  return edited
-}
 
 /**
  * What Save in Set edit writes for a set that isn't logged: the reps, load and
@@ -1057,10 +1052,9 @@ export function plannedSets(
         ...set,
         repsCompleted: edit.reps,
         weight: edit.load,
-        // The sheet shows RPE 7 when none was chosen. Planning a set keeps an
-        // RPE only when the athlete set one, so Log Set never records an
-        // effort they didn't pick.
-        rpe: plannedRpe(set.rpe, edit.rpe),
+        // Null when the athlete chose none, so Log Set never records an
+        // effort they didn't pick
+        rpe: edit.rpe ?? undefined,
         completed: false,
         skipped: false,
       }
