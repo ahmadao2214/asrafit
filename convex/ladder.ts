@@ -97,7 +97,6 @@ interface Row extends RepsRange, LadderFields {
   targetWeight?: number
   tempo?: string
   ownedFit?: OwnedFit
-  unfitted?: { raised?: true }
 }
 
 const hasRange = ({ repsTo, repsFrom }: RepsRange) => repsTo !== undefined || repsFrom !== undefined
@@ -108,14 +107,17 @@ export function isDone(row: Row, rungs: Rungs): boolean {
   return !!rung?.isDone && (row.targetWeight ?? 0) <= rung.weight
 }
 
-/** A row with where its first set opens, its tempo, and the next weight up. */
-export function onLadder<R extends Row>(row: R, rungs: Rungs): R {
+/**
+ * A row with where its first set opens, its tempo, and the next weight up. Without
+ * weights of their own in this place (`hasRack`), only where the first set opens.
+ */
+export function onLadder<R extends Row>(row: R, rungs: Rungs, hasRack: boolean): R {
   if (!hasRange(row)) return row
   const { exerciseId, scaledReps: reps, targetWeight, ownedFit, ladder } = row
   const weight = targetWeight ?? 0
   const last = rungs.get(exerciseId)
   const same = last?.weight === weight ? last : undefined
-  const slow = isDone(row, rungs) ? slowTempo(row.tempo) : undefined
+  const slow = hasRack && isDone(row, rungs) ? slowTempo(row.tempo) : undefined
   // A slower way down starts again from the coach's reps
   const isAsLast = !!same && (slow === undefined || same.slow)
   const repsLast =
@@ -125,8 +127,8 @@ export function onLadder<R extends Row>(row: R, rungs: Rungs): R {
   const isDue = !!same?.isTopped || !!(before && rungs.get(before.exerciseId)?.isTopped)
   const dose: FitDose = { reps, rpe: row.rpeTarget }
   const next =
-    isDue && weight > 0 && ownedFit
-      ? nextWeightUp(dose, ownedFit.suggested, weight, row.unfitted?.raised)
+    hasRack && isDue && weight > 0 && ownedFit
+      ? nextWeightUp(dose, ownedFit.suggested, weight)
       : undefined
   return {
     ...row,

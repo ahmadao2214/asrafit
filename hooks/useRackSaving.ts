@@ -12,8 +12,8 @@ export interface RackView {
   onChange: (next: HomeWeights) => void
   /** Saves what changed. Called when the rack closes, and to try again. */
   send: () => void
-  /** Changes them and saves at once. */
-  save: (next: HomeWeights) => void
+  /** Changes them and saves at once. `keep`: the exercises they had gone back to, for Undo. */
+  save: (next: HomeWeights, keep?: string[]) => void
 }
 
 /**
@@ -39,11 +39,11 @@ export function useRackSaving(
   const send = useCallback(() => {
     const { state: at } = now.current
     if (at.is !== 'changing' && at.is !== 'failed') return
-    const { draft } = at
+    const { draft, keep } = at
     const change = changeSince(at.since, draft)
     if (!change) return step({ type: 'SAME' })
     step({ type: 'SEND' })
-    save(change).then(
+    save({ ...change, ...(keep && { keep }) }).then(
       () => step({ type: 'STORED', draft }),
       () => {
         step({ type: 'FAILED', draft })
@@ -63,12 +63,13 @@ export function useRackSaving(
     [send]
   )
   const onChange = useCallback(
-    (draft: HomeWeights) => step({ type: 'CHANGE', draft, saved: now.current.saved ?? {} }),
+    (draft: HomeWeights, keep?: string[]) =>
+      step({ type: 'CHANGE', draft, saved: now.current.saved ?? {}, keep }),
     [step]
   )
   const saveNow = useCallback(
-    (draft: HomeWeights) => {
-      onChange(draft)
+    (draft: HomeWeights, keep?: string[]) => {
+      onChange(draft, keep)
       send()
     },
     [onChange, send]

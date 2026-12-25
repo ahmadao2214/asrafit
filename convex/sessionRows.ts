@@ -64,8 +64,6 @@ export const unfittedLoadValidator = v.object({
   percent: v.optional(v.number()),
   /** The max it came from, while it is an estimate. */
   from: v.optional(estimatedFromValidator),
-  /** Their reps raised it over that estimate. */
-  raised: v.optional(v.literal(true)),
 })
 
 /**

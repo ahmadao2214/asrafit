@@ -407,6 +407,20 @@ describe('weights an athlete owns, in their workouts', () => {
     expect((await program(a)).homeWeights).toEqual({ dumbbell: pair(25), kettlebell: one(35) })
   })
 
+  it('takes back the exercises they had gone back to, those that exist (regression)', async () => {
+    const a = await atHome()
+    const change = (weights: HomeWeights, from: HomeWeights, keep?: string[]) =>
+      a.me.mutation(api.userPrograms.setHomeWeights, { homeWeights: weights, from, keep })
+    const [before, after] = [{ dumbbell: pair(25) }, { dumbbell: pair(25, 30) }]
+    await ownAndKeep(a, before, ['goblet_squat'])
+    await change(after, before)
+    expect((await program(a)).homeWeights).toEqual(after)
+    await change(before, after, ['goblet_squat', 'goblet_squat', 'nothing_like_it'])
+    expect((await program(a)).homeWeights).toEqual({ ...before, keep: ['goblet_squat'] })
+    const many = Array.from({ length: 51 }, (_, i) => `slug_${i}`)
+    await expect(change(after, before, many)).rejects.toThrow('up to 50')
+  })
+
   it('checks the limits on the server and keeps what was saved', async () => {
     const a = await atHome()
     await own(a, { dumbbell: pair(25) })

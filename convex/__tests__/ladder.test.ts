@@ -5,7 +5,14 @@
  * docs/RELATED_LIFT_WEIGHTS.md.
  */
 import { api } from '../_generated/api'
-import { harderPushUps, nextWeightUp, rangedReps, repsToOpen, slowTempo } from '../gearFit'
+import {
+  harderPushUps,
+  nextWeightUp,
+  planToReach,
+  rangedReps,
+  repsToOpen,
+  slowTempo,
+} from '../gearFit'
 import type { HomeWeights } from '../homeWeights'
 import { athlete, finish, start, type Athlete } from '../../jest/athleteFixture'
 
@@ -35,6 +42,8 @@ describe('the numbers', () => {
     expect(nextWeightUp(EIGHT, 60, 25)).toBeUndefined()
     expect(nextWeightUp(EIGHT, 25, 22.5)).toBe(25)
     expect(nextWeightUp(EIGHT, 25, 25)).toBeUndefined()
+    // A 20 kg kettlebell is 44 lb, and 45 is the same one
+    expect(nextWeightUp(EIGHT, 55, 44)).toBe(50)
   })
 
   it('goes up the push-ups one at a time', () => {
@@ -43,15 +52,25 @@ describe('the numbers', () => {
   })
 })
 
-type Who = { age?: '14-17'; years?: number; maxes: [number, number, number]; gear?: string[] }
+type Who = {
+  age?: '14-17'
+  years?: number
+  level?: 'Novice'
+  maxes: [number, number, number]
+  gear?: string[]
+}
 
-async function athome({ age, years, maxes, gear = [] }: Who, homeWeights?: HomeWeights) {
+async function athome({ age, years, level, maxes, gear = [] }: Who, homeWeights?: HomeWeights) {
   const a = await athlete(years)
   await a.t.run(async (ctx) => {
     const program = (await ctx.db.query('user_programs').first())!
     const equipmentSetup = { mode: 'home' as const, gear: ['dumbbell', 'bench', ...gear] }
     await ctx.db.patch(program._id, { equipmentSetup, ...(age && { ageGroup: age }) })
     if (age) await ctx.db.patch(program.intakeResponseId, { ageGroup: age })
+    if (!level) return
+    await ctx.db.patch(program._id, { skillLevel: level })
+    for (const { _id } of await ctx.db.query('program_templates').collect())
+      await ctx.db.patch(_id, { skillLevel: level })
   })
   for (const [i, slug] of ['back_squat', 'bench_press', 'trap_bar_deadlift'].entries())
     await setMax(a, slug, maxes[i])
@@ -63,17 +82,22 @@ const setMax = (a: Athlete, exerciseSlug: string, oneRepMax: number) =>
 const own = (a: Athlete, homeWeights: HomeWeights) =>
   a.me.mutation(api.userPrograms.setHomeWeights, { homeWeights })
 
+const GYM = { mode: 'gym' as const, gear: [] }
+const HOME = { mode: 'home' as const, gear: ['dumbbell', 'bench'] }
+const goTo = (a: Athlete, equipmentSetup: typeof GYM | typeof HOME) =>
+  a.me.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup })
+
 const rows = async (a: Athlete) =>
   (await a.me.query(api.programTemplates.getWorkoutWithScaling, {
     templateId: a.ids.templates[0],
   }))!.exercises.slice(1)
 type Shown = Awaited<ReturnType<typeof rows>>[number]
-/** "db_bench_press 8–14 @ 35 of 40, opens 10, next 40". */
+/** "db_bench_press 8–14 @ 35 of 40, opens 10, next 40". `of`: what they work up to. */
 const words = (row: Shown) =>
   [
     `${row.exercise!.slug} ${rangedReps(row.scaledReps, row)}` +
       (row.targetWeight ? ` @ ${row.targetWeight}` : '') +
-      (row.ownedFit ? ` of ${row.ownedFit.suggested}` : ''),
+      (row.ownedFit ? ` of ${planToReach(row.ownedFit)}` : ''),
     row.repsLast && `opens ${row.repsLast}`,
     row.ladder?.slow && `tempo ${row.tempo}`,
     row.nextWeight && `next ${row.nextWeight}`,
@@ -82,14 +106,20 @@ const words = (row: Shown) =>
     .join(', ')
 const row = async (a: Athlete, at: number) => words((await rows(a))[at])
 
-/** Finishes the workout with these reps in every set of one row. The last set can differ. */
-async function did(a: Athlete, at: number, reps: number, lastSet = reps) {
+/** Finishes the workout with these reps in every set of one row. The last set can differ, and one more can follow. */
+async function did(
+  a: Athlete,
+  at: number,
+  reps: number,
+  lastSet = reps,
+  extra: [weight: number, reps: number][] = []
+) {
   const { exercise, scaledSets, targetWeight = 0 } = (await rows(a))[at]
   const sets = Array.from({ length: scaledSets }, (_, i): [number, number] => [
     targetWeight,
     i === scaledSets - 1 ? lastSet : reps,
   ])
-  await finish(a, await start(a, 0), { [exercise!.slug]: sets })
+  await finish(a, await start(a, 0), { [exercise!.slug]: [...sets, ...extra] })
 }
 
 const PRESS = 1
@@ -167,17 +197,75 @@ describe('a weight that can’t grow', () => {
     expect(await row(a, PRESS)).toBe('diamond_pushup 8–20')
   })
 
-  it('never names or gives ages 14 to 17 more than the plan', async () => {
-    const a = await athome({ age: '14-17', years: 0.5, maxes: [185, 135, 225] }, pair(15))
+  it('never names or gives ages 14 to 17 more than the plan before any raise', async () => {
+    const maxes: Who['maxes'] = [185, 135, 225]
+    const a = await athome({ age: '14-17', years: 0.5, maxes }, pair(15))
+    /** Each exercise's weight for them at the gym, before they did anything. */
+    const plan = new Map<string, number>()
+    const over: string[] = []
+    const check = async () => {
+      for (const one of await rows(a)) {
+        const { exercise, ownedFit, targetWeight = 0, nextWeight = 0 } = one
+        const { slug } = exercise!
+        if (!plan.has(slug)) plan.set(slug, ownedFit?.suggested ?? targetWeight)
+        if (Math.max(targetWeight, nextWeight) > plan.get(slug)!) over.push(words(one))
+      }
+    }
     for (let i = 0; i < 4; i++) {
-      const over = (await rows(a)).filter(
-        ({ nextWeight, targetWeight = 0, ownedFit }) =>
-          Math.max(targetWeight, nextWeight ?? 0) > (ownedFit?.suggested ?? Infinity)
-      )
-      expect(over.map(words)).toEqual([])
+      for (const place of [GYM, HOME]) {
+        await goTo(a, place)
+        await check()
+      }
       await did(a, HINGE, 20)
     }
+    expect(over).toEqual([])
     expect(await row(a, HINGE)).toMatch(/^kickstand_rdl .* @ 15 of 20, .*next 20$/)
+  })
+
+  it.each([undefined, '14-17' as const])(
+    'gives the plan before a raise at the gym and once the weights are gone, ages %s (regression)',
+    async (age) => {
+      const a = await athome({ ...PRESSER, ...(age && { age, maxes: [275, 150, 335] }) })
+      expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40')
+      await own(a, pair(5, 15, 25, 35))
+      await did(a, PRESS, 14)
+      expect(await row(a, PRESS)).toMatch(/ @ 35 of 45/)
+      await own(a, pair())
+      expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40')
+      await goTo(a, GYM)
+      // And it stays there, workout after workout
+      for (let i = 0; i < 3; i++) {
+        expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40')
+        await did(a, PRESS, 8)
+      }
+    }
+  )
+
+  it.each([undefined, '14-17' as const])(
+    'proves nothing by a heavier set they failed, ages %s (regression)',
+    async (age) => {
+      const maxes: Who['maxes'] = [275, age ? 145 : 130, 335]
+      for (const failed of [
+        [100, 0],
+        [50, 5],
+      ] as [number, number][]) {
+        const a = await athome({ maxes, age }, pair(5, 15, 25, 35))
+        await did(a, PRESS, 14)
+        await did(a, PRESS, 8, 8, [failed])
+        await own(a, pair(5, 15, 25, 35, 40, 45))
+        expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40 of 40')
+      }
+    }
+  )
+
+  it('keeps a first plan on push-ups for beginners, and slows them down (regression)', async () => {
+    const maxes: Who['maxes'] = [95, 65, 115]
+    const a = await athome({ age: '14-17', years: 0.5, level: 'Novice', maxes }, pair(25))
+    expect(await row(a, 0)).toBe('push_up 8–20')
+    for (const opens of ['', 'opens 20, ']) {
+      await did(a, 0, 20)
+      expect(await row(a, 0)).toBe(`push_up 8–20, ${opens}tempo 3.1.1`)
+    }
   })
 
   it('leaves an exercise they went back to where it is', async () => {
@@ -190,11 +278,15 @@ describe('a weight that can’t grow', () => {
     expect(await row(a, SQUAT)).toBe('goblet_squat 13–20 @ 25 of 55, tempo 3.1.1')
   })
 
-  it('does nothing for someone with no weights saved', async () => {
+  it('only opens at last time’s reps for someone with no weights saved (regression)', async () => {
     const a = await athome({ maxes: [275, 180, 335] })
+    await goTo(a, { mode: 'home', gear: [] })
     const before = await rows(a)
-    await did(a, PRESS, before[PRESS].scaledReps === '8' ? 8 : 10)
-    expect((await rows(a)).map(words)).toEqual(before.map(words))
-    expect(before.filter((one) => one.nextWeight || one.ladder)).toEqual([])
+    const ranged = before.flatMap((one, at) => (one.repsTo === 20 ? [at] : []))
+    expect(ranged.length).toBeGreaterThan(2)
+    for (const at of ranged.slice(0, 3)) {
+      await did(a, at, 20)
+      expect(await row(a, at)).toBe(`${words(before[at])}, opens 20`)
+    }
   })
 })

@@ -48,7 +48,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 **What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. With `from`, what the phone changed them from, it makes only the difference, so weights another phone saved meanwhile stay. The racks in the workout and in Profile send it. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
 
-**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. It is heavier only by rule 5's one step. `gear` and `targetWeight` are both missing when nothing they own can be used, with `needsTwo` where one more of the same would do. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
+**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. It is heavier only by rule 5's one step. `gear` and `targetWeight` are both missing when nothing they own can be used, with `needsTwo` where one more of the same would do. `ownedFit.raisedTo` is the plan after a raise ("When the weight can't grow"). It is for reps and words only, never for a weight. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
 
 **What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `unfitted` in `scalingSnapshot.prescriptions`: the suggestion rules 8 to 10 start from, with its dose and the max it came from. It is there also when nothing they own could be used. Every athlete's workout saves `unfitted`, with or without weights they own. A workout from before that was saved carries on from the weight lifted.
 
@@ -65,7 +65,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 | Further over, or over at all at ages 14 to 17, or one where it needs two | The coach's | The first home swap they can do. A lunge stays, without weight |
 
 - A bodyweight exercise in place of a weighted one goes up to 20 reps.
-- On a first plan (Novice), the harder exercise is a beginner's one, as Swap recommends. If the list has none, it is more reps.
+- On a first plan (Novice), the harder exercise is a beginner's one, as Swap recommends. If the list has none, it is more reps. An exercise swapped in for a weight that is too heavy, or that needs two, is a beginner's one too.
 - Push-ups replace a dumbbell press only where the heaviest they can use is under 35 lb.
 - A changed exercise keeps its row's sets and rest. No exercise joins a workout twice.
 - **Going back.** Swap offers the replaced exercise first. The app remembers that choice (`homeWeights.keep`) until their weights change. It doesn't bring back an exercise whose gear they no longer have.
@@ -85,8 +85,11 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 - **Nothing is stored for the athlete.** How far they got is read back from their finished workouts, so a new weight that fits ends all of it.
 - **Every set has to be there**, with the weight the row showed. A skipped set, a lighter one or a missing one changes nothing.
-- **A raised plan isn't proven yet.** They did as much as the plan before it. So a weight above that one is given only the way any weight over a plan is: adults, one step, with 5 reps still there. At ages 14 to 17 it isn't given until they prove it.
-- **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. A tap adds it to their weights.
+- **A raised plan isn't proven yet.** They did as much as the plan before it. So the raise sets the reps to reach and the words on the screen, never a weight. `ownedFit.suggested` stays the proven plan, and the raise is kept apart in `ownedFit.raisedTo`, read only through `planToReach`. A weight above the proven plan is given only the way any weight over a plan is: adults, one step, with 5 reps still there. At ages 14 to 17 it isn't given until they prove it.
+- **Only with their own weights.** At the gym, or once their weights are cleared, the row shows the proven plan and the raise ends. Someone with no weights saved gets only the first part: the first set opens at last time's reps.
+- **A heavier set that failed proves nothing**, also when the plan was raised.
+- **On a first plan** the harder exercise is a beginner's one here too. With none left, it is the slower way down.
+- **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. It is at least 2.5 lb more, so kg weights don't bring a 1 lb step. A tap adds it to their weights. Undo takes it out again, and brings back the exercises they had gone back to.
 - **In History** a lift whose weight hasn't gone up shows its reps instead: `15 → 18`.
 
 **For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.

@@ -30,6 +30,11 @@ export const homeWeightsValidator = v.object({
 export const ownedFitValidator = v.object({
   /** The weight suggested before it was fitted. The row's is lighter, equal, or one step heavier. */
   suggested: v.number(),
+  /**
+   * The plan their reps raised it to: what the row works up to, and not proven yet. Every weight
+   * is given for `suggested`. Read this only through `planToReach`.
+   */
+  raisedTo: v.optional(v.number()),
   /** What the row's weight is. Absent when nothing they own can be used, so the row has none. */
   gear: v.optional(v.union(v.literal('dumbbell'), v.literal('kettlebell'))),
   /** They own one that would do, and the lift needs two. */

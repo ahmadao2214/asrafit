@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import {
   NO_WEIGHTS,
+  WEIGHT_KINDS,
   countFor,
   countOf,
+  sameWeights,
   withCount,
   type HomeWeights,
   type WeightKind,
@@ -12,8 +14,8 @@ import type { RackView } from './useRackSaving'
 interface Added {
   kind: WeightKind
   lb: number
-  /** How many of it they had. */
-  before: ReturnType<typeof countOf>
+  /** The weights they had, with the exercises they had gone back to. */
+  before: HomeWeights
   /** How many changes to the workout Undo could take back then. Those made since come first. */
   changes: number
 }
@@ -35,7 +37,7 @@ export function useNextWeight(at: {
   const onNextWeight = useCallback((kind: WeightKind, lb: number, isPair: boolean) => {
     const { rack, saved, changes, isLocked } = now.current
     if (!rack || rack.step === 'saving' || isLocked) return
-    const before = countOf(saved?.[kind] ?? NO_WEIGHTS, lb)
+    const before = saved ?? {}
     // One that failed to save is still here: this tries it again
     setAdded((all) => [
       ...all.filter((one) => one.kind !== kind || one.lb !== lb),
@@ -51,7 +53,11 @@ export function useNextWeight(at: {
     if (!rack || !last || at.isLocked) return
     const { kind, lb, before } = last
     setAdded(added.slice(0, -1))
-    rack.save({ ...rack.value, [kind]: withCount(rack.value[kind] ?? NO_WEIGHTS, lb, before) })
+    const count = countOf(before[kind] ?? NO_WEIGHTS, lb)
+    const next = { ...rack.value, [kind]: withCount(rack.value[kind] ?? NO_WEIGHTS, lb, count) }
+    // Other weights than then: what they had gone back to was for those
+    const isAsBefore = WEIGHT_KINDS.every((one) => sameWeights(next[one], before[one]))
+    rack.save(next, isAsBefore ? before.keep : undefined)
   }
   return {
     onNextWeight: rack ? onNextWeight : undefined,

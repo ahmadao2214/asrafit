@@ -86,6 +86,31 @@ export function changeHomeWeights(
   return { ...next, ...(isSame && saved?.keep && { keep: saved.keep }) }
 }
 
+/** Far more exercises than anyone goes back to. */
+const MOST_KEPT = 50
+
+/** The weights with the exercises a phone says they had gone back to, those that exist. */
+export async function withKept(
+  ctx: MutationCtx,
+  homeWeights: HomeWeights,
+  slugs: readonly string[] = []
+): Promise<HomeWeights> {
+  if (slugs.length > MOST_KEPT) {
+    throw new ConvexError(`You can go back to up to ${MOST_KEPT} exercises.`)
+  }
+  if (homeWeights.keep || slugs.length === 0) return homeWeights
+  const found = await Promise.all(
+    [...new Set(slugs)].map((slug) =>
+      ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .first()
+    )
+  )
+  const keep = found.flatMap((exercise) => (exercise ? [exercise.slug] : []))
+  return { ...homeWeights, ...(keep.length > 0 && { keep }) }
+}
+
 /**
  * Saves which exercises the athlete went back to after the app changed them for
  * their weights, and which of those they left again.

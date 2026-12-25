@@ -214,6 +214,17 @@ describe('a workout with weights that don’t match', () => {
     ])
   })
 
+  it('swaps in only a beginner’s exercise on a first plan, however the weight is wrong (regression)', async () => {
+    const level = 'Novice'
+    // A single-leg deadlift is the first swap for one that needs two. It is for later
+    expect((await shown(await athome({ ...TRAINED, level }, one(25))))[3]).toBe(
+      'single_leg_glute_bridge 8–20 @ bodyweight'
+    )
+    expect((await shown(await athome({ ...NEW, level }, one(60))))[3]).toBe(
+      'single_leg_glute_bridge 8–20 @ bodyweight'
+    )
+  })
+
   it('too heavy: fewer reps where an adult still has 5 in them, else another exercise', async () => {
     // The goblet squat wants 55 for 13. The deadlift and the presses are too far off
     const strong = await shown(await athome(TRAINED, pair(60)))

@@ -8,6 +8,8 @@ import type { HomeWeights } from './homeRack'
 interface Changing {
   draft: HomeWeights
   since: readonly HomeWeights[]
+  /** The exercises they had gone back to with these weights, where Undo brings the weights back. */
+  keep?: string[]
 }
 export type RackSaving =
   | { is: 'saved' }
@@ -18,7 +20,7 @@ export type RackSaving =
 
 export type RackEvent =
   /** `saved`: what the server had as they made this change. */
-  | { type: 'CHANGE'; draft: HomeWeights; saved: HomeWeights }
+  | { type: 'CHANGE'; draft: HomeWeights; saved: HomeWeights; keep?: string[] }
   | { type: 'SEND' }
   /** Nothing was different after all. */
   | { type: 'SAME' }
@@ -35,10 +37,11 @@ export function rackStep(state: RackSaving, event: RackEvent): RackSaving {
         is: 'changing',
         draft: event.draft,
         since: state.is === 'saved' ? [event.saved] : state.since,
+        ...(event.keep && { keep: event.keep }),
       }
     case 'SEND':
       return state.is === 'changing' || state.is === 'failed'
-        ? { is: 'saving', draft: state.draft, since: [...state.since, state.draft] }
+        ? { ...state, is: 'saving', since: [...state.since, state.draft] }
         : state
     case 'SAME':
       return state.is === 'saving' ? state : RACK_SAVED

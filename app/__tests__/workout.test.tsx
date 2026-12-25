@@ -1067,6 +1067,25 @@ describe('A workout', () => {
           expect(view.queryByTestId('workout-undo', HIDDEN)).toBeNull()
         })
 
+        it('brings back what they had gone back to, only with the same weights (regression)', async () => {
+          const keep = ['goblet_squat']
+          const kept = { ...due, homeWeights: { ...pairs(10, 25), keep } }
+          for (const [meanwhile, sent] of [
+            [own(10, 25, 30), keep],
+            [own(10, 25, 30, 50), undefined],
+          ] as const) {
+            mockQueries.forWorkout = mockQueries.home = kept
+            const view = await renderRoute()
+            await press(view, `${squat}-press`)
+            await press(view, next)
+            expect(mockSetWeights.mock.lastCall![0]).toEqual(thirty)
+            await answer(view, meanwhile as typeof due)
+            await press(view, 'workout-undo')
+            expect(mockSetWeights.mock.lastCall![0].keep).toEqual(sent)
+            await act(async () => view.unmount())
+          }
+        })
+
         it('is really gone when Undo comes before the first save lands', async () => {
           let stored = (_: unknown) => {}
           mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))

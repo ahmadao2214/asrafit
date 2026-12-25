@@ -27,6 +27,8 @@ export const PLAN_RAISE = 5
 const SLOW_SECONDS = 3
 /** Dumbbells go up in these steps. */
 const WEIGHT_STEP = 5
+/** Anything closer to a weight they own is the same one to them. */
+const LEAST_STEP = 2.5
 
 /** [Coach] Hardest first. The ladder goes up from the last one. */
 const pushUps = ['decline_push_up', 'diamond_pushup', 'push_up']
@@ -149,11 +151,12 @@ export function provesPlan(dose: FitDose, planned: number, owned: number, repsTo
 }
 
 /**
- * The heaviest weight a plan stands for. One their reps raised is the next thing
- * to work up to: they did as much as the plan before it, and not yet this one.
+ * What a row works up to: the plan their reps raised it to, or else the plan. For
+ * the reps to do and for words on a screen, never for choosing a weight. They did
+ * as much as the plan before it (`suggested`), and not yet this one.
  */
-export const provenPlan = (planned: number, raised?: true) =>
-  raised ? planned - PLAN_RAISE : planned
+export const planToReach = (fit: { suggested: number; raisedTo?: number }) =>
+  fit.raisedTo ?? fit.suggested
 
 /** Whether a range goes to the most reps worth doing, so there are no more to add. */
 export const isMostReps = (reps: string, repsTo: number | undefined) =>
@@ -178,16 +181,10 @@ export function slowTempo(tempo: string | undefined): string | undefined {
 }
 
 /** The next weight up, where that one step brings the plan within reach. */
-export function nextWeightUp(
-  dose: FitDose,
-  planned: number,
-  owned: number,
-  raised?: true
-): number | undefined {
-  const next = (Math.floor(owned / WEIGHT_STEP) + 1) * WEIGHT_STEP
-  return next <= provenPlan(planned, raised) && !isFarTooLight(dose, planned, next)
-    ? next
-    : undefined
+export function nextWeightUp(dose: FitDose, planned: number, owned: number): number | undefined {
+  // 1 lb over a 20 kg kettlebell is no step
+  const next = Math.ceil((owned + LEAST_STEP) / WEIGHT_STEP) * WEIGHT_STEP
+  return next <= planned && !isFarTooLight(dose, planned, next) ? next : undefined
 }
 
 /** The reps of a row as a range, in the unit they are in: "8" up to 20 is "8–20", "20 steps" up to 40 "20–40 steps". */

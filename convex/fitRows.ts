@@ -118,8 +118,7 @@ export function changeExercises<R extends FitRow>(
       }
       const { suggested } = row.ownedFit
       if (row.targetWeight === undefined || row.targetWeight > suggested) continue
-      // One they raised the plan of started out hard enough, and isn't at its end yet
-      if (!misfitOf(row) || row.unfitted?.raised) return row
+      if (!misfitOf(row)) return row
       const share = row.targetWeight / suggested
       if (share > least) {
         best = { row, share }
@@ -132,6 +131,7 @@ export function changeExercises<R extends FitRow>(
   /** The first one they can do with what they own. */
   const usable = (index: number, now: R & LoadFields) => {
     for (const row of candidates(index, swaps[now.exercise!.slug])) {
+      if (!isRecommended(row.exercise!, level)) continue
       const isOver = !!row.ownedFit && row.targetWeight! > row.ownedFit.suggested
       const misfit = misfitOf(row)
       if (!isOver && misfit !== 'heavy' && misfit !== 'pair') return row
@@ -153,7 +153,9 @@ export function changeExercises<R extends FitRow>(
       const listed = isPushUp(slug) ? harderPushUps(slug) : (HARDER[slug] ?? [])
       const slugs = listed.filter((one) => !passed.has(one))
       const next: (R & LoadFields) | undefined = row.isBodyweight
-        ? [...candidates(index, slugs)].find((one) => one.isBodyweight)
+        ? [...candidates(index, slugs)].find(
+            (one) => one.isBodyweight && isRecommended(one.exercise!, level)
+          )
         : harder(index, row, slugs, 0)
       if (!next) break
       done.push({ exerciseId: row.exerciseId, weight: row.targetWeight ?? 0 })
