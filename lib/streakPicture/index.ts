@@ -4,3 +4,4 @@ export { streakIsEmpty, streakLabel, streakLook, streakWords, type StreakLook } 
 export { SITTING, moveOf } from './moves'
 export { streakPicture, type StreakPicture } from './picture'
 export { StreakPlay, type Moment } from './play'
+export { Playable, streakToy, type Nudge, type Room, type Toy } from './toy'

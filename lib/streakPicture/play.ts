@@ -7,9 +7,9 @@ import { clamp, lerp } from '../boardInk'
 import { MOVE_FPS, type Move } from './moves'
 
 /** The fire's clock when it rests: the shape everyone sees, moved or not. */
-const REST = 6.2
+export const REST = 6.2
 /** Seconds the fire takes to die down. */
-const SETTLE = 2.4
+export const SETTLE = 2.4
 
 export interface Moment {
   /** The fire's clock. */
@@ -176,6 +176,12 @@ export class StreakPlay {
     // The fire slows as it dies down
     const left = 1 - clamp(this.time / SETTLE)
     return { ...this.rest, clock, t: REST - SETTLE * left * left }
+  }
+
+  /** Goes to where it rests. */
+  finish(): void {
+    this.playing = false
+    this.done = true
   }
 
   /** Moves the clock on by `seconds`. */

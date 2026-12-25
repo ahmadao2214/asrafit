@@ -1,12 +1,13 @@
 /** The streak on Today (docs/streak/SPEC.md): small on the board, big once the day is done. */
-import React from 'react'
-import { useWindowDimensions } from 'react-native'
+import React, { useContext, useMemo, useRef } from 'react'
+import { useWindowDimensions, type HostInstance } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { Text, XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { STILL_SAVING_HOLD } from '../../../lib/saveMessages'
 import { sportTheme, type Scheme, type SportSlug } from '../../../lib/sportTokens'
 import type { Streak } from '../../../lib/streak'
-import { streakLabel, streakWords } from '../../../lib/streakPicture'
+import { streakLabel, streakWords, type Nudge } from '../../../lib/streakPicture'
 import { StreakPicture } from '../../streak/StreakPicture'
 import {
   Body,
@@ -17,6 +18,7 @@ import {
   TextAction,
   useSystemRoles,
 } from '../../system'
+import { TrainingFrame } from './TrainingParts'
 
 /** The strip's height, which Today's loading shapes hold too. */
 export const STREAK_STRIP_HEIGHT = 76
@@ -100,15 +102,25 @@ export function StreakHero({
   const window = useWindowDimensions()
   const [least, most] = BIG_HEIGHT
   const { count, risk, side } = streakWords(streak)
+  const frame = useContext(TrainingFrame)
+  const number = useRef<HostInstance>(null)
+  const nudge = useSharedValue<Nudge>({ x: 0, y: 0, turn: 0 })
+  const room = useMemo(() => ({ frame, number, nudge }), [frame, nudge])
+  const nudged = useAnimatedStyle(() => {
+    const { x, y, turn } = nudge.get()
+    return { transform: [{ translateX: x }, { translateY: y }, { rotate: `${turn}deg` }] }
+  })
   return (
     <YStack
       testID={testID}
       gap="$2"
+      // A thrown ball flies over the rows under it
+      z={1}
       accessible
       accessibilityRole="text"
       accessibilityLabel={streakLabel(streak)}
     >
-      <YStack items="center">
+      <YStack items="center" z={1}>
         <StreakPicture
           streak={streak}
           sport={sport}
@@ -120,24 +132,27 @@ export function StreakHero({
           height={Math.round(Math.max(least, Math.min(most, window.height - REST_OF_TODAY)))}
           grow={grow}
           onGrow={onGrow}
+          room={room}
         />
       </YStack>
       <YStack>
         {streak.weeks > 0 ? (
-          <XStack items="baseline" gap="$2">
-            <Text
-              fontFamily="$display"
-              fontWeight="800"
-              fontSize={COUNT_SIZE}
-              lineHeight={COUNT_SIZE}
-              color={roles.words}
-              maxFontSizeMultiplier={1}
-              style={{ fontVariant: ['tabular-nums'] }}
-            >
-              {streak.weeks}
-            </Text>
-            <Display accessibilityRole="text">{streak.weeks === 1 ? 'week' : 'weeks'}</Display>
-          </XStack>
+          <Animated.View ref={number} style={[{ alignSelf: 'flex-start' }, nudged]}>
+            <XStack items="baseline" gap="$2">
+              <Text
+                fontFamily="$display"
+                fontWeight="800"
+                fontSize={COUNT_SIZE}
+                lineHeight={COUNT_SIZE}
+                color={roles.words}
+                maxFontSizeMultiplier={1}
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                {streak.weeks}
+              </Text>
+              <Display accessibilityRole="text">{streak.weeks === 1 ? 'week' : 'weeks'}</Display>
+            </XStack>
+          </Animated.View>
         ) : count ? (
           <Display accessibilityRole="text">{count}</Display>
         ) : null}

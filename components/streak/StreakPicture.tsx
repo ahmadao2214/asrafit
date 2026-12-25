@@ -1,34 +1,31 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
+import Animated, { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { useScreenFocused } from '../../hooks/useScreenFocused'
 import type { Pen } from '../../lib/boardInk'
 import type { Athlete } from '../../lib/exerciseFigure/athlete'
-import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme, SportSlug } from '../../lib/sportTokens'
 import type { Streak } from '../../lib/streak'
 import {
+  Playable,
   SITTING,
   StreakPlay,
   moveOf,
   streakColors,
   streakLook,
   streakPicture,
+  streakToy,
   type StreakPicture as Picture,
 } from '../../lib/streakPicture'
 import type { MoveFigure } from '../../lib/streakPicture/figure'
 import { loadWebGPU } from '../exercise-figure/loadWebGPU'
 import { PenCanvas } from './PenCanvas'
-
-/** The longest step one frame takes: after a stall the move carries on, it doesn't jump. */
-const LONGEST_FRAME = 0.05
-/** The fire doesn't wait longer than this for the athlete. */
-const ATHLETE_WAIT_MS = 1500
+import { report, useAthleteReady, usePlaying } from './usePlaying'
+import { createFelt, useToy, type ToyRoom } from './useToy'
 
 type Paint = ((paint: (pen: Pen) => void) => void) | null
 
-interface StreakPictureProps {
+export interface StreakPictureProps {
   streak: Streak
   sport: SportSlug
   scheme: Scheme
@@ -43,12 +40,9 @@ interface StreakPictureProps {
   grow?: boolean
   /** The move began, or with Reduce Motion the final picture is up. */
   onGrow?: () => void
+  /** What is round the big picture, for whoever plays with it. */
+  room?: ToyRoom
 }
-
-const report = (error: unknown) =>
-  captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
-    boundary: 'streak-picture',
-  })
 
 /** The number and the workout matter more than the picture: if it fails, its place stays empty. */
 class OrEmpty extends Component<
@@ -75,6 +69,9 @@ class OrEmpty extends Component<
  * fire behind it. It holds still, or with `grow` plays its move once first.
  * It draws no words and says nothing to a screen reader; whoever shows it does
  * both, with `streakWords` and `streakLabel`.
+ *
+ * The big one can be played with once it is still. Nothing on screen says so, it never changes
+ * the streak, and Reduce Motion turns it off.
  */
 export function StreakPicture(props: StreakPictureProps) {
   const { width, height, grow, onGrow } = props
@@ -97,11 +94,11 @@ function Drawing({
   small = false,
   grow = false,
   onGrow,
+  room,
 }: StreakPictureProps) {
   // The live setting once it answers; until then the one the app started with
   const startupReduced = useStartupReducedMotion()
   const reduced = useReducedMotion() ?? startupReduced
-  const focused = useScreenFocused()
   const { fire, size, marks } = streakLook(streak)
 
   // The motions and the rig are loaded only for a sport that shows the athlete
@@ -127,65 +124,41 @@ function Drawing({
     [sport, fire, size, marks, width, height, small, scheme, ground, figure]
   )
 
-  // The fire and the athlete appear together
-  const [ready, setReady] = useState(figure === null || loadWebGPU() === null)
-  useEffect(() => {
-    if (ready) return
-    const timer = setTimeout(() => setReady(true), ATHLETE_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [ready])
+  const [ready, setReady] = useAthleteReady(figure === null || loadWebGPU() === null)
 
   const moves = grow && !reduced && !held
-  const play = useMemo(
+  const move = useMemo(
     () => new StreakPlay(held ? null : moveOf(sport), moves),
     [sport, held, moves]
   )
-  // The athlete's hair comes to rest while the fire does
-  const [live, setLive] = useState(moves)
+  const toy = useMemo(
+    () =>
+      reduced
+        ? null
+        : streakToy({
+            sport,
+            look: { fire, size, marks },
+            box: { width, height, small },
+            colors: streakColors(scheme, ground),
+            felt: createFelt(),
+          }),
+    [reduced, sport, fire, size, marks, width, height, small, scheme, ground]
+  )
+  const play = useMemo(() => new Playable(move, toy), [move, toy])
+  const { root, shaken, canvas: stage, touches, drawToy } = useToy(play, width, room)
   const moment = useRef(play.moment)
+  // The athlete may draw themselves once before anything else is drawn
+  useLayoutEffect(() => {
+    moment.current = play.moment
+  }, [play])
   const back = useRef<Paint>(null)
   const front = useRef<Paint>(null)
-  const began = useRef(onGrow)
-  useEffect(() => {
-    began.current = onGrow
-  }, [onGrow])
-
-  useEffect(() => {
-    let frame = 0
-    let last = 0
-    const draw = () => {
-      const now = (moment.current = play.moment)
-      back.current?.((pen) => picture.back(pen, now))
-      if (picture.front) front.current?.((pen) => picture.front?.(pen, now))
-    }
-    /** A drawing that fails only stops: what is up stays up. */
-    const safely = (work: () => void) => {
-      try {
-        work()
-      } catch (error) {
-        setLive(false)
-        report(error)
-      }
-    }
-    const tick = (now: number) =>
-      safely(() => {
-        play.advance(last ? Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000) : 0)
-        last = now
-        draw()
-        setLive(!play.still)
-        if (!play.still) frame = requestAnimationFrame(tick)
-      })
-    moment.current = play.moment
-    setLive(!play.still)
-    if (!ready) return
-    safely(draw)
-    if (!focused) return
-    // With Reduce Motion there is no move, but this was its one showing
-    if (grow) began.current?.()
-    if (play.still) return
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [play, picture, ready, focused, grow])
+  const draw = useCallback(() => {
+    const now = (moment.current = play.moment)
+    if (!drawToy(back.current)) back.current?.((pen) => picture.back(pen, now))
+    if (picture.front) front.current?.((pen) => picture.front?.(pen, now))
+  }, [play, picture, drawToy])
+  const { live, wake } = usePlaying({ play, draw, ready, grow, onGrow, moves })
 
   const canvas = { width, height }
   const athleteOf = (moveFigure: MoveFigure, stand: NonNullable<Picture['stand']>) => {
@@ -207,10 +180,18 @@ function Drawing({
   }
   return (
     // What is empty on the left takes no room, so the picture starts where its row does
-    <View style={[canvas, { marginLeft: -picture.spare }]} pointerEvents="none">
-      <PenCanvas {...canvas} drawRef={back} />
-      {figure && picture.stand ? athleteOf(figure, picture.stand) : null}
-      {picture.front ? <PenCanvas {...canvas} drawRef={front} /> : null}
+    <View
+      ref={root}
+      style={[canvas, { marginLeft: -picture.spare }]}
+      pointerEvents={toy ? 'box-none' : 'none'}
+    >
+      <Animated.View style={[canvas, shaken]} pointerEvents="none">
+        <PenCanvas {...canvas} drawRef={back} />
+        {figure && picture.stand ? athleteOf(figure, picture.stand) : null}
+        {picture.front ? <PenCanvas {...canvas} drawRef={front} /> : null}
+        {stage}
+      </Animated.View>
+      {touches(wake)}
     </View>
   )
 }

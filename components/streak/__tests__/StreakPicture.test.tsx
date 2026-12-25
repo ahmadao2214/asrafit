@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, render } from '@testing-library/react-native'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import {
   clearMockCanvasCalls,
   mockCanvasCalls,
@@ -22,6 +22,12 @@ jest.mock('../../exercise-figure/loadWebGPU', () => ({
 const mockAthlete = jest.fn((_props: { live: boolean; onSettled: () => void }) => null)
 jest.mock('../StreakAthlete', () => ({
   StreakAthlete: (props: { live: boolean; onSettled: () => void }) => mockAthlete(props),
+}))
+const mockHit = jest.fn()
+const mockTick = jest.fn()
+jest.mock('../../../lib/haptics', () => ({
+  hitFeedback: () => mockHit(),
+  selectionFeedback: () => mockTick(),
 }))
 
 import { StreakPicture } from '../StreakPicture'
@@ -134,5 +140,79 @@ describe('StreakPicture', () => {
     expect(onGrow).toHaveBeenCalledTimes(1)
     mockAthlete.mockImplementation(() => null)
     quiet.mockRestore()
+  })
+})
+
+describe('playing with it', () => {
+  const toyOnScreen = () => screen.queryByTestId('streak-toy', { includeHiddenElements: true })
+  const finger = (name: string, timestamp: number, [x, y] = [50, 50], identifier = 1) => {
+    const touch = { identifier, locationX: x, locationY: y, pageX: x, pageY: y, timestamp }
+    fireEvent(toyOnScreen()!, name, {
+      nativeEvent: { ...touch, changedTouches: [touch] },
+    })
+  }
+  const FIRST: Streak = { weeks: 0, fire: 'unlit', thisWeek: { trained: 1, toKeep: 2 } }
+
+  it.each([
+    ['after the first workout', FIRST],
+    ['once the fire burns', STREAK],
+  ])('answers a tap %s, buzzes, and rests again', (_, streak) => {
+    render(picture({ streak }))
+    expect(draws()).toBe(false)
+    finger('responderGrant', 0)
+    finger('responderRelease', 60)
+    expect(draws()).toBe(true)
+    expect(mockTick).toHaveBeenCalled()
+    wait(14_000)
+    expect(draws()).toBe(false)
+  })
+
+  it('follows the first finger only', () => {
+    render(picture())
+    finger('responderGrant', 0)
+    finger('responderEnd', 40, [50, 50], 2)
+    wait(9000)
+    // Still held, so it still burns
+    expect(draws()).toBe(true)
+    finger('responderRelease', 9000)
+    wait(14_000)
+    expect(draws()).toBe(false)
+  })
+
+  it('lets go when its screen is left with a finger still on it', () => {
+    const { rerender } = render(picture())
+    finger('responderGrant', 0)
+    wait(500)
+    mockFocused.value = false
+    rerender(picture())
+    expect(draws()).toBe(false)
+    mockFocused.value = true
+    rerender(picture())
+    expect(draws()).toBe(true)
+    wait(14_000)
+    expect(draws()).toBe(false)
+  })
+
+  it('waits until its move is over', () => {
+    render(picture({ grow: true }))
+    finger('responderGrant', 0)
+    finger('responderRelease', 60)
+    expect(mockTick).not.toHaveBeenCalled()
+    wait(1500)
+    finger('responderGrant', 1500)
+    finger('responderRelease', 1560)
+    expect(mockTick).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no finger with Reduce Motion, on hold, or beside the words', () => {
+    const { rerender } = render(picture({ small: true, width: 104, height: 68 }))
+    expect(toyOnScreen()).toBeNull()
+    rerender(picture({ streak: { ...STREAK, fire: 'held' } }))
+    expect(toyOnScreen()).toBeNull()
+    rerender(picture())
+    expect(toyOnScreen()).toBeTruthy()
+    mockReduced.value = true
+    rerender(picture({ grow: true }))
+    expect(toyOnScreen()).toBeNull()
   })
 })

@@ -51,5 +51,8 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 2. **Today.** The small and big pictures, for all 25 sports.
 3. **Hold.** The Profile row, the campfire and the one question.
 4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off.
+   - It works whenever the big picture shows, from the first workout on. Only on hold is there nothing to play with.
+   - No fire comes out of it before one burns: the first marks and their spark trail the ball, and what it hits throws chalk.
+   - Only a touch that lands on the ball or the athlete plays. Everywhere else the page scrolls and its rows open.
 
 Before release, Greg checks the nine poses and Azhar tries it on his Android phone. Not in the first version: notifications, widgets, sharing and best-ever records.

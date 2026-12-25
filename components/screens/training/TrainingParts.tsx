@@ -1,8 +1,9 @@
-import React, { type ReactNode } from 'react'
+import React, { createContext, useRef, type ReactNode, type RefObject } from 'react'
 import {
   Platform,
   Pressable,
   ScrollView,
+  type HostInstance,
   type ScrollViewProps,
   type TextStyle,
   type ViewStyle,
@@ -65,6 +66,9 @@ export interface TrainingScreenProps {
   children: ReactNode
 }
 
+/** What the screen's body is seen through, for something in it that moves about. */
+export const TrainingFrame = createContext<RefObject<HostInstance | null>>({ current: null })
+
 /**
  * The frame every Page 02 screen sits in: the ground, safe-area padding,
  * a scrolling body, then either a pinned footer or the tab bar.
@@ -86,11 +90,13 @@ export function TrainingScreen({
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const layer = useHiddenLayer(hiddenFromAccessibility)
+  const frame = useRef<HostInstance>(null)
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
       <YStack {...layer} flex={1}>
         <ScrollView
+          ref={frame as RefObject<React.ComponentRef<typeof ScrollView> | null>}
           {...scroll}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
@@ -99,7 +105,7 @@ export function TrainingScreen({
           keyboardShouldPersistTaps="handled"
         >
           <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
-            {children}
+            <TrainingFrame.Provider value={frame}>{children}</TrainingFrame.Provider>
           </YStack>
         </ScrollView>
 
