@@ -1354,6 +1354,13 @@ describe('suggested weights (docs/RELATED_LIFT_WEIGHTS.md)', () => {
     })
   })
 
+  it('drops about for a weight they own, even while the plan behind it is an estimate', () => {
+    const owned = { ...press, targetWeight: 25, ownedFit: { suggested: 55, gear: 'dumbbell' } }
+    expect(liftNote(owned as PrescribedExercise)).toBe('25 lb each hand')
+    expect(execute(owned as PrescribedExercise, [open])[0].load).toBe('25 lb')
+    expect(prescriptionWithLoad(owned as PrescribedExercise)).toBe('3 × 8 · 25 lb')
+  })
+
   it('shows the effort and offers the max where there is no weight', () => {
     expect(liftNote(unknown)).toBe('')
     expect(detail(unknown).terms.map((term) => term.text)).toEqual(['RPE 7–8'])

@@ -302,10 +302,13 @@ export function formatLoad(weight: number | null | undefined): string | null {
   return weight != null && weight > 0 ? `${weight} ${LOAD_UNIT}` : null
 }
 
-/** "135 lb", or "About 55 lb" while the load is an estimate the athlete hasn't lifted yet. */
+/**
+ * "135 lb", or "About 55 lb" while the load is an estimate the athlete hasn't
+ * lifted yet. A weight they own is a real one to pick up, so it is never "About".
+ */
 function targetLoad(exercise: PrescribedExercise): string | null {
   const load = formatLoad(exercise.targetWeight)
-  return load && exercise.loadSource === 'estimate' ? `About ${load}` : load
+  return load && exercise.loadSource === 'estimate' && !exercise.ownedFit ? `About ${load}` : load
 }
 
 /** `targetLoad`, saying when it is the weight of each of two dumbbells: "About 55 lb each hand". */

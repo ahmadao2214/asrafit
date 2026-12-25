@@ -621,7 +621,8 @@ export const getWorkoutWithScaling = query({
           dosedRows(template, exerciseMap, fresh, maxes, equipment),
           fresh,
           maxes,
-          equipment.setup
+          equipment.setup,
+          userProgram.homeWeights
         )
 
     return {
