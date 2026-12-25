@@ -1,9 +1,11 @@
 import React from 'react'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { ScrollView } from 'react-native'
+import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { sportTheme, type Scheme } from '../../../../lib/sportTokens'
 import type { Fire, Streak } from '../../../../lib/streak'
+import type { ToyRoom } from '../../../streak/useToy'
 import { TodayScreen } from '../TodayScreen'
 import {
   TODAY,
@@ -77,7 +79,7 @@ describe('before a workout', () => {
     expect(rendered.getByTestId('today-workout-name')).toHaveTextContent('Lower Body Foundation')
   })
 
-  it('is the marks alone before the first week, read as the days trained', () => {
+  it('is the picture alone before the first week, read as the days trained', () => {
     const rendered = render(<TodayScreen {...TODAY} streak={streak(0, 'unlit', 1)} />, { wrapper })
     const strip = rendered.getByTestId('today-streak')
     expect(mockPicture).toHaveBeenCalled()
@@ -132,7 +134,7 @@ describe('after a workout', () => {
     expect(rendered.queryByText('Up next')).toBeNull()
   })
 
-  it('is the marks alone before the first week, and one week is a week', () => {
+  it('is the picture alone before the first week, and one week is a week', () => {
     const rendered = render(<TodayScreen {...TODAY_DONE} streak={streak(0, 'unlit')} />, {
       wrapper,
     })
@@ -183,4 +185,15 @@ describe('on a rest day', () => {
     )
     expect(rendered.getByText('Rest day')).toBeTruthy()
   })
+})
+
+it('keeps the page still while a finger plays with the picture', () => {
+  const rendered = render(<TodayScreen {...TODAY_DONE} streak={streak(6)} />, { wrapper })
+  const page = () => rendered.UNSAFE_getAllByType(ScrollView)[0].props.scrollEnabled
+  const { room } = mockPicture.mock.lastCall![0] as { room: ToyRoom }
+  expect(page()).not.toBe(false)
+  act(() => room.hold(true))
+  expect(page()).toBe(false)
+  act(() => room.hold(false))
+  expect(page()).not.toBe(false)
 })

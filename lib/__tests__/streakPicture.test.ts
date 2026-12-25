@@ -39,7 +39,7 @@ describe('what the streak says', () => {
     expect(streakWords(given)).toEqual(risk ? { count, risk } : { count })
   })
 
-  it('says nothing beside the marks before the first week, or while lighting it again', () => {
+  it('says nothing before the first week, or while lighting it again', () => {
     expect(streakWords(streak(0, 'unlit', 0, 3))).toEqual({})
     expect(streakWords(streak(0, 'unlit', 1, 3))).toEqual({})
     expect(streakWords(streak(0, 'out', 1))).toEqual({})
@@ -179,6 +179,73 @@ describe('the picture', () => {
           expect(picture.spare).toBeLessThan(box.width)
         }
       }
+    }
+  })
+
+  it.each(ALL_SPORTS)('strikes one brief spark where the first move ends: %s', (sport) => {
+    const colors = streakColors('chalkboard', '#110c08')
+    const FRAME = 1 / 30
+    /** The times it showed fire, as stretches of [from, seconds]. */
+    const burnt = (marks: number, { small = false, moves = true } = {}) => {
+      let burns = false
+      const pen = new Proxy({} as Pen, {
+        get: () => () => {},
+        set: (_, key, value: string) => {
+          if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+          burns ||= colors.fire.some((fire) => value.replace(/ /g, '').includes(fire))
+          return true
+        },
+      })
+      const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+      const look: StreakLook = { fire: 'none', size: 0, marks }
+      const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
+      const picture = streakPicture({ sport, look, ...box, small, colors, figure })
+      const play = new StreakPlay(moveOf(sport), moves)
+      const seen: [number, number][] = []
+      let before = false
+      for (let i = 0; i < (moves ? 6 : 1) / FRAME; i++) {
+        burns = false
+        picture.back(pen, play.moment)
+        if (burns && !before) seen.push([i * FRAME, 0])
+        if (burns) seen[seen.length - 1][1] += FRAME
+        before = burns
+        play.advance(FRAME)
+      }
+      return seen
+    }
+    const sparks = burnt(1)
+    expect(sparks).toHaveLength(1)
+    const [[start, seconds]] = sparks
+    expect(start).toBeGreaterThan(0.2)
+    expect(seconds).toBeGreaterThan(0.2)
+    expect(seconds).toBeLessThan(0.5)
+    // Nowhere else: nobody trained, the small picture, one that holds still
+    expect([burnt(0), burnt(1, { small: true }), burnt(1, { moves: false })]).toEqual([[], [], []])
+  })
+
+  it.each(ALL_SPORTS)('has nothing where the fire will be before the first week: %s', (sport) => {
+    const colors = streakColors('chalkboard', '#110c08')
+    const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+    const play = new StreakPlay(moveOf(sport), true)
+    const moments = [new StreakPlay(moveOf(sport), false).moment]
+    for (const time of [0.3, 0.6, 0.6, 0.8]) {
+      play.advance(time)
+      moments.push({ ...play.moment, struck: undefined })
+    }
+    for (const small of [true, false]) {
+      const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
+      const inked = (marks: number) => {
+        const look: StreakLook = { fire: 'none', size: 0, marks }
+        const picture = streakPicture({ sport, look, ...box, small, colors, figure })
+        return moments.map((moment) => {
+          const { pen, fills } = notingPen()
+          picture.back(pen, moment)
+          return fills()
+        })
+      }
+      // Days trained add nothing to the ball, the floor and what the athlete stands on
+      expect(inked(3)).toEqual(inked(0))
+      if (small && moveOf(sport)) expect(inked(3)).toEqual(moments.map(() => 0))
     }
   })
 
