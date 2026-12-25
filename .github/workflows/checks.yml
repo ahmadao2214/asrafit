@@ -1,8 +1,14 @@
 # Free PR checks (public repo). Builds run on EAS Workflows, see .eas/workflows/.
 name: Checks
 
+# A draft runs everything but the web flows. Marking it ready starts a full run, and the web check
+# branch protection requires is only ever reported by a run that was not a draft's.
+# A push to main skips its tests when its pull request passed on exactly the same files
+# (scripts/ci/main-repeat.mjs). That pull request ran only the web flows its files can affect, so
+# the others, and workout-loop always, then wait for the nightly, which runs every flow on main.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,6 +23,9 @@ jobs:
   # Two runners share the files, each with four processes, one per core.
   unit-bun-shard:
     name: Unit tests (Bun ${{ matrix.shard }}/2)
+    needs: e2e-plan
+    # A plan that failed never skips a test: only its own "true" does
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     strategy:
@@ -37,8 +46,8 @@ jobs:
   # The one name branch protection requires. It passes only when both shards did.
   unit-bun:
     name: Unit tests (Bun)
-    needs: unit-bun-shard
-    if: always()
+    needs: [e2e-plan, unit-bun-shard]
+    if: ${{ always() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
@@ -48,6 +57,8 @@ jobs:
   # scripts/ci/node-test-split.cjs. Four shards in parallel, transform cache kept.
   unit-rn:
     name: Unit tests (Jest RN ${{ matrix.shard }}/4)
+    needs: e2e-plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     strategy:
@@ -78,6 +89,8 @@ jobs:
 
   static:
     name: Typecheck, lint & format
+    needs: e2e-plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -97,6 +110,8 @@ jobs:
 
   progression:
     name: Workout progression model
+    needs: e2e-plan
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -127,9 +142,10 @@ jobs:
       - name: Replay progression on a disposable Convex database
         run: CONVEX_LOCAL_BACKEND="$RUNNER_TEMP/convex-backend/convex-local-backend" bash "$GITHUB_WORKSPACE/scripts/progression/run.sh"
 
-  # Plans Web E2E: selects the backend mode ("preview", "shared", or "dev"),
-  # picks affected flows on PRs (all flows on main/manual), and balances them
-  # into parallel shards by recorded run time.
+  # Says whether main repeats its pull request, then plans Web E2E: selects the
+  # backend mode ("preview", "shared", or "dev"), picks affected flows on PRs
+  # (on main all or, for a repeat, none; all on manual), and balances them into
+  # parallel shards by recorded run time.
   e2e-plan:
     name: Plan Web E2E
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -140,11 +156,15 @@ jobs:
       run_e2e: ${{ steps.plan.outputs.run_e2e }}
       shards: ${{ steps.plan.outputs.shards }}
       reason: ${{ steps.plan.outputs.reason }}
+      repeat: ${{ steps.plan.outputs.repeat }}
+    permissions:
+      contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
           filter: blob:none
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -152,6 +172,9 @@ jobs:
         id: plan
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_PUSH_BEFORE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: node scripts/verify/run.mjs plan
 
   # Holds the backend concurrency lock across BOTH deploy/export AND every
@@ -181,9 +204,11 @@ jobs:
       CONVEX_DEPLOY_KEY_E2E: ${{ secrets.CONVEX_DEPLOY_KEY_E2E }}
       CONVEX_PREVIEW_DEPLOY_KEY_E2E: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY_E2E }}
 
-  # Advisory: single status check summarizing all shards (#88).
+  # Single status check summarizing all shards (#88). Branch protection requires it by name, so a
+  # draft reports under another one: its skipped flows can't count as passed, not even in the
+  # moment after it is marked ready.
   web-e2e:
-    name: Web E2E (advisory)
+    name: ${{ github.event.pull_request.draft && 'Web E2E (waits until ready)' || 'Web E2E (advisory)' }}
     needs: [e2e-plan, e2e-run]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
