@@ -629,7 +629,7 @@ export default defineSchema({
         // Main lifts as prescribed at Start. No max on a row means no target
         // was available, even if the athlete adds a max during the workout.
         // `suggested` is the weight a related lift showed (suggestedLoads.ts),
-        // `unfitted` the plan behind one fitted to what the athlete owns, and
+        // `unfitted` the plan behind it, which later workouts start from, and
         // `eachHand` that its weight is one dumbbell's.
         prescriptions: v.optional(
           v.array(
