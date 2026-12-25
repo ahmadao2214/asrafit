@@ -738,6 +738,8 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
         ],
         40,
       ],
+      // Only the weight shown, and missed
+      [[[25, 7]], 20],
       // The weight shown was missed too
       [
         [
@@ -795,6 +797,8 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
         ],
         [25, 55],
       ],
+      // Nothing completed at all
+      [[25, 90], 180, [25, 55], [[100, 1]], [25, 55]],
     ] as [number[], number, unknown[], Lifted, unknown[]][]) {
       const { next, lift } = await overPhases({ dumbbell: pair(...owned) }, max)
       expect(seen(await next('GPP'))).toEqual(before)

@@ -294,7 +294,8 @@ export function keepsPlan(
  * `fitted` is for a row their own weights made lighter than `planned`. Its
  * completed sets can be far under what they can lift, so when every miss was
  * heavier than `shown`, 5 lb under the lightest one counts too, if that is
- * more. But never over `planned`: a set they failed can't raise the plan.
+ * more. But never over `planned`, also when they completed nothing: a set they
+ * failed can't raise the plan.
  */
 export function carriedWeight(
   sets: readonly LoggedSet[],
@@ -314,7 +315,7 @@ export function carriedWeight(
   const lightestMissed = Math.min(...missed)
   const under = lightestMissed - STEP
   const lighter = under >= floor ? Math.max(0, under) : 0
-  if (heaviestDone === 0) return lighter
+  if (heaviestDone === 0) return fitted ? Math.min(lighter, fitted.planned) : lighter
   if (!fitted || lightestMissed <= fitted.shown) return heaviestDone
   return Math.max(heaviestDone, Math.min(lighter, fitted.planned))
 }

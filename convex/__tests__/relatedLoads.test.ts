@@ -8,6 +8,7 @@ import {
   carriedWeight,
   convertLoad,
   estimateLoad,
+  keepsPlan,
   loadFloor,
   shareOfMax,
   weightIsEachHand,
@@ -159,7 +160,33 @@ describe('carriedWeight', () => {
     expect(carried(set(20, 8), set(25, 7), set(45, 7))).toEqual([20, 20])
     expect(carried(set(50, 8), set(45, 7))).toEqual([50, 50])
     expect(carried(set(25, 8))).toEqual([25, 25])
+    // Nothing completed: 5 lb under the miss, and still never over the plan
     expect(carried(set(45, 7))).toEqual([40, 40])
+    expect(carried(set(25, 7))).toEqual([20, 20])
+    expect(carried(set(100, 1))).toEqual([95, 55])
+  })
+
+  it('never lets a failed set raise the plan behind a fitted weight', () => {
+    const sets = Array.from({ length: 24 }, (_, i) => (i + 1) * 5).flatMap((lb) => [
+      set(lb, 8),
+      set(lb, 7),
+    ])
+    const raised: unknown[] = []
+    for (const [shown, planned] of [
+      [0, 30],
+      [25, 55],
+      [50, 55],
+    ])
+      for (const first of sets)
+        for (const second of sets) {
+          const both = [first, second]
+          if (both.every(({ repsCompleted }) => repsCompleted === 8)) continue
+          const done = both.flatMap((s) => (s.repsCompleted === 8 ? [s.weight!] : []))
+          const next = carriedWeight(both, '8', 5, { shown, planned })!
+          if (next > Math.max(planned, ...done) || keepsPlan(both, '8', shown, planned))
+            raised.push([shown, planned, both, next])
+        }
+    expect(raised).toEqual([])
   })
 
   it('has nothing to offer when a miss would leave less than the empty bar', () => {
