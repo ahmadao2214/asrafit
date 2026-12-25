@@ -15,6 +15,7 @@ import {
   type Phase,
 } from '../trainingDays'
 import { templateWeekAt, type WeekPlan } from '../weekPlan'
+import { upcomingFrom } from '../../lib/trainingScreens'
 
 const modules = convexModules()
 
@@ -213,6 +214,14 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
     )
   const today = (date: string, hour?: number) =>
     me.query(api.scheduleOverrides.getTodayWorkout, on(date, hour))
+  /** What the app lists as "Up next" that day, from the same answers. */
+  const upNext = async (date: string) => {
+    const state = (await me.query(api.userPrograms.getCurrentProgramState, {}))!
+    const offered = (await today(date))?.slot
+    return upcomingFrom((await calendar(date)).calendarData, parseDate(date), state, offered).map(
+      (row) => `${row.dateISO} ${row.name}`
+    )
+  }
   /** Starts Today's workout, or the one of this name, opened from Program. */
   const start = async (date: string, name?: string) => {
     const workout = name
@@ -309,6 +318,7 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
     calendar,
     workouts,
     today,
+    upNext,
     start,
     finish,
     trainFrom,
@@ -702,19 +712,23 @@ describe('the days around the date', () => {
 
   it('a missed light workout is off Today, and the check-in opens the day after the date', async () => {
     const targetDate = plus(START, 10) // Thursday, January 14
-    const { status, today, checkIn, program, start, finish } = await athlete({ targetDate })
+    const { status, today, upNext, checkIn, program, start, finish } = await athlete({
+      targetDate,
+    })
     // They train the first week, then miss Monday the 11th
     for (let date = START; date <= plus(START, 4); date = plus(date, 1))
       if ((await today(date))?.done === false) await finish(await start(date))
     expect((await today('2027-01-12'))?.name).toBe('GPP W4D1')
     for (const date of ['2027-01-13', targetDate]) {
       expect(await today(date)).toBeNull()
+      expect(await upNext(date)).toEqual([])
       expect((await status(date)).reassessmentPending).toBe(false)
       await expect(checkIn(date)).rejects.toThrow('No reassessment pending')
     }
     // At one minute past midnight where the athlete is
     const after = plus(targetDate, 1)
     expect(await today(after, 1 / 60)).toBeNull()
+    expect(await upNext(after)).toEqual([])
     expect(await status(after)).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
@@ -726,6 +740,7 @@ describe('the days around the date', () => {
     expect((await program()).weekPlan).toBeUndefined()
     // Friday is a training day, so the full plan opens on it
     expect((await today(after, 15))?.name).toBe('GPP W1D1')
+    expect(await upNext(after)).toEqual(['2027-01-18 GPP W1D2', '2027-01-20 GPP W1D3'])
   })
 
   it('an older copy of the app, which sends no day, gets the check-in once the date is over everywhere', async () => {

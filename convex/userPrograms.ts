@@ -198,6 +198,11 @@ export const getCurrentProgramState = query({
       categoryShortName = gppCategory.shortName
     }
 
+    const freeFrom = trainingSchedule(program, intake).freeFromIn({
+      phase: program.currentPhase,
+      week: 1,
+    })
+
     return {
       hasLinkedIntake: !!intake,
       equipmentSetup: normalizeEquipmentSetup(program.equipmentSetup),
@@ -222,6 +227,8 @@ export const getCurrentProgramState = query({
       seasonStartsAt,
       /** The date they train for, YYYY-MM-DD. Null: none, or a plan from before it was kept. */
       targetDate: program.targetDate ?? null,
+      /** From this day on, a workout missed before the date no longer comes up. Only in a plan for a date. */
+      ...(freeFrom && { freeFrom: isoDate(freeFrom) }),
       // Sport and category info
       sportName,
       categoryName,

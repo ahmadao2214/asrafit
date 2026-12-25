@@ -320,6 +320,8 @@ export interface ProgramStateInput {
   phaseWeeks?: Readonly<Record<Phase, number>>
   seasonStartsAt?: number | null
   sportName?: string | null
+  /** The first free day before the athlete's date, YYYY-MM-DD: from then on a missed workout no longer comes up. */
+  freeFrom?: string
 }
 
 /** A prescription row of a template, as `getTodayWorkout` or `getWorkoutWithScaling` returns it. */
@@ -661,17 +663,19 @@ export function todayWorkoutFrom(
 export function upcomingFrom(
   calendar: CalendarDataInput | null | undefined,
   today: Date,
-  phase: Phase | string,
+  plan: Pick<ProgramStateInput, 'phase' | 'freeFrom'>,
   offered?: WorkoutSlot | null,
   count = 2
 ): UpNextData[] {
   if (!calendar) return []
   const todayISO = isoDate(today)
+  const missedIsOver = !!plan.freeFrom && todayISO >= plan.freeFrom
   const isNext = (w: CalendarWorkoutInput, iso: string) =>
+    !(missedIsOver && iso < todayISO) &&
     !w.isCompleted &&
     !w.isLocked &&
     !(offered && sameSlot(slotOf(w), offered)) &&
-    (phaseStep(w.phase) >= phaseStep(phase) || (!!w.movedFrom && iso >= todayISO))
+    (phaseStep(w.phase) >= phaseStep(plan.phase) || (!!w.movedFrom && iso >= todayISO))
   return Object.keys(calendar)
     .sort()
     .flatMap((iso) =>
@@ -723,7 +727,7 @@ export function todayFrom(input: {
       checkIn: null,
       streak: null,
     }
-  const upcoming = upcomingFrom(input.calendar, now, state.phase, workout?.slot)
+  const upcoming = upcomingFrom(input.calendar, now, state, workout?.slot)
   return {
     dateLabel: todayHeading(now),
     scorebug: scorebugFrom(state),
