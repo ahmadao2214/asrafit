@@ -12,7 +12,7 @@ import {
   type Unsaved,
   withSent,
 } from '../draftSync'
-import { edit, mainRows, planDraft, rowsOf, type Draft } from '../workoutDraft'
+import { edit, mainRows, onNewPlan, planDraft, rowsOf, type Draft } from '../workoutDraft'
 
 const workout = workoutFixture('lower')
 const first = planDraft(GYM)
@@ -181,6 +181,22 @@ describe('opening a workout', () => {
   it('stays over an earlier change that was already on its way when it was made', () => {
     const late = server({ draft: three, version: 5 })
     expect(open(late, { ...kept, sent: [first, three] }).draft).toBe(two)
+    // Also when the server has carried that one over to a new plan
+    const [, lift, other] = mainRows(rowsOf(workout, first))
+    const without = (draft: Draft, id: string): Draft => ({
+      ...draft,
+      hand: { ...draft.hand, rows: { ...draft.hand.rows, [id]: { removed: true } } },
+    })
+    const earlier = without(three, lift.id)
+    const newest = without(earlier, other.id)
+    const carried = server(
+      { draft: onNewPlan(workout, earlier), version: 5, planChanged: true },
+      'new'
+    )
+    expect(onNewPlan(workout, earlier)).not.toEqual(earlier)
+    expect(open(carried, { ...kept, draft: newest, sent: [earlier] }).draft).toEqual(
+      onNewPlan(workout, newest)
+    )
   })
 
   it('does not put an older change over a later one that was saved (regression)', () => {

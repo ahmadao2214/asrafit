@@ -137,7 +137,7 @@ export function onServer(
 /** A change this phone kept because the server never got it. */
 export interface Kept extends Unsaved {
   version: number
-  /** What was sent before this was made, since `version`. Any of them can still arrive. */
+  /** What was sent before this was made and got no answer. Any of them can still arrive. */
   sent?: Draft[]
 }
 
@@ -162,7 +162,9 @@ export function openingDraft(
   // A change that couldn't be kept can have reached the server past an older one that was
   const isSentBefore =
     saved?.savedBy === device &&
-    [...(kept?.sent ?? []), kept?.draft].some((one) => one && isSame(one, saved.draft))
+    [...(kept?.sent ?? []), kept?.draft].some(
+      (one) => one && isSame(saved.planChanged ? onNewPlan(workout, one) : one, saved.draft)
+    )
   const isNewest = kept && (kept.version === version || isSentBefore)
   const isSamePlan = kept?.planKey === planKey
   const draft = kept && (isSamePlan ? kept.draft : onNewPlan(workout, kept.draft))
