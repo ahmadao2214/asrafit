@@ -683,5 +683,5 @@ export const CHALK_SHADER = chalkShader(false)
 export const CHALK_GEAR_SHADER = chalkShader(true)
 /** Both again with no ground behind the figure, for a picture that has its own (the streak's fire). */
 export const clearChalkShader = (gear: boolean) => chalkShader(gear, true)
-/** The gear program with props of a scene's own, for a picture that has its own ground. */
-export const propShader = (props: PropPaint) => chalkShader(true, true, props)
+/** The gear program with props of a scene's own. `clear` as above. */
+export const propShader = (props: PropPaint, clear: boolean) => chalkShader(true, clear, props)

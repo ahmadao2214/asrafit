@@ -114,7 +114,7 @@ it('names the move of every sport that has its own, with a season or not', () =>
     pickleball: 'Drop it in the kitchen.',
     football: 'Haul in the touchdown.',
     weightlifting: 'Lock it overhead.',
-    'general-fitness': 'Explode onto the box.',
+    'general-fitness': 'Carry it all in one trip.',
     'track-sprints-jumps': 'Explode out of the blocks.',
     tennis: 'Hit the winner.',
     baseball: 'Send it over the fence.',

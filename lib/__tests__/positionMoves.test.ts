@@ -1,7 +1,7 @@
 import { positionMoves, traveller } from '../positionMoves'
 import { ROPE_WAVE, STRIKE, placed, ropeMiddle, ropeShape, type Trip } from '../positionPoses'
 import { POSITION_SPORTS, positionQuestion } from '../positions'
-import { SPORT_MARKS } from '../sportMarks'
+import { SPORT_BALLS, SPORT_MARKS } from '../sportMarks'
 
 const JUST_IN = 1e-4
 const FROM = { x: 180, y: 300 }
@@ -108,6 +108,7 @@ describe('position moves', () => {
   it('sends a shoe down the track, and a ball without its stick', () => {
     expect(traveller('track-sprints-jumps').layers.some(({ kind }) => kind === 'ink')).toBe(true)
     expect(traveller('lacrosse').layers.length).toBeLessThan(SPORT_MARKS.lacrosse.length)
+    expect(traveller('cricket').layers).toBe(SPORT_BALLS.cricket)
     // A thrown ball keeps its seams apart, so they can turn round it.
     expect(traveller('football').parts.filter(({ redraw }) => redraw)).toHaveLength(2)
     const props = POSITION_SPORTS.filter((sport) => traveller(sport).parts.some(({ prop }) => prop))
