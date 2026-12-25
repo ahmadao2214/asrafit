@@ -4,15 +4,18 @@ import { XStack, YStack } from 'tamagui'
 import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import { TYPE_SCALE } from '../../../lib/typeScale'
 import type { ReviewLift, WorkoutReviewData } from '../../../lib/workoutScreens'
 import type { FeedbackOrigin } from '../../feedback'
 import {
   Body,
   Display,
+  MAX_FONT_SCALE,
   StatusNote,
   Supporting,
   SystemThemeProvider,
   TextAction,
+  useFontScale,
   useSystemRoles,
 } from '../../system'
 import { ExercisePicture } from './ExercisePicture'
@@ -58,6 +61,8 @@ function ReviewRow({
 }) {
   const roles = useSystemRoles()
   const done = lift.status === 'Done'
+  // The check is centred on the name's first line, which grows with the text
+  const nameLine = TYPE_SCALE.body.lineHeight * Math.min(useFontScale(), MAX_FONT_SCALE.running)
   return (
     <ListCard testID={`${testID}-lift-${lift.id}`}>
       <XStack
@@ -103,7 +108,12 @@ function ReviewRow({
         </WordsAndValue>
         {/* The check is small enough to keep its place on the right in any text size */}
         {done ? (
-          <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
+          <YStack
+            aria-hidden
+            height={nameLine}
+            justify="center"
+            testID={`${testID}-lift-${lift.id}-done`}
+          >
             <Check size={18} color={roles.words} />
           </YStack>
         ) : null}

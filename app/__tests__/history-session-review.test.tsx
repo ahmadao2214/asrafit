@@ -1,4 +1,5 @@
 import React from 'react'
+import { TextScalePreview } from '../../components/system'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -251,6 +252,26 @@ describe('A History session review', () => {
         includeHiddenElements: true,
       })
     ).toBeNull()
+  })
+
+  it('keeps the check level with the name, also in large text', () => {
+    for (const [scale, height] of [
+      [1, 24],
+      [1.5, 36],
+      // The name stops growing at 1.5
+      [3, 36],
+    ]) {
+      const { getByTestId, unmount } = render(
+        <TextScalePreview scale={scale}>
+          <SessionReviewRoute />
+        </TextScalePreview>,
+        { wrapper: AllTheProviders }
+      )
+      expect(
+        getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+      ).toHaveStyle({ height, justifyContent: 'center' })
+      unmount()
+    }
   })
 
   it('opens the log with no plan lines when the workout was removed', () => {
