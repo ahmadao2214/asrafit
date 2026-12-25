@@ -29,6 +29,18 @@ export interface Nudge {
   turn: number
 }
 
+/** How the athlete's own view is moved, turned and scaled about its middle. */
+export interface Body {
+  x: number
+  y: number
+  scaleX: number
+  scaleY: number
+  /** Radians, clockwise. */
+  turn: number
+}
+
+export const NO_BODY: Body = { x: 0, y: 0, scaleX: 1, scaleY: 1, turn: 0 }
+
 export interface Toy {
   /** Somebody is playing, or it isn't back in its place yet. */
   readonly on: boolean
@@ -40,6 +52,11 @@ export interface Toy {
   readonly nudge: Nudge
   /** What the athlete is doing. A ball has none. */
   readonly moment: Moment | null
+  readonly body: Body
+  /** They face the other way, and stay so: the picture is drawn as in a mirror. */
+  readonly flipped: boolean
+  /** Its fire goes behind the athlete and the words. A ball flies in front of them. */
+  readonly behind: boolean
   /** What there is to bounce off. It can come after the finger does. */
   enter(room: Room): void
   /** `at` is in seconds; places are in the picture's points. */

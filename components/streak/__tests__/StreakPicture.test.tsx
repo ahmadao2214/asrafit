@@ -227,6 +227,20 @@ describe('the sofa, in General Fitness', () => {
     expect(draws()).toBe(false)
   })
 
+  it('keeps the page still under a finger, and lets it go after', () => {
+    const hold = jest.fn()
+    const room = { hold } as unknown as ToyRoom
+    const { unmount } = render(sofa({ room }))
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    expect(hold).toHaveBeenLastCalledWith(true)
+    finger('responderRelease', 200, 60)
+    expect(hold).toHaveBeenLastCalledWith(false)
+    finger('responderGrant', 200, 400)
+    unmount()
+    expect(hold).toHaveBeenLastCalledWith(false)
+  })
+
   it('lets go when its screen is left with a finger still on it', () => {
     const { rerender } = render(sofa())
     act(() => carriers().onShown())
@@ -319,6 +333,17 @@ describe('playing with it', () => {
     expect(draws()).toBe(true)
     expect(mockTick).toHaveBeenCalled()
     rest()
+    expect(draws()).toBe(false)
+  })
+
+  it('answers a finger on an athlete too', () => {
+    render(picture({ sport: 'wrestling', streak: FIRST }))
+    wait(2000)
+    expect(draws()).toBe(false)
+    finger('responderGrant', 2000)
+    finger('responderRelease', 2060)
+    expect(draws()).toBe(true)
+    wait(14_000)
     expect(draws()).toBe(false)
   })
 
@@ -425,6 +450,16 @@ describe('playing with it', () => {
       expect(held).toHaveBeenLastCalledWith(false)
       finger('responderGrant', 800)
       unmount()
+      expect(held).toHaveBeenLastCalledWith(false)
+    })
+
+    it('lets the page scroll again when its screen is left with a finger on it', () => {
+      const { rerender } = render(picture({ room }))
+      finger('responderGrant', 0)
+      wait(500)
+      expect(held).toHaveBeenLastCalledWith(true)
+      mockFocused.value = false
+      rerender(picture({ room }))
       expect(held).toHaveBeenLastCalledWith(false)
     })
 

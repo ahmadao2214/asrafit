@@ -7,11 +7,13 @@
 import { decodeMotion, sampleMotion, createFrameInputs, type Motion } from './motion'
 import {
   AIR_BIKE,
+  BAND_POST,
   BARBELL_AXIS,
   BARBELL_CENTRE,
   BARBELL_PARTS,
   CABLE_BAR_DROP,
   CABLE_BAR_HALF_LEN,
+  CABLE_STATION,
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
   KETTLEBELL_BELL_R,
@@ -266,6 +268,15 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
     } else if (clip.env === 'sled' || clip.env === 'tank') {
       const { pole, hook } = clip.env === 'sled' ? SLED : TANK
       for (const y of [pole.y, hook[0]]) for (const s of [-1, 1]) xf(s * pole.x, y, 0.02, 0.03)
+    } else if (clip.env === 'cable_station') {
+      const { tower, foot, seat } = CABLE_STATION
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1]) xf(sx * foot.half[0], tower.y + sy * foot.half[1], 0.02, 0.02)
+      if (d[1]) for (const s of [-1, 1]) xf(s * 0.17, d[2] + seat.post, 0.02, 0.02)
+    } else if (clip.env === 'band_post') {
+      for (const s of [-1, 1])
+        for (const t of [-1, 1])
+          xf(s * BAND_POST.foot[0], t * BAND_POST.foot[1] - BAND_POST.r, 0.02, 0.02)
     } else if (clip.env === 'air_bike') {
       for (const { y, half } of [AIR_BIKE.rearFoot, AIR_BIKE.frontFoot])
         for (const s of [-1, 1]) xf(s * half, y, 0.02, 0.03)

@@ -6,7 +6,6 @@ import {
   drawFire,
   drawFlint,
   drawFloor,
-  drawMarks,
   type Burn,
   type Circle,
   type PictureBox,
@@ -16,7 +15,7 @@ import type { MoveFigure, MoveView, Pose, PoseName, Stand } from './figure'
 import { drawSmoke, strokeInk, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 import { MOVE_FPS, type CycleMove, type Lead, type Move, type StrikeMove } from './moves'
-import { STILL, type Moment } from './play'
+import { STILL, TUCK_END, type Moment } from './play'
 
 /** Metres to points: where the picture's zero is, and points for one metre. */
 interface Place {
@@ -33,6 +32,23 @@ export interface AthletePicture {
   stand(moment: Moment): Stand
   /** Circles that hold the athlete. */
   covers(moment: Moment): readonly Circle[]
+}
+
+/** What the toy needs to know as well, all in the picture's points. */
+export interface PlayedPicture extends AthletePicture {
+  /** The same, with the fire in other colours. */
+  back(pen: Pen, moment: Moment, colors?: StreakColors): void
+  /** Points for one metre. */
+  metre: number
+  /** Swimming and running: metres that take them off one side and in again at the other. */
+  lap: number
+  /** Metres they are from their usual place, on that lap. */
+  spot(moment: Moment): number
+  body(moment: Moment, name: PoseName): Point
+  /** The ground under the athlete. */
+  under(moment: Moment): Point
+  /** Where the fire gathers while they wind up, and bursts when they let go. */
+  leads(moment: Moment): Point[]
 }
 
 type Figure = Pick<MoveFigure, 'pose'>
@@ -124,15 +140,14 @@ function strikesOf(move: Move, pose: Pose, put: (point: Point) => Point, metre: 
 /** A small picture's path starts here, in points from the left of its box. */
 const SMALL_FROM = 40
 
-/** What every athlete's picture does with its path: marks, fire, or where a fire was. */
+/** What every athlete's picture does with its path: fire, or where a fire was. */
 function drawBehind(
   pen: Pen,
   { look, box, colors }: Setting,
   path: readonly Point[],
   whole: readonly Point[],
   burn: Burn,
-  t: number,
-  { onGround = false }: { onGround?: boolean } = {}
+  t: number
 ): void {
   if (look.fire === 'out') {
     if (box.small) return
@@ -141,14 +156,10 @@ function drawBehind(
     drawSmoke(pen, end, Math.min(80, end[1] - 10), t, colors)
     return
   }
+  // Before the first week nothing is there
+  if (look.fire === 'none') return
   // Beside the words a long tail would only make everything smaller
   const seen = box.small ? path.filter(([x]) => x > SMALL_FROM) : path
-  if (look.fire === 'none') {
-    const raised = seen.map(([x, y]): Point => [x, onGround ? y - 7 : y])
-    if (raised.length < 3) return
-    drawMarks(pen, raised, look.marks, 2.6, 8, colors)
-    return
-  }
   const cut = (path.length - 1) / Math.max(1, seen.length - 1)
   drawFire(pen, seen, look, { ...burn, cut }, t, box, colors)
 }
@@ -161,7 +172,7 @@ const roomFor = ({ height }: PictureBox) => clamp(height / 270, 0.55, 1)
 /** The sprinter's trail starts this far behind the blocks. */
 const RUN_UP = [1.15, 0.92, 0.69, 0.46, 0.23]
 
-function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture {
+function strikePicture(setting: Setting & { move: StrikeMove }): PlayedPicture {
   const { move, figure, look, box, colors } = setting
   const { width, height } = box
   const grounded = move.leads[0] === 'ground'
@@ -174,7 +185,8 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
 
   const pathOf = (lead: Lead, until: number): Point[] => {
     const path: Point[] = []
-    if (lead === 'ground') {
+    // Before the first week there is no trail to leave room for
+    if (lead === 'ground' && look.fire !== 'none') {
       const [u, v] = local(first.ground)
       for (const back of RUN_UP) path.push([u - back, v])
     }
@@ -208,9 +220,22 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
   const strikes = strikesOf(move, held, (p) => at(place, local(p)), place.scale)
   const pairs = move.leads.length > 1 ? 0.8 : 1
   const long = move.dummy === true
-  const frameAt = ({ frame }: Moment) => (out ? 0 : frame)
+  const frameAt = ({ frame, playing }: Moment) => (out && !playing ? 0 : frame)
+  const joint = (moment: Moment, name: PoseName) =>
+    at(place, local(figure.pose(frameAt(moment))[name]))
 
   return {
+    metre: place.scale,
+    lap: 0,
+    spot: () => 0,
+    body: joint,
+    under: (moment) => {
+      const feet = (['foot_l', 'foot_r', 'ball_l', 'ball_r'] as const).map(
+        (name) => joint(moment, name)[1]
+      )
+      return [joint(moment, 'pelvis')[0], Math.max(...feet) + 0.02 * place.scale]
+    },
+    leads: (moment) => move.leads.map((lead) => joint(moment, lead)),
     front: null,
     stand: (moment) => ({
       frame: frameAt(moment),
@@ -219,7 +244,7 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
       distance: 0,
     }),
     covers: (moment) => coversOf(move, figure.pose(frameAt(moment)), place, [-origin, 0]),
-    back(pen, moment) {
+    back(pen, moment, hot = colors) {
       const { t, power } = moment
       const frame = frameAt(moment)
       const pose = figure.pose(frame)
@@ -250,7 +275,7 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
         const low = look.fire === 'low'
         drawBehind(
           pen,
-          setting,
+          { ...setting, colors: hot },
           points,
           whole[i].map((p) => at(place, p)),
           {
@@ -323,7 +348,7 @@ const HILL_START = LAP * 0.27
 const wave = (x: number, along: number, size: number) =>
   size * (Math.sin(((x + along) * TAU) / 42) + 0.45 * Math.sin(((x + along) * TAU) / 21 + 1.3))
 
-function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
+function cyclePicture(setting: Setting & { move: CycleMove }): PlayedPicture {
   const { move, figure, look, box, colors } = setting
   const { width, height, small } = box
   const { water } = move
@@ -338,6 +363,12 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
   const ink = (pen: Pen, points: Point[], thick: number, seed: number, alpha: number, taper = 4) =>
     strokeInk(pen, points, thick, seed, colors.words, colors, { alpha, taper })
 
+  // Out of sight at one side before they come in at the other, in whole times round
+  const before = place.x / scale + 0.9
+  const after = (width - place.x) / scale + 0.9
+  const lap = Math.ceil((before + after) / move.metres) * move.metres
+  const spotOf = ({ ahead = 0 }: Moment) => wrap(ahead + before, lap) - before
+
   const frameAt = ({ distance }: Moment) =>
     wrap(distance / move.metres, 1) * move.seconds * MOVE_FPS
   /** The ground's height `u` metres from the athlete. */
@@ -349,7 +380,8 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
     if (water) return [-pelvis[0], 0]
     // The hill meets whichever foot is down
     const weight = ({ 1: v }: Point) => Math.exp(-v * 24)
-    const under = (ball: Point) => ground(ball[0] - pelvis[0], moment.distance)
+    const under = (ball: Point) =>
+      ground(spotOf(moment) + ball[0] - pelvis[0], moment.distance - (moment.ahead ?? 0))
     const l = weight(ball_l)
     const r = weight(ball_r)
     return [-pelvis[0], (under(ball_l) * l + under(ball_r) * r) / (l + r)]
@@ -435,10 +467,29 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
     }
   }
 
+  /** The ground they are on. */
+  const under = (moment: Moment): Point => {
+    const spot = spotOf(moment)
+    return at(place, [spot, ground(spot, moment.distance - (moment.ahead ?? 0))])
+  }
+
   const [dx, dy] = shiftAt(STILL)
   const strikes = strikesOf(move, figure.pose(0), ([u, v]) => at(place, [u + dx, v + dy]), scale)
 
   return {
+    metre: scale,
+    lap,
+    spot: spotOf,
+    under,
+    body: (moment, name) => {
+      const [u, v] = figure.pose(frameAt(moment))[name]
+      const [dx, dy] = shiftAt(moment)
+      return at(place, [u + dx + spotOf(moment), v + dy])
+    },
+    leads: (moment) => {
+      const [x, y] = under(moment)
+      return [[x - (water ? 0.95 : 0.25) * scale, y - 3]]
+    },
     stand: (moment) => ({
       frame: frameAt(moment),
       view: viewOf(place, box, shiftAt(moment)),
@@ -446,7 +497,9 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
       distance: moment.distance,
     }),
     covers: (moment) => coversOf(move, figure.pose(frameAt(moment)), place, shiftAt(moment)),
-    back(pen, { t, power, distance, speed, struck }) {
+    back(pen, moment, hot = colors) {
+      const { t, power, speed, struck, ahead = 0 } = moment
+      const distance = moment.distance - ahead
       if (!small) {
         if (water) rope(pen, distance)
         else hills(pen, distance)
@@ -454,13 +507,14 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
       const quick = Math.min(2.6, speed)
       const length = lerp(1, 2.5, look.size) * (1 + 0.35 * quick)
       const feet = water ? -0.86 : -0.2
-      const path = Array.from({ length: 27 }, (_, j): Point => {
-        const u = feet - length * (1 - j / 26)
-        return at(place, [
-          u,
-          water ? 0.03 + 0.02 * Math.sin(j * 0.9 + t * 6) : ground(u, distance) + 0.075,
-        ])
-      })
+      const pathFrom = (spot: number) =>
+        Array.from({ length: 27 }, (_, j): Point => {
+          const u = spot + feet - length * (1 - j / 26)
+          return at(place, [
+            u,
+            water ? 0.03 + 0.02 * Math.sin(j * 0.9 + t * 6) : ground(u, distance) + 0.075,
+          ])
+        })
       // Nothing burns under the water or inside the hill
       pen.save()
       pen.beginPath()
@@ -478,24 +532,32 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
       pen.clip()
       const low = look.fire === 'low'
       const strong = power * (1 + 0.16 * quick)
-      drawBehind(
-        pen,
-        setting,
-        path,
-        path,
-        {
-          width: (low ? 9 : lerp(18, 46, look.size)) * strong,
-          reach: (low ? 15 : lerp(24, 96, look.size)) * strong * roomFor(box),
-          from: [0.34, 0],
-        },
-        t,
-        { onGround: true }
-      )
+      const spot = spotOf(moment)
+      // Coming in at one side, their fire is still going off at the other
+      for (const place of ahead ? [spot, spot + lap] : [spot]) {
+        if (place + feet - length > after) continue
+        const path = pathFrom(place)
+        drawBehind(
+          pen,
+          { ...setting, colors: hot },
+          path,
+          path,
+          {
+            width: (low ? 9 : lerp(18, 46, look.size)) * strong,
+            reach: (low ? 15 : lerp(24, 96, look.size)) * strong * roomFor(box),
+            from: [0.34, 0],
+          },
+          t
+        )
+      }
       pen.restore()
       drawFlint(pen, strikes, struck, look, box, colors)
     },
     front: water
-      ? (pen, { t, distance, speed }) => {
+      ? (pen, moment) => {
+          const { t, speed } = moment
+          const distance = moment.distance - (moment.ahead ?? 0)
+          const spot = spotOf(moment)
           // What is under the water shows through it faintly
           pen.fillStyle = rgba(colors.ground, 0.66)
           pen.beginPath()
@@ -525,7 +587,7 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
             const length = lerp(1, 2.5, look.size) * (look.fire === 'low' ? 0.4 : 0.8)
             for (let j = 0; j < 7; j++) {
               const share = j / 7
-              const [x, y] = at(place, [-0.86 - length * share, 0])
+              const [x, y] = at(place, [spot - 0.86 - length * share, 0])
               const half = ((1 - share) * 26 + 6) / 2
               const down = y + 9 + (j % 3) * 7
               strokeInk(
@@ -560,7 +622,7 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
           if (speed <= 0.3) return
           // Splashes off the feet
           const random = seeded(Math.floor(t * 14))
-          const [x, y] = at(place, [-0.98, 0.02])
+          const [x, y] = at(place, [spot - 0.98, 0.02])
           pen.fillStyle = rgba(colors.words, 0.8)
           for (let j = 0; j < Math.round(3 + 5 * Math.min(2.5, speed)); j++) {
             const angle = Math.PI * (1.05 + 0.55 * random())
@@ -585,9 +647,8 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
 /** Frames in the air, and the last one recorded. After it the athlete stands up again. */
 const TUCK_AIR = [18, 41] as const
 const TUCK_RECORDED = 45
-const TUCK_END = 54
 
-function tuckPicture(setting: Setting): AthletePicture {
+function tuckPicture(setting: Setting): PlayedPicture {
   const { move, figure, look, box, colors } = setting
   const { width, height } = box
   const scale = Math.min((height - 50) / 2.42, 112)
@@ -602,12 +663,27 @@ function tuckPicture(setting: Setting): AthletePicture {
     const { foot_l, foot_r } = figure.pose(recorded(frame))
     return [(foot_l[0] + foot_r[0]) / 2 + across(frame), (foot_l[1] + foot_r[1]) / 2]
   }
+  const pelvis = (frame: number): Point => {
+    const [u, v] = figure.pose(recorded(frame)).pelvis
+    return [u + across(frame), v]
+  }
+  /** Where the feet are when the whole athlete is higher and further round. */
+  const spun = (frame: number, { up, turn }: { up: number; turn: number }): Point => {
+    const [u, v] = feet(frame)
+    const [middle, high] = pelvis(frame)
+    const cos = Math.cos(turn)
+    const sin = Math.sin(turn)
+    return [
+      middle + (u - middle) * cos - (v - high) * sin,
+      high + up + (u - middle) * sin + (v - high) * cos,
+    ]
+  }
   const [off, on] = TUCK_AIR
   /** The arc the feet draw, a little behind where they really are. */
-  const arc = (until: number, lift: number): Point[] => {
+  const arc = (until: number, lift: number, air?: Moment['air']): Point[] => {
     const path: Point[] = []
     for (let frame = off; frame <= until; frame += 0.35) {
-      const [u, v] = feet(frame)
+      const [u, v] = air ? spun(frame, air(frame)) : feet(frame)
       const back = 0.42 * Math.sin(Math.PI * clamp((frame - 26) / Math.max(1, until - 26)))
       path.push(at(place, [u - back, v + lift * clamp((frame - off) / 4)]))
     }
@@ -618,6 +694,15 @@ function tuckPicture(setting: Setting): AthletePicture {
   const strikes = strikesOf(move, landing, ([u, v]) => at(place, [u + across(on), v]), scale)
 
   return {
+    metre: scale,
+    lap: 0,
+    spot: () => 0,
+    body: ({ frame }, name) => {
+      const [u, v] = figure.pose(recorded(frame))[name]
+      return at(place, [u + across(frame), v])
+    },
+    under: ({ frame }) => at(place, [feet(Math.min(off, frame))[0], 0]),
+    leads: ({ frame }) => [at(place, [feet(frame < on ? Math.min(off, frame) : on)[0], 0])],
     front: null,
     stand: ({ clock, frame, lift }) => ({
       frame: recorded(frame),
@@ -627,15 +712,15 @@ function tuckPicture(setting: Setting): AthletePicture {
     }),
     covers: ({ frame, lift }) =>
       coversOf(move, figure.pose(recorded(frame)), place, [across(frame), lift]),
-    back(pen, { t, power, frame, lift, lit, struck }) {
+    back(pen, { t, power, frame, lift, lit, air, struck }, hot = colors) {
       if (!box.small) drawFloor(pen, box, colors)
       if (!lit) return
       const low = look.fire === 'low'
       const flying = frame > 0 && frame < on
       drawBehind(
         pen,
-        setting,
-        flying ? arc(frame, lift) : whole,
+        { ...setting, colors: hot },
+        flying ? arc(frame, lift, air) : air ? arc(on, 0, air) : whole,
         whole,
         {
           width: (low ? 9 : lerp(15, 48, look.size)) * power,
@@ -649,7 +734,7 @@ function tuckPicture(setting: Setting): AthletePicture {
   }
 }
 
-export function athletePicture(setting: Setting): AthletePicture {
+export function athletePicture(setting: Setting): PlayedPicture {
   const { move } = setting
   if (move.kind === 'strike') return strikePicture({ ...setting, move })
   if (move.kind === 'cycle') return cyclePicture({ ...setting, move })

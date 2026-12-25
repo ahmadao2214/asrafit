@@ -6,7 +6,7 @@ export interface StreakLook {
   fire: 'none' | 'burning' | 'low' | 'out' | 'held'
   /** How big the fire is: 0 at one week, 1 at thirty. It grows fast, then slowly. */
   size: number
-  /** Chalk lines in place of the fire, one for each day trained toward the first week. */
+  /** Days trained toward the first week. Nothing shows them: a move ends in a spark if there are any. */
   marks: number
 }
 
@@ -14,7 +14,7 @@ const FULL_WEEKS = 30
 
 export function streakLook({ weeks, fire, thisWeek }: Streak): StreakLook {
   const size = clamp(Math.log(Math.max(1, weeks)) / Math.log(FULL_WEEKS))
-  // Out, a day trained is on its way to a new first week, so the marks take over from the ash
+  // Out, a day trained is on its way to a new first week, so the ash is gone
   if (fire === 'unlit' || (fire === 'out' && thisWeek.trained > 0)) {
     return { fire: 'none', size: 0, marks: thisWeek.trained }
   }
@@ -37,7 +37,7 @@ function moreDays({ trained, toKeep }: Streak['thisWeek']): string {
 
 const ON_HOLD = 'On hold'
 
-/** The words beside the picture. Before the first week there are none: the marks say it. */
+/** The words beside the picture. Before the first week there are none. */
 export function streakWords({ weeks, fire, thisWeek }: Streak): {
   count?: string
   /** The fire is about to go out. */

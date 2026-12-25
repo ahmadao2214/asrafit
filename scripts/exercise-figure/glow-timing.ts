@@ -302,8 +302,10 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   lying_leg_raise: rep(legsRaised, 0, DIM),
   side_plank_hip_dip: rep(hipHeight, 1, 1),
   bicycle_crunch: rep(pedalled, DIM, 1),
-  /** The cable is pulled down across the body. */
-  woodchop: rep((f) => -f.propM![2][3], DIM, 1),
+  /** The handle is pulled down across the body, or up. */
+  cable_woodchop: rep((f) => -f.propM![2][3], DIM, 1),
+  band_woodchop: rep((f) => -f.propM![2][3], DIM, 1),
+  low_high_woodchop: rep((f) => f.propM![2][3], DIM, 1),
   kneeling_med_ball_rotation: byHand('rep', 'each turn is a drive, whichever way it goes', [
     [0.17, 1],
     [0.47, DIM],
