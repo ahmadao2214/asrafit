@@ -92,11 +92,13 @@ const told = { onState: jest.fn(), onHeld: jest.fn() }
 const toy = (sport = 'running') => (
   <HistoryToy sport={sport} scheme="chalkboard" testID="toy" {...told} />
 )
+const layOut = (testID: string, height: number) =>
+  fireEvent(screen.getByTestId(testID), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 358, height } },
+  })
 const open = async (sport?: string, ui = toy(sport), testID = 'toy') => {
   const view = render(ui)
-  fireEvent(screen.getByTestId(testID), 'layout', {
-    nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 440 } },
-  })
+  layOut(testID, 440)
   await flush()
   await flush()
   return view
@@ -183,6 +185,18 @@ it('changes the line on History empty while the joke stands', async () => {
   expect(screen.getByTestId('history-empty-body')).toHaveTextContent(payoff)
   await run(12)
   expect(screen.getByTestId('history-empty-body')).toHaveTextContent(opening)
+})
+
+it('goes on with the same scene when the offline line takes some of its room', async () => {
+  await open()
+  const made = mockCalm.length
+  told.onState.mockClear()
+  layOut('toy', 418)
+  await flush()
+  await run(0.2)
+  expect(mockCalm).toHaveLength(made)
+  expect(told.onState).not.toHaveBeenCalled()
+  expect(screen.getByTestId('toy-play')).toHaveStyle({ height: 418 })
 })
 
 it('stops drawing when nothing moves, and starts again at a touch', async () => {

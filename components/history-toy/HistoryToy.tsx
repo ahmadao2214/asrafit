@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -101,12 +101,13 @@ function PlayedToy({
   })
 
   const drawn = how !== 'still'
-  // A new size, or Reduce Motion turned on or off, starts the scene over
+  const firstSize = useRef(size)
+  // Reduce Motion turned on or off starts the scene over
   const play = useMemo<Play | null>(() => {
     if (!drawn) return null
     try {
       const { ToyPlay, toyFor } = loadToys()
-      return new ToyPlay(toyFor(sport), { width, height }, scheme, calm, {
+      return new ToyPlay(toyFor(sport), firstSize.current, scheme, calm, {
         onPayoff: () => {
           hitFeedback()
           tell.current.onState('landed')
@@ -117,7 +118,10 @@ function PlayedToy({
       report(error)
       return null
     }
-  }, [drawn, sport, scheme, calm, width, height])
+  }, [drawn, sport, scheme, calm])
+  // The offline line or a turned phone changes the room, and the scene goes on in it. Before the
+  // canvas is set up again, which reads the new size
+  useLayoutEffect(() => play?.resize(width, height), [play, width, height])
   useEffect(() => {
     setLive(true)
     tell.current.onState(play ? 'waiting' : 'still')

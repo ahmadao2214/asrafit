@@ -160,14 +160,8 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
   const whole = () => strands.every((s) => s.on)
   const spin = () => (host.now() - spinningSince) / 3200
   const snapAll = (near: Vec3, r: number) => {
-    let n = 0
     for (const s of strands) {
-      if (s.on && lengthOf(sub(knots[s.a], near)) < r) {
-        s.on = false
-        n++
-      }
-    }
-    if (n) {
+      if (lengthOf(sub(knots[s.a], near)) < r) s.on = false
     }
   }
   return {
@@ -281,8 +275,12 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       }
       if (barHeight > HOOK + 0.22 && !whole()) {
         for (const s of strands) {
-          if (s.on && Math.random() < 0.05) s.on = false
+          if (s.on && Math.random() < 0.1) s.on = false
         }
+      }
+      // A loose strand is gone once it has fallen past the floor
+      for (const s of strands) {
+        if (knots[s.a][2] < 0 && knots[s.b][2] < 0) s.on = false
       }
       if (!cleared && strands.every((s) => !s.on)) {
         cleared = true

@@ -59,8 +59,8 @@ export class Stage {
   pointsPerMetre = 1
 
   constructor(
-    readonly width: number,
-    readonly height: number,
+    public width: number,
+    public height: number,
     readonly lines: LineColors
   ) {}
 

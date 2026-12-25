@@ -67,6 +67,11 @@ export class ToyPlay {
     this.advance(0)
   }
 
+  /** The room changed: the same scene goes on in it, larger or smaller. */
+  resize(width: number, height: number) {
+    this.stage.width = width
+    this.stage.height = height
+  }
   get drawings(): readonly Drawing[] {
     return this.stage.drawings
   }

@@ -123,6 +123,19 @@ describe('the scenes on History empty', () => {
     expect(restless).toEqual([])
   })
 
+  it('goes on where it was when its room changes', () => {
+    const { play, heard, run, touch } = playing('basketball', true)
+    for (let i = 0; i < 14 && !heard.length; i++) {
+      touch(TAP)
+      run(1.4, () => heard.length > 0)
+    }
+    const before = play.stage.pointsPerMetre
+    play.resize(SIZE.width / 2, SIZE.height / 2)
+    run(1)
+    expect(play.stage.pointsPerMetre).toBeLessThan(before)
+    expect(heard).toEqual(['payoff'])
+  })
+
   it('plays with one finger, and ignores a second', () => {
     const { play } = playing('basketball', false)
     play.down(1, 100, 100)
