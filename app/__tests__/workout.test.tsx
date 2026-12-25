@@ -352,6 +352,33 @@ describe('A workout', () => {
       expect(mockSave.mock.lastCall![0]).toMatchObject({ slot })
     })
 
+    it('sends a change made during a save after it, also once the athlete left (regression)', async () => {
+      jest.useFakeTimers()
+      try {
+        let answer = (_: { saved: boolean; version: number }) => {}
+        mockSave.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve
+            })
+        )
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        await press(view, 'workout-undo')
+        await act(async () => view.unmount())
+        expect(mockSave).toHaveBeenCalledTimes(1)
+        await act(async () => answer({ saved: true, version: 7 }))
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        const [[before], [after]] = mockSave.mock.calls
+        expect(after.baseVersion).toBe(7)
+        expect(after.draft).not.toEqual(before.draft)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
     it('keeps a late answer about one workout away from the next one opened here', async () => {
       jest.useFakeTimers()
       try {

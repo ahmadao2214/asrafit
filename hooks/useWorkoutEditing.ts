@@ -196,6 +196,8 @@ export function useWorkoutEditing({
   base.current = status?.version ?? 0
   const latestSend = useRef(send)
   latestSend.current = send
+  /** The save on its way. Resolves to the version it made, null when it didn't get through. */
+  const onItsWay = useRef<Promise<number | null>>(Promise.resolve(null))
   useEffect(() => {
     if (!sending) return
     sent.current = { visit, drafts: withSent(sent.current.drafts, sending.draft) }
@@ -205,8 +207,12 @@ export function useWorkoutEditing({
         if (!was || was.visit !== visit) return was
         return { ...was, editing: editingStep(was.editing, { type: 'SYNC', event }) }
       })
-    latestSend
-      .current(sending, base.current)
+    const answering = latestSend.current(sending, base.current)
+    onItsWay.current = answering.then(
+      (answer) => (answer?.saved ? answer.version : null),
+      () => null
+    )
+    answering
       .then((answer) => {
         if (!answer) return
         const { current } = sent
@@ -254,12 +260,20 @@ export function useWorkoutEditing({
     act({ type: 'CLOSE' })
     sync({ type: 'SEND' })
   }, [focused, act, sync])
-  const last = useRef({ waiting, send })
-  last.current = { waiting, send }
+  const queued = status?.is === 'sending' ? status.next : null
+  const last = useRef({ waiting, queued, send })
+  last.current = { waiting, queued, send }
   useEffect(
     () => () => {
-      const { waiting: mine, send: go } = last.current
-      if (mine && !isTaken.current) void go(mine, base.current).catch(() => undefined)
+      const { waiting: mine, queued: next, send: go } = last.current
+      if (isTaken.current) return
+      if (mine) void go(mine, base.current).catch(() => undefined)
+      // Changed during a save: it goes after that one, or the phone keeps it for the next visit
+      if (next) {
+        void onItsWay.current
+          .then((version) => (version === null ? null : go(next, version)))
+          .catch(() => undefined)
+      }
     },
     [visit]
   )
