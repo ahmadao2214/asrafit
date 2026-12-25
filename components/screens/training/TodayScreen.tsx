@@ -3,8 +3,13 @@ import { Pressable, View, type HostInstance } from 'react-native'
 import { ChevronRight, Lock } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { formatWorkoutClock } from '../../../hooks/useSessionClock'
-import { STILL_SAVING_CHECK_IN_TODAY, STILL_STARTING } from '../../../lib/saveMessages'
+import {
+  STILL_SAVING_CHECK_IN_TODAY,
+  STILL_SAVING_HOLD,
+  STILL_STARTING,
+} from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { HoldSave } from '../../../hooks/useStreakHold'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { Streak } from '../../../lib/streak'
 import { pregameTicker } from '../../../lib/today'
@@ -33,7 +38,7 @@ import {
 import { TourTarget, useTourTarget } from '../../tour/targets'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
 import { DoneRow, ScheduleRows, Scoreboard, spokenDay, type ReadoutCell } from './TodayScoreboard'
-import { StreakHero, StreakStrip } from './TodayStreak'
+import { AwayQuestion, StreakHero, StreakStrip } from './TodayStreak'
 import { WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 
 export interface TodayScreenProps {
@@ -57,6 +62,14 @@ export interface TodayScreenProps {
   /** The big picture plays its move once (hooks/useStreakGrowth). */
   growStreak?: boolean
   onStreakGrown?: () => void
+  /** The fire went out: ask whether the athlete was hurt or away. */
+  askAway?: boolean
+  onAnswerAway?: (away: boolean) => void
+  /** On hold Today is the campfire and "I'm back", and nothing else. */
+  onBack?: () => void
+  /** What `useStreakHold` is saving, and whether it is slow. */
+  holdSaving?: HoldSave | null
+  holdSlow?: boolean
   /** Start Workout is starting the session: the button shows it and takes no second press. */
   starting?: boolean
   /** Starting is slow: a line under the button says it is still going. */
@@ -195,6 +208,11 @@ function TodayInner({
   athlete = 'standard',
   growStreak = false,
   onStreakGrown,
+  askAway = false,
+  onAnswerAway,
+  onBack,
+  holdSaving = null,
+  holdSlow = false,
   starting = false,
   startSlow = false,
   checkInSaving = false,
@@ -226,9 +244,10 @@ function TodayInner({
           ? 'preview'
           : 'pregame'
 
+  const held = Boolean(scorebug && streak?.fire === 'held')
   const canOpenNext = Boolean(schedule[0] && onOpenUpNext)
   const workoutRef = useTourTarget(
-    !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
+    !held && !starting && !startPending && status !== 'pregame' ? 'workout' : undefined,
     status === 'off'
       ? canOpenNext
         ? 'Preview your next scheduled workout here.'
@@ -236,7 +255,7 @@ function TodayInner({
       : 'Tap the workout title to review the exercises.'
   )
   // A finished day and a rest day are the streak's: no board, only what comes next under it
-  const hero = streak && (status === 'final' || status === 'off') ? streak : null
+  const hero = streak && !held && (status === 'final' || status === 'off') ? streak : null
   const look = { sport: resolveSportSlug(sport), scheme, athlete, testID: `${testID}-streak` }
   let board: React.ReactNode = null
   let action: React.ReactNode = null
@@ -260,6 +279,26 @@ function TodayInner({
         scheme={scheme}
         testID={`${testID}-primary`}
       />
+    )
+  } else if (held && streak) {
+    board = <StreakHero streak={streak} {...look} />
+    action = (
+      <YStack gap="$2">
+        <ActionButton
+          label="I’m back"
+          onPress={onBack}
+          loading={holdSaving === 'back'}
+          loadingLabel="Saving…"
+          sport={sport}
+          scheme={scheme}
+          testID={`${testID}-back`}
+        />
+        {holdSlow ? (
+          <StatusNote center testID={`${testID}-back-slow`}>
+            {STILL_SAVING_HOLD}
+          </StatusNote>
+        ) : null}
+      </YStack>
     )
   } else if (hero) {
     board = <StreakHero streak={hero} grow={growStreak} onGrow={onStreakGrown} {...look} />
@@ -382,12 +421,21 @@ function TodayInner({
       {checkInSaving ? (
         <StatusNote testID={`${testID}-check-in-saving`}>{STILL_SAVING_CHECK_IN_TODAY}</StatusNote>
       ) : null}
-      {scorebug && checkIn ? (
+      {scorebug && checkIn && !held ? (
         <CheckInCard
           phase={checkIn.phase}
           next={checkIn.next}
           onPress={onOpenCheckIn}
           testID={testID}
+        />
+      ) : null}
+
+      {scorebug && askAway && !held ? (
+        <AwayQuestion
+          onAnswer={onAnswerAway}
+          saving={holdSaving !== null}
+          slow={holdSlow}
+          testID={`${testID}-away`}
         />
       ) : null}
 
@@ -432,11 +480,11 @@ function TodayInner({
         </YStack>
       ) : null}
 
-      {scorebug && checkIn && checkIn.next && checkIn.preview.length > 0 ? (
+      {scorebug && !held && checkIn && checkIn.next && checkIn.preview.length > 0 ? (
         <NextPhasePreview next={checkIn.next} rows={checkIn.preview} testID={testID} />
       ) : null}
 
-      {scorebug && !hero ? (
+      {scorebug && !hero && !held ? (
         <ScheduleRows
           upcoming={schedule}
           onOpen={onOpenUpNext}

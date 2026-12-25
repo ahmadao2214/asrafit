@@ -50,7 +50,15 @@ export interface TuckMove extends MoveFilm {
   kind: 'tuck'
 }
 
+/** Sitting on the floor, still. */
+export interface SitMove extends MoveFilm {
+  kind: 'sit'
+}
+
 export type Move = StrikeMove | CycleMove | TuckMove
+
+/** How the athlete waits by the campfire while the streak is on hold, whatever the sport. */
+export const SITTING: SitMove = { kind: 'sit', clip: 'hip_90_90', yaw: -60, from: 2.5, last: 2 }
 
 const MOVES = {
   'martial-arts': {

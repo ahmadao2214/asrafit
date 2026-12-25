@@ -48,7 +48,6 @@ import {
   equipmentReady,
   firstUnanswered,
   needsEquipment,
-  seasonScreenState,
   shownSport,
   shownTrainingDays,
   sportIdForSlug,
@@ -400,35 +399,30 @@ export function useFirstRunSeason(): Adapted<FirstRunSeasonScreenProps> {
   const { scheme, draft, save, sport, ready, positionAsked, now, scorebug, backTo, primaryLabel } =
     useFirstRunBase('season')
   const advance = useReachStep('season', ready)
-  const { answer, change, submit, cancelAdvance } = useLatestAnswer<string | null | undefined>(
-    draft?.answers.seasonStart,
-    (picked) => save({ seasonStart: seasonScreenState(picked, now, null).seasonStart })
-  )
-  // The date before No set season, so a tap on the calendar row brings it back.
-  const lastPicked = useRef<string | null>(null)
-  if (typeof answer === 'string') lastPicked.current = answer
+  const { answer, latest, change, submit, cancelAdvance } = useLatestAnswer<
+    string | null | undefined
+  >(draft?.answers.seasonStart, (seasonStart) => save({ seasonStart }))
   if (!ready || !draft) return { ready: false, props: null }
 
-  const shown = (value: string | null | undefined) =>
-    seasonScreenState(value, now, lastPicked.current)
   return {
     ready: true,
     props: {
       sport,
       scheme,
       scorebug,
-      ...shown(answer),
-      dateChosen: typeof answer === 'string',
+      seasonStart: answer,
       primaryLabel,
-      onChangeSeasonStart: change,
-      onContinue: () =>
-        // Stores the default date too, if the athlete kept it.
-        submit((latest) => {
+      onChangeSeasonStart: (seasonStart) => {
+        if (seasonStart !== latest()) change(seasonStart)
+      },
+      onContinue: async () => {
+        if (latest() === undefined) return
+        await submit((seasonStart) =>
           advance('days', {
-            weeks_until_season:
-              seasonWeeksArg(shown(latest).seasonStart, now) ?? DEFAULT_SEASON_WEEKS,
+            weeks_until_season: seasonWeeksArg(seasonStart ?? null, now) ?? DEFAULT_SEASON_WEEKS,
           })
-        }),
+        )
+      },
       onBack: () => {
         cancelAdvance()
         backTo(positionAsked ? STEP_ROUTES.position : STEP_ROUTES.sport)()
