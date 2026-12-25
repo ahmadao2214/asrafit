@@ -102,15 +102,18 @@ export const setEquipmentSetup = mutation({
   },
 })
 
-/** The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared. */
+/**
+ * The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared.
+ * `from` is what the phone changed them from. Without it, a kind that is sent replaces the saved one.
+ */
 export const setHomeWeights = mutation({
-  args: { homeWeights: ownedWeightsArg },
+  args: { homeWeights: ownedWeightsArg, from: v.optional(ownedWeightsArg) },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
-    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights)
+    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights, args.from)
     await ctx.db.patch(program._id, { homeWeights, updatedAt: Date.now() })
     return homeWeights ?? null
   },

@@ -3,6 +3,7 @@ import {
   FULL_RULE,
   NO_WEIGHTS,
   addWeights,
+  changeSince,
   changedWeights,
   countFor,
   countOf,
@@ -23,6 +24,7 @@ import {
   touchedWords,
   typedWeight,
   weightNumber,
+  type HomeWeights,
   type OwnedWeights,
 } from '../homeRack'
 
@@ -199,6 +201,68 @@ describe('what Save sends', () => {
     expect(sameWeights(undefined, NO_WEIGHTS)).toBe(true)
     expect(sameWeights(pairs(10), setCount(pairs(10), [10], 1))).toBe(false)
     expect(sameWeights(one, { ...one, adjustable: { ...one.adjustable, to: 52.5 } })).toBe(false)
+  })
+})
+
+describe('two phones changing the weights (regression)', () => {
+  const start = { dumbbell: pairs(15, 20) }
+  /** What is saved once this phone's draft arrives, with `now` saved by then. */
+  const send = (now: HomeWeights | undefined, draft: HomeWeights, ...since: HomeWeights[]) => {
+    const change = changeSince(since, draft)
+    return change ? changeHomeWeights(now, change.homeWeights, change.from) : now
+  }
+
+  it('sends only the kinds this phone changed', () => {
+    const kettlebell = pairs(35)
+    expect(changeSince([start], { dumbbell: pairs(15, 20, 40) })).toEqual({
+      homeWeights: { dumbbell: pairs(15, 20, 40) },
+      from: start,
+    })
+    expect(send({ ...start, kettlebell }, { dumbbell: pairs(15, 20, 40) }, start)).toEqual({
+      dumbbell: pairs(15, 20, 40),
+      kettlebell,
+    })
+    expect(changeSince([start], start)).toBeNull()
+  })
+
+  it('keeps what both added, and takes away what either took away', () => {
+    expect(send({ dumbbell: pairs(15, 20, 35) }, { dumbbell: pairs(15, 20, 40) }, start)).toEqual({
+      dumbbell: pairs(15, 20, 35, 40),
+    })
+    expect(send({ dumbbell: pairs(20, 35) }, { dumbbell: pairs(15) }, start)).toEqual({
+      dumbbell: pairs(35),
+    })
+    // One they emptied here keeps what the other phone added
+    expect(send({ dumbbell: pairs(15, 20, 35) }, { dumbbell: NO_WEIGHTS }, start)).toEqual({
+      dumbbell: pairs(35),
+    })
+    // First weights, on both phones at once
+    expect(send({ dumbbell: pairs(35) }, { dumbbell: pairs(40) }, {})).toEqual({
+      dumbbell: pairs(35, 40),
+    })
+  })
+
+  it('keeps the other phone’s range and pairs unless this one changed them', () => {
+    const adjustable = { from: 5, to: 50, count: 2 as const }
+    const now = { dumbbell: { ...setCount(pairs(15, 20), [15], 1), adjustable } }
+    const added = { dumbbell: pairs(15, 20, 40) }
+    expect(send(now, added, start)).toEqual({
+      dumbbell: { ...setCount(pairs(15, 20, 40), [15], 1), adjustable },
+    })
+    expect(send(now, start, now)).toEqual(start)
+  })
+
+  it('changes what it sent before, whether or not that arrived', () => {
+    const first = { dumbbell: pairs(15, 20, 40) }
+    const other = { dumbbell: pairs(15, 20, 35) }
+    const both = { dumbbell: pairs(15, 20, 35, 40) }
+    // 40 added and sent, then taken off again
+    for (const now of [other, both]) expect(send(now, start, start, first)).toEqual(other)
+    // 40 added and sent, then 45 as well
+    for (const now of [other, both])
+      expect(send(now, { dumbbell: pairs(15, 20, 40, 45) }, start, first)).toEqual({
+        dumbbell: pairs(15, 20, 35, 40, 45),
+      })
   })
 })
 

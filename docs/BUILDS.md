@@ -239,7 +239,8 @@ the optional `user_programs.homeWeights` in the schema, and on
 `gpp_workout_sessions` the optional `ownedFit` in `rows` and `unfitted` in
 `scalingSnapshot.prescriptions`: Convex refuses a schema that saved data
 doesn't fit. Once an app that saves them has shipped, it also keeps
-`userPrograms.setHomeWeights`, which that app calls.
+`userPrograms.setHomeWeights`, which that app calls, and its optional `from`
+argument: a server without it refuses the weights changed from a workout.
 
 A workout changed to those weights saves three more optional fields. Any
 rollback keeps them in the schema: `homeWeights.keep` on `user_programs`, and on

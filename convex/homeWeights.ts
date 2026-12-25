@@ -18,6 +18,7 @@ export const MIN_OWNED_LB = 1
 export const MAX_OWNED_LB = 200
 export const MAX_OWNED_PER_KIND = 40
 
+const NONE: OwnedWeights = { fixed: [] }
 const isEmpty = (owned: OwnedWeights | undefined) =>
   !owned || (owned.fixed.length === 0 && !owned.adjustable)
 
@@ -44,19 +45,39 @@ function checked({ fixed, adjustable }: OwnedWeights): OwnedWeights {
   return { fixed: [...fixed].sort((a, b) => a.lb - b.lb), ...(adjustable && { adjustable }) }
 }
 
+/** One kind's saved weights with only what differs between `from` and `to` made to them. */
+function withChange(
+  saved: OwnedWeights = NONE,
+  from: OwnedWeights = NONE,
+  to: OwnedWeights
+): OwnedWeights {
+  const countIn = ({ fixed }: OwnedWeights, lb: number) => fixed.find((w) => w.lb === lb)?.count
+  const isChanged = ({ lb }: { lb: number }) => countIn(from, lb) !== countIn(to, lb)
+  const adjustable = isSameRange(from.adjustable, to.adjustable) ? saved.adjustable : to.adjustable
+  return {
+    fixed: [...saved.fixed.filter((weight) => !isChanged(weight)), ...to.fixed.filter(isChanged)],
+    ...(adjustable && { adjustable }),
+  }
+}
+
 /**
  * The saved weights with `change` made to them. A kind left out stays as it
- * was, and an empty one is removed. Undefined when nothing is left. The
+ * was, and an empty one is removed. With `from`, what the phone changed them
+ * from, only the difference is made: what another phone saved since stays. Undefined when nothing is left. The
  * exercises they kept despite the old weights are forgotten once the weights
  * are others.
  */
 export function changeHomeWeights(
   saved: HomeWeights | undefined,
-  change: HomeWeights
+  change: HomeWeights,
+  from?: HomeWeights
 ): HomeWeights | undefined {
   const next: HomeWeights = {}
   for (const kind of ['dumbbell', 'kettlebell'] as const) {
-    const owned = change[kind] ? checked(change[kind]) : saved?.[kind]
+    const to = change[kind]
+    const owned = to
+      ? checked(from ? withChange(saved?.[kind], from[kind], to) : to)
+      : saved?.[kind]
     if (owned && !isEmpty(owned)) next[kind] = owned
   }
   if (!next.dumbbell && !next.kettlebell) return undefined
@@ -86,15 +107,15 @@ export async function rememberKept(
 
 function isSameRack(a: OwnedWeights | undefined, b: OwnedWeights | undefined): boolean {
   if (!a || !b) return a === b
-  const [x, y] = [a.adjustable, b.adjustable]
   return (
     a.fixed.length === b.fixed.length &&
     a.fixed.every(({ lb, count }, i) => lb === b.fixed[i].lb && count === b.fixed[i].count) &&
-    x?.from === y?.from &&
-    x?.to === y?.to &&
-    x?.count === y?.count
+    isSameRange(a.adjustable, b.adjustable)
   )
 }
+
+const isSameRange = (a: OwnedWeights['adjustable'], b: OwnedWeights['adjustable']) =>
+  a?.from === b?.from && a?.to === b?.to && a?.count === b?.count
 
 /** Whether they saved weights of a kind they train with in this place. */
 export const hasWeightsAt = (setup: EquipmentSetup, homeWeights: HomeWeights | undefined) =>
