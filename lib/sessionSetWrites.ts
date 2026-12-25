@@ -4,7 +4,7 @@ export const WORKOUT_SET_CONFLICT = 'WORKOUT_SET_CONFLICT'
 
 const EMPTY_SET: SetData = { completed: false, skipped: false }
 
-function sameSet(left = EMPTY_SET, right = EMPTY_SET) {
+export function sameSet(left = EMPTY_SET, right = EMPTY_SET) {
   return (
     left.completed === right.completed &&
     left.skipped === right.skipped &&

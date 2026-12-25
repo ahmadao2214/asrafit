@@ -128,7 +128,7 @@ function FinishInner({
         footer={actions}
       >
         <Display testID={`${testID}-title`}>Workout already complete</Display>
-        <Body>This device couldn’t save your changes. Check History to see the saved sets.</Body>
+        <Body>It was finished on another device. Check History to see the saved sets.</Body>
       </TrainingScreen>
     )
   }

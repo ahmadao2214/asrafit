@@ -11,6 +11,7 @@ import { advanceFinishedWorkout } from './userPrograms'
 import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { ontoRows } from '../lib/sessionEdit'
+import { takeLateSets } from '../lib/lateSets'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { writeOverride } from './scheduleOverrides'
@@ -1434,7 +1435,74 @@ function firstSetStart(
   return { workoutStartedAt: now }
 }
 
-const baselineArg = { baseExercises: v.optional(v.array(exerciseCompletionValidator)) }
+const baselineArg = {
+  baseExercises: v.optional(v.array(exerciseCompletionValidator)),
+  /**
+   * The phone kept these sets while it was closed or away, so they may be here already: take what
+   * fits. A save of a running workout then doesn't count as training now.
+   */
+  late: v.optional(v.boolean()),
+}
+
+async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) {
+  if (session.rows) return sessionDosedRows(session, [], new Map())
+  const template = await ctx.db.get(session.templateId)
+  if (!template) return []
+  const exercises = await loadTemplateExercises(ctx, [template], [session])
+  return sessionDosedRows(session, template.exercises, exercises)
+}
+
+/**
+ * Take the sets a phone logged before it heard that the workout was finished on
+ * another one, or before its app was closed. Only the sets: the finish, the
+ * streak and the program moved on once, with the finish itself, and everything
+ * that reads a weight reads it from here. The answer names what can't be kept.
+ */
+async function keepLateSets(
+  ctx: MutationCtx,
+  session: Doc<'gpp_workout_sessions'>,
+  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[]; late?: boolean }
+): Promise<{ exercises: SessionCompletion[]; notKept: string[] }> {
+  if (!args.exercises) return { exercises: session.exercises, notKept: [] }
+  const stored = session.exercises
+  const dose = await loadDose(ctx, session)
+  const doseOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, dose[i]]))
+  const { exercises, changed, notKept } = takeLateSets({
+    stored,
+    log: args.exercises,
+    base: args.baseExercises,
+    rows: stored.map((record) => {
+      const row = doseOf.get(record)
+      return {
+        exerciseId: record.exerciseId,
+        section: row?.section,
+        notes: row?.notes,
+        dropped: row && 'dropped' in row ? row.dropped : undefined,
+        count: row ? (row.scaledSets ?? row.sets) : record.sets.length,
+      }
+    }),
+    isFinished: session.status === 'completed',
+    mayRepeat: args.late === true || !args.baseExercises,
+  })
+  if (!changed) return { exercises: stored, notKept }
+  // A set opened again here must not be filled by an older app's whole log
+  const reopened = exercises.map((record, i) => [
+    ...new Set([
+      ...(session.setLogProtectedSets?.[i] ?? []),
+      ...stored[i].sets.flatMap((set, j) =>
+        isLoggedSet(set) && record.sets[j] && !record.sets[j].completed ? [j] : []
+      ),
+    ]),
+  ])
+  await ctx.db.patch(session._id, {
+    exercises,
+    ...(session.status === 'in_progress' && {
+      ...firstSetStart(session, exercises, Date.now()),
+      ...(reopened.some((sets) => sets.length > 0) && { setLogProtectedSets: reopened }),
+    }),
+  })
+  return { exercises, notKept }
+}
 
 async function setLogPatch(
   ctx: MutationCtx,
@@ -1497,13 +1565,6 @@ async function setLogPatch(
       if (baseExercises) baseExercises = align(baseExercises)
     }
   }
-  async function loadDose() {
-    if (session.rows) return sessionDosedRows(session, [], new Map())
-    const template = await ctx.db.get(session.templateId)
-    if (!template) return []
-    const exercises = await loadTemplateExercises(ctx, [template], [session])
-    return sessionDosedRows(session, template.exercises, exercises)
-  }
   // A planned value can occupy an extra slot that Execute hides. Look up
   // the prescription when a previously unlogged position is now logged.
   const newlyLogged = baseExercises?.some(
@@ -1511,7 +1572,7 @@ async function setLogPatch(
       row.exerciseId !== stored[i]?.exerciseId ||
       row.sets.some((set, j) => (!set.completed || set.skipped) && stored[i].sets[j]?.completed)
   )
-  const savedDose = protectedByRow.size || newlyLogged ? await loadDose() : undefined
+  const savedDose = protectedByRow.size || newlyLogged ? await loadDose(ctx, session) : undefined
   const prescribed = new Map<SessionCompletion, number>()
   if (savedDose) {
     alignCompletionsToTemplate(savedDose, stored).forEach((row, i) => {
@@ -1532,7 +1593,7 @@ async function setLogPatch(
       indices.some((index) => merged.exercises[i].sets[index]?.completed === false)
     )
   ) {
-    const dose = savedDose ?? (await loadDose())
+    const dose = savedDose ?? (await loadDose(ctx, session))
     alignCompletionsToTemplate(dose, merged.exercises).forEach((row, i) => {
       if (!row || row.skipped) return
       const count = dose[i].scaledSets ?? dose[i].sets
@@ -1558,7 +1619,15 @@ export const updateProgress = mutation({
     exercises: v.array(exerciseCompletionValidator),
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
   },
-  handler: async (ctx, args) => {
+  handler: async (
+    ctx,
+    args
+  ): Promise<{
+    success: boolean
+    claimedStart?: boolean
+    /** The late sets that couldn't be kept. */
+    notKept?: string[]
+  }> => {
     const identity = await getActiveIdentity(ctx)
     if (!identity) {
       throw new Error('Not authenticated')
@@ -1575,12 +1644,24 @@ export const updateProgress = mutation({
 
     const session = await ctx.db.get(args.sessionId)
     if (!session) {
+      // Nothing is left to take the sets a phone kept, so it can let go of them
+      if (args.late) return { success: false }
       throw new Error('Session not found')
     }
 
     if (session.userId !== user._id) {
       throw new Error('Not authorized to update this session')
     }
+
+    if (session.status === 'completed' || (args.late && session.status === 'in_progress')) {
+      const { notKept } = await keepLateSets(ctx, session, args)
+      if (args.exerciseOrder && session.status === 'in_progress') {
+        await writeExerciseOrder(ctx, session, args.exerciseOrder)
+      }
+      return { success: true, notKept }
+    }
+
+    if (args.late) return { success: false }
 
     if (session.status !== 'in_progress') {
       throw new Error('Cannot update a completed or abandoned session')
@@ -1672,6 +1753,20 @@ export const completeSession = mutation({
       throw new Error('Not authorized to complete this session')
     }
 
+    // Finished on another phone first: this one only adds its sets. Not a success, so no app
+    // counts a second finish
+    if (session.status === 'completed') {
+      return {
+        success: false,
+        ...(await keepLateSets(ctx, session, args)),
+        totalDurationSeconds: session.totalDurationSeconds ?? 0,
+        claimedStart: undefined,
+        triggerReassessment: undefined,
+        completedPhase: undefined,
+        message: 'Workout was already completed',
+      }
+    }
+
     if (session.status !== 'in_progress') {
       throw new Error('Session is not in progress')
     }
@@ -1712,6 +1807,17 @@ export async function getOwnInProgressSession(
   ctx: MutationCtx,
   sessionId: Id<'gpp_workout_sessions'>
 ): Promise<Doc<'gpp_workout_sessions'>> {
+  const session = await getOwnSession(ctx, sessionId)
+  if (session.status !== 'in_progress') {
+    throw new Error('Session is not in progress')
+  }
+  return session
+}
+
+async function getOwnSession(
+  ctx: MutationCtx,
+  sessionId: Id<'gpp_workout_sessions'>
+): Promise<Doc<'gpp_workout_sessions'>> {
   const user = await getCurrentUser(ctx)
   if (!user) {
     throw new Error('Not authenticated')
@@ -1722,9 +1828,6 @@ export async function getOwnInProgressSession(
   }
   if (session.userId !== user._id) {
     throw new Error('Not authorized to change this session')
-  }
-  if (session.status !== 'in_progress') {
-    throw new Error('Session is not in progress')
   }
   return session
 }
@@ -1741,6 +1844,12 @@ export const pauseSession = mutation({
     exerciseOrder: v.optional(v.array(v.number())),
   },
   handler: async (ctx, args) => {
+    // Finished on another phone first: there is nothing to pause, and the sets are kept
+    const own = await getOwnSession(ctx, args.sessionId)
+    if (own.status === 'completed') {
+      const { notKept } = await keepLateSets(ctx, own, args)
+      return { success: false, notKept, pausedAt: undefined, claimedStart: undefined }
+    }
     const session = await getOwnInProgressSession(ctx, args.sessionId)
     const now = Date.now()
     const alreadyPaused = session.pausedAt !== undefined

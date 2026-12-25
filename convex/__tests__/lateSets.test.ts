@@ -1,0 +1,152 @@
+/** Sets that reach the server after another phone finished the workout, or after the app was closed. */
+import { api } from '../_generated/api'
+import type { Doc } from '../_generated/dataModel'
+import { athlete, finish, start } from '../../jest/athleteFixture'
+
+type Log = Doc<'gpp_workout_sessions'>['exercises']
+const set = (weight: number) => ({ weight, repsCompleted: 8, completed: true, skipped: false })
+const { updateProgress } = api.gppWorkoutSessions
+
+async function setup() {
+  const a = await athlete()
+  const id = await start(a, 0)
+  const read = async () => (await a.t.run((ctx) => ctx.db.get(id)))!
+  const program = () => a.t.run((ctx) => ctx.db.query('user_programs').first())
+  const at = (await read()).exercises.findIndex(
+    (row) => row.exerciseId === a.ids.exerciseIds.db_bench_press
+  )
+  /** The log with these sets on the bench press. */
+  const withSets = (log: Log, sets: Log[number]['sets']) =>
+    log.map((row, i) =>
+      i === at ? { ...row, sets: [...sets, ...row.sets.slice(sets.length)] } : row
+    )
+  const opened = (await read()).exercises
+  return { a, id, read, program, at, withSets, opened }
+}
+
+describe('a set that comes after the finish', () => {
+  it.each(['updateProgress', 'completeSession', 'pauseSession'] as const)(
+    '%s keeps it, and finishes nothing twice',
+    async (name) => {
+      const { a, id, read, program, at, withSets, opened } = await setup()
+      const base = withSets(opened, [set(100)])
+      await a.me.mutation(updateProgress, { sessionId: id, exercises: base, baseExercises: opened })
+      await finish(a, id)
+      const [finished, before] = [await read(), await program()]
+      const answer = await a.me.mutation(api.gppWorkoutSessions[name], {
+        sessionId: id,
+        exercises: withSets(base, [set(100), set(105)]),
+        baseExercises: base,
+      })
+      expect(answer).toMatchObject({ success: name === 'updateProgress', notKept: [] })
+      const { exercises, ...rest } = await read()
+      expect(exercises[at]).toEqual(withSets(opened, [set(100), set(105)])[at])
+      const { exercises: _, ...was } = finished
+      expect(rest).toEqual(was)
+      expect(await program()).toEqual(before)
+    }
+  )
+
+  it('keeps several, corrects one, and names the one the other phone logged', async () => {
+    const { a, id, read, at, withSets, opened } = await setup()
+    const base = withSets(opened, [set(100)])
+    await a.me.mutation(updateProgress, { sessionId: id, exercises: base, baseExercises: opened })
+    await finish(a, id, { goblet_squat: [[40, 8]] })
+    const squat = opened.findIndex((row) => row.exerciseId === a.ids.exerciseIds.goblet_squat)
+    const late = withSets(base, [set(110), set(105)]).map((row, i) =>
+      i === squat ? { ...row, sets: [set(50), set(55)] } : row
+    )
+    const answer = await a.me.mutation(updateProgress, {
+      sessionId: id,
+      exercises: late,
+      baseExercises: base,
+    })
+    expect(answer.notKept).toEqual([`${squat}.0`])
+    const { exercises } = await read()
+    expect(exercises[at].sets.slice(0, 2)).toEqual([set(110), set(105)])
+    expect(exercises[squat].sets.slice(0, 2)).toEqual([set(40), set(55)])
+  })
+
+  it('counts for the next weight and for “heavier than ever”', async () => {
+    const { a, id, withSets, opened } = await setup()
+    await finish(a, id)
+    await a.me.mutation(updateProgress, {
+      sessionId: id,
+      exercises: withSets(opened, [set(150), set(155)]),
+      baseExercises: opened,
+    })
+    const next = await start(a, 1)
+    const before = await a.me.query(api.workoutFinish.getBeforeFinish, { sessionId: next })
+    expect(before?.heaviest).toEqual([
+      expect.objectContaining({ exerciseId: a.ids.exerciseIds.db_bench_press, weight: 155 }),
+    ])
+    const session = await a.me.query(api.gppWorkoutSessions.getById, { sessionId: next })
+    const bench = session?.template?.exercises.find(
+      (row) => row.exerciseId === a.ids.exerciseIds.db_bench_press
+    )
+    expect(bench).toMatchObject({ loadSource: 'logged' })
+  })
+
+  it('takes nothing into a discarded workout', async () => {
+    const { a, id, read, withSets, opened } = await setup()
+    await a.me.mutation(api.gppWorkoutSessions.abandonSession, { sessionId: id })
+    const before = await read()
+    const args = { sessionId: id, exercises: withSets(opened, [set(100)]) }
+    await expect(a.me.mutation(updateProgress, args)).rejects.toThrow('completed or abandoned')
+    // A phone that kept them is told to let go
+    expect(await a.me.mutation(updateProgress, { ...args, late: true })).toEqual({ success: false })
+    expect(await read()).toEqual(before)
+  })
+
+  it('refuses another athlete, so their phone doesn’t let go of them', async () => {
+    const { a, id, opened } = await setup()
+    await a.t.run(async (ctx) => {
+      await ctx.db.insert('users', {
+        email: 'b@example.com',
+        name: 'B',
+        clerkId: 'clerk_b',
+        role: 'client',
+        createdAt: 1,
+      })
+    })
+    const b = a.t.withIdentity({ subject: 'clerk_b', email: 'b@example.com' })
+    const args = { sessionId: id, exercises: opened, late: true }
+    await expect(b.mutation(updateProgress, args)).rejects.toThrow('Not authorized')
+    await expect(a.t.mutation(updateProgress, args)).rejects.toThrow('Not authenticated')
+  })
+})
+
+describe('sets kept on the phone while the app was closed', () => {
+  it('go into the running workout without counting the time since as training', async () => {
+    const { a, id, read, at, withSets, opened } = await setup()
+    await a.t.run((ctx) => ctx.db.patch(id, { lastActiveAt: 1000 }))
+    const exercises = withSets(opened, [set(100), set(105)])
+    const send = () =>
+      a.me.mutation(updateProgress, {
+        sessionId: id,
+        exercises,
+        baseExercises: opened,
+        late: true,
+      })
+    expect(await send()).toEqual({ success: true, notKept: [] })
+    const once = await read()
+    expect(once).toMatchObject({ status: 'in_progress', lastActiveAt: 1000 })
+    expect(once.exercises[at].sets.slice(0, 2)).toEqual([set(100), set(105)])
+    await send()
+    expect(await read()).toEqual(once)
+  })
+
+  it('counts an added set once when the screen sends it again after Today did', async () => {
+    const { a, id, read, at, withSets, opened } = await setup()
+    await finish(a, id)
+    const exercises = withSets(opened, [set(100), set(105), set(110), set(115)])
+    const args = { sessionId: id, exercises, baseExercises: opened, late: true }
+    await a.me.mutation(updateProgress, args)
+    const once = await read()
+    expect(once.exercises[at].sets).toHaveLength(4)
+    await a.me.mutation(updateProgress, args)
+    await a.me.mutation(api.gppWorkoutSessions.pauseSession, args)
+    await a.me.mutation(api.gppWorkoutSessions.completeSession, args)
+    expect(await read()).toEqual(once)
+  })
+})

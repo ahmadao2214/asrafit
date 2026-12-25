@@ -5,7 +5,7 @@
  * keep the app open, so the `_OFFLINE` words leave that to it.
  */
 
-/** The app's one offline line. Queued saves live in memory, so closing the app loses them. */
+/** The app's one offline line. Queued saves live in memory, so closing the app loses them, all but logged sets (lib/keptSets.ts). */
 export const OFFLINE_LINE = 'Offline. Keep the app open to save your changes.'
 
 export const STILL_STARTING = 'Still starting. Your workout will open when it’s ready.'
@@ -17,6 +17,11 @@ export const DISCARD_FAILED =
 /** On Execute, once saving has failed more than once in a row. */
 export const SETS_NOT_SAVED =
   'Your latest sets are on this device but not saved yet. Keep the app open and we’ll keep trying.'
+
+/** Sets that reached a finished or changed workout too late to be kept. */
+export const setsNotKeptTitle = (count: number) =>
+  count === 1 ? 'A set wasn’t saved' : `${count} sets weren’t saved`
+export const SETS_NOT_KEPT = 'Already logged on another phone, or the exercise was taken out.'
 
 export const STILL_FINISHING =
   'This is taking a while. You can leave this screen, but keep the app open until it’s saved.'
