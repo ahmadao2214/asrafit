@@ -164,12 +164,9 @@ async function main() {
     addZip(c.prop_anim)
     addZip(c.prop2_anim)
     addZip(c.env_anim)
-    addZip(c.trapbar_left_anim)
-    addZip(c.trapbar_right_anim)
     if (c.prop && meshes[c.prop]) addZip(meshes[c.prop])
     if (c.prop2 && meshes[c.prop2]) addZip(meshes[c.prop2])
     if (c.env && meshes[c.env]) addZip(meshes[c.env])
-    if (c.trapbar_left_anim && meshes.dumbbell) addZip(meshes.dumbbell)
   }
   console.log(`Unzipping ${needed.size} FBXs (skipping cached)...`)
   unzipNeeded(args.zip, needed, fbxDir)
@@ -183,23 +180,13 @@ async function main() {
       out_dir: clipOut,
       body: fbxPath(c.body),
       prop: c.prop ?? null,
-      prop_anim: fbxPath(c.prop_anim ?? c.trapbar_left_anim),
-      prop_mesh:
-        c.prop === 'trapbar' && c.trapbar_left_anim
-          ? fbxPath(meshes.dumbbell)
-          : c.prop && meshes[c.prop]
-            ? fbxPath(meshes[c.prop])
-            : null,
-      prop_bone: c.prop_bone ?? (c.trapbar_left_anim ? 'Handle' : null),
-      prop2: c.prop2 ?? (c.trapbar_right_anim ? 'dumbbell' : null),
-      prop2_anim: fbxPath(c.prop2_anim ?? c.trapbar_right_anim),
-      prop2_mesh:
-        c.prop2 && meshes[c.prop2]
-          ? fbxPath(meshes[c.prop2])
-          : c.trapbar_right_anim
-            ? fbxPath(meshes.dumbbell)
-            : null,
-      prop2_bone: c.prop2_bone ?? (c.trapbar_right_anim ? 'Handle' : null),
+      prop_anim: fbxPath(c.prop_anim),
+      prop_mesh: c.prop && meshes[c.prop] ? fbxPath(meshes[c.prop]) : null,
+      prop_bone: c.prop_bone ?? null,
+      prop2: c.prop2 ?? null,
+      prop2_anim: fbxPath(c.prop2_anim),
+      prop2_mesh: c.prop2 && meshes[c.prop2] ? fbxPath(meshes[c.prop2]) : null,
+      prop2_bone: c.prop2_bone ?? null,
       env: c.env ?? null,
       env_anim: fbxPath(c.env_anim),
       env_mesh: c.env && meshes[c.env] ? fbxPath(meshes[c.env]) : null,
@@ -214,10 +201,6 @@ async function main() {
       fill: c.fill ?? null,
       key_phase: c.key_phase ?? null,
       z_shift: c.z_shift ?? 0,
-    }
-    // Special case: synthetic trapbar uses dual dumbbell anims only to compute grip midpoint
-    if (c.prop === 'trapbar' && c.trapbar_left_anim && c.trapbar_right_anim) {
-      job.trapbar_from_dual_db = true
     }
     const jobFile = path.join(dumpDir, `${c.clip}.job.json`)
     fs.writeFileSync(jobFile, JSON.stringify(job, null, 2))

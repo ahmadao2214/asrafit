@@ -25,6 +25,8 @@ import {
   OFF_PRIM,
   ROWER,
   SKI_ERG,
+  SLED,
+  TANK,
   TRAPBAR_PLATE_R,
   TRAPBAR_SLEEVE_TO,
   V4_COUNTS,
@@ -261,6 +263,9 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       const { deck } = SKI_ERG
       for (const y of [deck.back, deck.front])
         for (const s of [-1, 1]) xf(s * deck.halfWidth, y, 0.01, 0.01)
+    } else if (clip.env === 'sled' || clip.env === 'tank') {
+      const { pole, hook } = clip.env === 'sled' ? SLED : TANK
+      for (const y of [pole.y, hook[0]]) for (const s of [-1, 1]) xf(s * pole.x, y, 0.02, 0.03)
     } else if (clip.env === 'air_bike') {
       for (const { y, half } of [AIR_BIKE.rearFoot, AIR_BIKE.frontFoot])
         for (const s of [-1, 1]) xf(s * half, y, 0.02, 0.03)
