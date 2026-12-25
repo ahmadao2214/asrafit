@@ -95,7 +95,7 @@ export function HistorySkeleton({
   testID?: string
 }) {
   return (
-    <RecordShell sport={sport} scheme={scheme} testID={testID}>
+    <RecordShell sport={sport} scheme={scheme} hostTabBar testID={testID}>
       <Skeleton message="Loading your history…">
         <Shapes />
       </Skeleton>

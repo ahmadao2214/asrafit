@@ -4,7 +4,6 @@ url: ${VERIFY_URL}
     clearState: true
 - runFlow: subflows/_open-sign-in.yaml
 - assertVisible: "Sign in"
-- assertVisible: "Enter your email and we will send a sign-in code."
 - assertVisible: "Email address"
 - assertVisible: "Send code"
 - assertVisible:

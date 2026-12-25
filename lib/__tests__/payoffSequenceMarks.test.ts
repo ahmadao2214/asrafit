@@ -66,9 +66,10 @@ describe('payoff pass marks', () => {
     expect(gearCode('golf_tee')).toBeGreaterThan(180)
   })
 
-  it('keeps the whole athlete inside the depth range and the frame, however far the run-up', () => {
-    const out: string[] = []
-    for (const [chain, sport, categoryId] of CASES.slice(5)) {
+  it.each(CASES.slice(5))(
+    '%s keeps the whole athlete inside the depth range and the frame, however far the run-up',
+    (chain, sport, categoryId) => {
+      const out: string[] = []
       const player = createPayoffSequencePlayer({ sport, categoryId })
       const gear = hasSportGear(player.consts)
       const ground: number[][] = []
@@ -107,7 +108,7 @@ describe('payoff pass marks', () => {
       const t = play(player, 0, 6, watch)
       player.replay()
       play(player, t, 2, watch)
+      expect(out.slice(0, 5)).toEqual([])
     }
-    expect(out.slice(0, 5)).toEqual([])
-  })
+  )
 })
