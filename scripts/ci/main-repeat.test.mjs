@@ -5,11 +5,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { buildE2EPlan } from '../verify/run.mjs'
-import { isRepeat, mainRepeat, newestConclusions, REQUIRED_CHECKS } from './main-repeat.mjs'
+import { isRepeat, mainRepeat, newestConclusions, PROOF_CHECKS } from './main-repeat.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { jobs, on } = parse(fs.readFileSync(path.join(root, '.github/workflows/checks.yml'), 'utf8'))
-const allPassed = Object.fromEntries(REQUIRED_CHECKS.map((name) => [name, 'success']))
+const allPassed = Object.fromEntries(PROOF_CHECKS.map((name) => [name, 'success']))
 
 describe('isRepeat', () => {
   const push = {
@@ -47,9 +47,9 @@ describe('isRepeat', () => {
     expect(wrong).toEqual([])
   })
 
-  it('needs every required check to have passed, and skipped is not passed', () => {
+  it('needs every one of those checks to have passed, and skipped is not passed', () => {
     const wrong = []
-    for (const name of REQUIRED_CHECKS) {
+    for (const name of PROOF_CHECKS) {
       for (const result of ['skipped', 'cancelled', 'failure', 'neutral', null, undefined]) {
         if (isRepeat({ ...push, checks: { ...allPassed, [name]: result } }).repeat)
           wrong.push(`${name}: ${result}`)
@@ -232,9 +232,23 @@ describe('checks.yml', () => {
     const names = Object.values(jobs).flatMap(({ name, strategy }) =>
       (strategy?.matrix.shard ?? ['']).map((shard) => name.replace('${{ matrix.shard }}', shard))
     )
-    const missing = REQUIRED_CHECKS.filter(
+    const missing = PROOF_CHECKS.filter(
       (check) => !names.some((name) => name === check || name.includes(`'${check}'`))
     )
     expect(missing).toEqual([])
+  })
+
+  it('skips no job on main whose result on the pull request it does not read', () => {
+    const skipped = Object.entries(jobs).filter(([, job]) => job.if?.includes('outputs.repeat'))
+    const unread = skipped.flatMap(([id, { name, strategy }]) =>
+      // The Bun shards report through "Unit tests (Bun)", which fails when one of them does
+      id === 'unit-bun-shard'
+        ? []
+        : (strategy?.matrix.shard ?? [''])
+            .map((shard) => name.replace('${{ matrix.shard }}', shard))
+            .filter((check) => !PROOF_CHECKS.includes(check))
+    )
+    expect(skipped.length).toBeGreaterThan(4)
+    expect(unread).toEqual([])
   })
 })

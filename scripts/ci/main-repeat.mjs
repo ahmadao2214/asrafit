@@ -8,14 +8,18 @@ import { spawnSync } from 'node:child_process'
 
 const WEB_CHECK = 'Web E2E (advisory)'
 
-/** The checks a pull request needs before it can merge, as branch protection names them. */
-export const REQUIRED_CHECKS = [
+/**
+ * What must have passed on the pull request before main may skip it: the checks branch protection
+ * requires, and the progression model, which a pull request can merge without.
+ */
+export const PROOF_CHECKS = [
   'Unit tests (Bun)',
   'Unit tests (Jest RN 1/4)',
   'Unit tests (Jest RN 2/4)',
   'Unit tests (Jest RN 3/4)',
   'Unit tests (Jest RN 4/4)',
   'Typecheck, lint & format',
+  'Workout progression model',
   WEB_CHECK,
 ]
 
@@ -40,7 +44,7 @@ export function isRepeat({ before, parents, tree, branchTree, level, changedFile
   const cacheFile = changedFiles.find((file) => CACHE_KEY_FILES.test(file))
   if (cacheFile) return no(`main has to save new caches or run a new pipeline (${cacheFile})`)
   // Skipped, cancelled or missing is not passed
-  const unproven = REQUIRED_CHECKS.find((name) => checks?.[name] !== 'success')
+  const unproven = PROOF_CHECKS.find((name) => checks?.[name] !== 'success')
   if (unproven) return no(`"${unproven}" did not pass on the branch`)
   return { repeat: true, reason: `its pull request passed on the same files (${parents[1]})` }
 }
