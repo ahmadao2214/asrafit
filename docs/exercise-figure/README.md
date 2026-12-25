@@ -193,7 +193,8 @@ shipped files.
 - Both Nordic curls are the same recording, untouched. A padded bar (`ANKLE_BAR`) lies across the
   ankles: on its own feet in the plain one, and on the rack that holds the band in the other.
 - The band bird dog is the half of its recording where the left leg goes out, because the band stays
-  under the left hand.
+  under the left hand. That half turned round at speed, so `rest` slows it into its first pose and holds
+  it there for 8 frames. Only the timing changes.
 - The Kroc row is the recorded row with a dumbbell in the fist. The recording held something shorter, so
   the hand passes 8.5 cm further out, clear of the knee.
 - The overhead plate carry is a recorded walk with a ball overhead. The hands and arms are placed: palms
