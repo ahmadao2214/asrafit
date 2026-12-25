@@ -92,8 +92,9 @@ ad wait 5000                      # the athlete lands back in the base
 shot 06-reveal
 tap 'id=first-run-reveal-save-plan' 2000
 tap 'id=save-plan-accept' 500
+tap 'id=save-plan-email' 1000
 ad fill 'id=save-plan-email-input' "$FIRST_RUN_EMAIL" || fail "email"
-tap 'id=save-plan-submit' 4000    # Send code
+tap 'id=save-plan-submit' 4000    # Continue
 if ad wait 'id=save-plan-password' 1500; then
   # A Clerk instance that still requires a password: name, password, Create account.
   ad fill 'id=save-plan-name' "Riley" || fail "name"

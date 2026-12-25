@@ -14,6 +14,7 @@ import {
   Keyboard,
   Platform,
   TextInput,
+  View as NativeView,
   useWindowDimensions,
   type KeyboardMetrics,
   type ScrollViewInstance,
@@ -43,6 +44,8 @@ import {
   type Sport,
 } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
+import { Display } from './Typography'
+import { wrappedTab } from './focusTrap'
 import { reportingDriver } from './sheetDragDriver'
 import { useScaledType } from './textScale'
 import { ReplayMask } from '../ReplayMask'
@@ -63,8 +66,10 @@ const REVEAL_DELAY_MS = 80
 const LINE_GAP = 12
 /** The tallest Android navigation bar. */
 const MAX_NAVIGATION_BAR = 48
-/** The design's phone width. The sheet stays this wide, and centred, in a wider window. */
-const MAX_SHEET_WIDTH = 402
+/** Wider than any phone held upright, so a sheet fills it. In a wider window it is centred. */
+export const MAX_SHEET_WIDTH = 480
+/** The frame's top padding and border, above the header. */
+const FRAME_TOP = 9
 
 /** A vertical span, in dp from the top of the focused field. */
 export interface LineSpan {
@@ -188,6 +193,10 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   )
 }
 
+/** Web: script can move focus to the title, Tab skips it, and it draws no ring. */
+const FOCUSABLE_TITLE =
+  Platform.OS === 'web' ? { tabIndex: -1 as const, outlineStyle: 'none' as never } : null
+
 function hexWithAlpha(hex: string, opacity: number): ColorTokens {
   const clean = hex.replace(/^#/, '')
   const r = parseInt(clean.slice(0, 2), 16)
@@ -204,10 +213,21 @@ export interface SystemSheetProps {
   scheme: Scheme
   /** Optional section-scale sheet heading (18/24 SemiBold in words). */
   title?: string
+  /** `display` sets the title like a First Run question (28/34). Default `section`. */
+  titleRole?: 'section' | 'display'
+  /** The title itself, for moving focus to it when the sheet's content changes. */
+  titleRef?: RefObject<ViewInstance | null>
   /** Optional trailing header control (e.g. a text-only Close button). */
   headerAction?: ReactNode
   /** Snap points when the software keyboard is hidden. Default `[55]`. */
   snapPoints?: number[]
+  /**
+   * Makes the sheet as tall as what it holds, up to this percent of the screen, whenever the
+   * native keyboard is hidden. `snapPoints` is then only the guess for its first frame.
+   */
+  fitContentUpTo?: number
+  /** Android's Back, when it should do something other than close the sheet. */
+  onBack?: () => void
   /** Snap points while the software keyboard is visible on native. Default `[85]`. */
   keyboardSnapPoints?: number[]
   /** Keep the line being typed, and the end of the form, above the native keyboard. */
@@ -244,8 +264,12 @@ export function SystemSheet({
   sport,
   scheme,
   title,
+  titleRole = 'section',
+  titleRef,
   headerAction,
   snapPoints = DEFAULT_SNAP_POINTS,
+  fitContentUpTo,
+  onBack,
   keyboardSnapPoints = DEFAULT_KEYBOARD_SNAP_POINTS,
   revealFocusedInput = false,
   revealThroughRef,
@@ -265,7 +289,7 @@ export function SystemSheet({
   useIsomorphicLayoutEffect(() => {
     if (open) return suspendSessionReplay()
   }, [open])
-  useAndroidBackSheet(open, () => onOpenChange(false))
+  useAndroidBackSheet(open, onBack ?? (() => onOpenChange(false)))
   const reducedMotion = useReducedMotion()
   const titleType = useScaledType(TYPE_SCALE.section, MAX_FONT_SCALE.heading)
   const avoidKeyboard = revealFocusedInput && Platform.OS === 'android'
@@ -299,6 +323,9 @@ export function SystemSheet({
   const safeSnapPoint = 100 * (1 - insets.top / (viewportHeight || paneHeight))
   const keyboardMargin =
     keyboardInset > 0 && !isTight ? keyboardInset + KEYBOARD_GAP : keyboardInset
+  const fits = fitContentUpTo !== undefined
+  const [headerHeight, setHeaderHeight] = useState(0)
+  const [contentHeight, setContentHeight] = useState(0)
   const dialogRef = useRef<unknown>(null)
   const openerRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -325,6 +352,20 @@ export function SystemSheet({
       hideSub.remove()
     }
   }, [avoidKeyboard])
+
+  // A sheet as short as its form is under the iPhone's keyboard before the keyboard is fully up,
+  // so it starts to rise as soon as the keyboard is announced.
+  const [keyboardComing, setKeyboardComing] = useState(false)
+  useEffect(() => {
+    if (!fits || Platform.OS !== 'ios') return
+    const showSub = Keyboard.addListener('keyboardWillShow', () => setKeyboardComing(true))
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => setKeyboardComing(false))
+    return () => {
+      setKeyboardComing(false)
+      showSub.remove()
+      hideSub.remove()
+    }
+  }, [fits])
 
   // Android scrolls to the focused field while the keyboard is still opening. The scroll
   // area then shrinks and a short pane's header moves into it, which can push the edited
@@ -516,30 +557,11 @@ export function SystemSheet({
 
       if (event.key !== 'Tab') return
 
-      const focusables = getFocusableElements(dialogEl)
-      if (focusables.length === 0) {
-        event.preventDefault()
-        dialogEl.focus()
-        return
-      }
-
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const first = focusables[0]
-      const last = focusables[focusables.length - 1]
-
-      if (!active || !dialogEl.contains(active)) {
-        event.preventDefault()
-        ;(event.shiftKey ? last : first).focus()
-        return
-      }
-
-      if (event.shiftKey && (active === first || active === dialogEl)) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      const target = wrappedTab(dialogEl, getFocusableElements(dialogEl), active, event.shiftKey)
+      if (!target) return
+      event.preventDefault()
+      target.focus()
     }
 
     document.addEventListener('keydown', handleKeyDown, true)
@@ -561,14 +583,24 @@ export function SystemSheet({
   const scrimColor = hexWithAlpha(scrimBase, MUTED_ALPHA)
   const grabColor = hexWithAlpha(wordsHex, GRAB_ALPHA)
 
-  const activeSnapPoints = isTight
+  const askedSnapPoints = isTight
     ? [safeSnapPoint]
-    : isKeyboardVisible
+    : isKeyboardVisible || keyboardComing
       ? keyboardSnapPoints
       : snapPoints
+  // The overlay, not the window: on web the window's height drops with the keyboard, and the
+  // sheet is laid out in the page.
+  const room = viewportHeight || paneHeight
+  const points = (percent: number) => Math.round((room * percent) / 100)
+  const isMeasured = headerHeight > 0 && contentHeight > 0
+  const activeSnapPoints = !fits
+    ? askedSnapPoints
+    : isMeasured && askedSnapPoints === snapPoints
+      ? [Math.min(points(fitContentUpTo), Math.ceil(FRAME_TOP + headerHeight + contentHeight))]
+      : askedSnapPoints.map(points)
   const sheetAnimationConfig = reducedMotion !== false ? ({ type: 'direct' } as const) : undefined
 
-  const header = (
+  const headerContent = (
     <>
       <View
         testID={testID ? `${testID}-handle` : undefined}
@@ -586,8 +618,19 @@ export function SystemSheet({
 
       {title || headerAction ? (
         <XStack items="center" justify="space-between" gap="$3" pb="$3">
-          {title ? (
+          {title && titleRole === 'display' ? (
+            <Display
+              ref={titleRef as never}
+              testID={testID ? `${testID}-title` : undefined}
+              flex={1}
+              shrink={1}
+              {...FOCUSABLE_TITLE}
+            >
+              {title}
+            </Display>
+          ) : title ? (
             <Text
+              ref={titleRef as never}
               testID={testID ? `${testID}-title` : undefined}
               accessibilityRole="header"
               fontFamily="$body"
@@ -598,6 +641,7 @@ export function SystemSheet({
               color={wordsColor}
               flex={1}
               shrink={1}
+              {...FOCUSABLE_TITLE}
             >
               {title}
             </Text>
@@ -609,6 +653,13 @@ export function SystemSheet({
       ) : null}
     </>
   )
+  const header = fits ? (
+    <NativeView onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
+      {headerContent}
+    </NativeView>
+  ) : (
+    headerContent
+  )
 
   const sheet = (
     <Sheet
@@ -616,6 +667,10 @@ export function SystemSheet({
       open={open}
       onOpenChange={onOpenChange}
       snapPoints={activeSnapPoints}
+      // From a percentage, Tamagui works the screen's height out of the sheet's last measured
+      // one. A sheet whose height changes would go below the screen until it is measured again,
+      // and on web nothing off the screen is measured.
+      snapPointsMode={fits ? 'constant' : 'percent'}
       dismissOnSnapToBottom={dismissOnSnapToBottom}
       animationConfig={sheetAnimationConfig}
     >
@@ -623,7 +678,9 @@ export function SystemSheet({
         testID={testID ? `${testID}-overlay` : undefined}
         bg={scrimColor}
         onLayout={
-          avoidKeyboard ? (event) => setViewportHeight(event.nativeEvent.layout.height) : undefined
+          avoidKeyboard || fits
+            ? (event) => setViewportHeight(event.nativeEvent.layout.height)
+            : undefined
         }
       />
       <Sheet.Frame
@@ -726,15 +783,27 @@ export function SystemSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   {isTight ? header : null}
-                  <YStack
-                    testID={testID ? `${testID}-content` : undefined}
-                    pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
-                    gap="$4"
+                  {/*
+                    React Native's own view: on web it reports a new height at once, and
+                    Tamagui's looks for one four times a second.
+                  */}
+                  <NativeView
+                    onLayout={
+                      fits
+                        ? (event) => setContentHeight(event.nativeEvent.layout.height)
+                        : undefined
+                    }
                   >
-                    <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
-                      {children}
-                    </SheetCaretContext.Provider>
-                  </YStack>
+                    <YStack
+                      testID={testID ? `${testID}-content` : undefined}
+                      pb={isTight ? 0 : keyboardInset ? 16 : insets.bottom + 16}
+                      gap="$4"
+                    >
+                      <SheetCaretContext.Provider value={avoidKeyboard ? caretContext : null}>
+                        {children}
+                      </SheetCaretContext.Provider>
+                    </YStack>
+                  </NativeView>
                 </ScrollView>
               </YStack>
             </ReplayMask>
