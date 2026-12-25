@@ -378,8 +378,9 @@ describe('Workout execution after reordering', () => {
       completed: true,
       repsCompleted: 11,
       weight: 5,
-      rpe: 7,
     })
+    // The sheet shows 7 when a set has no RPE, but nobody chose it
+    expect(saved.exercises[1].sets[0].rpe).toBeUndefined()
     expect(saved.exercises[1].sets[1].completed).toBe(false)
   })
 
