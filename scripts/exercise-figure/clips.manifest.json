@@ -26,10 +26,12 @@
     {
       "clip": "push_press",
       "slugs": ["push_press"],
-      "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_010_Push_Press.FBX",
-      "prop": "kettlebell",
-      "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_010.FBX",
-      "prop_bone": "Handle"
+      "body": "UltSportsAnimBundle/BarbellAnimPack/Animations/AS_Barbell_013_Hang_Clean_and_Press.FBX",
+      "first": 0,
+      "last": 84,
+      "prop": "barbell",
+      "prop_anim": "UltSportsAnimBundle/BarbellAnimPack/Equipment/Barbell/Barbell_Animations/AS_Barbell_013.FBX",
+      "prop_bone": "Bar"
     },
     {
       "clip": "front_squat",
@@ -109,9 +111,8 @@
     {
       "clip": "toes_to_bar",
       "slugs": ["toes_to_bar"],
-      "body": "UltSportsAnimBundle/DipBarsAnimPack/Animations/AS_DipBars_012_Toes_To_Bar.FBX",
-      "env": "dipbars",
-      "env_anim": "UltSportsAnimBundle/DipBarsAnimPack/Equipment/DipBars_Animations/DipBars_012.FBX"
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_029_Full_Leg_Raises.FBX",
+      "env": "highbar"
     },
     {
       "clip": "push_up",
@@ -166,7 +167,7 @@
     {
       "clip": "hanging_leg_raise",
       "slugs": ["hanging_leg_raise"],
-      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_029_Full_Leg_Raises.FBX",
+      "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_016_Half_Leg_Raises.FBX",
       "env": "highbar"
     },
     {

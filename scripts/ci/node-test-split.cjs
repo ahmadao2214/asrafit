@@ -64,7 +64,7 @@ const SLOW_BUN_FILES = {
   'scripts/codemods/vitest-to-jest.test.mjs': 4,
   'lib/__tests__/exerciseFigureFemale.test.ts': 2,
   'convex/__tests__/e2e.test.ts': 2,
-  'lib/__tests__/exerciseFigureCables.test.ts': 7,
+  'lib/__tests__/exerciseFigureCables.test.ts': 12,
   'lib/__tests__/streakToy.test.ts': 7,
   'convex/__tests__/threeDayBalance.test.ts': 4,
   'scripts/ci/ci.test.mjs': 3,
@@ -72,6 +72,11 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/exerciseFigureSled.test.ts': 3,
   'lib/__tests__/drawingWorklets.test.ts': 3,
   'scripts/ci/guidance-checks.test.mjs': 3,
+  'convex/__tests__/changeExperience.test.ts': 2,
+  'convex/__tests__/changePosition.test.ts': 2,
+  'convex/__tests__/planRefresh.test.ts': 2,
+  'convex/__tests__/weeklySets.test.ts': 2,
+  'lib/__tests__/streakPicture.test.ts': 2,
 }
 
 // The same for Jest: seconds its slowest files take in CI (the middle of ten runs

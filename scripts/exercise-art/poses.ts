@@ -197,7 +197,7 @@ export const POSES: Readonly<Record<string, Pose>> = {
   tank_pull: { turn: 60 },
   tank_push: { turn: 60 },
   thoracic_rotation: { turn: 70, phase: 0 },
-  toes_to_bar: { turn: 60 },
+  toes_to_bar: { turn: 60, zoom: 1.6, at: [0.5, 0.3] },
   trap_bar_carry: { turn: 60 },
   trap_bar_deadlift: { phase: 0, turn: 35 },
   trx_row: { turn: 60 },
