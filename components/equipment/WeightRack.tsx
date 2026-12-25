@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, View, useWindowDimensions } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Platform, Pressable, View, useWindowDimensions, type ViewInstance } from 'react-native'
 import Animated, {
   Easing,
   ReduceMotion,
@@ -40,6 +40,7 @@ import {
   MAX_SHEET_WIDTH,
   MUTED_OPACITY,
   Supporting,
+  focusOn,
   hexWithAlpha,
   numeric,
   spaceActivates,
@@ -298,6 +299,14 @@ export function WeightRack({
     },
   })
 
+  // On web the field and Add take the keyboard's focus with them, and the sheet would give it to Back
+  const otherButton = useRef<ViewInstance>(null)
+  const hasAdded = useRef(false)
+  useEffect(() => {
+    if (Platform.OS === 'web' && hasAdded.current && !typing) focusOn(otherButton.current)
+    hasAdded.current = false
+  })
+
   const count = sharedCount(value, touched)
   const shelves = Array.from({ length: Math.ceil(slots.length / PER_SHELF) }, (_, i) =>
     slots.slice(i * PER_SHELF, (i + 1) * PER_SHELF)
@@ -393,7 +402,10 @@ export function WeightRack({
               text={typing.text}
               unit={unit}
               onChange={(text) => send({ do: 'type', text })}
-              onSubmit={() => send({ do: 'add' })}
+              onSubmit={() => {
+                hasAdded.current = true
+                send({ do: 'add' })
+              }}
               onBlur={() => send({ do: 'blur' })}
               testID={`${testID}-other`}
             />
@@ -417,6 +429,7 @@ export function WeightRack({
                 </LowButton>
               ) : null}
               <LowButton
+                buttonRef={otherButton}
                 label="Other weight"
                 onPress={() => send({ do: 'other' })}
                 testID={`${testID}-other`}
@@ -434,6 +447,7 @@ export function WeightRack({
 
 /** One of the two things on the lowest shelf. */
 function LowButton({
+  buttonRef,
   label,
   accessibilityLabel = label,
   isSet = false,
@@ -441,6 +455,7 @@ function LowButton({
   children,
   testID,
 }: {
+  buttonRef?: RefObject<ViewInstance | null>
   label: string
   accessibilityLabel?: string
   isSet?: boolean
@@ -450,6 +465,7 @@ function LowButton({
 }) {
   return (
     <Pressable
+      ref={buttonRef}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
