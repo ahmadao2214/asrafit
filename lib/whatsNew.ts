@@ -17,8 +17,8 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     id: 'sled-demo-steps',
     date: '2026-12-24',
-    title: 'Sled demos step the right way',
-    line: 'Pushes now drive forward and pulls walk backward, for the sled and the tank.',
+    title: 'A real sled in the sled demos',
+    line: 'Push the poles and drive forward, or hold the strap and walk backward. The tank has wheels.',
   },
   {
     id: 'trap-bar-demo',

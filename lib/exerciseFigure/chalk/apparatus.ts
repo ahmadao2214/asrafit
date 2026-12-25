@@ -43,6 +43,9 @@ import {
   ROWER_SEAT,
   SKI_ERG,
   SKI_HANDLE,
+  SLED,
+  STRAP,
+  TANK,
   VENUE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
@@ -544,6 +547,8 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     skiErg(m, d)
   } else if (kind === 'air_bike') {
     airBike(m, d)
+  } else if (kind === 'sled' || kind === 'tank') {
+    sled(m, kind === 'tank', d)
   } else if (kind) {
     venue(m, kind)
   }
@@ -2197,6 +2202,56 @@ function skiErg(m: Geometry, [pulleyZ, pulleyForward, pulleyX, deckZ]: readonly 
   }
 }
 
+/** A push sled on runners, or the wheeled tank, with a strap and two handles when it is pulled. */
+function sled(m: Geometry, wheeled: boolean, [hx, hz, reach, top]: readonly number[]): void {
+  const E = BONE_ENV
+  const { pole, hook, deck, post, plates } = wheeled ? TANK : SLED
+  const bar = (y: number, z: number, half: number) =>
+    box(m, [0, y, z], [half, 0.028, 0.022], 0.008, MAT_FRAME)
+  if (wheeled) {
+    const { x, y, r, half } = TANK.wheel
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) {
+        const axle: Vec3 = [s * x, t * y, r]
+        rod(m, E, axle, [s, 0, 0], -half, half, r, 0.016, MAT_IRON, 36)
+        rod(m, E, axle, [s, 0, 0], half - 0.002, half + 0.008, r * 0.5, 0.003, MAT_STEEL, 28)
+      }
+    box(m, [0, -0.02, 0.17], [0.2, 0.36, 0.045], 0.02, MAT_FRAME)
+    bar(pole.y, 0.19, pole.x + pole.r)
+  } else {
+    for (const s of [-1, 1]) {
+      const pts = SLED.runner.map(([y, z]): Vec3 => [s * pole.x, y, z])
+      tube(m, pts, SLED.runnerR, MAT_FRAME, false, 16, E, [1, 0, 0])
+      for (const p of [pts[0], pts[pts.length - 1]])
+        sphere(m, E, p, SLED.runnerR, MAT_FRAME, 16, 10)
+    }
+    for (const y of [pole.y, hook[0]]) bar(y, y < 0 ? hook[1] : 0.07, pole.x)
+    box(m, [0, -0.02, 0.078], [pole.x, 0.2, 0.022], 0.008, MAT_FRAME)
+  }
+  for (const s of [-1, 1])
+    capsule(m, E, [s * pole.x, pole.y, deck - 0.05], [s * pole.x, pole.y, top], pole.r, MAT_STEEL)
+  // The plates lie on the deck, round the post. The top one is Ember.
+  rod(m, E, [0, 0, 0], [0, 0, 1], deck - 0.02, post.top, post.r, 0.006, MAT_STEEL, 20)
+  for (let i = 0; i < plates.count; i++) {
+    const z = deck + i * (plates.thick + 0.004)
+    const mat = i === plates.count - 1 ? MAT_RIM : MAT_IRON
+    rod(m, E, [0, 0, 0], [0, 0, 1], z, z + plates.thick, plates.r, 0.012, mat, 40)
+  }
+  if (!reach) return
+  const clip: Vec3 = [0, hook[0], hook[1]]
+  for (const s of [-1, 1]) {
+    const grip: Vec3 = [s * hx, -reach, hz]
+    const line = unit(sub(clip, grip))
+    // The handle stands across the strap, thumb end up.
+    const up = unit(cross([1, 0, 0], line))
+    const meet = add(grip, mul(line, STRAP.meet))
+    rod(m, E, grip, up, -STRAP.half, STRAP.half, STRAP.r, 0.004, MAT_PAD, 16)
+    for (const t of [-1, 1])
+      capsule(m, E, add(grip, mul(up, t * (STRAP.half - 0.008))), meet, STRAP.webR, MAT_IRON, 12)
+    capsule(m, E, meet, clip, STRAP.webR + 0.003, MAT_IRON, 12)
+  }
+}
+
 function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly number[]): void {
   const E = BONE_ENV
   const { seat, fan, frontFoot, rearFoot, spine, beamHalf, housing, crank, pedal } = AIR_BIKE
@@ -2308,37 +2363,6 @@ export function equipment(c: ClipConsts): ChalkMesh {
   prop(m, c.prop, BONE_PROP)
   if (c.prop2) prop(m, c.prop2, BONE_PROP2)
   if (c.env) env(m, c.env, c.envDims ?? [0, 0, 0, 0])
-  if (c.envDims && (c.clip === 'sled_pull' || c.clip === 'tank_pull')) {
-    const [hx, hy, hz] = c.envDims
-    for (const sign of [-1, 1]) {
-      rod(
-        m,
-        BONE_ENV,
-        [sign * hx * 0.74, hy, hz - 0.006],
-        [0, 1, 0],
-        -0.055,
-        0.23,
-        0.02,
-        0.005,
-        MAT_STEEL
-      )
-    }
-  }
-  if (c.envDims && (c.clip === 'sled_push' || c.clip === 'tank_push')) {
-    // A push rail along the top edge, inside both fists.
-    const [hx, hy, hz] = c.envDims
-    rod(
-      m,
-      BONE_ENV,
-      [0, hy + 0.019, hz + 0.008],
-      [1, 0, 0],
-      -0.94 * hx,
-      0.94 * hx,
-      0.018,
-      0.005,
-      MAT_STEEL
-    )
-  }
   const out: MeshBuffers = m.buffers()
   return { buffers: () => out }
 }
