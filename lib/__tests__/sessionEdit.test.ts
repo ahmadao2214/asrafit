@@ -208,6 +208,7 @@ describe('a log on rows that changed', () => {
       log: [log[0], now[1], now[2]],
       base: [base[0], now[1], now[2]],
       fresh: [1, 2],
+      reopened: [],
       lost: false,
     })
     const late = [base[0], record('row', 8, null)]
@@ -242,6 +243,7 @@ describe('a log on rows that changed', () => {
       log: stored,
       base: stored,
       fresh: [0],
+      reopened: [],
       lost: false,
     })
     // Done here all the same: the set stays
@@ -250,6 +252,7 @@ describe('a log on rows that changed', () => {
       log: [done],
       base: stored,
       fresh: [],
+      reopened: [],
       lost: false,
     })
   })

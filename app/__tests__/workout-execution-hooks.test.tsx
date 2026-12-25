@@ -119,15 +119,21 @@ describe('useExerciseQueue', () => {
 
 describe('useExerciseQueue when the exercises changed', () => {
   // 3 is the cooldown, in hand
-  const replaced = (next: number[], position = 2) => {
+  const replaced = (next: number[], position = 2, reopened: number[] = []) => {
     const { result } = renderHook(() => useExerciseQueue(template))
     act(() => result.current.load([1, 2, 3], position))
-    act(() => result.current.replace(next))
+    act(() => result.current.replace(next, reopened))
     return result.current.order[result.current.position]
   }
 
   it('goes to one that joined before the cooldown in hand (regression)', () => {
     expect(replaced([1, 2, 4, 3])).toBe(4)
+  })
+
+  it('goes back to a finished one that got another set (regression)', () => {
+    expect(replaced([1, 2, 3], 2, [1])).toBe(1)
+    // One still to come is reached anyway
+    expect(replaced([1, 2, 3], 0, [2])).toBe(1)
   })
 
   it('stays with the lift in hand for one that joins later, or a new order', () => {

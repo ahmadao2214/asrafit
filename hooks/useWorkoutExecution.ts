@@ -447,7 +447,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const { replace: replaceQueue, unsavedOrder } = queue
   useEffect(() => {
     if (!isInitialized || !rowsChanged || !liveExercises || !session || endedRef.current) return
-    const { log, base, fresh, lost } = followRows({
+    const { log, base, fresh, reopened, lost } = followRows({
       log: payloadNow(),
       base: baseExercisesRef.current,
       stored: session.exercises as ExerciseCompletion<ExerciseId>[],
@@ -471,7 +471,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       normalizeExerciseOrder(
         unsavedOrder ?? (session.exerciseOrder as number[] | undefined),
         liveExercises
-      )
+      ),
+      reopened
     )
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     // Not a move by the athlete

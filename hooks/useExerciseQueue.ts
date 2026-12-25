@@ -92,18 +92,21 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
 
   /**
    * The exercises themselves changed: their new order, with the lift in hand
-   * kept in hand. Taken out, the one after it is. One that joined ahead of it,
-   * as before the cooldown, comes first: nothing else would lead back to it. A
-   * reorder made here is part of `next` already.
+   * kept in hand. Taken out, the one after it is. One ahead of it that joined,
+   * as before the cooldown, or was finished and got more sets (`reopened`),
+   * comes first: nothing else would lead back to it. A reorder made here is
+   * part of `next` already.
    */
-  const replace = useCallback((next: readonly number[]) => {
+  const replace = useCallback((next: readonly number[], reopened: readonly number[] = []) => {
     const inHand = orderRef.current[positionRef.current]
     const upcoming = orderRef.current.slice(positionRef.current)
     const kept = upcoming.find((index) => next.includes(index)) ?? inHand
     const at = next.indexOf(kept)
-    const joined = next.findIndex((index, i) => i < at && !orderRef.current.includes(index))
+    const isNewWork = (index: number) =>
+      !orderRef.current.includes(index) || reopened.includes(index)
+    const back = next.findIndex((index, i) => i < at && isNewWork(index))
     orderRef.current = [...next]
-    positionRef.current = joined >= 0 ? joined : at < 0 ? Math.max(0, next.length - 1) : at
+    positionRef.current = back >= 0 ? back : at < 0 ? Math.max(0, next.length - 1) : at
     if (unsavedRef.current) unsavedRef.current = orderRef.current
     setOrder(orderRef.current)
     setUnsavedOrder(unsavedRef.current)

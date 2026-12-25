@@ -452,6 +452,31 @@ describe('changing the exercises of a started workout', () => {
     expect(exercises[0].sets.map((set: any) => set.completed)).toEqual([true, true, false])
   })
 
+  it('goes back to a finished exercise that got another set, or Finish would pass it (regression)', async () => {
+    mockSession.exercises[0] = {
+      ...mockSession.exercises[0],
+      completed: true,
+      sets: [logged, logged, logged],
+    }
+    const screen = render(app())
+    // The squat is in hand, and has two sets
+    expect(screen.queryByTestId('execute-set-3')).toBeNull()
+    mockSession = {
+      ...mockSession,
+      rowsVersion: 1,
+      template: {
+        ...mockSession.template,
+        exercises: [row('bench_press', 4), row('goblet_squat', 2)],
+      },
+      exercises: [
+        { ...mockSession.exercises[0], completed: false, sets: [logged, logged, logged, open] },
+        mockSession.exercises[1],
+      ],
+    }
+    await act(async () => screen.rerender(app()))
+    expect(screen.getByTestId('execute-set-4')).toBeTruthy()
+  })
+
   it('keeps the finish as it was when another phone changes the rows after it', async () => {
     const screen = render(app())
     for (let i = 0; i < 6; i++) {
