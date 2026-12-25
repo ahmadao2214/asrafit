@@ -210,7 +210,7 @@ export function useExecuteScreen(
     shownConflict.current = setConflictCount
     const title = 'Workout changed on another device'
     const message =
-      'Return to Today and resume to load the saved sets. Unsaved edits on this device will be discarded.'
+      'Return to Today and resume to load the saved sets. Sets you logged here are added where they still fit.'
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`))
         navigation.toToday()

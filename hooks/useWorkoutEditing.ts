@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { unsavedIn, withSent, type Kept, type SyncEvent, type Unsaved } from '../lib/draftSync'
+import { withSent, type Kept, type SyncEvent, type Unsaved } from '../lib/draftSync'
 import { draftOf } from '../lib/keptDrafts'
 import { keptDrafts } from '../lib/keptDraftsStorage'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
@@ -12,6 +12,7 @@ import {
   editingStep,
   openEditing,
   startOf,
+  toSave,
   type Editing,
   type EditingEvent,
 } from '../lib/workoutEditing'
@@ -190,7 +191,7 @@ export function useWorkoutEditing({
     [templateId, savedSlot, ready, saveDraft]
   )
 
-  const waiting = status?.is === 'waiting' ? status.mine : null
+  const waiting = status?.is === 'waiting' && !editing?.isRepeat ? status.mine : null
   useEffect(() => {
     if (!waiting || !savedSlot) return
     const timer = setTimeout(() => sync({ type: 'SEND' }), SAVE_AFTER_MS)
@@ -240,7 +241,7 @@ export function useWorkoutEditing({
   }, [isLate, sending, sync])
 
   // On the phone from the moment it is made, so closing the app loses nothing
-  const unsaved = status ? unsavedIn(status) : null
+  const unsaved = editing ? toSave(editing) : null
   const version = status?.version ?? 0
   const isOpen = editing !== null
   useEffect(() => {

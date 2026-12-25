@@ -38,6 +38,9 @@ jest.mock('convex/react', () => ({
     return { answer: mockFailing.has('tour') ? mockError('tour') : null }
   },
 }))
+jest.mock('../../hooks/useSendKeptSets', () => ({
+  useSendKeptSets: () => mockUseQuery('kept-sets'),
+}))
 jest.mock('../../hooks/useAthleteTheme', () => ({
   useAthleteTheme: () => {
     mockUseQuery('program')
@@ -124,6 +127,16 @@ describe('a screen that throws inside the athlete tabs', () => {
     fireEvent.press(screen.getByTestId('screen-error-retry'))
     expect(screen.getByText('history content 0')).toBeTruthy()
     expect(screen.queryByTestId('screen-error')).toBeNull()
+  })
+
+  it('keeps every screen when the sets kept on the phone can’t be sent', async () => {
+    mockFailing.add('kept-sets')
+    await open('/history')
+    expect(screen.getByText('history content 0')).toBeTruthy()
+    expect(mockReport).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('kept-sets') }),
+      expect.objectContaining({ boundary: 'kept-sets' })
+    )
   })
 
   it('keeps the other tabs reachable, and tries again when the athlete comes back', async () => {

@@ -5,7 +5,7 @@
  * keep the app open, so the `_OFFLINE` words leave that to it.
  */
 
-/** The app's one offline line. Queued saves live in memory, so closing the app loses them. */
+/** The app's one offline line. Queued saves live in memory, so closing the app loses them, all but logged sets (lib/keptSets.ts). */
 export const OFFLINE_LINE = 'Offline. Keep the app open to save your changes.'
 
 export const STILL_STARTING = 'Still starting. Your workout will open when it’s ready.'
@@ -17,6 +17,11 @@ export const DISCARD_FAILED =
 /** On Execute, once saving has failed more than once in a row. */
 export const SETS_NOT_SAVED =
   'Your latest sets are on this device but not saved yet. Keep the app open and we’ll keep trying.'
+
+/** Sets that reached a finished or changed workout too late to be kept. */
+export const setsNotKeptTitle = (count: number) =>
+  count === 1 ? 'A set wasn’t saved' : `${count} sets weren’t saved`
+export const SETS_NOT_KEPT = 'Already logged on another phone, or the exercise was taken out.'
 
 export const STILL_FINISHING =
   'This is taking a while. You can leave this screen, but keep the app open until it’s saved.'
@@ -34,6 +39,10 @@ export const FINISH_FAILED_SETS_UNSAVED =
   'Your last sets may be missing. Resume the workout from Today to check them and finish it.'
 /** It was discarded on another device meanwhile, so there is nothing to resume. */
 export const FINISH_FAILED_DISCARDED = 'It was discarded on another device.'
+
+/** Start opened the workout as another phone had already started it. */
+export const STARTED_ELSEWHERE_TITLE = 'Your changes aren’t in this workout'
+export const STARTED_ELSEWHERE = 'It was already started on another phone.'
 
 /** In a sheet, or where a started workout's exercises are changed. */
 export const STILL_SAVING_SHEET = 'Still saving. You can close this, but keep the app open.'

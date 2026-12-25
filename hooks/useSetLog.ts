@@ -69,9 +69,10 @@ export function useSetLog<TId extends string>({
   /** True once the session was completed or paused; nothing saves after that. */
   endedRef: MutableRefObject<boolean>
   /**
-   * Whether the server says the session was finished or discarded, here or on
-   * another device: it takes no more sets. Production hides the text of a
-   * refused save, so the error can't say it.
+   * Whether the server says the session was discarded, here or on another
+   * device: it takes no more sets. One finished on another device still takes
+   * the sets logged here. Production hides the text of a refused save, so the
+   * error can't say it.
    */
   isOver: () => boolean
   /** Saves progress. A rejection is handled here, see `saveNow`. */
@@ -132,10 +133,11 @@ export function useSetLog<TId extends string>({
   )
 
   const payload = useCallback(
-    (main: readonly ExerciseCompletion<TId>[]) => {
+    (main: readonly ExerciseCompletion<TId>[], onlyLooking = false) => {
       const rows = main.map((row, slot) => {
         const count = prescribed[slot] ?? row.sets.length
-        const positions = extraSlots.current[slot]
+        const slots = extraSlots.current[slot]
+        const positions = onlyLooking && slots ? [...slots] : slots
         if (!positions || (!positions.length && row.sets.length <= count)) return row
         // Only a logged extra needs a slot. Undo before the first save sends nothing.
         for (let i = count; i < row.sets.length; i++) {
@@ -328,6 +330,8 @@ export function useSetLog<TId extends string>({
     finishWarmup,
     /** The exercises array to send for the log as it stands. */
     currentPayload: useCallback(() => payload(completions), [payload, completions]),
+    /** The same, without giving an added set its place in the session: nothing is sent. */
+    lookAtPayload: useCallback(() => payload(completions, true), [payload, completions]),
     cancelPendingSave,
     saveNow,
     /** Saves keep failing: the latest sets are only on this device. */

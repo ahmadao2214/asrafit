@@ -1,6 +1,7 @@
 import {
   isWarmupExercise,
   mainTemplateIndices,
+  mergeExerciseOrder,
   normalizeExerciseOrder,
   alignCompletionsToTemplate,
 } from '../executionOrder'
@@ -58,6 +59,27 @@ describe('normalizeExerciseOrder', () => {
     // What the detail screen used to send: main-relative indices taken as
     // template indices, so 0 points at the warmup and 6 is never listed
     expect(normalizeExerciseOrder([0, 1, 3, 2, 4, 5, 99, 3], template)).toEqual([1, 3, 2, 4, 5, 6])
+  })
+})
+
+describe('mergeExerciseOrder', () => {
+  it('puts what the order leaves out back before the cooldown, whichever lift was moved', () => {
+    // 5 was added before the cooldown (6) while another phone moved 3 up
+    expect(mergeExerciseOrder([3, 1, 2, 4, 6], [1, 2, 3, 4, 5, 6], template)).toEqual([
+      3, 1, 2, 4, 5, 6,
+    ])
+    expect(mergeExerciseOrder([4, 1, 2, 3, 6], [1, 2, 3, 4, 5, 6], template)).toEqual([
+      4, 1, 2, 3, 5, 6,
+    ])
+    expect(mergeExerciseOrder([2, 3, 6], [1, 2, 4, 5, 3, 6], template)).toEqual([1, 2, 4, 5, 3, 6])
+  })
+
+  it('leaves a full order alone, and takes out warm-ups, repeats and rows left out', () => {
+    expect(mergeExerciseOrder([6, 5, 4, 3, 2, 1], [1, 2, 3, 4, 5, 6], template)).toEqual([
+      6, 5, 4, 3, 2, 1,
+    ])
+    const rows = template.map((row, i) => (i === 3 ? { ...row, dropped: true } : row))
+    expect(mergeExerciseOrder([0, 3, 2, 2, 1, 4, 5, 6], undefined, rows)).toEqual([2, 1, 4, 5, 6])
   })
 })
 

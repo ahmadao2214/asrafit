@@ -1,4 +1,5 @@
 import React from 'react'
+import { Alert } from 'react-native'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
@@ -6,7 +7,12 @@ import { pictureLayers } from '../../jest/pictureLayers'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { analytics } from '../../lib/analytics'
 import { trackSessionEnding } from '../../lib/endingSessions'
-import { STILL_DISCARDING, STILL_FINISHING_TODAY } from '../../lib/saveMessages'
+import {
+  STARTED_ELSEWHERE,
+  STARTED_ELSEWHERE_TITLE,
+  STILL_DISCARDING,
+  STILL_FINISHING_TODAY,
+} from '../../lib/saveMessages'
 
 // A workout as the route opens it: changed and started, resumed, only read, or
 // reviewed once it is done.
@@ -551,6 +557,25 @@ describe('A workout', () => {
       } finally {
         jest.useRealTimers()
       }
+    })
+
+    it.each([
+      ['says so when another phone started it without the change (regression)', true, false, 1],
+      ['says nothing when it runs as it was sent', true, true, 0],
+      ['says nothing when nothing was changed here', false, false, 0],
+    ])('%s', async (_, isChanged, isAsSent, times) => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_7', isExisting: true, isAsSent })
+      const view = await renderRoute()
+      if (isChanged) {
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+      }
+      await start(view)
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(alert).toHaveBeenCalledTimes(times)
+      if (times) expect(alert).toHaveBeenCalledWith(STARTED_ELSEWHERE_TITLE, STARTED_ELSEWHERE)
+      alert.mockRestore()
     })
 
     it('is done with a change that Start took along: doing it again opens the plan', async () => {
@@ -1202,6 +1227,32 @@ describe('A workout', () => {
       // A redo doesn't touch Today's focus
       expect(mockSetFocus).not.toHaveBeenCalled()
       expect(track.mock.lastCall![1]).toMatchObject({ is_redo: true })
+    })
+
+    it('neither saves nor keeps what a repeat changes, and starts with it (regression)', async () => {
+      const kept = () => keptDrafts.read('user_1:template_1:')
+      mockQueries.forWorkout = { ...server, isRepeat: true }
+      jest.useFakeTimers()
+      try {
+        // Left there before the workout was finished
+        const draft = { ...opened.screen.draft, order: [second.id, first.id] }
+        await keptDrafts.keep('user_1:template_1:', { draft, planKey: 'plan', version: 0 })
+        const view = await renderRoute()
+        await press(view, 'workout-review-again')
+        expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(20_000))
+        expect(view.queryByTestId('workout-retry')).toBeNull()
+        expect(await kept()).toBeNull()
+        await start(view)
+        expect(mockStart.mock.lastCall![0].edited.draft.hand.rows[first.id].removed).toBe(true)
+        await act(async () => view.unmount())
+        expect(mockSave).not.toHaveBeenCalled()
+        expect(await kept()).toBeNull()
+      } finally {
+        jest.useRealTimers()
+      }
     })
 
     it('opens as its review again after leaving that', async () => {

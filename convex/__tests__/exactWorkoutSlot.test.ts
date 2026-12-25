@@ -701,6 +701,10 @@ describe('an open session belongs to one copy', () => {
   it("a discarded copy keeps its order after the other copy's workout is finished", async () => {
     const athlete = await setup({ currentWeek: 2, done: ['W1D1', 'W1D2'] })
     const { W2D1 } = athlete.ids.templates
+    await athlete.t.run(async (ctx) => {
+      const { exercises } = (await ctx.db.get(W2D1))!
+      await ctx.db.patch(W2D1, { exercises: [...exercises, { ...exercises[0], orderIndex: 1 }] })
+    })
     const { sessionId } = await start(athlete, W2D1, gpp(3, 1))
     await athlete.asAthlete.mutation(api.gppWorkoutSessions.abandonSession, {
       sessionId,

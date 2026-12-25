@@ -5,6 +5,7 @@ import {
   type AthleteTabBarProps,
 } from '../../components/LayoutTabBar'
 import { AppTourProvider } from '../../components/tour/AppTourProvider'
+import { KeptSetsSender } from '../../components/KeptSetsSender'
 import { AthleteOnlyRoute } from '../../components/AuthGuard'
 import { QuietErrorBoundary, ScreenErrorBoundary } from '../../components/ScreenErrorBoundary'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
@@ -48,6 +49,9 @@ export function AthleteTabBar(props: AthleteTabBarProps) {
 export default function AthleteLayout() {
   return (
     <AthleteOnlyRoute>
+      <QuietErrorBoundary name="kept-sets" fallback={null}>
+        <KeptSetsSender />
+      </QuietErrorBoundary>
       <AppTourProvider>
         <Tabs
           tabBar={(props) => (

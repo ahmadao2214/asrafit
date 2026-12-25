@@ -567,7 +567,9 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
       if (from < 0) return refuse('not here')
       if (to < 0 || to >= ids.length) return refuse('end of list')
       ids.splice(to, 0, ...ids.splice(from, 1))
-      return { draft: { ...draft, order: ids } }
+      // Back where everything was: nothing was moved
+      const unmoved = mainRows(rowsOf(workout, { ...draft, order: null })).map((one) => one.id)
+      return { draft: { ...draft, order: isSame(ids, unmoved) ? null : ids } }
     }
 
     case 'PLACE': {
@@ -580,7 +582,11 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
         hand: handAt(draft.hand, plan, next),
         ...(homeGear && { homeGear }),
       }
-      return done(askAgain(workout, moved))
+      const asked = done(askAgain(workout, moved))
+      // Nothing left for the dial to take out: the plan here, with what still fits
+      return 'draft' in asked && brokenRule(workout, asked.draft)
+        ? done(onNewPlan(workout, moved))
+        : asked
     }
   }
 }
@@ -690,6 +696,18 @@ function letGo(hand: Hand): Hand {
 }
 
 /**
+ * The plan's own sets, when that is the time asked for. Not when they no longer fit in the day
+ * beside what the athlete added: the dial makes room for it, as at every other time.
+ */
+function atPlanTime(workout: Workout, draft: Draft, hand: Hand, asked: number): Draft | null {
+  const plan: Draft = { ...draft, time: PLAN_TIME, hand }
+  return asked === minutesShown(workout, plan) &&
+    roomLeft(workout, plan, rowsOf(workout, plan)) >= 0
+    ? plan
+    : null
+}
+
+/**
  * The draft at the time asked for. The number already shown changes nothing,
  * and the plan's own number gives the plan, not a fit to it: 52.7 minutes
  * shows 55, and fitting it to 55 would add a set nobody asked for.
@@ -697,8 +715,8 @@ function letGo(hand: Hand): Hand {
 export function atTime(workout: Workout, draft: Draft, asked: number, typed: boolean): Draft {
   if (asked === minutesShown(workout, draft)) return draft
   const hand = letGo(draft.hand)
-  const plan: Draft = { ...draft, time: PLAN_TIME, hand }
-  if (asked === minutesShown(workout, plan)) return plan
+  const plan = atPlanTime(workout, draft, hand, asked)
+  if (plan) return plan
   const next: Draft = { ...draft, time: { is: 'fit', asked, typed, around: hand }, hand }
   const isNoChange =
     isSame(rowsOf(workout, next), rowsOf(workout, draft)) &&
@@ -708,12 +726,22 @@ export function atTime(workout: Workout, draft: Draft, asked: number, typed: boo
 
 /** The same time, worked out again in another place. */
 function askAgain(workout: Workout, draft: Draft): Draft {
-  if (draft.time.is === 'plan') return draft
+  if (draft.time.is === 'plan') {
+    // Another plan can have a smaller day: the dial makes room there too
+    if (roomLeft(workout, draft, rowsOf(workout, draft)) >= 0) return draft
+    const { least, most } = TIME_RANGE
+    const asked = Math.min(most, Math.max(least, minutesShown(workout, draft)))
+    const hand = letGo(draft.hand)
+    return { ...draft, time: { is: 'fit', asked, typed: false, around: hand }, hand }
+  }
   const hand = letGo(draft.hand)
-  const plan: Draft = { ...draft, time: PLAN_TIME, hand }
-  return draft.time.asked === minutesShown(workout, plan)
-    ? plan
-    : { ...draft, time: { ...draft.time, around: hand }, hand }
+  return (
+    atPlanTime(workout, draft, hand, draft.time.asked) ?? {
+      ...draft,
+      time: { ...draft.time, around: hand },
+      hand,
+    }
+  )
 }
 
 // ── Checking a draft from somewhere else ───────────────────────────────────
