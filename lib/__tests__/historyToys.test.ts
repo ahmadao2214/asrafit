@@ -13,6 +13,14 @@ const FRAME = 1 / 60
 /** The slowest frame a scene keeps time with. It takes the same steps and draws a sixth as often. */
 const SLOW_FRAME = 1 / 10
 
+/** The same made-up numbers every time, so a failure can be played again. */
+const mulberry32 = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+}
+
 /** A finger's way across the scene, in shares of its width and height. One place is a tap. */
 type Way = readonly (readonly [number, number])[]
 const TAP: Way = [[0.35, 0.38]]
@@ -207,6 +215,86 @@ describe('the scenes on History empty', () => {
       expect(play.pace).toBe('playing')
     }
   )
+
+  // A throw in a frame leaves the athlete a frozen picture, so no order of touches may cause one
+  it.each(
+    ALL_TOYS.filter((id) => id.includes('/')).flatMap((id) => [
+      [id, 'as usual', false] as const,
+      [id, 'under Reduce Motion', true] as const,
+    ])
+  )('%s takes fast taps and wild drags %s, and still puts itself back', (id, _, calm) => {
+    for (const seed of [1, 2, 3, 4]) {
+      const { play, heard, run, wait, land } = playing(id, calm)
+      const random = mulberry32(seed)
+      // Past the edges too: a finger can leave the canvas while it is down
+      const x = () => (random() * 1.6 - 0.3) * SIZE.width
+      const y = () => (random() * 1.6 - 0.3) * SIZE.height
+      const middle = () => [random() * SIZE.width, (0.2 + random() * 0.5) * SIZE.height] as const
+      const times = (most: number, act: () => void) => {
+        for (let left = Math.ceil(random() * most); left > 0; left--) act()
+      }
+      /** Mostly the next frame, or none at all, and now and then a stall. */
+      const frame = () => {
+        const gap = random()
+        if (gap < 0.7) run(FRAME)
+        else if (gap < 0.75) run(0.5, undefined, 0.5)
+      }
+      const rounds = [
+        // Taps as fast as they come, often with no frame inside one
+        () =>
+          times(12, () => {
+            play.down(1, ...middle())
+            if (random() < 0.3) frame()
+            play.up(1)
+            frame()
+          }),
+        // A long wild drag, held for a moment or let go at once
+        () => {
+          play.down(1, ...middle())
+          times(60, () => {
+            const [toX, toY] = [x(), y()]
+            play.move(1, toX, toY)
+            // A finger can say the same place twice
+            if (random() < 0.3) play.move(1, toX, toY)
+            frame()
+          })
+          if (random() < 0.3) run(1)
+          play.up(1)
+        },
+        // Two fingers in no order at all, until both are up
+        () => {
+          times(40, () => {
+            const finger = random() < 0.7 ? 1 : 2
+            const what = random()
+            if (what < 0.3) play.down(finger, ...middle())
+            else if (what < 0.8) play.move(finger, x(), y())
+            else play.up(finger)
+            frame()
+          })
+          play.up(1)
+          play.up(2)
+        },
+      ]
+      for (let i = 0; i < 30; i++) {
+        rounds[Math.floor(random() * rounds.length)]()
+        // Sometimes long enough for it to put itself back, or to be caught doing it
+        if (random() < 0.4) wait(random() * 12)
+      }
+      wait(150)
+      // At rest again, however it went, and as good as new
+      expect([id, seed, play.pace]).toEqual([id, seed, 'still'])
+      land()
+      wait(150)
+      expect([id, seed, play.pace, heard.slice(-2)]).toEqual([
+        id,
+        seed,
+        'still',
+        ['payoff', 'rest'],
+      ])
+      // Never a second payoff before it has put itself back
+      expect(heard).toEqual(heard.map((_, i) => (i % 2 ? 'rest' : 'payoff')))
+    }
+  })
 
   it('leaves the football plant alone while it goes back into the helmet', () => {
     const { play, heard, run, wait, touch, land } = playing('football', false)

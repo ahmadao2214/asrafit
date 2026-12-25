@@ -28,8 +28,8 @@ export interface HistoryEmptyScreenProps {
 
 /**
  * History before the first finished workout (DESIGN.md: History empty): a small
- * scene for the sport, or for the athlete's style of it, waiting. It can be played with, and nothing on screen
- * says so. One filled button to today's workout.
+ * scene for the sport, or for the athlete's style of it, waiting. It can be
+ * played with, and nothing on screen says so. One filled button to today's workout.
  */
 export function HistoryEmptyScreen({
   sport,

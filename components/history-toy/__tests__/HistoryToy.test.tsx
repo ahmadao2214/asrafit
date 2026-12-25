@@ -5,7 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
 import { hitFeedback } from '../../../lib/haptics'
 import { ToyPlay } from '../../../lib/historyToys'
-import { STILL_LINE, TOY_WORDS } from '../../../lib/historyToys/words'
+import { STILL_LINE, TOY_WORDS, toyWords } from '../../../lib/historyToys/words'
 import { captureBoundaryError } from '../../../lib/sentry'
 import config from '../../../tamagui.config'
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
@@ -103,11 +103,11 @@ const open = async (sport?: string, ui = toy(sport), testID = 'toy') => {
   await flush()
   return view
 }
-const openScreen = (sport: string) =>
+const openScreen = (sport: string, position?: string | null) =>
   open(
     sport,
     <TamaguiProvider config={config}>
-      <HistoryEmptyScreen sport={sport} scheme="chalkboard" hostTabBar />
+      <HistoryEmptyScreen sport={sport} position={position} scheme="chalkboard" hostTabBar />
     </TamaguiProvider>,
     'history-empty-toy'
   )
@@ -157,6 +157,21 @@ afterEach(() => jest.restoreAllMocks())
 it('is one picture to a screen reader, named for the scene', async () => {
   await open()
   expect(screen.getByRole('image').props.accessibilityLabel).toMatch(/shoes/)
+})
+
+it.each([
+  ['striking', /heavy bag/i],
+  ['grappling', /octopus/i],
+  ['mixed', /hamster/i],
+  // No answer, and an id this version doesn't know
+  [null, /tea table/i],
+  ['fencing', /tea table/i],
+] as const)('names the martial arts picture for the style: %s', async (position, picture) => {
+  await openScreen('martial-arts', position)
+  expect(screen.getByRole('image').props.accessibilityLabel).toMatch(picture)
+  expect(screen.getByTestId('history-empty-body')).toHaveTextContent(
+    toyWords('martial-arts', position).opening
+  )
 })
 
 it('buzzes once and says so when the joke lands, and holds the page only under a finger', async () => {

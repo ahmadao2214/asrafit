@@ -329,6 +329,10 @@ describe('History tab', () => {
       mockProgram = { sportName: 'Martial Arts', position: null }
       view.rerender(<HistoryPage />)
       expect(view.getByText(TOY_WORDS['martial-arts'].opening)).toBeTruthy()
+      // An id this version of the app doesn't know
+      mockProgram = { sportName: 'Martial Arts', position: 'fencing' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts'].opening)).toBeTruthy()
     })
 
     it('waits for the position, though it remembers the sport', async () => {
@@ -337,6 +341,9 @@ describe('History tab', () => {
       const view = await renderPage()
       expect(view.getByTestId('history-loading')).toBeTruthy()
       expect(view.queryByText(TOY_WORDS['martial-arts'].opening)).toBeNull()
+      mockProgram = { sportName: 'Martial Arts', position: 'mixed' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts/mixed'].opening)).toBeTruthy()
     })
   })
 
