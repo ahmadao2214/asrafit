@@ -793,15 +793,20 @@ describe('setPlannedLoad and plannedSets', () => {
   })
 
   it('adds a load to a lift with none, through every set still to come', () => {
-    expect(plannedSets([open, open, open], 0, { reps: 8, load: 10, rpe: 7 }, undefined)).toEqual([
-      { completed: false, skipped: false, repsCompleted: 8, weight: 10, rpe: undefined },
-      { ...open, weight: 10 },
-      { ...open, weight: 10 },
-    ])
+    expect(plannedSets([open, open, open], 0, { reps: 8, load: 10, rpe: null }, undefined)).toEqual(
+      [
+        { completed: false, skipped: false, repsCompleted: 8, weight: 10, rpe: undefined },
+        { ...open, weight: 10 },
+        { ...open, weight: 10 },
+      ]
+    )
   })
 
-  it("keeps an RPE only when the athlete chose one, not the sheet's default", () => {
-    expect(plannedSets([open], 0, { reps: 8, load: 10, rpe: 7 }, undefined)[0].rpe).toBeUndefined()
+  it('keeps an RPE only when the athlete chose one', () => {
+    expect(
+      plannedSets([open], 0, { reps: 8, load: 10, rpe: null }, undefined)[0].rpe
+    ).toBeUndefined()
+    expect(plannedSets([open], 0, { reps: 8, load: 10, rpe: 7 }, undefined)[0].rpe).toBe(7)
     expect(plannedSets([open], 0, { reps: 8, load: 10, rpe: 8 }, undefined)[0].rpe).toBe(8)
     // A set that already had RPE 8 planned, changed to 7, keeps 7
     expect(
@@ -969,6 +974,7 @@ describe('setEditData and editedSet', () => {
       load: 140,
       loadUnit: 'lb',
       rpe: 7,
+      rpeNotChosen: true,
       isLogged: false,
       isSkipped: false,
       primaryLabel: 'Log Set',
@@ -1033,6 +1039,32 @@ describe('setEditData and editedSet', () => {
       weight: undefined,
       rpe: undefined,
     })
+  })
+
+  it('leaves a set logged without an RPE without one when its reps or load are corrected', () => {
+    const sets = [logged(8, 140), open]
+    const { reps, load, rpe, rpeNotChosen } = setEditData({ exercise: squat, sets, setIndex: 0 })
+    // The sheet shows 7, and hands back null until the athlete picks one
+    expect({ rpe, rpeNotChosen }).toEqual({ rpe: 7, rpeNotChosen: true })
+    expect(editedSet(sets[0], { reps: reps - 1, load, rpe: null })).toEqual(logged(7, 140))
+    expect(editedSet(sets[0], { reps, load: 145, rpe: null })).toEqual(logged(8, 145))
+  })
+
+  it('keeps an RPE already saved, and saves one the athlete picks', () => {
+    for (const [saved, picked] of [
+      [9, 9],
+      [7, 7],
+      [9, 7],
+      [undefined, 8],
+      [undefined, 7],
+    ] as const) {
+      expect(
+        setEditData({ exercise: squat, sets: [logged(8, 140, saved)], setIndex: 0 }).rpeNotChosen
+      ).toBe(saved === undefined ? true : undefined)
+      expect(editedSet(logged(8, 140, saved), { reps: 6, load: 140, rpe: picked })).toEqual(
+        logged(6, 140, picked)
+      )
+    }
   })
 })
 
@@ -1199,7 +1231,7 @@ describe('Set edit on the set in hand (playtest: partial sets finished as "Not l
   })
 
   it('logs the reps and load entered, and an RPE only when the athlete chose one', () => {
-    expect(sheetLoggedSet(open, { reps: 6, load: 10, rpe: 7 })).toEqual({
+    expect(sheetLoggedSet(open, { reps: 6, load: 10, rpe: null })).toEqual({
       completed: true,
       skipped: false,
       repsCompleted: 6,
@@ -1214,7 +1246,7 @@ describe('Set edit on the set in hand (playtest: partial sets finished as "Not l
   })
 
   it('shows the set in the finish summary and the review instead of "Not logged"', () => {
-    const entered = sheetLoggedSet(open, { reps: 6, load: 10, rpe: 7 })
+    const entered = sheetLoggedSet(open, { reps: 6, load: 10, rpe: null })
     expect(loggedSummary([entered, open, open], '8')).toBe('10 lb × 6')
   })
 })

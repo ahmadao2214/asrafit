@@ -80,7 +80,7 @@ describe('Box Jump without a load (#390)', () => {
       const sets = start.completions[slot].sets
       const sheet = setEditData({ exercise, sets, setIndex: 0 })
       expect(sheet).toMatchObject({ load: 0, primaryLabel: 'Log Set' })
-      const logged = sheetLoggedSet(sets[0], { ...sheet, reps: 5 })
+      const logged = sheetLoggedSet(sets[0], { ...sheet, reps: 5, rpe: null })
       const main = logSet(start.completions, slot, 0, logged)
       const exercises = withWarmupRecords(
         rows,
@@ -126,8 +126,8 @@ function checkUnloadedSets(rows: PrescribedExercise[]) {
     const sets = [{ completed: false, skipped: false }]
     const sheet = setEditData({ exercise, sets, setIndex: 0 })
     const quick = quickLog(sets, exercise)
-    const logged = sheetLoggedSet(sets[0], sheet)
-    const corrected = editedSet(logged, { ...sheet, reps: sheet.reps + 1 })
+    const logged = sheetLoggedSet(sets[0], { ...sheet, rpe: null })
+    const corrected = editedSet(logged, { ...sheet, reps: sheet.reps + 1, rpe: null })
     expect({ variant, sheet }).toMatchObject({
       variant,
       sheet: { load: 0, primaryLabel: 'Log Set' },
