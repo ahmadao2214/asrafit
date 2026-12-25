@@ -15,9 +15,11 @@ import {
   placeKey,
   planDraft,
   TIME_RANGE,
+  whyNotAt,
   type Draft,
   type Edit,
   type Refusal,
+  type TimeNote,
   type Workout,
 } from './workoutDraft'
 import type { EquipmentSetup } from './trainingEquipment'
@@ -45,6 +47,11 @@ export interface WorkoutScreenState {
   draft: Draft
   /** Earlier drafts, for Undo. Never saved. */
   past: readonly Draft[]
+  /**
+   * What the latest change started from, for what it cost and what to say about
+   * it. Null when nothing was changed yet, or the last thing was a way back.
+   */
+  before: Draft | null
   run: Run
   turn: Turn
   sheet: WorkoutSheet
@@ -52,6 +59,8 @@ export interface WorkoutScreenState {
   clock: 'strip' | 'full'
   /** Why the last edit did nothing. */
   refused: Refusal | null
+  /** The time last asked for, when the clock had to rest somewhere else. */
+  missed: { asked: number; why: TimeNote } | null
 }
 
 export type WorkoutEvent =
@@ -82,26 +91,31 @@ const RESTING: Turn = { is: 'rest' }
 export const openWorkout = (draft: Draft): WorkoutScreenState => ({
   draft,
   past: [],
+  before: null,
   run: 'none',
   turn: RESTING,
   sheet: { is: 'none' },
   clock: 'strip',
   refused: null,
+  missed: null,
 })
 
 /** A new draft as one Undo step. A run shares a step, and one that ends where it began leaves none. */
 function put(state: WorkoutScreenState, draft: Draft, run: Run): WorkoutScreenState {
-  if (isSame(draft, state.draft)) return { ...state, refused: null }
+  if (isSame(draft, state.draft)) return { ...state, refused: null, missed: null }
   const began = run !== 'none' && state.run === run ? state.past.at(-1) : undefined
   if (began && isSame(began, draft)) {
-    return { ...state, draft: began, past: state.past.slice(0, -1), run: 'none', refused: null }
+    const past = state.past.slice(0, -1)
+    return { ...state, draft: began, past, before: null, run: 'none', refused: null, missed: null }
   }
   return {
     ...state,
     draft,
     past: began ? state.past : [...state.past, state.draft],
+    before: began ?? state.draft,
     run,
     refused: null,
+    missed: null,
   }
 }
 
@@ -124,7 +138,14 @@ export const shownDraft = goalOf
 function settle(workout: Workout, state: WorkoutScreenState): WorkoutScreenState {
   if (state.turn.is === 'rest') return state
   const still = { ...state, turn: RESTING }
-  return state.turn.is === 'typing' ? still : put(still, goalOf(workout, state), 'time')
+  if (state.turn.is === 'typing') return still
+  const { turn, draft } = state
+  const asked = turn.is === 'finger' ? turn.at : turn.to
+  const why = whyNotAt(workout, draft, asked, turn.is === 'gliding' && turn.typed)
+  return {
+    ...put(still, goalOf(workout, state), 'time'),
+    missed: why && { asked, why },
+  }
 }
 
 function runOf(change: Edit): Run {
@@ -190,12 +211,20 @@ export function workoutStep(
       const still = settle(workout, state)
       const draft = still.past.at(-1)
       return draft
-        ? { ...still, draft, past: still.past.slice(0, -1), run: 'none', refused: null }
+        ? {
+            ...still,
+            draft,
+            past: still.past.slice(0, -1),
+            before: null,
+            run: 'none',
+            refused: null,
+            missed: null,
+          }
         : still
     }
     case 'RESET': {
       const still = settle(workout, state)
-      return { ...put(still, planDraft(still.draft.place), 'none'), run: 'none' }
+      return { ...put(still, planDraft(still.draft.place), 'none'), before: null, run: 'none' }
     }
     case 'SETTLE':
       return settle(workout, state)

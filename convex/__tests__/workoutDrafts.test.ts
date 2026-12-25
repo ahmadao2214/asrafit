@@ -573,3 +573,73 @@ describe('the assistant', () => {
     expect([after.planKey, after.version]).toEqual(['another week', 2])
   })
 })
+
+describe('what the workout screen opens with and sends', () => {
+  const plan = { phase: 'GPP' as const, week: 1, day: 1 }
+  const planOrder = (a: Athlete, exerciseOrder: number[]) =>
+    a.t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.insert('user_schedule_overrides', {
+        userId: program.userId,
+        userProgramId: program._id,
+        slotOverrides: [],
+        createdAt: 0,
+        updatedAt: 0,
+        plannedOrders: [{ ...plan, templateId: a.ids.templates[0], exerciseOrder }],
+      })
+    })
+
+  it('opens in the order the assistant set, and a reset gives the plan back everywhere', async () => {
+    const a = await athlete()
+    const before = await open(a)
+    expect(before.first).toEqual(planDraft(GYM_SETUP))
+    const main = before.places[0].plan.rows.filter((row) => row.kind !== 'warmup')
+    const lead = before.places[0].plan.rows.length - main.length
+    await planOrder(a, [lead + 1, lead])
+    const page = await open(a)
+    const ids = main.map((row) => row.id)
+    expect(page.first.order).toEqual([ids[1], ids[0], ...ids.slice(2)])
+
+    await save(a, page, planDraft(GYM_SETUP))
+    expect((await open(a)).saved?.draft).toEqual(planDraft(GYM_SETUP))
+    const today = await a.me.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today!.plannedOrder?.slice(0, 2)).toEqual([lead, lead + 1])
+  })
+
+  it('gives Today what a start of the changed workout sends', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, page.first, ...EDITS)
+    await save(a, page, draft)
+    const today = await a.me.query(api.scheduleOverrides.getTodayWorkout, {})
+    expect(today!.edited).toEqual({
+      draft,
+      planKey: page.planKey,
+      shown: shownOf(page.workout, draft),
+    })
+  })
+
+  it('reads any exercise for its How to page, at the dose of its row', async () => {
+    const a = await athlete()
+    const read = (slug: string, row?: string) =>
+      a.me.query(api.workoutDrafts.howTo, {
+        templateId: a.ids.templates[0],
+        slot: plan,
+        place: GYM_SETUP,
+        slug,
+        row,
+      })
+    const now = await a.me.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: a.ids.templates[0],
+      slot: plan,
+    })
+    const bench = now!.exercises.find((row) => row.exercise?.slug === 'bench_press')!
+    expect(await read('bench_press', 'bench_press')).toMatchObject({
+      scaledSets: bench.scaledSets,
+      scaledReps: bench.scaledReps,
+      exercise: { slug: 'bench_press' },
+    })
+    expect((await read('step_up', 'bench_press'))?.exercise?.slug).toBe('step_up')
+    expect(await read('no_such_exercise')).toBeNull()
+  })
+})

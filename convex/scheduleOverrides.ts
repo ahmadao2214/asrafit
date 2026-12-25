@@ -227,6 +227,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
         exercises,
         // Its session has its own
         plannedOrder: undefined,
+        edited: undefined,
         estimatedDurationMinutes: estimateSessionMinutes(exercises),
         _isInProgress: true,
         _isFocusOverride: false,
@@ -291,6 +292,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       done: slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(template._id),
       exercises,
       plannedOrder: drafted?.order ?? plan.plannedOrder,
+      // What Start sends for a workout the athlete changed
+      edited: drafted?.edited,
       equipmentSetup: finished ? finished.equipmentSetup : (drafted?.setup ?? equipment.setup),
       // The workout screen's clock, for a workout the athlete changed: a typed 57 stays 57
       draftMinutes: drafted?.minutes,

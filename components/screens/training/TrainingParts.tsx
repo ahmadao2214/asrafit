@@ -91,6 +91,8 @@ export interface TrainingScreenProps {
   /** The four-tab bar, on Today and Program only. */
   activeTab?: SystemTabId
   onSelectTab?: (tab: SystemTabId) => void
+  /** Pinned over the scroll: a title that stays while a long list moves under it. */
+  header?: ReactNode
   /** Pinned under the scroll: the one filled button. */
   footer?: ReactNode
   /** Layers drawn over the screen (a scrim, a drawer, a dialog). */
@@ -120,6 +122,7 @@ export function TrainingScreen({
   ground,
   activeTab,
   onSelectTab,
+  header,
   footer,
   overlay,
   hiddenFromAccessibility = false,
@@ -135,6 +138,7 @@ export function TrainingScreen({
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
       <YStack {...layer} flex={1}>
+        {header ? <YStack pt={insets.top + 4}>{header}</YStack> : null}
         <ScrollView
           {...scroll}
           testID={`${testID}-scroll`}
@@ -143,7 +147,7 @@ export function TrainingScreen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
+          <YStack pt={header ? 0 : insets.top + 12} px="$4" pb="$4" gap="$4">
             {children}
           </YStack>
         </ScrollView>

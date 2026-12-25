@@ -7,7 +7,7 @@
  * server still checks every draft it is sent, and Start refuses one whose rows
  * aren't the ones the athlete saw.
  */
-import { ConvexError, v } from 'convex/values'
+import { ConvexError, v, type ObjectType } from 'convex/values'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { athleteDayArgs } from './athleteClock'
@@ -25,27 +25,29 @@ import { requireSlot, startDoseProfile } from './startPlan'
 import { suggestLoads, type LoadFields } from './suggestedLoads'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { choiceDose, choicesFor, placedRowOf, planRowId } from './workoutRows'
+import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import {
   brokenRule,
   isPlan,
+  isSame,
   mainRows,
   minutesShown,
   onNewPlan,
   placeKey,
+  planDraft,
   rowsOf,
+  shownRows,
   type Draft,
   type DraftRow,
   type PlacePlan,
   type Workout,
+  WORKOUT_CHANGED_MESSAGE,
 } from '../lib/workoutDraft'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 
 type Exercise = Doc<'exercises'>
 type Template = Doc<'program_templates'>
 type Profile = DoseProfile & { templateWeek?: number }
-
-/** What Start says when its rows aren't the ones the athlete saw. The screen shows the new ones. */
-export const WORKOUT_CHANGED_MESSAGE = 'This workout changed. Check it and start again.'
 
 // ── The plan in a place ────────────────────────────────────────────────────
 
@@ -59,15 +61,13 @@ export interface WorkoutSource {
   /** By id and by slug. */
   exercises: ReadonlyMap<string, Exercise>
   maxes: Readonly<Record<string, number>>
-  /** Where the athlete trains when they pick no place for this workout. */
-  usualPlace: EquipmentSetup | undefined
 }
 
 export const loadLibrary = (ctx: QueryCtx) => ctx.db.query('exercises').collect()
 
 export function sourceOf(
   from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library'> & {
-    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'equipmentSetup'>
+    program: Pick<Doc<'user_programs'>, 'skillLevel'>
     maxes?: WorkoutSource['maxes']
   }
 ): WorkoutSource {
@@ -86,7 +86,6 @@ export function sourceOf(
     exercises,
     maxes,
     skillLevel: program.skillLevel,
-    usualPlace: program.equipmentSetup,
   }
 }
 
@@ -191,6 +190,21 @@ export function draftNow(
   return isSamePlan ? draft : onNewPlan(workout, draft)
 }
 
+/** The draft a workout opens with before any change: the plan, in the order an assistant set for it. */
+function firstDraft(
+  source: WorkoutSource,
+  place: EquipmentSetup,
+  plannedOrder: readonly number[] | undefined
+): Draft {
+  const draft = planDraft(place)
+  if (!plannedOrder) return draft
+  const { exercises } = source.template
+  const ids = (order: readonly number[]) =>
+    order.map((i) => planRowId(source.exercises.get(exercises[i].exerciseId)!.slug, exercises[i]))
+  const order = ids(normalizeExerciseOrder(plannedOrder, exercises))
+  return isSame(order, ids(mainTemplateIndices(exercises))) ? draft : { ...draft, order }
+}
+
 // ── Start ──────────────────────────────────────────────────────────────────
 
 /** A row as the athlete saw it when they pressed Start, in the order shown. */
@@ -287,36 +301,29 @@ export function requireEditedRows(source: WorkoutSource, edited: Edited) {
   const workout = workoutIn(source, [edited.draft.place])
   const isAllowed = edited.planKey === planKeyOf(source) && !brokenRule(workout, edited.draft)
   if (!isAllowed) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
-  const inWorkout = rowsOf(workout, edited.draft).filter((row) => row.sets > 0)
-  const isAsShown =
-    inWorkout.length === edited.shown.length &&
-    inWorkout.every((row, i) => {
-      const shown = edited.shown[i]
-      return (
-        row.slug === shown.slug && row.sets === shown.sets && row.restSeconds === shown.restSeconds
-      )
-    })
-  if (!isAsShown) throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
+  if (!isSame(shownRows(rowsOf(workout, edited.draft)), edited.shown)) {
+    throw new ConvexError(WORKOUT_CHANGED_MESSAGE)
+  }
   return editedRows(source, workout, edited.draft)
 }
 
 /**
  * A workout with the athlete's saved changes, for the screens that show it
  * before it is opened: the rows a start would save, their order, and the
- * minutes the workout screen's clock shows. Null without a draft.
+ * minutes the workout screen's clock shows. Null without a draft. One put back to
+ * the plan still counts: its order is the plan's, not one set before it.
  */
 export function draftedWorkout(source: WorkoutSource, saved: Doc<'workout_drafts'> | null) {
   if (!saved) return null
-  const isUsualPlace =
-    placeKey(workoutEquipment(source.user, saved.draft.place).setup) ===
-    placeKey(workoutEquipment(source.user, source.usualPlace).setup)
-  if (isPlan(saved.draft) && isUsualPlace) return null
   const workout = workoutIn(source, [saved.draft.place])
-  const draft = draftNow(workout, saved, planKeyOf(source))
+  const planKey = planKeyOf(source)
+  const draft = draftNow(workout, saved, planKey)
   return {
     ...editedRows(source, workout, draft),
     minutes: minutesShown(workout, draft),
     draft,
+    /** What a start of it sends, with the device added. */
+    edited: { draft, planKey, shown: shownRows(rowsOf(workout, draft)) },
     /** Every main row in the order shown, the ones left out too, for a new order. */
     mainIds: mainRows(rowsOf(workout, draft)).map((row) => row.id),
   }
@@ -372,53 +379,63 @@ async function detailsIn(
   return { rows: details.slice(0, n), own: details.slice(n, 2 * n), choices: details.slice(2 * n) }
 }
 
+const openArgs = {
+  templateId: v.id('program_templates'),
+  ...workoutSlotArgs,
+  ...athleteDayArgs,
+}
+type OpenArgs = ObjectType<typeof openArgs>
+
+/** The workout a screen opened, or null when the slot doesn't hold it (any more) or it can't be started. */
+async function openedWorkout(ctx: QueryCtx, args: OpenArgs) {
+  const user = await getContinuityUser(ctx)
+  if (!user) return null
+  const [template, program] = await Promise.all([
+    ctx.db.get(args.templateId),
+    ctx.db
+      .query('user_programs')
+      .withIndex('by_user', (q) => q.eq('userId', user._id))
+      .first(),
+  ])
+  if (!template || !program || isAboveLevel(program, template)) return null
+  const completion = await loadProgramCompletion(ctx, program)
+  const opened = args.slot && completion.slotHolding(args.slot, template._id)
+  if (args.slot && !opened) return null
+  const [{ plan, profile }, library, maxes] = await Promise.all([
+    startDoseProfile(ctx, user._id, program, template, args, { completion, slot: opened }),
+    loadLibrary(ctx),
+    loadMaxes(ctx, user._id),
+  ])
+  return {
+    user,
+    program,
+    template,
+    completion,
+    plan,
+    // The copy on screen, before Start moves it to today
+    slot: opened ?? plan.from,
+    source: sourceOf({ user, template, profile, library, program, maxes }),
+  }
+}
+
 /**
  * A workout not started yet, for the workout screen. `place` is where the
  * athlete is looking; without one it is where their draft is, or their usual
  * one. The saved draft comes with the plan of its own place, so the phone can
- * always work out its rows. Null when the slot doesn't hold this workout (any
- * more) or it can't be started.
+ * always work out its rows. Null when there is nothing to change.
  */
 export const forWorkout = query({
-  args: {
-    templateId: v.id('program_templates'),
-    ...workoutSlotArgs,
-    ...athleteDayArgs,
-    place: v.optional(equipmentSetupValidator),
-  },
+  args: { ...openArgs, place: v.optional(equipmentSetupValidator) },
   handler: async (ctx, args) => {
-    const user = await getContinuityUser(ctx)
-    if (!user) return null
-    const [template, program] = await Promise.all([
-      ctx.db.get(args.templateId),
-      ctx.db
-        .query('user_programs')
-        .withIndex('by_user', (q) => q.eq('userId', user._id))
-        .first(),
-    ])
-    if (!template || !program || isAboveLevel(program, template)) return null
-    const completion = await loadProgramCompletion(ctx, program)
-    const opened = args.slot && completion.slotHolding(args.slot, template._id)
-    if (args.slot && !opened) return null
-    const { plan, profile } = await startDoseProfile(ctx, user._id, program, template, args, {
-      completion,
-      slot: opened,
-    })
-    // The copy on screen, before Start moves it to today
-    const slot = opened ?? plan.from
-    const [library, maxes, stored] = await Promise.all([
-      loadLibrary(ctx),
-      loadMaxes(ctx, user._id),
-      slot ? draftIn(ctx, program, slot, template) : null,
-    ])
-    const source = sourceOf({ user, template, profile, library, program, maxes })
+    const opened = await openedWorkout(ctx, args)
+    if (!opened) return null
+    const { user, program, template, completion, plan, slot, source } = opened
+    const stored = slot ? await draftIn(ctx, program, slot, template) : null
     const planKey = planKeyOf(source)
-    const place = workoutEquipment(
-      user,
-      args.place ?? stored?.draft.place ?? program.equipmentSetup
-    ).setup
+    const usual = workoutEquipment(user, program.equipmentSetup).setup
+    const place = workoutEquipment(user, args.place ?? stored?.draft.place ?? usual).setup
     const places = new Map(
-      [place, ...(stored ? [stored.draft.place] : [])].map((p) => [placeKey(p), p])
+      [place, stored?.draft.place ?? usual].map((p) => [placeKey(p), p] as const)
     )
     const workout = workoutIn(source, [...places.values()])
 
@@ -434,6 +451,8 @@ export const forWorkout = query({
           details: await detailsIn(ctx, source, setup, workout.places[key]),
         }))
       ),
+      /** What it opens with while nothing is saved. */
+      first: firstDraft(source, usual, plan.plannedOrder),
       saved: stored && {
         draft: draftNow(workout, stored, planKey),
         version: stored.version,
@@ -442,6 +461,50 @@ export const forWorkout = query({
         planChanged: stored.planKey !== planKey && !isPlan(stored.draft),
       },
     }
+  },
+})
+
+/**
+ * One exercise as its How to page reads it: the coaching, tempo, effort and
+ * weight. `row` is the plan's row it stands in, if it is the plan's exercise
+ * there; any other gets the athlete's own dose for it.
+ */
+export const howTo = query({
+  args: {
+    ...openArgs,
+    place: equipmentSetupValidator,
+    slug: v.string(),
+    row: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const opened = await openedWorkout(ctx, args)
+    const exercise = opened?.source.exercises.get(args.slug)
+    if (!opened || !exercise) return null
+    const { source, user } = opened
+    const placed = placeRows(source, args.place)
+    const at = args.row === undefined ? -1 : placed.ids.indexOf(args.row)
+    const planned = [placed.rows[at], placed.own[at]].find(
+      (row) => row?.exercise?.slug === exercise.slug
+    )
+    const row = planned ?? {
+      exerciseId: exercise._id,
+      exercise,
+      section: 'main' as const,
+      sets: 1,
+      reps: '',
+      restSeconds: 0,
+      ...choiceDose(exercise, source.profile, source.maxes[exercise._id]),
+      ...(unloadedAtHome(exercise.slug, placed.setup) && { isBodyweight: true }),
+    }
+    const [dosed] = await suggestLoads(
+      ctx,
+      user._id,
+      [row],
+      source.profile,
+      source.maxes,
+      placed.setup
+    )
+    return { ...dosed, equipmentNeeds: equipmentNeeds(exercise) }
   },
 })
 

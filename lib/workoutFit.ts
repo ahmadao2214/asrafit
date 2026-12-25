@@ -94,10 +94,10 @@ export const isTraining = (row: { kind: RowKind }) => TRAINING.includes(row.kind
 
 export const addedId = (slug: string) => `added:${slug}`
 
-const isTeen = (athlete: FitAthlete) => athlete.ageGroup === '14-17'
-const isFirstYear = (athlete: FitAthlete) =>
+export const isTeen = (athlete: FitAthlete) => athlete.ageGroup === '14-17'
+export const isFirstYear = (athlete: FitAthlete) =>
   getExperienceBucket(athlete.yearsOfExperience) === '0-1'
-const isEasy = (athlete: FitAthlete) => athlete.week === EASY_WEEK
+export const isEasy = (athlete: FitAthlete) => athlete.week === EASY_WEEK
 
 /** Most sets of one exercise. */
 export function mostSets(athlete: FitAthlete): number {

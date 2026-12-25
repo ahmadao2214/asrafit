@@ -321,6 +321,8 @@ export function findMissingDocPaths(text, exists) {
 export const KEYBOARD_EXEMPT = {
   'components/feedback/FeedbackParts.tsx':
     'FeedbackField is shared by feedback sheets that wrap it in FeedbackSheetFrame',
+  'components/screens/training/WorkoutTimeClock.tsx':
+    'WorkoutScreen puts the clock in its KeyboardAvoidingView, through a render prop',
 }
 // Route files with nothing to inset.
 export const SAFE_AREA_EXEMPT = {
