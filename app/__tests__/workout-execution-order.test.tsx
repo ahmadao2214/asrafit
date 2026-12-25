@@ -384,6 +384,22 @@ describe('Workout execution after reordering', () => {
     expect(saved.exercises[1].sets[1].completed).toBe(false)
   })
 
+  it.each([
+    ['tapped where the sheet already shows it', ['7']],
+    ['chosen after trying another', ['8', '7']],
+  ])('saves an RPE of 7 the athlete picked: %s', async (_how, taps) => {
+    const { getByTestId } = renderSession(session(inTemplateOrder))
+    fireEvent.press(getByTestId('execute-primary'))
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    for (const rpe of taps) fireEvent.press(getByTestId(`execute-set-edit-rpe-${rpe}`))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    await act(async () => {
+      jest.advanceTimersByTime(2500)
+    })
+    const saved = mockUpdateProgress.mock.calls.at(-1)?.[0]
+    expect(saved.exercises[1].sets[0]).toMatchObject({ completed: true, rpe: 7 })
+  })
+
   it('adds a load to the set in hand with Save without logging, and Log Set logs at it', async () => {
     const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
 
