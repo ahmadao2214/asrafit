@@ -326,7 +326,9 @@ describe('changing the exercises of a started workout', () => {
 
   describe('Finish while an added exercise is still saving (regression)', () => {
     /** Every set is logged, a Step Up is added, and its save is slow. */
-    async function finishDuringSave() {
+    async function finishDuringSave(
+      pressPrimary = (screen: Awaited<ReturnType<typeof openEdit>>) => screen.tap('execute-primary')
+    ) {
       mockSession.exercises = mockSession.exercises.map((one: any) => ({
         ...one,
         completed: true,
@@ -351,7 +353,7 @@ describe('changing the exercises of a started workout', () => {
       const finish = async () => {
         // Next, then Finish: until the lift is off the screen
         for (let i = 0; i < 3 && screen.queryByTestId('execute-primary'); i++) {
-          await screen.tap('execute-primary')
+          await pressPrimary(screen)
           if (screen.queryByTestId('execute-edit')) break
         }
       }
@@ -384,6 +386,18 @@ describe('changing the exercises of a started workout', () => {
       await screen.tap('execute-primary')
       expect(mockComplete).not.toHaveBeenCalled()
       expect(screen.getByText('Step Up')).toBeTruthy()
+    })
+
+    it('doesn’t end the workout on a double tap', async () => {
+      const { screen } = await finishDuringSave((on) =>
+        act(async () => {
+          const primary = on.getByTestId('execute-primary')
+          fireEvent.press(primary)
+          fireEvent.press(primary)
+        })
+      )
+      expect(screen.queryByTestId('finish')).toBeNull()
+      expect(screen.getByTestId('execute-edit')).toBeTruthy()
     })
 
     it('ends the workout when the athlete goes back and presses Finish again', async () => {
