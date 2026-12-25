@@ -61,6 +61,10 @@ function flatStyle(node: { props: { style?: unknown } }): ViewStyle & TextStyle 
     TextStyle
 }
 
+// React Native's AccessibilityInfo is one set of mocks for the whole file, and a spy on a mock
+// keeps the calls it already had. The tests run in any order.
+beforeEach(() => jest.clearAllMocks())
+
 const SCHEMES: readonly Scheme[] = ['chalkboard', 'whiteboard']
 
 const REVEAL = {
@@ -753,7 +757,6 @@ describe('SavePlanSheet sign-up steps', () => {
   it('moves a screen reader to the title of each new step, and to the disclaimer’s', () => {
     jest.useFakeTimers()
     const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation()
-    focus.mockClear()
     const settle = () => act(() => jest.advanceTimersByTime(1000))
     const focused = () =>
       focus.mock.calls.map(([node]) => (node as unknown as { props: { testID: string } }).props)

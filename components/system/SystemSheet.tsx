@@ -45,6 +45,7 @@ import {
 } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, TYPE_SCALE } from '../../lib/typeScale'
 import { Display } from './Typography'
+import { wrappedTab } from './focusTrap'
 import { reportingDriver } from './sheetDragDriver'
 import { useScaledType } from './textScale'
 import { ReplayMask } from '../ReplayMask'
@@ -550,30 +551,11 @@ export function SystemSheet({
 
       if (event.key !== 'Tab') return
 
-      const focusables = getFocusableElements(dialogEl)
-      if (focusables.length === 0) {
-        event.preventDefault()
-        dialogEl.focus()
-        return
-      }
-
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const first = focusables[0]
-      const last = focusables[focusables.length - 1]
-
-      if (!active || !dialogEl.contains(active)) {
-        event.preventDefault()
-        ;(event.shiftKey ? last : first).focus()
-        return
-      }
-
-      if (event.shiftKey && (active === first || active === dialogEl)) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault()
-        first.focus()
-      }
+      const target = wrappedTab(dialogEl, getFocusableElements(dialogEl), active, event.shiftKey)
+      if (!target) return
+      event.preventDefault()
+      target.focus()
     }
 
     document.addEventListener('keydown', handleKeyDown, true)
