@@ -24,6 +24,9 @@ import { Cords } from '../cords'
 import type { Toy, ToyHost } from '../toy'
 import type { Stage } from '../stage'
 
+/** How far the net stretches, in metres: any more would leave the canvas. */
+const LONGEST_PULL = 0.24
+
 /** Basketball: a nest with three eggs sits in the hoop. Each pull on the net, or tap, hatches one. */
 export function basketball(stage: Stage, host: ToyHost): Toy {
   const rand = dice(11)
@@ -243,7 +246,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
       if (!hand) return
       const d = stage.drag(x - hand.x, y - hand.y)
       const l = lengthOf(d)
-      const m = l > 0.4 ? 0.4 / l : 1
+      const m = l > LONGEST_PULL ? LONGEST_PULL / l : 1
       pull = mul(d, m)
       pull[2] = Math.min(0.06, pull[2])
       hand.far = Math.max(hand.far, -pull[2])
@@ -255,7 +258,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
       hand = null
       pull = [0, 0, 0]
       if (f > 0.13) {
-        toss(clamp(f * 5.5, 1, 1.9))
+        toss(clamp(f * 9, 1, 1.9))
         eggs.forEach((_, i) => hatch(i, now, 120 + i * 170))
       } else {
         toss(0.55)

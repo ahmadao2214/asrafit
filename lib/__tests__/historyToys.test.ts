@@ -105,6 +105,8 @@ describe('the scenes on History empty', () => {
         }
         expect(heard).toEqual(['payoff'])
         run(40, () => heard.length > 1)
+        // And it doesn't go off again by itself
+        run(8)
         expect(heard).toEqual(['payoff', 'rest'])
         if (calm) {
           run(20, () => play.still)

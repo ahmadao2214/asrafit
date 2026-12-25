@@ -21,6 +21,7 @@ import {
 } from '../space'
 import { Shape, type Mesh } from '../shape'
 import { floorLine } from '../parts'
+import { STAY } from '../motion'
 import type { Toy, ToyHost } from '../toy'
 import type { Stage } from '../stage'
 
@@ -156,6 +157,8 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
   let web: Mesh | undefined
   /** Every strand is gone, until the spider starts again. */
   let cleared = false
+  /** The bar has been lifted right off, so the whole web comes down. */
+  let tearing = false
   let legs: Mesh | undefined
   const whole = () => strands.every((s) => s.on)
   const spin = () => (host.now() - spinningSince) / 3200
@@ -273,7 +276,8 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
           }
         }
       }
-      if (barHeight > HOOK + 0.22 && !whole()) {
+      if (barHeight > HOOK + 0.22 && !cleared) tearing = true
+      if (tearing) {
         for (const s of strands) {
           if (s.on && Math.random() < 0.1) s.on = false
         }
@@ -284,6 +288,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       }
       if (!cleared && strands.every((s) => !s.on)) {
         cleared = true
+        tearing = false
         host.payoff()
       }
       // left alone, the spider comes back and spins it again
@@ -292,7 +297,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
         !held &&
         plucked < 0 &&
         barHeight === HOOK &&
-        now - rackedAt > 1700 &&
+        now - rackedAt > (cleared ? STAY : 1700) &&
         spin() > 1
       ) {
         spinningSince = host.calm ? -9e9 : now
