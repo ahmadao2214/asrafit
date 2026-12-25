@@ -82,6 +82,7 @@ export function RatingForm({
               `Your private feedback goes straight to the ${APP_NAME} team.`,
             ],
             failed: 'Could not send rating. Please try again.',
+            notSent: 'Rating not sent',
           })
         }
         testID="rating-submit-button"
