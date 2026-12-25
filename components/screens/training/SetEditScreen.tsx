@@ -185,7 +185,7 @@ function Stepper({
   )
 }
 
-/** What Save (or Log Set) hands back. A load of 0 is no load. */
+/** What Save (or Log Set) hands back. A load of 0 is no load, a null RPE is none chosen. */
 export interface SetEditValue {
   reps: number
   load: number
@@ -223,6 +223,12 @@ function SetEditFields({
   const [reps, setReps] = useState(data.reps)
   const [load, setLoad] = useState(data.load)
   const [rpe, setRpe] = useState(data.rpe)
+  const [rpeChosen, setRpeChosen] = useState(!data.rpeNotChosen)
+  const chooseRpe = (option: number) => {
+    setRpe(option)
+    setRpeChosen(true)
+  }
+  const value: SetEditValue = { reps, load, rpe: rpeChosen ? rpe : null }
 
   const describeRpe = (value: number) => {
     if (!data.usesConditioningRpe) return repsLeft(value)
@@ -289,8 +295,8 @@ function SetEditFields({
                     accessibilityLabel={`RPE ${option}, ${describeRpe(option)}`}
                     accessibilityState={{ selected }}
                     aria-checked={selected}
-                    onPress={() => setRpe(option)}
-                    {...spaceActivates(() => setRpe(option))}
+                    onPress={() => chooseRpe(option)}
+                    {...spaceActivates(() => chooseRpe(option))}
                     style={({ pressed }): ViewStyle => ({
                       flex: 1,
                       minHeight: MIN_TOUCH,
@@ -329,7 +335,7 @@ function SetEditFields({
             ? `Log Set, ${countPhrase(reps, data.countLabel)}`
             : undefined
         }
-        onPress={() => onSave?.({ reps, load, rpe })}
+        onPress={() => onSave?.(value)}
         sport={sport}
         scheme={scheme}
         testID={`${testID}-primary`}
@@ -343,7 +349,7 @@ function SetEditFields({
             // The set in hand, planned before lifting (a load added): kept, not logged
             <TextAction
               label="Save without logging"
-              onPress={() => onSaveWithoutLogging?.({ reps, load, rpe })}
+              onPress={() => onSaveWithoutLogging?.(value)}
               testID={`${testID}-save-without-logging`}
             />
           ) : (
@@ -419,7 +425,7 @@ export function SetEditSheet({
     >
       {/* Keyed by the set, so a different set starts from its own values */}
       <SetEditFields
-        key={`${data.title}:${data.reps}:${data.load}:${data.rpe}:${data.isLogged ? 1 : 0}:${data.isSkipped ? 1 : 0}`}
+        key={`${data.title}:${data.reps}:${data.load}:${data.rpe}:${data.rpeNotChosen ? 0 : 1}:${data.isLogged ? 1 : 0}:${data.isSkipped ? 1 : 0}`}
         sport={sport}
         scheme={scheme}
         data={data}
