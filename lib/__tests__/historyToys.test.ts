@@ -132,6 +132,22 @@ describe('the scenes on History empty', () => {
     }
   )
 
+  it('leaves the football plant alone while it goes back into the helmet', () => {
+    const { play, heard, run, wait, touch, land } = playing('football', false)
+    const pull: Way = [
+      [0.5, 0.45],
+      [0.5, 0.05],
+    ]
+    land()
+    wait(40, () => heard.length > 1)
+    touch(pull)
+    expect(heard).toEqual(['payoff', 'rest'])
+    run(1)
+    touch(pull)
+    expect(heard).toEqual(['payoff', 'rest', 'payoff'])
+    expect(play.held).toBe(false)
+  })
+
   it.each(ALL_SPORTS)('%s stands still under Reduce Motion but for a touch', (sport) => {
     const { play, heard, wait, land } = playing(sport, true)
     wait(14)

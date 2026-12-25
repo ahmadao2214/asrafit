@@ -237,6 +237,7 @@ export function football(stage: Stage, host: ToyHost): Toy {
   let rock: Spring = { x: 0, v: 0 }
   let taps = 0
   let crumbs: Bit[] = []
+  /** Going back in, when it can't be pulled out. */
   let backSince = 0
 
   const HOME: Vec3 = [-0.41, 0.05, 0.285]
@@ -273,14 +274,14 @@ export function football(stage: Stage, host: ToyHost): Toy {
       }
     },
     move(x: number, y: number) {
-      if (!hold || outAt) return
+      if (!hold || outAt || backSince) return
       const d = stage.drag(x - hold.x, y - hold.y)
       pulled = Math.max(0, d[2]) + Math.abs(d[0]) * 0.35
       sideways.x = clamp(d[0], -0.5, 0.5) * 0.7
       if (pulled > 0.34) pop(host.now())
     },
     up() {
-      if (hold && !outAt && pulled < 0.03 && ++taps > 2) pop(host.now())
+      if (hold && !outAt && !backSince && pulled < 0.03 && ++taps > 2) pop(host.now())
       hold = null
       pulled = 0
     },
