@@ -357,7 +357,7 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
       for (let i = 0; i < n; i++) {
         const rest = going === 'run' ? TROT * host.idlePace() : 0
         // A push lasts, so slow taps still add up
-        const slows = going !== 'run' ? 0.85 : speed > TROT || calm ? 0.22 : 1.2
+        const slows = going !== 'run' ? 0.85 : speed > TROT ? 0.22 : 1.2
         speed += (rest - speed) * (1 - Math.exp(-h * slows))
         turned += speed * h
         if (going === 'run') {
@@ -374,9 +374,13 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
           round -= roundSpeed * h
           if (t > 4.2 && Math.abs(Math.sin(round / 2)) < 0.06 && Math.abs(roundSpeed) < 0.5) {
             going = 'flat'
-            round = 0
+            // The turns it made don't count any more, only how far it still is from the bottom
+            round -= Math.round(round / (PI * 2)) * PI * 2
           }
-        } else if (going === 'round') going = 'flat'
+        } else {
+          going = 'flat'
+          round *= Math.exp(-h * 4)
+        }
         const lying = going !== 'run' && (calm || now - since > 2300)
         springTo(flop, lying ? 1 : 0, 120, calm ? 24 : 13, h)
         springTo(bounce, 0, 300, 13, h)

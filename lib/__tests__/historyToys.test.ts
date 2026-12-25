@@ -3,6 +3,8 @@ import { LAUNDRY_AT_REST } from '../historyToys/laundryAtRest'
 import { TOYS } from '../historyToys/scenes'
 import { makeLaundry } from '../historyToys/scenes/generalFitness'
 import { settledLaundry } from '../historyToys/settleLaundry'
+import { VERTEX_FLOATS } from '../historyToys/shape'
+import { apply } from '../historyToys/space'
 import { ALL_TOYS, TOY_WORDS, toyWords, type ToyId } from '../historyToys/words'
 import { POSITION_SPORTS, positionQuestion } from '../positions'
 import { ALL_SPORTS } from '../sportTokens'
@@ -294,6 +296,81 @@ describe('the scenes on History empty', () => {
       // Never a second payoff before it has put itself back
       expect(heard).toEqual(heard.map((_, i) => (i % 2 ? 'rest' : 'payoff')))
     }
+  })
+
+  it.each(ALL_TOYS)('%s takes three taps before its first frame', (id) => {
+    const [[x, y]] = WAYS[id]?.[0] ?? TAP
+    const { play, heard, wait, land } = playing(id, false)
+    for (let i = 0; i < 3; i++) {
+      play.down(1, x * SIZE.width, y * SIZE.height)
+      play.up(1)
+    }
+    wait(75)
+    // If they landed the joke it was played and put away, so its line isn't left on the screen
+    expect([[], ['payoff', 'rest']]).toContainEqual(heard)
+    heard.length = 0
+    land()
+    wait(75)
+    expect(heard).toEqual(['payoff', 'rest'])
+  })
+
+  it('keeps the heavy bag on the canvas however fast it is hit', () => {
+    const past: [number, number, number][] = []
+    for (const rate of [5, 12]) {
+      for (const x of [0.35, 0.65]) {
+        const { play, run } = playing('martial-arts/striking', false)
+        let furthest = -Infinity
+        for (let i = 0; i < rate * 4; i++) {
+          play.down(1, x * SIZE.width, 0.5 * SIZE.height)
+          play.up(1)
+          run(1 / rate, () => {
+            // After the floor and the beam, which run off the canvas on purpose
+            for (const { mesh, move } of play.drawings.slice(2)) {
+              for (let k = 0; k < mesh.vertices.length; k += VERTEX_FLOATS * 5) {
+                const [px] = play.stage.toCanvas(
+                  apply(move, [mesh.vertices[k], mesh.vertices[k + 1], mesh.vertices[k + 2]])
+                )
+                furthest = Math.max(furthest, -px, px - SIZE.width)
+              }
+            }
+            return false
+          })
+        }
+        if (furthest > 0) past.push([rate, x, Math.round(furthest)])
+      }
+    }
+    expect(past).toEqual([])
+  })
+
+  it('lets the hamster settle without a jump', () => {
+    for (const taps of [3, 4, 5, 6]) {
+      const { play, run } = playing('martial-arts/mixed', false)
+      for (let i = 0; i < taps; i++) {
+        play.down(1, TAP[0][0] * SIZE.width, TAP[0][1] * SIZE.height)
+        play.up(1)
+        run(FRAME)
+      }
+      // From when it has fallen on its back until it gets up again
+      run(3.5)
+      const angles: number[] = []
+      run(3.5, () => {
+        // Its body: before the belt, four legs, the door's wire and the door
+        const { move } = play.drawings.at(-8)!
+        angles.push(Math.atan2(-move[2], move[0]))
+        return false
+      })
+      const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+      const steps = angles.slice(1).map((angle, i) => turn(angle - angles[i]))
+      const jolts = steps.slice(1).map((step, i) => Math.abs(step - steps[i]))
+      expect([taps, Math.max(...jolts) < 0.02]).toEqual([taps, true])
+    }
+  })
+
+  it('stops the wheel soon after a tap under Reduce Motion', () => {
+    const { play, touch, wait } = playing('martial-arts/mixed', true)
+    touch(TAP)
+    wait(30)
+    expect(play.pace).toBe('still')
   })
 
   it('leaves the football plant alone while it goes back into the helmet', () => {

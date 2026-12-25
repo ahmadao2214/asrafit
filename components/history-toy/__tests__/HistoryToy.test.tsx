@@ -5,6 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
 import { hitFeedback } from '../../../lib/haptics'
 import { ToyPlay } from '../../../lib/historyToys'
+import { TOYS } from '../../../lib/historyToys/scenes'
 import { STILL_LINE, TOY_WORDS, toyWords } from '../../../lib/historyToys/words'
 import { captureBoundaryError } from '../../../lib/sentry'
 import config from '../../../tamagui.config'
@@ -44,8 +45,9 @@ jest.mock('../../exercise-figure/loadWebGPU', () => {
   }
   return { loadWebGPU: () => (mockGpu.there ? module : null) }
 })
-/** Whether each scene that was made is the calm one. */
+/** Whether each scene that was made is the calm one, and which scene it is. */
 const mockCalm: boolean[] = []
+const mockMade: unknown[] = []
 jest.mock('../../../lib/historyToys', () => {
   const actual = jest.requireActual<typeof import('../../../lib/historyToys')>(
     '../../../lib/historyToys'
@@ -53,6 +55,7 @@ jest.mock('../../../lib/historyToys', () => {
   class Noted extends actual.ToyPlay {
     constructor(...made: ConstructorParameters<typeof actual.ToyPlay>) {
       super(...made)
+      mockMade.push(made[0])
       mockCalm.push(made[3])
     }
   }
@@ -160,19 +163,23 @@ it('is one picture to a screen reader, named for the scene', async () => {
 })
 
 it.each([
-  ['striking', /heavy bag/i],
-  ['grappling', /octopus/i],
-  ['mixed', /hamster/i],
+  ['striking', /heavy bag/i, 'martial-arts/striking'],
+  ['grappling', /octopus/i, 'martial-arts/grappling'],
+  ['mixed', /hamster/i, 'martial-arts/mixed'],
   // No answer, and an id this version doesn't know
-  [null, /tea table/i],
-  ['fencing', /tea table/i],
-] as const)('names the martial arts picture for the style: %s', async (position, picture) => {
-  await openScreen('martial-arts', position)
-  expect(screen.getByRole('image').props.accessibilityLabel).toMatch(picture)
-  expect(screen.getByTestId('history-empty-body')).toHaveTextContent(
-    toyWords('martial-arts', position).opening
-  )
-})
+  [null, /tea table/i, 'martial-arts'],
+  ['fencing', /tea table/i, 'martial-arts'],
+] as const)(
+  'draws and names the martial arts scene for the style: %s',
+  async (position, picture, id) => {
+    await openScreen('martial-arts', position)
+    expect(mockMade.at(-1)).toBe(TOYS[id])
+    expect(screen.getByRole('image').props.accessibilityLabel).toMatch(picture)
+    expect(screen.getByTestId('history-empty-body')).toHaveTextContent(
+      toyWords('martial-arts', position).opening
+    )
+  }
+)
 
 it('buzzes once and says so when the joke lands, and holds the page only under a finger', async () => {
   await open()

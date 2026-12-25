@@ -20,13 +20,26 @@ import {
   type Mat4,
 } from '../space'
 import { Shape, type Color } from '../shape'
-import { dice, fingerTrack, spring, springTo } from '../motion'
+import { dice, fingerTrack, spring, springTo, type Spring } from '../motion'
 import { floorLine, skin } from '../parts'
 import type { Toy, ToyHost } from '../toy'
 import type { Stage } from '../stage'
 
 /** How fast sweets fall. */
 const G = 7.2
+/** How hard the bag is pulled back: to hang straight, in line with its chain, and facing the front. */
+const PULL = 21
+const TRAIL_PULL = 130
+const TWIST_PULL = 16
+/**
+ * Pushes a spring, but never further than one push of `most` from the middle would send it: the
+ * further out it already is, the less is left to give. So the bag stays on the screen however fast
+ * the hits come.
+ */
+const push = (s: Spring, by: number, stiffness: number, most: number) => {
+  const left = Math.sqrt(Math.max(0, most ** 2 - stiffness * s.x ** 2))
+  s.v = clamp(s.v + by, -left, left)
+}
 
 /** Something that leaves the bag, lies on the floor, and goes back. */
 interface Sweet {
@@ -275,10 +288,9 @@ export function martialArtsStriking(stage: Stage, host: ToyHost): Toy {
     if (backSince) return
     touchedAt = host.now()
     const strength = host.calm ? 0.25 : force
-    // No further than the edge of the screen, however fast the hits come
-    swing.v = clamp(swing.v + side * 3 * strength, -2.2, 2.2)
-    trail.v -= side * 4 * strength
-    twist.v += side * 2.2 * strength
+    push(swing, side * 3 * strength, PULL, 2.2)
+    push(trail, -side * 4 * strength, TRAIL_PULL, 4)
+    push(twist, side * 2.2 * strength, TWIST_PULL, 2.2)
     dent.v = 5 * strength
     tip.v += side * 5 * strength
     if (burstAt) return drop(1, 0)
@@ -354,12 +366,12 @@ export function martialArtsStriking(stage: Stage, host: ToyHost): Toy {
         springTo(
           swing,
           pulling ? held!.to : 0,
-          pulling ? 260 : 21,
+          pulling ? 260 : PULL,
           pulling ? 26 : host.calm ? 9 : 1.15,
           h
         )
-        springTo(trail, clamp(-swing.v * 0.055, -0.3, 0.3), 130, host.calm ? 22 : 7, h)
-        springTo(twist, 0, 16, host.calm ? 8 : 1.6, h)
+        springTo(trail, clamp(-swing.v * 0.055, -0.3, 0.3), TRAIL_PULL, host.calm ? 22 : 7, h)
+        springTo(twist, 0, TWIST_PULL, host.calm ? 8 : 1.6, h)
         springTo(dent, 0, 420, 19, h)
         springTo(tip, 0, 150, host.calm ? 24 : 7, h)
         springTo(
