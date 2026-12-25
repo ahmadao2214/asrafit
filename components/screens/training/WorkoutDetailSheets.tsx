@@ -3,10 +3,12 @@ import { XStack, YStack } from 'tamagui'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import type { ExerciseDetailData, LiftRow } from '../../../lib/workoutScreens'
+import { SmallLoadingMark } from '../../loading'
 import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
-import { ListCard } from './TrainingParts'
+import { ExercisePicture } from './ExercisePicture'
+import { ListCard, WordsAndValue } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
 export interface WarmupSheetData {
@@ -26,7 +28,7 @@ export interface DetailSheetProps<T> {
 }
 
 /**
- * One lift, opened from Workout detail as a sheet over it: the prescription
+ * One lift, opened from the workout screen as a sheet over it: the prescription
  * with its tempo, the form demo and the coaching cues. Reading only. Start Workout, under the
  * sheet, is the one control that starts. The sheet drops its content when it
  * closes, so the live figure and its GPU work go with it.
@@ -39,9 +41,12 @@ export function LiftSheet({
   demoSlug,
   athlete,
   onAddMax,
+  loadingName,
   onClose,
   testID,
 }: DetailSheetProps<ExerciseDetailData> & {
+  /** Opens at once, with this name, while `data` loads. */
+  loadingName?: string
   /** The lift's slug, for the live form demo (shown where the device can draw it). */
   demoSlug?: string | null
   /** Which athlete the form demo draws (`athleteForGender`). Default `standard`. */
@@ -51,13 +56,13 @@ export function LiftSheet({
 }) {
   return (
     <SystemSheet
-      open={open && data !== null}
+      open={open && (data !== null || loadingName !== undefined)}
       onOpenChange={(next) => {
         if (!next) onClose?.()
       }}
       sport={sport}
       scheme={scheme}
-      title={data?.name}
+      title={data?.name ?? loadingName}
       snapPoints={[72]}
       headerAction={
         <TextAction
@@ -84,20 +89,29 @@ export function LiftSheet({
             />
           </ExerciseDetailCards>
         </YStack>
+      ) : loadingName ? (
+        <YStack items="center" gap="$2" py="$6" testID={`${testID}-loading`}>
+          <SmallLoadingMark sport={sport} scheme={scheme} />
+          <Supporting>Loading exercise…</Supporting>
+        </YStack>
       ) : null}
     </SystemSheet>
   )
 }
 
-/** The warm-up, opened from Workout detail as a sheet over it: each step and its prescription. */
+/** The warm-up, opened from the workout screen as a sheet over it: each step and its prescription. */
 export function WarmupSheet({
   sport,
   scheme,
   open,
   data,
+  athlete,
   onClose,
   testID,
-}: DetailSheetProps<WarmupSheetData>) {
+}: DetailSheetProps<WarmupSheetData> & {
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
+}) {
   return (
     <SystemSheet
       open={open && data !== null}
@@ -136,13 +150,23 @@ export function WarmupSheet({
                     .join(', ')}
                   testID={`${testID}-step-${step.id}`}
                 >
-                  <YStack flex={1} minW={0} gap="$0.5">
+                  <ExercisePicture
+                    slug={step.slug}
+                    athlete={athlete}
+                    scheme={scheme}
+                    testID={`${testID}-step-${step.id}-picture`}
+                  />
+                  <WordsAndValue
+                    testID={`${testID}-step-${step.id}-words`}
+                    value={
+                      <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={1}>
+                        {step.prescription}
+                      </SectionTitle>
+                    }
+                  >
                     <Body fontWeight="600">{step.name}</Body>
                     {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
-                  </YStack>
-                  <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0}>
-                    {step.prescription}
-                  </SectionTitle>
+                  </WordsAndValue>
                 </XStack>
               </YStack>
             ))}

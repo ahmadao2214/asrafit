@@ -16,3 +16,27 @@ export function selectionFeedback(): void {
 export function hitFeedback(): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {})
 }
+
+const tap = (style: Haptics.ImpactFeedbackStyle) => {
+  Haptics.impactAsync(style).catch(() => {})
+}
+
+/** One tooth of the workout clock's wheel. Android's own clock tick, since its impacts are coarse. */
+export function wheelTick(): void {
+  if (Platform.OS === 'ios') Haptics.selectionAsync().catch(() => {})
+  if (Platform.OS === 'android') {
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {})
+  }
+}
+
+/** The wheel met its end. */
+export function wheelEnd(): void {
+  if (Platform.OS !== 'web') tap(Haptics.ImpactFeedbackStyle.Rigid)
+}
+
+/** The wheel went into overtime: a double click, the ratchet catching. */
+export function wheelOvertime(): void {
+  if (Platform.OS === 'web') return
+  tap(Haptics.ImpactFeedbackStyle.Medium)
+  setTimeout(() => tap(Haptics.ImpactFeedbackStyle.Medium), 75)
+}

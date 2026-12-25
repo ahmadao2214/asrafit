@@ -24,10 +24,13 @@ import type * as crons from "../crons.js";
 import type * as debug from "../debug.js";
 import type * as doseUnits from "../doseUnits.js";
 import type * as doses from "../doses.js";
+import type * as draftStore from "../draftStore.js";
+import type * as draftValidators from "../draftValidators.js";
 import type * as e2e from "../e2e.js";
 import type * as equipmentCatalog from "../equipmentCatalog.js";
 import type * as equipmentFixture from "../equipmentFixture.js";
 import type * as equipmentValidators from "../equipmentValidators.js";
+import type * as exerciseFamilies from "../exerciseFamilies.js";
 import type * as exerciseSelection from "../exerciseSelection.js";
 import type * as exercises from "../exercises.js";
 import type * as feedback from "../feedback.js";
@@ -63,6 +66,7 @@ import type * as relatedLoads from "../relatedLoads.js";
 import type * as scheduleOverrides from "../scheduleOverrides.js";
 import type * as seed from "../seed.js";
 import type * as seedData from "../seedData.js";
+import type * as sessionEdits from "../sessionEdits.js";
 import type * as slotDates from "../slotDates.js";
 import type * as sports from "../sports.js";
 import type * as startPlan from "../startPlan.js";
@@ -78,8 +82,10 @@ import type * as waitlist from "../waitlist.js";
 import type * as warmupSequences from "../warmupSequences.js";
 import type * as weekMapping from "../weekMapping.js";
 import type * as workoutCalendar from "../workoutCalendar.js";
+import type * as workoutDrafts from "../workoutDrafts.js";
 import type * as workoutEquipment from "../workoutEquipment.js";
 import type * as workoutFinish from "../workoutFinish.js";
+import type * as workoutRows from "../workoutRows.js";
 import type * as workoutSessions from "../workoutSessions.js";
 
 import type {
@@ -105,10 +111,13 @@ declare const fullApi: ApiFromModules<{
   debug: typeof debug;
   doseUnits: typeof doseUnits;
   doses: typeof doses;
+  draftStore: typeof draftStore;
+  draftValidators: typeof draftValidators;
   e2e: typeof e2e;
   equipmentCatalog: typeof equipmentCatalog;
   equipmentFixture: typeof equipmentFixture;
   equipmentValidators: typeof equipmentValidators;
+  exerciseFamilies: typeof exerciseFamilies;
   exerciseSelection: typeof exerciseSelection;
   exercises: typeof exercises;
   feedback: typeof feedback;
@@ -144,6 +153,7 @@ declare const fullApi: ApiFromModules<{
   scheduleOverrides: typeof scheduleOverrides;
   seed: typeof seed;
   seedData: typeof seedData;
+  sessionEdits: typeof sessionEdits;
   slotDates: typeof slotDates;
   sports: typeof sports;
   startPlan: typeof startPlan;
@@ -159,8 +169,10 @@ declare const fullApi: ApiFromModules<{
   warmupSequences: typeof warmupSequences;
   weekMapping: typeof weekMapping;
   workoutCalendar: typeof workoutCalendar;
+  workoutDrafts: typeof workoutDrafts;
   workoutEquipment: typeof workoutEquipment;
   workoutFinish: typeof workoutFinish;
+  workoutRows: typeof workoutRows;
   workoutSessions: typeof workoutSessions;
 }>;
 

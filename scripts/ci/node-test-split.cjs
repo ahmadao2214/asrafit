@@ -56,6 +56,7 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/payoffSequenceGlow.test.ts': 10,
   'lib/__tests__/brokenKit.test.ts': 5,
   'lib/__tests__/liveMoves.test.ts': 7,
+  'lib/__tests__/workoutScreenState.test.ts': 9,
   'lib/__tests__/oneTrip.test.ts': 1,
   'convex/__tests__/unloadedSets.test.ts': 5,
   'convex/__tests__/trainingDaysRecord.test.ts': 4,
@@ -63,7 +64,7 @@ const SLOW_BUN_FILES = {
   'scripts/codemods/vitest-to-jest.test.mjs': 4,
   'lib/__tests__/exerciseFigureFemale.test.ts': 2,
   'convex/__tests__/e2e.test.ts': 2,
-  'lib/__tests__/exerciseFigureCables.test.ts': 7,
+  'lib/__tests__/exerciseFigureCables.test.ts': 12,
   'lib/__tests__/streakToy.test.ts': 7,
   'convex/__tests__/threeDayBalance.test.ts': 4,
   'scripts/ci/ci.test.mjs': 3,
@@ -71,6 +72,11 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/exerciseFigureSled.test.ts': 3,
   'lib/__tests__/drawingWorklets.test.ts': 3,
   'scripts/ci/guidance-checks.test.mjs': 3,
+  'convex/__tests__/changeExperience.test.ts': 2,
+  'convex/__tests__/changePosition.test.ts': 2,
+  'convex/__tests__/planRefresh.test.ts': 2,
+  'convex/__tests__/weeklySets.test.ts': 2,
+  'lib/__tests__/streakPicture.test.ts': 2,
 }
 
 // The same for Jest: seconds its slowest files take in CI (the middle of ten runs
@@ -101,7 +107,7 @@ const SLOW_JEST_FILES = {
   'app/__tests__/settings-telemetry.test.tsx': 8,
   'app/__tests__/settings-assistant.test.tsx': 8,
   'components/screens/training/__tests__/TodayProgram.test.tsx': 8,
-  'app/__tests__/workout-detail-start.test.tsx': 7,
+  'app/__tests__/workout.test.tsx': 7,
   'app/__tests__/workout-execution-order.test.tsx': 7,
   'components/calendar/__tests__/MonthCalendar.test.tsx': 7,
   'components/position/__tests__/PositionPicker.test.tsx': 7,

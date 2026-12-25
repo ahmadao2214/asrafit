@@ -15,6 +15,7 @@ import { parseDose } from '../doseUnits'
 // What Training Science's worked example computes its load with
 import { workingLoad as exampleLoad } from '../../lib/intensityScaling'
 import { startErrorMessage } from '../../lib/startWorkout'
+import { WORKOUT_CHANGED_MESSAGE } from '../../lib/workoutDraft'
 import {
   CATEGORY_PHASE_CONFIG,
   CONDITIONING_NOTE,
@@ -438,10 +439,10 @@ describe('prescription invariants', () => {
       expect({ slug, reps: doseFor(slug).reps }).toEqual({ slug, reps: '30s' })
     expect(doseFor('worlds_greatest_stretch').reps).toBe('30s each side')
     expect(doseFor('arm_cross_body_stretch').reps).toBe('30s each side')
-    // So Cat-Cow's minutes count 30 s a set, not 60: 4 sets are 2 min, not 4
+    // So Cat-Cow's minutes count 30 s a set, not 60: 4 sets are 2 min, not 4, + setup
     expect(
       estimateSessionMinutes([{ sets: 4, reps: doseFor('cat_cow').reps, restSeconds: 0 }])
-    ).toBe(7)
+    ).toBe(3)
   })
 
   it('6b. warm-ups keep their template values', () => {
@@ -528,20 +529,22 @@ describe('prescription invariants', () => {
       },
     ]
     // Rest only between sets, as Execute runs it:
-    // 30 × 4 + 120 × 3 + 30 × 3 + 30 × 2 + 20 × 3 + 60 × 2 = 810 s = 13.5 min, + 5
-    expect(estimateSessionMinutes(rows)).toBe(19)
+    // 30 × 4 + 120 × 3 + 30 × 3 + 30 × 2 + 20 × 3 + 60 × 2 = 810 s, + 75 s of setup each
+    expect(estimateSessionMinutes(rows)).toBe(17)
     // Each side counts twice
-    expect(estimateSessionMinutes([{ sets: 1, reps: '30s each side', restSeconds: 0 }])).toBe(6)
+    expect(estimateSessionMinutes([{ sets: 1, reps: '30s each side', restSeconds: 0 }])).toBe(2)
+    // A row dropped from the workout takes no time
+    expect(estimateSessionMinutes([...rows, { ...rows[0], dropped: true }])).toBe(17)
   })
 
   it('7b. no rest after the last set of an exercise, and yards are distance, not reps', () => {
     const minutes = (reps: string, sets: number, restSeconds: number) =>
       estimateSessionMinutes([{ sets, reps, restSeconds }])
-    // One set: no rest at all. 10 min of rest after it would have made it 15.
-    expect(minutes('60s', 1, 600)).toBe(6)
+    // One set: no rest at all. 10 min of rest after it would have made it 12.
+    expect(minutes('60s', 1, 600)).toBe(2)
     // 20 yards is 20 s of work, not 20 reps of 3 s (60 s)
     expect(minutes('20 yards', 6, 0)).toBe(minutes('20 m', 6, 0))
-    expect(minutes('20 yards', 30, 0)).toBe(15)
+    expect(minutes('20 yards', 30, 0)).toBe(11)
   })
 
   it("7c. Training Science's worked example and the workout round a load the same way", () => {
@@ -701,9 +704,7 @@ describe('preview, execution and Today show one dose', () => {
       })
       .catch((error: unknown) => error)
     // The app knows this refusal by its words: they have to stay the same on both sides
-    expect(startErrorMessage(stale)).toBe(
-      'This workout changed. Check the equipment preview and try again.'
-    )
+    expect(startErrorMessage(stale)).toBe(WORKOUT_CHANGED_MESSAGE)
     await expect(
       asMe.mutation(api.gppWorkoutSessions.startSession, {
         ...args,

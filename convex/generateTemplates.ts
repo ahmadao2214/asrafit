@@ -42,6 +42,7 @@ import {
   CATEGORY_IDS,
   CATEGORY_PHASE_CONFIG,
   CONDITIONING_NOTE,
+  COOLDOWN_NOTE,
   type CategoryId,
 } from './intensityScaling'
 import { FIELD_POSITION_POOLS, type FieldCategoryId } from './fieldPositionPools'
@@ -1240,7 +1241,7 @@ function generateExercisePrescriptions(
     sets: 1,
     reps: '30s each side',
     restSeconds: 0,
-    notes: 'Cooldown',
+    notes: COOLDOWN_NOTE,
     orderIndex: orderIndex++,
     section: 'main',
   })

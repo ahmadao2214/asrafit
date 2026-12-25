@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { WARMUP_PHASES } from '../convex/warmupSequences'
 import type { SectionedExercise } from '../lib/executionOrder'
-import { warmupExercises, warmupMinutes } from '../lib/workoutExecution'
+import { warmupExercises } from '../lib/workoutExecution'
 import { warmupSummary } from '../lib/workoutMeta'
+import { workoutMinutes } from '../lib/workoutMinutes'
 import type { LiftRow, PrescribedExercise } from '../lib/workoutScreens'
 
 /** A template exercise as the warm-up reads it. */
@@ -14,11 +15,13 @@ export interface WarmupSource<TId extends string = string> extends SectionedExer
   restSeconds: number
   orderIndex: number
   warmupPhase?: string
-  exercise?: { name?: string } | null
+  exercise?: { name?: string; slug?: string } | null
 }
 
 export interface WarmupStep<TId extends string = string> {
   exerciseId: TId
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   sets: number
   reps: string
@@ -72,6 +75,20 @@ export function groupWarmupPhases<TId extends string>(
   return groups
 }
 
+/** A warm-up's minutes by the formula every workout's time uses, so its row and its sheet agree. */
+const minutesOf = (steps: readonly Pick<WarmupStep, 'sets' | 'reps' | 'restSeconds'>[]) =>
+  Math.round(
+    workoutMinutes(
+      steps.map(({ sets, reps, restSeconds }) => ({
+        kind: 'warmup',
+        sets,
+        reps,
+        restSeconds,
+        buildUp: false,
+      }))
+    )
+  )
+
 /** The warm-up steps of a template, with their names, and how long they take. */
 export function warmupStepsOf<TId extends string>(
   templateExercises: readonly WarmupSource<TId>[]
@@ -80,6 +97,7 @@ export function warmupStepsOf<TId extends string>(
     .filter((row) => !row.equipmentSkipped)
     .map((exercise): WarmupStep<TId> => ({
       exerciseId: exercise.exerciseId,
+      slug: exercise.exercise?.slug,
       name: exercise.exercise?.name ?? 'Exercise',
       sets: exercise.sets,
       reps: exercise.reps,
@@ -88,7 +106,7 @@ export function warmupStepsOf<TId extends string>(
       section: 'warmup',
       orderIndex: exercise.orderIndex,
     }))
-  return { steps, minutes: warmupMinutes(steps, WARMUP_PHASES) }
+  return { steps, minutes: minutesOf(steps) }
 }
 
 /**
@@ -102,7 +120,7 @@ export function warmupStepPrescription(step: Pick<WarmupStep, 'sets' | 'reps'>):
   return step.reps
 }
 
-/** The warm-up as its read-only sheet shows it (Workout detail and Today). */
+/** The warm-up as its read-only sheet shows it (the workout screen and Today). */
 export interface WarmupSheetContent {
   /** "~8 min · 9 exercises" */
   summary: string
@@ -117,16 +135,15 @@ export interface WarmupSheetContent {
 export function warmupSheetDataOf<TId extends string>(
   templateExercises: readonly (WarmupSource<TId> & PrescribedExercise)[]
 ): WarmupSheetContent | null {
-  const { steps, minutes } = warmupStepsOf(templateExercises)
-  if (steps.length === 0) return null
-  return {
-    summary: warmupSummary({
-      durationMin: minutes,
-      exerciseCount: steps.length,
-    }),
-    steps: warmupSheetRows(steps),
-  }
+  const { steps } = warmupStepsOf(templateExercises)
+  return steps.length > 0 ? warmupSheetOf(steps) : null
 }
+
+/** The sheet's content from the drills themselves. */
+export const warmupSheetOf = (steps: readonly WarmupStep[]): WarmupSheetContent => ({
+  summary: warmupSummary({ durationMin: minutesOf(steps), exerciseCount: steps.length }),
+  steps: warmupSheetRows(steps),
+})
 
 /**
  * The sheet's rows, from the same steps the warm-up screen shows, so a timed,
@@ -141,6 +158,7 @@ function warmupSheetRows(steps: readonly WarmupStep[]): LiftRow[] {
     seen.set(id, count)
     return {
       id: count === 1 ? id : `${id}-${count}`,
+      slug: step.slug,
       name: step.name,
       prescription: warmupStepPrescription(step),
       note: '',
@@ -172,7 +190,7 @@ export function useWarmupSequence<TId extends string>(
 
   return {
     steps,
-    /** Minutes, from the warm-up phase config. */
+    /** Minutes, from the drills. */
     minutes,
     /** The warm-up is on screen: there is one, and it hasn't been done or skipped. */
     active: pending && steps.length > 0,

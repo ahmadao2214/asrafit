@@ -208,6 +208,23 @@ describe('end-of-block check-in', () => {
         updatedAt: 1,
         plannedOrders: [planned],
       })
+      await ctx.db.insert('workout_drafts', {
+        userId,
+        userProgramId: ids.programId,
+        slotKey: 'GPP-1-1',
+        phase: 'GPP',
+        day: 1,
+        planKey: 'x',
+        draft: {
+          place: { mode: 'gym', gear: [] },
+          time: { is: 'plan' },
+          hand: { rows: {}, added: [], never: [] },
+          order: null,
+        },
+        version: 1,
+        savedBy: 'phone',
+        updatedAt: 1,
+      })
     })
     const before = await t.run((ctx) => ctx.db.get(ids.programId))
     const result = await asAthlete.mutation(api.userPrograms.completeReassessment, {
@@ -223,7 +240,8 @@ describe('end-of-block check-in', () => {
       currentDay: 1,
       skillLevel: 'Novice',
     })
-    // The same workouts come back, without the order set in the last run
+    // The same workouts come back, without the changes made in the last run
+    expect(await t.run((ctx) => ctx.db.query('workout_drafts').collect())).toEqual([])
     const overrides = await t.run((ctx) => ctx.db.query('user_schedule_overrides').first())
     expect(overrides).not.toHaveProperty('plannedOrders')
     expect(program?.reassessmentPendingForPhase).toBeUndefined()

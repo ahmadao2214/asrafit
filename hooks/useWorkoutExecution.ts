@@ -9,13 +9,16 @@ import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
-import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import { followRows, isSkippedAtStart, rowId, setMarks } from '../lib/sessionEdit'
+import type { Hand } from '../lib/workoutDraft'
 import type { BeforeFinish } from '../lib/finish/choose'
-import type { FinishSaveState } from '../lib/workoutScreens'
+import { skippedSet, type FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
   sessionTotals,
+  setsLeftToday,
   startExecution,
   type ExerciseCompletion,
   type SetData,
@@ -29,6 +32,9 @@ import { useWarmupSequence } from './useWarmupSequence'
 
 /** The waits before each try at keeping the sets of a finish that failed. */
 const KEEP_SETS_WAITS_MS = [0, 2000, 5000, 15_000]
+
+/** The longest a set waits for the exercises that were just changed to be on this screen. */
+const NEW_ROWS_WAIT_MS = 1000
 
 type ExerciseId = Id<'exercises'>
 type SetTap = { period: symbol | null; order: number }
@@ -46,7 +52,9 @@ export interface SessionExercise extends LoadFields {
   section?: string
   warmupPhase?: string
   equipmentSkipped?: boolean
+  dropped?: boolean
   scaledSets?: number
+  mostSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
   percentOf1RM?: number
@@ -96,7 +104,17 @@ export function setCounts(completions: readonly ExerciseCompletion[]): {
  * clock, the warm-up sequence, the exercise queue, the set log with its
  * autosave, and pause, resume and finish. The route only draws and navigates.
  */
-export function useWorkoutExecution(sessionId: string | undefined) {
+export function useWorkoutExecution(
+  sessionId: string | undefined,
+  {
+    isTraining = () => true,
+  }: {
+    /** A lift is in front, and not the list or the edit screen: it isn't changed under the athlete. */
+    isTraining?: () => boolean
+  } = {}
+) {
+  const isTrainingRef = useRef(isTraining)
+  isTrainingRef.current = isTraining
   const [isInitialized, setIsInitialized] = useState(false)
   // Set once the session is completed or paused, to stop saves and resumes
   const endedRef = useRef(false)
@@ -143,7 +161,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const markWorkoutStarted = useMutation(api.gppWorkoutSessions.markWorkoutStarted)
 
   const template = session?.template
-  const sessionExercises = template?.exercises as SessionExercise[] | undefined
+  const liveExercises = template?.exercises as SessionExercise[] | undefined
+  const rowsVersion = session?.rowsVersion ?? 0
+  // The rows the log on screen is for. Rows changed since, here or on another
+  // phone, wait until the log has moved onto them (`followRows`, below)
+  const [inUse, setInUse] = useState<{ version: number; rows: SessionExercise[] } | null>(null)
+  const rowsChanged = inUse !== null && inUse.version !== rowsVersion
+  const sessionExercises = rowsChanged ? inUse.rows : liveExercises
   const templateExercises = sessionExercises ?? NO_EXERCISES
 
   const elapsedSecondsNow = useCallback(
@@ -178,9 +202,38 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   )
 
   const baseExercisesRef = useRef<ExerciseCompletion<ExerciseId>[] | undefined>(undefined)
+  // The version of the rows the baseline is on
+  const versionRef = useRef(0)
+  // The version at which a row last started over, by position
+  const startedOverRef = useRef(new Map<number, number>())
+  /** Lets the next write go: the log is on the rows this screen changed. */
+  const onNewRowsRef = useRef(() => {})
   const writesRef = useRef<Promise<void> | null>(null)
   const conflictsRef = useRef(0)
   const [setConflictCount, setSetConflictCount] = useState(0)
+  /** One write at a time, in the order they were made. */
+  const enqueue = useCallback(<R>(send: () => Promise<R>): Promise<R> => {
+    const pending = writesRef.current ? writesRef.current.then(send) : send()
+    const settled = pending.then(
+      () => {},
+      () => {}
+    )
+    writesRef.current = settled
+    void settled.then(() => {
+      if (writesRef.current === settled) writesRef.current = null
+    })
+    return pending
+  }, [])
+  /** A log made on the rows of `version`, on the rows of now. A row that started over since keeps its own. */
+  const onRowsNow = useCallback(
+    (log: ExerciseCompletion<ExerciseId>[], version: number) =>
+      version === versionRef.current
+        ? log
+        : (baseExercisesRef.current?.map((record, i) =>
+            log[i] && (startedOverRef.current.get(i) ?? 0) <= version ? log[i] : record
+          ) ?? log),
+    []
+  )
   // Submit each snapshot against the last one this screen successfully wrote.
   // Keep other devices' sets out of that baseline: this screen didn't edit them.
   const writeLog = useCallback(
@@ -188,10 +241,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       write: (args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[] }) => Promise<R>,
       args: T
     ): Promise<R> => {
-      const send = async () => {
+      const version = versionRef.current
+      return enqueue(async () => {
         try {
-          const result = await write({ ...args, baseExercises: baseExercisesRef.current })
-          if (result?.success && args.exercises) baseExercisesRef.current = args.exercises
+          // The rows can change while it waits its turn, and again while it is on its way
+          const sentOn = versionRef.current
+          const sent = args.exercises && onRowsNow(args.exercises, version)
+          const result = await write({
+            ...args,
+            ...(sent && { exercises: sent }),
+            baseExercises: baseExercisesRef.current,
+          })
+          if (result?.success && sent) baseExercisesRef.current = onRowsNow(sent, sentOn)
           return result
         } catch (error) {
           if (error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT) {
@@ -199,19 +260,9 @@ export function useWorkoutExecution(sessionId: string | undefined) {
           }
           throw error
         }
-      }
-      const pending = writesRef.current ? writesRef.current.then(send) : send()
-      const settled = pending.then(
-        () => {},
-        () => {}
-      )
-      writesRef.current = settled
-      void settled.then(() => {
-        if (writesRef.current === settled) writesRef.current = null
       })
-      return pending
     },
-    []
+    [enqueue, onRowsNow]
   )
 
   const saveProgress = useCallback(
@@ -227,8 +278,10 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
   )
 
+  const setRoom = (session && 'setRoom' in session ? session.setRoom : null) ?? null
   const setLog = useSetLog<ExerciseId>({
     templateExercises: sessionExercises,
+    setRoom,
     order: queue.unsavedOrder,
     ready: isInitialized,
     endedRef,
@@ -253,6 +306,11 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       session.workoutStartedAt !== undefined
     )
     baseExercisesRef.current = session.exercises
+    versionRef.current = session.rowsVersion ?? 0
+    setInUse({
+      version: session.rowsVersion ?? 0,
+      rows: (session.template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES,
+    })
     loadSetLog(
       start.completions,
       start.warmup,
@@ -371,6 +429,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * a lift Partial. The lift in hand keeps its added set.
    */
   const { dropExtras } = setLog
+  /** The exercises are about to change: an added set nobody logged isn't one of a row's sets. */
+  const dropAddedSets = useCallback(() => dropExtras(), [dropExtras])
   const currentSlot = completionSlotAt(queue.order, templateExercises, queue.position)
   useEffect(() => {
     if (isInitialized) dropExtras(currentSlot)
@@ -391,6 +451,58 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     claimPause()
   }, [isInitialized, queueKey, claimPause])
 
+  // The rows changed, here or on another phone. The log, the baseline of its
+  // saves and the queue move onto the new rows together, in one step
+  const { currentPayload: payloadNow, reload: reloadSetLog } = setLog
+  const { replace: replaceQueue, unsavedOrder } = queue
+  useEffect(() => {
+    if (!isInitialized || !rowsChanged || !liveExercises || !session || endedRef.current) return
+    const { log, base, fresh, reopened, lost } = followRows({
+      log: payloadNow(),
+      base: baseExercisesRef.current,
+      stored: session.exercises as ExerciseCompletion<ExerciseId>[],
+      was: inUse.rows,
+      now: liveExercises,
+    })
+    // The athlete is told, as when a save meets another phone's set
+    if (lost) setSetConflictCount(++conflictsRef.current)
+    baseExercisesRef.current = base
+    versionRef.current = rowsVersion
+    for (const position of fresh) startedOverRef.current.set(position, rowsVersion)
+    onNewRowsRef.current()
+    const start = startExecution(liveExercises, log, undefined)
+    reloadSetLog(
+      liveExercises,
+      start.completions,
+      start.warmup,
+      mainTemplateIndices(liveExercises).map((index) => log[index].sets.length)
+    )
+    replaceQueue(
+      normalizeExerciseOrder(
+        unsavedOrder ?? (session.exerciseOrder as number[] | undefined),
+        liveExercises
+      ),
+      reopened,
+      isTrainingRef.current(),
+      liveExercises.flatMap((row, index) => (row.equipmentSkipped ? [index] : []))
+    )
+    serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
+    // Not a move by the athlete
+    queueKeyRef.current = null
+    setInUse({ version: rowsVersion, rows: liveExercises })
+  }, [
+    isInitialized,
+    rowsChanged,
+    liveExercises,
+    session,
+    inUse,
+    rowsVersion,
+    payloadNow,
+    reloadSetLog,
+    replaceQueue,
+    unsavedOrder,
+  ])
+
   // An order saved elsewhere while this screen is open (chat, another device)
   // is taken here, keeping the lift in hand and every logged set. Not a move
   // by the athlete here, so it neither ends a pause nor saves. A reorder made
@@ -399,7 +511,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const serverOrderKey = orderKey(serverOrder)
   const { adopt: adoptOrder } = queue
   useEffect(() => {
-    if (!isInitialized || endedRef.current || !sessionExercises) return
+    if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
     if (serverOrderKeyRef.current === serverOrderKey) return
     serverOrderKeyRef.current = serverOrderKey
     if (serverOrder === undefined) return
@@ -407,7 +519,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       // The adopted queue is the new baseline, not an athlete's move
       queueKeyRef.current = null
     }
-  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, adoptOrder])
+  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, rowsChanged, adoptOrder])
 
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog
@@ -458,6 +570,68 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [saveNow, stepForward, claimPause])
 
   const { completions } = setLog
+
+  // ── Changing the exercises ───────────────────────────────────────────────
+
+  /** How far each row is, by its position in the session. */
+  const marks = useMemo(() => {
+    const mains = mainTemplateIndices(templateExercises)
+    return Object.fromEntries(
+      completions.flatMap((completion, slot) => {
+        const index = mains[slot]
+        return index === undefined || isSkippedAtStart(templateExercises[index], completion)
+          ? []
+          : [[rowId(index), setMarks(completion.sets)] as const]
+      })
+    )
+  }, [completions, templateExercises])
+
+  const currentRow =
+    currentSlot === undefined ? undefined : mainTemplateIndices(templateExercises)[currentSlot]
+
+  /**
+   * Saves a change to the rows. What is logged here goes first, so the server
+   * checks the change against it. `false`: the rows or the log changed on
+   * another phone since. Rejects when it didn't get through.
+   */
+  const saveRows = useMutation(api.sessionEdits.save)
+  const changeRows = useCallback(
+    async (hand: Hand, version: number): Promise<boolean> => {
+      claimPause()
+      void saveNow()
+      return new Promise((resolve, reject) => {
+        void enqueue(async () => {
+          const { saved } = await saveRows({
+            sessionId: sessionId as SessionId,
+            rowsVersion: version,
+            hand: hand as Parameters<typeof saveRows>[0]['hand'],
+          })
+          resolve(saved)
+          if (!saved || versionRef.current > version) return
+          // A set logged meanwhile goes after the log is on the new rows, or it looks like a conflict
+          await new Promise<void>((go) => {
+            onNewRowsRef.current = go
+            setTimeout(go, NEW_ROWS_WAIT_MS)
+          })
+        }).catch(reject)
+      })
+    },
+    [claimPause, saveNow, enqueue, saveRows, sessionId]
+  )
+
+  /** "Skip remaining sets": every set of a row that is still open. What is logged stays. */
+  const skipRest = useCallback(
+    (id: string) => {
+      const slot = mainTemplateIndices(templateExercises).findIndex((index) => rowId(index) === id)
+      const open = completions[slot]?.sets ?? []
+      claimPause()
+      open.forEach((set, index) => {
+        if (!set.completed && !set.skipped) logSet(slot, index, skippedSet(set))
+      })
+    },
+    [templateExercises, completions, claimPause, logSet]
+  )
+
   const [localSave, setLocalSave] = useState<'saving' | 'saved' | 'failed'>('saving')
   const [savedCompletions, setSavedCompletions] = useState<ExerciseCompletion<ExerciseId>[]>()
   const runCompletion = useCallback(async (): Promise<CompleteOutcome> => {
@@ -548,8 +722,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // What the finish celebrates is asked for as the workout opens: it is about
   // the time before it, and the end may be quick or have no signal. Once, because
   // a live query would read the athlete's whole history again after every set,
-  // and again only if the workout moves to another week's slot, which a swap in
-  // the chat assistant can do. An answer that comes too late isn't waited for.
+  // and again only if its exercises change, or it moves to another week's slot,
+  // which a swap in the chat assistant can do. An answer that comes too late isn't waited for.
   const convex = useConvex()
   const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
   const isOpen = isInitialized && session?.status === 'in_progress'
@@ -567,7 +741,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return () => {
       live = false
     }
-  }, [convex, isOpen, sessionId, slotKey])
+  }, [convex, isOpen, sessionId, slotKey, rowsVersion])
 
   /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {
@@ -696,6 +870,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     beforeFinish,
     updateSet,
     addSet,
+    /** Whether "+ Add set" has room: null for no limit of the day's own. */
+    setsLeftToday: setsLeftToday(setLog.completions, setLog.prescribed, setRoom),
+    /** Its exercises can be changed. Older sessions have no rows of their own. */
+    canChangeRows: !!session && 'canChangeRows' in session && session.canChangeRows === true,
+    marks,
+    dropAddedSets,
+    /** The rows the set log is for, in the session's order. */
+    rows: templateExercises,
+    /** The row in hand, by the same name. */
+    currentRowId: currentRow === undefined ? undefined : rowId(currentRow),
+    changeRows,
+    skipRest,
     next,
     complete,
     finishInBackground,

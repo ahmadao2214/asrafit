@@ -78,7 +78,7 @@ export interface RackPages {
     /** For the `SystemSheet` that holds the pages. Give it `titleRef` on every page. */
     sheet: Pick<
       SystemSheetProps,
-      'title' | 'headerLead' | 'headerAction' | 'onBack' | 'revealFocusedInput'
+      'page' | 'title' | 'headerLead' | 'headerAction' | 'onBack' | 'revealFocusedInput'
     >
     content: ReactNode
   } | null
@@ -165,6 +165,7 @@ export function useRackPages({
       ...shared,
       page: {
         sheet: {
+          page: page.at,
           title: 'How heavy does it go?',
           headerLead,
           onBack: back,
@@ -200,6 +201,7 @@ export function useRackPages({
     ...shared,
     page: {
       sheet: {
+        page: page.at,
         title: kind === 'dumbbell' ? 'Which dumbbells?' : 'Which kettlebells?',
         headerLead,
         onBack: back,

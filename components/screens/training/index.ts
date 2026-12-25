@@ -6,7 +6,7 @@ export {
   type ScheduleView,
 } from './ProgramWeekScheduleScreen'
 export { ProgramMonthScreen, type ProgramMonthScreenProps } from './ProgramMonthScreen'
-export { WorkoutDetailScreen, type WorkoutDetailScreenProps } from './WorkoutDetailScreen'
+export { WorkoutScreen, type WorkoutScreenProps } from './WorkoutScreen'
 export { WorkoutReviewScreen, type WorkoutReviewScreenProps } from './WorkoutReviewScreen'
 export { ExerciseDetailScreen, type ExerciseDetailScreenProps } from './ExerciseDetailScreen'
 export { ExecuteScreen, type ExecuteScreenProps } from './ExecuteScreen'

@@ -1,0 +1,7 @@
+url: ${VERIFY_URL}
+---
+- launchApp:
+    clearState: true
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- runFlow: ../journeys/workout-edit.yaml

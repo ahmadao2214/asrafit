@@ -14,7 +14,6 @@ import {
   exerciseDetailData,
   finishData,
   setEditData,
-  workoutDetailData,
   workoutReviewData,
   type ExecuteData,
   type ExecuteQueueData,
@@ -22,7 +21,6 @@ import {
   type FinishData,
   type PrescribedExercise,
   type SetEditData,
-  type WorkoutDetailData,
   type WorkoutReviewData,
 } from '../../../../../lib/workoutScreens'
 import type { ExerciseCompletion, SetData } from '../../../../../lib/workoutExecution'
@@ -31,33 +29,6 @@ import type { ExerciseCompletion, SetData } from '../../../../../lib/workoutExec
 // The approved picture
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const WORKOUT_DETAIL: WorkoutDetailData = {
-  context: 'Build · Week 4 of 4',
-  name: 'Lower Body Foundation',
-  meta: '45 min · 5 exercises',
-  equipment: 'Barbell · Dumbbells · Bench',
-  warmup: { summary: '4 steps · 3 min 30 s' },
-  lifts: [
-    { id: 'back-squat', name: 'Back Squat', prescription: '4 × 6', note: '135 lb' },
-    { id: 'trap-bar-deadlift', name: 'Trap Bar Deadlift', prescription: '3 × 5', note: '185 lb' },
-    {
-      id: 'single-leg-rdl',
-      name: 'Single-Leg Romanian Deadlift',
-      prescription: '3 × 8',
-      note: '30 lb · each side',
-    },
-    {
-      id: 'walking-lunge',
-      name: 'Walking Lunge',
-      prescription: '3 × 10',
-      note: '25 lb · each side',
-    },
-    { id: 'plank', name: 'Plank', prescription: '3 × 30s', note: 'Bodyweight' },
-  ],
-  notice: null,
-  primaryLabel: 'Start Workout',
-}
-
 export const WORKOUT_REVIEW: WorkoutReviewData = {
   context: 'Wed, Nov 25 · Done',
   name: 'Lower Body Foundation',
@@ -65,6 +36,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
   lifts: [
     {
       id: 'back-squat',
+      slug: 'back_squat',
       name: 'Back Squat',
       logged: '135 lb × 6, 6, 6, 6 · RPE 7',
       status: 'Done',
@@ -73,6 +45,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'trap-bar-deadlift',
+      slug: 'trap_bar_deadlift',
       name: 'Trap Bar Deadlift',
       logged: '185 lb × 5, 5, 5 · RPE 8',
       status: 'Done',
@@ -81,6 +54,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'single-leg-rdl',
+      slug: 'single_leg_rdl',
       name: 'Single-Leg Romanian Deadlift',
       logged: '30 lb × 8, 8',
       status: 'Partial',
@@ -89,6 +63,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'walking-lunge',
+      slug: 'walking_lunge',
       name: 'Walking Lunge',
       logged: '25 lb × 10, 10, 10',
       status: 'Done',
@@ -97,6 +72,7 @@ export const WORKOUT_REVIEW: WorkoutReviewData = {
     },
     {
       id: 'plank',
+      slug: 'plank',
       name: 'Plank',
       logged: '30s, 30s, 30s',
       status: 'Done',
@@ -379,32 +355,6 @@ export const SET_EDIT_NO_WEIGHT: SetEditData = setEditData({
   exercise: WORST_EXERCISES[0],
   sets: [open, open, open],
   setIndex: 0,
-})
-
-/** A paused workout on Workout detail: the button resumes it. */
-export const WORKOUT_DETAIL_PAUSED: WorkoutDetailData = workoutDetailData({
-  name: 'Power & Conditioning',
-  phaseWord: 'Sharpen',
-  week: 2,
-  minutes: 35,
-  exercises: WORST_EXERCISES,
-  warmupSummary: null,
-  primaryLabel: 'Resume Workout',
-})
-
-/** A workout from a phase the athlete hasn't reached: nothing to start. */
-export const WORKOUT_DETAIL_LOCKED: WorkoutDetailData = workoutDetailData({
-  name: 'Power & Conditioning',
-  phaseWord: 'Sharpen',
-  week: 2,
-  minutes: 35,
-  exercises: WORST_EXERCISES,
-  warmupSummary: '~8 min · 9 exercises',
-  notice: {
-    text: 'Complete your check-in to unlock Sharpen workouts.',
-    actionLabel: 'Take check-in',
-  },
-  primaryLabel: null,
 })
 
 export const EXERCISE_DETAIL_WORST: ExerciseDetailData = exerciseDetailData({

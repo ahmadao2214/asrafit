@@ -17,7 +17,7 @@ Covers #288 (Sentry on phones) and #289 (PostHog on web, and PostHog on phones).
 
 A 14–17 athlete or an unknown age never passes, and the server refuses to save their consent.
 
-Never recorded: the start screen, sign-in, First Run, the check-in, Profile, Settings, Workout details, a session review, and every sheet. The gate stops recording on those screens, and an open sheet stops it on any screen. `ReplayExcludedSurface` and the mask in `SystemSheet` also cover them, for the frames around the switch.
+Never recorded: the start screen, sign-in, First Run, the check-in, Profile, Settings, the workout before Start, a session review, and every sheet. The gate stops recording on those screens, and an open sheet stops it on any screen. `ReplayExcludedSurface` and the mask in `SystemSheet` also cover them, for the frames around the switch.
 
 On the screens that may be recorded (Today, Program, History, Execute, Training Science), all text, images and vectors are masked. Sentry can't mask a WebGPU or Skia canvas by itself, so `ReplayMask` covers the exercise figure, which shows gender, and the picture at the end of a workout, whose fist bump shows the athlete's skin tone.
 

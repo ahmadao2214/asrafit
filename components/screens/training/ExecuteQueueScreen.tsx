@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useRef } from 'react'
 import { Platform, Pressable, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowRight, Check, GripVertical } from '@tamagui/lucide-icons'
@@ -19,6 +19,7 @@ import {
 import { ExecuteView } from './ExecuteView'
 import { ReorderableList } from './ReorderableList'
 import { ListCard, MIN_TOUCH, Scrim, ROW_PRESS } from './TrainingParts'
+import { useDialogFocus } from './useDialogFocus'
 
 export interface ExecuteQueueOverlayProps {
   data: ExecuteQueueData
@@ -27,6 +28,8 @@ export interface ExecuteQueueOverlayProps {
   /** Dragged an upcoming entry from `fromUpcomingIndex` to `toUpcomingIndex`. */
   onReorderUpcoming?: (fromUpcomingIndex: number, toUpcomingIndex: number) => void
   onClose?: () => void
+  /** Change the exercises. Left out when this workout can't be changed. */
+  onEdit?: () => void
   onJump?: (id: string) => void
   testID: string
 }
@@ -118,6 +121,7 @@ function QueueDrawer({
   reorderable = false,
   onReorderUpcoming,
   onClose,
+  onEdit,
   onJump,
   testID,
 }: ExecuteQueueOverlayProps) {
@@ -125,28 +129,7 @@ function QueueDrawer({
   const roles = useSystemRoles()
   const drawerRef = useRef<unknown>(null)
 
-  // Keyboard focus entry, Escape dismissal, and focus restoration on web.
-  useEffect(() => {
-    if (Platform.OS !== 'web') return
-    const previous = document.activeElement as HTMLElement | null
-    const container = drawerRef.current as HTMLElement | null
-    const firstFocusable = container?.querySelector<HTMLElement>(
-      'button, [role="button"], [tabindex]:not([tabindex="-1"])'
-    )
-    firstFocusable?.focus()
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.preventDefault()
-        onClose?.()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      previous?.focus?.()
-    }
-  }, [onClose])
+  useDialogFocus(drawerRef, onClose)
 
   const currentIdx = data.entries.findIndex((entry) => entry.state === 'current')
   const lockedEntries = currentIdx >= 0 ? data.entries.slice(0, currentIdx + 1) : data.entries
@@ -178,6 +161,14 @@ function QueueDrawer({
           <SectionTitle testID={`${testID}-drawer-title`}>Exercises</SectionTitle>
           <Supporting numeric>{data.summary}</Supporting>
         </YStack>
+        {onEdit ? (
+          <TextAction
+            label="Edit"
+            accessibilityLabel="Edit exercises"
+            onPress={onEdit}
+            testID={`${testID}-edit`}
+          />
+        ) : null}
         <TextAction
           label="Close"
           accessibilityLabel="Close exercises"

@@ -8,6 +8,7 @@ import {
   startErrorMessage,
   startOrderArg,
 } from '../startWorkout'
+import { WORKOUT_CHANGED_MESSAGE } from '../workoutDraft'
 
 const EXERCISES = [
   { exerciseId: 'warm', section: 'warmup' },
@@ -42,7 +43,10 @@ describe('startErrorMessage', () => {
     const text = 'This workout changed. Check the equipment preview and try again.'
     const refused = new ConvexError(text)
     refused.message = '[CONVEX M(gppWorkoutSessions:startSession)] Server Error'
-    expect(startErrorMessage(refused)).toBe(text)
+    expect(startErrorMessage(refused)).toBe(WORKOUT_CHANGED_MESSAGE)
+    expect(startErrorMessage(new ConvexError(WORKOUT_CHANGED_MESSAGE))).toBe(
+      WORKOUT_CHANGED_MESSAGE
+    )
   })
 
   it('asks the athlete to try again for anything else', () => {

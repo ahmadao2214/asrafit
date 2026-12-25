@@ -27,6 +27,7 @@ import { heavierLift, type BeforeFinish, type FinishKind, type HeavierLift } fro
 import type { LiftName, LoadFields } from '../convex/suggestedLoads'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
+import { shownMinutes } from './workoutMinutes'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The contract
@@ -35,6 +36,8 @@ import { phaseWord } from './sportScreen'
 /** One lift in a list: its name, "4 × 6", and the line under the name. */
 export interface LiftRow {
   id: string
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   /** "4 × 6", or "3 × 30s". Tabular. */
   prescription: string
@@ -44,31 +47,10 @@ export interface LiftRow {
   note: string
 }
 
-export interface WorkoutNotice {
-  text: string
-  /** A text action under the notice, such as "Take assessment". */
-  actionLabel?: string
-}
-
-export interface WorkoutDetailData {
-  /** Right of Back: "Build · Week 4". */
-  context: string
-  name: string
-  /** "45 min · 5 exercises". */
-  meta: string
-  /** "Barbell · Dumbbells · Bench", or null when nothing needs bringing. */
-  equipment: string | null
-  /** The warm-up row, or null when the workout has none. */
-  warmup: { summary: string } | null
-  lifts: LiftRow[]
-  /** Why the workout can't start (a locked phase, a check-in that is due). */
-  notice: WorkoutNotice | null
-  /** "Start Workout" or "Resume Workout"; null when it can't be started. */
-  primaryLabel: string | null
-}
-
 export interface ReviewLift {
   id: string
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   /** "135 lb × 6, 6, 6, 6 · RPE 7", or "Not logged". */
   logged: string
@@ -85,7 +67,7 @@ export interface WorkoutReviewData {
   name: string
   /** "45 min · 16 sets logged". */
   meta: string
-  /** What the athlete did, each lift beside its plan. */
+  /** What the athlete did, each lift over its plan. */
   lifts: ReviewLift[]
 }
 
@@ -238,6 +220,8 @@ export interface PrescribedExercise extends LoadFields {
   /** "2.1.2" or "x.x.x" from the scaler: lower, pause, lift. */
   tempo?: string
   scaledSets?: number
+  /** The most sets the athlete's age and experience allow of it. */
+  mostSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
   percentOf1RM?: number
@@ -297,17 +281,19 @@ export function formatLoad(weight: number | null | undefined): string | null {
   return weight != null && weight > 0 ? `${weight} ${LOAD_UNIT}` : null
 }
 
+type Loaded = Pick<PrescribedExercise, 'targetWeight' | 'loadSource' | 'ownedFit' | 'eachHand'>
+
 /**
  * "135 lb", or "About 55 lb" while the load is an estimate the athlete hasn't
  * lifted yet. A weight they own is a real one to pick up, so it is never "About".
  */
-function targetLoad(exercise: PrescribedExercise): string | null {
+function targetLoad(exercise: Loaded): string | null {
   const load = formatLoad(exercise.targetWeight)
   return load && exercise.loadSource === 'estimate' && !exercise.ownedFit ? `About ${load}` : load
 }
 
 /** `targetLoad`, saying when it is the weight of each of two dumbbells: "About 55 lb each hand". */
-function targetLoadInFull(exercise: PrescribedExercise): string | null {
+export function targetLoadInFull(exercise: Loaded): string | null {
   const load = targetLoad(exercise)
   return load && exercise.eachHand ? `${load} each hand` : load
 }
@@ -415,6 +401,7 @@ export function liftRows(exercises: readonly PrescribedExercise[]): LiftRow[] {
   const ids = liftIds(exercises)
   return exercises.map((exercise, index) => ({
     id: ids[index],
+    slug: exercise.exercise?.slug,
     name: nameOf(exercise),
     prescription: prescriptionOf(exercise),
     prescriptionLabel: spokenPrescription(exercise),
@@ -445,44 +432,8 @@ export function shortDate(date: Date): string {
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Workout detail, review, exercise detail
+// Review, exercise detail
 // ─────────────────────────────────────────────────────────────────────────────
-
-export function workoutDetailData(input: {
-  name: string
-  /** "Build", "Train" or "Sharpen". */
-  phaseWord: string
-  week?: number
-  minutes?: number
-  /** Main exercises, in the athlete's order. */
-  exercises: readonly PrescribedExercise[]
-  /** "~8 min · 9 exercises", or null with no warm-up. */
-  warmupSummary: string | null
-  notice?: WorkoutNotice | null
-  primaryLabel: string | null
-}): WorkoutDetailData {
-  const { exercises } = input
-  const equipment = [
-    ...new Set(
-      exercises.flatMap((exercise) => visibleEquipment(exercise.exercise?.equipment)).map(words)
-    ),
-  ]
-  const meta = [
-    input.minutes && input.minutes > 0 ? `${input.minutes} min` : null,
-    exercises.length > 0 ? plural(exercises.length, 'exercise', 'exercises') : null,
-  ].filter(Boolean)
-
-  return {
-    context: input.week ? `${input.phaseWord} · Week ${input.week}` : input.phaseWord,
-    name: input.name,
-    meta: meta.join(' · '),
-    equipment: equipment.length > 0 ? equipment.join(' · ') : null,
-    warmup: input.warmupSummary ? { summary: input.warmupSummary } : null,
-    lifts: liftRows(exercises),
-    notice: input.notice ?? null,
-    primaryLabel: input.primaryLabel,
-  }
-}
 
 /**
  * What was logged for one exercise, in one line: "135 lb × 6, 6, 6, 6 · RPE 7".
@@ -527,6 +478,7 @@ export function loggedSummary(
 export interface CompletedExercise {
   exerciseId: string
   exerciseName: string
+  exerciseSlug?: string
   prescribedSets: number
   prescribedReps: string
   /** A timed log whose original prescription is unavailable. */
@@ -570,6 +522,7 @@ export function workoutReviewData(input: {
     const prescribed = planFor(exercise.exerciseId)
     return {
       id: `${exercise.exerciseId}-${index}`,
+      slug: exercise.exerciseSlug,
       name: exercise.exerciseName,
       // In the unit the session showed while it was logged, the plan line's own:
       // an older backend reports the template's reps here, as it is today
@@ -839,9 +792,13 @@ export function executeData(input: {
   /** Main exercises, in the athlete's order. */
   exercises: readonly PrescribedExercise[]
   position: number
+  /** The position Next goes to, -1 for none. Left out, the first one after `position`. */
+  next?: number
   /** The set log of the exercise in hand. */
   sets: readonly SetData[]
   rest: RestReading | null
+  /** Sets the day can still take. Null, or left out, for no limit. */
+  setsLeftToday?: number | null
 }): ExecuteData {
   const { exercises, position, sets } = input
   const exercise = exercises[position]
@@ -849,7 +806,10 @@ export function executeData(input: {
   // A count the prescription states with its own unit is read as a number
   const plainReps = isPlainReps(reps)
   const current = nextSetIndex(sets)
-  const nextExercise = exercises.find((row, i) => i > position && !row.equipmentSkipped)
+  const nextExercise =
+    input.next === undefined
+      ? exercises.find((row, i) => i > position && !row.equipmentSkipped)
+      : exercises[input.next]
   const isLast = !nextExercise
 
   const rows = sets.map((set, index): ExecuteSetRow => {
@@ -889,7 +849,7 @@ export function executeData(input: {
       value: `${position + 1}/${exercises.length}`,
       accessibilityLabel: `Exercises, ${position + 1} of ${exercises.length}. Open list to reorder.`,
     },
-    canAddSet: canAddSet(sets.length, setsOf(exercise)),
+    canAddSet: canAddSet(sets.length, exercise, input.setsLeftToday),
   }
 }
 

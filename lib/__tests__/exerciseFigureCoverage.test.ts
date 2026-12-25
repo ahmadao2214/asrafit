@@ -1,8 +1,12 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { MOTION_BASE64 } from '../../assets/exercise-figure'
 import { HOME_SWAPS, TEST_SWAPS } from '../../convex/equipmentCatalog'
 import { alternatives } from '../../convex/exerciseSelection'
 import { DAYS, generateTemplate, PHASES, SKILL_LEVELS, WEEKS } from '../../convex/generateTemplates'
 import { EXERCISES } from '../../convex/seedData'
+import { POSES } from '../../scripts/exercise-art/poses'
+import { STRIP_ATHLETES, STRIP_LAYERS, stripSize } from '../exercisePictureStrip'
 import { FIGURE_MOTION_PENDING, figureClipForSlug } from '../exerciseFigure/clips'
 
 const CATEGORIES = [1, 2, 3, 4, 5, 6, 7] as const
@@ -65,5 +69,53 @@ describe('exercise figure coverage of generated workouts', () => {
   it('lists as pending only exercises that still reach a workout without a figure', () => {
     const figureless = new Set(slugs.filter((slug) => !hasFigure(slug)))
     expect(FIGURE_MOTION_PENDING.filter((slug) => !figureless.has(slug))).toEqual([])
+  })
+})
+
+describe('exercise pictures', () => {
+  const FILES = resolve(__dirname, '../../assets/images/exercises')
+  // Read, not imported: Bun can't load the images it requires
+  const list = readFileSync(resolve(__dirname, '../exercisePictures.ts'), 'utf8')
+  const listed = [...list.matchAll(/^  '?(\w+)'?:\s+require/gm)].map(([, slug]) => slug)
+
+  it('has one for every exercise', () => {
+    // Give a slug here a pose in scripts/exercise-art/poses.ts and run build.ts beside it.
+    expect(EXERCISES.map(({ slug }) => slug).filter((slug) => !listed.includes(slug))).toEqual([])
+  })
+
+  it('is drawn from the poses as they are listed, with no file left over', () => {
+    expect(listed.sort()).toEqual(Object.keys(POSES).sort())
+    const expected = Object.keys(POSES).map((slug) => `${slug.replaceAll('_', '-')}.webp`)
+    expect(readdirSync(FILES).sort()).toEqual(expected.sort())
+    const required = [...list.matchAll(/exercises\/([\w-]+\.webp)/g)].map(([, file]) => file)
+    expect(required.sort()).toEqual(expected)
+  })
+
+  it('is cut where the files were drawn to be cut', () => {
+    // Change the layout and every file has to be drawn again
+    expect(STRIP_ATHLETES).toEqual(['standard', 'female'])
+    expect(STRIP_LAYERS).toEqual(['skin', 'whiteboard', 'chalkboard'])
+    const { width, height } = stripSize(144)
+    const others = readdirSync(FILES).filter((name) => {
+      // A WebP with transparency keeps its size, less one, in its first header
+      const file = readFileSync(resolve(FILES, name))
+      return file.readUIntLE(24, 3) + 1 !== width || file.readUIntLE(27, 3) + 1 !== height
+    })
+    expect(others).toEqual([])
+  })
+
+  it('never gives two exercises an identical file', () => {
+    // Several share a motion, so each needs its own moment or side of it. Look at the sheet for
+    // two that differ and still look the same.
+    const seen = new Map<string, string>()
+    const twins: string[][] = []
+    for (const slug of Object.keys(POSES)) {
+      const file = resolve(FILES, `${slug.replaceAll('_', '-')}.webp`)
+      const bytes = readFileSync(file).toString('base64')
+      const twin = seen.get(bytes)
+      if (twin) twins.push([twin, slug])
+      seen.set(bytes, slug)
+    }
+    expect(twins).toEqual([])
   })
 })

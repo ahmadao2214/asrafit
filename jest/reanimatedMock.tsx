@@ -48,6 +48,23 @@ export function useDerivedValue<T>(fn: () => T) {
   derived.set(fn())
   return derived
 }
+/** Nothing moves by itself here, so there is nothing to react to. */
+export const useAnimatedReaction = () => {}
+/** Layout animations: a view is where it is, at once. */
+export class Keyframe {
+  duration() {
+    return this
+  }
+}
+class Transition {
+  duration() {
+    return this
+  }
+  easing() {
+    return this
+  }
+}
+export const LinearTransition = new Transition()
 /** The event reaches the handler as it does on the UI thread: without its wrapper. */
 export function useAnimatedScrollHandler<T>(onScroll: (event: T) => void) {
   return ({ nativeEvent }: NativeSyntheticEvent<T>) => onScroll(nativeEvent)

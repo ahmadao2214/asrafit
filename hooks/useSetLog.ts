@@ -5,8 +5,10 @@ import { mainTemplateIndices } from '../lib/executionOrder'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import {
   appendSet,
+  canAddSet,
   dropUnloggedExtras,
   logSet as writeSet,
+  setsLeftToday,
   withWarmupRecords,
   type ExecutionExercise,
   type ExerciseCompletion,
@@ -23,6 +25,13 @@ export const AUTOSAVE_RETRY_MAX_MS = 30_000
 export const isConflict = (error: unknown) =>
   error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT
 
+const mainExercises = <TId extends string>(
+  rows: readonly ExecutionExercise<TId>[] | undefined
+): ExecutionExercise<TId>[] => (rows ? mainTemplateIndices(rows).map((index) => rows[index]) : [])
+
+const prescribedSets = (row: Pick<ExecutionExercise, 'sets' | 'scaledSets'>) =>
+  row.scaledSets ?? row.sets ?? 1
+
 export interface SetLogSave<TId extends string> {
   exercises: ExerciseCompletion<TId>[]
   exerciseOrder?: number[]
@@ -38,6 +47,7 @@ export interface SetLogSave<TId extends string> {
  */
 export function useSetLog<TId extends string>({
   templateExercises,
+  setRoom,
   order,
   ready,
   endedRef,
@@ -46,6 +56,8 @@ export function useSetLog<TId extends string>({
   onOrderSaved,
 }: {
   templateExercises: readonly ExecutionExercise<TId>[] | undefined
+  /** Sets the day takes past the prescribed ones, null for no limit. */
+  setRoom: number | null
   /**
    * A reorder made here that the server hasn't acknowledged: saved with the
    * sets. Null (or empty) when the server's order stands, so a save leaves
@@ -74,23 +86,22 @@ export function useSetLog<TId extends string>({
   const extraSlots = useRef<number[][]>([])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  /** Sets prescribed for each main exercise, in template order (the slots). */
-  const prescribed = useMemo(
-    () =>
-      templateExercises
-        ? mainTemplateIndices(templateExercises).map((index) => {
-            const exercise = templateExercises[index]
-            return exercise.scaledSets ?? exercise.sets ?? 1
-          })
-        : [],
-    [templateExercises]
-  )
+  /** The main exercises, in template order (the slots), and the sets prescribed for each. */
+  const mains = useMemo(() => mainExercises(templateExercises), [templateExercises])
+  const prescribed = useMemo(() => mains.map(prescribedSets), [mains])
 
+  /** `rows`: the exercises `saved` lines up with, when they aren't the ones on screen yet. */
   const load = useCallback(
-    (saved: ExerciseCompletion<TId>[], warmup: WarmupRecords<TId> | null, reserved?: number[]) => {
+    (
+      saved: ExerciseCompletion<TId>[],
+      warmup: WarmupRecords<TId> | null,
+      reserved?: number[],
+      rows: readonly ExecutionExercise<TId>[] | undefined = templateExercises
+    ) => {
+      const counts = mainExercises(rows).map(prescribedSets)
       warmupRef.current = warmup
       extraSlots.current = saved.map((row, slot) => {
-        const count = prescribed[slot] ?? row.sets.length
+        const count = counts[slot] ?? row.sets.length
         let visible = count
         const positions = row.sets
           .slice(count)
@@ -98,9 +109,26 @@ export function useSetLog<TId extends string>({
         while (positions.length + count < (reserved?.[slot] ?? 0)) positions.push(-1)
         return positions
       })
-      setCompletions(dropUnloggedExtras(saved, prescribed) as ExerciseCompletion<TId>[])
+      setCompletions(dropUnloggedExtras(saved, counts) as ExerciseCompletion<TId>[])
     },
-    [prescribed]
+    [templateExercises]
+  )
+
+  /**
+   * The rows changed while the log is open: `saved` is this log on the new
+   * ones. A warm-up that is done stays done, and nothing is saved for it.
+   */
+  const reload = useCallback(
+    (
+      rows: readonly ExecutionExercise<TId>[],
+      saved: ExerciseCompletion<TId>[],
+      warmup: WarmupRecords<TId> | null,
+      reserved: number[]
+    ) => {
+      const { done = false, skipped } = warmupRef.current ?? {}
+      load(saved, warmup && { ...warmup, done, skipped }, reserved, rows)
+    },
+    [load]
   )
 
   const payload = useCallback(
@@ -255,15 +283,17 @@ export function useSetLog<TId extends string>({
     setCompletions((prev) => writeSet(prev, slot, setIndex, data) as ExerciseCompletion<TId>[])
   }, [])
 
-  /** "+ Add set": one open set on the exercise in `slot`, up to the cap. */
+  /** "+ Add set": one open set on the exercise in `slot`, while it and the day have room. */
   const addSet = useCallback(
     (slot: number | undefined, set: SetData) => {
-      if (slot === undefined) return
-      setCompletions(
-        (prev) => appendSet(prev, slot, set, prescribed[slot] ?? 1) as ExerciseCompletion<TId>[]
-      )
+      setCompletions((prev) => {
+        if (slot === undefined || !prev[slot] || !mains[slot]) return prev
+        const left = setsLeftToday(prev, prescribed, setRoom)
+        if (!canAddSet(prev[slot].sets.length, mains[slot], left)) return prev
+        return appendSet(prev, slot, set) as ExerciseCompletion<TId>[]
+      })
     },
-    [prescribed]
+    [mains, prescribed, setRoom]
   )
 
   /** Drop the added sets left unlogged, on every exercise but the one in `keepSlot`. */
@@ -291,6 +321,7 @@ export function useSetLog<TId extends string>({
     /** Sets prescribed for each slot of `completions`. */
     prescribed,
     load,
+    reload,
     logSet,
     addSet,
     dropExtras,

@@ -71,6 +71,17 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: 'profile-weights-rack-53|24 kilograms, 53 pounds, one'
 - takeScreenshot: 03-kettlebells
+# Up and down on the rack scrolls the sheet and picks nothing.
+- repeat:
+    while:
+      notVisible:
+        id: 'profile-weights-done|Done'
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 45%
+          duration: 500
 - tapOn:
     id: 'profile-weights-done|Done'
 - extendedWaitUntil:

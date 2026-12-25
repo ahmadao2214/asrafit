@@ -16,6 +16,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { alignCompletionsToTemplate, isWarmupExercise } from '../lib/executionOrder'
 import { ownedFitValidator } from './equipmentValidators'
 import type { PrescribedFields } from './intensityScaling'
+import { canSwapBarForPair } from './relatedLoads'
 import type { LoadFields } from './suggestedLoads'
 
 export const sectionValidator = v.union(
@@ -91,6 +92,14 @@ export const sessionRowValidator = v.object({
   isBodyweight: v.boolean(),
   // Skipped at Start: the equipment for it isn't there
   equipmentSkipped: v.optional(v.literal(true)),
+  // Not in this workout: its time went, or the athlete took it out. It keeps
+  // its place in the list and the plan's sets, and no screen shows it
+  dropped: v.optional(v.literal(true)),
+  // The plan's own numbers, where the athlete or the dial changed them
+  plannedSets: v.optional(v.number()),
+  plannedRestSeconds: v.optional(v.number()),
+  // Not one of the plan's: the athlete or the dial added it
+  joined: v.optional(v.literal(true)),
 })
 
 export type SessionRow = Infer<typeof sessionRowValidator>
@@ -101,7 +110,14 @@ type ShownRow = Pick<
   'exerciseId' | 'section' | 'warmupPhase' | 'notes' | 'orderIndex'
 > &
   PrescribedFields &
-  LoadFields
+  LoadFields &
+  RowOrigin
+
+/** How a row differs from the plan's. */
+export type RowOrigin = Pick<
+  Infer<typeof sessionRowValidator>,
+  'dropped' | 'joined' | 'plannedSets' | 'plannedRestSeconds'
+>
 
 /** The rows Start showed, ready to save. */
 export function rowsToSave(
@@ -130,8 +146,32 @@ export function rowsToSave(
     hasOneRepMax: row.hasOneRepMax,
     isBodyweight: row.isBodyweight,
     ...(skipped.has(i) && { equipmentSkipped: true as const }),
+    ...(row.dropped && { dropped: true as const }),
+    ...(row.joined && { joined: true as const }),
+    ...(row.plannedSets !== undefined && { plannedSets: row.plannedSets }),
+    ...(row.plannedRestSeconds !== undefined && { plannedRestSeconds: row.plannedRestSeconds }),
   }))
 }
+
+/** A main row's entry in the session's `scalingSnapshot.prescriptions`. */
+export const prescriptionOf = (
+  row: Pick<ShownRow, 'exerciseId' | 'hasOneRepMax' | 'targetWeight'> &
+    LoadFields & { exercise?: Pick<Doc<'exercises'>, 'slug'> },
+  sourceId: Id<'exercises'>,
+  maxes: Readonly<Record<string, number>>
+) => ({
+  sourceId,
+  exerciseId: row.exerciseId,
+  oneRepMax: row.hasOneRepMax ? maxes[row.exerciseId] : undefined,
+  ...(row.loadSource &&
+    row.targetWeight !== undefined && {
+      suggested: { weight: row.targetWeight, source: row.loadSource, from: row.estimatedFrom },
+    }),
+  unfitted: row.unfitted,
+  // A lift done with a bar or dumbbells says which, even when it is the
+  // bar: one that doesn't is from before the app asked
+  eachHand: row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),
+})
 
 /** Saved rows in the shape every screen reads, with each exercise's catalogue entry. */
 export function shownRows(
@@ -181,5 +221,7 @@ export function matchesPlan(
 
 /** The first saved main row for an exercise. */
 export function savedMainRow(session: Pick<SessionWithRows, 'rows'>, exerciseId: Id<'exercises'>) {
-  return session.rows?.find((row) => row.exerciseId === exerciseId && !isWarmupExercise(row))
+  return session.rows?.find(
+    (row) => row.exerciseId === exerciseId && !row.dropped && !isWarmupExercise(row)
+  )
 }

@@ -20,6 +20,8 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
    * the only order a save sends. null when the server's order stands.
    */
   const [unsavedOrder, setUnsavedOrder] = useState<number[] | null>(null)
+  /** Exercises before the one in hand that have open sets again: Next leads back before Finish. */
+  const [behind, setBehind] = useState<readonly number[]>([])
 
   // Gesture handlers are built once, so they read the live values from refs
   const positionRef = useRef(position)
@@ -41,6 +43,7 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     unsavedRef.current = null
     setOrder(orderRef.current)
     setUnsavedOrder(null)
+    setBehind([])
     setPosition(startPosition)
     positionRef.current = startPosition
   }, [])
@@ -48,7 +51,11 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
   const goTo = useCallback((next: number) => setPosition(next), [])
 
   // Swipes, accessibility actions and Next all follow the same remaining lifts.
-  const next = exercises.findIndex((row, i) => i > position && !row.equipmentSkipped)
+  const inHand = order[position]
+  if (behind.includes(inHand)) setBehind(behind.filter((index) => index !== inHand))
+  const ahead = exercises.findIndex((row, i) => i > position && !row.equipmentSkipped)
+  const next =
+    ahead >= 0 ? ahead : order.findIndex((index, i) => i < position && behind.includes(index))
   let previous = position - 1
   while (previous >= 0 && exercises[previous]?.equipmentSkipped) previous--
   const stepBack = useCallback(() => {
@@ -90,6 +97,45 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     return true
   }, [])
 
+  /**
+   * The exercises themselves changed: their new order, with the lift in hand
+   * kept in hand. Taken out, the one after it is. One ahead of it that joined,
+   * as before the cooldown, or was over and has open sets again (`reopened`),
+   * comes first, or after the last one when the athlete is in the middle of a
+   * lift (`stays`): nothing else would lead back to it. One `skipped` for its
+   * equipment is passed by, unless that is all there is. A reorder made here
+   * is part of `next` already.
+   */
+  const replace = useCallback(
+    (
+      next: readonly number[],
+      reopened: readonly number[],
+      stays: boolean,
+      skipped: readonly number[] = []
+    ) => {
+      const inHand = orderRef.current[positionRef.current]
+      const upcoming = orderRef.current.slice(positionRef.current)
+      const open = next.filter((index) => index === inHand || !skipped.includes(index))
+      const places = open.length > 0 ? open : next
+      const at = next.indexOf(upcoming.find((index) => places.includes(index)) ?? inHand)
+      const isNewWork = (index: number) =>
+        !orderRef.current.includes(index) || reopened.includes(index)
+      const newWork = next.filter((index, i) => (at < 0 || i < at) && isNewWork(index))
+      // With nothing left to stay on, the new work is next
+      const isStaying = stays && at >= 0
+      const back = isStaying || newWork.length === 0 ? -1 : next.indexOf(newWork[0])
+      if (isStaying) setBehind((was) => [...was, ...newWork])
+      orderRef.current = [...next]
+      positionRef.current =
+        back >= 0 ? back : at >= 0 ? at : Math.max(0, next.indexOf(places[places.length - 1]))
+      if (unsavedRef.current) unsavedRef.current = orderRef.current
+      setOrder(orderRef.current)
+      setUnsavedOrder(unsavedRef.current)
+      setPosition(positionRef.current)
+    },
+    []
+  )
+
   /** A save that sent `savedOrder` succeeded: the server has it, unless the athlete moved on. */
   const acknowledge = useCallback((savedOrder: readonly number[]) => {
     if (!unsavedRef.current || !sameOrder(unsavedRef.current, savedOrder)) return
@@ -109,12 +155,15 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     current: exercises[position] as E | undefined,
     isFirst: previous < 0,
     isLast: next < 0,
+    /** The position Next goes to, -1 after the last. */
+    next,
     load,
     goTo,
     stepBack,
     stepForward,
     reorder,
     adopt,
+    replace,
     acknowledge,
   }
 }

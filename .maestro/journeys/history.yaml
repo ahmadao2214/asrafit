@@ -163,7 +163,7 @@ url: ${VERIFY_URL}
 - assertVisible: ".* · Done"
 - assertVisible: "45 min · .*sets? logged"
 - assertNotVisible: "Do workout again"
-# One list, no Review | Preview tabs: each lift shows its plan beside what was done
+# One list, no Review | Preview tabs: each lift shows its plan under what was done
 - assertNotVisible: "Preview"
 - assertVisible: "Plan .*"
 # A completed lift has a check, with Done in the row label on web.

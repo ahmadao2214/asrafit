@@ -39,6 +39,7 @@ const PROP_KINDS: (PropKind | undefined)[] = [
   'knee_band',
   'chest_band',
   'foot_band',
+  'weight_plate',
 ]
 const ENV_KINDS: (EnvKind | undefined)[] = [
   null,
@@ -60,6 +61,7 @@ const ENV_KINDS: (EnvKind | undefined)[] = [
   'tank',
   'cable_station',
   'band_post',
+  'ankle_bar',
 ]
 
 export const MODE_POS = 0
@@ -311,7 +313,9 @@ export function decodeMotion(bytes: Uint8Array): Motion {
                         ? d3 > 0
                         : env === 'cable_station' || env === 'band_post'
                           ? d0 > 0
-                          : true
+                          : env === 'ankle_bar'
+                            ? d0 > 0 && d1 > 0
+                            : true
       if (!dimsOk) throw new Error('wfm: bad env dims')
     }
   }

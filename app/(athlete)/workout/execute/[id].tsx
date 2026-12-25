@@ -148,6 +148,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
       <WarmupScreen
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         steps={screen.warmup.steps}
         minutes={screen.warmup.minutes}
         onComplete={screen.warmup.finish}
@@ -192,6 +193,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     <ExecuteScreen
       sport={sport}
       scheme={scheme}
+      athlete={athlete}
       testID="execute"
       feedback={{
         screen: 'workout_execute',

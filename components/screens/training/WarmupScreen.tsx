@@ -16,6 +16,7 @@ import {
   type WarmupPhaseGroup,
   type WarmupStep,
 } from '../../../hooks/useWarmupSequence'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
@@ -33,7 +34,8 @@ import {
   spaceActivates,
   useSystemRoles,
 } from '../../system'
-import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
+import { ExercisePicture } from './ExercisePicture'
+import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen, WordsAndValue } from './TrainingParts'
 
 export interface WarmupResult {
   skipped: boolean
@@ -46,6 +48,8 @@ export interface WarmupScreenProps {
   scheme?: Scheme
   steps: readonly WarmupStep[]
   minutes: number
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   onComplete?: (result: WarmupResult) => void
   onBack?: () => void
   /** What feedback sent from the warm-up names. */
@@ -66,8 +70,10 @@ const COLLAPSE = LayoutAnimation.create(
 /** The check arrives: fast ease-out, from 0.8 scale, never from 0. */
 const TICK_MS = 160
 const TICK_EASING = Easing.bezier(0.32, 0.72, 0, 1)
-/** 16pt card padding + 24pt tick + 12pt gap: step names line up under the phase name. */
-const STEP_INDENT = 52
+/** The tick and the steps' pictures share one column, so step names line up under the phase name. */
+const PICTURE = 40
+/** 16pt card padding + the column + 12pt gap. */
+const STEP_INDENT = 16 + PICTURE + 12
 
 /** A 24pt ring that fills with a check in the marker colour once the phase is done. */
 function PhaseTick({ done, animate }: { done: boolean; animate: boolean }) {
@@ -124,6 +130,7 @@ function PhaseCard({
   done,
   animate,
   onToggle,
+  athlete,
   sport,
   scheme,
   testID,
@@ -133,6 +140,7 @@ function PhaseCard({
   done: boolean
   animate: boolean
   onToggle: () => void
+  athlete?: Athlete
   sport: Sport | string
   scheme: Scheme
   testID: string
@@ -156,6 +164,7 @@ function PhaseCard({
           ...ROW_PRESS,
           minHeight: 56,
           paddingHorizontal: 16,
+          paddingVertical: 8,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,
@@ -165,13 +174,21 @@ function PhaseCard({
           borderWidth: 0,
         })}
       >
-        <PhaseTick done={done} animate={animate} />
-        <Body fontWeight="600" flex={1} opacity={done ? MUTED_OPACITY : 1}>
-          {group.label}
-        </Body>
-        <Supporting numeric shrink={0} testID={`${testID}-phase-${phaseIndex}-status`}>
-          {done ? 'Done' : count}
-        </Supporting>
+        <YStack width={PICTURE} items="center" shrink={0}>
+          <PhaseTick done={done} animate={animate} />
+        </YStack>
+        <WordsAndValue
+          testID={`${testID}-phase-${phaseIndex}-words`}
+          value={
+            <Supporting numeric shrink={1} testID={`${testID}-phase-${phaseIndex}-status`}>
+              {done ? 'Done' : count}
+            </Supporting>
+          }
+        >
+          <Body fontWeight="600" opacity={done ? MUTED_OPACITY : 1}>
+            {group.label}
+          </Body>
+        </WordsAndValue>
       </Pressable>
 
       {done
@@ -185,18 +202,31 @@ function PhaseCard({
               <XStack
                 testID={`${testID}-step-${index}`}
                 minH={48}
-                pl={STEP_INDENT}
+                pl="$4"
                 pr="$4"
-                py="$2"
+                py="$1.5"
                 gap="$3"
                 items="center"
                 accessible
                 accessibilityLabel={`${step.name}, ${warmupStepPrescription(step)}`}
               >
-                <Body flex={1}>{step.name}</Body>
-                <Supporting numeric shrink={0}>
-                  {warmupStepPrescription(step)}
-                </Supporting>
+                <ExercisePicture
+                  slug={step.slug}
+                  athlete={athlete}
+                  scheme={scheme}
+                  size={PICTURE}
+                  testID={`${testID}-step-${index}-picture`}
+                />
+                <WordsAndValue
+                  testID={`${testID}-step-${index}-words`}
+                  value={
+                    <Supporting numeric shrink={1}>
+                      {warmupStepPrescription(step)}
+                    </Supporting>
+                  }
+                >
+                  <Body>{step.name}</Body>
+                </WordsAndValue>
               </XStack>
             </YStack>
           ))}
@@ -209,6 +239,7 @@ function WarmupScreenInner({
   scheme,
   steps,
   minutes,
+  athlete,
   onComplete,
   onBack,
   feedback,
@@ -314,6 +345,7 @@ function WarmupScreenInner({
               done={donePhases.has(group.key)}
               animate={animate}
               onToggle={() => togglePhase(group.key)}
+              athlete={athlete}
               sport={sport}
               scheme={scheme}
               testID={testID}

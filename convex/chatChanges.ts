@@ -33,6 +33,7 @@ import {
 } from './chatHandsCore'
 import { ExerciseUnavailable } from './exerciseSelection'
 import { isPhaseUnlocked } from './phaseUnlocks'
+import { templateWeekAt } from './weekPlan'
 import { loadProgramCompletion } from './programCompletion'
 import { focusRefusal, saveTodayFocus, todayWorkoutFor } from './scheduleOverrides'
 import { slotDates } from './slotDates'
@@ -275,7 +276,7 @@ async function nextWorkoutWith(ctx: QueryCtx, who: Athlete, equipmentSetup: Equi
   const template = completion.workoutAt(next)!
   const rowsWith = (setup: EquipmentSetup | undefined) =>
     resolvedRows(ctx, { user, program: { ...program, equipmentSetup: setup } }, template, {
-      week: next.week,
+      templateWeek: templateWeekAt(program, next),
       weights: false,
     })
   try {

@@ -1,31 +1,33 @@
 import React from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
-import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
+import { TYPE_SCALE } from '../../../lib/typeScale'
 import type { ReviewLift, WorkoutReviewData } from '../../../lib/workoutScreens'
 import type { FeedbackOrigin } from '../../feedback'
 import {
   Body,
   Display,
-  StatusNote,
+  MAX_FONT_SCALE,
   Supporting,
   SystemThemeProvider,
   TextAction,
+  useFontScale,
   useSystemRoles,
 } from '../../system'
-import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
+import { ExercisePicture } from './ExercisePicture'
+import { DetailTopBar, ListCard, TrainingScreen, WordsAndValue } from './TrainingParts'
 
 export interface WorkoutReviewScreenProps {
   sport?: Sport | string
   scheme?: Scheme
   data: WorkoutReviewData
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   onBack?: () => void
   /** Left out when the workout can't be done again (a locked phase). */
   onDoAgain?: () => void
-  /** That start is on its way, and once it is slow a line says so. */
-  starting?: boolean
-  startSlow?: boolean
   /** The flag at the end of the top bar, and the workout its feedback names. */
   feedback?: FeedbackOrigin
   testID?: string
@@ -37,13 +39,25 @@ function liftLabel(lift: ReviewLift): string {
 }
 
 /**
- * One lift: what the athlete did on the left (the name, the logged line, and
- * for a Partial lift what fell short), how it went on the right (the status,
- * the plan under it). The name and the status lead; the rest supports.
+ * One lift: the name, what the athlete logged, for a Partial lift what fell
+ * short, and the plan under them to compare. How it went is on the right. The
+ * name and the status lead; the rest supports.
  */
-function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
+function ReviewRow({
+  lift,
+  athlete,
+  scheme,
+  testID,
+}: {
+  lift: ReviewLift
+  athlete?: Athlete
+  scheme: Scheme
+  testID: string
+}) {
   const roles = useSystemRoles()
   const done = lift.status === 'Done'
+  // The check is centred on the name's first line, which grows with the text
+  const nameLine = TYPE_SCALE.body.lineHeight * Math.min(useFontScale(), MAX_FONT_SCALE.running)
   return (
     <ListCard testID={`${testID}-lift-${lift.id}`}>
       <XStack
@@ -55,7 +69,23 @@ function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
         accessible
         accessibilityLabel={liftLabel(lift)}
       >
-        <YStack flex={1} minW={0} gap="$0.5">
+        <ExercisePicture
+          slug={lift.slug}
+          athlete={athlete}
+          scheme={scheme}
+          testID={`${testID}-lift-${lift.id}-picture`}
+        />
+        <WordsAndValue
+          align="flex-start"
+          testID={`${testID}-lift-${lift.id}-words`}
+          value={
+            done ? null : (
+              <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
+                {lift.status}
+              </Body>
+            )
+          }
+        >
           <Body fontWeight="600">{lift.name}</Body>
           <Supporting numeric testID={`${testID}-lift-${lift.id}-logged`}>
             {lift.logged}
@@ -65,23 +95,23 @@ function ReviewRow({ lift, testID }: { lift: ReviewLift; testID: string }) {
               {lift.shortfall}
             </Supporting>
           ) : null}
-        </YStack>
-        <YStack items="flex-end" gap="$0.5" shrink={0} maxW="45%">
-          {done ? (
-            <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
-              <Check size={18} color={roles.words} />
-            </YStack>
-          ) : (
-            <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
-              {lift.status}
-            </Body>
-          )}
           {lift.plan ? (
-            <Supporting numeric text="right" testID={`${testID}-lift-${lift.id}-plan`}>
+            <Supporting numeric testID={`${testID}-lift-${lift.id}-plan`}>
               {lift.plan}
             </Supporting>
           ) : null}
-        </YStack>
+        </WordsAndValue>
+        {/* The check is small enough to keep its place on the right in any text size */}
+        {done ? (
+          <YStack
+            aria-hidden
+            height={nameLine}
+            justify="center"
+            testID={`${testID}-lift-${lift.id}-done`}
+          >
+            <Check size={18} color={roles.words} />
+          </YStack>
+        ) : null}
       </XStack>
     </ListCard>
   )
@@ -91,10 +121,9 @@ function WorkoutReviewInner({
   sport,
   scheme,
   data,
+  athlete,
   onBack,
   onDoAgain,
-  starting = false,
-  startSlow = false,
   feedback,
   testID,
 }: Required<Pick<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -107,32 +136,22 @@ function WorkoutReviewInner({
         <Body numeric>{data.meta}</Body>
       </YStack>
 
-      {/* One list: each lift beside its plan. No plan line when the workout is gone. */}
+      {/* One list: each lift over its plan. No plan line when the workout is gone. */}
       <YStack gap="$2" testID={`${testID}-lifts`}>
         {data.lifts.map((lift) => (
-          <ReviewRow key={lift.id} lift={lift} testID={testID} />
+          <ReviewRow key={lift.id} lift={lift} athlete={athlete} scheme={scheme} testID={testID} />
         ))}
       </YStack>
 
       {onDoAgain ? (
-        <YStack>
-          <TextAction
-            label="Do workout again"
-            onPress={onDoAgain}
-            disabled={starting}
-            testID={`${testID}-again`}
-          />
-          {startSlow ? (
-            <StatusNote testID={`${testID}-start-slow`}>{STILL_STARTING}</StatusNote>
-          ) : null}
-        </YStack>
+        <TextAction label="Do workout again" onPress={onDoAgain} testID={`${testID}-again`} />
       ) : null}
     </TrainingScreen>
   )
 }
 
 /**
- * Workout detail, completed review (Instrument). No play. Each lift reads
+ * The review of a finished workout (Instrument). No play. Each lift reads
  * Done in the words colour; the only action is text.
  */
 export function WorkoutReviewScreen({

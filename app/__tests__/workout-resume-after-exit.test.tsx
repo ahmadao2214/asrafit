@@ -115,6 +115,7 @@ jest.mock('convex/react', () => {
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
+    sessionEdits: { forSession: 'forSession', save: 'saveRows' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',

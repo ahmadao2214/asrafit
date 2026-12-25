@@ -36,6 +36,7 @@ import {
 import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
+import { clearDrafts } from './draftStore'
 import { athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
 import { isOpenDate } from './targetDate'
 import { isHeld, localDayOf, programStreak } from './streak'
@@ -286,7 +287,7 @@ export const getProgressSummary = query({
     const uniqueExerciseIds = new Set<string>()
     for (const session of completedSessions) {
       for (const exercise of session.exercises) {
-        if (exercise.completed) {
+        if (exercise.completed && !exercise.skipped) {
           uniqueExerciseIds.add(exercise.exerciseId)
         }
       }
@@ -1121,6 +1122,7 @@ export const deleteProgram = mutation({
       .first()
 
     if (program) {
+      await clearDrafts(ctx, program._id)
       await ctx.db.delete(program._id)
     }
 
@@ -1612,6 +1614,7 @@ export const completeReassessment = mutation({
       programUpdate.skillLevel = newSkillLevel
     }
 
+    await clearDrafts(ctx, program._id)
     // The new block starts clean: drop a workout picked for today in the old
     // block, and moved dates for this phase and later ones, which were placed
     // against the old block's calendar

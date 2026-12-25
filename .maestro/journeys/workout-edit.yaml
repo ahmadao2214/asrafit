@@ -1,0 +1,331 @@
+url: ${VERIFY_URL}
+---
+# Change a workout before Start (#372): its time, then its exercises, then start it
+# from Today and find it as changed in History. The equipment persona's first workout
+# is always Back Squat, Trap Bar Deadlift, Walking Lunge … in 45 minutes.
+#
+# A control with a label is found by that label on web and by its testID on a phone,
+# so each id takes either. That proves a control is there, not what its label says: where the
+# words matter (the time, the sets, "Set by you"), the id is the label alone. This flow is web only.
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- runFlow: ../subflows/_evidence-start.yaml
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
+- extendedWaitUntil:
+    visible:
+      id: "Back Squat\\. 3 sets of .+"
+    timeout: 30000
+- assertVisible:
+    id: "45 minutes\\. Open the clock"
+- assertNotVisible: 'Undo'
+- takeScreenshot: 01-as-planned
+
+# Type 90: exercises join, in the overtime colour, and the clock says so
+- tapOn:
+    id: "45 minutes\\. Open the clock"
+- tapOn:
+    id: 'workout-clock-type|Type the minutes'
+- extendedWaitUntil:
+    visible:
+      id: "workout-clock-field|Minutes, \\d+ to \\d+"
+    timeout: 10000
+- inputText: '90'
+- takeScreenshot: 02-typing
+- tapOn:
+    id: 'workout-clock-done|Done'
+- extendedWaitUntil:
+    visible: "\\d+ exercises added to reach 90 min\\."
+    timeout: 15000
+- assertVisible:
+    id: workout-clock-overtime
+- takeScreenshot: 03-overtime
+# A tap on the list closes the clock and still opens the row
+- repeat:
+    while:
+      notVisible:
+        id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. .+"
+    times: 6
+    commands:
+      - swipe:
+          start: 50%, 22%
+          end: 50%, 38%
+          duration: 400
+# The loop ends at the first pixel of the row, and a tap needs more of it
+- swipe:
+    start: 50%, 22%
+    end: 50%, 30%
+    duration: 400
+- tapOn:
+    id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. .+"
+- extendedWaitUntil:
+    visible:
+      id: workout-clock-strip
+    timeout: 10000
+- assertVisible:
+    id: workout-lift-side_plank_hip_dip-sets-value
+    text: '3'
+- tapOn:
+    id: 'workout-lift-side_plank_hip_dip-sets-more|More sets'
+- assertVisible:
+    id: workout-lift-side_plank_hip_dip-sets-value
+    text: '4'
+- takeScreenshot: 04-one-changed
+- tapOn:
+    id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. .+"
+- assertNotVisible:
+    id: workout-lift-side_plank_hip_dip-sets-value
+
+# Down to 45: what the app added leaves, and the one that was changed stays
+- tapOn:
+    id: "90 minutes\\. Overtime\\. Open the clock"
+- tapOn:
+    id: 'workout-clock-type|Type the minutes'
+- extendedWaitUntil:
+    visible:
+      id: "workout-clock-field|Minutes, \\d+ to \\d+"
+    timeout: 10000
+- inputText: '45'
+- tapOn:
+    id: 'workout-clock-done|Done'
+- extendedWaitUntil:
+    notVisible:
+      id: workout-clock-overtime
+    timeout: 15000
+- tapOn:
+    id: workout-detail-title
+- extendedWaitUntil:
+    visible:
+      id: "45 minutes\\. Open the clock"
+    timeout: 10000
+- repeat:
+    while:
+      notVisible:
+        id: "Side Plank Hip Dip\\. 4 sets .+Set by you"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 50%
+          end: 50%, 25%
+          duration: 400
+- assertVisible:
+    id: "Side Plank Hip Dip\\. 4 sets .+Set by you"
+- assertNotVisible:
+    id: "workout-lift-lateral_step_up-press|Lateral Step-Up\\. .+"
+- takeScreenshot: 05-the-changed-one-stays
+
+# Take one out
+- repeat:
+    while:
+      notVisible:
+        id: "workout-lift-walking_lunge-press|Walking Lunge\\. .+"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 50%
+          duration: 400
+- swipe:
+    start: 50%, 25%
+    end: 50%, 33%
+    duration: 400
+- tapOn:
+    id: "workout-lift-walking_lunge-press|Walking Lunge\\. .+"
+- tapOn:
+    id: 'workout-lift-walking_lunge-remove|Remove Walking Lunge'
+- extendedWaitUntil:
+    notVisible:
+      id: "workout-lift-walking_lunge-press|Walking Lunge\\. .+"
+    timeout: 10000
+- takeScreenshot: 06-removed
+
+# Swap one, and take it back
+- tapOn:
+    id: "workout-lift-back_squat-press|Back Squat\\. .+"
+- tapOn:
+    id: 'workout-lift-back_squat-swap|Swap Back Squat'
+- extendedWaitUntil:
+    visible:
+      id: 'workout-picker-search|Search exercises'
+    timeout: 10000
+- tapOn:
+    id: 'workout-picker-search|Search exercises'
+- inputText: 'goblet'
+- extendedWaitUntil:
+    visible:
+      id: 'workout-pick-goblet_squat|Goblet Squat.*'
+    timeout: 10000
+- takeScreenshot: 07-swap
+- tapOn:
+    id: 'workout-pick-goblet_squat|Goblet Squat.*'
+- extendedWaitUntil:
+    visible:
+      id: "workout-lift-goblet_squat-press|Goblet Squat\\. .+"
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      id: 'workout-picker-search|Search exercises'
+    timeout: 10000
+- tapOn:
+    id: 'workout-undo|Undo'
+- extendedWaitUntil:
+    visible:
+      id: "workout-lift-back_squat-press|Back Squat\\. .+"
+    timeout: 10000
+- assertNotVisible:
+    id: "workout-lift-goblet_squat-press|Goblet Squat\\. .+"
+
+# Add one
+- repeat:
+    while:
+      notVisible:
+        id: 'workout-add|Add exercise'
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 50%
+          end: 50%, 25%
+          duration: 400
+- swipe:
+    start: 50%, 50%
+    end: 50%, 42%
+    duration: 400
+- tapOn:
+    id: 'workout-add|Add exercise'
+- extendedWaitUntil:
+    visible:
+      id: 'workout-picker-search|Search exercises'
+    timeout: 10000
+- takeScreenshot: 08-add
+- tapOn:
+    id: 'workout-picker-search|Search exercises'
+- inputText: 'dead bug'
+- tapOn:
+    id: 'workout-pick-dead_bug|Dead Bug.*'
+- extendedWaitUntil:
+    notVisible:
+      id: 'workout-picker-search|Search exercises'
+    timeout: 10000
+- repeat:
+    while:
+      notVisible:
+        id: "Dead Bug\\. .+Set by you"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 50%
+          end: 50%, 25%
+          duration: 400
+- assertVisible:
+    id: "Dead Bug\\. .+Set by you"
+- takeScreenshot: 09-added
+
+# Back to Today, which starts the workout as it was changed
+- tapOn:
+    id: 'workout-detail-back|Back'
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 30000
+# The change is saved within a second of the last tap, or as the page closes
+- waitForAnimationToEnd
+- takeScreenshot: 10-today
+- tapOn:
+    text: 'Start Workout'
+- extendedWaitUntil:
+    visible:
+      id: 'warmup-skip|Skip warm-up'
+    timeout: 30000
+- tapOn:
+    id: 'warmup-skip|Skip warm-up'
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: '(?i)Back Squat'
+    timeout: 30000
+- takeScreenshot: 11-started
+
+# Changed again once it is under way: a set is logged, another exercise leaves
+- tapOn:
+    id: 'execute-primary|Log Set'
+- tapOn:
+    id: 'execute-queue-tab|Exercises, .+ of .+'
+- extendedWaitUntil:
+    visible:
+      id: 'execute-queue-edit|Edit exercises'
+    timeout: 10000
+- tapOn:
+    id: 'execute-queue-edit|Edit exercises'
+- extendedWaitUntil:
+    visible:
+      id: 'Side Plank Hip Dip\. .+'
+    timeout: 30000
+- tapOn:
+    id: 'Back Squat\. .+'
+- assertVisible: 'Skip remaining sets'
+- assertNotVisible: 'Remove'
+- tapOn:
+    id: 'Side Plank Hip Dip\. .+'
+- tapOn: 'Remove'
+- assertNotVisible:
+    id: 'Side Plank Hip Dip\. .+'
+- takeScreenshot: 12-changed-while-training
+- tapOn:
+    id: 'execute-edit-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'execute-queue-close|Close exercises'
+    timeout: 30000
+- assertNotVisible: 'Side Plank Hip Dip'
+- tapOn:
+    id: 'execute-queue-close|Close exercises'
+- repeat:
+    times: 80
+    while:
+      notVisible:
+        id: 'Finish Workout'
+    commands:
+      - tapOn:
+          id: 'execute-primary|Log Set|Next Exercise'
+- tapOn:
+    id: 'Finish Workout'
+- extendedWaitUntil:
+    visible:
+      id: 'finish-primary|Done'
+    timeout: 30000
+- tapOn:
+    id: 'finish-primary|Done'
+
+# The review shows the workout as changed: the two that joined, not the one taken out
+- extendedWaitUntil:
+    visible: 'History'
+    timeout: 30000
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible:
+      id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
+    timeout: 30000
+- tapOn:
+    id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: workout-review-title
+    timeout: 30000
+- assertNotVisible: 'Walking Lunge'
+- repeat:
+    while:
+      notVisible: 'Dead Bug'
+    times: 6
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 45%
+          duration: 400
+- assertVisible: 'Dead Bug'
+- assertNotVisible: 'Walking Lunge'
+- assertNotVisible: 'Side Plank Hip Dip'
+- takeScreenshot: 13-review
+- runFlow: ../subflows/_evidence-stop.yaml

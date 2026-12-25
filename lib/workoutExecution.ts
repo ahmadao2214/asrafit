@@ -33,6 +33,8 @@ export interface ExecutionExercise<TId extends string = string> extends Sectione
   sets: number
   scaledSets?: number
   equipmentSkipped?: boolean
+  /** The most sets the athlete's age and experience allow here. Older sessions don't say. */
+  mostSets?: number
 }
 
 /** The warmup records set aside while the main exercises are logged. */
@@ -40,6 +42,8 @@ export interface WarmupRecords<TId extends string = string> {
   indices: Set<number>
   /** The saved warm-up records by template index. A warm-up never saved has none. */
   completions: Map<number, ExerciseCompletion<TId>>
+  /** The records of lifts dropped from this workout, by template index. Saved back as they are. */
+  dropped: Map<number, ExerciseCompletion<TId>>
   /**
    * The athlete finished or skipped the warm-up. Saves write the warm-up
    * records completed and skipped only from then on, so a session left during
@@ -111,6 +115,13 @@ export function startExecution<TId extends string>(
     if (saved) warmupCompletions.set(index, saved)
   }
 
+  const dropped = new Map<number, ExerciseCompletion<TId>>()
+  aligned.forEach((record, index) => {
+    if (record && templateExercises[index].dropped && !warmupIndices.has(index)) {
+      dropped.set(index, record)
+    }
+  })
+
   const mainIndices = mainTemplateIndices(templateExercises)
   const completions = mainIndices.map((index) => {
     const template = templateExercises[index]
@@ -146,6 +157,7 @@ export function startExecution<TId extends string>(
   const warmupSkipped = Array.from(warmupCompletions).some(
     ([index, row]) =>
       !templateExercises[index].equipmentSkipped &&
+      !templateExercises[index].dropped &&
       row.completed &&
       row.skipped &&
       row.sets.some((set) => set.skipped && !set.completed)
@@ -162,7 +174,12 @@ export function startExecution<TId extends string>(
     completions,
     order,
     position: firstIncomplete === -1 ? 0 : firstIncomplete,
-    warmup: { indices: warmupIndices, completions: warmupCompletions, done: warmupDone },
+    warmup: {
+      indices: warmupIndices,
+      completions: warmupCompletions,
+      dropped,
+      done: warmupDone,
+    },
     hasProgress: mainHasProgress,
     warmupDone,
   }
@@ -195,7 +212,8 @@ export function withWarmupRecords<TId extends string>(
   warmup: WarmupRecords<TId> | null,
   mainCompletions: readonly ExerciseCompletion<TId>[]
 ): ExerciseCompletion<TId>[] {
-  if (!warmup || warmup.indices.size === 0 || !templateExercises) return [...mainCompletions]
+  if (!warmup || !templateExercises) return [...mainCompletions]
+  if (warmup.indices.size + warmup.dropped.size === 0) return [...mainCompletions]
 
   const full: ExerciseCompletion<TId>[] = []
   let mainIndex = 0
@@ -220,6 +238,9 @@ export function withWarmupRecords<TId extends string>(
         skipped: done,
         sets,
       })
+    } else if (templateExercises[index].dropped) {
+      const record = warmup.dropped.get(index)
+      if (record) full.push(record)
     } else if (mainIndex < mainCompletions.length) {
       full.push(mainCompletions[mainIndex++])
     }
@@ -250,31 +271,56 @@ export function logSet<C extends ExerciseCompletion>(
 }
 
 /**
- * Sets the athlete can add past a lift's prescription ("+ Add set"). Extra
+ * Sets the athlete can add past a lift's prescription ("+ Add set") in a
+ * session that doesn't say what the athlete's own limit is. Extra
  * sets count in the log, the review and the totals; they don't change the
  * plan.
  */
 export const MAX_EXTRA_SETS = 4
 
-/** "+ Add set" is offered while the lift has room for another extra set. */
-export function canAddSet(setCount: number, prescribedSets: number): boolean {
-  return setCount < Math.max(1, prescribedSets) + MAX_EXTRA_SETS
+type SetLimit = Pick<ExecutionExercise, 'sets' | 'scaledSets' | 'mostSets'>
+
+const prescribedSetsOf = (row: SetLimit) => Math.max(1, row.scaledSets ?? row.sets ?? 1)
+
+/**
+ * "+ Add set" is offered while the lift has room for another set. `leftToday`:
+ * the sets the day can still take, null for no limit (`setsLeftToday`).
+ */
+export function canAddSet(
+  setCount: number,
+  exercise: SetLimit,
+  leftToday: number | null = null
+): boolean {
+  if (leftToday !== null && leftToday < 1) return false
+  return setCount < (exercise.mostSets ?? prescribedSetsOf(exercise) + MAX_EXTRA_SETS)
+}
+
+/** What the day still takes after the sets added to these lifts (template order). */
+export function setsLeftToday(
+  completions: readonly Pick<ExerciseCompletion, 'sets'>[],
+  prescribedSets: readonly number[],
+  room: number | null
+): number | null {
+  if (room === null) return null
+  return completions.reduce(
+    (left, { sets }, slot) =>
+      left - Math.max(0, sets.length - (prescribedSets[slot] ?? sets.length)),
+    room
+  )
 }
 
 /**
  * Append one open set to the exercise in `slot`. The exercise is no longer
  * completed: the new set is in hand. Returns the same array when the slot
- * doesn't exist or the lift is at the cap.
+ * doesn't exist.
  */
 export function appendSet<C extends ExerciseCompletion>(
   completions: readonly C[],
   slot: number | undefined,
-  set: SetData,
-  prescribedSets: number
+  set: SetData
 ): readonly C[] {
   if (slot === undefined || !completions[slot]) return completions
   const current = completions[slot]
-  if (!canAddSet(current.sets.length, prescribedSets)) return completions
   const updated = [...completions]
   updated[slot] = { ...current, sets: [...current.sets, set], completed: false }
   return updated
@@ -351,29 +397,17 @@ export function orderedMainExercises<E extends SectionedExercise>(
   templateExercises: readonly E[],
   order: readonly number[]
 ): E[] {
-  if (order.length === 0) return templateExercises.filter((exercise) => !isWarmupExercise(exercise))
+  if (order.length === 0) {
+    return mainTemplateIndices(templateExercises).map((index) => templateExercises[index])
+  }
   return order
     .map((index) => templateExercises[index])
     .filter((exercise): exercise is E => exercise != null && !isWarmupExercise(exercise))
 }
 
-/** The warm-up steps of a template, in template order. */
+/** The warm-up steps in the workout, in template order. */
 export function warmupExercises<E extends SectionedExercise>(templateExercises: readonly E[]): E[] {
-  return templateExercises.filter((exercise) => isWarmupExercise(exercise))
-}
-
-/** Minutes the warm-up takes: the sum of the phases its steps belong to, rounded. */
-export function warmupMinutes(
-  steps: readonly { warmupPhase?: string }[],
-  phases: readonly { phase: string; durationMin: number }[]
-): number {
-  if (steps.length === 0) return 0
-  const used = new Set(steps.map((step) => step.warmupPhase).filter(Boolean))
-  return Math.round(
-    phases
-      .filter((phase) => used.has(phase.phase))
-      .reduce((sum, phase) => sum + phase.durationMin, 0)
-  )
+  return templateExercises.filter((exercise) => isWarmupExercise(exercise) && !exercise.dropped)
 }
 
 /** "1:14" from 74 seconds. Minutes are not padded and not capped at an hour. */

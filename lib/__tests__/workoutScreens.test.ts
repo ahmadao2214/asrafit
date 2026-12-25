@@ -26,7 +26,6 @@ import {
   sheetLoggedSet,
   sheetLogsSet,
   shortDate,
-  workoutDetailData,
   workoutReviewData,
   type PrescribedExercise,
 } from '../workoutScreens'
@@ -56,6 +55,7 @@ const squat: PrescribedExercise = {
   percentOf1RM: 75,
   exercise: {
     name: 'Back Squat',
+    slug: 'back_squat',
     tags: ['lower_body', 'bilateral', 'strength'],
     equipment: ['barbell', 'bodyweight'],
     instructions: '1. Brace your core\n2. Knees track over toes\n\n- Drive through mid-foot',
@@ -66,7 +66,7 @@ const plank: PrescribedExercise = {
   sets: 3,
   reps: '30s',
   isBodyweight: true,
-  exercise: { name: 'Plank', equipment: ['bodyweight'] },
+  exercise: { name: 'Plank', slug: 'plank', equipment: ['bodyweight'] },
 }
 const lunge: PrescribedExercise = {
   exerciseId: 'lunge',
@@ -367,74 +367,9 @@ describe('doses with their own unit (holds, carries, sprints, each side, steps)'
   })
 })
 
-describe('workoutDetailData', () => {
-  const base = {
-    name: 'Lower Body Foundation',
-    phaseWord: 'Build',
-    exercises: [squat, plank],
-    warmupSummary: null,
-    primaryLabel: 'Start Workout',
-  }
-
-  it('marks a lift skipped for its equipment in a paused workout', () => {
-    const data = workoutDetailData({
-      ...base,
-      exercises: [{ ...squat, equipmentSkipped: true }, plank],
-    })
-    expect(data.lifts[0].note).toBe('Skipped')
-    expect(data.lifts[1].note).not.toBe('Skipped')
-  })
-
-  it('builds the header, the equipment line and the lift rows', () => {
-    const data = workoutDetailData({
-      ...base,
-      week: 4,
-      minutes: 45,
-      warmupSummary: '~8 min · 9 exercises',
-    })
-    expect(data).toMatchObject({
-      context: 'Build · Week 4',
-      meta: '45 min · 2 exercises',
-      // "bodyweight" is nothing to bring
-      equipment: 'Barbell',
-      warmup: { summary: '~8 min · 9 exercises' },
-      notice: null,
-    })
-    expect(data.lifts).toEqual([
-      {
-        id: 'back_squat',
-        name: 'Back Squat',
-        prescription: '4 × 6',
-        prescriptionLabel: '4 sets of 6 reps',
-        note: '135 lb',
-      },
-      {
-        id: 'plank',
-        name: 'Plank',
-        prescription: '3 × 30s',
-        prescriptionLabel: '3 sets of 30 seconds',
-        note: 'Bodyweight',
-      },
-    ])
-  })
-
-  it('leaves out what it does not know', () => {
-    const data = workoutDetailData({ ...base, exercises: [plank] })
-    expect(data).toMatchObject({
-      context: 'Build',
-      meta: '1 exercise',
-      equipment: null,
-      warmup: null,
-    })
-  })
-
+describe('the approved screens', () => {
   it('never writes the season length or a price', () => {
-    const text = JSON.stringify([
-      fixtures.WORKOUT_DETAIL,
-      fixtures.WORKOUT_DETAIL_LOCKED,
-      fixtures.FINISH,
-      fixtures.EXECUTE,
-    ])
+    const text = JSON.stringify([fixtures.FINISH, fixtures.EXECUTE])
     expect(text).not.toMatch(/1[23]\s*weeks|\$35/)
   })
 })
@@ -483,6 +418,7 @@ describe('workoutReviewData', () => {
       {
         exerciseId: 'back_squat',
         exerciseName: 'Back Squat',
+        exerciseSlug: 'back_squat',
         prescribedSets: 3,
         prescribedReps: '8',
         sets: [logged(6, 135), logged(6, 135), logged(6, 135), logged(6, 135)],
@@ -512,7 +448,11 @@ describe('workoutReviewData', () => {
     ])
   })
 
-  it('puts each lift beside its plan, with the load when it has one', () => {
+  it('names the exercise its picture shows, or none when the record has no slug', () => {
+    expect(review.lifts.map((lift) => lift.slug)).toEqual(['back_squat', undefined, undefined])
+  })
+
+  it('gives each lift its plan, with the load when it has one', () => {
     expect(review.lifts.map((lift) => lift.plan)).toEqual([
       'Plan 4 × 6 · 135 lb',
       'Plan 3 × 30s',
@@ -1209,8 +1149,6 @@ describe('worst-case story fixtures', () => {
     expect(fixtures.EXECUTE_QUEUE_WORST.summary).toBe('0 of 3 done')
     expect(fixtures.EXECUTE_QUEUE_WORST.entries[0].meta).toBe('Current · Set 3 of 3 · 3 × 8-10')
     expect(fixtures.SET_EDIT_NO_WEIGHT).toMatchObject({ load: 0, reps: 8 })
-    expect(fixtures.WORKOUT_DETAIL_PAUSED.primaryLabel).toBe('Resume Workout')
-    expect(fixtures.WORKOUT_DETAIL_LOCKED.primaryLabel).toBeNull()
     expect(fixtures.EXERCISE_DETAIL_WORST.prescription).toBe('3 × 8-10')
     expect(fixtures.FINISH_PARTIAL.line).toBe('31 min · 4 sets · 50 lb top set')
     expect(fixtures.WORKOUT_REVIEW_PARTIAL.lifts.map((lift) => lift.status)).toEqual([

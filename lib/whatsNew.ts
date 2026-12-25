@@ -21,6 +21,30 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Train at home? Pick the weights you have in Profile, under Training equipment. Your workouts suggest those.',
   },
   {
+    id: 'change-a-started-workout',
+    date: '2026-12-25',
+    title: 'Change a workout as you go',
+    line: 'Swap, add or remove exercises after you start. Open the exercise list and tap Edit.',
+  },
+  {
+    id: 'make-a-workout-yours',
+    date: '2026-12-25',
+    title: 'Make a workout yours',
+    line: 'Pick your minutes, and swap, add, remove or move exercises before you start.',
+  },
+  {
+    id: 'exercise-pictures',
+    date: '2026-12-25',
+    title: 'See every exercise',
+    line: 'Your warm-up and workout now show a picture beside each exercise.',
+  },
+  {
+    id: 'free-weight-demos',
+    date: '2026-12-25',
+    title: 'Better demos for six more lifts',
+    line: 'Push presses use a barbell and both arms. Kroc rows show the dumbbell, overhead carries the plate, and Nordic curls what holds your feet. Toes to bar now gets there.',
+  },
+  {
     id: 'band-and-pull-up-demos',
     date: '2026-12-25',
     title: 'See where the band goes',

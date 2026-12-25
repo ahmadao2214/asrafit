@@ -77,6 +77,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getUnlockedPhases: 'getUnlockedPhases',
       getReassessmentStatus: 'getReassessmentStatus',
     },
+    workoutDrafts: { forWorkout: 'forWorkout', howTo: 'howTo', save: 'save' },
     workoutCalendar: { getFullProgramCalendar: 'getFullProgramCalendar' },
     scheduleOverrides: { setTodayFocus: 'setTodayFocus', getTodayWorkout: 'getTodayWorkout' },
   },
@@ -93,7 +94,7 @@ jest.mock('../../hooks/usePauseAbandonedSession', () => ({
 }))
 
 import { useTodayScreen } from '../../hooks/useTodayScreen'
-import { useWorkoutDetailScreen } from '../../hooks/useWorkoutDetailScreen'
+import { useWorkoutScreen } from '../../hooks/useWorkoutScreen'
 import { useStartWorkout } from '../../hooks/useStartWorkout'
 
 const template = {
@@ -120,9 +121,7 @@ describe("the athlete's day on Today, Workout detail and Start", () => {
   })
 
   it("Workout detail reads Today's focus on the athlete's day", () => {
-    renderHook(() =>
-      useWorkoutDetailScreen('template_1', { toExecute: jest.fn(), toCheckIn: jest.fn() })
-    )
+    renderHook(() => useWorkoutScreen('template_1', { toExecute: jest.fn(), toCheckIn: jest.fn() }))
     expect(mockQueryArgs.getTodayWorkout).toEqual(PACIFIC_DAY)
   })
 

@@ -12,174 +12,191 @@ url: ${VERIFY_URL}
     visible:
       id: workout-detail-title
     timeout: 30000
-# Gym, Home and Bodyweight sit on the page; one tap changes the lifts.
 - assertVisible:
-    id: "workout-equipment-gym|Gym"
-- assertVisible:
-    id: "workout-equipment-bodyweight|Bodyweight"
+    id: "workout-lift-back_squat-press|Back Squat\\. .+"
 - assertNotVisible:
-    id: equipment-restore-back_squat
+    id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
 - takeScreenshot: 01-gym
-# No Home gear saved yet, so Home opens its gear list.
+# Where the athlete trains sits under the rows, and opens a sheet
+- repeat:
+    while:
+      notVisible:
+        id: "workout-place-open|Training: At the gym\\. Change"
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 50%
+          end: 50%, 25%
+          duration: 400
 - tapOn:
-    id: "workout-equipment-home|Home"
+    id: "workout-place-open|Training: At the gym\\. Change"
+- extendedWaitUntil:
+    visible:
+      id: 'workout-equipment-bodyweight|Bodyweight'
+    timeout: 15000
+- assertNotVisible:
+    id: workout-equipment-gear-dumbbell
+# No Home gear saved yet, so Home shows its list with nothing ticked. That is Bodyweight.
+- tapOn:
+    id: 'workout-equipment-home|Home'
 - assertVisible:
-    id: "workout-equipment-gear-dumbbell|Dumbbells"
+    id: 'workout-equipment-gear-dumbbell|Dumbbells'
 # Every gear row starts its columns at the same x, the short last row too (#419).
 - takeScreenshot: 01b-home-gear
-# Each choice loads a new preview, and the control takes no tap until it
-# arrives (it is disabled while the preview loads). Wait for it, not a time.
-- extendedWaitUntil:
-    visible:
-      id: workout-equipment-gear
-      enabled: true
-    timeout: 30000
-# Folding the list with nothing ticked is Bodyweight, so the Home gear row goes.
 - tapOn:
-    id: "workout-equipment-gear|Home gear"
+    id: 'workout-equipment-gym|Gym'
 - assertNotVisible:
-    id: workout-equipment-gear
-- assertNotVisible:
-    id: workout-equipment-gear-dumbbell
+    id: 'workout-equipment-gear-dumbbell|Dumbbells'
 - tapOn:
-    id: "workout-equipment-gym|Gym"
+    id: 'workout-equipment-bodyweight|Bodyweight'
 - assertNotVisible:
-    id: workout-equipment-gear-dumbbell
-- extendedWaitUntil:
-    visible:
-      id: workout-equipment-bodyweight
-      enabled: true
-    timeout: 30000
+    id: 'workout-equipment-gear-dumbbell|Dumbbells'
 - tapOn:
-    id: "workout-equipment-bodyweight|Bodyweight"
-- assertNotVisible:
-    id: workout-equipment-gear-dumbbell
-# The Bodyweight lifts are on the page before the list is scrolled to them
+    id: 'workout-place-close|Close where you train'
 - extendedWaitUntil:
-    visible:
-      id: workout-equipment-bodyweight
-      enabled: true
+    notVisible:
+      id: 'workout-equipment-bodyweight|Bodyweight'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '(Training: )?Bodyweight(\. Change)?'
     timeout: 30000
 - takeScreenshot: 02-bodyweight
 - repeat:
     while:
       notVisible:
-        id: equipment-restore-back_squat
-    times: 3
+        id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
+    times: 4
     commands:
       - swipe:
-          start: 50%, 70%
-          end: 50%, 45%
-          duration: 500
-# The control's text sits in a child Text, so match it as text, not with its id.
-- assertVisible: "Use Back Squat.*"
+          start: 50%, 25%
+          end: 50%, 50%
+          duration: 400
+- assertNotVisible:
+    id: "workout-lift-back_squat-press|Back Squat\\. .+"
 - takeScreenshot: 03-swap
 # A lift Bodyweight swaps in has form tips too, down to the common fault (#450).
 - tapOn:
-    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|Bodyweight Squat, .+"
-    index: 0
+    id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
+- tapOn:
+    id: 'workout-lift-bodyweight_squat-how-to|How to do Bodyweight Squat'
 - extendedWaitUntil:
     visible:
       id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
     timeout: 15000
 - repeat:
     while:
-      notVisible: "The common fault is the knees caving in.*"
+      notVisible: 'The common fault is the knees caving in.*'
     times: 4
     commands:
       - swipe:
           start: 50%, 85%
           end: 50%, 55%
           duration: 500
-- assertVisible: "The common fault is the knees caving in.*"
+- assertVisible: 'The common fault is the knees caving in.*'
 - takeScreenshot: 03b-swap-tips
 - tapOn:
-    id: "workout-detail-lift-sheet-close|Close Bodyweight Squat"
+    id: 'workout-detail-lift-sheet-close|Close Bodyweight Squat'
 - extendedWaitUntil:
     notVisible:
       id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
     timeout: 15000
 - tapOn:
-    id: "equipment-restore-back_squat|Use Back Squat instead of Bodyweight Squat"
-- assertVisible: "Use Bodyweight Squat.*"
-- takeScreenshot: 04-restored
-- tapOn:
-    id: "equipment-restore-back_squat|Use Bodyweight Squat instead of Back Squat"
-- assertVisible: "Use Back Squat.*"
-- repeat:
-    while:
-      notVisible:
-        id: equipment-skip-trap_bar_deadlift
-    times: 3
+    id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
+# Nothing without gear takes the trap bar's place, so its row says what it needs, and
+# the athlete can take it out.
+- runFlow:
+    when:
+      platform: Web
     commands:
-      - swipe:
-          start: 50%, 70%
-          end: 50%, 45%
-          duration: 500
-# The lift row names its gear; the note under it is only the Skip. Native
-# reads it inside the row button's label, so match it anywhere.
-- assertVisible: ".*Needs trap bar.*"
+      - assertVisible:
+          id: 'Trap Bar Deadlift\. .+Needs trap bar'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: 'Trap Bar Deadlift\. .+Needs trap bar'
 - takeScreenshot: 05-no-substitute
 - tapOn:
-    id: "equipment-skip-trap_bar_deadlift|Skip, Trap Bar Deadlift"
-- assertVisible: "Undo skip.*"
-- takeScreenshot: 06-skipped
-# Gym and back to Bodyweight keeps the Skip for this visit (#376).
+    id: "workout-lift-trap_bar_deadlift-press|Trap Bar Deadlift\\. .+Needs trap bar"
+- tapOn:
+    id: 'workout-lift-trap_bar_deadlift-remove|Remove Trap Bar Deadlift'
+- extendedWaitUntil:
+    notVisible:
+      id: "workout-lift-trap_bar_deadlift-press|Trap Bar Deadlift\\. .+"
+    timeout: 10000
+- takeScreenshot: 06-removed
+# Gym and back to Bodyweight keeps it out (#376).
+# The list settles a moment after a row leaves, so scroll once before looking.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 25%
+    duration: 400
 - repeat:
     while:
       notVisible:
-        id: workout-equipment-gym
+        id: "workout-place-open|Training: Bodyweight\\. Change"
     times: 4
     commands:
       - swipe:
-          start: 50%, 45%
-          end: 50%, 70%
-          duration: 500
+          start: 50%, 50%
+          end: 50%, 25%
+          duration: 400
 - tapOn:
-    id: "workout-equipment-gym|Gym"
+    id: "workout-place-open|Training: Bodyweight\\. Change"
 - extendedWaitUntil:
     visible:
-      id: workout-equipment-bodyweight
-      enabled: true
-    timeout: 30000
+      id: 'workout-equipment-gym|Gym'
+    timeout: 15000
 - tapOn:
-    id: "workout-equipment-bodyweight|Bodyweight"
+    id: 'workout-equipment-gym|Gym'
 - extendedWaitUntil:
     visible:
-      id: workout-equipment-bodyweight
+      id: 'workout-equipment-bodyweight|Bodyweight'
       enabled: true
+    timeout: 15000
+- tapOn:
+    id: 'workout-equipment-bodyweight|Bodyweight'
+- tapOn:
+    id: 'workout-place-close|Close where you train'
+- extendedWaitUntil:
+    notVisible:
+      id: 'workout-equipment-gym|Gym'
+    timeout: 15000
+- extendedWaitUntil:
+    visible: '(Training: )?Bodyweight(\. Change)?'
     timeout: 30000
 - repeat:
     while:
       notVisible:
-        id: equipment-skip-trap_bar_deadlift
+        id: "workout-lift-bodyweight_squat-press|Bodyweight Squat\\. .+"
     times: 4
     commands:
       - swipe:
-          start: 50%, 70%
-          end: 50%, 45%
-          duration: 500
-- assertVisible: "Undo skip.*"
+          start: 50%, 25%
+          end: 50%, 50%
+          duration: 400
+- assertNotVisible:
+    id: "workout-lift-trap_bar_deadlift-press|Trap Bar Deadlift\\. .+"
 - tapOn:
-    id: "workout-detail-primary|Start Workout"
+    id: 'workout-detail-primary|Start Workout'
 - extendedWaitUntil:
     visible:
-      id: "warmup-skip|Skip warm-up"
+      id: 'warmup-skip|Skip warm-up'
     timeout: 30000
 - tapOn:
-    id: "warmup-skip|Skip warm-up"
+    id: 'warmup-skip|Skip warm-up'
 - extendedWaitUntil:
     visible:
       id: execute-title
-      text: "(?i)Bodyweight Squat"
+      text: '(?i)Bodyweight Squat'
     timeout: 30000
 - assertVisible:
-    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
-    text: "Bodyweight.*"
+    id: 'workout-equipment-locked|Bodyweight equipment locked for this workout'
+    text: 'Bodyweight.*'
 - assertNotVisible:
     id: workout-equipment-home
 # Native can expose the accessible set button instead of the nested load.
-- assertVisible: "(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*"
+- assertVisible: '(?i)Bodyweight|Set 1, .*, Bodyweight, Current.*'
 - takeScreenshot: 07-locked
 - runFlow:
     when:
@@ -192,7 +209,7 @@ url: ${VERIFY_URL}
 # Log only reps from the editor (#390), leaving load untouched. The pinned
 # Log Set behind the sheet has no rep count in its accessibility label.
 - tapOn:
-    id: "execute-set-1-edit|Set 1, .*, Bodyweight, Current.*"
+    id: 'execute-set-1-edit|Set 1, .*, Bodyweight, Current.*'
 - extendedWaitUntil:
     visible:
       id: execute-set-edit-reps-value
@@ -202,21 +219,21 @@ url: ${VERIFY_URL}
     id: execute-set-edit-reps-value
 - evalScript: ${output.loggedReps = Number(maestro.copiedText) + 1}
 - tapOn:
-    id: "execute-set-edit-reps-increment|More reps"
+    id: 'execute-set-edit-reps-increment|More reps'
 - assertVisible:
     id: execute-set-edit-reps-value
-    text: "${output.loggedReps}"
+    text: '${output.loggedReps}'
 - runFlow:
     when:
       notVisible:
-        id: "execute-set-edit-primary|Log Set, [0-9]+ reps"
+        id: 'execute-set-edit-primary|Log Set, [0-9]+ reps'
     commands:
       - swipe:
           start: 50%, 90%
           end: 50%, 57%
           duration: 500
 - tapOn:
-    id: "execute-set-edit-primary|Log Set, [0-9]+ reps"
+    id: 'execute-set-edit-primary|Log Set, [0-9]+ reps'
 - extendedWaitUntil:
     notVisible:
       id: execute-set-edit-reps-value
@@ -229,22 +246,22 @@ url: ${VERIFY_URL}
       platform: Android
     file: ../native/subflows/_figure-kept.yaml
 - tapOn:
-    id: "execute-exit|Exit workout"
+    id: 'execute-exit|Exit workout'
 - tapOn:
-    id: "execute-pause-primary|Pause and exit"
+    id: 'execute-pause-primary|Pause and exit'
 - extendedWaitUntil:
     visible:
       id: today-paused
     timeout: 30000
-- tapOn: "Resume Workout"
+- tapOn: 'Resume Workout'
 - extendedWaitUntil:
     visible:
       id: execute-title
-      text: "(?i)Bodyweight Squat"
+      text: '(?i)Bodyweight Squat'
     timeout: 30000
 - assertVisible:
-    id: "workout-equipment-locked|Bodyweight equipment locked for this workout"
-    text: "Bodyweight.*"
+    id: 'workout-equipment-locked|Bodyweight equipment locked for this workout'
+    text: 'Bodyweight.*'
 - assertVisible:
     id: execute-set-1-done
 # The web runner indexes aria-label as an id. Native Maestro uses text.
@@ -253,16 +270,16 @@ url: ${VERIFY_URL}
       platform: Web
     commands:
       - assertVisible:
-          id: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+          id: 'Set 1, ${output.loggedReps} reps, Bodyweight, Done.*'
 - runFlow:
     when:
       platform: Android
     commands:
-      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+      - assertVisible: 'Set 1, ${output.loggedReps} reps, Bodyweight, Done.*'
 - runFlow:
     when:
       platform: iOS
     commands:
-      - assertVisible: "Set 1, ${output.loggedReps} reps, Bodyweight, Done.*"
+      - assertVisible: 'Set 1, ${output.loggedReps} reps, Bodyweight, Done.*'
 - takeScreenshot: 08-resumed
 - runFlow: ../subflows/_evidence-stop.yaml

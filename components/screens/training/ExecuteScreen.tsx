@@ -1,10 +1,12 @@
 import React from 'react'
 import { YStack } from 'tamagui'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { SystemThemeProvider } from '../../system'
 import { ExecutePauseOverlay, type ExecutePauseOverlayProps } from './ExecutePauseScreen'
 import { ExecuteQueueOverlay, type ExecuteQueueOverlayProps } from './ExecuteQueueScreen'
 import { ExecuteView, type ExecuteViewProps } from './ExecuteView'
+import { EditRowsOverlay, type EditRowsOverlayProps } from './EditRowsScreen'
 import { SetEditSheet, type SetEditSheetProps } from './SetEditScreen'
 
 export { ExecuteView, type ExecuteViewProps } from './ExecuteView'
@@ -17,6 +19,10 @@ export interface ExecuteScreenProps extends Omit<
   scheme?: Scheme
   /** Open the exercise queue drawer over Execute. */
   queue?: Omit<ExecuteQueueOverlayProps, 'testID'> | null
+  /** Change the workout's exercises, over Execute. */
+  edit?: Pick<EditRowsOverlayProps, 'editing'> | null
+  /** For the pictures beside the exercises: `athleteForGender` of the athlete's gender. */
+  athlete?: Athlete
   /** Open the pause and exit dialog over Execute. */
   pause?: Omit<ExecutePauseOverlayProps, 'testID'> | null
   /** The Set edit sheet. Pass it closed to keep it mounted between edits. */
@@ -28,7 +34,7 @@ export interface ExecuteScreenProps extends Omit<
  * Execute (Instrument). The lift, the set, the reps, the load. No court.
  * One filled button: Log Set.
  *
- * The queue drawer, the pause dialog and the Set edit sheet open over it;
+ * The queue drawer, the exercise edit, the pause dialog and the Set edit sheet open over it;
  * `ExecuteQueueScreen`, `ExecutePauseScreen` and `SetEditScreen` are this
  * screen with one of them open.
  */
@@ -37,12 +43,22 @@ export function ExecuteScreen({
   scheme = 'chalkboard',
   testID = 'execute',
   queue,
+  edit,
+  athlete,
   pause,
   setEdit,
   ...view
 }: ExecuteScreenProps) {
   const overlay = pause ? (
     <ExecutePauseOverlay {...pause} testID={`${testID}-pause`} />
+  ) : edit ? (
+    <EditRowsOverlay
+      {...edit}
+      athlete={athlete}
+      sport={sport}
+      scheme={scheme}
+      testID={`${testID}-edit`}
+    />
   ) : queue ? (
     <ExecuteQueueOverlay {...queue} testID={`${testID}-queue`} />
   ) : null

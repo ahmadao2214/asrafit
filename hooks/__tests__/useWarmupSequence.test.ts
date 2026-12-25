@@ -1,3 +1,4 @@
+import { workoutMinutes } from '../../lib/workoutMinutes'
 import {
   groupWarmupPhases,
   warmupPhaseLabel,
@@ -92,7 +93,7 @@ describe('warmupSheetDataOf', () => {
     warmupPhase,
     scaledSets,
     scaledReps,
-    exercise: { name },
+    exercise: { name, slug: exerciseId },
   })
   const template = [
     scaled('roll', 'Foam Roll Quads', 1, '30s', 'foam_rolling', 0, 3, '8'),
@@ -123,6 +124,12 @@ describe('warmupSheetDataOf', () => {
     expect(sheet?.steps.map((row) => row.prescription)).toEqual(steps.map(warmupStepPrescription))
   })
 
+  it('names the exercise each picture shows, in the sheet and on the warm-up', () => {
+    const slugs = ['roll', 'lunge', 'lunge']
+    expect(warmupStepsOf(template).steps.map((row) => row.slug)).toEqual(slugs)
+    expect(warmupSheetDataOf(template)?.steps.map((row) => row.slug)).toEqual(slugs)
+  })
+
   it('keeps row ids unique when a warm-up repeats an exercise, with no note', () => {
     const sheet = warmupSheetDataOf(template)
     expect(sheet?.steps.map((row) => [row.id, row.note])).toEqual([
@@ -130,6 +137,19 @@ describe('warmupSheetDataOf', () => {
       ['lunge', ''],
       ['lunge-2', ''],
     ])
+  })
+
+  it('takes its minutes from the drills, by the formula the whole workout uses', () => {
+    const rows = template.slice(0, 3).map(({ sets, reps, restSeconds }) => ({
+      kind: 'warmup' as const,
+      sets,
+      reps,
+      restSeconds,
+      buildUp: false,
+    }))
+    const minutes = Math.round(workoutMinutes(rows))
+    expect(warmupStepsOf(template).minutes).toBe(minutes)
+    expect(warmupSheetDataOf(template)?.summary).toBe(`~${minutes} min · 3 exercises`)
   })
 
   it('is null for a workout with no warm-up', () => {

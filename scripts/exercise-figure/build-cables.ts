@@ -1,4 +1,4 @@
-// Puts the cable and band exercises on real gear (#560), from the motions in cable-sources/:
+// Puts the cable, band and some free-weight exercises on real gear (#560), from the motions in cable-sources/:
 //
 //   bun scripts/exercise-figure/build-cables.ts [out dir, default assets/exercise-figure]
 //
@@ -9,9 +9,10 @@
 // so the fists are stacked on one handle instead and the arms kept long, on the path the hands
 // already take. The two high-to-low chops are that recording played backwards. The face pull keeps
 // its hands. In the rows and the pulldown the recorded closed fist is set on the handle and the elbow
-// follows, on the side it was already on. The assisted pull-up holds one knee bent in the band; the
-// Nordic curl and the pass-through keep every joint. Where they come from:
-// docs/exercise-figure/README.md, "Cable and band exercises".
+// follows, on the side it was already on. The Kroc row's hand goes round the knee with its dumbbell, and
+// the plate carry's hands move from a ball to the plate's rim. The assisted pull-up holds one knee bent
+// in the band; the Nordic curls and the pass-through keep every joint. Where they come from:
+// docs/exercise-figure/README.md, "Cable, band and free-weight exercises".
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -35,8 +36,10 @@ import {
   BAND,
   DUMBBELL_CENTRE,
   DUMBBELL_PARTS,
+  MEDBALL_RADIUS,
   PULL_BAR,
   ROW_HANDLE,
+  WEIGHT_PLATE,
 } from '../../lib/exerciseFigure/rig/constants'
 import type { FrameInputs, Vec3 } from '../../lib/exerciseFigure/types'
 import { FIST, GRIP } from './fist'
@@ -206,13 +209,15 @@ interface Job {
   backwards?: boolean
   /** Only these frames of a longer loop: the first, and how many. */
   part?: [number, number]
+  /** Slow into and out of the first pose, and hold it: for a part that turns round at speed. */
+  rest?: boolean
   /** Raise the bar and the athlete this far, for something hanging under the feet. */
   lift?: number
   steady?: boolean
-  prop: string
+  prop: string | null
   prop2?: string
   /** Left out, the recording's own. */
-  env?: 'cable_station' | 'band_post' | 'highbar'
+  env?: 'cable_station' | 'band_post' | 'highbar' | 'ankle_bar'
   envM?: number[][]
   envDims?: number[]
   hands: (f: FrameInputs, anchor: Vec3) => void
@@ -365,10 +370,31 @@ const JOBS: Record<string, Job> = {
     envDims: [0.75, 1.95, 0.017, 0.032],
     hands: acrossChest,
   },
+  nordic_curl: {
+    from: 'nordic_curl',
+    prop: null,
+    env: 'ankle_bar',
+    envM: [
+      [1, 0, 0, 0],
+      [0, 1, 0, 0.2],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ],
+    envDims: [0.235, 0.27, 0, 0],
+    hands: () => {},
+  },
+  // The recorded row, with a dumbbell on the line the hand already grips.
+  kroc_row: { from: 'kroc_row', prop: 'dumbbell', hands: dumbbellInHand },
+  overhead_plate_carry: {
+    from: 'overhead_plate_carry',
+    prop: 'weight_plate',
+    hands: plateOverhead,
+  },
   // The recording works both sides in turn. The band stays under one hand, so keep that side.
   bird_dog_band: {
     from: 'bird_dog_band',
     part: [63, 52],
+    rest: true,
     prop: 'foot_band',
     prop2: 'foot_band',
     hands: footToHand,
@@ -452,6 +478,97 @@ function footToHand(f: FrameInputs): void {
 /** The middle of the shoe over the arch, from halfway between the ankle and the ball. */
 const ARCH = 0.0185
 
+/** A dumbbell is longer than the kettlebell of the recording, so it passes this far outside the knee. */
+const ROUND_KNEE = 0.085
+/** The recorded hand's lowest point, and how far above it the hand is fully out, in metres. */
+const ROW_LOW = 0.48
+const ROW_OUT = 0.1
+
+/** Put a dumbbell's handle where the right fist is already closed, and carry it round the knee. */
+function dumbbellInHand(f: FrameInputs): void {
+  const J = f.joints
+  const [shoulder, elbow, wrist] = [J.upperarm_r, J.lowerarm_r, J.hand_r]
+  const t = Math.min(1, Math.max(0, (wrist[2] - ROW_LOW) / ROW_OUT))
+  const out: Vec3 = [-ROUND_KNEE * t * t * (3 - 2 * t), 0, 0]
+  for (const n of ['hand', ...FINGERS]) J[`${n}_r`] = add(J[`${n}_r`], out)
+  J.lowerarm_r = elbowFor(
+    len(sub(elbow, shoulder)),
+    shoulder,
+    elbow,
+    J.hand_r,
+    len(sub(wrist, elbow))
+  )
+  const { at, index } = holdOf(J, 'r')
+  const up = unit(proj([0, 0, 1], index))
+  f.propM = matrix(index, cross(up, index), up, sub(at, mul(up, DUMBBELL_CENTRE[2])))
+}
+
+/** From the rim of a plate out to the bones of the hand on it. */
+const ON_RIM = 0.017
+/** The plate over the shoulders: a little in front of them, and above the ball it replaces. */
+const PLATE_AT = { front: 0.03, up: 0.012 }
+/** Where the wrist and the knuckles are on the rim, radians above its widest point. */
+const [WRIST_AT, KNUCKLES_AT] = [-0.4, 0.08]
+/** The fingers side by side, from the middle of the rim to the back. Palms in overhead, thumbs are behind. */
+const ACROSS = { index: 0.034, middle: 0.011, ring: -0.012, pinky: -0.033 }
+
+/**
+ * The hands were open on a ball, with their backs to it. Hold a plate at its widest point instead:
+ * palms on the rim, fingers along its curve, thumbs over the back face. The arms go straight up, with
+ * the elbows a little forward and out.
+ */
+function plateOverhead(f: FrameInputs): void {
+  const J = f.joints
+  const ball = f.propM!.slice(0, 3).map((r) => r[3]) as Vec3
+  const over = (J.upperarm_l[1] + J.upperarm_r[1]) / 2 - PLATE_AT.front
+  const centre: Vec3 = [ball[0], over, ball[2] + MEDBALL_RADIUS + PLATE_AT.up]
+  const { r, half } = WEIGHT_PLATE
+  for (const [s, sign] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    const old = structuredClone(J)
+    const bone = (a: string, b: string) => len(sub(old[`${a}_${s}`], old[`${b}_${s}`]))
+    const on = (angle: number, back: number, radius = r + ON_RIM): Vec3 =>
+      add(centre, [sign * radius * Math.cos(angle), back, radius * Math.sin(angle)])
+    J['hand_' + s] = on(WRIST_AT, 0)
+    for (const [finger, back] of Object.entries(ACROSS)) {
+      let angle = KNUCKLES_AT
+      J[`${finger}_01_${s}`] = on(angle, back)
+      for (const k of [2, 3]) {
+        const long = bone(`${finger}_0${k - 1}`, `${finger}_0${k}`)
+        angle += 2 * Math.asin(long / 2 / (r + ON_RIM))
+        J[`${finger}_0${k}_${s}`] = on(angle, back)
+      }
+    }
+    const thumb = [on(-0.27, 0.026), on(-0.12, half + 0.016, r), on(-0.02, half + 0.013, r - 0.04)]
+    let from = (J[`thumb_01_${s}`] = thumb[0])
+    for (const k of [2, 3]) {
+      const way = unit(sub(thumb[k - 1], thumb[k - 2]))
+      from = J[`thumb_0${k}_${s}`] = add(from, mul(way, bone(`thumb_0${k - 1}`, `thumb_0${k}`)))
+    }
+    J['lowerarm_' + s] = elbowFor(
+      bone('upperarm', 'lowerarm'),
+      J['upperarm_' + s],
+      add(J['upperarm_' + s], [sign * 0.5, -1, 0]),
+      J['hand_' + s],
+      bone('lowerarm', 'hand')
+    )
+  }
+  f.propM = matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], centre)
+}
+
+/** The elbow for a hand that moved: both bones keep their length, bent towards `side`. */
+function elbowFor(upper: number, shoulder: Vec3, side: Vec3, hand: Vec3, lower: number): Vec3 {
+  const reach = sub(hand, shoulder)
+  const d = len(reach)
+  const along = (upper * upper - lower * lower + d * d) / (2 * d)
+  const out = upper * upper - along * along
+  if (out < 0) throw new Error(`a hand is ${d - upper - lower} m out of reach`)
+  const bend = unit(proj(sub(side, shoulder), unit(reach)))
+  return add(shoulder, add(mul(unit(reach), along), mul(bend, Math.sqrt(out))))
+}
+
 /** How far apart the ankles are with a dumbbell's handle squeezed between the shoes. */
 const SQUEEZE = 0.061
 /** From the middle of a shoe up to its laces, where the upper head rests. */
@@ -487,6 +604,8 @@ const LEG = JOINT_NAMES.filter((n) => /^(calf|foot|ball)_l$/.test(n)).map((n) =>
 
 /** How many frames either side of the seam give way when part of a loop is closed. */
 const SEAM = 12
+/** Frames held at the first pose, and how many more it takes to slow into it or out of it. */
+const REST = { hold: 8, ramp: 8 }
 const REACHING_LEG = /^(calf|foot|ball)_l$/
 const REACHING_ARM = /^(lowerarm|hand|(thumb|index|middle|ring|pinky)_0\d)_r$/
 
@@ -512,7 +631,7 @@ for (const [clip, job] of jobs) {
     : [0, 0, 0]
   // Played backwards, the rep still starts at its first pose: the hands at the anchor's end.
   const start = job.backwards ? topFrame(motion) : 0
-  const frames = Array.from({ length: n }, (_, i) => {
+  let frames = Array.from({ length: n }, (_, i) => {
     const k = job.backwards ? (((start - i) % n) + n) % n : (first + i) % motion.loopFrames
     const f = structuredClone(sampleMotion(motion, k / fps, createFrameInputs(motion)))
     f.prop2M = null
@@ -524,6 +643,7 @@ for (const [clip, job] of jobs) {
       frames,
       sampleMotion(motion, ((first + n) % motion.loopFrames) / fps, createFrameInputs(motion))
     )
+  if (job.rest) frames = rest(frames)
   for (const f of frames) job.hands(f, anchor)
   if (job.steady) steady(frames, anchor)
   // The encoder drops a last frame that repeats the first, so hand it a closed loop.
@@ -532,7 +652,7 @@ for (const [clip, job] of jobs) {
     clip,
     fps,
     first: 0,
-    last: n,
+    last: frames.length - 1,
     prop: job.prop,
     prop2: job.prop2 ?? null,
     env,
@@ -544,9 +664,11 @@ for (const [clip, job] of jobs) {
   const { bytes } = encodeMotion({ name: clip, consts, frames }, { tol: 0.0004 })
   writeFileSync(`${OUT}/${clip}.wfm`, bytes)
   writeFileSync(`${OUT}/${clip}.wfm.ts`, base64Module(clip, bytes))
-  const pull = frames.map((f) => len(sub(anchor, f.propM!.slice(0, 3).map((r) => r[3]) as Vec3)))
+  const pull = frames.map(({ propM }) =>
+    propM ? len(sub(anchor, propM.slice(0, 3).map((r) => r[3]) as Vec3)) : 0
+  )
   console.log(
-    `${clip}: ${bytes.length} bytes, ${n} frames, hand to anchor ${Math.min(...pull).toFixed(2)} to ${Math.max(...pull).toFixed(2)} m`
+    `${clip}: ${bytes.length} bytes, ${frames.length - 1} frames, hand to anchor ${Math.min(...pull).toFixed(2)} to ${Math.max(...pull).toFixed(2)} m`
   )
 }
 
@@ -571,6 +693,29 @@ function close(frames: FrameInputs[], end: FrameInputs): void {
       const rest = mul(sub(off(j), off(root)), near)
       f.joints[j] = add(f.joints[j], add(whole, rest))
     }
+  })
+}
+
+/** The same poses in the same order, with a rest at the first one. Only the timing changes. */
+function rest(frames: FrameInputs[]): FrameInputs[] {
+  const { hold, ramp } = REST
+  const n = frames.length
+  // Speeding up evenly covers half as many recorded frames as it takes.
+  const total = n + ramp + hold
+  const from = (i: number): number => {
+    const t = Math.max(0, i - hold / 2)
+    return t < ramp ? (t * t) / (2 * ramp) : t - ramp / 2
+  }
+  return Array.from({ length: total }, (_, i) => {
+    const at = i <= total / 2 ? from(i) : n - from(total - i)
+    const [a, b] = [frames[Math.floor(at) % n], frames[(Math.floor(at) + 1) % n]]
+    const t = at % 1
+    const f = structuredClone(a)
+    for (const j of JOINT_NAMES) f.joints[j] = mix(a.joints[j], b.joints[j], t)
+    f.footUpL = unit(mix(a.footUpL, b.footUpL, t))
+    f.footUpR = unit(mix(a.footUpR, b.footUpR, t))
+    f.headR = a.headR.map((row, k) => mix(row, b.headR[k], t)) as FrameInputs['headR']
+    return f
   })
 }
 

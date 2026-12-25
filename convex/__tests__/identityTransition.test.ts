@@ -20,6 +20,7 @@ import path from 'node:path'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { makeFunctionReference, type FunctionArgs } from 'convex/server'
 import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
+import { GYM_SETUP } from '../../lib/trainingEquipment'
 
 const modules = convexModules()
 
@@ -683,6 +684,25 @@ async function seedReturning(t: TestConvex, clerkId: string, n: number) {
       ...session,
       status: 'in_progress',
       pausedAt: session.startedAt,
+      // Started by today's app: it has its own rows, so they can be changed
+      rows: session.exercises.map(({ exerciseId }, orderIndex) => ({
+        sourceId: exerciseId,
+        exerciseId,
+        section: 'main' as const,
+        orderIndex,
+        sets: 2,
+        reps: '10',
+        restSeconds: 60,
+        hasOneRepMax: false,
+        isBodyweight: false,
+      })),
+      scalingSnapshot: {
+        categoryId: 2,
+        phase: 'GPP',
+        ageGroup: '18-35',
+        yearsOfExperience: 2,
+        prescriptions: [],
+      },
     })
     const lift =
       (await ctx.db
@@ -755,6 +775,13 @@ const CONTINUITY_READS: Record<string, (a: Returning) => Record<string, unknown>
   'workoutCalendar:getFullProgramCalendar': () => ({}),
   'scheduleOverrides:getTodayWorkout': () => ({}),
   'programTemplates:getWorkoutWithScaling': (a) => ({ templateId: a.templateId }),
+  'workoutDrafts:forWorkout': (a) => ({ templateId: a.templateId }),
+  'workoutDrafts:howTo': (a) => ({
+    templateId: a.templateId,
+    place: GYM_SETUP,
+    slug: 'back_squat',
+  }),
+  'sessionEdits:forSession': (a) => ({ sessionId: a.pausedId }),
   'gppWorkoutSessions:getCurrentSession': () => ({}),
   'gppWorkoutSessions:getSessionForTemplate': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getById': (a) => ({ sessionId: a.pausedId }),
@@ -898,6 +925,24 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'onboarding:resetOnboardingForRevisit': () => ({}),
   'scheduleOverrides:setTodayFocus': (a) => ({ templateId: a.templateId }),
   'scheduleOverrides:clearTodayFocus': () => ({}),
+  'sessionEdits:save': (a) => ({
+    sessionId: a.pausedId,
+    rowsVersion: 0,
+    hand: { rows: {}, added: [], never: [] },
+  }),
+  'workoutDrafts:save': (a) => ({
+    templateId: a.templateId,
+    slot: { phase: 'GPP', week: 1, day: 1 },
+    draft: {
+      place: { mode: 'gym', gear: [] },
+      time: { is: 'plan' },
+      hand: { rows: {}, added: [], never: [] },
+      order: null,
+    },
+    planKey: 'x',
+    baseVersion: 0,
+    device: 'phone',
+  }),
   'trainingDaysChange:saveTrainingDays': () => ({ days: [1, 3, 5], fingerprint: 'x' }),
   'workoutCalendar:moveWorkoutToDate': () => ({
     sourcePhase: 'GPP',

@@ -136,7 +136,7 @@ export const slotKey = (slot: SlotRef) => `${slot.phase}-${slot.week}-${slot.day
  * a phase that repeats it. Optional, and without it every call picks the copy
  * itself, as it does for installed builds that don't send one.
  */
-const workoutSlotValidator = v.object({
+export const workoutSlotValidator = v.object({
   phase: v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP')),
   week: v.number(),
   day: v.number(),

@@ -18,6 +18,7 @@ import { countMainExercises, todayHeading } from './today'
 import type { PhaseName } from './todayScorebug'
 import { dateToDayNumber } from './weeksOnPlan'
 import type { WorkoutSlot } from './workoutSlot'
+import { plannedMinutes } from './workoutMinutes'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONTRACT
@@ -123,7 +124,7 @@ export function checkInFrom(
         templateId: w.templateId,
         name: w.name,
         meta: sessionMeta({
-          minutes: w.estimatedDurationMinutes,
+          minutes: plannedMinutes(w),
           exerciseCount: w.exerciseCount,
         }),
       })),
@@ -338,6 +339,8 @@ export interface TodayWorkoutInput {
   _id: string
   name: string
   estimatedDurationMinutes?: number
+  /** The workout screen's clock, for a workout the athlete changed. */
+  draftMinutes?: number
   exercises: readonly PrescriptionInput[]
   /** Finished already: there is nothing to start. */
   done: boolean
@@ -370,6 +373,8 @@ export interface CalendarWorkoutInput {
   day: number
   exerciseCount: number
   estimatedDurationMinutes: number
+  /** The workout screen's clock, for a workout the athlete changed. */
+  draftMinutes?: number
   isCompleted: boolean
   /** The day it was done. */
   completedOnDate?: string
@@ -505,7 +510,7 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
 
-/** "45 min · 5 exercises". A zero part is left out. */
+/** "45 min · 5 exercises", from `plannedMinutes`. A zero part is left out. */
 export function sessionMeta({
   minutes,
   exerciseCount,
@@ -636,10 +641,9 @@ export function todayWorkoutFrom(
   workout: TodayWorkoutInput,
   session: TodaySessionInput | null | undefined
 ): TodayWorkoutData {
-  const minutes = workout.estimatedDurationMinutes ?? null
   return {
     name: workout.name,
-    minutes: minutes && minutes > 0 ? minutes : null,
+    minutes: plannedMinutes(workout),
     exerciseCount: countMainExercises(workout.exercises),
     done: workout.done,
     firstLift: firstLiftOf(workout, session),
@@ -679,7 +683,7 @@ export function upcomingFrom(
       const date = fromISO(iso)
       const daysAway = Math.abs(dateToDayNumber(iso) - dateToDayNumber(todayISO))
       const meta = sessionMeta({
-        minutes: workout.estimatedDurationMinutes,
+        minutes: plannedMinutes(workout),
         exerciseCount: workout.exerciseCount,
       })
       return {
@@ -879,7 +883,7 @@ export function scheduleDays(input: {
           key: index === 0 ? iso : `${iso}-${workout.templateId}-${index}`,
           name: workout.name,
           meta: sessionMeta({
-            minutes: workout.estimatedDurationMinutes,
+            minutes: plannedMinutes(workout),
             ...(isToday ? { exerciseCount: workout.exerciseCount } : null),
           }),
           status: done ? 'done' : isToday ? 'today' : 'scheduled',

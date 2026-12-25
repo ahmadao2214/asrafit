@@ -12,6 +12,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/s
 import { athleteDayArgs, athleteToday, isoDate, possibleDay, type AthleteDay } from './athleteClock'
 import { getCurrentUser, requireCurrentUser } from './authHelpers'
 import { slotKey, type SlotRef } from './blockCompletion'
+import { followWorkouts } from './draftStore'
 import { loadProgramCompletion } from './programCompletion'
 import {
   addDays,
@@ -873,6 +874,9 @@ export async function writePlan(
       JSON.stringify([override.slotOverrides, override.dateOverrides ?? []])
   )
     await ctx.db.patch(override._id, { ...overrides, updatedAt: now })
+  await followWorkouts(ctx, program._id, completion, async () =>
+    loadProgramCompletion(ctx, (await ctx.db.get(program._id))!)
+  )
 }
 
 /**

@@ -12,21 +12,22 @@ import {
   loggedValidator,
   openSession,
   phaseValidator,
-  resolvedRows,
+  slotRows,
   slotValidator,
   statusValidator,
   weekdayOf,
   workoutOn,
 } from './chatHandsCore'
 import { ExerciseUnavailable } from './exerciseSelection'
-import { estimateSessionMinutes } from './intensityScaling'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import { slotDates } from './slotDates'
+import { loadLibrary } from './workoutDrafts'
 import { addDays, parseDate } from './trainingDays'
 import { localDayOf, programStreak } from './streak'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
 import { coachingCues } from '../lib/workoutScreens'
+import { shownMinutes } from '../lib/workoutMinutes'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const dateRange = { from: v.optional(v.string()), to: v.optional(v.string()) }
@@ -76,6 +77,8 @@ export const readSchedule = internalQuery({
     const completion = await loadProgramCompletion(ctx, program)
     const dates = slotDates(program, completion, args)
     const open = await openSession(ctx, user)
+    let loaded: ReturnType<typeof loadLibrary> | undefined
+    const asked = { day: args, library: () => (loaded ??= loadLibrary(ctx)) }
     const inRange = dates.schedule.slots
       .map((slot) => ({ slot, date: dates.shown(slot) }))
       .filter(({ date }) => date >= range.from && date <= range.to)
@@ -90,7 +93,7 @@ export const readSchedule = internalQuery({
         }
         const workout = workoutOn(completion, slot, open)
         if (!workout) return null
-        const { template, session, status } = workout
+        const { template, status } = workout
         // An open workout holds every repeat of it where it is, as the app does
         const fixed = status === 'finished' || open?.templateId === template._id
         return {
@@ -99,7 +102,7 @@ export const readSchedule = internalQuery({
           locked: false,
           slot,
           name: template.name,
-          minutes: await minutesOf(ctx, found, template, { session, week: slot.week }),
+          minutes: await minutesOf(ctx, found, completion, slot, workout, asked),
           status,
           canMove: fixed ? null : { from: isoDate(athleteToday(args)) },
         }
@@ -115,12 +118,14 @@ export const readSchedule = internalQuery({
 
 /** One unavailable workout must not hide the rest, as on the calendar. */
 async function minutesOf(
-  ...[ctx, who, template, at]: Parameters<typeof resolvedRows>
-): Promise<number> {
+  ...[ctx, who, completion, slot, workout, at]: Parameters<typeof slotRows>
+): Promise<number | null> {
   try {
-    return estimateSessionMinutes(await resolvedRows(ctx, who, template, { ...at, weights: false }))
+    const light = { ...at, weights: false }
+    return (await slotRows(ctx, who, completion, slot, workout, light)).minutes
   } catch (error) {
-    if (error instanceof ExerciseUnavailable) return template.estimatedDurationMinutes
+    if (error instanceof ExerciseUnavailable)
+      return shownMinutes(workout.template.estimatedDurationMinutes)
     throw error
   }
 }

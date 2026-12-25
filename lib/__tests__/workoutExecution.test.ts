@@ -2,6 +2,7 @@ import {
   MAX_EXTRA_SETS,
   appendSet,
   canAddSet,
+  setsLeftToday,
   completionSlotAt,
   dropUnloggedExtras,
   withoutUnloggedExtras,
@@ -14,7 +15,6 @@ import {
   sessionTotals,
   startExecution,
   warmupExercises,
-  warmupMinutes,
   withWarmupRecords,
   type ExerciseCompletion,
 } from '../workoutExecution'
@@ -65,6 +65,41 @@ describe('startExecution', () => {
       hasProgress: false,
     })
     expect(startExecution(rows, saved, undefined, true).warmupDone).toBe(true)
+  })
+
+  it('never shows a dropped row, and saves its record back where it was', () => {
+    const gone = (id: string) => ({
+      ...record(id, [{ completed: false, skipped: true }], true),
+      skipped: true,
+    })
+    const rows = [
+      { ...warmup('med_ball'), dropped: true },
+      warmup('cat_cow'),
+      main('goblet_squat', 1),
+      { ...main('sled', 1), dropped: true },
+      main('lunges', 1),
+    ]
+    const saved = [
+      gone('med_ball'),
+      record('cat_cow', fresh(1)),
+      record('goblet_squat', fresh(1)),
+      gone('sled'),
+      record('lunges', fresh(1)),
+    ]
+    const started = startExecution(rows, saved, undefined)
+    expect(started).toMatchObject({ order: [2, 4], warmupDone: false, hasProgress: false })
+    expect(started.completions.map((row) => row.exerciseId)).toEqual(['goblet_squat', 'lunges'])
+    expect(warmupExercises(rows).map((row) => row.exerciseId)).toEqual(['cat_cow'])
+    expect(orderedMainExercises(rows, []).map((row) => row.exerciseId)).toEqual([
+      'goblet_squat',
+      'lunges',
+    ])
+
+    const logged = [record('goblet_squat', done(1), true), record('lunges', fresh(1))]
+    const full = withWarmupRecords(rows, started.warmup, logged)
+    expect(full.map((row) => row.exerciseId)).toEqual(rows.map((row) => row.exerciseId))
+    expect(full[3]).toEqual(gone('sled'))
+    expect(full[4]).toEqual(logged[1])
   })
 
   it('keeps one completion per main exercise in template order and sets the warm-up aside', () => {
@@ -344,32 +379,6 @@ describe('orderedMainExercises and warmupExercises', () => {
   })
 })
 
-describe('warmupMinutes', () => {
-  const phases = [
-    { phase: 'mobility', durationMin: 2.5 },
-    { phase: 'movement_prep', durationMin: 2 },
-    { phase: 'power_primer', durationMin: 3 },
-  ]
-
-  it('adds each phase once, however many steps share it', () => {
-    expect(
-      warmupMinutes(
-        [
-          { warmupPhase: 'mobility' },
-          { warmupPhase: 'mobility' },
-          { warmupPhase: 'movement_prep' },
-        ],
-        phases
-      )
-    ).toBe(5)
-  })
-
-  it('is zero with no steps, and for steps that carry no phase', () => {
-    expect(warmupMinutes([], phases)).toBe(0)
-    expect(warmupMinutes([{}], phases)).toBe(0)
-  })
-})
-
 describe('formatClock', () => {
   it('reads minutes and padded seconds', () => {
     expect([0, 9, 74, 600, 3725].map(formatClock)).toEqual([
@@ -426,18 +435,25 @@ describe('previousSetsFor', () => {
 describe('extra sets ("+ Add set")', () => {
   it('appends an open set, and the lift is no longer completed', () => {
     const log = [record('goblet_squat', done(3), true)]
-    const added = appendSet(log, 0, { completed: false, skipped: false, weight: 45 }, 3)
+    const added = appendSet(log, 0, { completed: false, skipped: false, weight: 45 })
     expect(added[0].sets).toHaveLength(4)
     expect(added[0].sets[3]).toEqual({ completed: false, skipped: false, weight: 45 })
     expect(added[0].completed).toBe(false)
-    expect(appendSet(log, 1, { completed: false, skipped: false }, 3)).toBe(log)
+    expect(appendSet(log, 1, { completed: false, skipped: false })).toBe(log)
   })
 
-  it(`stops at ${MAX_EXTRA_SETS} extra sets`, () => {
-    expect(canAddSet(3 + MAX_EXTRA_SETS - 1, 3)).toBe(true)
-    expect(canAddSet(3 + MAX_EXTRA_SETS, 3)).toBe(false)
-    const full = [record('goblet_squat', fresh(3 + MAX_EXTRA_SETS))]
-    expect(appendSet(full, 0, { completed: false, skipped: false }, 3)).toBe(full)
+  it('stops at the athlete’s own limit, and at four more where the session does not say one', () => {
+    expect(canAddSet(4, { sets: 3, mostSets: 5 })).toBe(true)
+    expect(canAddSet(5, { sets: 3, mostSets: 5 })).toBe(false)
+    expect(canAddSet(3 + MAX_EXTRA_SETS - 1, { sets: 3 })).toBe(true)
+    expect(canAddSet(3 + MAX_EXTRA_SETS, { sets: 3 })).toBe(false)
+  })
+
+  it('counts the sets added to every lift against what the day still takes', () => {
+    const added = [record('goblet_squat', fresh(4)), record('pull_up', fresh(3))]
+    expect(setsLeftToday(added, [3, 3], 2)).toBe(1)
+    expect(setsLeftToday(added, [3, 3], null)).toBeNull()
+    expect(canAddSet(3, { sets: 3, mostSets: 5 }, setsLeftToday(added, [3, 3], 1))).toBe(false)
   })
 
   it('drops an added set left unlogged, and the lift reads completed again', () => {

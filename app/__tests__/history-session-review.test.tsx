@@ -1,7 +1,9 @@
 import React from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { TextScalePreview } from '../../components/system'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { pictureLayers } from '../../jest/pictureLayers'
 import { mockAndroidBack } from '../../jest/androidBack'
 
 const prescribed = (id: string, name: string, section: 'main' | 'warmup' = 'main') => ({
@@ -176,6 +178,15 @@ describe('A History session review', () => {
     expect(queryByText('Hip Circles')).toBeNull()
   })
 
+  it('draws each lift’s picture on the figure the athlete has everywhere else', () => {
+    mockUser = { _id: 'user_1', name: 'Test Athlete', gender: 'female' }
+    const { getByTestId } = render(<SessionReviewRoute />, { wrapper: AllTheProviders })
+    const tile = getByTestId('workout-review-lift-goblet_squat-0-picture', {
+      includeHiddenElements: true,
+    })
+    expect(pictureLayers(tile)[1].slice(0, 2)).toEqual(['goblet-squat.webp', 'female'])
+  })
+
   it("dates a session left open for days by its finish, the day History's calendar crosses off", () => {
     const startedAt = new Date(2026, 10, 14, 18).getTime()
     const completedAt = new Date(2026, 10, 29, 9).getTime()
@@ -233,6 +244,34 @@ describe('A History session review', () => {
     expect(
       getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
     ).toBeTruthy()
+    // "Skipped" may go under the name in large text; the check keeps its place on the right
+    const wraps = (row: string) => within(getByTestId(`workout-review-lift-${row}-words`))
+    expect(wraps('hip_90_90-1').getByText('Skipped')).toBeTruthy()
+    expect(
+      wraps('goblet_squat-0').queryByTestId('workout-review-lift-goblet_squat-0-done', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
+  })
+
+  it('keeps the check level with the name, also in large text', () => {
+    for (const [scale, height] of [
+      [1, 24],
+      [1.5, 36],
+      // The name stops growing at 1.5
+      [3, 36],
+    ]) {
+      const { getByTestId, unmount } = render(
+        <TextScalePreview scale={scale}>
+          <SessionReviewRoute />
+        </TextScalePreview>,
+        { wrapper: AllTheProviders }
+      )
+      expect(
+        getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
+      ).toHaveStyle({ height, justifyContent: 'center' })
+      unmount()
+    }
   })
 
   it('opens the log with no plan lines when the workout was removed', () => {
