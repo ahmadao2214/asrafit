@@ -720,7 +720,6 @@ describe('the days around the date', () => {
       pendingForPhase: 'GPP',
       nextPhase: 'GPP',
       isFullCycleComplete: true,
-      startsAfterDate: false,
       completionStats: { expected: 4, completed: 3 },
     })
     await checkIn(after)
@@ -785,7 +784,7 @@ describe('the days around the date', () => {
       isFullCycleComplete: true,
       startsAfterDate: true,
     })
-    expect(await status(plus(START, 36))).toMatchObject({ startsAfterDate: false })
+    expect(await status(plus(START, 36))).not.toHaveProperty('startsAfterDate')
   })
 
   it('a plan saved before its weeks were shared out trains as before up to its check-in', async () => {

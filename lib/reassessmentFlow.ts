@@ -149,7 +149,7 @@ interface StatusShape {
   pendingForPhase: string | null
   nextPhase: string | null
   isFullCycleComplete: boolean
-  /** A server from before plans fit their date doesn't send it. */
+  /** Only sent when it is so. */
   startsAfterDate?: boolean
   canUpgradeSkillLevel: boolean
   nextSkillLevel: string | null

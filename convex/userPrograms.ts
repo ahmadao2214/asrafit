@@ -1487,6 +1487,13 @@ export const getReassessmentStatus = query({
       newer: isNewer(program, intake, answers),
       today,
     })
+    // An early finish: the date is still ahead, and the full plan waits for it
+    const startsAfterDate =
+      next.newRound &&
+      next.dated !== undefined &&
+      program.targetDate !== undefined &&
+      isoDate(next.dated.start) > program.targetDate &&
+      isoDate(today) <= program.targetDate
     const { weeksIn, workoutsInPhase } = workoutCounts(program, intake)
     const expectedWorkouts = workoutsInPhase(pendingPhase)
 
@@ -1521,13 +1528,7 @@ export const getReassessmentStatus = query({
       },
       nextPhase: next.phase,
       isFullCycleComplete: next.newRound,
-      // An early finish: the date is still ahead, and the full plan waits for it
-      startsAfterDate:
-        next.newRound &&
-        next.dated !== undefined &&
-        program.targetDate !== undefined &&
-        isoDate(next.dated.start) > program.targetDate &&
-        isoDate(today) <= program.targetDate,
+      ...(startsAfterDate && { startsAfterDate }),
       currentSkillLevel: program.skillLevel,
       canUpgradeSkillLevel: nextSkillLevel !== null,
       nextSkillLevel,
