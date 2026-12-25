@@ -104,7 +104,7 @@ Today is one board on the instrument ground that follows the day like a broadcas
 
 The board's face is `boardSurface` with one 1px hairline in the words at 0.72. It draws no court and no play. Its rows, top to bottom, each split by the same hairline:
 
-1. **Status strip**: before a workout, the streak (below). Otherwise one tag, uppercase Overline, as an outline in the words, except LIVE (below).
+1. **Status strip**: before a workout, the streak (below). While a session runs or is paused, in a locked phase and with no program, one tag, uppercase Overline, as an outline in the words, except LIVE (below).
 2. **Title row**: the workout's name, the screen's one Display. It wraps by word and is never cut or shrunk. While a workout is there it is a button into the workout detail, with a chevron.
 3. **Readouts**: one or two numbers side by side, an Overline label over each. Tabular, each digit in a fixed cell, both at one size set by the wider. A clock past an hour steps down on its own to stay inside its cell. They don't grow with Dynamic Type (they are already the largest type on the screen). Labels and every other line do.
 4. **Ticker**: one Overline key and one line of Body, SemiBold.
@@ -116,11 +116,11 @@ The board's face is `boardSurface` with one 1px hairline in the words at 0.72. I
 | Session running | LIVE (filled)           | the workout                                            | Clock (ticking) · Exercise 3/5 | Now · the next lift                                                                     | Resume Workout, Discard workout (asks first)                                                                                  |
 | Session paused  | PAUSED                  | the workout                                            | Clock (still) · Exercise 3/5   | Next · the next lift                                                                    | Resume Workout, Discard workout (asks first)                                                                                  |
 | Done today      | none: no status strip   | the workout; no Done word, the title's label says Done | Time · Exercises 5/5           | none                                                                                    | View Workout, then Up next. While a check-in waits: NEXT · the next phase's first week, dimmed, “Unlocks after your check-in” |
-| Rest day        | OFF DAY                 | Rest day                                               | Next · FRI 27 · Exercises      | Next · the next session's name and minutes; the ticker is a button that opens it        | After that: the session after it. The next session is on the board, so the list doesn't repeat it.                            |
+| Rest day        | none: no status strip   | Rest day                                               | Next · FRI 27 · Exercises      | Next · the next session's name and minutes; the ticker is a button that opens it        | After that: the session after it. The next session is on the board, so the list doesn't repeat it.                            |
 | Locked phase    | PREVIEW                 | the workout                                            | Exercises · Minutes            | Locked · the reason                                                                     | View Workout, then Start check-in as text                                                                                     |
 | No program      | NO PLAN YET             | Complete your setup                                    | none                           | none (one line under the title)                                                         | Get Started                                                                                                                   |
 
-Done and Rest day are boards only while the server sends no streak; a workout to do then has the PRE-GAME tag. With a streak they are the streak on Today.
+Done and Rest day are boards only while there is no streak to show. With one they are the streak on Today. A workout to do with no streak has no status strip either: Start Workout already says it hasn't started.
 
 Done and Rest day are the server's answer (`getTodayWorkout`: `done`, or no workout), never worked out from the session. Up next lists the unfinished workouts in date order, a missed one first, then one still due today (“· Today” after its size), then later ones. It leaves out only the exact workout on the board. A date a week or more away names its month too; on the Rest day board the month takes the weekday's place (“Next · DEC 7”).
 
@@ -141,14 +141,14 @@ The board rises in once, all inside 600 ms, and again for the parts that change 
 
 The rule and the order it ships in: `docs/streak/SPEC.md`. The component is `components/screens/training/TodayStreak.tsx`; the picture is `StreakPicture` (`components/streak`, `lib/streakPicture`).
 
-- **Before a workout**: the picture at 104×68 at the top of the board, then “6 weeks” in Display. The strip is 76pt tall and keeps that height while the streak loads.
+- **Before a workout**: the picture at 104×68 at the top of the board, then “6 weeks” in Display. The strip is 76pt tall. Today waits for the streak before it shows the board, so nothing moves. With no streak and no day trained this week there is no strip.
 - **Workout done**: no board and no button. The picture runs edge to edge, 220 to 340pt tall by the phone's height. Under it the number at 56 with “weeks” in Display, a row with a tick and the workout's name that opens it, and the next workout.
-- **Rest day**: the same, still, over “Rest day · Up next” and that workout.
+- **Rest day**: the same, still, over “Rest day · Up next” and that workout. With no streak and no day trained this week it is the Rest day board.
 - **On hold** (hurt or away, a switch in Profile): only this, whatever the day. The athlete sits by a small campfire, with the sport's ball beside them. Under it the number, “On hold” in Supporting, and the one button, “I’m back”.
 - **Asked once** when the fire went out: “Were you hurt or away?”, with Yes and No as text beside it, over the board.
-- **Words.** Before the first week: “Two more light it”, never a zero. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.
+- **Words.** Before the first week there are none: the marks, one for each day trained, stand alone. After a short week, in `marker`: “Train or it goes out”, or “One more keeps it” once the athlete has trained that week. After two: “Light it again”.
 - **Motion.** The picture plays its move once per finished workout, in a few seconds, then holds still. It waits until Today is in front, and a check-in comes first. The rating request waits for the next visit. Reduce Motion shows the final picture.
-- **General Fitness carries a sofa**: two of the app's athletes, a seat for every week, ten at most, each with their fire behind them. After a workout they heave it over their heads, and a kept week drops in another seat. Before the first week a chalk line trails them for each day trained; with nothing trained, or the fire out, they sit on it. The big one answers a finger (tap, hold, drag, flick) once it is still. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off. On hold it is the campfire, like every sport.
+- **General Fitness carries a sofa**: two of the app's athletes, a seat for every week, ten at most, each with their fire behind them. After a workout they heave it over their heads, and a kept week drops in another seat. Before the first week a chalk line trails them for each day trained; with the fire out they sit on it. The big one answers a finger (tap, hold, drag, flick) once it is still. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off. On hold it is the campfire, like every sport.
 - The fire trails what moves and never covers the athlete. It is always the app's own figure, never another drawing of a person. Without WebGPU the fire and the number are there without the athlete.
 - The number is the one allowance above the Display size here. The picture and its words read as one line: “Streak: 6 weeks. Train or it goes out”.
 
