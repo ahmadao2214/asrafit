@@ -37,7 +37,7 @@ Also agreed:
 
 ## The 27 finishes
 
-Diving and Track (Distance) have since left the app, and Cross Country is now Running. This is the plan as it was approved.
+Diving and Track (Distance) have since left the app, and Cross Country is now Running. General Fitness later swapped the box jump for One trip, all its groceries at once. This is the plan as it was approved.
 
 | Batch | Sport and finish |
 |---|---|

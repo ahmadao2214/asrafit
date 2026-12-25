@@ -14,6 +14,9 @@ export const EXECUTE_ENTRY_DIRECT = 'direct'
 /** What the server says when a start targets a phase that isn't unlocked. */
 export const LOCKED_PHASE_MESSAGE = 'This phase is locked.'
 
+/** What the server says when the exercises it would start aren't the ones on screen. */
+const WORKOUT_CHANGED_MESSAGE = 'This workout changed. Check the equipment preview and try again.'
+
 /**
  * Why a workout in a locked phase can be read but not started: the check-in
  * that unlocks it, or the phase to finish first. Workout detail and Today
@@ -69,5 +72,6 @@ export function startErrorMessage(error: unknown): string {
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
   if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
   if (text.includes(SLOT_MOVED_MESSAGE)) return SLOT_MOVED_MESSAGE
+  if (text.includes(WORKOUT_CHANGED_MESSAGE)) return WORKOUT_CHANGED_MESSAGE
   return 'Couldn’t start your workout. Check your connection and try again.'
 }
