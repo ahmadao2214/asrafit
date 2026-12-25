@@ -33,6 +33,10 @@ export type PropKind =
   | 'd_handle'
   | 'row_handle'
   | 'pull_bar'
+  | 'taut_band'
+  | 'knee_band'
+  | 'chest_band'
+  | 'foot_band'
   | 'band'
   | SportGear
   | null

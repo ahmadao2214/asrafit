@@ -12,7 +12,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   // Wave 1 (30 clips covering 35 additional active program slugs)
   back_squat: 'back_squat',
   pull_up: 'pull_up',
-  weighted_pull_up: 'pull_up',
+  weighted_pull_up: 'weighted_pull_up',
   push_press: 'push_press',
   front_squat: 'front_squat',
   jump_squat: 'jump_squat',
@@ -191,8 +191,7 @@ export const FIGURE_CLIP_BY_SLUG: Readonly<Record<string, string>> = {
   jog: 'jog',
   lateral_skip: 'lateral_skip',
   nordic_curl: 'nordic_curl',
-  // Same body path as the Nordic curl; the band is not drawn.
-  band_assisted_nordic_curl: 'nordic_curl',
+  band_assisted_nordic_curl: 'band_assisted_nordic_curl',
   pallof_press: 'pallof_press',
   pallof_press_march: 'pallof_press_march',
   power_skip: 'power_skip',
@@ -332,7 +331,8 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   walking_rdl_reach: 0.793,
   walking_spiderman: 0.35,
   // Upper, MedBall & Carries
-  assisted_pull_up: 0.4,
+  weighted_pull_up: 0.396,
+  assisted_pull_up: 0.396,
   bar_row: 0.34,
   close_grip_bench_press: 0.62,
   db_lateral_raise: 0.47,
@@ -411,6 +411,7 @@ export const FIGURE_KEY_PHASE: Readonly<Record<string, number>> = {
   jog: 0.35,
   lateral_skip: 0.35,
   nordic_curl: 0.35,
+  band_assisted_nordic_curl: 0.35,
   pallof_press: 0.35,
   pallof_press_march: 0.35,
   power_skip: 0.35,

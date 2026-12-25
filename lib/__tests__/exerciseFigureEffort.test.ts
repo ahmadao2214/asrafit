@@ -44,7 +44,7 @@ const alternating: Effort = {
  * rower, ski erg and air bike. A star lights one side at a time. */
 const SPEC: Readonly<Record<EffortKind, string>> = {
   rep: `
-    goblet lunge* rdl back_squat pull_up push_press front_squat hip_thrust trap_bar_deadlift
+    goblet lunge* rdl back_squat pull_up weighted_pull_up push_press front_squat hip_thrust trap_bar_deadlift
     single_leg_glute_bridge* bench_press kroc_row* single_leg_rdl* cable_woodchop
     low_high_woodchop band_woodchop inverted_row
     toes_to_bar push_up side_plank_hip_dip overhead_press bulgarian_split_squat*
@@ -70,7 +70,7 @@ const SPEC: Readonly<Record<EffortKind, string>> = {
     med_ball_overhead_pass med_ball_overhead_throw_warmup med_ball_rotational_throw
     med_ball_slam rotational_med_ball_slam`,
   lowering: `
-    drop_landing snap_down negative_pull_up nordic_curl deceleration_skater_jump*`,
+    drop_landing snap_down negative_pull_up nordic_curl band_assisted_nordic_curl deceleration_skater_jump*`,
   hold: `
     plank glute_bridge_march plank_shoulder_taps bear_crawl_hold side_plank hollow_body_hold
     knee_plank knee_side_plank reverse_plank single_arm_plank stability_ball_plank
@@ -320,7 +320,7 @@ describe('the entries', () => {
       return primary.length + supporting.length > 0
     })
     const clips = new Set(lit.map((slug) => teachingClipForSlug(slug)))
-    expect(clips.size).toBe(170)
+    expect(clips.size).toBe(172)
     expect(Object.keys(EFFORT_BY_CLIP).sort()).toEqual([...clips].sort())
   })
 

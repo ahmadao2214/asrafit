@@ -1,5 +1,5 @@
-# Regression (#457): on Save your plan, "Send code" must stay above the keyboard with the
-# email field. Starts signed out and needs the software keyboard on (Simulator: I/O >
+# Regression (#457): on Save your plan, "Continue" must stay above the keyboard with the
+# email field. Also taps Google before the box is checked, which must start nothing. Starts signed out and needs the software keyboard on (Simulator: I/O >
 # Keyboard > uncheck Connect Hardware Keyboard). The address is not a real one, so the tap
 # shows the field's error and no code is sent and no account is made. See features/first-run.md.
 appId: com.offseason.asrafit
@@ -75,12 +75,22 @@ appId: com.offseason.asrafit
     visible:
       id: save-plan-accept
     timeout: 30000
+# Nothing starts before the box is checked: no browser opens, and the box is pointed at.
+- tapOn:
+    id: save-plan-google
+- extendedWaitUntil:
+    visible:
+      id: save-plan-accept-hint
+    timeout: 10000
 - tapOn:
     id: save-plan-accept
-- scrollUntilVisible:
-    element:
+- tapOn:
+    id: save-plan-email
+- extendedWaitUntil:
+    visible:
       id: save-plan-email-input
-    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
 - tapOn:
     id: save-plan-email-input
 - inputText: "missing-domain"

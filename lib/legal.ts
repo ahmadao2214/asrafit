@@ -85,37 +85,27 @@ export const HEALTH_DISCLAIMER = {
   ],
 } as const
 
-/** A piece of the acceptance sentence: plain text, or a tappable document. */
-export type AcceptancePart = string | { link: LegalPage | 'disclaimer'; text: string }
+/** A piece of the acceptance sentence: plain text, or a tappable document and its full name. */
+export type AcceptancePart = string | { link: LegalPage | 'disclaimer'; text: string; name: string }
 
-const TERMS = { link: 'terms', text: 'Terms of Service' } as const
-const PRIVACY = { link: 'privacy', text: 'Privacy Policy' } as const
-const DISCLAIMER = { link: 'disclaimer', text: 'Health & Fitness Disclaimer' } as const
+const DOCUMENTS: readonly AcceptancePart[] = [
+  { link: 'terms', text: 'Terms', name: 'Terms of Service' },
+  ', ',
+  { link: 'privacy', text: 'Privacy Policy', name: 'Privacy Policy' },
+  ' and ',
+  { link: 'disclaimer', text: 'Health Disclaimer', name: HEALTH_DISCLAIMER.title },
+]
 
 /**
  * The acceptance sentence. Athletes 14–17 confirm a parent or legal
  * guardian's permission; the wording needs attorney review before public launch.
  */
 export function acceptanceParts(ageGroup: AgeGroup | undefined): AcceptancePart[] {
-  if (ageGroup === '14-17') {
-    return [
-      `I have my parent or legal guardian's permission to use ${APP_NAME}, and together we agree to the `,
-      TERMS,
-      ', ',
-      PRIVACY,
-      ', and ',
-      DISCLAIMER,
-      '.',
-    ]
-  }
   return [
-    'I agree to the ',
-    TERMS,
-    ' and ',
-    PRIVACY,
-    ', and I acknowledge the ',
-    DISCLAIMER,
-    ' (general strength and conditioning guidance only, not medical advice).',
+    ageGroup === '14-17'
+      ? "I have my parent or legal guardian's permission, and we agree to the "
+      : 'I agree to the ',
+    ...DOCUMENTS,
   ]
 }
 
