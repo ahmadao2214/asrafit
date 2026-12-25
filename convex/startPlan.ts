@@ -21,6 +21,8 @@ import type { DoseProfile } from './intensityScaling'
 export interface StartCascade {
   slotOverrides: Doc<'user_schedule_overrides'>['slotOverrides']
   affectedSlots: number
+  /** Where each workout that moves goes. */
+  moves: { from: WorkoutSlot; to: WorkoutSlot }[]
   /** Today's slot, which takes the started workout. */
   startsIn: WorkoutSlot
 }
@@ -124,9 +126,12 @@ function cascadeFor(
   const newAssignments: { slot: WorkoutSlot; templateId: Id<'program_templates'> }[] = [
     { slot: slotsInRange[0], templateId },
   ]
+  const moves = [{ from: slotsInRange[slotsInRange.length - 1], to: slotsInRange[0] }]
   for (let i = 1; i < slotsInRange.length; i++) {
     const previous = rangeTemplates[i - 1]
-    if (previous) newAssignments.push({ slot: slotsInRange[i], templateId: previous._id })
+    if (!previous) continue
+    newAssignments.push({ slot: slotsInRange[i], templateId: previous._id })
+    moves.push({ from: slotsInRange[i - 1], to: slotsInRange[i] })
   }
 
   // A shift only rewrites its own range. Older swaps outside it can still
@@ -148,8 +153,24 @@ function cascadeFor(
   return {
     slotOverrides: newSlotOverrides,
     affectedSlots: slotsInRange.length,
+    moves,
     startsIn: slotsInRange[0],
   }
+}
+
+/**
+ * The template week whose sets a workout gets when it is started now from its
+ * slot: the week of today's slot when Start moves it there, else its own.
+ */
+export function startWeekOf(
+  program: Doc<'user_programs'>,
+  completion: ProgramCompletion,
+  day: AthleteDay,
+  slot: LayoutSlot
+): number | undefined {
+  const templateId = slot.templateId as Id<'program_templates'>
+  const cascade = cascadeFor(program, templateId, completion, day, slot)
+  return templateWeekAt(program, cascade?.startsIn ?? slot)
 }
 
 /**

@@ -87,7 +87,7 @@ type ShownRow = Pick<
   'exerciseId' | 'section' | 'warmupPhase' | 'notes' | 'orderIndex'
 > &
   PrescribedFields &
-  LoadFields
+  LoadFields & { dropped?: true }
 
 /** The rows Start showed, ready to save. */
 export function rowsToSave(
@@ -115,6 +115,7 @@ export function rowsToSave(
     hasOneRepMax: row.hasOneRepMax,
     isBodyweight: row.isBodyweight,
     ...(skipped.has(i) && { equipmentSkipped: true as const }),
+    ...(row.dropped && { dropped: true as const }),
   }))
 }
 

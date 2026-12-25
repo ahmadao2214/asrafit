@@ -55,6 +55,8 @@ import {
   sessionIntensity,
 } from './doses'
 import { suggestLoads } from './suggestedLoads'
+import { clearDrafts, moveDrafts, putDraft } from './draftStore'
+import { editedArg, loadLibrary, requireEditedRows, sourceOf, type StartRow } from './workoutDrafts'
 import { canSwapBarForPair } from './relatedLoads'
 import { matchesPlan, rowsToSave, savedMainRow, savedRowsByRecord } from './sessionRows'
 
@@ -1088,6 +1090,9 @@ const intensityValidator = v.union(v.literal('Low'), v.literal('Moderate'), v.li
  *   That copy is started and finished; if it is done, this is a Redo of it.
  *   Refused, with nothing written, when the slot is locked or no longer holds
  *   the workout. Without it, the earliest open copy, as installed builds expect
+ * @param edited - The workout as the athlete changed it, with the rows they saw.
+ *   It says its own place and order, so `equipmentSetup`, `restoreIndices`,
+ *   `exerciseOrder` and the skips are not read. Refused when the rows differ
  */
 export const startSession = mutation({
   args: {
@@ -1096,6 +1101,7 @@ export const startSession = mutation({
     previewExerciseIds: v.optional(v.array(v.id('exercises'))),
     templateId: v.id('program_templates'),
     exerciseOrder: v.optional(v.array(v.number())),
+    ...editedArg,
     targetIntensity: v.optional(intensityValidator),
     skipCascade: v.optional(v.boolean()),
     ...athleteDayArgs,
@@ -1208,6 +1214,7 @@ export const startSession = mutation({
         ...(orderUsed && { plannedOrders }),
       })
     }
+    if (cascade) await moveDrafts(ctx, userProgram._id, cascade.moves)
 
     // ─────────────────────────────────────────────────────────────────────────
     // CREATE SESSION
@@ -1217,25 +1224,44 @@ export const startSession = mutation({
     // session to today's dose rules (see athleteDoseProfile), and the week of
     // the slot it lands in, after the cascade, pins its sets: a later
     // schedule change leaves them alone.
+    const { edited } = args
     const equipment = workoutEquipment(
       user,
-      args.equipmentSetup ?? userProgram.equipmentSetup,
-      args.restoreIndices
+      edited?.draft.place ?? args.equipmentSetup ?? userProgram.equipmentSetup,
+      edited ? [] : args.restoreIndices
     )
-    const [exerciseMap, maxes] = await Promise.all([
-      loadTemplateExercises(ctx, [template], [], equipment),
-      loadMaxes(ctx, user._id),
-    ])
-    const rows = await suggestLoads(
+    const maxes = await loadMaxes(ctx, user._id)
+    const athletes = edited
+      ? requireEditedRows(
+          sourceOf({
+            user,
+            template,
+            profile,
+            maxes,
+            library: await loadLibrary(ctx),
+            program: userProgram,
+          }),
+          edited
+        )
+      : null
+    const rows = await suggestLoads<StartRow>(
       ctx,
       user._id,
-      dosedRows(template, exerciseMap, profile, maxes, equipment),
+      athletes?.rows ??
+        dosedRows(
+          template,
+          await loadTemplateExercises(ctx, [template], [], equipment),
+          profile,
+          maxes,
+          equipment
+        ),
       profile,
       maxes,
       equipment.setup
     )
-    const preview = args.previewExerciseIds
-    const skipped = new Set(args.skipEquipmentIndices)
+    const sourceIds = athletes?.sourceIds ?? template.exercises.map((row) => row.exerciseId)
+    const preview = edited ? undefined : args.previewExerciseIds
+    const skipped = new Set(edited ? [] : args.skipEquipmentIndices)
     if (
       (preview &&
         (preview.length !== rows.length ||
@@ -1248,7 +1274,7 @@ export const startSession = mutation({
       throw new ConvexError('This workout changed. Check the equipment preview and try again.')
     }
     const prescriptions = rows.map((row, i) => ({
-      sourceId: template.exercises[i].exerciseId,
+      sourceId: sourceIds[i],
       exerciseId: row.exerciseId,
       ...(skipped.has(i) && { equipmentSkipped: true }),
     }))
@@ -1300,8 +1326,10 @@ export const startSession = mutation({
       ),
     }
     const initialExercises = rows.map((row, i) => {
-      const skip = skipped.has(i)
       const sets = buildEmptySetCompletions(row.scaledSets)
+      // No screen shows it. Saved the way an older app saves a warm-up it skipped
+      if (row.dropped) return skippedWarmup(row.exerciseId, row.scaledSets)
+      const skip = skipped.has(i)
       return {
         exerciseId: row.exerciseId,
         completed: skip,
@@ -1320,12 +1348,9 @@ export const startSession = mutation({
       lastActiveAt: now,
       status: 'in_progress',
       exercises: initialExercises,
-      rows: rowsToSave(
-        rows,
-        template.exercises.map((row) => row.exerciseId),
-        skipped
-      ),
-      exerciseOrder: args.exerciseOrder && normalizeExerciseOrder(args.exerciseOrder, rows),
+      rows: rowsToSave(rows, sourceIds, skipped),
+      exerciseOrder:
+        athletes?.order ?? (args.exerciseOrder && normalizeExerciseOrder(args.exerciseOrder, rows)),
       targetIntensity: args.targetIntensity,
       scalingSnapshot,
       equipmentSetup: equipment.setup,
@@ -1338,6 +1363,15 @@ export const startSession = mutation({
         workoutDate: now,
       },
     })
+
+    // The phone may not have saved it yet. A workout discarded later opens as it was started
+    if (edited && plan.slot) {
+      await putDraft(ctx, userProgram, plan.slot, template, {
+        draft: edited.draft,
+        planKey: edited.planKey,
+        savedBy: edited.device,
+      })
+    }
 
     return {
       sessionId,
@@ -1630,6 +1664,8 @@ export const completeSession = mutation({
       ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
     })
 
+    const slot = session.scalingSnapshot?.slotKey
+    if (slot) await clearDrafts(ctx, session.userProgramId, slot)
     const advancement = await advanceFinishedWorkout(ctx, session, now)
 
     return {

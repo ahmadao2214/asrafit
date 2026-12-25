@@ -55,3 +55,15 @@ export function workoutMinutes(rows: readonly TimedRow[]): number {
 export function shownMinutes(minutes: number): number {
   return Math.max(5, Math.round(minutes / 5) * 5)
 }
+
+/**
+ * The minutes a screen shows for a workout: the workout screen's own clock when
+ * the athlete changed it, which can be a typed 57, else its estimate. Null for none.
+ */
+export function plannedMinutes(workout: {
+  estimatedDurationMinutes?: number
+  draftMinutes?: number
+}): number | null {
+  const { estimatedDurationMinutes: estimate, draftMinutes } = workout
+  return draftMinutes ?? (estimate && estimate > 0 ? shownMinutes(estimate) : null)
+}

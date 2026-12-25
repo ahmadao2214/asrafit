@@ -117,6 +117,22 @@ it('leaves behind what another place has no equipment for', () => {
   expect(brokenRule(lower, atHome)).toBeNull()
 })
 
+it('still reaches a longer time after the only pulling exercises were taken out', () => {
+  const upper = workoutFixture('upper')
+  const plan = planDraft(GYM)
+  const pulls = lifts(upper).filter((lift) => lift.side === 'pull')
+  expect(pulls.length).toBeGreaterThan(0)
+  const pushOnly = change(upper, plan, ...pulls.map(({ id }): Edit => ({ type: 'REMOVE', id })))
+  const long = atTime(upper, pushOnly, 90, false)
+  expect(minutesShown(upper, long)).toBe(90)
+  const rows = rowsOf(upper, long)
+  // No other exercise of the plan loses a set for it, and pulls are the first to join
+  for (const own of rowsOf(upper, pushOnly).filter((one) => !one.removed)) {
+    expect(rows.find((one) => one.id === own.id)!.sets).toBeGreaterThanOrEqual(own.sets)
+  }
+  expect(rows.find((one) => one.from === 'dial')!.side).toBe('pull')
+})
+
 describe('when the plan changes under a draft', () => {
   /** Every lift one set shorter and with other reps, and the last one gone. */
   const gym = lower.places[placeKey(GYM)]

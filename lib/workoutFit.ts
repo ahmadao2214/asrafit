@@ -181,6 +181,8 @@ export function fitWorkout(
   // Hand-set rows can fill a teen's day. Then the untouched lifts give way.
   const isOverDay = () => isTeen(athlete) && roomInDay(plan, rows, athlete) < 0
 
+  // An athlete who takes out their only pull chose that. The fit evens out its own cuts only
+  const apartAllowed = Math.max(mostApart(plan), Math.abs(gap()))
   /** How far down the list of cuts each row was cut, to give back the last cut first. */
   const cutAt = new Map<FittedRow, number>()
   takeAway()
@@ -276,7 +278,7 @@ export function fitWorkout(
   }
 
   function balance() {
-    while (Math.abs(gap()) > mostApart(plan)) {
+    while (Math.abs(gap()) > apartAllowed) {
       const row = [...lifts]
         .reverse()
         .find((lift) => lift.side === heavierSide() && lift.sets > (lift === first ? 2 : 0))

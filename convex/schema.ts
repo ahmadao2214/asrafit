@@ -1,4 +1,5 @@
 import { equipmentSetupValidator } from './equipmentValidators'
+import { workoutDraftValidator } from './draftValidators'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
@@ -753,6 +754,25 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_user_program', ['userProgramId']),
+
+  /** What an athlete changed in a workout before starting it, one per slot (draftStore.ts). */
+  workout_drafts: defineTable({
+    userId: v.id('users'),
+    userProgramId: v.id('user_programs'),
+    slotKey: v.string(),
+    // The workout it is for, whatever its level or week
+    phase: phaseValidator,
+    day: v.number(),
+    // The plan it was made on (`planKeyOf`)
+    planKey: v.string(),
+    draft: workoutDraftValidator,
+    // One more at every save, and the device that saved it
+    version: v.number(),
+    savedBy: v.string(),
+    updatedAt: v.number(),
+  })
+    .index('by_user', ['userId'])
+    .index('by_program_slot', ['userProgramId', 'slotKey']),
 
   // ─────────────────────────────────────────────────────────────────────────────
   // IN-APP FEEDBACK (Ratings, Bug Reports, Feature Requests & Prompt Cooldowns)
