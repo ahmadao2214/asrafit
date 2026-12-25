@@ -12,6 +12,7 @@ import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { ontoRows } from '../lib/sessionEdit'
 import { takeLateSets } from '../lib/lateSets'
+import { MAX_EXTRA_SETS } from '../lib/workoutExecution'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { writeOverride } from './scheduleOverrides'
@@ -1452,6 +1453,13 @@ async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) 
 }
 
 /**
+ * How long after the finish a phone can still change a set that is logged. A
+ * phone without a connection sends its correction hours later, maybe the next
+ * morning. After that the workout stands. An empty set can be filled at any time.
+ */
+const MAY_CORRECT_MS = 24 * 60 * 60 * 1000
+
+/**
  * Take the sets a phone logged before it heard that the workout was finished on
  * another one, or before its app was closed. Only the sets: the finish, the
  * streak and the program moved on once, with the finish itself, and everything
@@ -1460,28 +1468,52 @@ async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) 
 async function keepLateSets(
   ctx: MutationCtx,
   session: Doc<'gpp_workout_sessions'>,
-  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[]; late?: boolean }
+  args: {
+    exercises?: SessionCompletion[]
+    baseExercises?: SessionCompletion[]
+    sentExercises?: SessionCompletion[][]
+    late?: boolean
+  }
 ): Promise<{ exercises: SessionCompletion[]; notKept: string[] }> {
   if (!args.exercises) return { exercises: session.exercises, notKept: [] }
   const stored = session.exercises
   const dose = await loadDose(ctx, session)
-  const doseOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, dose[i]]))
+  const placeOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, i]))
+  const scaling = session.scalingSnapshot
+  // As many as "+ Add set" gives on the phone
+  const limits =
+    scaling &&
+    setLimits(
+      {
+        ageGroup: normalizeAgeGroup(scaling.ageGroup),
+        yearsOfExperience: scaling.yearsOfExperience,
+        phase: scaling.phase,
+        week: scaling.templateWeek,
+      } as FitAthlete,
+      dose
+    ).mostSets
   const { exercises, changed, notKept } = takeLateSets({
     stored,
     log: args.exercises,
     base: args.baseExercises,
+    sent: args.sentExercises,
     rows: stored.map((record) => {
-      const row = doseOf.get(record)
+      const place = placeOf.get(record) ?? -1
+      const row = place === -1 ? undefined : dose[place]
+      const count = row ? (row.scaledSets ?? row.sets) : record.sets.length
       return {
         exerciseId: record.exerciseId,
         section: row?.section,
         notes: row?.notes,
         dropped: row && 'dropped' in row ? row.dropped : undefined,
-        count: row ? (row.scaledSets ?? row.sets) : record.sets.length,
+        count,
+        most: limits?.[place] ?? count + MAX_EXTRA_SETS,
       }
     }),
     isFinished: session.status === 'completed',
     mayRepeat: args.late === true || !args.baseExercises,
+    mayCorrect:
+      session.completedAt === undefined || Date.now() - session.completedAt <= MAY_CORRECT_MS,
   })
   if (!changed) return { exercises: stored, notKept }
   // A set opened again here must not be filled by an older app's whole log
@@ -1619,6 +1651,8 @@ export const updateProgress = mutation({
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
     /** Kept on the phone since the app was closed: take what fits, and don't count it as training now. */
     late: v.optional(v.boolean()),
+    /** With `late`: earlier logs of that phone without an answer. A set of these is its own. */
+    sentExercises: v.optional(v.array(v.array(exerciseCompletionValidator))),
   },
   handler: async (
     ctx,

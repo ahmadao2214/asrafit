@@ -132,6 +132,7 @@ export const age = internalMutation({
       startedAt: back(session.startedAt),
       lastActiveAt: back(session.lastActiveAt),
       pausedAt: back(session.pausedAt),
+      completedAt: back(session.completedAt),
     })
   },
 })
