@@ -40,7 +40,7 @@ export function useSendKeptSets(userId: string | undefined): void {
         }
         try {
           const { notKept } = await trackSending(
-            sessionId,
+            kept,
             updateProgress({
               sessionId,
               exercises: kept.exercises as Log,

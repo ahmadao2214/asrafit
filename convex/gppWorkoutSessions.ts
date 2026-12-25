@@ -1440,14 +1440,7 @@ function firstSetStart(
   return { workoutStartedAt: now }
 }
 
-const baselineArg = {
-  baseExercises: v.optional(v.array(exerciseCompletionValidator)),
-  /**
-   * The phone kept these sets while it was closed or away, so they may be here already: take what
-   * fits. A save of a running workout then doesn't count as training now.
-   */
-  late: v.optional(v.boolean()),
-}
+const baselineArg = { baseExercises: v.optional(v.array(exerciseCompletionValidator)) }
 
 async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) {
   if (session.rows) return sessionDosedRows(session, [], new Map())
@@ -1623,6 +1616,8 @@ export const updateProgress = mutation({
     sessionId: v.id('gpp_workout_sessions'),
     exercises: v.array(exerciseCompletionValidator),
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
+    /** Kept on the phone since the app was closed: take what fits, and don't count it as training now. */
+    late: v.optional(v.boolean()),
   },
   handler: async (
     ctx,
@@ -1660,9 +1655,6 @@ export const updateProgress = mutation({
 
     if (session.status === 'completed' || (args.late && session.status === 'in_progress')) {
       const { notKept } = await keepLateSets(ctx, session, args)
-      if (args.exerciseOrder && session.status === 'in_progress') {
-        await writeExerciseOrder(ctx, session, args.exerciseOrder)
-      }
       return { success: true, notKept }
     }
 

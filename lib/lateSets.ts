@@ -7,6 +7,7 @@
  */
 import { alignCompletionsToTemplate, type SectionedExercise } from './executionOrder'
 import { sameSet } from './sessionSetWrites'
+import type { KeptLog } from './keptSets'
 import type { ExerciseCompletion, SetData } from './workoutExecution'
 
 const EMPTY_SET: SetData = { completed: false, skipped: false }
@@ -29,6 +30,26 @@ export const hasUnsaved = (
       record.sets.some((set, j) => !sameSet(set, was[j])) ||
       was.slice(record.sets.length).some(isLogged)
     )
+  })
+
+/**
+ * The baseline of a screen after a kept log landed beside it: the sets that log
+ * brought are this phone's own, so changing one later is a correction.
+ */
+export const withLanded = <T extends string>(
+  baseline: readonly ExerciseCompletion<T>[] | undefined,
+  { exercises, base }: Pick<KeptLog, 'exercises' | 'base'>
+) =>
+  baseline?.map((record, i) => {
+    const log = exercises[i]
+    if (log?.exerciseId !== record.exerciseId) return record
+    const sets = [...record.sets]
+    log.sets.forEach((set, j) => {
+      if (sameSet(set, base?.[i]?.sets[j])) return
+      while (sets.length < j) sets.push(EMPTY_SET)
+      sets[j] = set
+    })
+    return { ...record, sets }
   })
 
 export function takeLateSets<T extends string>({

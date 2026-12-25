@@ -231,22 +231,26 @@ describe('after the app was closed before it reconnected', () => {
     expect(mockUpdate.mock.calls[1][0].baseExercises[0].sets[0].weight).toBe(100)
   })
 
-  it('says that a save of its own can bring what Today sent, until one has landed', async () => {
-    const { log } = await openWorkout()
-    await settle(AUTOSAVE_DELAY_MS)
-    mockUpdate.mockClear()
+  it('corrects a set that lands from Today after the workout opened, as its own', async () => {
     let land!: (answer: object) => void
     mockUpdate.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
-    await log(2, 105)
     mockPath = '/'
-    renderHook(() => useSendKeptSets('user_1'))
+    const today = renderHook(() => useSendKeptSets('user_1'))
     await settle()
+    today.unmount()
+    // The workout opens without waiting for it any longer
+    const { log } = await openWorkout()
+    await settle(3000)
+    await log(1, 105)
+    await settle(AUTOSAVE_DELAY_MS)
     expect(mockUpdate).toHaveBeenCalledTimes(1)
-    await settle(AUTOSAVE_DELAY_MS)
-    await log(1, 110)
-    await settle(AUTOSAVE_DELAY_MS)
-    expect(mockUpdate.mock.calls.map(([args]) => args.late)).toEqual([true, true, undefined])
     await act(async () => land({ success: true, notKept: [] }))
+    await settle()
+    const [args] = mockUpdate.mock.calls[1]
+    expect(args.exercises[0].sets[0].weight).toBe(105)
+    expect(args.baseExercises[0].sets[0].weight).toBe(100)
+    expect(args.late).toBeUndefined()
+    expect(mockHeld.size).toBe(0)
   })
 
   it('doesn’t keep a log again that Today sent, when the workout changes on the server', async () => {

@@ -57,30 +57,41 @@ export function createKeptSets(
 
 /** Kept logs on their way to the server, by workout. */
 const sending = new Map<string, Promise<unknown>>()
-/** How many kept logs went out, by workout. */
-const sends = new Map<string, number>()
+/** The kept logs the server took since the app opened, by workout. */
+const landed = new Map<string, KeptLog[]>()
 
-/**
- * How many kept logs of this workout went out since the app opened. A screen
- * that sends the same sets once more has to say so, or an added one counts twice.
- */
-export const sendsOf = (sessionId: string) => sends.get(sessionId) ?? 0
 export const isSendingKept = (sessionId: string) => sending.has(sessionId)
+/** A screen of the same workout has to know them, or it takes its own set for another phone's. */
+export const landedOf = (sessionId: string): readonly KeptLog[] => landed.get(sessionId) ?? []
 
-export function trackSending<R>(sessionId: string, request: Promise<R>): Promise<R> {
-  sending.set(sessionId, request)
-  sends.set(sessionId, sendsOf(sessionId) + 1)
+export function trackSending<R>(log: KeptLog, request: Promise<R>): Promise<R> {
+  const { sessionId } = log
   const settled = () => {
-    if (sending.get(sessionId) === request) sending.delete(sessionId)
+    if (sending.get(sessionId) === tracked) sending.delete(sessionId)
   }
-  request.then(settled, settled)
-  return request
+  const tracked = request.then(
+    (answer) => {
+      landed.set(sessionId, [...landedOf(sessionId), log])
+      settled()
+      return answer
+    },
+    (error) => {
+      settled()
+      throw error
+    }
+  )
+  sending.set(sessionId, tracked)
+  return tracked
 }
 
-/** Resolves once this workout's kept log has landed, or after `limitMs`: there may be no signal. */
-export async function whenSent(sessionId: string, limitMs: number): Promise<void> {
+/**
+ * Resolves once this workout's kept log has landed or failed, or after `limitMs`: there may be no
+ * signal.
+ */
+export async function whenSent(sessionId: string, limitMs?: number): Promise<void> {
   const request = sending.get(sessionId)
   if (!request) return
+  if (limitMs === undefined) return void (await request.catch(() => undefined))
   let timer: ReturnType<typeof setTimeout> | undefined
   const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, limitMs)))
   await Promise.race([request.catch(() => undefined), limit])

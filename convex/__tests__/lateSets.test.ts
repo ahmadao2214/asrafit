@@ -2,6 +2,7 @@
 import { api } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { athlete, finish, start } from '../../jest/athleteFixture'
+import { withLanded } from '../../lib/lateSets'
 
 type Log = Doc<'gpp_workout_sessions'>['exercises']
 const set = (weight: number) => ({ weight, repsCompleted: 8, completed: true, skipped: false })
@@ -136,17 +137,20 @@ describe('sets kept on the phone while the app was closed', () => {
     expect(await read()).toEqual(once)
   })
 
-  it('counts an added set once when the screen sends it again after Today did', async () => {
+  it.each(['running', 'finished'])('are corrected, not doubled, by the screen (%s)', async (is) => {
     const { a, id, read, at, withSets, opened } = await setup()
-    await finish(a, id)
-    const exercises = withSets(opened, [set(100), set(105), set(110), set(115)])
-    const args = { sessionId: id, exercises, baseExercises: opened, late: true }
-    await a.me.mutation(updateProgress, args)
-    const once = await read()
-    expect(once.exercises[at].sets).toHaveLength(4)
-    await a.me.mutation(updateProgress, args)
-    await a.me.mutation(api.gppWorkoutSessions.pauseSession, args)
-    await a.me.mutation(api.gppWorkoutSessions.completeSession, args)
-    expect(await read()).toEqual(once)
+    if (is === 'finished') await finish(a, id)
+    const kept = withSets(opened, [set(100), set(105), set(110), set(115)])
+    const args = { sessionId: id, exercises: kept, baseExercises: opened }
+    await a.me.mutation(updateProgress, { ...args, late: true })
+    await a.me.mutation(updateProgress, { ...args, late: true })
+    expect((await read()).exercises[at].sets).toEqual([set(100), set(105), set(110), set(115)])
+    // The screen started from the workout before they landed
+    await a.me.mutation(api.gppWorkoutSessions.pauseSession, {
+      sessionId: id,
+      exercises: withSets(opened, [set(101), set(105), set(110), set(116)]),
+      baseExercises: withLanded(opened, { exercises: kept, base: opened }),
+    })
+    expect((await read()).exercises[at].sets).toEqual([set(101), set(105), set(110), set(116)])
   })
 })

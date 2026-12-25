@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
-import { isSendingKept, sendsOf, whenSent, type KeptLog } from '../lib/keptSets'
+import { isSendingKept, landedOf, whenSent, type KeptLog } from '../lib/keptSets'
 import { keptSets } from '../lib/keptSetsStorage'
-import { hasUnsaved, takeLateSets } from '../lib/lateSets'
+import { hasUnsaved, takeLateSets, withLanded } from '../lib/lateSets'
 import { tellNotKept } from '../lib/tellNotKept'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -241,8 +241,8 @@ export function useWorkoutExecution(
   // The sets the server may not have, kept on the phone in case the app is closed
   const userId = session?.userId as string | undefined
   const keptRef = useRef<KeptLog | null>(null)
-  /** The kept logs that went out from Today and are in this screen's baseline. */
-  const sendsSeenRef = useRef(0)
+  /** How many of the kept logs that landed from Today are in this screen's baseline. */
+  const landedSeenRef = useRef(0)
   const forgetKept = useCallback(
     (log: KeptLog | null) => {
       if (!userId || !log) return
@@ -258,15 +258,18 @@ export function useWorkoutExecution(
       T extends { exercises?: ExerciseCompletion<ExerciseId>[] },
       R extends { success: boolean; notKept?: string[] },
     >(
-      write: (
-        args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[]; late?: boolean }
-      ) => Promise<R>,
+      write: (args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[] }) => Promise<R>,
       args: T
     ): Promise<R> => {
       const version = versionRef.current
       const kept = keptRef.current
       return enqueue(async () => {
-        const sends = sendsOf(sessionId ?? '')
+        const id = String(sessionId)
+        if (isSendingKept(id)) await whenSent(id)
+        for (const log of landedOf(id).slice(landedSeenRef.current)) {
+          baseExercisesRef.current = withLanded(baseExercisesRef.current, log)
+        }
+        landedSeenRef.current = landedOf(id).length
         try {
           // The rows can change while it waits its turn, and again while it is on its way
           const sentOn = versionRef.current
@@ -275,13 +278,10 @@ export function useWorkoutExecution(
             ...args,
             ...(sent && { exercises: sent }),
             baseExercises: baseExercisesRef.current,
-            // The server may already have these sets, from Today
-            ...(sent && sends !== sendsSeenRef.current && { late: true }),
           })
           // `notKept`: another phone finished the workout first, and it took what still fits
           if (sent && (result?.success || result?.notKept)) {
             baseExercisesRef.current = onRowsNow(sent, sentOn)
-            sendsSeenRef.current = sends
             forgetKept(kept)
           }
           if (sessionId) tellNotKept(sessionId, result?.notKept)
@@ -352,7 +352,7 @@ export function useWorkoutExecution(
     let log = session.exercises as ExerciseCompletion<ExerciseId>[]
     keptRef.current = kept ?? null
     // One still on its way isn't in what this screen starts from
-    sendsSeenRef.current = sendsOf(String(sessionId)) - (isSendingKept(String(sessionId)) ? 1 : 0)
+    landedSeenRef.current = landedOf(String(sessionId)).length
     if (kept && rows?.length === log.length) {
       const late = takeLateSets({
         stored: log,
