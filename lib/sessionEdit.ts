@@ -74,7 +74,12 @@ const isTouched = (set: SetData) => set.completed || set.skipped
 export const touchedSets = (record: Pick<ExerciseCompletion, 'sets'> | undefined) =>
   (record?.sets.findLastIndex(isTouched) ?? -1) + 1
 
-type OpenRow = { dropped?: boolean; equipmentSkipped?: boolean }
+type OpenRow = {
+  dropped?: boolean
+  equipmentSkipped?: boolean
+  sets?: number
+  scaledSets?: number
+}
 
 /** Skipped at Start for its equipment, and nothing done since: it can still change. */
 export const isSkippedAtStart = (
@@ -242,13 +247,12 @@ export function followRows<T extends string>({
     stored.map((record, i) => {
       const own = records[i]
       if (!isSameRow(own, i)) return record
-      // With more or fewer sets than before, being finished is another question
-      const { length } = record.sets
-      if (own.sets.length === length) return own
-      return {
-        ...own,
-        completed: record.sets.every((_, set) => !!own.sets[set] && isTouched(own.sets[set])),
-      }
+      if (own.skipped) return own
+      // Finished is about the row's sets as they are now. The log can have more: an extra one
+      // that was cleared keeps its place
+      const count = now[i]?.scaledSets ?? now[i]?.sets ?? record.sets.length
+      const sets = Array.from({ length: count }, (_, set) => own.sets[set])
+      return { ...own, completed: sets.every((set) => !!set && isTouched(set)) }
     })
   return {
     log: onto(log),
