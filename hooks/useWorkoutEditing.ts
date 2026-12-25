@@ -184,18 +184,24 @@ export function useWorkoutEditing({
   latestSend.current = send
   useEffect(() => {
     if (!sending) return
+    // An answer can come after another workout opened here, and it says nothing about that one
+    const hear = (event: SyncEvent) =>
+      setState((was) => {
+        if (!was || was.visit !== visit) return was
+        return { ...was, editing: editingStep(was.editing, { type: 'SYNC', event }) }
+      })
     latestSend
       .current(sending, base.current)
       .then((answer) => {
         if (!answer) return
-        sync(
+        hear(
           answer.saved
             ? { type: 'STORED', sent: sending, version: answer.version }
             : { type: 'REFUSED', sent: sending }
         )
       })
-      .catch(() => sync({ type: 'NO_ANSWER', sent: sending }))
-  }, [sending, sync])
+      .catch(() => hear({ type: 'NO_ANSWER', sent: sending }))
+  }, [sending, visit])
   // With no connection the app's own line says so, and the save goes out when it is back
   const offline = useOfflineLine()
   const isLate = useSlow(sending !== null && !offline, NO_ANSWER_MS)

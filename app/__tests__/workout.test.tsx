@@ -352,6 +352,36 @@ describe('A workout', () => {
       expect(mockSave.mock.lastCall![0]).toMatchObject({ slot })
     })
 
+    it('keeps a late answer about one workout away from the next one opened here', async () => {
+      jest.useFakeTimers()
+      try {
+        let answer: (saved: { saved: true; version: number }) => void = () => {}
+        mockSave.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        // A slot in the link counts only with a backend that knows them
+        mockParams = { id: 'template_1', slot: 'GPP-2-1' }
+        mockQueries.getWorkoutWithScaling = { ...template, slot }
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(mockSave).toHaveBeenCalledTimes(1)
+
+        const later = { phase: 'GPP' as const, week: 3, day: 1 }
+        mockParams = { id: 'template_1', slot: 'GPP-3-1' }
+        mockQueries.getWorkoutWithScaling = { ...template, slot: later }
+        mockQueries.forWorkout = { ...server, slot: later }
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await act(async () => answer({ saved: true, version: 7 }))
+        await press(view, row(second, '-press'))
+        await press(view, row(second, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        expect(mockSave.mock.lastCall![0]).toMatchObject({ slot: later, baseVersion: 0 })
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
     it('is done with a change that Start took along: doing it again opens the plan', async () => {
       const view = await renderRoute()
       await press(view, row(first, '-press'))
