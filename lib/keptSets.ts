@@ -66,7 +66,28 @@ const sending = new Map<string, { request: Promise<unknown>; isFromToday: boolea
 /** The logs the server took since the app opened, by workout. */
 const landed = new Map<string, KeptLog[]>()
 
-export const isSendingKept = (sessionId: string) => sending.has(sessionId)
+/** The last write in line, by workout. */
+const lines = new Map<string, Promise<void>>()
+
+/**
+ * One write of a workout at a time, in the order they were made, also over two
+ * visits: a save the first one left in line must not land after the second one's.
+ */
+export function inTurn<R>(sessionId: string, send: () => Promise<R>): Promise<R> {
+  const before = lines.get(sessionId)
+  const pending = before ? before.then(send) : send()
+  const settled = pending.then(
+    () => {},
+    () => {}
+  )
+  lines.set(sessionId, settled)
+  void settled.then(() => {
+    if (lines.get(sessionId) === settled) lines.delete(sessionId)
+  })
+  return pending
+}
+
+export const isSendingKept = (sessionId: string) => sending.has(sessionId) || lines.has(sessionId)
 /** Another screen of the same workout has to know them, or it takes its own set for another phone's. */
 export const landedOf = (sessionId: string): readonly KeptLog[] => landed.get(sessionId) ?? []
 

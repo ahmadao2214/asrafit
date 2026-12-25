@@ -3,6 +3,7 @@ import { useConvex, useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import {
+  inTurn,
   isSendingKept,
   landedOf,
   trackSending,
@@ -224,22 +225,12 @@ export function useWorkoutExecution(
   const startedOverRef = useRef(new Map<number, number>())
   /** Lets the next write go: the log is on the rows this screen changed. */
   const onNewRowsRef = useRef(() => {})
-  const writesRef = useRef<Promise<void> | null>(null)
   const conflictsRef = useRef(0)
   const [setConflictCount, setSetConflictCount] = useState(0)
-  /** One write at a time, in the order they were made. */
-  const enqueue = useCallback(<R>(send: () => Promise<R>): Promise<R> => {
-    const pending = writesRef.current ? writesRef.current.then(send) : send()
-    const settled = pending.then(
-      () => {},
-      () => {}
-    )
-    writesRef.current = settled
-    void settled.then(() => {
-      if (writesRef.current === settled) writesRef.current = null
-    })
-    return pending
-  }, [])
+  const enqueue = useCallback(
+    <R>(send: () => Promise<R>) => inTurn(String(sessionId), send),
+    [sessionId]
+  )
   /** A log made on the rows of `version`, on the rows of now. A row that started over since keeps its own. */
   const onRowsNow = useCallback(
     (log: ExerciseCompletion<ExerciseId>[], version: number) =>

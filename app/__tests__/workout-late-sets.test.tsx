@@ -70,6 +70,7 @@ jest.mock('../../lib/keptSets', () => {
   let now = load()
   return {
     startApp: () => void (now = load()),
+    inTurn: (id: string, send: () => Promise<unknown>) => now.inTurn(id, send),
     isSendingKept: (id: string) => now.isSendingKept(id),
     landedOf: (id: string) => now.landedOf(id),
     trackSending: (log: object, request: Promise<unknown>, isFromToday?: boolean) =>
@@ -226,6 +227,23 @@ it('knows in a later visit what an earlier one has on its way', async () => {
   const [kept] = await keptSets.read('user_1')
   expect(kept.exercises[0].sets[0].weight).toBe(105)
   expect(kept.sent?.map((sent) => sent[0].sets[0].weight)).toEqual([100])
+})
+
+it('sends what an earlier visit left in line before a later visit’s correction', async () => {
+  const land: ((answer: object) => void)[] = []
+  mockUpdate.mockImplementation(() => new Promise((resolve) => land.push(resolve)))
+  const first = await openWorkout()
+  await first.log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await first.log(1, 105)
+  await settle(AUTOSAVE_DELAY_MS)
+  first.unmount()
+  const second = await openWorkout()
+  await second.log(1, 110)
+  await settle(AUTOSAVE_DELAY_MS)
+  for (let turn = 0; turn < 3; turn++) await act(async () => land[turn]({ success: true }))
+  expect(mockUpdate.mock.calls.map((_, call) => sentSets(call)[0])).toEqual([100, 105, 110])
+  expect(mockUpdate.mock.calls[2][0].baseExercises[0].sets[0].weight).toBe(105)
 })
 
 it('sends from Today what may have landed before the app was closed', async () => {
