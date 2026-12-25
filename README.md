@@ -59,13 +59,13 @@ bun run start           # Expo dev server
 ## Checks
 
 ```bash
-bun run test:ci        # bun test, then Jest
+bun run test:changed   # the tests your branch can have changed
 bun run typecheck      # tsgo --noEmit (typecheck:tsc for tsc fallback)
 bun run lint
 bun run format:check
 ```
 
-CI blocks a merge on all four and on the web journeys. Testing rules (where tests go, mocks, Maestro journeys, the simulator self-check) are in [AGENTS.md](AGENTS.md).
+CI runs every test, and blocks a merge on that, the other three and the web journeys. Testing rules (where tests go, mocks, Maestro journeys, the simulator self-check) are in [AGENTS.md](AGENTS.md).
 
 ## Clerk user cleanup
 

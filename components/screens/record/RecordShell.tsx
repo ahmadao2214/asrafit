@@ -46,8 +46,8 @@ export interface RecordShellProps {
   onSelectTab?: (tab: SystemTabId) => void
   /**
    * The host navigator already draws a tab bar under this screen. The screen
-   * then draws none of its own, and the footer sits on that bar rather than
-   * the home indicator.
+   * then draws none of its own, and its foot sits on that bar rather than
+   * the home indicator or Android's navigation bar.
    */
   hostTabBar?: boolean
   /** Pinned under the scroll content: the one filled button and an optional text action. */
@@ -104,6 +104,8 @@ function RecordShellInner({
     </Supporting>
   ) : null
   const ownTabBar = activeTab !== undefined && !hostTabBar
+  // A footer or a tab bar clears the system bar itself. With neither, the page does.
+  const pageMeetsSystemBar = !footer && !ownTabBar && !hostTabBar
 
   return (
     <YStack flex={1} bg={groundColor} testID={testID}>
@@ -126,7 +128,13 @@ function RecordShellInner({
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
         >
-          <YStack px="$4" pt={pinned ? '$4' : insets.top + (hasTopRow ? 0 : 8)} pb="$4" gap="$4">
+          <YStack
+            px="$4"
+            pt={pinned ? '$4' : insets.top + (hasTopRow ? 0 : 8)}
+            pb={pageMeetsSystemBar ? insets.bottom + 16 : 16}
+            gap="$4"
+            testID={`${testID}-page`}
+          >
             {pinned ? null : topRow}
 
             {title || supporting ? (

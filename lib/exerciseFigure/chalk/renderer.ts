@@ -49,7 +49,7 @@ export function createChalkRenderer(
   athlete: Athlete = 'standard',
   /** Draw the figure alone, with nothing behind it. */
   clear = false,
-  /** Props and a second athlete. There is never a ground behind them. */
+  /** Props and a second athlete. */
   extras?: ChalkScene
 ): FigureRenderer<Float32Array> & {
   /** Whether to draw the piece the sequence opens with (`ClipConsts.opens`). */
@@ -124,7 +124,7 @@ export function createChalkRenderer(
   const gear = hasSportGear(clip)
   const module = device.createShaderModule({
     code: extras
-      ? propShader(extras.paint)
+      ? propShader(extras.paint, clear)
       : clear
         ? clearChalkShader(gear)
         : gear
