@@ -374,6 +374,38 @@ describe('A workout', () => {
         const [[before], [after]] = mockSave.mock.calls
         expect(after.baseVersion).toBe(7)
         expect(after.draft).not.toEqual(before.draft)
+        // Nothing is left for Today to ask about
+        expect(await keptDrafts.read('user_1:template_1:')).toBeNull()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('never sends that change over a newer one from the next visit (regression)', async () => {
+      jest.useFakeTimers()
+      try {
+        let answer = (_: { saved: boolean; version: number }) => {}
+        mockSave.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              answer = resolve
+            })
+        )
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        await press(view, 'workout-undo')
+        await act(async () => view.unmount())
+
+        const again = await renderRoute()
+        await press(again, row(first, '-press'))
+        await press(again, row(first, '-sets-more'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        const newest = mockSave.mock.lastCall![0].draft
+        await act(async () => answer({ saved: true, version: 7 }))
+        expect(mockSave.mock.lastCall![0].draft).toEqual(newest)
       } finally {
         jest.useRealTimers()
       }
