@@ -120,7 +120,9 @@ export function packParts(parts: readonly Part[]): { v: Float32Array; i: Uint16A
   if (vertices > 65535) throw new Error('The props have too many corners')
   const v = new Float32Array(vertices * VERTEX_FLOATS)
   const bytes = new Uint8Array(v.buffer)
-  const i = new Uint16Array(parts.reduce((sum, { mesh }) => sum + mesh.i.length, 0))
+  // The GPU takes whole words, so the count is even. A corner past the last triangle draws nothing
+  const corners = parts.reduce((sum, { mesh }) => sum + mesh.i.length, 0)
+  const i = new Uint16Array(corners + (corners % 2))
   let at = 0
   let corner = 0
   for (const { mesh, bone } of parts) {

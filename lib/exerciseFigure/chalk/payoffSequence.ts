@@ -49,7 +49,7 @@ import {
   unit,
   type RollTable,
 } from './pose'
-import { BONE_FLOATS, SCENE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
+import { BLOCK_FLOATS, BONE_FLOATS, SCENE_HAIR, SCENE_TAIL, createChalkRenderer } from './renderer'
 import { TAIL_BONE } from './tail'
 
 export const PAYOFF_PHASES = ['build', 'train', 'sharpen'] as const
@@ -278,6 +278,13 @@ const STRIKE = { at: 0.09, every: 0.5 } as const
 const stride: Track = (t) =>
   0.575 + 0.425 * Math.cos((2 * Math.PI * (t - STRIKE.at)) / STRIKE.every)
 
+/** One trip is seen from the side while they load, and from the front once the arms are out. */
+const tripShot = { pitch: 5, y: -0.1, z: 1.1, height: 2.42, width: 2.2 }
+const tripYaw = track([
+  [0.3, -50],
+  [0.9, -33],
+])
+
 const DIRECTIONS = {
   bodyweight_squat: {
     ink: BASE,
@@ -327,6 +334,17 @@ const DIRECTIONS = {
       height: dunkShot.height(t),
       width: 2.8,
     }),
+  },
+  one_trip: {
+    ink: { primary: ['front_delts', 'side_delts'], supporting: ['traps'] },
+    // The shoulders load with the crouch and burn while the arms are out. Clean once the bags hang.
+    effort: track([
+      [0.05, 0],
+      [0.45, 1],
+      [1.1, 1],
+      [1.5, 0],
+    ]),
+    shot: (t: number): Shot => ({ ...tripShot, yaw: tripYaw(t) }),
   },
   box_jump: {
     ink: LEGS,
@@ -829,6 +847,7 @@ type ClipId = keyof typeof DIRECTIONS
 const PERFORMED: Partial<Record<ClipId, number>> = {
   // The dunk file closes its loop after 2.00 s, but the performance ends there.
   [DUNK]: 2,
+  one_trip: 2.1,
   volleyball_spike: TOUCHDOWN + TAIL,
   soccer_strike: TOUCHDOWN + TAIL,
   pickleball_drop: TOUCHDOWN + TAIL,
@@ -974,6 +993,8 @@ interface Chain {
   train: Track
   /** Opening time at which the third move begins on its own. */
   sharpenFrom: number
+  /** The third move carries the bags of groceries. */
+  bags?: boolean
   /** Named moments of the opening. */
   beats: readonly (readonly [number, string])[]
   /** The pose held for each phase under Reduce Motion. */
@@ -1411,6 +1432,9 @@ const POWER: Chain = {
   },
 }
 
+/** When One trip takes over from the jump squat. */
+const TRIP = 2.3
+
 const CHAINS: Record<PayoffChainId, Chain> = {
   // The bespoke moves. `into` matches the exporter's table.
   soccer: sportChain({
@@ -1715,10 +1739,38 @@ const CHAINS: Record<PayoffChainId, Chain> = {
     strike: 'stroke',
     held: 1.37,
   }),
-  // General fitness finishes on the box: the shipped box jump, now under its own name.
+  // General fitness carries all its groceries in one trip.
   fitness: {
     ...POWER,
-    open: POWER.open.map((s, i) => (i > 1 ? { ...s, hop: 0.06 } : s)) as Chain['open'],
+    env: null,
+    bags: true,
+    open: [
+      POWER.open[0],
+      POWER.open[1],
+      {
+        // Out of the landing's crouch, on the same feet.
+        clip: 'one_trip',
+        at: TRIP,
+        blend: 0.25,
+        cameraAt: 2.2,
+        cameraBlend: 0.7,
+        time: (t) => t - TRIP,
+        shift: 0,
+      },
+      // They came down as wide as the squat stands, so nothing has to step.
+      POWER.open[3],
+    ],
+    sharpenFrom: TRIP,
+    beats: [
+      [0, 'squat'],
+      [1.45, 'jump'],
+      [2.45, 'load'],
+      [TRIP + 0.6, 'heave'],
+      [TRIP + 1.03, 'carry'],
+      [LAND, 'land'],
+    ],
+    // Back on the floor, arms straight out, the bags hanging.
+    held: { ...POWER.held, sharpen: ['one_trip', 1.25] },
   },
   power: POWER,
   basketball: {
@@ -2764,6 +2816,9 @@ const MOVING: Partial<Record<Exclude<EnvKind, null>, (t: number) => Part[]>> = {
 /** The hoop fades out before the camera could turn behind its board. */
 const HOOP_YAW = { full: -111, gone: -92 } as const
 
+/** Only General Fitness carries them, so only its athletes load them. */
+const loadBags = () => require('../../liveMoves/bags') as typeof import('../../liveMoves/bags')
+
 export interface PayoffSequenceOptions {
   sport: Sport | string
   /** The sport's training category, 1 to 4. Unused for basketball. */
@@ -2849,7 +2904,8 @@ export function createPayoffSequencePlayer({
   const poseA = createFrameInputs(loadClip('bodyweight_squat').motion)
   const poseB = createFrameInputs(loadClip('bodyweight_squat').motion)
   const blended = createFrameInputs(loadClip('bodyweight_squat').motion)
-  const block = new Float32Array(BONE_FLOATS + SCENE_FLOATS)
+  const bags = chain.bags ? loadBags() : null
+  const block = new Float32Array(BLOCK_FLOATS + (bags ? bags.BAG_BONES * 16 : 0))
   const tail = female && hasTail ? createTailClock() : null
   let aspect = 1
 
@@ -3005,6 +3061,19 @@ export function createPayoffSequencePlayer({
     // Only one piece shows at a time, so a blend never brings back what has been put away.
     const shown = a && holdsProp(a) && (u < 0.5 || !holdsProp(b)) ? a : b
     return amount * (holdsProp(shown) ? stillOut(shown) : 1)
+  }
+
+  /** The groceries grow out of the hands and shrink back into them, wherever a blend has the arms. */
+  function writeBags({ a, b, u }: Sample, joints: FrameInputs['joints']) {
+    if (!bags) return
+    const [before, now] = [a, b].map((m) => m?.clip.id === 'one_trip')
+    const size = !before
+      ? Number(now) * (a ? smooth(0.3, 1, u) : 1)
+      : now
+        ? handover(u)
+        : 1 - smooth(0, 0.65, u)
+    const own = before && (!now || u < 0.5) ? a! : b
+    bags.placeBags(joints, wrap(own.clip, own.time), size, block.subarray(BLOCK_FLOATS))
   }
 
   /** The corner of the net, pushed back by the ball and let go as the ball drops out of it. */
@@ -3198,6 +3267,7 @@ export function createPayoffSequencePlayer({
     }
     if (female) narrow(frame.joints)
     adapt(frame, [row], 0, block)
+    writeBags(s, frame.joints)
     const amount = propAmount(s)
     const out = stickAmount(s, amount)
     const held = frame.propM && out > 0.002 ? frame.propM : null
@@ -3238,7 +3308,7 @@ export function createPayoffSequencePlayer({
 
   const createRenderer: CreateFigureRenderer<Float32Array> = (device, opts) => {
     aspect = opts.width / opts.height
-    const renderer = createChalkRenderer(device, opts, consts, athlete)
+    const renderer = createChalkRenderer(device, opts, consts, athlete, false, bags?.bagScene())
     if (!opts.palette) throw new Error('Chalk-Cel needs a palette')
     let base = opts.palette
     const live = new Float32Array(base.length)
