@@ -208,6 +208,21 @@ describe('the sofa, in General Fitness', () => {
     expect(draws()).toBe(false)
   })
 
+  it('lets go when its screen is left with a finger still on it', () => {
+    const { rerender } = render(sofa())
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    wait(800)
+    mockFocused.value = false
+    rerender(sofa())
+    finger('responderRelease', 200, 900)
+    mockFocused.value = true
+    rerender(sofa())
+    wait(12_000)
+    expect(draws()).toBe(false)
+    expect(carriers().live).toBe(false)
+  })
+
   it('takes no finger beside the words, or with Reduce Motion', () => {
     jest.mocked(Stage.prototype.draw).mockRestore()
     const { rerender } = render(sofa({ small: true, width: 104, height: 68 }))

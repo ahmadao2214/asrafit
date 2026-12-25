@@ -54,6 +54,7 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/payoffSequenceTaps.test.ts': 16,
   'lib/__tests__/payoffSequenceGlow.test.ts': 12,
   'lib/__tests__/brokenKit.test.ts': 9,
+  'lib/__tests__/liveMoves.test.ts': 7,
   'convex/__tests__/unloadedSets.test.ts': 6,
   'convex/__tests__/trainingDaysRecord.test.ts': 5,
   'lib/__tests__/exerciseFigurePonytail.test.ts': 5,

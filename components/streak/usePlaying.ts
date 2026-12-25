@@ -25,7 +25,12 @@ export function useAthleteReady(nobody: boolean) {
 
 interface Playing {
   /** What moves. The same one goes on when only the drawing changes. */
-  play: { readonly still: boolean; advance(seconds: number): void }
+  play: {
+    readonly still: boolean
+    advance(seconds: number): void
+    /** Takes the finger off it, if it answers one. */
+    cancel?(): void
+  }
   /** Draws it as it is now. */
   draw: () => void
   ready: boolean
@@ -85,6 +90,8 @@ export function usePlaying({ play, draw, ready, grow, onGrow, moves }: Playing) 
     return () => {
       again.current = null
       cancelAnimationFrame(frame)
+      // The finger lifts where nothing hears it, so it would come back still held
+      play.cancel?.()
     }
   }, [play, draw, ready, focused, grow])
 
