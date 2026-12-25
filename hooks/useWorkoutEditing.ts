@@ -266,12 +266,24 @@ export function useWorkoutEditing({
   useEffect(
     () => () => {
       const { waiting: mine, queued: next, send: go } = last.current
-      if (isTaken.current) return
-      if (mine) void go(mine, base.current).catch(() => undefined)
+      if (isTaken.current || !visit) return
+      /** The phone still has this change, and not one made since in another visit. */
+      const isKept = async ({ draft }: Unsaved) => {
+        const kept = await keptDrafts.read(visit)
+        return kept !== null && isSame(kept.draft, draft)
+      }
+      const sendLast = async (change: Unsaved, version: number) => {
+        const answer = await go(change, version)
+        // The server has it, so Today doesn't have to ask
+        if (answer?.saved && (await isKept(change))) await keptDrafts.forget(visit)
+      }
+      if (mine) void sendLast(mine, base.current).catch(() => undefined)
       // Changed during a save: it goes after that one, or the phone keeps it for the next visit
       if (next) {
         void onItsWay.current
-          .then((version) => (version === null ? null : go(next, version)))
+          .then(async (version) => {
+            if (version !== null && (await isKept(next))) await sendLast(next, version)
+          })
           .catch(() => undefined)
       }
     },
