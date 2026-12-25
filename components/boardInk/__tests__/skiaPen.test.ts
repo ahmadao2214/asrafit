@@ -1,4 +1,4 @@
-import type { SkCanvas } from '@shopify/react-native-skia'
+import { Skia, type SkCanvas } from '@shopify/react-native-skia'
 import { NIB_ANGLE, nibStrokes } from '../../../lib/boardInk'
 import type { Scheme } from '../../../lib/sportTokens'
 import { skiaPen } from '../skiaPen'
@@ -75,5 +75,35 @@ describe('skiaPen', () => {
     chalk.restore()
     chalk.restore()
     expect([chalk.strokeStyle, chalk.lineWidth, depth()]).toEqual(['red', 2, 0])
+  })
+
+  it('draws an oval turned about its middle, as the browser does', () => {
+    const ends: number[][] = []
+    const builder = {
+      moveTo: (...to: number[]) => ends.push(to),
+      cubicTo: (...to: number[]) => ends.push(to.slice(4)),
+    }
+    const make = jest
+      .spyOn(Skia.PathBuilder, 'Make')
+      .mockReturnValue(builder as unknown as ReturnType<typeof Skia.PathBuilder.Make>)
+    const chalk = pen(board().canvas, 'chalkboard')
+    chalk.beginPath()
+    chalk.ellipse(100, 50, 20, 5, Math.PI / 6, 0, Math.PI * 2)
+    make.mockRestore()
+
+    // The long way 30 degrees down to the right, then a quarter turn on each time
+    const [long, short] = [
+      [20 * Math.cos(Math.PI / 6), 20 * Math.sin(Math.PI / 6)],
+      [-5 * Math.sin(Math.PI / 6), 5 * Math.cos(Math.PI / 6)],
+    ]
+    const middle = [
+      [100 + long[0], 50 + long[1]],
+      [100 + short[0], 50 + short[1]],
+      [100 - long[0], 50 - long[1]],
+      [100 - short[0], 50 - short[1]],
+      [100 + long[0], 50 + long[1]],
+    ]
+    const near = (points: number[][]) => points.map((point) => point.map((n) => +n.toFixed(6)))
+    expect(near(ends)).toEqual(near(middle))
   })
 })

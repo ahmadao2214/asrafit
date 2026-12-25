@@ -66,6 +66,12 @@ export interface ExerciseFigureProps<P = FigurePalette> {
 }
 
 /**
+ * A figure that worked this long before its GPU failed gets a new one: a phone can take the
+ * device away at any time. One that fails sooner can't be drawn here.
+ */
+const WORKED_MS = 5000
+
+/**
  * Hosts a figure renderer on a WebGPU canvas: owns the device, the canvas and
  * its physical-pixel size, the animation loop (paused while the screen is not
  * focused or the app is in the background) and cleanup. Where WebGPU can't
@@ -74,7 +80,9 @@ export interface ExerciseFigureProps<P = FigurePalette> {
  */
 export function ExerciseFigure<P>(props: ExerciseFigureProps<P>) {
   const [failed, setFailed] = useState(false)
-  const reported = useRef(false)
+  const [attempt, setAttempt] = useState(0)
+  const reported = useRef(-1)
+  const readyAt = useRef(Infinity)
   const wgpu = loadWebGPU()
   if (!wgpu || failed) {
     if (props.fallback !== undefined) return <>{props.fallback}</>
@@ -82,14 +90,22 @@ export function ExerciseFigure<P>(props: ExerciseFigureProps<P>) {
   }
   return (
     <FigureCanvas
+      key={attempt}
       {...props}
       wgpu={wgpu}
+      onReady={(info) => {
+        readyAt.current = Math.min(readyAt.current, performance.now())
+        props.onReady?.(info)
+      }}
       onError={(error) => {
-        // one failure can be reported more than once (a throw and an error scope): tell
-        // the caller about the first only
-        if (reported.current) return
-        reported.current = true
+        // one failure can be reported more than once (a throw and an error scope): only
+        // the first counts
+        if (reported.current === attempt) return
+        reported.current = attempt
         console.error('[exercise-figure]', error)
+        const worked = performance.now() - readyAt.current >= WORKED_MS
+        readyAt.current = Infinity
+        if (worked) return setAttempt(attempt + 1)
         setFailed(true)
         props.onError?.(error)
       }}

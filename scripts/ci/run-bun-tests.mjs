@@ -9,7 +9,7 @@
 //   node scripts/ci/run-bun-tests.mjs [bun test flags] [path patterns]
 //   node scripts/ci/run-bun-tests.mjs --randomize
 //   node scripts/ci/run-bun-tests.mjs --processes 4   (CI: share the files between processes)
-//   node scripts/ci/run-bun-tests.mjs --shard 1/2     (CI: run one share of the files)
+//   node scripts/ci/run-bun-tests.mjs --shard 1/3     (CI: run one share of the files)
 //   node scripts/ci/run-bun-tests.mjs convex/__tests__/userPrograms
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
