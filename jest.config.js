@@ -5,7 +5,10 @@
 //   scripts/ci/run-bun-tests.mjs; scripts/ci/node-test-split.cjs owns the split.
 // - react-native: components and screens, on the jest-expo preset (RN renderer,
 //   native module mocks, Babel via babel-preset-expo).
+const { transform } = require('jest-expo/jest-preset')
 const { JEST_NODE_FILES } = require('./scripts/ci/node-test-split.cjs')
+const JS_FILES = '\\.[jt]sx?$'
+const [babelJest, options] = transform[JS_FILES]
 
 // Agent/editor worktrees live under .claude/worktrees and contain a full copy
 // of the repo (including package.json); without this Jest runs every test twice
@@ -56,6 +59,11 @@ module.exports = {
     {
       displayName: 'react-native',
       preset: 'jest-expo',
+      // jest-expo names no engine, so Babel rewrote `const [x, y]` and more for engines older than
+      // Node, which took almost half the time of the slowest test. The phone app is built for Hermes.
+      transform: {
+        [JS_FILES]: [babelJest, { ...options, caller: { ...options.caller, engine: 'hermes' } }],
+      },
       testMatch: [
         '<rootDir>/app/**/__tests__/**/*.test.{ts,tsx}',
         '<rootDir>/components/**/__tests__/**/*.test.{ts,tsx}',

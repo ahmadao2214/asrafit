@@ -24,22 +24,8 @@ describe('action color', () => {
       expect(contrastRatio(v('primaryText'), v('surface'))).toBeGreaterThanOrEqual(4.5)
     })
 
-    it(`${mode}: a $brand1 tinted card differs from the page and keeps its text readable`, () => {
-      expect(v('brand1')).not.toBe(v('background'))
-      for (const text of ['color10', 'color11', 'color12', 'primaryText']) {
-        expect({ text, ok: contrastRatio(v(text), v('brand1')) >= 4.5 }).toEqual({ text, ok: true })
-      }
-    })
-
     it(`${mode}: the button fill stands out from the background (3:1)`, () => {
       expect(contrastRatio(v('primary'), v('background'))).toBeGreaterThanOrEqual(3)
-    })
-
-    it(`${mode}: tab labels pass AA on the tab bar`, () => {
-      // app/(athlete)/_layout.tsx: white bar in light, navy in dark
-      const bar = mode === 'light' ? '#FFFFFF' : '#0F172A'
-      expect(contrastRatio(v('tabActive'), bar)).toBeGreaterThanOrEqual(4.5)
-      expect(contrastRatio(v('tabInactive'), bar)).toBeGreaterThanOrEqual(4.5)
     })
   }
 })

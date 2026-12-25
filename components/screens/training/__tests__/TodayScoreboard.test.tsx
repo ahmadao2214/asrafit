@@ -99,7 +99,8 @@ describe('Today scoreboard: PRE-GAME', () => {
     expect(rendered.getAllByRole('header')).toHaveLength(1)
 
     const inBoard = within(board)
-    expect(inBoard.getByText('Pre-game')).toBeTruthy()
+    // Start Workout says it hasn't started: no tag
+    expect(rendered.queryByTestId('today-status')).toBeNull()
     expect(rendered.getByTestId('today-workout-name')).toHaveTextContent('Lower Body Foundation')
     expect(rendered.getByTestId('today-exercises')).toHaveTextContent('5')
     expect(rendered.getByTestId('today-minutes')).toHaveTextContent('45')
@@ -273,10 +274,10 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     expect(rendered.queryByTestId('today-final-time')).toBeNull()
   })
 
-  it('designs the rest day: OFF DAY, the next session on the board, no filled button', () => {
+  it('designs the rest day: no tag, the next session on the board, no filled button', () => {
     const rendered = render(<TodayScreen {...TODAY_REST_DAY} />, { wrapper })
     const board = within(rendered.getByTestId('today-rest'))
-    expect(board.getByText('Off day')).toBeTruthy()
+    expect(rendered.queryByTestId('today-status')).toBeNull()
     expect(rendered.getByTestId('today-workout-name')).toHaveTextContent('Rest day')
     expect(rendered.getByTestId('today-next-date')).toHaveTextContent('27')
     expect(rendered.getByLabelText('Next session Friday 27')).toBeTruthy()
@@ -327,7 +328,7 @@ describe('Today scoreboard: done, OFF DAY, PREVIEW, no plan', () => {
     const rendered = render(<TodayScreen {...TODAY_REST_DAY} upNext={null} upcoming={[]} />, {
       wrapper,
     })
-    expect(rendered.getByText('Off day')).toBeTruthy()
+    expect(rendered.getByText('Rest day')).toBeTruthy()
     expect(rendered.queryByTestId('today-next-date')).toBeNull()
     expect(rendered.queryByTestId('today-schedule')).toBeNull()
   })

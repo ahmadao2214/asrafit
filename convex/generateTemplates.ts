@@ -1706,7 +1706,8 @@ function sameLineup(
  * Unfinished workouts a refresh would change under the athlete: the workout is
  * deleted, or its exercises, their order, sets or reps change. The workout screen lines
  * its sets up with the plan once, when it opens, so a change after that logs
- * sets against the wrong exercise or drops them.
+ * sets against the wrong exercise or drops them. A session that saved its own
+ * rows isn't touched by a change, only by the workout's deletion.
  *
  * Read by workout, so workouts of athletes who started intake over count too.
  */
@@ -1730,7 +1731,9 @@ export async function openWorkoutsChangedBy(ctx: QueryCtx, refresh: CategoryRefr
           q.eq('templateId', change.template._id).eq('status', 'in_progress')
         )
         .collect()
-      return sessions.map((session) => ({ session, ...change }))
+      return sessions
+        .filter((session) => !change.next || !session.rows)
+        .map((session) => ({ session, ...change }))
     })
   )
   return open.flat()

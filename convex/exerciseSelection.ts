@@ -50,13 +50,14 @@ function candidateSlugs(exercise: Exercise) {
 export async function loadTemplateExercises(
   ctx: QueryCtx,
   templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[],
-  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot'>[] = [],
+  sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'rows'>[] = [],
   equipment?: WorkoutEquipment
 ): Promise<Map<string, Doc<'exercises'>>> {
   const ids = new Set(
     templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
   )
   for (const session of sessions) {
+    for (const row of session.rows ?? []) ids.add(row.exerciseId)
     for (const row of session.scalingSnapshot?.warmupPrescriptions ?? []) ids.add(row.exerciseId)
     for (const row of session.scalingSnapshot?.prescriptions ?? []) ids.add(row.exerciseId)
   }
