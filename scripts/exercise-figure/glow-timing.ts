@@ -212,6 +212,11 @@ const pull = rep(handsClose, DIM, 1)
 const oneArmPull = rep(rightHandClose, DIM, 1, { side: 'hand' })
 const steady: SteadyRecipe = { type: 'steady', kind: 'hold' }
 const stretch: SteadyRecipe = { type: 'steady', kind: 'stretch' }
+const nordic = byHand('lowering', 'the hands catch the body, then push it back up', [
+  [0.16, DIM],
+  [0.59, 0],
+  [0.785, 1],
+])
 const toss: ThrowRecipe = { type: 'throw' }
 const building: BuildRecipe = { type: 'building', kind: 'gait' }
 
@@ -276,6 +281,7 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   db_lateral_raise: rep(handHeight, 0, 1),
   // Pulls
   pull_up: pull,
+  weighted_pull_up: pull,
   assisted_pull_up: pull,
   inverted_row: pull,
   bar_row: pull,
@@ -359,11 +365,8 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   rotational_med_ball_slam: toss,
 
   // Lowering-led
-  nordic_curl: byHand('lowering', 'the hands catch the body, then push it back up', [
-    [0.16, DIM],
-    [0.59, 0],
-    [0.785, 1],
-  ]),
+  nordic_curl: nordic,
+  band_assisted_nordic_curl: nordic,
   negative_pull_up: rep(handsAway, 1, DIM, { kind: 'lowering' }),
   drop_landing: byHand('lowering', 'a landing held for two seconds', [
     [0.1175, 1, { full: 0.25 }],
