@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'cable-band-demos',
+    date: '2026-12-24',
+    title: 'Real cables and bands in the demos',
+    line: 'Woodchops, cable rows, face pulls and straight-arm pulldowns now show the machine and your grip.',
+  },
+  {
     id: 'pickles-and-sofa',
     date: '2026-12-24',
     title: 'General Fitness has its own moves',

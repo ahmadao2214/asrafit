@@ -90,6 +90,11 @@ export const PROP_KIND_ID = {
   rower_seat: 10,
   ski_handle: 11,
   air_bike_arm: 12,
+  rope: 13,
+  d_handle: 14,
+  row_handle: 15,
+  pull_bar: 16,
+  band: 17,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_ball: 101,
   volleyball: 102,
@@ -132,6 +137,8 @@ export const ENV_KIND_ID = {
   air_bike: 14,
   sled: 15,
   tank: 16,
+  cable_station: 17,
+  band_post: 18,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_goal: 101,
   volleyball_net: 102,
@@ -174,6 +181,60 @@ export const LAT_MACHINE = {
   towerY: -0.82,
   pulleyR: 0.055,
 } as const
+
+/**
+ * Cable station, in its own frame: origin on the floor under the pulley, the tower behind it at -Y
+ * and the athlete at +Y. envDims = [pulley height, seat top, how far the seat's middle is from the
+ * pulley]; a seat top of 0 leaves the seat out.
+ */
+export const CABLE_STATION = {
+  tower: { y: -0.24, top: 2.14, x: 0.17, half: [0.032, 0.042] },
+  /** The covered weight stack between the uprights. */
+  cover: { half: [0.14, 0.055], from: 0.1, to: 1.5 },
+  foot: { half: [0.27, 0.2, 0.022] },
+  pulleyR: 0.05,
+  /** Thicker than a real cable, so it holds together on a small screen. */
+  cableR: 0.009,
+  seat: { half: [0.16, 0.3, 0.03], post: 0.2 },
+} as const
+
+/**
+ * A post with a band looped round it, in its own frame: origin on the floor under the point where
+ * the band leaves the post, the post behind it at -Y. envDims = [height of the band].
+ */
+export const BAND_POST = { top: 2.14, r: 0.032, foot: [0.24, 0.24, 0.02] } as const
+
+/**
+ * What the hands hold on a cable, each with its origin in the middle of the grip. Metres.
+ * On both props, `rope` and `band` are one end each. On one prop, both fists are stacked on the same
+ * end. The grip runs along local X with the free end at +X, the line comes in from +Z, and local Y is
+ * the side of the bend. `d_handle` and `pull_bar`
+ * have their grip along local X and the cable along +Z. `row_handle` has its two grips along local Z
+ * at x = ±gripX and the cable along -Y.
+ */
+export const CABLE_ROPE = {
+  r: 0.0125,
+  /** From the middle of the grip to where the rope bends: one fist, or two stacked. */
+  grip: 0.05,
+  stacked: 0.098,
+  /** The radius of the bend. */
+  bend: 0.028,
+  /** The knob on the free end: how far past the fist its middle is, and its size. */
+  knob: { past: 0.024, half: 0.016, r: 0.023 },
+  /** Along the rope from the ring to where each side bends into its fist, on average. */
+  reach: 0.25,
+} as const
+export const D_HANDLE = { half: 0.064, r: 0.0155, meet: 0.155, webR: 0.0075 } as const
+export const ROW_HANDLE = {
+  gripX: 0.068,
+  half: 0.062,
+  r: 0.0155,
+  elbow: 0.075,
+  meet: 0.175,
+} as const
+export const PULL_BAR = { half: 0.29, r: 0.014, grip: [0.13, 0.27] } as const
+/** A flat band: half its width and half its thickness. */
+export const BAND = { wide: 0.017, thick: 0.0035 } as const
 
 /**
  * Air rower, in its own frame: origin on the floor at mid-length, athlete facing -Y, so the fan is
