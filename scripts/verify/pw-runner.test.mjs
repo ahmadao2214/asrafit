@@ -9,6 +9,7 @@ import {
   SUPPORTED_COMMANDS,
   VIEWPORT,
   chromiumCandidates,
+  collectBoxes,
   collectElements,
   commandParts,
   concatScript,
@@ -547,6 +548,21 @@ describe('FlowRunner commands', () => {
     flow.settle = async () => calls.push('settled')
     await flow.runFile(flowFile('- back\n'))
     expect(calls).toEqual(['back', 'settled'])
+  })
+
+  it('waits until nothing moves before it goes on, and no longer than it was told', async () => {
+    let looks = 0
+    let stillAfter = 4
+    const page = fakePage({ initial: { elements: [] } })
+    page.evaluate = async (fn) =>
+      fn === collectBoxes ? `box at ${Math.min(++looks, stillAfter)}` : 'settled'
+    await runner(page).runFile(flowFile('- waitForAnimationToEnd\n'))
+    expect(looks).toBe(5)
+    stillAfter = Infinity
+    looks = 0
+    await runner(page).runFile(flowFile('- waitForAnimationToEnd:\n    timeout: 300\n'))
+    expect(looks).toBeGreaterThan(1)
+    expect(looks).toBeLessThan(5)
   })
 
   it('rejects a command it does not support', async () => {

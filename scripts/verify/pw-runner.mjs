@@ -406,6 +406,16 @@ export function swipePoints(args, viewport = VIEWPORT) {
   }
 }
 
+// Runs in the page. Where everything a flow can name is, to see whether it still moves.
+export function collectBoxes() {
+  return [...document.querySelectorAll('[data-testid]')]
+    .map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return [x, y, width, height].map(Math.round).join()
+    })
+    .join('|')
+}
+
 // Runs in the page. Collects every rendered element with what Maestro's web
 // hierarchy reports for it: identifiers, text, and on-screen bounds.
 export function collectElements() {
@@ -895,6 +905,19 @@ export class FlowRunner {
     }
   }
 
+  // A sheet that slides or grows keeps its elements and words, so `settle` calls it settled while
+  // a tap would land beside its target. Goes on at the timeout, as Maestro does.
+  async waitUntilStill(timeout) {
+    const deadline = Date.now() + timeout
+    let previous = null
+    while (Date.now() < deadline) {
+      const current = await this.page.evaluate(collectBoxes).catch(() => null)
+      if (current !== null && current === previous) return
+      previous = current
+      await sleep(100)
+    }
+  }
+
   // `looks` caps how often a notVisible target is looked at before it counts as staying.
   async condition(condition, { looks } = {}) {
     if (!condition) return true
@@ -1154,6 +1177,7 @@ export class FlowRunner {
       }
       case 'waitForAnimationToEnd': {
         await this.settle()
+        await this.waitUntilStill(Number(args?.timeout ?? 3_000))
         return
       }
       default:
