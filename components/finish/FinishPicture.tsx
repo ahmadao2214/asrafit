@@ -93,8 +93,9 @@ export function FinishPicture({
   const focused = useScreenFocused()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const [broken, setBroken] = useState(false)
-  const [noAthlete, setNoAthlete] = useState(() => loadWebGPU() === null)
-  const kind = chosen === 'jar' && noAthlete ? 'bump' : chosen
+  const [noAthlete, setNoAthlete] = useState(false)
+  // What draws the athlete is loaded only for the finish that has one
+  const kind = chosen === 'jar' && (noAthlete || !loadWebGPU()) ? 'bump' : chosen
   const [figure, setFigure] = useState<FinishFigure | null>(null)
   /** Whether the athlete moves, and how often a still one changed. */
   const [live, setLive] = useState(false)
@@ -246,6 +247,8 @@ export function FinishPicture({
         onShown={() => {
           drawn.current = true
           of.shown()
+          // What is behind them appears with them, also in a picture that holds still
+          if (play.current?.figure === of) drawRef.current?.(play.current)
         }}
         onFailed={() => setNoAthlete(true)}
         testID="finish-athlete"

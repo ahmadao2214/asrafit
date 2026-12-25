@@ -98,7 +98,6 @@ export class SofaPlay {
     stage.flame = start.flame
     this.resting = !moves
     if (moves) this.begin(start, now)
-    else stage.settle(0)
     if (!small) return
 
     const all = stage.bounds()
@@ -165,6 +164,8 @@ export class SofaPlay {
     this.touch.up(id)
   }
   cancel() {
+    // Nobody let go of it, so nothing is felt
+    this.played = false
     this.touch.cancel()
   }
 }

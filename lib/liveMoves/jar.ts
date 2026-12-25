@@ -646,6 +646,11 @@ export class Jar extends Act {
 
   /** It gives: a jolt, and they are left holding the lid. */
   private pop(hard: number) {
+    // A finger got there before the end of the move: the jar opens once, and the next one still comes
+    if (this.script.length) {
+      this.script = []
+      this.grow = this.weeks + 1
+    }
     this.popAt = -1
     this.keen = false
     this.press = -1
@@ -673,6 +678,16 @@ export class Jar extends Act {
     })
     this.stage.burst(mouth, Math.round(6 + 16 * hard), 0.8 + 0.8 * hard)
     this.stage.feel(true)
+  }
+
+  override down() {
+    super.down()
+    if (this.beat !== 'proud' || !this.grow) return
+    // The lid is off and a bigger jar is coming: there is nothing to open until it lands
+    this.press = -1
+    this.hot(1)
+    this.jolt.v += 0.5
+    this.stage.feel()
   }
 
   protected letGo({ press }: { press: number }, { tap, vx, vy }: LetGo) {

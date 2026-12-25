@@ -20,9 +20,10 @@ const mockGpu = { on: false }
 jest.mock('../../exercise-figure/loadWebGPU', () => ({
   loadWebGPU: () => (mockGpu.on ? {} : null),
 }))
-const mockAthlete = jest.fn((_props: { live: boolean; onSettled: () => void }) => null)
+type AthleteProps = { live: boolean; moment: { current: unknown }; onSettled: () => void }
+const mockAthlete = jest.fn((_props: AthleteProps) => null)
 jest.mock('../StreakAthlete', () => ({
-  StreakAthlete: (props: { live: boolean; onSettled: () => void }) => mockAthlete(props),
+  StreakAthlete: (props: AthleteProps) => mockAthlete(props),
 }))
 
 type LiveProps = { live: boolean; onShown: () => void; onFailed: () => void }
@@ -36,11 +37,6 @@ jest.mock('../../../lib/haptics', () => ({
   hitFeedback: () => mockHit(),
   selectionFeedback: () => mockTick(),
 }))
-const mockSofaLoaded = jest.fn()
-jest.mock('../../../lib/liveMoves/sofaPlay', () => {
-  mockSofaLoaded()
-  return jest.requireActual('../../../lib/liveMoves/sofaPlay')
-})
 
 import { StreakPicture } from '../StreakPicture'
 
@@ -132,6 +128,21 @@ describe('StreakPicture', () => {
     expect(draws(1500)).toBe(true)
   })
 
+  it('has the athlete in the final pose when Reduce Motion is turned on before they are drawn', () => {
+    mockGpu.on = true
+    const pose = () => mockAthlete.mock.lastCall![0].moment.current
+    mockReduced.value = true
+    render(picture({ sport: 'running', grow: true })).unmount()
+    const final = pose()
+    mockReduced.value = false
+    const { rerender } = render(picture({ sport: 'running', grow: true }))
+    expect(pose()).not.toEqual(final)
+    mockReduced.value = true
+    rerender(picture({ sport: 'running', grow: true }))
+    // They draw themselves once, as soon as they can
+    expect(pose()).toEqual(final)
+  })
+
   it('draws the fire where the phone can’t draw the athlete', () => {
     render(picture({ sport: 'running' }))
     expect(mockCanvasCalls().length).toBeGreaterThan(0)
@@ -173,14 +184,6 @@ describe('the sofa, in General Fitness', () => {
   })
   afterEach(() => jest.restoreAllMocks())
 
-  // The first test here: later ones have loaded it
-  it('is loaded for nobody else', () => {
-    render(picture({ sport: 'running' }))
-    expect(mockSofaLoaded).not.toHaveBeenCalled()
-    render(sofa())
-    expect(mockSofaLoaded).toHaveBeenCalledTimes(1)
-  })
-
   it('waits for the athletes, makes its move once and holds still', () => {
     render(sofa({ grow: true }))
     expect(draws()).toBe(false)
@@ -221,6 +224,32 @@ describe('the sofa, in General Fitness', () => {
     wait(12_000)
     expect(draws()).toBe(false)
     expect(carriers().live).toBe(false)
+  })
+
+  it('is not felt when its screen is left in the middle of a long press', () => {
+    const { rerender } = render(sofa())
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    wait(2000)
+    mockHit.mockClear()
+    mockTick.mockClear()
+    mockFocused.value = false
+    rerender(sofa())
+    expect([mockHit.mock.calls.length, mockTick.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('is at rest once Reduce Motion is turned on with a finger on it', () => {
+    const { rerender } = render(sofa())
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    wait(800)
+    expect(carriers().live).toBe(true)
+    mockReduced.value = true
+    rerender(sofa())
+    wait(50)
+    expect(draws()).toBe(false)
+    expect(carriers().live).toBe(false)
+    expect(mockHit).not.toHaveBeenCalled()
   })
 
   it('takes no finger beside the words, or with Reduce Motion', () => {

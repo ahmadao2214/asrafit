@@ -47,6 +47,7 @@ export function SofaPicture({
     fire,
     thisWeek: { trained, toKeep },
   } = streak
+  // Reduce Motion turned on in the middle of something starts over, at rest and with no finger on it
   const play = useMemo(
     () =>
       new SofaPlay(
@@ -56,7 +57,7 @@ export function SofaPicture({
         moves,
         (strong) => (strong ? hitFeedback() : selectionFeedback())
       ),
-    [weeks, fire, trained, toKeep, athlete, width, height, small, moves]
+    [weeks, fire, trained, toKeep, athlete, width, height, small, moves, reduced]
   )
   const drawRef = useRef<((paint: (pen: Pen) => void) => void) | null>(null)
   const draw = useCallback(() => {

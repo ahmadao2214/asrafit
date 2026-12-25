@@ -41,9 +41,8 @@ const mockFocused = { value: true }
 jest.mock('../../../hooks/useScreenFocused', () => ({ useScreenFocused: () => mockFocused.value }))
 
 const mockGpu = { on: false }
-jest.mock('../../exercise-figure/loadWebGPU', () => ({
-  loadWebGPU: () => (mockGpu.on ? {} : null),
-}))
+const mockLoadWebGPU = jest.fn(() => (mockGpu.on ? {} : null))
+jest.mock('../../exercise-figure/loadWebGPU', () => ({ loadWebGPU: () => mockLoadWebGPU() }))
 type AthleteProps = { live: boolean; version: number; onShown: () => void; onFailed: () => void }
 const mockAthlete = jest.fn((_props: AthleteProps) => null)
 jest.mock('../../exercise-figure/LiveAthlete', () => ({
@@ -150,6 +149,16 @@ describe('FinishPicture', () => {
     expect(draws(3000)).toBe(false)
     expect(knocks()).toHaveLength(0)
   })
+
+  it.each(['bump', 'drop', 'pour'] as const)(
+    'loads nothing to draw an athlete for the %s',
+    (kind) => {
+      render(picture('chalkboard', WORDS, false, kind))
+      layOut()
+      wait(3000)
+      expect(mockLoadWebGPU).not.toHaveBeenCalled()
+    }
+  )
 
   it('waits to know where the words are, so it never moves out of their way', () => {
     const view = render(picture('chalkboard', null))
@@ -409,6 +418,17 @@ describe('FinishPicture', () => {
       wait(12_000)
       expect(draws(1000)).toBe(false)
       expect(athlete().live).toBe(false)
+    })
+
+    it.each([false, true])('has no fire before the athlete is there (still: %s)', (still) => {
+      mockReduced.value = still
+      render(jar())
+      layOut()
+      wait(1500)
+      // Counted: a failure that prints the calls prints the whole stage
+      expect(fire.mock.calls.length).toBe(0)
+      act(() => athlete().onShown())
+      expect(fire.mock.calls.length).toBeGreaterThan(0)
     })
 
     it('answers a finger after it came to rest', () => {

@@ -49,12 +49,11 @@ export function jarView({ width, height, wordsHeight }: FinishRoom): StageView {
 }
 
 /**
- * - `loading`: the athlete can't be drawn yet.
  * - `waiting`: they stand with the jar.
  * - `trying`: it is stuck.
  * - `open`: it gave. From here a finger plays with it.
  */
-type JarStep = 'loading' | 'waiting' | 'trying' | 'open'
+type JarStep = 'waiting' | 'trying' | 'open'
 
 export class JarPlay implements FinishPlay {
   readonly dust = null
@@ -63,7 +62,9 @@ export class JarPlay implements FinishPlay {
   private readonly stage: Stage
   private readonly touch = new ActTouch(this.act)
   private readonly room: EasedRoom
-  private step: JarStep = 'loading'
+  private step: JarStep = 'waiting'
+  /** The athlete can be drawn. Until then there is no picture, and it doesn't start. */
+  private shown = false
   /** Seconds into the step. */
   private time = 0
   private quiet = false
@@ -91,12 +92,12 @@ export class JarPlay implements FinishPlay {
     createRenderer: (device, options) => this.stage.createRenderer(device, options),
     packed: () => this.stage.packed,
     shown: () => {
-      if (this.step === 'loading') this.step = 'waiting'
+      this.shown = true
     },
   }
 
   get waiting() {
-    return this.step === 'loading' || this.step === 'waiting'
+    return this.step === 'waiting'
   }
 
   advance(dt: number): boolean {
@@ -104,7 +105,7 @@ export class JarPlay implements FinishPlay {
       this.room.step(dt)
       this.stage.resize(jarView(this.room.now))
     }
-    if (this.step === 'loading') return true
+    if (!this.shown) return true
     this.time += dt
     if (this.step === 'waiting') {
       if (this.time < WAIT) return true
@@ -154,10 +155,14 @@ export class JarPlay implements FinishPlay {
     this.touch.up(id)
   }
   cancel() {
+    // Nobody let go of it, so nothing is felt
+    this.played = false
     this.touch.cancel()
   }
 
   layers(): Layer[] {
+    // The fire is never there without them
+    if (!this.shown) return []
     return [{ name: 'fire', draw: (pen, { scheme }) => this.stage.draw(pen, COLORS[scheme]) }]
   }
 }

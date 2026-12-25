@@ -146,12 +146,29 @@ export abstract class Act {
     this.size += (this.sizeOf(this.weeks) - this.size) * (1 - Math.exp(-dt * 5))
     this.move(dt)
     this.last = this.body()
+    this.remember(dt)
+  }
+
+  /** Keeps where the fire came from, for its trail. */
+  private remember(dt: number) {
     if (this.out) this.trace.length = 0
     this.sinceTrace += dt
     if (this.sinceTrace > 1 / 60) {
       this.sinceTrace %= 1 / 60
       this.trace.unshift(this.source())
       if (this.trace.length > 90) this.trace.length = 90
+    }
+  }
+
+  /**
+   * As if they had stood like this for that many steps, for the fire's trail. Nothing moves, so
+   * the pose is worked out once.
+   */
+  protected stand(steps: number, dt: number) {
+    this.step(dt)
+    for (let i = 1; i < steps; i++) {
+      this.time += dt
+      this.remember(dt)
     }
   }
 

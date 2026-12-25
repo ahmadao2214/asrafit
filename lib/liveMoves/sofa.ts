@@ -123,7 +123,7 @@ export class Sofa extends Act {
       seat.here = k < this.count ? 1 : 0
       seat.up = seat.v = seat.turn = seat.spin = 0
     })
-    for (let i = 0; i < 120; i++) this.step(1 / 120)
+    this.stand(120, 1 / 120)
   }
 
   /** They get up and lift it: one seat long. */

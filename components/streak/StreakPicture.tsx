@@ -1,4 +1,12 @@
-import { Component, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Component,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -76,12 +84,12 @@ export function StreakPicture(props: StreakPictureProps) {
 
 /** General Fitness carries a sofa, wherever the athletes can be drawn. */
 function OfSport(props: StreakPictureProps) {
-  const [noSofa, setNoSofa] = useState(() => loadWebGPU() === null)
+  const [failed, setFailed] = useState(false)
   const held = props.streak.fire === 'held'
-  if (props.sport === 'general-fitness' && !held && !noSofa) {
-    // Loaded only for who gets it
+  // Both the sofa and what draws it are loaded only for who gets it
+  if (props.sport === 'general-fitness' && !held && !failed && loadWebGPU()) {
     const { SofaPicture } = require('./SofaPicture') as typeof import('./SofaPicture')
-    return <SofaPicture {...props} onFailed={() => setNoSofa(true)} />
+    return <SofaPicture {...props} onFailed={() => setFailed(true)} />
   }
   // The campfire is another picture: it waits for its own athlete
   return <Drawing key={held ? 'held' : 'fire'} {...props} />
@@ -135,6 +143,10 @@ function Drawing({
     [sport, held, moves]
   )
   const moment = useRef(play.moment)
+  // The athlete may draw themselves once before anything else is drawn
+  useLayoutEffect(() => {
+    moment.current = play.moment
+  }, [play])
   const back = useRef<Paint>(null)
   const front = useRef<Paint>(null)
   const draw = useCallback(() => {

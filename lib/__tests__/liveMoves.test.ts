@@ -120,6 +120,22 @@ describe('the sofa on Today', () => {
     }
   )
 
+  it.each([0, 1, 6, 10])('has its fire trail as if it had stood there, at %i weeks', (weeks) => {
+    const act = new Sofa(weeks)
+    expect(new Stage(act, SOFA_BONES, 'standard', view)).toBeDefined()
+    const trail = () => act.fires().map(({ path }) => path)
+    const first = trail()
+    for (let i = 0; i < 120; i++) act.step(1 / 120)
+    expect(trail()).toEqual(first)
+  })
+
+  it('works their pose out once to stand still, not for every step', () => {
+    const steps = jest.spyOn(Sofa.prototype, 'step')
+    expect(new SofaPlay(streak(6, 'burning'), 'standard', BIG, false)).toBeDefined()
+    expect(steps).toHaveBeenCalledTimes(1)
+    steps.mockRestore()
+  })
+
   it('leaves its own move alone when a finger comes down in it', () => {
     const feel = jest.fn()
     const play = new SofaPlay(streak(4, 'burning', 2), 'standard', BIG, true, feel)
@@ -180,6 +196,34 @@ describe('the jar at the end of a workout', () => {
       1, 1, 0,
     ])
     expect(play.figure.packed().every(Number.isFinite)).toBe(true)
+  })
+
+  it.each([0.09, 0.12, 0.15, 0.2])('opens once when it is tapped every %f s', (every) => {
+    const onHit = jest.fn()
+    const play = new JarPlay(room, 'standard', { onHit })
+    play.figure.shown()
+    let next = 0.3
+    for (let time = 0; time < 5; time += FRAME) {
+      const tapped = time >= next && time < 3
+      if (tapped) play.down(1, 195, 280, time * 1000)
+      play.advance(FRAME)
+      if (tapped) play.up(1)
+      if (tapped) next += every
+    }
+    expect(onHit).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the next jar, not the same one again, for a finger that holds on', () => {
+    const onHit = jest.fn()
+    const play = new JarPlay(room, 'standard', { onHit })
+    play.figure.shown()
+    while (!onHit.mock.calls.length) play.advance(FRAME)
+    for (let i = 0; i < 12; i++) play.advance(FRAME)
+    play.down(1, 195, 280, 0)
+    for (let i = 0; i < 180; i++) play.advance(FRAME)
+    play.up(1)
+    expect(onHit).toHaveBeenCalledTimes(1)
+    expect(run(play)).not.toBeNull()
   })
 
   it('starts over when it is put off while the lid is stuck, and not once it gave', () => {
