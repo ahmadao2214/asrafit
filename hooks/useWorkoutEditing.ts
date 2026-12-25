@@ -237,6 +237,8 @@ export function useWorkoutEditing({
   const unsaved = status ? unsavedIn(status) : null
   const version = status?.version ?? 0
   const isOpen = editing !== null
+  /** The change the phone couldn't write down: it is only here. */
+  const notKept = useRef<Unsaved | null>(null)
   useEffect(() => {
     if (!visit || !isOpen || isTaken.current) return
     void (unsaved
@@ -246,7 +248,9 @@ export function useWorkoutEditing({
             version,
             sent: sent.current.visit === visit ? sent.current.drafts : [],
           })
-          .catch(() => undefined)
+          .catch(() => {
+            notKept.current = unsaved
+          })
       : keptDrafts.forget(visit).catch(() => undefined))
   }, [visit, isOpen, unsaved, version])
 
@@ -261,31 +265,38 @@ export function useWorkoutEditing({
     sync({ type: 'SEND' })
   }, [focused, act, sync])
   const queued = status?.is === 'sending' ? status.next : null
-  const last = useRef({ waiting, queued, send })
-  last.current = { waiting, queued, send }
+  // As the visit was last on screen: another workout can already be there when it ends
+  const last = useRef({ visit, waiting, sending, queued, version, send })
+  if (isOpen) last.current = { visit, waiting, sending, queued, version, send }
+  const onScreen = useRef(visit)
+  onScreen.current = visit
   useEffect(
     () => () => {
-      const { waiting: mine, queued: next, send: go } = last.current
-      if (isTaken.current || !visit) return
-      /** The phone still has this change, and not one made since in another visit. */
-      const isKept = async ({ draft }: Unsaved) => {
-        const kept = await keptDrafts.read(visit)
-        return kept !== null && isSame(kept.draft, draft)
-      }
-      const sendLast = async (change: Unsaved, version: number) => {
-        const answer = await go(change, version)
+      const { current: left } = last
+      // Turned off, the changes are let go
+      if (isTaken.current || !visit || left.visit !== visit || !onScreen.current) return
+      const isOf = (change: Unsaved) => (kept: Unsaved) => isSame(kept.draft, change.draft)
+      const sendLast = async (change: Unsaved, base: number) => {
+        const answer = await left.send(change, base)
         // The server has it, so Today doesn't have to ask
-        if (answer?.saved && (await isKept(change))) await keptDrafts.forget(visit)
+        if (answer?.saved) await keptDrafts.forget(visit, isOf(change))
       }
-      if (mine) void sendLast(mine, base.current).catch(() => undefined)
-      // Changed during a save: it goes after that one, or the phone keeps it for the next visit
-      if (next) {
-        void onItsWay.current
-          .then(async (version) => {
-            if (version !== null && (await isKept(next))) await sendLast(next, version)
-          })
-          .catch(() => undefined)
-      }
+      const { waiting: mine, sending: sent, queued: next } = left
+      if (mine) void sendLast(mine, left.version).catch(() => undefined)
+      if (!sent) return
+      void onItsWay.current
+        .then(async (stored) => {
+          // The phone keeps it for the next visit
+          if (stored === null) return
+          if (!next) return keptDrafts.forget(visit, isOf(sent))
+          // Changed during that save, so it goes after it, unless a later visit changed it again
+          const kept = await keptDrafts.read(visit)
+          const isLatest = isOf(next)
+          if ([kept, notKept.current].some((one) => one && isLatest(one))) {
+            await sendLast(next, stored)
+          }
+        })
+        .catch(() => undefined)
     },
     [visit]
   )

@@ -74,6 +74,18 @@ describe('what a phone keeps', () => {
     expect(await drafts.read('a')).toBeNull()
   })
 
+  it('lets go of one change, never of a newer one kept at that moment', async () => {
+    const { open } = phone()
+    const drafts = open()
+    const isOf = (exercises: number) => (it: Kept) => it.draft.order?.length === exercises
+    await drafts.keep('a', kept(1))
+    void drafts.keep('a', kept(2))
+    await drafts.forget('a', isOf(1))
+    expect(await drafts.read('a')).toEqual(kept(2))
+    await drafts.forget('a', isOf(2))
+    expect(await drafts.read('a')).toBeNull()
+  })
+
   it('has the last whole change wherever a write stops, and leaves nothing behind', async () => {
     const outcomes = new Set<string>()
     for (let stop = 0; stop < 40; stop++) {
