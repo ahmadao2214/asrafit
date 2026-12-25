@@ -97,6 +97,7 @@ export const MOTION_BASE64: Record<string, string> = {
   walking_rdl_reach: require('./walking_rdl_reach.wfm.ts').default,
   walking_spiderman: require('./walking_spiderman.wfm.ts').default,
   // Upper, MedBall & Carries (35)
+  weighted_pull_up: require('./weighted_pull_up.wfm.ts').default,
   assisted_pull_up: require('./assisted_pull_up.wfm.ts').default,
   bar_row: require('./bar_row.wfm.ts').default,
   close_grip_bench_press: require('./close_grip_bench_press.wfm.ts').default,
@@ -176,6 +177,7 @@ export const MOTION_BASE64: Record<string, string> = {
   jog: require('./jog.wfm.ts').default,
   lateral_skip: require('./lateral_skip.wfm.ts').default,
   nordic_curl: require('./nordic_curl.wfm.ts').default,
+  band_assisted_nordic_curl: require('./band_assisted_nordic_curl.wfm.ts').default,
   pallof_press: require('./pallof_press.wfm.ts').default,
   pallof_press_march: require('./pallof_press_march.wfm.ts').default,
   power_skip: require('./power_skip.wfm.ts').default,

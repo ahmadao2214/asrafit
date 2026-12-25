@@ -43,7 +43,7 @@ describe('the glow timing', () => {
   })
 
   it('matches the script in every clip', () => {
-    expect(byHandNames).toHaveLength(10)
+    expect(byHandNames).toHaveLength(11)
     expect(differing(EFFORT_BY_CLIP)).toEqual([])
   })
 
