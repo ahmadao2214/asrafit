@@ -6,7 +6,7 @@ All three use the bundled motion files offline.
 
 ## Pipeline
 
-- `lib/exerciseFigure/clips.ts` maps 201 exercise slugs to 180 motion
+- `lib/exerciseFigure/clips.ts` maps 201 exercise slugs to 182 motion
   files. The original box
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
@@ -16,7 +16,7 @@ All three use the bundled motion files offline.
   Execute's figure stays fixed: a sideways swipe there goes to the next lift.
 - `chalk/pose.ts` derives joint rotations and stabilizes limb twist over the loop.
   The lateral step adjusts the lead foot path and solves the knee to clear the step.
-  The raised row and pulls fit the platform to the heels or recess the front for toe clearance.
+  The raised row fits the platform to the heels.
 - `chalk/sculpt.ts` and `chalk/apparatus.ts` define the athlete and equipment.
   Run `bun scripts/exercise-figure/bake-chalk.ts` after changing the body or kettlebell.
   Their packed buffers ship in `assets/exercise-figure/chalkMeshes.ts` so the first workout
@@ -91,7 +91,7 @@ Their six-pass timings and silhouette comparisons do not measure the current cha
 
 | File | Size | What |
 |---|---|---|
-| `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1200, 1568, 570, 1847 B | The first five of 179 motion files. Format: `motion-format.md`. |
+| `goblet.wfm`, `lunge.wfm`, `rdl.wfm`, `plank.wfm`, `wgs.wfm` | 1225, 1200, 1568, 570, 1847 B | The first five of 183 motion files. Format: `motion-format.md`. |
 | `kettlebell.sdf.ts` | 40,920 B (55 KB as base64) | The kettlebell's distance grid, 7 mm voxels. Shipped once per prop. |
 
 Synthesized clips (`build-warmups-core-custom.py` and its siblings) are checked as code before anyone looks at a render: `python3 scripts/exercise-figure/pose-gates.py knee_plank snap_down` measures the coaching points (joint angles, contacts, alignment) on every frame and exits non-zero on a miss. Make a motion file with `node scripts/exercise-figure/encode-motion.mjs`, and a prop grid with
@@ -174,6 +174,29 @@ strap clipped to its front. The dimensions are how far each strap handle is from
 height, how far in front of the sled's middle it is, and the top of the poles, in metres. The first
 three are 0 for a push. `lib/__tests__/exerciseFigureSled.test.ts` checks the stride, the grips, the
 ankles and the clearances.
+
+### Cable and band exercises
+
+`build-cables.ts` places the arms and the gear of seven clips: the three woodchops, the face pull, the
+two cable rows and the straight-arm pulldown. It reads the bodies from `cable-sources/`, so running it
+again always gives the shipped files.
+
+- `standing_chop` is the pack's `AS_Dumbbell_039_Woodchopper.FBX`, extracted with
+  `batch-encode.mjs`. The high-to-low chops play it backwards.
+- The other four are the clips `adapt-fbx.py` made, as they were before they had a machine.
+- `woodchop` is a kettlebell chop. No exercise shows it now, but First Run's finishes do.
+
+The gear is a `rope` (prop 13), `d_handle` (14), `row_handle` (15), `pull_bar` (16) or `band` (17) on a
+`cable_station` (environment 17) or a `band_post` (environment 18). The station's dimensions are the
+pulley's height, the seat's top (0 for no seat) and how far the seat is from the pulley, in metres. The
+post's is the height of the band. A rope or band with one prop has both fists stacked on it. With two,
+each hand has an end. The ring where the ends meet isn't in the motion file: it is bone 58, and
+`chalk/crank.ts` works it out from the hands on every frame, as it does for the air bike's cranks.
+
+```sh
+bun scripts/exercise-figure/build-cables.ts
+bun test ./lib/__tests__/exerciseFigureCables.test.ts
+```
 
 ## Reference tests
 

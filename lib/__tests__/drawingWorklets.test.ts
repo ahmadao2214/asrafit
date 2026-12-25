@@ -9,6 +9,7 @@ import ts from 'typescript'
  * its imports, and holds each one to the marker.
  */
 const ROOT = resolve(__dirname, '../..')
+const APP_FOLDERS = ['app', 'components', 'hooks', 'lib']
 
 /** Reanimated moves a function written straight into one of these to the UI thread by itself. */
 const ANIMATION_HOOKS = new Set([
@@ -53,7 +54,27 @@ function runsOnUi(fn: Fn): boolean {
   return ANIMATION_HOOKS.has(calledName(call) ?? '')
 }
 
-/** Resolves imports of this app's own files only: a package marks its own functions. */
+/** The imports that a file hands on to whoever imports it. */
+function handedOn(source: ts.SourceFile): (path: string) => boolean {
+  const exports = source.statements.filter(ts.isExportDeclaration)
+  // `import a from './a'` and later `export { a }` or `export default a`: any import could be the one
+  if (
+    exports.some((node) => !node.moduleSpecifier) ||
+    source.statements.some(ts.isExportAssignment)
+  )
+    return () => true
+  const paths = exports.map((node) => (node.moduleSpecifier as ts.StringLiteral).text)
+  return (path) => paths.includes(path)
+}
+
+/**
+ * Resolves imports of this app's own files only: a package marks its own functions.
+ *
+ * Follows every import of the files it is given, and from there only what is handed on. A function
+ * further away is reached through a marked one, whose file is given too: APP_FOLDERS holds every file
+ * with a marker, and the test below fails if one appears outside its folders. An import that is used
+ * and was not followed is reported by crashesOnUi, never passed over.
+ */
 function programFor(files: readonly string[], virtual: Readonly<Record<string, string>> = {}) {
   const read = (path: string) =>
     virtual[path] ?? (existsSync(path) ? readFileSync(path, 'utf8') : undefined)
@@ -73,9 +94,10 @@ function programFor(files: readonly string[], virtual: Readonly<Record<string, s
       const text = read(path)
       return text === undefined ? undefined : ts.createSourceFile(path, text, version, true)
     },
-    resolveModuleNameLiterals: (names, from) =>
-      names.map(({ text }) => {
-        const base = text.startsWith('.') ? join(dirname(from), text) : null
+    resolveModuleNameLiterals: (names, from, _redirected, _options, source) => {
+      const follows = files.includes(from) ? () => true : handedOn(source)
+      return names.map(({ text }) => {
+        const base = text.startsWith('.') && follows(text) ? join(dirname(from), text) : null
         const found =
           base &&
           ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((end) => base + end).find((p) => has(p))
@@ -87,7 +109,8 @@ function programFor(files: readonly string[], virtual: Readonly<Record<string, s
               }
             : undefined,
         }
-      }),
+      })
+    },
   }
   return ts.createProgram([...files], options, host)
 }
@@ -161,8 +184,8 @@ function crashesOnUi(program: ts.Program): { crashes: string[]; seen: Set<string
   return { crashes: [...crashes].sort(), seen }
 }
 
-function appFiles(): string[] {
-  return ['app', 'components', 'hooks', 'lib'].flatMap((folder) =>
+const filesWithMarkers = (folders: string[]): string[] =>
+  folders.flatMap((folder) =>
     readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' })
       .filter((path) => /\.tsx?$/.test(path) && !/__tests__|\.web\.tsx?$/.test(path))
       .map((path) => join(ROOT, folder, path))
@@ -170,19 +193,28 @@ function appFiles(): string[] {
         /'worklet'|useAnimated|useDerivedValue|useFrameCallback/.test(readFileSync(path, 'utf8'))
       )
   )
-}
 
 describe('functions that run on the UI thread', () => {
   it('only use functions that can run there too', () => {
-    const { crashes, seen } = crashesOnUi(programFor(appFiles()))
+    const { crashes, seen } = crashesOnUi(programFor(filesWithMarkers(APP_FOLDERS)))
     expect(crashes).toEqual([])
     const starts = ['drawMark', 'drawLines', 'inkInChalk', 'strokeWithNib', 'waitBarSpan', 'rgba']
     expect(starts.filter((name) => !seen.has(name))).toEqual([])
   })
 
+  it('live only in the folders that are read', () => {
+    expect(filesWithMarkers(['assets', 'convex', 'types'])).toEqual([])
+  })
+
   const crashesIn = (screen: string, helpers = '') =>
     crashesOnUi(
-      programFor(['/a/screen.ts'], { '/a/screen.ts': screen, '/a/helpers.ts': helpers })
+      programFor(['/a/screen.ts'], {
+        '/a/screen.ts': screen,
+        '/a/helpers.ts': helpers,
+        '/a/barrel.ts': "export { far } from './helpers'",
+        '/a/fallback.ts': "import { far } from './helpers'\nexport default far",
+        '/a/through.ts': "import { far } from './helpers'\nexport { far }",
+      })
     ).crashes.map((crash) => crash.replace(/^.*screen\.ts: /, ''))
 
   it.each([
@@ -215,6 +247,24 @@ describe('functions that run on the UI thread', () => {
       "import { gone } from './nowhere'\nfunction draw() { 'worklet'; gone() }",
       '',
       ["draw can't follow gone"],
+    ],
+    [
+      'a function handed on by another file',
+      "import { far } from './barrel'\nfunction draw() { 'worklet'; far() }",
+      'export function far() {}',
+      ['draw uses far'],
+    ],
+    [
+      'a function imported and then exported as the default',
+      "import far from './fallback'\nfunction draw() { 'worklet'; far() }",
+      'export function far() {}',
+      ['draw uses far'],
+    ],
+    [
+      'a function imported and then handed on',
+      "import { far } from './through'\nfunction draw() { 'worklet'; far() }",
+      'export function far() {}',
+      ['draw uses far'],
     ],
     [
       'nothing, when all are marked, its own, or sent back to JavaScript',

@@ -8,7 +8,7 @@
  * (`renderer/figureWgsl.ts`: `prop_sdf_local`, `env_sdf_mat`), meshed with the same lofts.
  *
  * Bones: 55 = the prop (propM), 56 = the second prop (prop2M), 57 = the environment (envM), 58 = the
- * air bike's cranks (crank.ts).
+ * air bike's cranks or the ring a rope hangs from (crank.ts).
  * Each piece is in its bind space, metres. Materials: 6 dark iron, 7 bright steel, 8 pad /
  * surface, 9 frame. From 10 up they are the ball's and the hoop's own paint (`apparatusPaint` in
  * shader.ts): 10 leather, 11 seam (drawn per pixel, never on a vertex), 12 rim, 13 board,
@@ -22,6 +22,8 @@ import {
   AIR_BIKE,
   AIR_BIKE_ARM,
   BALL_RADIUS,
+  BAND,
+  BAND_POST,
   BARBELL_CENTRE,
   BASKETBALL_RADIUS,
   DOWEL_HALF_LEN,
@@ -37,7 +39,12 @@ import {
   CABLE_BAR_HALF_LEN,
   CABLE_BAR_RADIUS,
   CABLE_RADIUS,
+  CABLE_ROPE,
+  CABLE_STATION,
+  D_HANDLE,
   LAT_MACHINE,
+  PULL_BAR,
+  ROW_HANDLE,
   ROWER,
   ROWER_HANDLE,
   ROWER_SEAT,
@@ -50,7 +57,7 @@ import {
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
 import { JOINT_NAMES } from '../motion'
-import { add, cross, len, mul, sub, unit } from './pose'
+import { add, cross, dot, len, mul, sub, unit } from './pose'
 import { geometry, type ChalkMesh, type Geometry, type MeshBuffers } from './sculpt'
 
 export const BONE_PROP = 55
@@ -435,6 +442,109 @@ function skiHandle(m: Geometry, bone: number): void {
   rod(m, bone, o, up, top - 0.004, top + 0.012, r * 0.72, 0.004, MAT_STEEL, 12)
 }
 
+/** One ring of a line that runs from piece to piece: its middle, its two half widths, its bone. */
+interface Ring {
+  bone: number
+  at: Vec3
+  /** Half widths along two directions, with u x v along the line. */
+  u: Vec3
+  v: Vec3
+}
+
+/**
+ * A line through `rings`, each fixed to its own bone, so it stays joined to both pieces however
+ * they move. The normals come from each ring: neighbours on other bones can't be compared at rest.
+ */
+function line(m: Geometry, rings: readonly Ring[], mat: number, N = 12): void {
+  const start = m.V.length
+  m.loft('line', N, rings, ({ bone, at, u, v }, x, y) => ({
+    p: mul(add(at, add(mul(u, x), mul(v, y))), 1000),
+    b: [bone, bone, 0],
+    mat,
+  }))
+  rings.forEach(({ u, v }, i) => {
+    for (let k = 0; k < N; k++) {
+      const t = (k * 2 * Math.PI) / N
+      const across = mul(u, Math.cos(t) / dot(u, u))
+      m.V[start + i * N + k].n = unit(add(across, mul(v, Math.sin(t) / dot(v, v))))
+    }
+  })
+}
+
+/** A ring of a line running along `t`, `wide` along `side` and `thick` across it. */
+const ring = (bone: number, at: Vec3, t: Vec3, side: Vec3, wide: number, thick = wide): Ring => ({
+  bone,
+  at,
+  u: mul(side, wide),
+  v: mul(cross(t, side), thick),
+})
+
+/** The bend from the line into a fist `grip` from the middle, then through it to `end`. */
+function throughFist(bone: number, grip: number, end: number, wide: number, thick: number): Ring[] {
+  const { bend } = CABLE_ROPE
+  const side: Vec3 = [0, 1, 0]
+  const arc = [45, 30, 15, 0].map((deg) => {
+    const c = Math.cos((deg * Math.PI) / 180)
+    const s = Math.sin((deg * Math.PI) / 180)
+    return ring(bone, [-grip - bend * s, 0, bend * (1 - c)], [c, 0, -s], side, wide, thick)
+  })
+  return [...arc, ring(bone, [end, 0, 0], [1, 0, 0], side, wide, thick)]
+}
+
+/** One end of a cable rope: from the ring, round into the fist or fists, to a knob on the end. */
+function rope(m: Geometry, bone: number, grip: number): void {
+  const { r, knob } = CABLE_ROPE
+  const down: Vec3 = [0, 0, -1]
+  const side: Vec3 = [1, 0, 0]
+  const from = [-0.004, -0.03].map((z) => ring(BONE_CRANK, [0, 0, z], down, side, r))
+  const at = grip + knob.past
+  line(m, [...from, ...throughFist(bone, grip, at, r, r)], MAT_PAD)
+  rod(m, bone, [0, 0, 0], [1, 0, 0], at - knob.half, at + knob.half, knob.r, 0.008, MAT_IRON, 20)
+}
+
+/** A band from round its post into the fist or fists, with a short tail past them. */
+function band(m: Geometry, bone: number, grip: number): void {
+  const { wide, thick } = BAND
+  const from = ring(BONE_CRANK, [0, 0, 0], [0, 0, -1], [1, 0, 0], wide, thick)
+  line(m, [from, ...throughFist(bone, grip, grip + 0.04, wide, thick)], MAT_RIM, 16)
+}
+
+/** A stirrup handle: a grip across the cable, held at both ends by a strap. */
+function dHandle(m: Geometry, bone: number): void {
+  const { half, r, meet, webR } = D_HANDLE
+  rod(m, bone, [0, 0, 0], [1, 0, 0], -half + 0.01, half - 0.01, r, 0.004, MAT_PAD, 16)
+  for (const s of [-1, 1]) {
+    rod(m, bone, [0, 0, 0], [s, 0, 0], half - 0.012, half + 0.006, r + 0.004, 0.004, MAT_STEEL, 16)
+    capsule(m, bone, [s * half, 0, 0], [0, 0, meet], webR, MAT_IRON, 12)
+  }
+  sphere(m, bone, [0, 0, meet], 0.015, MAT_STEEL, 16, 10)
+}
+
+/** The close-grip row handle: two upright grips whose frames meet at the cable. */
+function rowHandle(m: Geometry, bone: number): void {
+  const { gripX, half, r, elbow, meet } = ROW_HANDLE
+  for (const s of [-1, 1]) {
+    rod(m, bone, [s * gripX, 0, 0], [0, 0, 1], -half + 0.006, half - 0.006, r, 0.004, MAT_PAD, 16)
+    for (const t of [-1, 1]) {
+      const corner: Vec3 = [s * gripX, 0, t * half]
+      const knee: Vec3 = [s * gripX, -elbow, t * half]
+      capsule(m, bone, corner, knee, 0.0085, MAT_STEEL, 12)
+      capsule(m, bone, knee, [0, -meet, 0], 0.0085, MAT_STEEL, 12)
+    }
+  }
+  sphere(m, bone, [0, -meet, 0], 0.017, MAT_STEEL, 16, 10)
+}
+
+/** A short straight bar with two rubber grips, on a swivel. */
+function pullBar(m: Geometry, bone: number): void {
+  const { half, r, grip } = PULL_BAR
+  const o: Vec3 = [0, 0, 0]
+  rod(m, bone, o, [1, 0, 0], -half, half, r, 0.003, MAT_STEEL, 16)
+  for (const s of [-1, 1])
+    rod(m, bone, o, [s, 0, 0], grip[0], grip[1], r + 0.003, 0.004, MAT_PAD, 16)
+  rod(m, bone, o, [0, 0, 1], -0.018, 0.034, 0.02, 0.004, MAT_FRAME, 16)
+}
+
 /** The left arm, or its mirror image on the second prop: a bent tube with a grip pointing outward. */
 function airBikeArm(m: Geometry, bone: number): void {
   const { x, half, bend, grip, hub } = AIR_BIKE_ARM
@@ -450,7 +560,9 @@ function airBikeArm(m: Geometry, bone: number): void {
   rod(m, bone, o, out, -grip.half + 0.01, grip.half, grip.r, 0.005, MAT_PAD, 20)
 }
 
-function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
+function prop(m: Geometry, kind: PropKind | undefined, bone: number, alone: boolean): void {
+  // A rope or band on one prop is held with both fists stacked.
+  const grip = alone ? CABLE_ROPE.stacked : CABLE_ROPE.grip
   if (kind === 'kettlebell') bell(m, bone)
   else if (kind === 'barbell' || kind === 'dumbbell') barOrDumbbell(m, bone, kind === 'dumbbell')
   else if (kind === 'medball') sphere(m, bone, [...MEDBALL_CENTRE], MEDBALL_RADIUS, MAT_IRON)
@@ -474,10 +586,15 @@ function prop(m: Geometry, kind: PropKind | undefined, bone: number): void {
   else if (kind === 'rower_seat') rowerSeat(m, bone)
   else if (kind === 'ski_handle') skiHandle(m, bone)
   else if (kind === 'air_bike_arm') airBikeArm(m, bone)
+  else if (kind === 'rope') rope(m, bone, grip)
+  else if (kind === 'band') band(m, bone, grip)
+  else if (kind === 'd_handle') dHandle(m, bone)
+  else if (kind === 'row_handle') rowHandle(m, bone)
+  else if (kind === 'pull_bar') pullBar(m, bone)
   else if (kind) gear(m, kind, bone)
 }
 
-function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void {
+function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[], held?: PropKind): void {
   const E = BONE_ENV
   if (kind === 'bench') {
     const [hx, hy, hz, th] = d
@@ -549,6 +666,10 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[]): void
     airBike(m, d)
   } else if (kind === 'sled' || kind === 'tank') {
     sled(m, kind === 'tank', d)
+  } else if (kind === 'cable_station') {
+    cableStation(m, d, held)
+  } else if (kind === 'band_post') {
+    bandPost(m, d)
   } else if (kind) {
     venue(m, kind)
   }
@@ -2252,6 +2373,80 @@ function sled(m: Geometry, wheeled: boolean, [hx, hz, reach, top]: readonly numb
   }
 }
 
+/** The end of the cable on each thing it can pull: its bone, place, and the way the cable leaves. */
+function cableEnd(held: PropKind | undefined): Ring | null {
+  const X: Vec3 = [1, 0, 0]
+  const Z: Vec3 = [0, 0, 1]
+  const on = (at: Vec3, t: Vec3, bone = BONE_PROP) => ring(bone, at, t, X, CABLE_STATION.cableR)
+  if (held === 'rope') return on([0, 0, 0], Z, BONE_CRANK)
+  if (held === 'd_handle') return on([0, 0, D_HANDLE.meet], Z)
+  if (held === 'row_handle') return on([0, -ROW_HANDLE.meet, 0], [0, -1, 0])
+  if (held === 'pull_bar') return on([0, 0, 0.03], Z)
+  return null
+}
+
+/** A pulley on a tower, set at any height, with an optional seat to row from. */
+function cableStation(
+  m: Geometry,
+  [height, seatTop, seatY]: readonly number[],
+  held: PropKind | undefined
+): void {
+  const E = BONE_ENV
+  const { tower, cover, foot, pulleyR, seat } = CABLE_STATION
+  const { y, top, x, half } = tower
+  box(m, [0, y, foot.half[2]], [...foot.half], 0.008, MAT_IRON)
+  for (const s of [-1, 1]) box(m, [s * x, y, top / 2], [...half, top / 2], 0.008, MAT_FRAME)
+  box(m, [0, y, top - 0.03], [x, half[1] - 0.004, 0.03], 0.008, MAT_FRAME)
+  const middle = (cover.from + cover.to) / 2
+  box(m, [0, y - 0.01, middle], [...cover.half, cover.to - middle], 0.012, MAT_PAD)
+  // The carriage slides on the uprights. It is the Ember part: it says how high the cable starts.
+  const front = y + half[1]
+  box(m, [0, front + 0.016, height], [x + half[0] + 0.012, 0.02, 0.045], 0.012, MAT_RIM)
+  for (const s of [-1, 1])
+    box(
+      m,
+      [s * 0.026, (front - 0.01) / 2, height],
+      [0.006, -(front - 0.05) / 2, 0.026],
+      0.004,
+      MAT_IRON
+    )
+  rod(m, E, [0, 0, height], [1, 0, 0], -0.018, 0.018, pulleyR, 0.006, MAT_STEEL, 28)
+  rod(m, E, [0, 0, height], [1, 0, 0], -0.036, 0.036, 0.013, 0.003, MAT_IRON, 16)
+  const end = cableEnd(held)
+  if (end) {
+    // One taut span from the handle to the pulley, turned about the slope it mostly has.
+    const t = unit([0, -1, Math.max(-1, Math.min(1, height - 1.2))])
+    const at: Vec3 = [0, 0, height]
+    // A rope's ring faces the station's -X: see ringMatrix.
+    const side: Vec3 = [held === 'rope' ? -1 : 1, 0, 0]
+    line(m, [end, ring(E, at, t, side, CABLE_STATION.cableR)], MAT_STEEL)
+    if (held === 'rope') sphere(m, BONE_CRANK, [0, 0, 0], 0.021, MAT_STEEL, 16, 10)
+  }
+  if (!seatTop) return
+  const [w, long, thick] = seat.half
+  box(m, [0, seatY, seatTop - thick], [w, long, thick], 0.016, MAT_PAD)
+  for (const s of [-1, 1]) {
+    const post = seatTop - 2 * thick
+    const py = seatY + s * seat.post
+    box(m, [0, py, post / 2], [0.03, 0.03, post / 2], 0.006, MAT_FRAME)
+    box(m, [0, py, 0.018], [0.17, 0.035, 0.018], 0.006, MAT_IRON)
+  }
+  const from = y + foot.half[1]
+  const to = seatY + seat.post
+  box(m, [0, (from + to) / 2, 0.045], [0.026, (to - from) / 2, 0.02], 0.006, MAT_FRAME)
+}
+
+/** An upright post with a band looped round it. */
+function bandPost(m: Geometry, [height]: readonly number[]): void {
+  const { top, r, foot } = BAND_POST
+  const up: Vec3 = [0, 0, 1]
+  const o: Vec3 = [0, -r, 0]
+  box(m, [0, -r, foot[2]], [...foot], 0.008, MAT_IRON)
+  rod(m, BONE_ENV, o, up, 0.02, top, r, 0.008, MAT_FRAME, 24)
+  const { wide, thick } = BAND
+  rod(m, BONE_ENV, o, up, height - wide, height + wide, r + thick, 0.003, MAT_RIM, 24)
+}
+
 function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly number[]): void {
   const E = BONE_ENV
   const { seat, fan, frontFoot, rearFoot, spine, beamHalf, housing, crank, pedal } = AIR_BIKE
@@ -2360,9 +2555,9 @@ function airBike(m: Geometry, [seatZ, axleZ, crankLength, pedalX]: readonly numb
  */
 export function equipment(c: ClipConsts): ChalkMesh {
   const m = geometry([])
-  prop(m, c.prop, BONE_PROP)
-  if (c.prop2) prop(m, c.prop2, BONE_PROP2)
-  if (c.env) env(m, c.env, c.envDims ?? [0, 0, 0, 0])
+  prop(m, c.prop, BONE_PROP, !c.prop2)
+  if (c.prop2) prop(m, c.prop2, BONE_PROP2, false)
+  if (c.env) env(m, c.env, c.envDims ?? [0, 0, 0, 0], c.prop)
   const out: MeshBuffers = m.buffers()
   return { buffers: () => out }
 }
