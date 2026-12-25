@@ -52,6 +52,34 @@ describe('SystemSheet and Android Back', () => {
     }
   })
 
+  it('does what the sheet says instead of closing, while it says so', () => {
+    const back = mockAndroidBack()
+    const onBack = jest.fn()
+    const step = (goesBack: boolean) => (
+      <TamaguiProvider config={config}>
+        <SystemSheet
+          open
+          onOpenChange={onOpenChange}
+          onBack={goesBack ? onBack : undefined}
+          sport="basketball"
+          scheme="chalkboard"
+        >
+          <Text>What's your email?</Text>
+        </SystemSheet>
+      </TamaguiProvider>
+    )
+    try {
+      const { rerender } = render(step(true))
+      expect(back.press()).toBe(true)
+      expect([onBack.mock.calls.length, onOpenChange.mock.calls.length]).toEqual([1, 0])
+      rerender(step(false))
+      expect(back.press()).toBe(true)
+      expect([onBack.mock.calls.length, onOpenChange.mock.calls.length]).toEqual([1, 1])
+    } finally {
+      back.restore()
+    }
+  })
+
   // A deep link can change the screen under a sheet, and the new screen listens last
   it('closes before the screen is left, also when the screen gains focus under it', () => {
     const back = mockAndroidBack()

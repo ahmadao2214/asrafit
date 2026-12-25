@@ -50,6 +50,13 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   adapt_cable_row: [112, 3, -0.6616, 1.0819, 2.3005, -0.0056, 0.46],
   adapt_single_arm_cable_row: [-112, 3, 0.7662, 1.0801, 2.291, -0.0169, 0.46],
   adapt_straight_arm_pulldown: [60, 3, -0.6121, 1.0293, 2.2718, -0.0193, 0.46],
+  adapt_band_row: [112, 3, -0.6537, 1.0792, 2.3287, -0.015, 0.46],
+  weighted_pull_up: [45, 3, 0, 1.3328, 2.936, -0.02, 0.36],
+  // From in front, where the band is.
+  assisted_pull_up: [45, 3, 0, 1.2903, 2.8499, -0.0068, 0.36],
+  // From behind, where the hamstrings are.
+  band_assisted_nordic_curl: [110, 3, -0.2684, 0.9876, 2.68, -0.0123, 0.46],
+  bird_dog_band: [62, 3, 0.079, 0.3195, 2.2243, -0.006, 0.46],
 }
 
 /**
@@ -115,7 +122,8 @@ function createTailClock(
 ) {
   const tail = createPonytail(consts)
   // Her head tips forward over a cable or band, so the tail has to start behind it.
-  const behind = consts.env === 'cable_station' || consts.env === 'band_post'
+  const behind =
+    consts.env === 'cable_station' || consts.env === 'band_post' || consts.prop === 'chest_band'
   const frame = createFrameInputs(motion)
   const prev = new Float32Array(PROP_MATRIX + 16)
   const next = new Float32Array(prev.length)
@@ -248,14 +256,15 @@ function createPlayer(
   const slope = Math.sin(pitch),
     vertical = Math.cos(pitch)
   const grip =
-    c.prop === 'kettlebell'
-      ? 1
-      : c.prop === 'barbell'
-        ? 2
-        : c.prop === 'dumbbell'
-          ? 3
-          : c.env === 'highbar'
-            ? 4
+    // Hanging from a bar, the hands hold that, also with a dumbbell between the feet.
+    c.env === 'highbar' && c.prop !== 'chest_band'
+      ? 4
+      : c.prop === 'kettlebell'
+        ? 1
+        : c.prop === 'barbell'
+          ? 2
+          : c.prop === 'dumbbell'
+            ? 3
             : 0
   const env = c.env === 'bench' ? 1 : c.env === 'box' ? 2 : 0
   block.set(c.envDims ?? [0, 0, 0, 0], BONE_FLOATS + 60)

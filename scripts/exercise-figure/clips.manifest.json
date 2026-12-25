@@ -19,7 +19,7 @@
     },
     {
       "clip": "pull_up",
-      "slugs": ["pull_up", "weighted_pull_up"],
+      "slugs": ["pull_up"],
       "body": "UltSportsAnimBundle/PullUpBarAnimPack/Animations/AS_PullUpBar_005_Regular_Pull_Ups.FBX",
       "env": "highbar"
     },

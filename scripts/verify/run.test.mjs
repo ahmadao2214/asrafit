@@ -139,6 +139,11 @@ describe('verify run', () => {
       for (const name of ['run.mjs', 'flows.mjs', 'targets.mjs', 'persona.mjs']) {
         fs.copyFileSync(path.join(root, 'scripts/verify', name), path.join(verifyDir, name))
       }
+      fs.mkdirSync(path.join(dir, 'scripts/ci'))
+      fs.copyFileSync(
+        path.join(root, 'scripts/ci/main-repeat.mjs'),
+        path.join(dir, 'scripts/ci/main-repeat.mjs')
+      )
       fs.writeFileSync(path.join(webDir, 'sign-in.yaml'), 'url: ${VERIFY_URL}\n---\n- launchApp\n')
       const output = path.join(dir, 'gh-output')
       fs.writeFileSync(output, '')
