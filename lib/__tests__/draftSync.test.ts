@@ -215,11 +215,15 @@ describe('opening a workout', () => {
     })
   })
 
-  it('remembers each try once, the last ones only', () => {
+  it('remembers each try once', () => {
     const tries = [first, three, two, three].reduce<Draft[]>(withSent, [])
     expect(tries).toEqual([first, two, three])
-    const many = Array.from({ length: 9 }, (_, i) => ({ ...first, order: [String(i)] }))
-    expect(many.reduce<Draft[]>(withSent, [])).toEqual(many.slice(-5))
+  })
+
+  it('knows the oldest of many tries when that is the one that arrived (regression)', () => {
+    const others = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...first, order: [String(n)] }))
+    const sent = [three, ...others].reduce<Draft[]>(withSent, [])
+    expect(open(server({ draft: three, version: 5 }), { ...kept, sent }).draft).toBe(two)
   })
 
   it('lets it go when the rules no longer allow it', () => {
