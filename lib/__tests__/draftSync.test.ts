@@ -199,6 +199,12 @@ describe('opening a workout', () => {
     )
   })
 
+  it('opens when an earlier try was for a place that has not loaded (regression)', () => {
+    const home: Draft = { ...three, place: { mode: 'home', gear: [] } }
+    const late = server({ version: 5, planChanged: true }, 'new')
+    expect(open(late, { ...kept, sent: [home] }).draft).toBe(three)
+  })
+
   it('does not put an older change over a later one that was saved (regression)', () => {
     // The phone couldn't keep the later one, so the older one was still there
     const later = withSets(two, 1)

@@ -3,7 +3,7 @@
  * just happened go in, the next step comes out. It starts no timer and calls no
  * server; `useDraftSaving` does both.
  */
-import { brokenRule, isSame, onNewPlan, type Draft, type Workout } from './workoutDraft'
+import { brokenRule, isSame, onNewPlan, placeKey, type Draft, type Workout } from './workoutDraft'
 
 /** A change the server doesn't have yet, and the plan it was made on. */
 export interface Unsaved {
@@ -160,11 +160,13 @@ export function openingDraft(
   const version = saved?.version ?? 0
   // This phone's own later save is older than `kept` only when it was sent before `kept` was made.
   // A change that couldn't be kept can have reached the server past an older one that was
+  const isSavedOne = (one: Draft) =>
+    // A place that isn't the saved one may not have loaded, and can't be it
+    !!saved &&
+    placeKey(one.place) === placeKey(saved.draft.place) &&
+    isSame(saved.planChanged ? onNewPlan(workout, one) : one, saved.draft)
   const isSentBefore =
-    saved?.savedBy === device &&
-    [...(kept?.sent ?? []), kept?.draft].some(
-      (one) => one && isSame(saved.planChanged ? onNewPlan(workout, one) : one, saved.draft)
-    )
+    !!kept && saved?.savedBy === device && [...(kept.sent ?? []), kept.draft].some(isSavedOne)
   const isNewest = kept && (kept.version === version || isSentBefore)
   const isSamePlan = kept?.planKey === planKey
   const draft = kept && (isSamePlan ? kept.draft : onNewPlan(workout, kept.draft))
