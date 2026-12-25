@@ -18,6 +18,7 @@ import { draftIn, putDraft } from './draftStore'
 import { workoutDraftValidator } from './draftValidators'
 import { unloadedAtHome } from './equipmentCatalog'
 import { equipmentSetupValidator } from './equipmentValidators'
+import type { HomeWeights } from './homeWeights'
 import type { DoseProfile } from './intensityScaling'
 import { loadProgramCompletion } from './programCompletion'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel, type SkillLevel } from './programShape'
@@ -61,13 +62,15 @@ export interface WorkoutSource {
   /** By id and by slug. */
   exercises: ReadonlyMap<string, Exercise>
   maxes: Readonly<Record<string, number>>
+  /** The weights they own at home, for the suggestions. */
+  homeWeights: HomeWeights | undefined
 }
 
 export const loadLibrary = (ctx: QueryCtx) => ctx.db.query('exercises').collect()
 
 export function sourceOf(
   from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library'> & {
-    program: Pick<Doc<'user_programs'>, 'skillLevel'>
+    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'homeWeights'>
     maxes?: WorkoutSource['maxes']
   }
 ): WorkoutSource {
@@ -86,6 +89,7 @@ export function sourceOf(
     exercises,
     maxes,
     skillLevel: program.skillLevel,
+    homeWeights: program.homeWeights,
   }
 }
 
@@ -384,7 +388,8 @@ async function detailsIn(
     [...placed.rows, ...placed.own, ...choices],
     profile,
     maxes,
-    placed.setup
+    placed.setup,
+    source.homeWeights
   )
   const details = all.map(({ exerciseId, exercise, isBodyweight, ...row }): Detail => ({
     exerciseId,
@@ -393,6 +398,7 @@ async function detailsIn(
     targetWeight: row.targetWeight,
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
+    ownedFit: row.ownedFit,
     eachHand: row.eachHand,
     maxNeeded: row.maxNeeded,
   }))
@@ -523,7 +529,8 @@ export const howTo = query({
       [row],
       source.profile,
       source.maxes,
-      placed.setup
+      placed.setup,
+      source.homeWeights
     )
     return { ...dosed, equipmentNeeds: equipmentNeeds(exercise) }
   },

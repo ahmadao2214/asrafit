@@ -280,7 +280,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
             drafted?.rows ?? dosedRows(template, exerciseMap, profile, maxes, equipment),
             profile,
             maxes,
-            drafted?.setup ?? equipment.setup
+            drafted?.setup ?? equipment.setup,
+            program.homeWeights
           )
     } catch (error) {
       if (error instanceof ExerciseUnavailable) return null

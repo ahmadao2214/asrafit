@@ -223,7 +223,9 @@ export async function resolvedRows(
     loadMaxes(ctx, user._id),
   ])
   const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
-  return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup) : rows
+  return weights
+    ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup, program.homeWeights)
+    : rows
 }
 
 /**
@@ -273,7 +275,15 @@ export async function slotRows(
       const { rows, minutes, setup } = drafted
       return {
         rows: weights
-          ? await suggestLoads(ctx, user._id, rows, source.profile, maxes, setup)
+          ? await suggestLoads(
+              ctx,
+              user._id,
+              rows,
+              source.profile,
+              maxes,
+              setup,
+              program.homeWeights
+            )
           : rows,
         minutes,
         setup,
@@ -302,7 +312,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
     sets: row.scaledSets,
     reps: row.scaledReps,
     targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
-    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate',
+    // A weight they own is a real one to pick up, not a guess
+    targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate' && !row.ownedFit,
     weightIsEachHand: !row.isBodyweight && row.eachHand === true,
     equipmentChange: row.equipmentChange
       ? {

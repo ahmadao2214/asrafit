@@ -1269,7 +1269,8 @@ export const startSession = mutation({
         ),
       profile,
       maxes,
-      equipment.setup
+      equipment.setup,
+      userProgram.homeWeights
     )
     const sourceIds = athletes?.sourceIds ?? template.exercises.map((row) => row.exerciseId)
     const preview = edited ? undefined : args.previewExerciseIds
@@ -1329,6 +1330,7 @@ export const startSession = mutation({
                       from: row.estimatedFrom,
                     },
                   }),
+                unfitted: row.unfitted,
                 // A lift done with a bar or dumbbells says which, even when it is the
                 // bar: one that doesn't is from before the app asked
                 eachHand:

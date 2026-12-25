@@ -336,6 +336,73 @@ describe('starting it', () => {
     expect(bench.exerciseId).not.toBe(bench.sourceId)
   })
 
+  it('fits a changed time, an added set, a swap and a new lift to the weights they own', async () => {
+    const a = await athlete()
+    for (const exerciseSlug of ['bench_press', 'back_squat', 'trap_bar_deadlift'])
+      await a.me.mutation(api.userMaxes.setMaxBySlug, {
+        exerciseSlug,
+        oneRepMax: 250,
+        source: 'user_input',
+      })
+    const home: EquipmentSetup = { mode: 'home', gear: ['dumbbell', 'bench'] }
+    const own = (...weights: number[]) =>
+      a.me.mutation(api.userPrograms.setHomeWeights, {
+        homeWeights: { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } },
+      })
+    await a.me.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: home })
+    await own(20)
+
+    const page = await open(a)
+    const edited = changed(
+      page,
+      planDraft(home),
+      { type: 'SETS', id: 'db_bench_press', by: 1 },
+      { type: 'SWAP', id: 'goblet_squat', slug: 'bulgarian_split_squat' },
+      { type: 'ADD', slug: 'single_leg_rdl' }
+    )
+    const draft = atTime(page.workout, edited, 90, true)
+    const { plan, details } = page.places[0]
+    const onScreen = (slug: string) => {
+      const row = plan.rows.findIndex((one) => one.slug === slug)
+      const choice = plan.choices.findIndex((one) => one.slug === slug)
+      return row < 0 ? details.choices[choice] : details.rows[row]
+    }
+    const { sessionId } = await startWith(a, page, draft)
+    const { rows, scalingSnapshot } = await sessionOf(a, sessionId)
+    // More time brings lifts of its own
+    const slugOf = new Map(Object.entries(a.ids.exerciseIds).map(([slug, id]) => [id, slug]))
+    const lifts = rows!.filter((row) => row.ownedFit).map((row) => slugOf.get(row.exerciseId)!)
+    expect(lifts).toEqual(
+      expect.arrayContaining(['db_bench_press', 'bulgarian_split_squat', 'single_leg_rdl'])
+    )
+    expect(lifts.length).toBeGreaterThan(3)
+    const suggested: Record<string, number> = {}
+    for (const slug of lifts) {
+      const is = (row: { exerciseId: string }) => row.exerciseId === a.ids.exerciseIds[slug]
+      const { targetWeight, ownedFit } = onScreen(slug)
+      expect([slug, targetWeight, ownedFit?.gear]).toEqual([slug, 20, 'dumbbell'])
+      suggested[slug] = ownedFit!.suggested
+      expect(rows!.find(is)).toMatchObject({ targetWeight, ownedFit })
+      expect(scalingSnapshot!.prescriptions!.find(is)).toMatchObject({
+        unfitted: { weight: suggested[slug], reps: rows!.find(is)!.reps },
+      })
+    }
+    for (const slug of ['db_bench_press', 'bulgarian_split_squat', 'single_leg_rdl'])
+      expect(suggested[slug]).toBeGreaterThan(20)
+    const swapped = rows!.find((row) => row.sourceId === a.ids.exerciseIds.goblet_squat)!
+    expect(swapped.exerciseId).toBe(a.ids.exerciseIds.bulgarian_split_squat)
+
+    // Doing it at the weight shown leaves the plan behind it as it was
+    await finish(a, sessionId, Object.fromEntries(lifts.map((slug) => [slug, [[20, 20]]])))
+    await own()
+    const { plan: later, details: free } = (await open(a, 2)).places[0]
+    for (const slug of lifts) {
+      const choice = later.choices.findIndex((one) => one.slug === slug)
+      expect([slug, free.choices[choice].targetWeight]).toEqual([slug, suggested[slug]])
+      expect(free.choices[choice].ownedFit).toBeUndefined()
+    }
+  })
+
   it('refuses rows the athlete did not see, an old plan and a broken rule, and starts nothing', async () => {
     const a = await athlete()
     const page = await open(a)
