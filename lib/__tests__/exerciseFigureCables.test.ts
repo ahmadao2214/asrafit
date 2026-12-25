@@ -3,7 +3,7 @@ import type { Athlete } from '../exerciseFigure/athlete'
 import { anchorPoint, leavesFist, linkMatrix } from '../exerciseFigure/chalk/crank'
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
-import { add, apply, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
+import { add, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
 import { BONE_FLOATS, SCENE_CRANK, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS, type MeshBuffers } from '../exerciseFigure/chalk/sculpt'
 import { TAIL_BONE } from '../exerciseFigure/chalk/tail'
@@ -145,8 +145,13 @@ function solids({ prop, ...c }: ClipConsts, f: FrameInputs): Rod[] {
 /** Where bone `bone` of a packed block takes a point. Bones 55 to 58 are the gear: two props, the
  * station, post or bar, and the ring. Their matrices follow the skeleton's. */
 const GEAR_BONES = [12, 28, 44, SCENE_CRANK].map((o) => BONE_FLOATS + o)
-function place(block: Float32Array, bone: number, p: Vec3): Vec3 {
-  return apply(block, bone < 55 ? bone : GEAR_BONES[bone - 55] / 16, p)
+function place(block: Float32Array, bone: number, [x, y, z]: Vec3): Vec3 {
+  const o = bone < 55 ? bone * 16 : GEAR_BONES[bone - 55]
+  return [
+    block[o] * x + block[o + 4] * y + block[o + 8] * z + block[o + 12],
+    block[o + 1] * x + block[o + 5] * y + block[o + 9] * z + block[o + 13],
+    block[o + 2] * x + block[o + 6] * y + block[o + 10] * z + block[o + 14],
+  ]
 }
 
 /** A mesh's vertices where the block puts them. `keep` picks by bone and part. */
@@ -295,7 +300,7 @@ describe.each(CLIPS)('%s', (clip) => {
         if (b0 >= 55 || part === 1 || part === 2 || part > 7) continue
         const n = k * VERTEX_FLOATS
         const rest: Vec3 = [v[n], v[n + 1], v[n + 2]]
-        const p = mix(apply(bones, b0, rest), apply(bones, b1, rest), w)
+        const p = mix(place(bones, b0, rest), place(bones, b1, rest), w)
         for (const { a, d, r, long } of lines) {
           const off = sub(p, a)
           const t = Math.min(1, Math.max(0, dot(off, d) / long))
@@ -433,13 +438,16 @@ function sinks(clip: WornClip, athlete: Athlete, skip: RegExp): number {
   let deepest = 0
   const CELL = 0.05
   const cell = (p: Vec3) => p.map((x) => Math.floor(x / CELL))
+  // One number for each cell within 25 m: a text key takes most of this file's time.
+  const id = (x: number, y: number, z: number) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512
   for (let i = 0; i < frames.length - 1; i += 21) {
     const block = player.packed(i / consts.fps)
     const outside = drawn(body, block, skin)
     const under = drawn(inward, block, skin)
-    const near = new Map<string, number[]>()
+    const near = new Map<number, number[]>()
     outside.forEach(({ p }, k) => {
-      const key = cell(p).join()
+      const [x, y, z] = cell(p)
+      const key = id(x, y, z)
       const list = near.get(key)
       if (list) list.push(k)
       else near.set(key, [k])
@@ -457,7 +465,7 @@ function sinks(clip: WornClip, athlete: Athlete, skip: RegExp): number {
         for (const dx of [-1, 0, 1])
           for (const dy of [-1, 0, 1])
             for (const dz of [-1, 0, 1])
-              for (const k of near.get([x + dx, y + dy, z + dz].join()) ?? []) {
+              for (const k of near.get(id(x + dx, y + dy, z + dz)) ?? []) {
                 const off = sub(p, outside[k].p)
                 const far = len(off)
                 if (far >= closest) continue
