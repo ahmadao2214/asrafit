@@ -411,6 +411,77 @@ describe('A workout', () => {
       }
     })
 
+    describe('left while a change is on its way', () => {
+      const kept = () => keptDrafts.read('user_1:template_1:GPP-2-1')
+      const openOn = (week: number) => {
+        const copy = { phase: 'GPP' as const, week, day: 1 }
+        mockParams = { id: 'template_1', slot: `GPP-${week}-1` }
+        mockQueries.getWorkoutWithScaling = { ...template, slot: copy }
+        mockQueries.forWorkout = { ...server, slot: copy }
+      }
+      const changed = async () => {
+        openOn(2)
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        return view
+      }
+      const onItsWay = async () => {
+        let answer = (_: { saved: boolean; version: number }) => {}
+        mockSave.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        const view = await changed()
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        return { view, arrive: () => act(async () => answer({ saved: true, version: 7 })) }
+      }
+      beforeEach(() => void jest.useFakeTimers())
+      afterEach(() => void jest.useRealTimers())
+
+      it('leaves nothing on the phone once it is saved (regression)', async () => {
+        const { view, arrive } = await onItsWay()
+        await act(async () => view.unmount())
+        expect(await kept()).not.toBeNull()
+        await arrive()
+        expect(await kept()).toBeNull()
+        expect(mockSave).toHaveBeenCalledTimes(1)
+      })
+
+      it('sends the next one too when the phone can’t write it down (regression)', async () => {
+        const full = jest.spyOn(mockStorage, 'set').mockImplementation(() => {
+          throw new Error('full')
+        })
+        const { view, arrive } = await onItsWay()
+        await press(view, 'workout-undo')
+        await act(async () => view.unmount())
+        await arrive()
+        full.mockRestore()
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        expect(mockSave.mock.lastCall![0].baseVersion).toBe(7)
+      })
+
+      it('sends a waiting one for its own copy when another opens here (regression)', async () => {
+        const view = await changed()
+        openOn(3)
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(mockSave).toHaveBeenCalledTimes(1)
+        expect(mockSave.mock.lastCall![0]).toMatchObject({ slot, baseVersion: 0 })
+        // The copy that opened has nothing to send as it closes
+        await act(async () => view.unmount())
+        expect(mockSave).toHaveBeenCalledTimes(1)
+      })
+
+      it('sends the next one for its own copy when another opens here (regression)', async () => {
+        const { view, arrive } = await onItsWay()
+        await press(view, 'workout-undo')
+        openOn(3)
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await arrive()
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        expect(mockSave.mock.lastCall![0]).toMatchObject({ slot, baseVersion: 7 })
+        expect(await kept()).toBeNull()
+      })
+    })
+
     it('keeps a late answer about one workout away from the next one opened here', async () => {
       jest.useFakeTimers()
       try {
