@@ -47,7 +47,9 @@ describe('chooseFinish', () => {
     ['the last workout of the week', before({ week: 3, workouts: 4 }), null, 'pour'],
     ['both', before({ week: 3, workouts: 4 }), heavier, 'pour'],
     ['nothing known yet', null, null, 'bump'],
-  ])('%s', (_, known, lifted, kind) => {
-    expect(chooseFinish(known, lifted)).toBe(kind)
+  ] as const)('%s', (_, known, lifted, kind) => {
+    expect(chooseFinish(known, lifted, 'basketball')).toBe(kind)
+    // General Fitness opens a jar on the days others bump
+    expect(chooseFinish(known, lifted, 'general-fitness')).toBe(kind === 'bump' ? 'jar' : kind)
   })
 })

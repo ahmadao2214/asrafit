@@ -37,6 +37,18 @@ export function lockedPhaseNotice(
 }
 
 /**
+ * Why a workout from before a move to an easier level can be read but not
+ * started. The server still takes one that is already open, so that one has
+ * no notice and can be resumed.
+ */
+export function aboveLevelNotice(
+  aboveLevel: boolean | undefined,
+  alreadyOpen: boolean
+): { text: string } | null {
+  return aboveLevel && !alreadyOpen ? { text: ABOVE_LEVEL_MESSAGE } : null
+}
+
+/**
  * The `exerciseOrder` to start a session with: the main exercises' template
  * indices in the athlete's order, or undefined when that is the template's
  * own order (the session then keeps the template's).

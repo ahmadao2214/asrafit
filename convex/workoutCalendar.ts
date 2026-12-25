@@ -24,7 +24,7 @@ import {
 } from './athleteClock'
 import { countMainExercises } from '../lib/today'
 import { ConvexError, v } from 'convex/values'
-import { mapUserWeekToTemplateWeek } from './weekMapping'
+import { longestPhase, templateWeekAt } from './weekPlan'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { writeOverride } from './scheduleOverrides'
 import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
@@ -505,7 +505,7 @@ export const getFullProgramCalendar = query({
           exerciseCount: countMainExercises(ownSession?.rows ?? template.exercises),
           estimatedDurationMinutes: ownSession
             ? sessionMinutesOf(ownSession, template)
-            : minutesOf(template, mapUserWeekToTemplateWeek(slot.week, schedule.weeksPerPhase)),
+            : minutesOf(template, templateWeekAt(program, slot)),
           isCompleted,
           // isToday follows the date, not the slot - gradient shows on today's workout
           isToday: isTodayDate && !isCompleted,
@@ -522,7 +522,7 @@ export const getFullProgramCalendar = query({
         })
       } else {
         // Template not found - this usually means templates need to be regenerated
-        const templateWeek = mapUserWeekToTemplateWeek(week, schedule.weeksPerPhase)
+        const templateWeek = templateWeekAt(program, slot)
         console.warn(
           `No template found for ${phase}-W${templateWeek}-D${day} ` +
             `(userWeek: ${week}) - templates may need regeneration`
@@ -606,6 +606,7 @@ export const getFullProgramCalendar = query({
       .map(({ startedAt: _startedAt, ...row }) => row)
 
     const totalWorkouts = schedule.slots.length
+    const weeksPerPhase = longestPhase(program)
 
     return {
       unfinished,
@@ -619,14 +620,21 @@ export const getFullProgramCalendar = query({
         Object.entries(calendarData).sort(([a], [b]) => (a < b ? -1 : 1))
       ),
       programStartDate: isoDate(programStartDate),
-      // The last workout of SSP
+      // The plan's last workout
       programEndDate: dates.own(schedule.lastSlot),
       trainingDays,
-      weeksPerPhase: schedule.weeksPerPhase,
-      // The first date of each week of the program, in program order
+      /** Each phase of the plan in order: the first date of its week 1, and how many weeks it has. */
+      phases: PHASES.filter(schedule.weeksIn).map((phase) => ({
+        phase,
+        start: dates.weekStart({ phase, week: 1 }),
+        weeks: schedule.weeksIn(phase),
+      })),
+      // Copies of the app from before `phases` find a phase at `weekStarts[index * weeksPerPhase]`,
+      // so every phase fills the longest one's length. They skip an empty date.
+      weeksPerPhase,
       weekStarts: PHASES.flatMap((phase) =>
-        Array.from({ length: schedule.weeksPerPhase }, (_, i) =>
-          dates.weekStart({ phase, week: i + 1 })
+        Array.from({ length: weeksPerPhase }, (_, i) =>
+          i < schedule.weeksIn(phase) ? dates.weekStart({ phase, week: i + 1 }) : ''
         )
       ),
       totalWorkouts,

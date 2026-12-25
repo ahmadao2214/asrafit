@@ -67,8 +67,8 @@ describe('shareOfMax', () => {
 })
 
 describe('estimateLoad', () => {
-  it('answers the first example: a 180 lb bench is about 55 lb a hand for 3 × 6 at RPE 7–8', () => {
-    expect(estimate('db_bench_press', 180)).toBe(55)
+  it('answers the first example: a 180 lb bench is about 60 lb a hand for 3 × 6 at RPE 7–8', () => {
+    expect(estimate('db_bench_press', 180)).toBe(60)
   })
 
   it('starts one step lighter in the first year, at 14–17 and one-sided, never twice', () => {
@@ -241,6 +241,45 @@ describe('sample athletes', () => {
   }
   const odd = (check: (profile: Profile, max: number) => unknown[]) =>
     PROFILES.flatMap((profile) => MAXES.flatMap((max) => check(profile, max)))
+
+  it('gives the weights set in the coach review, in Build, Train and Sharpen', () => {
+    const maxes = { back_squat: 275, bench_press: 180, trap_bar_deadlift: 335 }
+    const weights = Object.entries(RELATED_LIFTS).map(([slug, { parent }]) => [
+      slug,
+      PHASES.map((phase) =>
+        suggested(slug, maxes[parent], {
+          categoryId: 2,
+          phase,
+          ageGroup: '18-35',
+          yearsOfExperience: 3,
+        })
+      ),
+    ])
+    expect(Object.fromEntries(weights)).toEqual({
+      db_bench_press: [55, 55, 65],
+      incline_bench_press: [95, 100, 110],
+      incline_db_press: [45, 45, 50],
+      close_grip_bench_press: [105, 110, 120],
+      sa_db_bench_press: [45, 50, 55],
+      sa_db_floor_press: [40, 45, 45],
+      sa_rotational_bench_press: [35, 40, 40],
+      front_squat: [125, 135, 145],
+      goblet_squat: [55, 60, 70],
+      bulgarian_split_squat: [35, 40, 45],
+      reverse_lunge: [35, 40, 45],
+      walking_lunge: [35, 40, 45],
+      deficit_reverse_lunge: [30, 35, 35],
+      lateral_lunge: [20, 25, 25],
+      step_up: [35, 40, 45],
+      lateral_step_up: [20, 20, 20],
+      conventional_deadlift: [190, 205, 220],
+      romanian_deadlift: [140, 150, 160],
+      hip_thrust: [170, 185, 200],
+      single_leg_rdl: [35, 35, 40],
+      kickstand_rdl: [35, 35, 40],
+      single_leg_deadlift: [20, 25, 25],
+    })
+  })
 
   it('gives every lift in the table a weight for a strong athlete in every phase', () => {
     expect(
