@@ -169,6 +169,17 @@ describe('playing with it', () => {
     expect(draws()).toBe(false)
   })
 
+  it('answers a finger on an athlete too', () => {
+    render(picture({ sport: 'wrestling', streak: FIRST }))
+    wait(2000)
+    expect(draws()).toBe(false)
+    finger('responderGrant', 2000)
+    finger('responderRelease', 2060)
+    expect(draws()).toBe(true)
+    wait(14_000)
+    expect(draws()).toBe(false)
+  })
+
   it('follows the first finger only', () => {
     render(picture())
     finger('responderGrant', 0)

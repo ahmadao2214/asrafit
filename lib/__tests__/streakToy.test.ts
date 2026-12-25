@@ -3,6 +3,7 @@ import { hasBall } from '../streakPicture/ball'
 import { boundsOf } from '../streakPicture/bounds'
 import { flingOf, type Sample } from '../streakPicture/toy/fling'
 import { ALL_SPORTS, type SportSlug } from '../sportTokens'
+import { createMoveFigure } from '../streakPicture/figure'
 import {
   Playable,
   StreakPlay,
@@ -25,7 +26,8 @@ const LOOKS: Readonly<Record<string, StreakLook>> = {
 const BALLS = ALL_SPORTS.filter(hasBall)
 
 const make = (sport: SportSlug, look: StreakLook, felt: (strong: boolean) => void = () => {}) => {
-  const toy = streakToy({ sport, look, box: BOX, colors: COLORS, felt })
+  const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+  const toy = streakToy({ sport, look, box: BOX, colors: COLORS, figure, felt })
   if (!toy) throw new Error(`nothing to play with in ${sport}`)
   toy.enter(ROOM)
   return toy
@@ -217,9 +219,205 @@ describe('the ball', () => {
   })
 })
 
+describe('an athlete in a finger’s hand', () => {
+  const ATHLETES = ALL_SPORTS.filter((sport) => !hasBall(sport))
+  const calm = { x: 0, y: 0, scaleX: 1, scaleY: 1, turn: 0 }
+
+  it('is there for all nine sports with no ball', () => {
+    expect(ATHLETES).toHaveLength(9)
+  })
+
+  it('does the move again on a tap, and ends as it rests', () => {
+    const wrong = ATHLETES.flatMap((sport) =>
+      Object.entries(LOOKS).flatMap(([name, look]) => {
+        const toy = make(sport, look)
+        const move = new StreakPlay(moveOf(sport), false).moment
+        const { tap, run, rest } = hand(toy)
+        tap()
+        const before = { ...toy.moment }
+        run(0.35)
+        const moved = toy.moment?.frame !== before.frame || toy.moment?.distance !== before.distance
+        // The last moment before it is put down has to be the resting picture, or it would jump
+        let last = toy.moment
+        run(12, () => {
+          if (toy.on) last = toy.moment
+        })
+        rest()
+        const frame = name === 'out' ? 0 : move.frame
+        const same =
+          last?.frame === frame &&
+          last.distance === 0 &&
+          !last.ahead &&
+          last.lit &&
+          Math.abs(last.power - 1) < 0.02 &&
+          Math.abs(last.t - move.t) < 0.05
+        return moved && !toy.on && same ? [] : [`${sport} ${name}`]
+      })
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it('winds up while it is held, and lets more go for longer', () => {
+    const wrong = ATHLETES.filter((sport) => {
+      const after = (seconds: number) => {
+        const toy = make(sport, LOOKS.burning)
+        const { run } = hand(toy)
+        toy.down(toy.reach.x, toy.reach.y, 0)
+        run(seconds)
+        toy.up(seconds)
+        let most = 0
+        let shaken = 0
+        run(3, () => {
+          most = Math.max(most, toy.moment?.power ?? 0)
+          shaken = Math.max(shaken, Math.hypot(...toy.shake))
+        })
+        return { most, shaken }
+      }
+      const [short, long] = [after(0.6), after(4)]
+      return !(long.most > short.most + 0.3 && long.shaken > short.shaken + 3)
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it('pulls a kick back along its way, and kicks when it is let go', () => {
+    const toy = make('martial-arts', LOOKS.burning)
+    const { run } = hand(toy)
+    const [first, last] = [0, 12].map((frame) =>
+      createMoveFigure('martial-arts', 'standard')!.pose(frame)
+    )
+    const { x, y } = toy.reach
+    // As far as the foot went, the other way
+    const scale = 90
+    toy.down(x, y, 0)
+    for (let i = 1; i <= 40; i++) {
+      const share = i / 40
+      toy.move(
+        x + (first.foot_r[0] - last.foot_r[0]) * scale * share,
+        y - (first.foot_r[1] - last.foot_r[1]) * scale * share,
+        i * FRAME
+      )
+      run(FRAME)
+    }
+    run(0.3)
+    expect(toy.moment?.frame).toBeLessThan(6)
+    toy.up(1)
+    run(0.6)
+    expect(toy.moment?.frame).toBe(12)
+  })
+
+  it('faces the other way on every second tap, and stays so', () => {
+    const toy = make('wrestling', LOOKS.burning)
+    const { tap, rest } = hand(toy)
+    tap()
+    rest()
+    expect(toy.flipped).toBe(false)
+    tap()
+    rest()
+    expect(toy.flipped).toBe(true)
+  })
+
+  it('leaves one side of the screen and comes in at the other', () => {
+    const wrong = (['running', 'swimming'] as const).filter((sport) => {
+      const toy = make(sport, LOOKS.burning)
+      const { run } = hand(toy)
+      toy.down(toy.reach.x, toy.reach.y, 0)
+      run(3.8)
+      toy.up(3.8)
+      let before = toy.body.x
+      const jumps: [number, number][] = []
+      run(8, () => {
+        const { x } = toy.body
+        if (x < before - 60) jumps.push([before, x])
+        before = x
+      })
+      const { x } = toy.reach
+      const hidden = jumps.every(([from, to]) => x + from > BOX.width + 40 && x + to < -40)
+      return !(jumps.length === 2 && hidden)
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it('winds up when it is held before the last one is over', () => {
+    const wrong = ATHLETES.filter((sport) => {
+      const toy = make(sport, LOOKS.burning)
+      const { tap, run } = hand(toy)
+      const power = () => toy.nudge.x || toy.nudge.y
+      tap()
+      run(0.3)
+      toy.down(toy.reach.x, toy.reach.y, 1)
+      // Wound up more than halfway, the number trembles
+      run(5)
+      return !power()
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it('goes higher and turns more the longer a tuck is held, and lands on its feet', () => {
+    const after = (seconds: number) => {
+      const toy = make('gymnastics', LOOKS.burning)
+      const { run } = hand(toy)
+      toy.down(toy.reach.x, toy.reach.y, 0)
+      run(seconds)
+      toy.up(seconds)
+      let up = 0
+      let turned = 0
+      run(5, () => {
+        up = Math.min(up, toy.body.y)
+        turned = Math.max(turned, Math.abs(toy.body.turn))
+      })
+      return { up, turned: Math.round(turned / (Math.PI * 2)), end: toy.body }
+    }
+    const [quick, half, full] = [after(0.3), after(2.2), after(4.5)]
+    expect([quick.turned, half.turned, full.turned]).toEqual([0, 1, 2])
+    expect(full.up).toBeLessThan(quick.up)
+    expect(Math.abs(full.end.turn)).toBeLessThan(0.001)
+  })
+
+  it('throws chalk while no fire burns', () => {
+    const colors = (look: StreakLook) => {
+      const seen = new Set<string>()
+      const toy = make('martial-arts', look)
+      const { run } = hand(toy)
+      toy.down(toy.reach.x, toy.reach.y, 0)
+      run(2.5)
+      const pen = new Proxy({} as Pen, {
+        get: () => () => ({}),
+        set: (_, key, value: string) => {
+          if (key === 'fillStyle' || key === 'strokeStyle') {
+            seen.add(value.replace(/^rgba?\(([^)]*?),[^,)]*\)$/, '$1').replace(/ /g, ''))
+          }
+          return true
+        },
+      })
+      toy.over(pen)
+      toy.up(2.5)
+      run(0.6)
+      toy.over(pen)
+      return COLORS.fire.filter((color) => seen.has(color.replace(/ /g, '')))
+    }
+    expect(colors({ ...LOOKS.first, marks: 0 })).toEqual([])
+    expect(colors(LOOKS.out)).toEqual([])
+  })
+
+  it('goes on cleanly when the finger is taken away', () => {
+    const stuck = ATHLETES.filter((sport) => {
+      const toy = make(sport, LOOKS.burning)
+      const { run, rest } = hand(toy)
+      toy.down(toy.reach.x, toy.reach.y, 0)
+      run(1)
+      toy.cancel()
+      rest()
+      const { x, y, scaleX, scaleY, turn } = toy.body
+      const off = [x - calm.x, y - calm.y, scaleX - 1, scaleY - 1, turn]
+      return toy.on || off.some((by) => Math.abs(by) > 0.01)
+    })
+    expect(stuck).toEqual([])
+  })
+})
+
 describe('when it can be played with', () => {
   it('has nothing on hold or beside the words', () => {
-    const common = { sport: 'basketball' as const, colors: COLORS, felt: () => {} }
+    const common = { sport: 'basketball' as const, colors: COLORS, figure: null, felt: () => {} }
     expect(streakToy({ ...common, look: { fire: 'held', size: 0, marks: 0 }, box: BOX })).toBeNull()
     expect(streakToy({ ...common, look: LOOKS.burning, box: { ...BOX, small: true } })).toBeNull()
   })

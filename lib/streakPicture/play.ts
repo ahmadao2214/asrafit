@@ -29,9 +29,16 @@ export interface Moment {
   lift: number
   /** Whether there is a fire to see: a tuck lights it on the way up. */
   lit: boolean
+  /** Only while somebody plays with it: where the frame counts even after the fire went out. */
+  playing?: boolean
+  /** Swimming and running: metres they are ahead of their place, with the course left behind. */
+  ahead?: number
+  /** A tuck: metres higher and radians further round than it was recorded, frame by frame. */
+  air?: (frame: number) => { up: number; turn: number }
 }
 
-const STILL: Moment = {
+/** At rest, before any move is added. */
+export const STILL: Moment = {
   t: REST,
   clock: 0,
   power: 1,
@@ -72,8 +79,10 @@ const TUCK_KEYS = [
   [1.34, 41],
   [1.77, 54],
 ] as const
-const TUCK_OFF = 19
-const TUCK_ON = 40
+export const TUCK_OFF = 19
+export const TUCK_ON = 40
+/** Standing again. */
+export const TUCK_END = 54
 /** The tuck goes this many metres higher than it was recorded. */
 const TUCK_LIFT = 0.1
 
