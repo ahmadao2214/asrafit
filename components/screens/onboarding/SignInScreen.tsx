@@ -77,6 +77,7 @@ function CodeCells({
       digits = digits.startsWith(held) && !heldIsLast ? digits.slice(1) : digits.slice(0, -1)
     }
     cameBackToFirst.current = false
+    cursorBeforeFirst.current = false
     const prefix = value.slice(0, index)
     const suffix = value.slice(index + digits.length)
     const next = (prefix + digits + suffix).slice(0, CODE_LENGTH)
