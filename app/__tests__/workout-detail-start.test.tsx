@@ -141,6 +141,7 @@ import {
   resetProgramReturn,
 } from '../../lib/programReturn'
 import { SLOT_MOVED_MESSAGE } from '../../convex/blockCompletion'
+import { ABOVE_LEVEL_MESSAGE } from '../../convex/programShape'
 import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
 import { athleteDayOf } from '../../lib/trainingScreens'
 
@@ -1055,6 +1056,33 @@ describe('Workout detail', () => {
     const { getByTestId, queryByTestId } = renderRoute()
     expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')
     expect(queryByTestId('workout-review-again')).toBeNull()
+  })
+
+  it('offers no Start for an unfinished workout above the level, and says why (regression)', () => {
+    // Dropped, then opened from History after a move to an easier level
+    mockQueries.getSessionForTemplate = { status: 'abandoned' }
+    mockQueries.getWorkoutWithScaling = {
+      ...template,
+      aboveLevel: true,
+      equipmentSetup: { mode: 'gym', gear: [] },
+    }
+    const { getByTestId, queryByTestId } = renderRoute()
+    expect(queryByTestId('workout-detail-primary')).toBeNull()
+    expect(queryByTestId('workout-detail-reorder')).toBeNull()
+    expect(queryByTestId('workout-equipment-home')).toBeNull()
+    expect(getByTestId('workout-detail-notice')).toHaveTextContent(ABOVE_LEVEL_MESSAGE)
+  })
+
+  it('still resumes a paused workout above the level, as the server allows', async () => {
+    mockQueries.getSessionForTemplate = { _id: 'session_1', status: 'in_progress' }
+    mockQueries.getWorkoutWithScaling = { ...template, aboveLevel: true }
+    const { getByTestId, queryByTestId } = renderRoute()
+    expect(queryByTestId('workout-detail-notice')).toBeNull()
+    expect(getByTestId('workout-detail-primary')).toHaveTextContent('Resume Workout')
+    await act(async () => {
+      fireEvent.press(getByTestId('workout-detail-primary'))
+    })
+    expect(mockStart).toHaveBeenCalledTimes(1)
   })
 
   it("lists every lift the server classified, not the template's positions now (regression)", () => {

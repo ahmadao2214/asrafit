@@ -21,6 +21,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'A coach checked them: most presses start heavier, lunges lighter.',
   },
   {
+    id: 'sled-demo-steps',
+    date: '2026-12-24',
+    title: 'A real sled in the sled demos',
+    line: 'Push the poles and drive forward, or hold the strap and walk backward. The tank has wheels.',
+  },
+  {
     id: 'trap-bar-demo',
     date: '2026-12-24',
     title: 'A real trap bar in the demo',

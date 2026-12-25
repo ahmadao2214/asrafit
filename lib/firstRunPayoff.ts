@@ -5,6 +5,7 @@
  * with, so the screens can't promise a different plan.
  */
 import { programShape, type ProgramShape, type SkillLevel } from '../convex/programShape'
+import { phaseWeeks, weeksBefore, type PlanWeeks } from '../convex/weekPlan'
 import {
   dayLabel,
   firstTrainingDate,
@@ -17,7 +18,8 @@ import { countdownTo } from './firstRunScorebug'
 import { DAY_FULL, DAY_SHORT, WEEK_ORDER, workoutShortName } from './firstRunStory'
 import { CATEGORY_NAMES, isCategoryId, type CategoryId } from './positions'
 import type { PayoffCue } from './exerciseFigure/chalk/payoffSequence'
-import { resolveSportSlug, type PhaseKey, type Sport } from './sportTokens'
+import { phaseWord } from './sportScreen'
+import { resolveSportSlug, type Sport } from './sportTokens'
 
 export type { CategoryId } from './positions'
 
@@ -181,15 +183,15 @@ function lastSessionDate(
 
 // ─── Phases ─────────────────────────────────────────────────────────────────
 
-const PHASE_NAMES = ['Build', 'Train', 'Sharpen'] as const satisfies readonly PhaseKey[]
+const PHASES = ['GPP', 'SPP', 'SSP'] as const
 
 export interface PhaseSpec {
-  name: (typeof PHASE_NAMES)[number]
+  name: ReturnType<typeof phaseWord>
   /** "Wks 1–4", or "Wk 1" for a one-week phase. */
   weeks: string
   /**
-   * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Build and Train span whole weeks from the
-   * first training day; Sharpen ends on the final workout so it can't pass the athlete's date.
+   * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Phases span whole weeks from the
+   * first training day; the last one ends on the final workout so it can't pass the athlete's date.
    */
   dateRange: string
 }
@@ -207,13 +209,14 @@ function shortDateRange(from: Date, to: Date): string {
   return `${shortDate(from)}–${sameMonth ? to.getDate() : shortDate(to)}`
 }
 
+/** The phases of the plan in order, without the ones it leaves out. */
 export function buildPhaseSpecs({
   weeksPerPhase,
+  weekPlan,
   sessionCount,
   trainingDays,
   now = new Date(),
-}: {
-  weeksPerPhase: number
+}: PlanWeeks & {
   sessionCount: number
   /** Week 1 opens on the first of these from `now`. Defaults to the default week. */
   trainingDays?: readonly number[]
@@ -225,18 +228,21 @@ export function buildPhaseSpecs({
   const dayOfPlan = (offset: number) =>
     new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset)
   const lastWorkout = lastSessionDate(days, sessionCount, now)
-  return PHASE_NAMES.map((name, i) => {
-    const from = i * weeksPerPhase + 1
-    const to = (i + 1) * weeksPerPhase
+  const plan = { weeksPerPhase, weekPlan }
+  const lengths = phaseWeeks(plan)
+  const inPlan = PHASES.filter((phase) => lengths[phase])
+  return inPlan.map((phase, i) => {
+    const from = weeksBefore(plan, phase) + 1
+    const to = from + lengths[phase] - 1
     const phaseStart = dayOfPlan((from - 1) * 7)
     const weekEnd = dayOfPlan(to * 7 - 1)
-    const isFinalPhase = i === PHASE_NAMES.length - 1
+    const isFinalPhase = i === inPlan.length - 1
     const phaseEnd =
       isFinalPhase && lastWorkout && lastWorkout >= phaseStart && lastWorkout < weekEnd
         ? lastWorkout
         : weekEnd
     return {
-      name,
+      name: phaseWord(phase),
       weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
       dateRange: shortDateRange(phaseStart, phaseEnd),
     }
