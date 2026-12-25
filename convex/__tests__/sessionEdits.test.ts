@@ -331,6 +331,30 @@ describe('with a second phone', () => {
     expect(details.rows[shownRow]).toMatchObject({ targetWeight: 20, ownedFit: was.ownedFit })
   })
 
+  it('hands the plan behind a joined lift’s weight to later workouts, at the gym too', async () => {
+    const a = await athlete()
+    await a.me.mutation(api.userMaxes.setMaxBySlug, {
+      exerciseSlug: 'trap_bar_deadlift',
+      oneRepMax: 335,
+      source: 'user_input',
+    })
+    const slug = 'single_leg_rdl'
+    /** One workout with the lift added after Start, every set of it done as shown. */
+    const once = async () => {
+      const id = await start(a, 0)
+      await (await phone(a, id)).change({ type: 'ADD', slug })
+      const { rows, scalingSnapshot } = await doc(a, id)
+      const is = (row: { exerciseId: string }) => row.exerciseId === a.ids.exerciseIds[slug]
+      const { targetWeight } = rows!.find(is)!
+      await finish(a, id, { [slug]: [[targetWeight!, 20]] })
+      return [targetWeight, scalingSnapshot!.prescriptions!.find(is)!.unfitted]
+    }
+    const [weight, plan] = await once()
+    expect(weight).toBeGreaterThan(0)
+    expect(plan).toMatchObject({ weight })
+    expect((await once())[0]).toBe(weight)
+  })
+
   it('refuses a change made on older rows, and one that would lose a logged set', async () => {
     const a = await athlete()
     const id = await start(a, 0)
