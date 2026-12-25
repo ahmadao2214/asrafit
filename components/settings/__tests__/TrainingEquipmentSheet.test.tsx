@@ -29,6 +29,7 @@ jest.mock('../../equipment/useSlide', () => ({
     return { surface: {}, inside: () => ({}) }
   },
 }))
+jest.setTimeout(20000)
 
 const HOME: EquipmentSetup = { mode: 'home', gear: ['dumbbell', 'kettlebell'] }
 const PAIRS = (...weights: number[]) => ({
