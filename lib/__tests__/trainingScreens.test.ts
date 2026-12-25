@@ -193,6 +193,12 @@ describe('scorebugFrom', () => {
     })
     expect(bug).toEqual({ week: 4, phase: 'Train', phaseStep: 2, phaseOf: 3 })
   })
+
+  it('counts the weeks each phase really has, when the server says', () => {
+    const uneven = { ...STATE, weeksPerPhase: 5, phaseWeeks: { GPP: 3, SPP: 4, SSP: 5 } }
+    expect(scorebugFrom({ ...uneven, phase: 'SPP', week: 2 }).week).toBe(5)
+    expect(scorebugFrom({ ...uneven, phase: 'SSP', week: 5 }).week).toBe(12)
+  })
 })
 
 describe('Today', () => {
@@ -630,6 +636,15 @@ describe('weekScheduleFrom', () => {
     ])
   })
 
+  it('names the length of the week’s own phase, when the server says', () => {
+    const phases = [
+      { phase: 'GPP' as const, start: '2026-11-02', weeks: 5 },
+      { phase: 'SPP' as const, start: '2026-12-07', weeks: 3 },
+    ]
+    const week = { calendar: WEEK, anchor: NOW, today: NOW, phases, weeksPerPhase: 8 }
+    expect(weekScheduleFrom(week).supporting).toBe('Build · Week 4 of 5')
+  })
+
   it('counts the workouts planned for the week, not the ones moved in or out', () => {
     // Week 1 of Train is planned for Nov 30; Build's last workout was moved beside it
     const calendar: CalendarDataInput = {
@@ -768,6 +783,23 @@ describe('phaseStartsFrom', () => {
         locked: true,
         current: false,
       },
+    ])
+  })
+
+  it('takes the phases from the server when it sends them, without one the plan leaves out', () => {
+    const starts = phaseStartsFrom({
+      phases: [
+        { phase: 'SPP', start: '2026-11-25', weeks: 3 },
+        { phase: 'SSP', start: '2026-12-16', weeks: 4 },
+      ],
+      weekStarts: ['', '', '', '', '2026-11-25'],
+      weeksPerPhase: 4,
+      unlockedPhases: ['GPP', 'SPP'],
+      currentPhase: 'SPP',
+    })
+    expect(starts.map(({ word, day, locked }) => [word, day, locked])).toEqual([
+      ['Train', dateToDayNumber('2026-11-25'), false],
+      ['Sharpen', dateToDayNumber('2026-12-16'), true],
     ])
   })
 

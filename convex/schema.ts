@@ -411,6 +411,11 @@ export default defineSchema({
     // Dynamic Program Duration (from intake weeksUntilSeason)
     totalProgramWeeks: v.optional(v.number()), // Total weeks from intake (weeksUntilSeason)
     weeksPerPhase: v.optional(v.number()), // Calculated: totalProgramWeeks / 3, min 2, max 8
+    // The template week (1-4) of each week, for phases of different lengths. Empty: the phase isn't
+    // in the plan. Missing: every phase has weeksPerPhase weeks. Read through weekPlan.ts only.
+    weekPlan: v.optional(
+      v.object({ GPP: v.array(v.number()), SPP: v.array(v.number()), SSP: v.array(v.number()) })
+    ),
     // The athlete's local date they train for, YYYY-MM-DD (convex/targetDate.ts).
     // Missing: no date, or a plan from before it was kept.
     targetDate: v.optional(v.string()),
