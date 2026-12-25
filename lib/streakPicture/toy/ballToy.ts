@@ -6,7 +6,7 @@ import { clamp, easeInOut, lerp, rgba, smooth, type Pen, type Point } from '../.
 import { seeded } from '../../finish/shapes'
 import type { SportSlug } from '../../sportTokens'
 import { ballStrike, drawBall, flightOf, placeOf, restTurn } from '../ball'
-import { drawAsh, drawFlint, drawFloor, drawMarks, type PictureBox } from '../fire'
+import { drawAsh, drawFlint, drawFloor, type PictureBox } from '../fire'
 import { drawFlame, drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from '../ink'
 import type { StreakLook } from '../look'
 import { REST, SETTLE } from '../play'
@@ -181,13 +181,13 @@ export class BallToy implements Toy {
     private readonly felt: (strong: boolean) => void
   ) {
     this.feel = { ...USUAL, ...FEEL[sport] }
-    const { floor, radius, rest, dropped } = placeOf(box)
+    const { floor, radius, rest, dropped } = placeOf(box, look)
     this.radius = radius
     this.line = floor
     const out = look.fire === 'out'
     this.home = out ? dropped : rest
     this.homeTurn = out ? 0.5 : restTurn(sport)
-    this.flight = flightOf(box)
+    this.flight = flightOf(box, look)
     this.room = { top: 0, bottom: box.height, number: null }
     ;[this.x, this.y] = this.home
     this.turn = this.homeTurn
@@ -233,7 +233,7 @@ export class BallToy implements Toy {
         y: py,
         at: this.time - 0.62 * (1 - i / (all.length - 1)),
       }))
-      if (!this.burns && !this.look.marks) this.trail = []
+      if (!this.burns) this.trail = []
     }
     this.step = 'held'
     this.grip = {
@@ -607,7 +607,7 @@ export class BallToy implements Toy {
     const { box, colors, rings, line } = this
     if (this.look.fire === 'out') {
       drawAsh(pen, this.flight, 9, ([x, y], k) => [x + k * 3, y + k * 5], colors)
-      const { rest } = placeOf(box)
+      const { rest } = placeOf(box, this.look)
       drawSmoke(pen, rest, Math.min(80, rest[1] - 8), this.clock, colors)
     }
     if (!rings.length) return drawFloor(pen, box, colors)
@@ -636,9 +636,7 @@ export class BallToy implements Toy {
     /** How far its trail is back in its own shape. */
     const landed = this.step === 'landed' ? smooth((this.time - this.wayBack.at - HOME) / LAND) : 0
     const colors = burns ? hotColors(this.colors, this.heat * (1 - landed)) : this.colors
-    const path = this.path(landed)
-    if (burns) this.drawFire(pen, path, landed, t, colors)
-    else if (look.marks) drawMarks(pen, path, look.marks, 2.8, 13, colors)
+    if (burns) this.drawFire(pen, this.path(landed), landed, t, colors)
     drawBursts(pen, this.bursts, t, colors, burns)
     if (this.rays > 0) drawRays(pen, [x, y], this.rays, colors, 40)
     for (const { x: gx, y: gy, size, age, life } of dust) {
@@ -650,7 +648,8 @@ export class BallToy implements Toy {
     this.drawBall(pen, colors)
     // However often it was hit on the way, its move ends once: back home
     const struck = this.step === 'landed' ? this.time - this.wayBack.at - HOME : undefined
-    if (look.fire === 'none') drawFlint(pen, [ballStrike(this.box)], struck, look, this.box, colors)
+    if (look.fire === 'none')
+      drawFlint(pen, [ballStrike(this.box, look)], struck, look, this.box, colors)
   }
 
   /** Where it has been, the oldest of it rising like smoke, or its own trail once it is home. */

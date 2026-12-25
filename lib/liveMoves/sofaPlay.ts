@@ -69,6 +69,10 @@ export class SofaPlay {
   private resting: boolean
   /** A finger has played with it. What it does by itself is not felt. */
   private played = false
+  /** This play was held for, not tapped. */
+  private big = false
+  /** It was still on the way when we last looked. */
+  private going: boolean
 
   constructor(
     streak: Streak,
@@ -97,6 +101,7 @@ export class SofaPlay {
     }
     stage.flame = start.flame
     this.resting = !moves
+    this.going = moves
     if (moves) this.begin(start, now)
     if (!small) return
 
@@ -137,9 +142,22 @@ export class SofaPlay {
     return this.resting
   }
 
+  /** A finger is on it. */
+  get held() {
+    return this.act.touched
+  }
+
   advance(seconds: number) {
+    const { act, stage } = this
     this.touch.advance(seconds)
-    this.resting = !this.stage.advance(seconds)
+    const hot = act.charge
+    this.resting = !stage.advance(seconds)
+    if (hot > 0.05) this.big = true
+    const was = this.going
+    this.going = act.going
+    if (!was || this.going) return
+    stage.flint.end({ big: this.big })
+    this.big = false
   }
 
   draw(pen: Pen, colors: StreakColors) {
@@ -152,8 +170,12 @@ export class SofaPlay {
   down(id: number, x: number, y: number, at: number) {
     // Not while it makes its own move
     if (!this.played && this.act.busy) return
+    // One finger at a time, and a touch is reported twice
+    if (this.act.touched) return
     this.played = true
+    this.stage.flint.touch(this.going)
     this.touch.down(id, x, y, at)
+    this.going = true
     this.stage.wake()
     this.resting = false
   }
@@ -167,5 +189,7 @@ export class SofaPlay {
     // Nobody let go of it, so nothing is felt
     this.played = false
     this.touch.cancel()
+    // What never started to move has no end either
+    this.going = this.act.going
   }
 }

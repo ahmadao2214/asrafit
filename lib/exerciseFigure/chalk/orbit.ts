@@ -1,7 +1,7 @@
 import { createFrameInputs, sampleMotion, type Motion } from '../motion'
 import type { ClipConsts } from '../types'
 import { BONE_CRANK } from './apparatus'
-import { crankMatrix } from './crank'
+import { linkMatrix } from './crank'
 import { meshesForClip } from './meshes'
 import { VERTEX_BYTES, VERTEX_FLOATS } from './sculpt'
 
@@ -43,7 +43,7 @@ export function orbitBounds(motion: Motion, clip: ClipConsts) {
           : id === 56
             ? frame.prop2M
             : id === BONE_CRANK
-              ? crankMatrix(frame, clip)
+              ? linkMatrix(frame, clip)
               : clip.envM
       if (!matrix || (id === 57 && i > 0)) continue
       for (let k = 0; k < 8; k++) {
