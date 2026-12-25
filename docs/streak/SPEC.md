@@ -39,7 +39,7 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 
 ## Hurt or away
 
-- A "Hurt or away" row in Profile, under Training days, puts it on hold. We never ask why.
+- A "Hurt or away" switch in Profile, under Training days, puts it on hold. We never ask why.
 - Held weeks add nothing on their own and take nothing away. A day trained on hold still counts. The workouts stay where they are.
 - Today shows the athlete beside a small campfire, with "I'm back", which brings the workout back.
 - If the fire went out, we ask once: "Were you hurt or away?" Yes gives the number back.

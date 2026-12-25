@@ -46,8 +46,8 @@ function TodaySignedOut() {
 /**
  * The private rating sheet (2nd completed workout) and the native store review
  * (5th workout or 1st check-in, native builds with EXPO_PUBLIC_ENABLE_STORE_REVIEW).
- * They wait while Today is out of focus,
- * a check-in is due, the streak grows (`wait`), or a session is under way, and while any of those queries
+ * They wait while Today is out of focus, a check-in is due, the streak grows
+ * (`wait`) or is on hold, or a session is under way, and while any of those queries
  * is still loading, so a paused session that arrives late is never covered.
  * The queries are the ones useTodayScreen makes, so Convex shares them.
  */
@@ -68,10 +68,11 @@ function TodayFeedbackPrompts({ scheme, wait }: { scheme: Scheme; wait: boolean 
       wait ||
       reassessment === undefined ||
       activeSession === undefined ||
-      Boolean(reassessment?.reassessmentPending || activeSession),
+      Boolean(reassessment?.reassessmentPending || activeSession || programState?.streakHeld),
   })
 
-  if (!ratingSheetOpen || deferFeedback || !isFocused) return null
+  // One already open leaves the campfire too, if the hold came from another phone
+  if (!ratingSheetOpen || deferFeedback || !isFocused || programState?.streakHeld) return null
   return (
     <RatingPromptSheet
       onDismiss={() => {
@@ -164,6 +165,9 @@ function TodayContent({
       startPending={model.startPending}
       checkInSaving={model.checkInSaving}
       locked={model.locked}
+      askAway={model.askAway}
+      holdSaving={model.holdSaving}
+      holdSlow={model.holdSlow}
       warmupSheet={model.warmupSheet}
       {...model.actions}
     />

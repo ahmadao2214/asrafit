@@ -2,6 +2,7 @@ import type { Pen } from '../boardInk'
 import { ALL_SPORTS, SCHEMES, sportTheme } from '../sportTokens'
 import type { Fire, Streak } from '../streak'
 import {
+  SITTING,
   StreakPlay,
   moveOf,
   streakColors,
@@ -31,7 +32,6 @@ describe('what the streak says', () => {
     [streak(0, 'unlit', 0, 4), 'Four more light it', undefined],
     [streak(1, 'burning'), '1 week', undefined],
     [streak(30, 'burning'), '30 weeks', undefined],
-    [streak(6, 'held'), '6 weeks', undefined],
     [streak(6, 'low'), '6 weeks', 'Train or it goes out'],
     // Said right after a workout, so never "Train"
     [streak(6, 'low', 1), '6 weeks', 'One more keeps it'],
@@ -40,6 +40,13 @@ describe('what the streak says', () => {
     [streak(0, 'out', 1), 'One more lights it', undefined],
   ])('%j', (given, count, risk) => {
     expect(streakWords(given)).toEqual(risk ? { count, risk } : { count })
+  })
+
+  it('says it is on hold, with the number when there is one', () => {
+    expect(streakWords(streak(6, 'held'))).toEqual({ count: '6 weeks', side: 'On hold' })
+    expect(streakWords(streak(0, 'held', 1))).toEqual({ count: 'On hold' })
+    expect(streakLabel(streak(6, 'held'))).toBe('Streak: 6 weeks. On hold')
+    expect(streakLabel(streak(0, 'held'))).toBe('On hold')
   })
 
   it('reads as one line', () => {
@@ -61,8 +68,10 @@ describe('how the fire looks', () => {
     expect(streakLook(streak(0, 'out'))).toEqual({ fire: 'out', size: 0, marks: 0 })
   })
 
-  it('burns on while held', () => {
-    expect(streakLook(streak(6, 'held'))).toEqual(streakLook(streak(6, 'burning')))
+  it('is a campfire on hold, the same for everyone', () => {
+    const campfire = { fire: 'held', size: 0, marks: 0 }
+    expect(streakLook(streak(6, 'held'))).toEqual(campfire)
+    expect(streakLook(streak(0, 'held', 2))).toEqual(campfire)
   })
 })
 
@@ -155,6 +164,36 @@ describe('the picture', () => {
           expect(picture.spare).toBeLessThan(box.width)
         }
       }
+    }
+  })
+
+  it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {
+    const look: StreakLook = { fire: 'held', size: 0, marks: 0 }
+    const colors = streakColors('chalkboard', sportTheme('soccer', 'chalkboard').boardSurface.hex)
+    const { moment } = new StreakPlay(null, false)
+    for (const sport of ALL_SPORTS) {
+      const figure = createMoveFigure(sport, athlete, SITTING)
+      for (const box of [
+        { width: 390, height: 300, small: false },
+        { width: 320, height: 220, small: false },
+        { width: 104, height: 68, small: true },
+      ]) {
+        const picture = streakPicture({ sport, look, ...box, colors, figure })
+        const { pen, wrong, fills } = notingPen()
+        picture.back(pen, moment)
+        const { view, frame } = picture.stand!(moment)
+        expect([sport, wrong, [frame, view.width, ...view.center].every(Number.isFinite)]).toEqual([
+          sport,
+          [],
+          true,
+        ])
+        expect(fills()).toBeGreaterThan(3)
+      }
+      // Without a figure to draw, the fire is still there
+      expect(
+        streakPicture({ sport, look, width: 390, height: 300, small: false, colors, figure: null })
+          .stand
+      ).toBeNull()
     }
   })
 

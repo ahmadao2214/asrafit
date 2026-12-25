@@ -51,6 +51,7 @@ export default function ProfilePage() {
         onEditMax={screen.editMax}
         onAddMaxes={screen.addMaxes}
         onChangeDays={trainingDays.value ? trainingDays.edit : undefined}
+        hold={screen.hold}
         onEditPosition={position.edit}
         onEditEquipment={() => setEquipmentFor(user?._id ?? null)}
         onEditGender={gender.edit}
