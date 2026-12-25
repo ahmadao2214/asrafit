@@ -164,6 +164,7 @@ function PhaseCard({
           ...ROW_PRESS,
           minHeight: 56,
           paddingHorizontal: 16,
+          paddingVertical: 8,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,
@@ -176,12 +177,18 @@ function PhaseCard({
         <YStack width={PICTURE} items="center" shrink={0}>
           <PhaseTick done={done} animate={animate} />
         </YStack>
-        <Body fontWeight="600" flex={1} opacity={done ? MUTED_OPACITY : 1}>
-          {group.label}
-        </Body>
-        <Supporting numeric shrink={0} testID={`${testID}-phase-${phaseIndex}-status`}>
-          {done ? 'Done' : count}
-        </Supporting>
+        <WordsAndValue
+          testID={`${testID}-phase-${phaseIndex}-words`}
+          value={
+            <Supporting numeric shrink={1} testID={`${testID}-phase-${phaseIndex}-status`}>
+              {done ? 'Done' : count}
+            </Supporting>
+          }
+        >
+          <Body fontWeight="600" opacity={done ? MUTED_OPACITY : 1}>
+            {group.label}
+          </Body>
+        </WordsAndValue>
       </Pressable>
 
       {done

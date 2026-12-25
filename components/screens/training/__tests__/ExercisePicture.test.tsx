@@ -165,5 +165,6 @@ describe('Pictures on a workout', () => {
     )
     expect(shown(['warmup-screen-step-0-picture'])).toEqual([jacks])
     expect(wraps('warmup-screen-step-0-words')).toBe('wrap')
+    expect(wraps('warmup-screen-phase-0-words')).toBe('wrap')
   })
 })
