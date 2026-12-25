@@ -947,6 +947,7 @@ describe('A workout', () => {
         expect(shown).not.toContain('walking_lunge')
       })
 
+      const thirty = { homeWeights: pairs(10, 25, 30), from: pairs(10, 25) }
       const addThirty = async (view: View) => {
         await press(view, 'workout-place-open')
         await press(view, 'workout-weights-dumbbell')
@@ -960,7 +961,7 @@ describe('A workout', () => {
         mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
         const view = await renderRoute()
         await addThirty(view)
-        expect(mockSetWeights.mock.calls).toEqual([[{ homeWeights: pairs(10, 25, 30) }]])
+        expect(mockSetWeights.mock.calls).toEqual([[thirty]])
         await press(view, 'workout-place-close')
         await start(view)
         expect(mockStart).not.toHaveBeenCalled()
@@ -977,7 +978,7 @@ describe('A workout', () => {
           await press(view, 'workout-weights-rack-30')
           return view
         }
-        const sent = [[{ homeWeights: pairs(10, 25, 30) }]]
+        const sent = [[thirty]]
         const view = await openRack()
         let stored = (_: unknown) => {}
         mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
@@ -1000,6 +1001,19 @@ describe('A workout', () => {
         expect(mockSetWeights.mock.calls).toEqual(sent)
       })
 
+      it('sends only its own change when another phone saves with the rack open (regression)', async () => {
+        const view = await renderRoute()
+        await press(view, 'workout-place-open')
+        await press(view, 'workout-weights-dumbbell')
+        await press(view, 'workout-weights-rack-30')
+        const homeWeights = { ...pairs(10, 25, 40), kettlebell: { fixed: [{ lb: 35, count: 1 }] } }
+        mockQueries.forWorkout = { ...fitted, homeWeights }
+        mockQueries.home = mockQueries.forWorkout
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await press(view, 'workout-weights-done')
+        expect(mockSetWeights.mock.calls).toEqual([[thirty]])
+      })
+
       it('keeps them when the save fails, and tries again when asked', async () => {
         mockSetWeights.mockRejectedValueOnce(new Error('offline'))
         const view = await renderRoute()
@@ -1008,7 +1022,7 @@ describe('A workout', () => {
         expect(view.getByTestId('workout-weights-dumbbell', HIDDEN)).toHaveTextContent(/30 lb/)
         await press(view, 'workout-weights-retry')
         expect(mockSetWeights).toHaveBeenCalledTimes(2)
-        expect(mockSetWeights.mock.lastCall![0]).toEqual({ homeWeights: pairs(10, 25, 30) })
+        expect(mockSetWeights.mock.lastCall![0]).toEqual(thirty)
         expect(view.queryByTestId('workout-weights-error', HIDDEN)).toBeNull()
       })
     })

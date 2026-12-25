@@ -385,6 +385,28 @@ describe('weights an athlete owns, in their workouts', () => {
     expect((await program(a)).homeWeights).toEqual(owned)
   })
 
+  it('keeps what another phone saved while this one changed them (regression)', async () => {
+    const a = await atHome()
+    await own(a, { dumbbell: pair(15) })
+    await own(a, { dumbbell: pair(15, 35), kettlebell: one(35) })
+    const fromPhone = { homeWeights: { dumbbell: pair(15, 40) }, from: { dumbbell: pair(15) } }
+    await a.me.mutation(api.userPrograms.setHomeWeights, fromPhone)
+    const both = { dumbbell: pair(15, 35, 40), kettlebell: one(35) }
+    expect((await program(a)).homeWeights).toEqual(both)
+    // The limits hold for the two together, and nothing is lost when they are passed
+    const many = Array.from({ length: 38 }, (_, i) => 100 + i)
+    await expect(
+      a.me.mutation(api.userPrograms.setHomeWeights, {
+        homeWeights: { dumbbell: pair(15, ...many) },
+        from: { dumbbell: pair(15) },
+      })
+    ).rejects.toThrow('up to 40')
+    expect((await program(a)).homeWeights).toEqual(both)
+    // Without `from`, a kind that is sent replaces the saved one
+    await own(a, { dumbbell: pair(25) })
+    expect((await program(a)).homeWeights).toEqual({ dumbbell: pair(25), kettlebell: one(35) })
+  })
+
   it('checks the limits on the server and keeps what was saved', async () => {
     const a = await atHome()
     await own(a, { dumbbell: pair(25) })

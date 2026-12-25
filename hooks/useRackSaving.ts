@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import { NO_WEIGHTS, WEIGHT_KINDS, changedWeights, type HomeWeights } from '../lib/homeRack'
+import { changeSince, type HomeWeights } from '../lib/homeRack'
 import { RACK_SAVED, rackStep } from '../lib/rackSaving'
 import { TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
-
-const everyKind = (draft: HomeWeights): HomeWeights =>
-  Object.fromEntries(WEIGHT_KINDS.map((kind) => [kind, draft[kind] ?? NO_WEIGHTS]))
 
 export interface RackView {
   value: HomeWeights
@@ -32,26 +29,20 @@ export function useRackSaving(
   const now = useRef({ state, saved, isOpen })
   // The workout can be gone by the time its weights are sent
   now.current = { state, saved: saved === undefined ? now.current.saved : saved, isOpen }
-  const onTheirWay = useRef(0)
   const send = useCallback(() => {
-    const { state: at, saved: before } = now.current
+    const { state: at } = now.current
     if (at.is !== 'changing' && at.is !== 'failed') return
     const { draft } = at
-    // With others on their way, what is saved says nothing yet: this sends every kind
-    const homeWeights =
-      onTheirWay.current > 0 ? everyKind(draft) : changedWeights(before ?? {}, draft, WEIGHT_KINDS)
-    if (!homeWeights) return dispatch({ type: 'SAME' })
+    const change = changeSince(at.since, draft)
+    if (!change) return dispatch({ type: 'SAME' })
     dispatch({ type: 'SEND' })
-    onTheirWay.current += 1
-    save({ homeWeights })
-      .finally(() => (onTheirWay.current -= 1))
-      .then(
-        () => dispatch({ type: 'STORED', draft }),
-        () => {
-          dispatch({ type: 'FAILED', draft })
-          if (!now.current.isOpen) tellAthlete(notSavedTitle('Your weights'), TRY_FROM_PROFILE)
-        }
-      )
+    save(change).then(
+      () => dispatch({ type: 'STORED', draft }),
+      () => {
+        dispatch({ type: 'FAILED', draft })
+        if (!now.current.isOpen) tellAthlete(notSavedTitle('Your weights'), TRY_FROM_PROFILE)
+      }
+    )
   }, [save])
   const isLeft = state.is === 'changing' && !isOpen
   useEffect(() => {
@@ -64,7 +55,10 @@ export function useRackSaving(
     },
     [send]
   )
-  const onChange = useCallback((draft: HomeWeights) => dispatch({ type: 'CHANGE', draft }), [])
+  const onChange = useCallback(
+    (draft: HomeWeights) => dispatch({ type: 'CHANGE', draft, saved: now.current.saved ?? {} }),
+    []
+  )
   if (saved === undefined) return undefined
   return {
     value: state.is === 'saved' ? (saved ?? {}) : state.draft,
