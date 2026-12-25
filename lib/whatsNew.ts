@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'sled-demo-steps',
+    date: '2026-12-24',
+    title: 'Sled demos step the right way',
+    line: 'Pushes now drive forward and pulls walk backward, for the sled and the tank.',
+  },
+  {
     id: 'trap-bar-demo',
     date: '2026-12-24',
     title: 'A real trap bar in the demo',

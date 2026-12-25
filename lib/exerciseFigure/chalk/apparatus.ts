@@ -2324,6 +2324,21 @@ export function equipment(c: ClipConsts): ChalkMesh {
       )
     }
   }
+  if (c.envDims && (c.clip === 'sled_push' || c.clip === 'tank_push')) {
+    // A push rail along the top edge, inside both fists.
+    const [hx, hy, hz] = c.envDims
+    rod(
+      m,
+      BONE_ENV,
+      [0, hy + 0.019, hz + 0.008],
+      [1, 0, 0],
+      -0.94 * hx,
+      0.94 * hx,
+      0.018,
+      0.005,
+      MAT_STEEL
+    )
+  }
   const out: MeshBuffers = m.buffers()
   return { buffers: () => out }
 }

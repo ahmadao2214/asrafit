@@ -410,8 +410,9 @@ export const TRAPBAR_HEX = {
   plate: [0.505, 0.575],
 } as const
 
-/** The earlier renderer's square trap bar (metres, local origin at grip midpoint, X along hands). */
+/** Half the distance between the trap bar's handles. Both renderers and build-trap-bar.ts use it. */
 export const TRAPBAR_HALF_GRIP_X = 0.31
+/** The rest of the earlier renderer's square trap bar (metres, origin midway between the hands). */
 export const TRAPBAR_HALF_LEN_Y = 0.26
 export const TRAPBAR_SLEEVE_TO = 0.72
 export const TRAPBAR_PLATE_R = 0.155

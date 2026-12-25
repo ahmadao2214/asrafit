@@ -849,7 +849,8 @@ def locomotion(rig, slug, theta):
 def sled(rig, slug, theta):
     pull = slug.endswith('pull')
     tank = slug.startswith('tank')
-    phase = theta + (-.70 if pull else .65)
+    # A push walks forward and a pull walks backward, facing the sled: the same stride, played in reverse.
+    phase = -theta - .70 if pull else theta + .65
     height = (.785 if pull else .733) + (.082 if tank else 0)
     rear = -.355 if pull else -.89
     p = Pose(rig, V(.026 * math.sin(phase), (.028 if pull else .07) + .023 * math.cos(2 * phase),
@@ -858,7 +859,8 @@ def sled(rig, slug, theta):
              hip_twist=.11 * math.sin(phase), chest_twist=-.025 * math.sin(phase), look=.11 if pull else .68)
     for side, sign in SIDES:
         q = phase + (0 if sign > 0 else math.pi)
-        lift = max(0, math.sin(q) * (-1 if pull else 1)) ** 2
+        # The foot on the floor travels from front to back of a push. It lifts on the way to its next step.
+        lift = max(0, -math.sin(q)) ** 2
         p.sole(side, sign * (.153 if tank else .132), (.12 if pull else .24) - (.36 if pull else .38) * math.cos(q),
                .003 + .155 * lift, (.055 if pull else .61) + .35 * lift,
                yaw=sign * .12, pole=V(sign * .16, -1, -.03))
