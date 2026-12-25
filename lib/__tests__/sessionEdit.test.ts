@@ -217,6 +217,18 @@ describe('a log on rows that changed', () => {
     expect(out).toMatchObject({ log: base, lost: true })
   })
 
+  it('opens a finished exercise again when it gets another set, and ends one that loses its last (regression)', () => {
+    const rows = { was: [{}], now: [{}] }
+    const follow = (log: ReturnType<typeof record>, stored: ReturnType<typeof record>) =>
+      followRows({ log: [log], base: [log], stored: [stored], ...rows }).log[0]
+    const done = record('row', 8, 8)
+    expect(follow(done, record('row', 8, 8, null))).toEqual({ ...done, completed: false })
+    const partly = record('row', 8, 8, null)
+    expect(follow(partly, record('row', null, null))).toEqual({ ...partly, completed: true })
+    // Logged here since: the set the server doesn't have yet counts
+    expect(follow(done, record('row', 8, null)).completed).toBe(true)
+  })
+
   it('starts a lift over when it comes back from being skipped for its equipment', () => {
     const skip = { completed: false, skipped: true }
     const skipped = { ...record('row', null, null), sets: [skip, skip] }

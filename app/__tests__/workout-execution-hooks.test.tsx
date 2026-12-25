@@ -117,6 +117,25 @@ describe('useExerciseQueue', () => {
   })
 })
 
+describe('useExerciseQueue when the exercises changed', () => {
+  // 3 is the cooldown, in hand
+  const replaced = (next: number[], position = 2) => {
+    const { result } = renderHook(() => useExerciseQueue(template))
+    act(() => result.current.load([1, 2, 3], position))
+    act(() => result.current.replace(next))
+    return result.current.order[result.current.position]
+  }
+
+  it('goes to one that joined before the cooldown in hand (regression)', () => {
+    expect(replaced([1, 2, 4, 3])).toBe(4)
+  })
+
+  it('stays with the lift in hand for one that joins later, or a new order', () => {
+    expect(replaced([1, 2, 4, 3], 1)).toBe(2)
+    expect(replaced([3, 1, 2])).toBe(3)
+  })
+})
+
 describe('useExerciseQueue with an order saved elsewhere', () => {
   function loaded(order: number[] = [1, 2, 3], position = 0) {
     const hook = renderHook(() => useExerciseQueue(template))

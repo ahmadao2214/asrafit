@@ -239,7 +239,17 @@ export function followRows<T extends string>({
     !!was[i]?.dropped === !!now[i]?.dropped &&
     (!!now[i]?.equipmentSkipped || !isSkippedAtStart(was[i], record))
   const onto = (records: readonly ExerciseCompletion<T>[] = []) =>
-    stored.map((record, i) => (isSameRow(records[i], i) ? records[i] : record))
+    stored.map((record, i) => {
+      const own = records[i]
+      if (!isSameRow(own, i)) return record
+      // With more or fewer sets than before, being finished is another question
+      const { length } = record.sets
+      if (own.sets.length === length) return own
+      return {
+        ...own,
+        completed: record.sets.every((_, set) => !!own.sets[set] && isTouched(own.sets[set])),
+      }
+    })
   return {
     log: onto(log),
     base: onto(base),
