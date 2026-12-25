@@ -39,7 +39,7 @@ describe('what the streak says', () => {
     expect(streakWords(given)).toEqual(risk ? { count, risk } : { count })
   })
 
-  it('says nothing beside the marks before the first week, or while lighting it again', () => {
+  it('says nothing before the first week, or while lighting it again', () => {
     expect(streakWords(streak(0, 'unlit', 0, 3))).toEqual({})
     expect(streakWords(streak(0, 'unlit', 1, 3))).toEqual({})
     expect(streakWords(streak(0, 'out', 1))).toEqual({})
@@ -219,8 +219,34 @@ describe('the picture', () => {
     expect(start).toBeGreaterThan(0.2)
     expect(seconds).toBeGreaterThan(0.2)
     expect(seconds).toBeLessThan(0.5)
-    // Nowhere else: no marks, the small picture, one that holds still
+    // Nowhere else: nobody trained, the small picture, one that holds still
     expect([burnt(0), burnt(1, { small: true }), burnt(1, { moves: false })]).toEqual([[], [], []])
+  })
+
+  it.each(ALL_SPORTS)('has nothing where the fire will be before the first week: %s', (sport) => {
+    const colors = streakColors('chalkboard', '#110c08')
+    const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+    const play = new StreakPlay(moveOf(sport), true)
+    const moments = [new StreakPlay(moveOf(sport), false).moment]
+    for (const time of [0.3, 0.6, 0.6, 0.8]) {
+      play.advance(time)
+      moments.push({ ...play.moment, struck: undefined })
+    }
+    for (const small of [true, false]) {
+      const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
+      const inked = (marks: number) => {
+        const look: StreakLook = { fire: 'none', size: 0, marks }
+        const picture = streakPicture({ sport, look, ...box, small, colors, figure })
+        return moments.map((moment) => {
+          const { pen, fills } = notingPen()
+          picture.back(pen, moment)
+          return fills()
+        })
+      }
+      // Days trained add nothing to the ball, the floor and what the athlete stands on
+      expect(inked(3)).toEqual(inked(0))
+      if (small && moveOf(sport)) expect(inked(3)).toEqual(moments.map(() => 0))
+    }
   })
 
   it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {

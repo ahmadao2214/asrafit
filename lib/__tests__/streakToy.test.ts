@@ -33,6 +33,14 @@ const make = (sport: SportSlug, look: StreakLook, felt: (strong: boolean) => voi
   return toy
 }
 
+it('is in the middle before the first week, with no fire beside it to make room for', () => {
+  for (const sport of [...BALLS, 'track-sprints-jumps'] as const) {
+    const off = Math.abs(make(sport, LOOKS.first).reach.x - BOX.width / 2)
+    expect([sport, off < 35]).toEqual([sport, true])
+    expect(make(sport, LOOKS.burning).reach.x - BOX.width / 2).toBeGreaterThan(50)
+  }
+})
+
 const FRAME = 1 / 60
 /** A finger, on the same clock as the toy. */
 function hand(toy: Toy) {
@@ -80,6 +88,42 @@ const drawn = (toy: Toy) =>
     toy.back(pen)
     toy.over(pen)
   }, COLORS.ground)
+
+it('trails nothing in play before the first week', () => {
+  // It was one line for each day trained. The spark is the same on every day
+  const inked = (sport: SportSlug, marks: number) => {
+    const toy = make(sport, { ...LOOKS.first, marks })
+    const { run, tap } = hand(toy)
+    const seen: number[] = []
+    let fills = 0
+    const pen = new Proxy({} as Pen, {
+      get: (_, key) => () => {
+        if (key === 'fill') fills++
+        return {}
+      },
+      set: () => true,
+    })
+    const watch = (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 0.15) {
+        run(0.15)
+        fills = 0
+        toy.back(pen)
+        toy.over(pen)
+        seen.push(fills)
+      }
+    }
+    toy.down(toy.reach.x, toy.reach.y, 0)
+    watch(0.6)
+    toy.up(0.6)
+    watch(1.2)
+    tap()
+    watch(4)
+    return seen
+  }
+  for (const sport of ALL_SPORTS.filter((each) => each !== 'general-fitness')) {
+    expect([sport, inked(sport, 3)]).toEqual([sport, inked(sport, 1)])
+  }
+})
 
 describe('a finger letting go', () => {
   const path = (count: number, at: (i: number) => [number, number]) =>
@@ -449,7 +493,7 @@ describe('an athlete in a finger’s hand', () => {
       toy.over(pen)
       return COLORS.fire.filter((color) => seen.has(color.replace(/ /g, '')))
     }
-    // Without marks, so that the one spark where it ends isn't there either
+    // With nobody trained, so that the one spark where it ends isn't there either
     expect(colors({ ...LOOKS.first, marks: 0 })).toEqual([])
     expect(colors(LOOKS.out)).toEqual([])
   })
