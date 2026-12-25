@@ -19,7 +19,7 @@ The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies th
 5. A barbell estimate under 45 lb or a dumbbell under 5 lb shows effort instead. A dumbbell estimate stops at 100 lb, since few gyms have heavier.
 6. A dumbbell weight is one dumbbell. At home without a bar, a Romanian deadlift is a dumbbell in each hand, so its ratio is halved.
 7. The next workout uses the heaviest weight where every set got its reps. If none did, it uses 5 lb under the lightest tried. If that is under rule 5's floor, it shows effort. Nothing goes up by itself.
-8. When a new phase changes the reps or effort, the weight is converted with the same math and goes up by 10% at most, or 5 lb if that is more. Rule 5's floor applies here too.
+8. When a new phase changes the reps or effort, the weight is converted with the same math and goes up by 10% at most, or 5 lb if that is more. Rule 5's floor applies here too. While they lift what is shown, every phase converts from the same first weight, not from the last converted one, so rounding doesn't add up: eight plans done as shown end on the weights they started with. The 10% counts from the last workout. Lifting more, lifting less or missing starts again from rule 7's weight.
 9. An estimate is never saved as a max, never counts as a new best and never feeds another estimate.
 10. A started workout keeps the weights it showed (`scalingSnapshot.prescriptions`).
 11. The three main lifts work exactly as before. Rows, pull-ups, overhead presses, carries, swings and throws stay on effort.
@@ -41,7 +41,7 @@ A home athlete can save the dumbbells and kettlebells they have. Each suggestion
 9. Lifting more than the workout showed doesn't lower that suggestion while the weight is under three quarters of it. Shown 25 on a suggestion of 55, a borrowed 30 says what was in the room, not what they can lift. From three quarters up (41.25 here), what they lifted counts. Where nothing they own can be used and no weight shows, any weight counts as more than shown.
 10. While the suggestion is still an estimate they haven't lifted, each workout estimates it again from the max they have now. A bench press max going from 180 to 230 moves it from 55 to 70, and back down if the max goes back down. It never goes under what they lifted in their last workout. With no max any more, the saved one is converted.
 
-**Over several phases.** Someone with only 25s whose suggestion is 45 stays on 25 in every phase. A suggestion is always worked out from the max, or converted from the last weight they really lifted and its dose, never from an earlier conversion, so rounding doesn't add up. A missed set, a lighter weight, or one near the suggestion starts again from what they lifted, as it does for everyone. After a miss, completing something lighter doesn't bring the old suggestion back. Lifting more does. When the weight shown was lighter than the suggestion and every miss was heavier than the weight shown, 5 lb under the lightest miss counts if it is more than they completed: shown 25 on a suggestion of 55, then 25 done and 45 missed is 40. It never goes over the suggestion this way: 25 done and 100 missed is 55, and so is 100 missed with nothing done. Shown the suggestion itself, it is what they completed, as for everyone: shown 55, then 55 done and 65 missed is 55.
+**Over several phases.** Someone with only 25s whose suggestion is 45 stays on 25 in every phase. The suggestion follows rule 8 above, so neither rounding nor fitting adds up. A missed set, a lighter weight, or one near the suggestion starts again from what they lifted, as it does for everyone. After a miss, completing something lighter doesn't bring the old suggestion back. Lifting more does. When the weight shown was lighter than the suggestion and every miss was heavier than the weight shown, 5 lb under the lightest miss counts if it is more than they completed: shown 25 on a suggestion of 55, then 25 done and 45 missed is 40. It never goes over the suggestion this way: 25 done and 100 missed is 55, and so is 100 missed with nothing done. Shown the suggestion itself, it is what they completed, as for everyone: shown 55, then 55 done and 65 missed is 55.
 
 **When it applies.** Only at home, a single workout switched to Home included, and only to the kinds picked in their equipment. Dumbbells they unpick stay saved and are ignored. If a kind is picked but not filled in, and nothing filled in can be used, the suggestion stays, because the right weight may be there.
 
@@ -49,7 +49,7 @@ A home athlete can save the dumbbells and kettlebells they have. Each suggestion
 
 **What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
 
-**What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `unfitted` in `scalingSnapshot.prescriptions`: the suggestion rules 8 to 10 start from, with its dose and the max it came from. It is there also when no weight showed. A workout from before that was saved carries on from the weight lifted.
+**What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `unfitted` in `scalingSnapshot.prescriptions`: the suggestion rules 8 to 10 start from, with its dose and the max it came from. It is there also when nothing they own could be used. Every athlete's workout saves `unfitted`, with or without weights they own. A workout from before that was saved carries on from the weight lifted.
 
 ## The ratios
 
@@ -123,6 +123,7 @@ The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, 
 
 ## Checks
 
+- `convex/__tests__/phaseWeights.test.ts` does eight plans as shown, through the real start and finish functions, and fails if any of the 22 lifts gets lighter.
 - `convex/__tests__/homeWeights.test.ts` covers each rule for the weights an athlete owns, and reads them back on every screen's query.
 - `convex/__tests__/relatedLoads.test.ts` runs 108 athlete profiles at eight strengths and names any odd weight: a harder variation heavier than the easier one, or a beginner starting above an experienced adult.
 - The same file pins all 66 reviewed weights, so a changed ratio or dose that moves one fails there.
