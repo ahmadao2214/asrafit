@@ -104,6 +104,8 @@ export function TrainingScreen({
   const frame = useRef<HostInstance>(null)
   const [held, hold] = useState(false)
   const inFrame = useMemo(() => ({ frame, hold }), [])
+  // A footer or the tab bar clears the system bar itself. With neither, the page does.
+  const pageMeetsSystemBar = !footer && !activeTab
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
@@ -119,7 +121,13 @@ export function TrainingScreen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <YStack pt={insets.top + 12} px="$4" pb="$4" gap="$4">
+          <YStack
+            pt={insets.top + 12}
+            px="$4"
+            pb={pageMeetsSystemBar ? insets.bottom + 16 : 16}
+            gap="$4"
+            testID={`${testID}-page`}
+          >
             <TrainingFrame.Provider value={inFrame}>{children}</TrainingFrame.Provider>
           </YStack>
         </ScrollView>
