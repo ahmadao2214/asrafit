@@ -39,7 +39,7 @@ export interface RelatedLift {
 /**
  * Fourteen ratios come from a coach's review of the weights they give, some of
  * them outside what studies measured. The rest are the low end of a study or
- * judgment. Which is which: docs/RELATED_LIFT_WEIGHTS.md.
+ * less, or judgment. Which is which: docs/RELATED_LIFT_WEIGHTS.md.
  */
 export const RELATED_LIFTS: Readonly<Record<string, RelatedLift>> = {
   // Bench press

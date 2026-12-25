@@ -67,7 +67,7 @@ The coach reviewed the lifts not marked Coach too, and their ratios stayed.
 
 ## The coach review
 
-The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, Train and Sharpen, for an athlete aged 18–35 with 2–5 years of training, a 275 lb squat, a 180 lb bench press and a 335 lb trap bar deadlift. The marks came without target weights. The new ratios are ours: the smallest step that satisfies the marks.
+The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, Train and Sharpen, for an athlete aged 18–35 with 2–5 years of training, a 275 lb squat, a 180 lb bench press and a 335 lb trap bar deadlift. The athlete's training category is 2 (Power), which sets the reps and effort behind each weight. The marks came without target weights. The new ratios are ours: the smallest step that satisfies the marks.
 
 | Lift | Build | Train | Sharpen |
 | --- | --- | --- | --- |
@@ -93,6 +93,8 @@ The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, 
 | Conventional deadlift | Build | 185 was right | 190 |
 | Deficit reverse lunge | Sharpen | 40 was right | 35 |
 | Lateral lunge | Sharpen | 30 was right | 25 |
+
+**Ties go lighter where the lift was marked heavy.** The deficit reverse lunge and the lateral lunge met two of their three marks before the review and still do. Their old ratios missed the heavy mark in Build, and the new ones miss the right mark in Sharpen.
 
 ## Checks
 
