@@ -175,11 +175,12 @@ height, how far in front of the sled's middle it is, and the top of the poles, i
 three are 0 for a push. `lib/__tests__/exerciseFigureSled.test.ts` checks the stride, the grips, the
 ankles and the clearances.
 
-### Cable and band exercises
+### Cable, band and free-weight exercises
 
-`build-cables.ts` places the gear, and the limbs that hold it, in thirteen clips: the three woodchops,
+`build-cables.ts` places the gear, and the limbs that hold it, in sixteen clips: the three woodchops,
 the face pull, the band row, the two cable rows, the straight-arm pulldown, the weighted and assisted
-pull-ups, the band-assisted Nordic curl, the band bird dog and the shoulder pass-through. It reads the
+pull-ups, both Nordic curls, the band bird dog, the shoulder pass-through, the Kroc row and the overhead
+plate carry. It reads the
 bodies from `cable-sources/`, or from a clip that ships unchanged, so running it again always gives the
 shipped files.
 
@@ -189,11 +190,15 @@ shipped files.
 - Both pull-ups are the `pull_up` recording. The weighted one hangs 10 cm higher and closes the legs a
   degree or two on the dumbbell's handle. The assisted one holds the left leg in one pose, knee bent in
   the band: that leg is placed, not recorded. The clip that was there before stood on the floor.
-- The band-assisted Nordic curl is the `nordic_curl` recording, untouched. The band's bar is behind it, and
-  a padded bar on the same rack (`ANKLE_BAR`) lies across the ankles. The plain `nordic_curl` has no
-  anchor yet.
+- Both Nordic curls are the same recording, untouched. A padded bar (`ANKLE_BAR`) lies across the
+  ankles: on its own feet in the plain one, and on the rack that holds the band in the other.
 - The band bird dog is the half of its recording where the left leg goes out, because the band stays
-  under the left hand.
+  under the left hand. That half turned round at speed, so `rest` slows it into its first pose and holds
+  it there for 8 frames. Only the timing changes.
+- The Kroc row is the recorded row with a dumbbell in the fist. The recording held something shorter, so
+  the hand passes 8.5 cm further out, clear of the knee.
+- The overhead plate carry is a recorded walk with a ball overhead. The hands and arms are placed: palms
+  on the rim, thumbs behind.
 - `woodchop` is a kettlebell chop. No exercise shows it now, but First Run's finishes do.
 
 The gear is a `rope` (prop 13), `d_handle` (14), `row_handle` (15), `pull_bar` (16) or `band` (17) on a
@@ -204,9 +209,15 @@ each hand has an end. A `taut_band` (18) is a loop band held between two fists, 
 hanging from each: its matrix is level. A `knee_band` (19) and a `chest_band` (20) hang from a
 `highbar`: the prop's matrix is the loop's place on the athlete, and the two sides run from there to
 the bar however they move. A `foot_band` (21) is one band on both props: the loop round the shoe, and
-the end under the hand. No band shows how strong it is. The ring where the ends of a rope or band meet
+the end under the hand. A `weight_plate` (22) is one loose plate. An `ankle_bar` (environment 19) stands
+on the floor: its dimensions are half the width of the beam at the back and how far the pad is in front
+of it. No band shows how strong it is. The ring where the ends of a rope or band meet
 isn't in the motion file: it is bone 58, and `chalk/crank.ts` works it out from the hands on every
 frame, as it does for the air bike's cranks.
+
+Three more are whole recordings from the pack, in `clips.manifest.json`: the push press is
+frames 0 to 84 of `AS_Barbell_013_Hang_Clean_and_Press`, toes to bar is `AS_PullUpBar_029_Full_Leg_Raises`, and
+the hanging leg raise is `AS_PullUpBar_016_Half_Leg_Raises`.
 
 ```sh
 bun scripts/exercise-figure/build-cables.ts

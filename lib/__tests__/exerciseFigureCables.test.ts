@@ -16,6 +16,7 @@ import {
 } from '../exerciseFigure/motion'
 import {
   BAND,
+  BARBELL_CENTRE,
   CABLE_ROPE,
   CABLE_STATION,
   D_HANDLE,
@@ -24,11 +25,12 @@ import {
   ROW_HANDLE,
   ANKLE_BAR,
   TAUT_BAND,
+  WEIGHT_PLATE,
 } from '../exerciseFigure/rig/constants'
 import type { ClipConsts, FrameInputs, Vec3 } from '../exerciseFigure/types'
 
-// The cable and band demos (#560), measured from the shipped bytes. They used to hold a kettlebell,
-// a loaded barbell or nothing at all.
+// The cable, band and free-weight demos (#560), measured from the shipped bytes. They used to hold a
+// kettlebell, a loaded barbell, a medicine ball or nothing at all.
 //
 // Metres, z up. The athlete faces -y and their left is +x.
 
@@ -53,13 +55,15 @@ type Clip = keyof typeof GEAR
 const CLIPS = Object.keys(GEAR) as Clip[]
 const CHOPS = CLIPS.filter((clip) => clip.endsWith('woodchop'))
 
-/** Gear that hangs from the athlete, or that they stretch themselves. */
+/** Gear that hangs from the athlete, that they carry, or that they stretch themselves. */
 const WORN = {
   weighted_pull_up: { prop: 'dumbbell', env: 'highbar' },
   assisted_pull_up: { prop: 'knee_band', env: 'highbar' },
   band_assisted_nordic_curl: { prop: 'chest_band', env: 'highbar' },
   bird_dog_band: { prop: 'foot_band', prop2: 'foot_band' },
   shoulder_pass_through: { prop: 'taut_band' },
+  kroc_row: { prop: 'dumbbell' },
+  overhead_plate_carry: { prop: 'weight_plate' },
 } as const
 type WornClip = keyof typeof WORN
 const WORN_CLIPS = Object.keys(WORN) as WornClip[]
@@ -479,6 +483,32 @@ function sinks(clip: WornClip, athlete: Athlete, skip: RegExp): number {
   return deepest
 }
 
+/** The padded bar lies on the backs of both ankles, so the feet can't come up. */
+function anklesHeld({ joints: J }: FrameInputs, padY: number): void {
+  for (const s of ['l', 'r']) {
+    const { [`calf_${s}`]: knee, [`foot_${s}`]: ankle } = J
+    const t = (padY - knee[1]) / (ankle[1] - knee[1])
+    expect(t).toBeGreaterThan(0.6)
+    expect(t).toBeLessThan(0.8)
+    const gap = ANKLE_BAR.z - ANKLE_BAR.r - mix(knee, ankle, t)[2]
+    expect(gap).toBeGreaterThan(0.03)
+    expect(gap).toBeLessThan(0.06)
+    expect(Math.abs(ankle[0])).toBeLessThan(ANKLE_BAR.half - 0.05)
+  }
+}
+
+/** And the bar is drawn there, past both ankles. */
+function barDrawn(clip: string, consts: ClipConsts, padY: number): void {
+  const player = createChalkPlayer(clip, MOTION_BASE64[clip])
+  const pad = meshesForClip(consts)
+    .flatMap((mesh) => drawn(mesh, player.packed(0), (b) => b === 57))
+    .map(({ p }) => p)
+    .filter((p) => Math.abs(Math.hypot(p[1] - padY, p[2] - ANKLE_BAR.z) - ANKLE_BAR.r) < 0.002)
+  expect(pad.length).toBeGreaterThan(30)
+  expect(Math.min(...pad.map((p) => p[0]))).toBeLessThan(0.02 - ANKLE_BAR.half)
+  expect(Math.max(...pad.map((p) => p[0]))).toBeGreaterThan(ANKLE_BAR.half - 0.02)
+}
+
 describe('gear on the athlete', () => {
   // The dumbbell is squeezed between the shoes, and the band is under a hand and in the crease of
   // an ankle. The arms press the chest band to the ribs.
@@ -487,6 +517,9 @@ describe('gear on the athlete', () => {
     assisted_pull_up: /^$/,
     band_assisted_nordic_curl: /^(upperarm|lowerarm)_/,
     bird_dog_band: /^(calf|foot|ball|hand|lowerarm|thumb_0\d)_l$/,
+    // Closed round the handle, and flat on the rim up to the wrists.
+    kroc_row: /^(hand|thumb|index|middle|ring|pinky)(_0\d)?_r$/,
+    overhead_plate_carry: /^(lowerarm|hand|thumb|index|middle|ring|pinky)(_0\d)?_[lr]$/,
   }
   it.each(HUNG.flatMap((clip) => (['standard', 'female'] as const).map((a) => [clip, a] as const)))(
     '%s: nothing goes through the %s athlete',
@@ -550,36 +583,9 @@ describe('gear on the athlete', () => {
       const pull = sub([0, consts.envM![1][3], consts.envDims![1]], column(f.propM!, 3))
       expect(pull[1]).toBeGreaterThan(0.5)
       expect(consts.envDims![1]).toBeGreaterThan(f.joints.head[2] + 0.4)
-      // The padded bar lies on the backs of both ankles, so the feet can't come up.
-      const [y, z] = ANKLE_BAR.at
-      const pad: Vec3 = [0, consts.envM![1][3] + y, z]
-      for (const s of ['l', 'r']) {
-        const { [`calf_${s}`]: knee, [`foot_${s}`]: ankle } = f.joints
-        const t = (pad[1] - knee[1]) / (ankle[1] - knee[1])
-        expect(t).toBeGreaterThan(0.6)
-        expect(t).toBeLessThan(0.8)
-        const gap = pad[2] - ANKLE_BAR.r - mix(knee, ankle, t)[2]
-        expect(gap).toBeGreaterThan(0.03)
-        expect(gap).toBeLessThan(0.06)
-        expect(Math.abs(ankle[0])).toBeLessThan(ANKLE_BAR.half - 0.05)
-      }
+      anklesHeld(f, consts.envM![1][3] - ANKLE_BAR.rack)
     })
-    // And it is drawn there, past both ankles.
-    const player = createChalkPlayer(
-      'band_assisted_nordic_curl',
-      MOTION_BASE64.band_assisted_nordic_curl
-    )
-    const [y, z] = ANKLE_BAR.at
-    const pad = meshesForClip(consts)
-      .flatMap((mesh) => drawn(mesh, player.packed(0), (b) => b === 57))
-      .map(({ p }) => p)
-      .filter((p) => {
-        const off = Math.hypot(p[1] - consts.envM![1][3] - y, p[2] - z)
-        return Math.abs(off - ANKLE_BAR.r) < 0.002
-      })
-    expect(pad.length).toBeGreaterThan(30)
-    expect(Math.min(...pad.map((p) => p[0]))).toBeLessThan(0.02 - ANKLE_BAR.half)
-    expect(Math.max(...pad.map((p) => p[0]))).toBeGreaterThan(ANKLE_BAR.half - 0.02)
+    barDrawn('band_assisted_nordic_curl', consts, consts.envM![1][3] - ANKLE_BAR.rack)
   })
 
   it('band bird dog: the band runs from the hand to the foot on the same side', () => {
@@ -592,6 +598,15 @@ describe('gear on the athlete', () => {
       for (const name of ['hand_l', 'calf_r', 'ball_r'])
         expect(len(sub(J[name], frames[0].joints[name]))).toBeLessThan(0.008)
     }
+    // Both ends of the rep rest: no turning round at speed.
+    for (const j of ['thumb_03_r', 'foot_l'])
+      for (let i = 0; i < frames.length - 1; i++) {
+        const [a, b, c] = [-1, 0, 1].map(
+          (k) => frames[(i + k + frames.length - 1) % (frames.length - 1)].joints[j]
+        )
+        expect(len(sub(add(a, c), mul(b, 2)))).toBeLessThan(0.018)
+        if (i < 4 || i >= frames.length - 5) expect(len(sub(c, b))).toBeLessThan(0.003)
+      }
     // It stretches as the leg goes out and the other arm reaches.
     const out = frames[Math.round(frames.length / 2)].joints
     expect(Math.max(...long) - long[0]).toBeGreaterThan(0.25)
@@ -629,5 +644,126 @@ describe('gear on the athlete', () => {
     const y = frames.map(({ joints: J, propM }) => propM![1][3] - J.spine_05[1])
     expect(Math.min(...y)).toBeLessThan(-0.3)
     expect(Math.max(...y)).toBeGreaterThan(0.2)
+  })
+
+  it('kroc row: one heavy dumbbell in the working fist, pulled from below the knee to the ribs', () => {
+    const { frames } = motions.kroc_row
+    for (const { joints: J, propM } of frames) {
+      const off = sub(mix(J.middle_01_r, J.thumb_03_r, 0.5), at(propM!, [...DUMBBELL_CENTRE]))
+      const along = dot(off, column(propM!, 0))
+      expect(Math.abs(along)).toBeLessThan(0.025)
+      expect(len(sub(off, mul(column(propM!, 0), along)))).toBeLessThan(0.045)
+    }
+    const high = frames.map(({ joints: J }) => J.hand_r[2] - J.calf_r[2])
+    expect(Math.min(...high)).toBeLessThan(0)
+    expect(Math.max(...high)).toBeGreaterThan(0.35)
+  })
+
+  it('overhead plate carry: a palm on each side of the plate, arms long, over the shoulders', () => {
+    for (const { joints: J, propM } of motions.overhead_plate_carry.frames) {
+      const centre = column(propM!, 3)
+      expect(centre[2]).toBeGreaterThan(J.head[2] + 0.35)
+      expect(Math.abs(centre[1] - (J.upperarm_l[1] + J.upperarm_r[1]) / 2)).toBeLessThan(0.05)
+      for (const [s, sign] of [
+        ['l', 1],
+        ['r', -1],
+      ] as const) {
+        const [wrist, index, pinky] = ['hand', 'index_01', 'pinky_01'].map((n) => J[`${n}_${s}`])
+        for (const p of [wrist, index, pinky]) {
+          const [x, y, z] = sub(p, centre)
+          expect(x * sign).toBeGreaterThan(0.17)
+          expect(Math.abs(Math.hypot(x, z) - WEIGHT_PLATE.r - 0.017)).toBeLessThan(0.004)
+          expect(Math.abs(y)).toBeLessThan(0.04)
+        }
+        // The palm faces the plate, not away: with it turned in overhead, the thumb is behind.
+        expect(index[1]).toBeGreaterThan(pinky[1] + 0.05)
+        expect(J['thumb_03_' + s][1]).toBeGreaterThan(centre[1] + WEIGHT_PLATE.half)
+        expect(
+          degrees(sub(J['upperarm_' + s], J['lowerarm_' + s]), sub(wrist, J['lowerarm_' + s]))
+        ).toBeGreaterThan(145)
+      }
+    }
+  })
+})
+
+/** The free-weight and bar demos that are a recording and nothing else. */
+const played = (clip: string) => {
+  const motion = decodeMotion(base64ToBytes(MOTION_BASE64[clip]))
+  const frames = Array.from({ length: motion.loopFrames }, (_, i) =>
+    structuredClone(sampleMotion(motion, i / motion.consts.fps, createFrameInputs(motion)))
+  )
+  return { consts: motion.consts, frames }
+}
+
+/** Both fists closed round a bar that runs from right to left, each on its own side. */
+function onBar({ joints: J }: FrameInputs, centre: Vec3, along: Vec3): void {
+  for (const [s, sign] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    const off = sub(mix(J['middle_01_' + s], J['thumb_03_' + s], 0.5), centre)
+    const out = dot(off, along)
+    expect(out * sign).toBeGreaterThan(0.1)
+    expect(out * sign).toBeLessThan(0.35)
+    expect(len(sub(off, mul(along, out)))).toBeLessThan(0.03)
+  }
+}
+
+describe('the recorded reps', () => {
+  it('nordic curl: something holds the ankles down', () => {
+    const { consts, frames } = played('nordic_curl')
+    expect(consts.env).toBe('ankle_bar')
+    const padY = consts.envM![1][3] - consts.envDims![1]
+    for (const f of frames) anklesHeld(f, padY)
+    barDrawn('nordic_curl', consts, padY)
+  })
+
+  it('push press: both hands on a barbell, and the legs drive before the arms press', () => {
+    const { consts, frames } = played('push_press')
+    expect(consts.prop).toBe('barbell')
+    for (const f of frames) onBar(f, at(f.propM!, [...BARBELL_CENTRE]), column(f.propM!, 0))
+    const bend = (a: string, b: string, c: string) =>
+      frames.map(({ joints: J }) =>
+        Math.min(
+          ...['_l', '_r'].map((s) => degrees(sub(J[a + s], J[b + s]), sub(J[c + s], J[b + s])))
+        )
+      )
+    const [knees, elbows] = [bend('thigh', 'calf', 'foot'), bend('upperarm', 'lowerarm', 'hand')]
+    const dip = knees.indexOf(Math.min(...knees))
+    const top = elbows.indexOf(Math.max(...elbows))
+    expect(knees[dip]).toBeLessThan(120)
+    expect(elbows[dip]).toBeLessThan(50)
+    // Legs straight again while the bar is still on its way.
+    const drive = knees.slice(dip, top)
+    const straight = dip + drive.findIndex((k) => k > 170)
+    expect(straight).toBeGreaterThan(dip)
+    expect(elbows[straight]).toBeLessThan(70)
+    expect(elbows[top]).toBeGreaterThan(155)
+    for (const { joints: J } of [frames[dip], frames[top]])
+      expect(Math.abs(J.hand_l[2] - J.hand_r[2])).toBeLessThan(0.03)
+    expect(frames[top].joints.hand_l[2]).toBeGreaterThan(frames[top].joints.head[2] + 0.35)
+  })
+
+  it('toes to bar reaches the bar; the hanging leg raise stops near the hips', () => {
+    const highest = (clip: string) => {
+      const { consts, frames } = played(clip)
+      expect(consts.env).toBe('highbar')
+      for (const f of frames) onBar(f, [0, consts.envM![1][3], consts.envDims![1]], [1, 0, 0])
+      const top = frames.reduce((a, b) => (b.joints.ball_l[2] > a.joints.ball_l[2] ? b : a)).joints
+      for (const { joints: J } of frames)
+        for (const s of ['l', 'r'])
+          expect(
+            degrees(sub(J['thigh_' + s], J['calf_' + s]), sub(J['foot_' + s], J['calf_' + s]))
+          ).toBeGreaterThan(165)
+      return { top, bar: consts.envDims![1] }
+    }
+    const toes = highest('toes_to_bar')
+    for (const s of ['l', 'r']) {
+      const [, y, z] = toes.top['ball_' + s]
+      expect(Math.hypot(y, z - toes.bar)).toBeLessThan(0.14)
+    }
+    const raise = highest('hanging_leg_raise')
+    expect(raise.top.ball_l[2]).toBeGreaterThan(raise.top.pelvis[2])
+    expect(raise.top.ball_l[2]).toBeLessThan(raise.top.head[2])
   })
 })

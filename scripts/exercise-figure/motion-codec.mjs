@@ -107,6 +107,7 @@ export const PROP_KINDS = {
   knee_band: 19,
   chest_band: 20,
   foot_band: 21,
+  weight_plate: 22,
 }
 export const ENV_KINDS = {
   none: 0,
@@ -128,6 +129,7 @@ export const ENV_KINDS = {
   tank: 16,
   cable_station: 17,
   band_post: 18,
+  ankle_bar: 19,
 }
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
@@ -867,7 +869,9 @@ export function encodeMotion(clip, opts = {}) {
                       ? d3 > 0
                       : env === 'cable_station' || env === 'band_post'
                         ? d0 > 0
-                        : true
+                        : env === 'ankle_bar'
+                          ? d0 > 0 && d1 > 0
+                          : true
     if (!dimsOk) {
       throw new Error(`env "${consts.env}" has out-of-range envDims`)
     }

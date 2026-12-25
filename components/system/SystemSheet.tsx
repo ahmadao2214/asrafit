@@ -519,6 +519,7 @@ export function SystemSheet({
       return
     }
 
+    const justOpened = !wasOpenRef.current
     wasOpenRef.current = true
     const getDialogEl = (): HTMLElement | null => {
       const node = dialogRef.current
@@ -528,7 +529,7 @@ export function SystemSheet({
     const activeBefore =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     const initialDialog = getDialogEl()
-    if (activeBefore && (!initialDialog || !initialDialog.contains(activeBefore))) {
+    if (justOpened && activeBefore && (!initialDialog || !initialDialog.contains(activeBefore))) {
       openerRef.current = activeBefore
     }
 
@@ -540,7 +541,11 @@ export function SystemSheet({
       ;(focusables[0] ?? dialogEl).focus()
     }
 
-    focusInside()
+    // Most callers pass a new onOpenChange each render, so this runs on every redraw too. Halfway
+    // through a tap the browser has taken focus from one control and not yet given it to the next.
+    // Taking it then would leave a tapped field without it, and lose what is typed. A frame later
+    // the tap is over, and focus is only outside if the control that had it is gone.
+    if (justOpened) focusInside()
     const rafId =
       typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusInside) : null
 
