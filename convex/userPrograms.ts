@@ -7,7 +7,7 @@ import {
 } from './_generated/server'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { DEFAULT_WEEKS_PER_PHASE, mapUserWeekToTemplateWeek } from './weekMapping'
+import { phasesIn, phaseWeeks, templateWeekAt, weeksOf, type PlanWeeks } from './weekPlan'
 import {
   CATEGORY_UNAVAILABLE_MESSAGE,
   earnedSkillLevel,
@@ -36,7 +36,8 @@ import {
 import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
-import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
+import { athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
+import { isOpenDate } from './targetDate'
 import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
@@ -203,8 +204,12 @@ export const getCurrentProgramState = query({
       // Program duration
       totalProgramWeeks: program.totalProgramWeeks ?? null,
       weeksPerPhase: program.weeksPerPhase ?? null,
+      /** How many weeks each phase has. */
+      phaseWeeks: phaseWeeks(program),
       // When the first game is, from the intake that set the season; null with no set season
       seasonStartsAt,
+      /** The date they train for, YYYY-MM-DD. Null: none, or a plan from before it was kept. */
+      targetDate: program.targetDate ?? null,
       // Sport and category info
       sportName,
       categoryName,
@@ -277,11 +282,10 @@ export const getProgressSummary = query({
     const trainingDaysPerWeek = intake?.preferredTrainingDaysPerWeek ?? 3
 
     // Calculate weeks and blocks completed
-    const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
     const weeksCompleted = hasDayRecord(program)
       ? weeksOfWorkouts(completedSessions, trainingDaysPerWeek)
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
-    const blocksCompleted = Math.floor(weeksCompleted / weeksPerPhase)
+    const blocksCompleted = phasesIn(program, weeksCompleted)
 
     return {
       // Scheduled workout pointer
@@ -427,6 +431,21 @@ export function newPlanAnchors(
   return { calendarAnchors: { GPP: anchor, SPP: anchor, SSP: anchor } }
 }
 
+/**
+ * The date a new plan is for, if it is 1 to 364 days after the plan's first
+ * day. Any other date is left out: a bad date must not lose a signup.
+ */
+function newPlanTargetDate(
+  targetDate: string | undefined,
+  day: AthleteDay,
+  now: number
+): { targetDate?: string } {
+  if (targetDate === undefined) return {}
+  const anchor = newPlanAnchors(day, now).calendarAnchors?.GPP
+  const start = anchor === undefined ? athleteToday({}, now) : new Date(anchor)
+  return isOpenDate(targetDate, isoDate(start)) ? { targetDate } : {}
+}
+
 /** The first launch time, kept the first time it arrives and never in the future. */
 function firstLaunchPatch(
   user: Doc<'users'>,
@@ -481,6 +500,8 @@ export const completeIntake = mutation({
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
     equipmentSetup: v.optional(equipmentSetupValidator),
     weeksUntilSeason: v.optional(v.number()),
+    // The date they train for, YYYY-MM-DD. Left out for "No date yet".
+    targetDate: v.optional(v.string()),
     ageGroup: v.union(v.literal('14-17'), v.literal('18-35'), v.literal('36+')),
     intakeType: v.optional(intakeTypeValidator), // Defaults to "initial"
     // First Run: when the app first opened on this device (ms since epoch).
@@ -652,6 +673,7 @@ export const completeIntake = mutation({
         ageGroup: args.ageGroup,
         totalProgramWeeks: shape.totalProgramWeeks,
         weeksPerPhase: shape.weeksPerPhase,
+        ...newPlanTargetDate(args.targetDate, args, now),
         currentPhase: 'GPP',
         currentWeek: 1,
         currentDay: 1,
@@ -705,10 +727,11 @@ async function trackFillsPlan(
   }
   const [now, next] = await Promise.all([slotsAt(program), slotsAt(track)])
   if (![...now].every((slot) => next.has(slot))) return false
-  const weeksPerPhase = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  const week = templateWeekAt(program, { phase: program.currentPhase, week: program.currentWeek })
+  if (week === undefined) return false
   return await hasStartingTemplate(ctx, track.gppCategoryId, track.skillLevel, yearsOfExperience, {
     phase: program.currentPhase,
-    week: mapUserWeekToTemplateWeek(program.currentWeek, weeksPerPhase),
+    week,
     day: program.currentDay,
   })
 }
@@ -916,7 +939,7 @@ export async function advanceFinishedWorkout(
   }
 
   const counts = workoutCounts(program, intake)
-  const weeks = counts.weeksPerPhase
+  const weeks = counts.weeksIn(program.currentPhase)
   const daysIn = (week: number) => counts.workoutsInWeek({ phase: program.currentPhase, week })
   const days = daysIn(program.currentWeek)
   const finished =
@@ -1141,7 +1164,7 @@ function completedInBlock(
   }[],
   phase: 'GPP' | 'SPP' | 'SSP',
   blockStartedAt: number,
-  weeksPerPhase: number,
+  plan: PlanWeeks,
   runsInPlan?: ReadonlyMap<string, number>,
   wasExtra?: ChangedSlots['wasExtra']
 ): number {
@@ -1155,8 +1178,7 @@ function completedInBlock(
   // counts for each slot it was done in. One done before sessions saved their
   // slot counts beside those, as often as it did before the change.
   const plannedRuns = new Map<number, number>()
-  for (let week = 1; week <= weeksPerPhase; week++) {
-    const templateWeek = mapUserWeekToTemplateWeek(week, weeksPerPhase)
+  for (const templateWeek of weeksOf(plan, phase)) {
     plannedRuns.set(templateWeek, (plannedRuns.get(templateWeek) ?? 0) + 1)
   }
   const done = new Map<string, number>()
@@ -1320,7 +1342,7 @@ async function checkInCount(
     sessions,
     phase,
     program.phaseStartDate,
-    counts.weeksPerPhase,
+    program,
     hasDayRecord(program) ? await runsInPlan(ctx, program, counts, phase) : undefined,
     changedSlots(program, intake)?.wasExtra
   )
@@ -1377,7 +1399,7 @@ export const getReassessmentStatus = query({
 
     // Calculate completion stats
     const intake = await ctx.db.get(program.intakeResponseId)
-    const { weeksPerPhase, workoutsInPhase } = workoutCounts(program, intake)
+    const { weeksIn, workoutsInPhase } = workoutCounts(program, intake)
     const expectedWorkouts = workoutsInPhase(pendingPhase)
 
     const completedCount = await checkInCount(ctx, program, intake, pendingPhase)
@@ -1405,7 +1427,7 @@ export const getReassessmentStatus = query({
         expected: expectedWorkouts,
         completed: completedCount,
         completionRate,
-        weeksPerPhase,
+        weeksPerPhase: weeksIn(pendingPhase),
         blockStartedAt: program.phaseStartDate,
       },
       nextPhase,

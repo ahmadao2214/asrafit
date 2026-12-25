@@ -21,7 +21,7 @@ import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { fingerprintOf } from './trainingDaysChange'
 import { inProgram, parseDate } from './trainingDays'
-import { mapUserWeekToTemplateWeek } from './weekMapping'
+import { templateWeekAt } from './weekPlan'
 import { workoutEquipment } from './workoutEquipment'
 import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
 import { normalizeEquipmentSetup, presetOf, type EquipmentSetup } from '../lib/trainingEquipment'
@@ -211,7 +211,7 @@ export async function resolvedRows(
     athleteDoseProfile(ctx, user._id, program, template.phase),
     loadMaxes(ctx, user._id),
   ])
-  const templateWeek = mapUserWeekToTemplateWeek(week, program.weeksPerPhase)
+  const templateWeek = templateWeekAt(program, { phase: template.phase, week })
   const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
   return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup) : rows
 }
