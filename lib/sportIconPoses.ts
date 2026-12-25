@@ -225,6 +225,21 @@ export function fieldHockey(t: number): IconPose {
   }
 }
 
+/** The bat goes back and taps the ball, which hops off it and rolls back. */
+export function cricket(t: number): IconPose {
+  const hit = 0.5
+  return {
+    bat: {
+      turn: keyframes(t, [0, 0], [0.34, 24, 'out'], [hit, -25, 'in'], [0.62, -31, 'out'], [1, 0]),
+    },
+    ball: {
+      x: keyframes(t, [hit, 0], [0.72, 15, 'out'], [1, 0]),
+      y: -14 * arc(span(t, hit, 0.86)),
+      turn: keyframes(t, [hit, 0], [0.72, 100, 'out'], [1, 0]),
+    },
+  }
+}
+
 /** A slap shot off the tile, and the puck slides back in from the other side. */
 export function iceHockey(t: number): IconPose {
   const hit = 0.32

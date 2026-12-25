@@ -1,4 +1,5 @@
 import { turnedSeam } from '../ballSpiral'
+import { flattenPath } from '../boardInk'
 import { iconMove, type IconPart } from '../sportIconMoves'
 import type { PartPose } from '../sportIconPoses'
 import { SPORT_MARKS } from '../sportMarks'
@@ -55,6 +56,35 @@ describe('sport icon moves', () => {
     const ids = parts.map(({ id }) => id)
     const seen = [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((t) => Object.keys(pose(t)))
     expect(seen.filter((id) => !ids.includes(id))).toEqual([])
+  })
+
+  it('taps the cricket ball with the bat, which never cuts through it', () => {
+    const { parts, pose } = iconMove('cricket')
+    const [bat, ball] = parts
+    const [edge] = flattenPath(bat.layers[0].d)
+    const [px, py] = bat.pivot!
+    const [ballX, ballY] = ball.pivot!
+    const radius = 8.5
+    const moves = Array.from({ length: 199 }, (_, i) => {
+      const now = pose((i + 1) / 200)
+      const a = ((now.bat.turn ?? 0) * Math.PI) / 180
+      const [x, y] = [ballX + (now.ball.x ?? 0), ballY + (now.ball.y ?? 0)]
+      const gap = Math.min(
+        ...edge.points.map(([ex, ey]) => {
+          const [dx, dy] = [ex - px, ey - py]
+          const at = [
+            px + dx * Math.cos(a) - dy * Math.sin(a),
+            py + dx * Math.sin(a) + dy * Math.cos(a),
+          ]
+          return Math.hypot(at[0] - x, at[1] - y) - radius
+        })
+      )
+      return { gap, still: x === ballX && y === ballY }
+    })
+    const hit = moves.findIndex(({ still }) => !still)
+    // Close enough that the two outlines touch as it leaves, and the ball waits until then.
+    expect(moves[hit - 1].gap).toBeLessThan(4)
+    expect(Math.min(...moves.map(({ gap }) => gap))).toBeGreaterThan(-0.5)
   })
 
   it.each(['football', 'rugby'] as const)('%s spirals back to the ball it was', (sport) => {

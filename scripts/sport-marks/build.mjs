@@ -356,7 +356,7 @@ function volleyball() {
   return [body(b.outline), seam(lines.map(b.line).join(''))]
 }
 
-function cricket() {
+function cricketBall() {
   const b = ball({ tip: -24, turn: 30, spin: -20 })
   return [
     body(b.outline),
@@ -365,6 +365,58 @@ function cricket() {
       fine: true,
       dash: [1.2, 2.2],
     }),
+  ]
+}
+
+/**
+ * A bat, because the ball alone was not known for cricket: a long flat blade
+ * with a square toe, its shoulders, the splice running into it, and a thin
+ * handle with a grip. The ball it plays is small beside it.
+ */
+function cricket() {
+  const at = (p) => spinner(33, 45, 49)([45 + p[0], 49 + p[1]])
+  const [grip, blade, top, toe] = [4, 10.8, -47, 46]
+  const right = [
+    ...curve(
+      [
+        [0, top],
+        [grip, top],
+        [grip, top + 4],
+      ],
+      6
+    ),
+    ...curve([
+      [grip, -19],
+      [grip + 0.5, -13],
+      [blade, -9],
+    ]),
+    [blade + 0.5, toe - 5],
+    ...curve(
+      [
+        [blade + 0.5, toe - 5],
+        [blade, toe],
+        [blade - 5, toe],
+      ],
+      6
+    ),
+  ]
+  const left = right.map(([x, y]) => [-x, y]).reverse()
+  const bands = [-40, -33, -26].map((y) => [
+    [-grip, y + 1.5],
+    [grip, y - 1.5],
+  ])
+  const splice = [
+    [-3.4, -14],
+    [0, 8],
+    [3.4, -14],
+  ]
+  const b = ball({ tip: -24, turn: 30, spin: -20, cx: 80, cy: 78, r: 8.5 })
+  return [
+    body(toD([...right, ...left.slice(0, -1)].map(at), true)),
+    seam(bands.map((l) => toD(l.map(at))).join('')),
+    seam(toD(splice.map(at))),
+    body(b.outline),
+    seam(b.line(slice([1, 0, 0]))),
   ]
 }
 
@@ -949,7 +1001,7 @@ export const BALLS = {
   'field-hockey': golfBall(),
   rugby: MARKS.rugby,
   'ultimate-frisbee': MARKS['ultimate-frisbee'],
-  cricket: MARKS.cricket,
+  cricket: cricketBall(),
   'ice-hockey': MARKS['ice-hockey'],
   golf: golfBall(),
 }
