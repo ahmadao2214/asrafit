@@ -1015,6 +1015,7 @@ describe('sharding and affected-flow selection', () => {
         flows: [
           'app-settings',
           'app-tour',
+          'home-weights',
           'settings-legal',
           'settings-telemetry',
           'sign-in',

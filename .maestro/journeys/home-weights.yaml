@@ -43,8 +43,8 @@ url: ${VERIFY_URL}
       id: 'profile-weights-rack-5|5 pounds'
     timeout: 15000
 - swipe:
-    start: SHELF_LEFT
-    end: SHELF_RIGHT
+    start: 33%, 43%
+    end: 67%, 43%
     duration: 600
 - extendedWaitUntil:
     visible:

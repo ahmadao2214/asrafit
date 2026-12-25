@@ -235,6 +235,20 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     expect(view.queryByTestId('profile-weights-rack-other-field')).toBeNull()
   })
 
+  it('takes a typed weight along when they tap Done instead of Add, but not a wrong one', () => {
+    const view = render(<Profile />)
+    const typeAndLeave = (text: string) => {
+      press(view, 'profile-weights-dumbbell')
+      press(view, 'profile-weights-rack-other')
+      fireEvent.changeText(view.getByTestId('profile-weights-rack-other-field'), text)
+      press(view, 'profile-weights-done')
+    }
+    typeAndLeave('250')
+    expect(view.getByLabelText('Dumbbells, Add weights')).toBeTruthy()
+    typeAndLeave('12.5')
+    expect(view.getByLabelText('Dumbbells, 12.5 lb pair')).toBeTruthy()
+  })
+
   it('keeps an adjustable dumbbell on Done, drops it on Remove, and forgets it on Back', () => {
     const view = render(<Profile />)
     press(view, 'profile-weights-dumbbell')

@@ -44,7 +44,6 @@ import {
   MAX_SHEET_WIDTH,
   MUTED_OPACITY,
   Supporting,
-  TextAction,
   hexWithAlpha,
   numeric,
   spaceActivates,
@@ -258,6 +257,8 @@ export interface WeightRackProps {
   unit: RackUnit
   /** Opens the adjustable dumbbell's own page. */
   onAdjustable: () => void
+  /** The other weight they are typing, once it is one that can be added. Leaving adds it too. */
+  onTyped: (lb: number | null) => void
   testID: string
 }
 
@@ -265,7 +266,15 @@ export interface WeightRackProps {
  * A rack of dumbbells or kettlebells. Tap the ones you have, or slide across a set. Every weight
  * is a checkbox, so nothing here needs the slide.
  */
-export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }: WeightRackProps) {
+export function WeightRack({
+  kind,
+  value,
+  onChange,
+  unit,
+  onAdjustable,
+  onTyped,
+  testID,
+}: WeightRackProps) {
   const roles = useSystemRoles()
   const { width: windowWidth } = useWindowDimensions()
   const width = Math.min(MAX_SHEET_WIDTH, windowWidth) - 2 * GUTTER
@@ -345,6 +354,7 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
     if (lb === null) return setDoing({ ...typing, error: typedWeightRule(unit) })
     if (!countOf(value, lb) && isFull(value)) return setDoing({ ...typing, error: FULL_RULE })
     add(lb)
+    onTyped(null)
     setDoing(IDLE)
   }
 
@@ -425,14 +435,12 @@ export function WeightRack({ kind, value, onChange, unit, onAdjustable, testID }
             <OtherWeight
               text={typing.text}
               unit={unit}
-              onChange={(text) =>
-                setDoing({
-                  step: 'typing',
-                  text,
-                  // Once wrong, it clears as soon as it is right
-                  error: typedWeight(text, unit) === null ? typing.error : null,
-                })
-              }
+              onChange={(text) => {
+                const lb = typedWeight(text, unit)
+                onTyped(lb)
+                // Once wrong, it clears as soon as it is right
+                setDoing({ step: 'typing', text, error: lb === null ? typing.error : null })
+              }}
               onSubmit={submit}
               testID={`${testID}-other`}
             />
@@ -535,7 +543,7 @@ function OtherWeight({
   testID: string
 }) {
   return (
-    <XStack flex={1} items="center" justify="center" gap="$3" px="$2" py="$1.5">
+    <XStack flex={1} items="center" justify="center" gap="$2" px="$2" py="$1.5">
       <YStack width={104}>
         <FeedbackField
           label={unit === 'kg' ? 'Weight in kilograms' : 'Weight in pounds'}
@@ -550,15 +558,31 @@ function OtherWeight({
             autoComplete: 'off',
             returnKeyType: 'done',
             submitBehavior: 'submit',
+            // The same for the web, which doesn't know that one
+            blurOnSubmit: false,
             onSubmitEditing: onSubmit,
           }}
           testID={`${testID}-field`}
         />
       </YStack>
       <Body>{unit}</Body>
-      <YStack>
-        <TextAction label="Add" onPress={onSubmit} testID={`${testID}-add`} />
-      </YStack>
+      <Pressable
+        testID={`${testID}-add`}
+        accessibilityRole="button"
+        accessibilityLabel="Add"
+        onPress={onSubmit}
+        style={({ pressed }) => ({
+          minWidth: LOW_SHELF,
+          minHeight: RACK_TOUCH,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? MUTED_OPACITY : 1,
+        })}
+      >
+        <Body fontWeight="600" color="marker" pointerEvents="none">
+          Add
+        </Body>
+      </Pressable>
     </XStack>
   )
 }

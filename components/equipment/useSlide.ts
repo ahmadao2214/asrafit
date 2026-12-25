@@ -9,36 +9,37 @@ export function useSlide(options: SlideOptions) {
   // The responder is made once; it always calls the latest of these
   const live = useRef(options)
   live.current = options
+  const corner = useRef<Point | null>(null)
+  // Where the finger came down. The responder's own start is where it took over.
+  const from = useRef<Point>({ x: 0, y: 0 })
   const { takes } = options
 
   const handlers = useMemo(() => {
-    let corner: Point | null = null
-    // Where the finger came down. The responder's own start is where it took over.
-    let from: Point = { x: 0, y: 0 }
     const inside = ({ x, y }: Point, at: Point) => ({ x: x - at.x, y: y - at.y })
     const measure = (then?: () => void) =>
       (ref.current as unknown as ComponentRef<typeof View> | null)?.measure(
         (_x, _y, _w, _h, x, y) => {
-          corner = { x, y }
+          corner.current = { x, y }
           then?.()
         }
       )
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: ({ nativeEvent: { pageX, pageY } }) => {
-        from = { x: pageX, y: pageY }
-        corner = null
+        from.current = { x: pageX, y: pageY }
+        corner.current = null
         measure()
         return takes === 'any'
       },
       onMoveShouldSetPanResponderCapture: (_, g) =>
         takes === 'any' || (Math.abs(g.dx) > SLIDE_SLOP && Math.abs(g.dx) > Math.abs(g.dy)),
       onPanResponderGrant: () => {
-        const start = () => corner && live.current.onStart(inside(from, corner))
-        if (corner) start()
+        const start = () =>
+          corner.current && live.current.onStart(inside(from.current, corner.current))
+        if (corner.current) start()
         else measure(start)
       },
       onPanResponderMove: ({ nativeEvent: { pageX, pageY } }) => {
-        if (corner) live.current.onMove(inside({ x: pageX, y: pageY }, corner))
+        if (corner.current) live.current.onMove(inside({ x: pageX, y: pageY }, corner.current))
       },
       onPanResponderRelease: () => live.current.onEnd?.(),
       onPanResponderTerminate: () => live.current.onEnd?.(),

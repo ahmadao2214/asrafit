@@ -5,6 +5,7 @@ import { YStack } from 'tamagui'
 import {
   NO_WEIGHTS,
   USUAL_RANGE,
+  addWeights,
   isEmpty,
   setAdjustable,
   type AdjustableRange,
@@ -111,6 +112,8 @@ export function useRackPages({
   // What their kettlebells say on them. Kept while the sheet is: weights are saved in pounds
   const [unit, setUnit] = useState<RackUnit>('lb')
   const titleRef = useRef<ViewInstance>(null)
+  // A weight typed but not added yet. Done and Back take it along
+  const typed = useRef<number | null>(null)
 
   const go = (next: Page, way: 'left' | 'right') => {
     setPage(next)
@@ -125,10 +128,17 @@ export function useRackPages({
 
   const open = (kind: WeightKind) => go({ at: 'rack', kind }, 'right')
   const back = () => {
-    if (page.at === 'adjustable') go({ at: 'rack', kind: page.kind }, 'left')
-    else if (page.at === 'rack') go({ at: 'home' }, 'left')
+    if (page.at === 'adjustable') return go({ at: 'rack', kind: page.kind }, 'left')
+    if (page.at !== 'rack') return
+    const { kind } = page
+    if (typed.current !== null) {
+      onChange({ ...value, [kind]: addWeights(value[kind] ?? NO_WEIGHTS, [typed.current], kind) })
+      typed.current = null
+    }
+    go({ at: 'home' }, 'left')
   }
   const reset = () => {
+    typed.current = null
     setPage({ at: 'home' })
     setFrom(null)
   }
@@ -218,6 +228,7 @@ export function useRackPages({
               onAdjustable={() =>
                 go({ at: 'adjustable', kind, range: owned.adjustable ?? USUAL_RANGE }, 'right')
               }
+              onTyped={(lb) => (typed.current = lb)}
               testID={`${testID}-rack`}
             />
             <ActionButton
