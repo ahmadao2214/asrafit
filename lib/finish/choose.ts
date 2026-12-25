@@ -1,7 +1,9 @@
 /** Which finish a workout gets. The rules and words are in DESIGN.md, "Finish". */
 
-/** The fist bump, the loaded bar breaking the floor, or the cooler going over. */
-export type FinishKind = 'bump' | 'drop' | 'pour'
+import type { SportSlug } from '../sportTokens'
+
+/** The fist bump, a jar that won't open, the loaded bar breaking the floor, or the cooler going over. */
+export type FinishKind = 'bump' | 'jar' | 'drop' | 'pour'
 
 /** What was true before this workout (`workoutFinish.getBeforeFinish`). */
 export interface BeforeFinish {
@@ -46,11 +48,16 @@ export function heavierLift(
   return best
 }
 
-/** The week comes first, then the lift. Not known yet is an ordinary day. */
+/**
+ * The week comes first, then the lift. Not known yet is an ordinary day: the
+ * Bump, and in General Fitness the Jar.
+ */
 export function chooseFinish(
   before: BeforeFinish | null | undefined,
-  lift: HeavierLift | null
+  lift: HeavierLift | null,
+  sport: SportSlug
 ): FinishKind {
   if (before?.week) return 'pour'
-  return before && lift ? 'drop' : 'bump'
+  if (before && lift) return 'drop'
+  return sport === 'general-fitness' ? 'jar' : 'bump'
 }

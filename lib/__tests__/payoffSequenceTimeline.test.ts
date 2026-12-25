@@ -183,7 +183,7 @@ describe('payoff timeline', () => {
 
   it('stands the box under the box jump only', () => {
     const player = createPayoffSequencePlayer({
-      sport: 'general-fitness',
+      sport: 'new-sport',
       categoryId: 2,
     })
     const boxAt: Record<string, number> = {}

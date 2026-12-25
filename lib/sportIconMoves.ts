@@ -49,7 +49,14 @@ const MOVES: Readonly<Record<SportSlug, IconMove>> = {
   soccer: { ms: 520, parts: whole(SPORT_MARKS.soccer), pose: poses.rollForward },
   baseball: { ms: 520, parts: whole(SPORT_MARKS.baseball), pose: poses.rollForward },
   softball: { ms: 520, parts: whole(SPORT_MARKS.softball), pose: poses.rollBack },
-  cricket: { ms: 520, parts: whole(SPORT_MARKS.cricket), pose: poses.rollForward },
+  cricket: {
+    ms: 640,
+    parts: [
+      { id: 'bat', layers: pick(SPORT_MARKS.cricket, 0, 1, 2), pivot: [67, 15] },
+      { id: 'ball', layers: pick(SPORT_MARKS.cricket, 3, 4), pivot: [80, 78] },
+    ],
+    pose: poses.cricket,
+  },
   pickleball: { ms: 520, parts: whole(SPORT_MARKS.pickleball), pose: poses.rollBack },
   volleyball: { ms: 620, parts: whole(SPORT_MARKS.volleyball), pose: poses.volleyball },
   tennis: { ms: 600, parts: whole(SPORT_MARKS.tennis), pose: poses.tennis },

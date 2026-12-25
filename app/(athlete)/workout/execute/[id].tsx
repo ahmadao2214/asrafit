@@ -89,7 +89,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
     }),
     [router, from, direct, onLeave]
   )
-  const screen = useExecuteScreen(sessionId, navigation, { covered: sportPending })
+  const screen = useExecuteScreen(sessionId, navigation, { covered: sportPending, sport })
   // the lift's live form demo; undefined for a lift without a clip or on a device without WebGPU
   const figure = useExecuteDemoFigure(
     screen.info?.demoSlug,
@@ -132,7 +132,15 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
   }
 
   if (screen.status === 'finished' && screen.finish) {
-    return <FinishScreen sport={sport} scheme={scheme} testID="finish" {...screen.finish} />
+    return (
+      <FinishScreen
+        sport={sport}
+        scheme={scheme}
+        athlete={athlete}
+        testID="finish"
+        {...screen.finish}
+      />
+    )
   }
 
   if (screen.status === 'warmup') {
