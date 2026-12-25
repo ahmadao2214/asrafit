@@ -10,6 +10,8 @@ import {
   estimateLoad,
   keepsPlan,
   loadFloor,
+  raiseLimit,
+  rescaleLoad,
   shareOfMax,
   weightIsEachHand,
   type LoadDose,
@@ -249,6 +251,26 @@ describe('convertLoad', () => {
     const weights = [5, 12.5, 47.5, 62.5, 100, 315]
     expect(weights.filter((weight) => convertLoad(weight, TEN, SIX) < weight)).toEqual([])
     expect(weights.filter((weight) => convertLoad(weight, SIX, TEN) > weight)).toEqual([])
+  })
+})
+
+describe('rescaleLoad', () => {
+  it('is convertLoad with no limit on a raise', () => {
+    expect(rescaleLoad(200, TEN, SIX)).toBe(225)
+    expect(rescaleLoad(200, SIX, TEN)).toBe(convertLoad(200, SIX, TEN))
+    expect(rescaleLoad(52.5, TEN, TEN)).toBe(52.5)
+    expect(rescaleLoad(45, SIX, TEN, BARBELL_FLOOR)).toBe(0)
+  })
+})
+
+describe('raiseLimit', () => {
+  it('is 10% or 5 lb more for a harder dose, and nothing more otherwise', () => {
+    expect(raiseLimit(150, TEN, SIX)).toBe(165)
+    expect(raiseLimit(20, TEN, SIX)).toBe(25)
+    expect(raiseLimit(22.5, TEN, SIX)).toBe(25)
+    expect(raiseLimit(150, SIX, SIX)).toBe(150)
+    expect(raiseLimit(150, SIX, TEN)).toBe(150)
+    expect(raiseLimit(150, { reps: '30s' }, SIX)).toBe(150)
   })
 })
 
