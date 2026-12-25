@@ -37,7 +37,7 @@ export const alternatives: Readonly<Record<string, readonly string[]>> = {
   toes_to_bar: ['hanging_leg_raise', 'lying_leg_raise'],
 }
 
-export function restricted(exercise: Exercise) {
+export function restricted(exercise: Pick<Exercise, 'slug' | 'difficulty'>) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 

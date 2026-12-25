@@ -14,8 +14,9 @@
  * - High: Heavier load, more sets, fewer reps, shorter rest, higher RPE
  */
 
-import { workSecondsPerSet, workingLoad } from './doseUnits'
+import { workingLoad } from './doseUnits'
 import { weekSets } from './weekMapping'
+import { workoutMinutes } from '../lib/workoutMinutes'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -1472,6 +1473,8 @@ const CONDITIONING_UNITS: Readonly<Record<string, string>> = {
 
 /** Day 3 uses the existing set logger. One set is one timed effort. */
 export const CONDITIONING_NOTE = 'Conditioning'
+/** Marks a day's last row, the stretch after the lifts. */
+export const COOLDOWN_NOTE = 'Cooldown'
 export const CONDITIONING_INTERVALS: Readonly<
   Record<Phase, { workSeconds: number; rpe: ParameterRange }>
 > = {
@@ -1509,6 +1512,9 @@ export const YOUTH_START_PRIMARY_PERCENT = 0.6
  * not the category matrix's 11-13 reps on 30 seconds.
  */
 const NORDIC_CURLS: ReadonlySet<string> = new Set(['nordic_curl', 'band_assisted_nordic_curl'])
+/** Heavy and explosive lifts and Nordic curls rest two minutes or more. */
+export const needsFullRest = (exercise: { slug: string; tags?: string[]; equipment?: string[] }) =>
+  needsLongRest(getDoseKind(exercise)) || NORDIC_CURLS.has(exercise.slug)
 export const NORDIC_SETS = 3
 export const NORDIC_REPS = 6
 
@@ -1990,14 +1996,11 @@ export function prescribeTemplateExercise(input: {
 // SESSION LENGTH
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** Moving between exercises, setting up, loading the bar. */
-const TRANSITION_MINUTES = 5
-
 /**
- * Minutes a workout takes: every set's work, the rest between sets (none
- * after an exercise's last set, as Execute runs it), plus transitions.
- * Fed the rows the athlete sees (`scaledSets` etc. where present), so the
- * number on the card is the dose on the screen.
+ * Whole minutes a workout takes (`workoutMinutes`), from the rows the athlete
+ * sees (`scaledSets` etc. where present), so the number on the card is the
+ * dose on the screen. A row that isn't done takes no time. The app shows it to
+ * the nearest 5 (`shownMinutes`).
  */
 export function estimateSessionMinutes(
   rows: readonly {
@@ -2007,16 +2010,23 @@ export function estimateSessionMinutes(
     scaledSets?: number
     scaledReps?: string
     scaledRestSeconds?: number
+    section?: string
+    notes?: string
+    percentOf1RM?: number
+    equipmentSkipped?: boolean
   }[]
 ): number {
-  let seconds = 0
-  for (const row of rows) {
-    const sets = row.scaledSets ?? row.sets
-    const reps = row.scaledReps ?? row.reps
-    const rest = row.scaledRestSeconds ?? row.restSeconds
-    seconds += workSecondsPerSet(reps) * sets + rest * Math.max(0, sets - 1)
-  }
-  return Math.round(seconds / 60) + TRANSITION_MINUTES
+  return Math.round(
+    workoutMinutes(
+      rows.map((row) => ({
+        kind: isWarmupRow(row) ? 'warmup' : row.notes === COOLDOWN_NOTE ? 'cooldown' : 'lift',
+        sets: row.equipmentSkipped ? 0 : (row.scaledSets ?? row.sets),
+        reps: row.scaledReps ?? row.reps,
+        restSeconds: row.scaledRestSeconds ?? row.restSeconds,
+        buildUp: row.percentOf1RM !== undefined,
+      }))
+    )
+  )
 }
 
 /**
