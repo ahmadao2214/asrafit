@@ -1230,7 +1230,8 @@ export const startSession = mutation({
       dosedRows(template, exerciseMap, profile, maxes, equipment),
       profile,
       maxes,
-      equipment.setup
+      equipment.setup,
+      userProgram.homeWeights
     )
     const preview = args.previewExerciseIds
     const skipped = new Set(args.skipEquipmentIndices)
@@ -1289,6 +1290,7 @@ export const startSession = mutation({
                       from: row.estimatedFrom,
                     },
                   }),
+                unfitted: row.unfitted,
                 // A lift done with a bar or dumbbells says which, even when it is the
                 // bar: one that doesn't is from before the app asked
                 eachHand:

@@ -42,7 +42,8 @@ import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
-import { equipmentSetupValidator } from './equipmentValidators'
+import { equipmentSetupValidator, homeWeightsValidator } from './equipmentValidators'
+import { changeHomeWeights } from './homeWeights'
 import { placeAthlete, positionWorkoutsLoaded, questionForSport } from './positionCategories'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import {
@@ -97,6 +98,20 @@ export const setEquipmentSetup = mutation({
     if (!program) throw new Error('Program not found')
 
     return await saveEquipmentSetup(ctx, program, args.equipmentSetup)
+  },
+})
+
+/** The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared. */
+export const setHomeWeights = mutation({
+  args: { homeWeights: homeWeightsValidator },
+  handler: async (ctx, args) => {
+    const user = await requireCurrentUser(ctx)
+    const program = await programForUser(ctx, user._id)
+    if (!program) throw new Error('Program not found')
+
+    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights)
+    await ctx.db.patch(program._id, { homeWeights, updatedAt: Date.now() })
+    return homeWeights ?? null
   },
 })
 
