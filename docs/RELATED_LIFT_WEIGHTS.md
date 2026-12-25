@@ -35,7 +35,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 2. A lift with one in each hand needs a pair. A lift held as one weight can use half of a pair.
 3. A lift done with a dumbbell or a kettlebell looks at both. A tie goes to the dumbbell.
 4. If everything they own is lighter, it is their heaviest.
-5. If everything they own is heavier, an adult gets the lightest one when it is one step over at most: 5 lb, or 10% where that is more. Ages 14 to 17 never get a weight over the suggestion. Further over, or with one where the lift needs two, there is no weight, and the exercise changes (below).
+5. If everything they own is heavier, an adult gets the lightest one when it is one step over at most (5 lb, or 10% where that is more) and they can still do its fewest reps with it at the effort planned, by the same formula as every estimated max here. For 8 reps at RPE 7, 70 lb where 65 was planned leaves 5. 25 lb where 20 was planned leaves 2, so it isn't given. Ages 14 to 17 never get a weight over the suggestion. Further over, or with one where the lift needs two, there is no weight, and the exercise changes (below).
 6. If the weight they last lifted is gone, the same rule starts from that weight. If it was itself a fitted weight, it starts from the suggestion behind it (rule 8).
 7. With nothing saved, the suggestion stays as it was.
 8. Lifting a fitted weight as asked doesn't change the suggestion behind it, up or down. The next workout starts from that same suggestion and fits it again. If they buy heavier weights, the suggestion is there for them.
@@ -54,24 +54,25 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 ## When their weights don't match
 
-`convex/gearFit.ts` has every number and list, `convex/fitRows.ts` changes the exercise. It runs wherever a workout is built, after the swaps for missing gear, and only at home with weights saved.
+`convex/gearFit.ts` has every number and list, `convex/fitRows.ts` changes the exercise. It runs wherever a workout is built, after the swaps for missing gear, and only at home with weights saved. One part is for everyone who trains at home without some gear: a bodyweight exercise in place of a weighted one gets a range, such as push-ups for 8–20, also with no weights saved.
 
 | Their weight | Reps | Exercise |
 | --- | --- | --- |
 | Within 10% under | The coach's | The same |
 | Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19. Never over 20 | The same |
 | So light the same effort takes more than 20 reps | Up to 20 | The first harder one on the list (`HARDER`) that their weights fit. If none does, one that comes 10 points closer. If none does, the same |
-| One step over, adults | 5 up to the coach's | The same |
+| One step over, adults, and they can still do the fewest reps with it | 5 up to the coach's. Sets of 5 or fewer keep their reps | The same |
 | Further over, or over at all at ages 14 to 17, or one where it needs two | The coach's | The first home swap they can do. A lunge stays, without weight |
 
 - A bodyweight exercise in place of a weighted one goes up to 20 reps.
+- On a first plan (Novice), the harder exercise is a beginner's one, as Swap recommends. If the list has none, it is more reps.
 - Push-ups replace a dumbbell press only where the heaviest they can use is under 35 lb.
 - A changed exercise keeps its row's sets and rest. No exercise joins a workout twice.
-- **Going back.** Swap offers the replaced exercise first. The app remembers that choice (`homeWeights.keep`) until their weights change.
+- **Going back.** Swap offers the replaced exercise first. The app remembers that choice (`homeWeights.keep`) until their weights change. It doesn't bring back an exercise whose gear they no longer have.
 - **After one step over.** Every set at the coach's reps makes that weight the plan. Five reps or more leaves the plan as it was. Under five, that weight isn't given over a plan again.
 - `reps` always stays the coach's number. The other end is in `repsTo` or `repsFrom`, so an app that doesn't know them shows a normal set.
 
-**For the coach to confirm.** Each is marked `[Coach]` in `gearFit.ts`: 20 as the most reps, also in Sharpen (6–20); the `HARDER` lists and their order; 35 lb for push-ups; 5 lb or 10% as one step, first-year adults included; no going over when the next one down is far off; a dumbbell row, not a reverse plank, for a pull-up; a changed exercise keeping its row's sets and rest.
+**For the coach to confirm.** Each is marked `[Coach]` in `gearFit.ts`: 20 as the most reps, also in Sharpen (6–20); the `HARDER` lists and their order; 35 lb for push-ups; 5 lb or 10% as one step, first-year adults included, and only where 5 reps are still there; only beginner's exercises as the harder ones on a first plan; no going over when the next one down is far off; a dumbbell row, not a reverse plank, for a pull-up; a changed exercise keeping its row's sets and rest.
 
 ## The ratios
 

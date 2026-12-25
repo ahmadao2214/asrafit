@@ -8,7 +8,7 @@ import type { Doc } from './_generated/dataModel'
 import type { ParameterRange } from './intensityScaling'
 import { isWarmupRow } from './intensityScaling'
 import { missingGear } from './equipmentCatalog'
-import { restricted } from './exerciseSelection'
+import { allowsAdvanced, isRecommended, restricted } from './exerciseSelection'
 import {
   CLOSER_BY,
   HARDER,
@@ -20,6 +20,7 @@ import {
 } from './gearFit'
 import { withLoads, type LoadFields, type Rack } from './suggestedLoads'
 import type { EquipmentChange, WorkoutEquipment } from './workoutEquipment'
+import type { SkillLevel } from './programShape'
 
 type Exercise = Doc<'exercises'>
 
@@ -62,18 +63,19 @@ export function changeExercises<R extends FitRow>(
     equipment,
     exercises,
     profile,
-    allowAdvanced,
+    level,
     doseOf,
   }: {
     rack: Rack
     equipment: Pick<WorkoutEquipment, 'setup' | 'swaps' | 'restored'>
     exercises: ReadonlyMap<string, Exercise>
     profile: Parameters<typeof withLoads>[1]
-    allowAdvanced: boolean
+    level: SkillLevel
     doseOf: (index: number, exercise: Exercise) => R
   }
 ): { rows: R[]; was: (R | undefined)[] } {
   const { setup, swaps, restored } = equipment
+  const isAdvancedAllowed = allowsAdvanced(profile, level)
   const keep = new Set(rack.homeWeights.keep)
   // The exercise it replaces stays taken: it is the first one Swap offers
   const used = new Set(rows.flatMap((row) => (isWarmupRow(row) ? [] : [row.exerciseId])))
@@ -83,7 +85,7 @@ export function changeExercises<R extends FitRow>(
     for (const slug of slugs) {
       const exercise = exercises.get(slug)
       if (!exercise || used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
-      if (!allowAdvanced && restricted(exercise)) continue
+      if (!isAdvancedAllowed && restricted(exercise)) continue
       yield loaded(doseOf(index, exercise))
     }
   }
@@ -94,6 +96,7 @@ export function changeExercises<R extends FitRow>(
     let best: { row: R & LoadFields; share: number } | undefined
     let least = weight / now.ownedFit!.suggested + CLOSER_BY
     for (const row of candidates(index, HARDER[now.exercise!.slug])) {
+      if (!isRecommended(row.exercise!, level)) continue
       if (row.isBodyweight || !row.ownedFit) {
         if (isPushUp(row.exercise!.slug) && weight < PUSH_UPS_UNDER) return row
         continue

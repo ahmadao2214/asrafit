@@ -579,6 +579,7 @@ export const forWorkout = query({
       [place, stored?.draft.place ?? usual].map((p) => [placeKey(p), p] as const)
     )
     const workout = workoutIn(source, [...places.values()])
+    const savedDraft = stored && draftNow(workout, stored, planKey)
 
     return {
       slot: completion.slotForClient(slot),
@@ -599,11 +600,11 @@ export const forWorkout = query({
       /** What it opens with while nothing is saved. */
       first: firstDraft(source, usual, plan.plannedOrder),
       saved: stored && {
-        draft: draftNow(workout, stored, planKey),
+        draft: savedDraft!,
         version: stored.version,
         savedBy: stored.savedBy,
         /** The plan changed since: the draft above is the athlete's, carried over to it. */
-        planChanged: stored.planKey !== planKey && !isPlan(stored.draft),
+        planChanged: savedDraft !== stored.draft && !isPlan(stored.draft),
       },
     }
   },

@@ -82,6 +82,13 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(goblet(25, { dumbbell: pair(50), kettlebell: one(35) })).toEqual({
       fit: { suggested: 25 },
     })
+    // Unless the caller says the lightest may be used
+    const row = { slug: 'goblet_squat', suggested: 65, eachHand: false }
+    const owned = { setup: homeWith('dumbbell'), homeWeights: { dumbbell: pair(70, 90) } }
+    expect(fitToOwned({ ...row, ...owned, mayGoOver: (lb) => lb === 70 })).toEqual({
+      weight: 70,
+      fit: { suggested: 65, gear: 'dumbbell' },
+    })
   })
 
   it('rule 7: is left alone when nothing is saved', () => {
@@ -120,9 +127,7 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(benchPair(45, range(2))?.weight).toBe(45)
     expect(benchPair(10, range(2))?.weight).toBe(10)
     expect(benchPair(60, range(2))?.weight).toBe(52.5)
-    // One step over it, for an adult
-    expect(benchPair(5, range(2))?.weight).toBe(10)
-    expect(benchPair(4, range(2))).toEqual({ fit: { suggested: 4 } })
+    expect(benchPair(5, range(2))).toEqual({ fit: { suggested: 5 } })
     expect(benchPair(45, range(1))?.weight).toBeUndefined()
     expect(goblet(45, range(1))?.weight).toBe(45)
     const withFixed = { dumbbell: { ...range(2).dumbbell, ...pair(55) } }
@@ -874,11 +879,11 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
       [25, REACHED],
       [25, 7],
     ])
-    // One step over the new plan, for 5 to 8 reps: they did 7
-    expect(seen(await missed.next('GPP'))).toEqual([25, 20])
+    // 25 is too much over the new plan for 5 reps with some left
+    expect(seen(await missed.next('GPP'))).toEqual([undefined, 20])
     const lighter = await with25s()
     await lighter.next('GPP')
     await lighter.lift([[20, REACHED]])
-    expect(seen(await lighter.next('GPP'))).toEqual([25, 20])
+    expect(seen(await lighter.next('GPP'))).toEqual([undefined, 20])
   })
 })

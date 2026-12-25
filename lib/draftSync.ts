@@ -94,12 +94,15 @@ export type News =
   | { is: 'known'; sync: DraftSync }
 
 /**
- * The server's draft against the phone's. `plan` is the plan the draft on screen
+ * The server's draft against the phone's. `planKey` is the plan the draft on screen
  * was made on. `first` is what the workout opens with when nothing is saved.
+ *
+ * Other weights or a new max can change the plan's rows without another `planKey`. A draft
+ * that breaks a rule on them could be neither saved nor started, so it is carried over too.
  */
 export function onServer(
   workout: Workout,
-  phone: { sync: DraftSync; planKey: string; device: string },
+  phone: { sync: DraftSync; draft: Draft; planKey: string; device: string },
   server: ServerDraft,
   first: Draft
 ): News {
@@ -120,18 +123,20 @@ export function onServer(
     // This phone's own save, heard here before its answer
     if (isSame(mine.draft, saved.draft)) return { is: 'known', sync: startSync(saved.version) }
   }
-  if (server.planKey !== planKey) {
-    if (!mine) {
-      const draft = saved?.draft ?? first
-      const note = saved?.planChanged ? 'new plan' : null
-      return { is: 'adopt', draft, sync: startSync(saved?.version ?? 0), note }
-    }
-    const version = Math.max(sync.version, saved?.version ?? 0)
-    const draft = onNewPlan(workout, mine.draft)
-    const carried: Unsaved = { draft, planKey: server.planKey }
-    return { is: 'carry', draft, sync: { is: 'waiting', version, mine: carried }, note: 'new plan' }
+  const isNewPlan = server.planKey !== planKey
+  if (isNewPlan && !mine) {
+    const draft = saved?.draft ?? first
+    const note = saved?.planChanged ? 'new plan' : null
+    return { is: 'adopt', draft, sync: startSync(saved?.version ?? 0), note }
   }
-  return { is: 'nothing' }
+  const before = mine?.draft ?? phone.draft
+  if (!isNewPlan && !brokenRule(workout, before)) return { is: 'nothing' }
+  const draft = onNewPlan(workout, before)
+  // The plan itself breaks one: there is nothing to carry over
+  if (!isNewPlan && isSame(draft, before)) return { is: 'nothing' }
+  const version = Math.max(sync.version, saved?.version ?? 0)
+  const carried: Unsaved = { draft, planKey: server.planKey }
+  return { is: 'carry', draft, sync: { is: 'waiting', version, mine: carried }, note: 'new plan' }
 }
 
 /** A change this phone kept because the server never got it. */
@@ -170,7 +175,7 @@ export function openingDraft(
   const isSentBefore =
     !!kept && saved?.savedBy === device && [...(kept.sent ?? []), kept.draft].some(isSavedOne)
   const isNewest = kept && (kept.version === version || isSentBefore)
-  const isSamePlan = kept?.planKey === planKey
+  const isSamePlan = kept?.planKey === planKey && !brokenRule(workout, kept.draft)
   const draft = kept && (isSamePlan ? kept.draft : onNewPlan(workout, kept.draft))
   // One the rules no longer allow could be neither saved nor started
   if (draft && isNewest && !brokenRule(workout, draft)) {

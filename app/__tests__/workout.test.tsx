@@ -944,6 +944,37 @@ describe('A workout', () => {
         expect(mockStart).toHaveBeenCalledTimes(1)
       })
 
+      it('saves them when the screen is left with the rack open (regression)', async () => {
+        const openRack = async () => {
+          const view = await renderRoute()
+          await press(view, 'workout-place-open')
+          await press(view, 'workout-weights-dumbbell')
+          await press(view, 'workout-weights-rack-30')
+          return view
+        }
+        const sent = [[{ homeWeights: pairs(10, 25, 30) }]]
+        const view = await openRack()
+        let stored = (_: unknown) => {}
+        mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
+        mockFocused = false
+        await act(async () => view.rerender(<WorkoutRoute />))
+        expect(mockSetWeights.mock.calls).toEqual(sent)
+        mockFocused = true
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await start(view)
+        expect(mockStart).not.toHaveBeenCalled()
+        await act(async () => stored(null))
+        // Opened again, it starts on its own page
+        await press(view, 'workout-place-open')
+        expect(view.getByTestId('workout-weights-dumbbell', HIDDEN)).toBeTruthy()
+        await act(async () => view.unmount())
+
+        mockSetWeights.mockClear()
+        const closed = await openRack()
+        await act(async () => closed.unmount())
+        expect(mockSetWeights.mock.calls).toEqual(sent)
+      })
+
       it('keeps them when the save fails, and tries again when asked', async () => {
         mockSetWeights.mockRejectedValueOnce(new Error('offline'))
         const view = await renderRoute()

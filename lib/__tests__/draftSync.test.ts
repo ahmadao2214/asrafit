@@ -12,7 +12,15 @@ import {
   type Unsaved,
   withSent,
 } from '../draftSync'
-import { edit, mainRows, onNewPlan, planDraft, rowsOf, type Draft } from '../workoutDraft'
+import {
+  brokenRule,
+  edit,
+  mainRows,
+  onNewPlan,
+  planDraft,
+  rowsOf,
+  type Draft,
+} from '../workoutDraft'
 
 const workout = workoutFixture('lower')
 const first = planDraft(GYM)
@@ -90,7 +98,12 @@ const server = (over: Partial<NonNullable<ServerDraft['saved']>> = {}, planKey =
   saved: { draft: three, version: 4, savedBy: DEVICE, planChanged: false, ...over },
 })
 const hear = (sync: DraftSync, news: ServerDraft) =>
-  onServer(workout, { sync, planKey: 'plan', device: DEVICE }, news, first)
+  onServer(
+    workout,
+    { sync, draft: unsavedIn(sync)?.draft ?? three, planKey: 'plan', device: DEVICE },
+    news,
+    first
+  )
 
 describe('news from the server', () => {
   it('is nothing while both sides agree', () => {
@@ -226,10 +239,12 @@ describe('opening a workout', () => {
     expect(open(server({ draft: three, version: 5 }), { ...kept, sent }).draft).toBe(two)
   })
 
-  it('lets it go when the rules no longer allow it', () => {
+  it('carries it over when the rules no longer allow it, and says so', () => {
     const rows = { [squat]: { sets: { n: 99, held: true } } }
     const draft = { ...two, hand: { ...two.hand, rows } }
-    expect(open(server(), { ...kept, draft }).draft).toBe(three)
+    const carried = open(server(), { ...kept, draft })
+    expect(carried).toMatchObject({ draft: onNewPlan(workout, draft), note: 'new plan' })
+    expect(brokenRule(workout, carried.draft)).toBeNull()
   })
 
   it('lets it go when another phone saved since, or the workout was finished', () => {

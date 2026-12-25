@@ -7,7 +7,7 @@ import type { Doc } from './_generated/dataModel'
 import { byUse, familyOf } from './exerciseFamilies'
 import { exerciseDose } from './doses'
 import { missingGear } from './equipmentCatalog'
-import { allowsAdvanced, restricted } from './exerciseSelection'
+import { allowsAdvanced, isRecommended, restricted } from './exerciseSelection'
 import {
   COOLDOWN_NOTE,
   isWarmupRow,
@@ -147,10 +147,7 @@ export function choicesFor(
     .map((exercise) => ({
       ...movementOf(exercise, choiceDose(exercise, profile)),
       needs: missingGear(exercise, setup),
-      // A first plan is given beginner exercises only
-      recommended:
-        !cantLoad.has(exercise.slug) &&
-        (profile.skillLevel !== 'Novice' || exercise.difficulty === 'beginner'),
+      recommended: !cantLoad.has(exercise.slug) && isRecommended(exercise, profile.skillLevel),
     }))
 }
 

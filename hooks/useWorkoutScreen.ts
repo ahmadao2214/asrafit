@@ -160,7 +160,7 @@ export function useWorkoutScreen(
   )
   // The rows of other weights are on their way: a start now would send the ones before them
   const rack = useRackSaving(editing?.homeWeights, editing?.screen.sheet.is === 'place')
-  const isRackSaving = !!editing && rack?.step === 'saving'
+  const isRackSaving = !!editing && (rack?.step === 'changing' || rack?.step === 'saving')
   const howTo = useHowTo(editing, id, slot, now)
 
   // ── Started, locked or moved: the same rows, to read ─────────────────────

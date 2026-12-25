@@ -13,8 +13,10 @@ import {
   type SyncEvent,
 } from './draftSync'
 import {
+  brokenRule,
   isSame,
   minutesShown,
+  onNewPlan,
   placeKey,
   rowsOf,
   shownRows,
@@ -118,9 +120,16 @@ export function openEditing(server: ServerWorkout, device: string, kept: Kept | 
   }
 }
 
+/** Undo can bring back a draft from before the weights changed the rows under it. */
+const allowed = (workout: Workout, screen: WorkoutScreenState): WorkoutScreenState =>
+  brokenRule(workout, screen.draft)
+    ? { ...screen, draft: onNewPlan(workout, screen.draft) }
+    : screen
+
 function onScreen(editing: Editing, event: WorkoutEvent): Editing {
   const { workout, screen, planKey } = editing
-  const next = workoutStep(workout, screen, event)
+  const stepped = workoutStep(workout, screen, event)
+  const next = event.type === 'UNDO' ? allowed(workout, stepped) : stepped
   if (next === screen) return editing
   if (isSame(next.draft, screen.draft)) return { ...editing, screen: next }
   const mine = { draft: next.draft, planKey }
@@ -151,7 +160,12 @@ function fromServer(editing: Editing, server: ServerWorkout, device: string): Ed
     planKey: server.planKey,
     homeWeights: server.homeWeights,
   }
-  const news = onServer(next.workout, { sync, planKey, device }, server, server.first)
+  const news = onServer(
+    next.workout,
+    { sync, draft: screen.draft, planKey, device },
+    server,
+    server.first
+  )
   switch (news.is) {
     case 'nothing':
       return next

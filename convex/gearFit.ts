@@ -85,9 +85,18 @@ export function isFarTooLight(dose: FitDose, planned: number, owned: number): bo
   return reps !== null && reps > MOST_REPS
 }
 
-/** The heaviest an adult may be given for a planned weight when they own nothing lighter. */
-export const mostOver = (planned: number) =>
-  planned + Math.max(TOO_HEAVY_BY.lb, planned * TOO_HEAVY_BY.share)
+/**
+ * Whether an adult who owns nothing lighter may be given a weight over the
+ * planned one: one step at most, and only where the fewest reps asked are still
+ * there at the effort planned. A small weight has no such step: 5 lb more than
+ * 20 can be more than they could lift at all.
+ */
+export function mayGoOver(dose: FitDose, planned: number, owned: number): boolean {
+  if (owned > planned + Math.max(TOO_HEAVY_BY.lb, planned * TOO_HEAVY_BY.share)) return false
+  const count = countOf(dose.reps)
+  const reps = sameEffortReps(dose, planned, owned)
+  return !!count && reps !== null && reps >= Math.min(LEAST_REPS, count.n)
+}
 
 /** The other end of a row's reps, in the unit `reps` is in. `reps` itself stays the coach's. */
 export interface RepsRange {

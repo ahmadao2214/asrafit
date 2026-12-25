@@ -1,5 +1,13 @@
 import { GYM, HOME, workoutFixture } from '../../jest/workoutFixture'
-import { mainRows, minutesShown, placeKey, planDraft, rowsOf, type Draft } from '../workoutDraft'
+import {
+  brokenRule,
+  mainRows,
+  minutesShown,
+  placeKey,
+  planDraft,
+  rowsOf,
+  type Draft,
+} from '../workoutDraft'
 import {
   detailOf,
   editingStep,
@@ -13,6 +21,7 @@ import {
   type RowDetail,
   type ServerWorkout,
 } from '../workoutEditing'
+import { startSync } from '../draftSync'
 import type { WorkoutEvent } from '../workoutScreenState'
 import {
   changeCost,
@@ -107,6 +116,59 @@ describe('a workout being changed', () => {
     expect([GYM, HOME].map((place) => hasPlace(next, place))).toEqual([true, false])
     const again = run(next, news({ planKey: 'plan 2', places: [placeOf(HOME)] }))
     expect(hasPlace(again, HOME)).toBe(true)
+  })
+
+  // New weights or a new max: the plan's key stays, and a row is now what the athlete added
+  const addedTo = (editing: Editing) => rowsIn(editing).find((row) => row.from === 'hand')!
+  const nowPlanned = (editing: Editing) => {
+    const mine = addedTo(editing).slug
+    const at = placeOf(GYM)
+    const rows = at.plan.rows.map((row) => (row.id === squat.id ? { ...row, slug: mine } : row))
+    return { mine, places: [{ ...at, plan: { ...at.plan, rows } }] }
+  }
+  const withOneMore = (editing: Editing) => {
+    const taken = new Set(rowsIn(editing).map((row) => row.slug))
+    const free = whole.places[placeKey(GYM)].choices.find(
+      (one) => one.recommended && one.needs.length === 0 && !taken.has(one.slug)
+    )!
+    // Room for it first
+    const out = act({ type: 'REMOVE', id: rowsIn(editing)[1].id })
+    const added = run(editing, out, act({ type: 'ADD', slug: free.slug }))
+    expect(addedTo(added).slug).toBe(free.slug)
+    return added
+  }
+
+  it('has an added exercise once when the plan gets the same one, and says so (regression)', () => {
+    const added = withOneMore(opened)
+    const { mine, places } = nowPlanned(added)
+    expect(rowsIn(added).map((row) => row.slug)).toContain(mine)
+    const next = run(added, news({ places }))
+    expect(rowsIn(next).filter((row) => row.slug === mine)).toHaveLength(1)
+    expect(lineOf(next).text).toBe(PLAN_CHANGED_NOTE)
+    // So the change is saved, and Start isn't refused
+    expect(next.sync).toMatchObject({ is: 'waiting', mine: { draft: next.screen.draft } })
+    expect(brokenRule(next.workout, next.screen.draft)).toBeNull()
+
+    // The same with nothing left to save, and with a change the phone kept
+    const stored = { ...added, sync: startSync(3) }
+    const theirs = saved(next.screen.draft, { savedBy: DEVICE, planChanged: true })
+    const heard = run(stored, news({ places, saved: theirs }))
+    expect(heard.notice).toBe(PLAN_CHANGED_NOTE)
+    expect(rowsIn(heard)).toEqual(rowsIn(next))
+    const kept = { draft: added.screen.draft, planKey: 'plan', version: 0 }
+    const again = openEditing(server({ places }), DEVICE, kept)
+    expect(rowsIn(again)).toEqual(rowsIn(next))
+    expect(again.notice).toBe(PLAN_CHANGED_NOTE)
+  })
+
+  it('can’t undo to a workout that has one exercise twice (regression)', () => {
+    const added = withOneMore(opened)
+    const { mine, places } = nowPlanned(added)
+    const { id } = addedTo(added)
+    const taken = run(added, act({ type: 'REMOVE', id }), news({ places }))
+    expect(taken.screen.past.length).toBeGreaterThan(0)
+    const back = run(taken, act({ type: 'UNDO' }))
+    expect(rowsIn(back).filter((row) => row.slug === mine)).toHaveLength(1)
   })
 
   it('can still undo to a place from before their weights changed (regression)', () => {

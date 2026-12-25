@@ -8,7 +8,6 @@ import type { Doc } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import type { homeWeightsValidator, ownedFitValidator } from './equipmentValidators'
 import { weightKindsFor, type WeightKind } from './equipmentCatalog'
-import { mostOver } from './gearFit'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 
 /** As saved, with the exercises they swapped back to (`keep`). */
@@ -127,21 +126,20 @@ function lightestOver(owned: OwnedWeights, least: number, hands: 1 | 2): number 
 
 /**
  * A suggested weight as one the athlete owns: the heaviest at or under it. When
- * all they own is over it, the lightest, if that is one step at most and under
- * `tooHeavy`. No `weight` when it is further off, or they have one and the lift
- * needs two. Null leaves the suggestion alone: at the gym, for a lift
- * done without dumbbells or kettlebells, or where they haven't said what they own.
+ * all they own is over it, the lightest, if `mayGoOver` allows that one. No
+ * `weight` when it doesn't, or they have one and the lift needs two. Null
+ * leaves the suggestion alone: at the gym, for a lift done without dumbbells or kettlebells, or where they haven't said what they own.
  */
 export function fitToOwned(input: {
   slug: string
   suggested: number
   eachHand: boolean
-  /** From this weight up nothing over the suggestion is given. 0 at ages 14 to 17. */
-  tooHeavy?: number
+  /** Whether a weight over the suggestion may be given. Left out, none may. */
+  mayGoOver?: (weight: number) => boolean
   setup: EquipmentSetup
   homeWeights: HomeWeights | undefined
 }): { weight?: number; fit: OwnedFit } | null {
-  const { slug, suggested, tooHeavy = Infinity, setup, homeWeights } = input
+  const { slug, suggested, mayGoOver = () => false, setup, homeWeights } = input
   if (setup.mode !== 'home' || !homeWeights) return null
   const hands = input.eachHand ? 2 : 1
   // Weights of a kind they no longer pick stay saved, unused
@@ -170,10 +168,14 @@ export function fitToOwned(input: {
     (owned) => lightestOver(owned, suggested, hands),
     (a, b) => a < b
   )
-  if (over && over.weight < tooHeavy && over.weight <= mostOver(suggested)) {
+  if (over && mayGoOver(over.weight)) {
     return { weight: over.weight, fit: { suggested, gear: over.gear } }
   }
-  const needsTwo =
-    hands === 2 && kinds.some((kind) => heaviestUnder(homeWeights[kind]!, mostOver(suggested), 1))
+  const isOneEnough = (owned: OwnedWeights) => {
+    if (heaviestUnder(owned, suggested, 1) !== undefined) return true
+    const lightest = lightestOver(owned, suggested, 1)
+    return lightest !== undefined && mayGoOver(lightest)
+  }
+  const needsTwo = hands === 2 && kinds.some((kind) => isOneEnough(homeWeights[kind]!))
   return { fit: { suggested, ...(needsTwo && { needsTwo }) } }
 }

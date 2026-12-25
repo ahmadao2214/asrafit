@@ -42,6 +42,12 @@ export function restricted(exercise: Pick<Exercise, 'slug' | 'difficulty'>) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 
+/** What the app picks or puts first for them. A first plan is given beginner exercises only. */
+export const isRecommended = (
+  exercise: Pick<Exercise, 'difficulty'>,
+  level: SkillLevel | undefined
+) => level !== 'Novice' || exercise.difficulty === 'beginner'
+
 function candidateSlugs(exercise: Exercise) {
   const { easier, harder } = exercise.progressions ?? {}
   return [...(alternatives[exercise.slug] ?? []), easier, harder]

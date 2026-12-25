@@ -32,6 +32,7 @@ export async function athlete(years = 3) {
         slug: e.slug,
         tags: e.tags,
         equipment: e.equipment,
+        difficulty: e.difficulty,
       })
     }
     const template = (day: number) =>

@@ -57,14 +57,17 @@ export function PlaceSheet({
   const { page } = pages
   const isOnRack = page !== null
   const send = rack?.send
-  // Leaving a rack saves it, whichever way they left
+  // Leaving a rack saves it. `useRackSaving` does when the whole sheet goes
   useEffect(() => {
     if (!isOnRack) send?.()
   }, [isOnRack, send])
-  const close = () => {
+  // Leaving the screen closes the sheet from outside, whatever page it is on
+  useEffect(() => {
+    if (open || !isOnRack) return
+    // Takes a weight still being typed along
+    pages.back()
     pages.reset()
-    onClose()
-  }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const kinds = rack
     ? WEIGHT_KINDS.filter((kind) => place.mode === 'home' && place.gear.includes(kind))
@@ -90,7 +93,7 @@ export function PlaceSheet({
         if (next) return
         // Escape and a tap outside leave a rack for this sheet's own page, like Back
         if (page) pages.back()
-        else close()
+        else onClose()
       }}
       sport={sport}
       scheme={scheme}
@@ -104,7 +107,7 @@ export function PlaceSheet({
         <TextAction
           label="Close"
           accessibilityLabel="Close where you train"
-          onPress={close}
+          onPress={onClose}
           testID="workout-place-close"
         />
       }

@@ -30,12 +30,7 @@ import {
   type EquipmentChange,
   type WorkoutEquipment,
 } from './workoutEquipment'
-import {
-  allowsAdvanced,
-  ExerciseUnavailable,
-  loadTemplateExercises,
-  selectExercises,
-} from './exerciseSelection'
+import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
 import { changeExercises } from './fitRows'
 import { bodyweightRange, type RepsRange } from './gearFit'
 import { hasWeightsAt, type HomeWeights } from './homeWeights'
@@ -196,7 +191,7 @@ export function fittedRows(
     equipment: plan,
     exercises,
     profile,
-    allowAdvanced: allowsAdvanced(profile, level),
+    level,
     doseOf,
   })
 }

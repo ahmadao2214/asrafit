@@ -69,7 +69,6 @@ export function equipmentChoices(
     new Set(selected.filter((_, i) => !!warmup[i] === isWarmup).map((exercise) => exercise._id))
   const usedBy = { warmup: inUse(true), main: inUse(false) }
   const rack = plan && rackAt(plan)
-  const keep = new Set(rack?.homeWeights.keep)
   return selected.map((source, index) => {
     const used = warmup[index] ? usedBy.warmup : usedBy.main
     if (!plan || plan.setup.mode === 'gym') return { exercise: source }
@@ -89,7 +88,7 @@ export function equipmentChoices(
           !restricted(candidate) &&
           missingGear(candidate, plan.setup).length === 0
       )
-    const restored = !!replacement && (plan.restored.has(index) || keep.has(source.slug))
+    const restored = !!replacement && plan.restored.has(index)
     const exercise = restored ? source : (replacement ?? source)
     used.add(exercise._id)
     const equipmentChange: EquipmentChange = {

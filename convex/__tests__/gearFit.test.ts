@@ -9,7 +9,7 @@ import type { Doc } from '../_generated/dataModel'
 import {
   bodyweightRange,
   isFarTooLight,
-  mostOver,
+  mayGoOver,
   rangedReps,
   repsRange,
   sameEffortReps,
@@ -25,6 +25,13 @@ import {
   type Edit,
   type Workout,
 } from '../../lib/workoutDraft'
+import {
+  editingStep,
+  openEditing,
+  startOf,
+  type EditingEvent,
+  type ServerWorkout,
+} from '../../lib/workoutEditing'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
 
 const pair = (...weights: number[]): HomeWeights => ({
@@ -57,10 +64,18 @@ describe('the reps with a weight that is not the planned one', () => {
   })
 
   it('goes down to 5 with one step too much, never up', () => {
-    expect(repsRange(EIGHT, 20, 25)).toEqual({ repsFrom: 5 })
-    expect(repsRange({ ...EIGHT, reps: '5' }, 20, 25)).toEqual({})
-    // One step: 5 lb, or 10% where that is more
-    expect([mostOver(20), mostOver(100)]).toEqual([25, 110])
+    expect(repsRange(EIGHT, 65, 70)).toEqual({ repsFrom: 5 })
+  })
+
+  it('goes over the plan only where 5 reps are still there at the same effort', () => {
+    expect(mayGoOver(EIGHT, 65, 70)).toBe(true)
+    // 5 lb is too much of a small weight: 25 lb is 2 reps to failure for someone on 20 for 8
+    expect(mayGoOver(EIGHT, 20, 25)).toBe(false)
+    expect(mayGoOver({ ...EIGHT, reps: '12' }, 5, 10)).toBe(false)
+    // More than one step, no reps to drop, and nothing to work it out from
+    expect(mayGoOver({ ...EIGHT, reps: '15' }, 65, 75)).toBe(false)
+    expect(mayGoOver({ ...EIGHT, reps: '5' }, 100, 105)).toBe(false)
+    expect(mayGoOver({ reps: '8' }, 65, 70)).toBe(false)
   })
 
   it('is said in the unit of the row', () => {
@@ -71,16 +86,25 @@ describe('the reps with a weight that is not the planned one', () => {
   })
 })
 
-type Who = { age: '14-17' | '18-35'; years: number; maxes: [number, number, number] }
+type Who = {
+  age: '14-17' | '18-35'
+  years: number
+  maxes: [number, number, number]
+  level?: 'Novice'
+}
 const TRAINED: Who = { age: '18-35', years: 3, maxes: [275, 180, 335] }
 const NEW: Who = { age: '18-35', years: 0.5, maxes: [95, 65, 115] }
 const TEEN: Who = { ...NEW, age: '14-17' }
 
-async function athome({ age, years, maxes }: Who, homeWeights?: HomeWeights) {
+async function athome({ age, years, maxes, level }: Who, homeWeights?: HomeWeights) {
   const a = await athlete(years)
   await a.t.run(async (ctx) => {
     const program = (await ctx.db.query('user_programs').first())!
-    await ctx.db.patch(program._id, { ageGroup: age, equipmentSetup: HOME })
+    await ctx.db.patch(program._id, {
+      ageGroup: age,
+      equipmentSetup: HOME,
+      ...(level && { skillLevel: level }),
+    })
     await ctx.db.patch(program.intakeResponseId, { ageGroup: age })
   })
   for (const [i, exerciseSlug] of ['back_squat', 'bench_press', 'trap_bar_deadlift'].entries()) {
@@ -105,6 +129,7 @@ type Shown = {
   isBodyweight?: boolean
   targetWeight?: number
   eachHand?: boolean
+  ownedFit?: { suggested: number }
 }
 const words = (row: Shown) =>
   [
@@ -166,6 +191,17 @@ describe('a workout with weights that don’t match', () => {
     expect(fitted.filter((_, i) => i !== 5)).toEqual(work(plain).filter((_, i) => i !== 5))
   })
 
+  it('gives a first plan only the harder exercises Swap would, else more reps', async () => {
+    const a = await athome({ ...TRAINED, level: 'Novice' }, pair(5, 10, 15, 20, 25))
+    expect((await shown(a)).slice(0, 4)).toEqual([
+      'push_up 8–20 @ bodyweight',
+      // A diamond push-up, a split squat and a single-leg deadlift are for later
+      'db_bench_press 8–20 @ 25 x2',
+      'goblet_squat 13–20 @ 25',
+      'kickstand_rdl 8–20 @ 25 x2',
+    ])
+  })
+
   it('one where it needs two: an exercise done with one', async () => {
     expect(await shown(await athome(TRAINED, one(25)))).toEqual([
       'decline_push_up 8–20 @ bodyweight',
@@ -178,18 +214,23 @@ describe('a workout with weights that don’t match', () => {
     ])
   })
 
-  it('too heavy: an adult does fewer reps one step over, ages 14 to 17 never go over', async () => {
+  it('too heavy: fewer reps where an adult still has 5 in them, else another exercise', async () => {
+    // The goblet squat wants 55 for 13. The deadlift and the presses are too far off
+    const strong = await shown(await athome(TRAINED, pair(60)))
+    expect(strong[2]).toBe('goblet_squat 5–13 @ 60')
+    expect(await shown(await athome({ ...TRAINED, age: '14-17' }, pair(60)))).not.toContain(
+      strong[2]
+    )
     const lighter = [
       'push_up 8–20 @ bodyweight',
       'incline_push_up 8–20 @ bodyweight',
       'bodyweight_squat 12–20 @ bodyweight',
     ]
     const adult = await shown(await athome(NEW, pair(25)))
-    // Ten over the 15 it wants is no step: only the deadlift, five over, keeps its place
-    expect(adult.slice(0, 4)).toEqual([...lighter, 'romanian_deadlift 5–10 @ 25 x2'])
+    // 25 is only 5 lb over the deadlift's 20, and still more than 10 reps of 20 leave room for
+    expect(adult.slice(0, 4)).toEqual([...lighter, 'single_leg_glute_bridge 8–20 @ bodyweight'])
     expect(adult[6]).toBe('reverse_lunge 8–20 @ bodyweight')
-    const teen = await shown(await athome(TEEN, pair(25)))
-    expect(teen.slice(0, 4)).toEqual([...lighter, 'single_leg_glute_bridge 8–20 @ bodyweight'])
+    expect(await shown(await athome(TEEN, pair(25)))).toEqual(adult)
   })
 
   it('never gives ages 14 to 17 more than the lift wants, whatever they own or go back to', async () => {
@@ -218,10 +259,11 @@ describe('a workout with weights that don’t match', () => {
 
 /** What the workout screen reads, and a start of what it shows. */
 async function page(a: Athlete, day = 1) {
-  const read = (await a.me.query(api.workoutDrafts.forWorkout, {
+  const which = {
     templateId: a.ids.templates[day - 1],
-    slot: { phase: 'GPP', week: 1, day },
-  }))!
+    slot: { phase: 'GPP' as const, week: 1, day },
+  }
+  const read = (await a.me.query(api.workoutDrafts.forWorkout, which))!
   const workout: Workout = {
     athlete: read.athlete,
     places: Object.fromEntries(read.places.map((at) => [placeKey(at.place), at.plan])),
@@ -229,8 +271,7 @@ async function page(a: Athlete, day = 1) {
   const draft = planDraft(HOME)
   const startAs = (now: Draft) =>
     a.me.mutation(api.gppWorkoutSessions.startSession, {
-      templateId: a.ids.templates[day - 1],
-      slot: { phase: 'GPP', week: 1, day },
+      ...which,
       skipCascade: true,
       edited: {
         draft: now as Doc<'workout_drafts'>['draft'],
@@ -243,7 +284,7 @@ async function page(a: Athlete, day = 1) {
       },
     })
   const at = read.places.find((one) => placeKey(one.place) === placeKey(HOME))!
-  return { read, workout, draft, startAs, at }
+  return { which, read, workout, draft, startAs, at }
 }
 const changed = (workout: Workout, draft: Draft, change: Edit) => {
   const next = edit(workout, draft, change)
@@ -275,6 +316,28 @@ describe('from the workout screen to a finished workout', () => {
         expect(main.map(({ detail }) => lift(detail))).toEqual(before.map(lift))
         await finish(a, sessionId)
         expect((await a.t.run((ctx) => ctx.db.get(sessionId)))!.status).toBe('completed')
+      }
+    }
+  })
+
+  it('says the same weight in How to as in the row', async () => {
+    for (const rack of [undefined, pair(5, 10, 15, 20, 25), pair(60), one(25)]) {
+      const a = await athome(TRAINED, rack)
+      const { at, which } = await page(a)
+      for (const [i, { slug, id }] of at.plan.rows.entries()) {
+        const howTo = await a.me.query(api.workoutDrafts.howTo, {
+          ...which,
+          place: HOME,
+          slug,
+          row: id,
+        })
+        const said = ({ targetWeight, ownedFit, repsTo, repsFrom }: Omit<Shown, 'exercise'>) => ({
+          targetWeight,
+          ownedFit,
+          repsTo,
+          repsFrom,
+        })
+        expect(said(howTo!)).toEqual(said(at.details.rows[i]))
       }
     }
   })
@@ -314,6 +377,88 @@ describe('from the workout screen to a finished workout', () => {
     await own(a, pair(20, 25))
     expect(await kept(a)).toBeFalsy()
     expect(slugsOf(await shown(a, 1))).toContain('bulgarian_split_squat')
+  })
+
+  it('doesn’t remember an exercise whose gear is gone (regression)', async () => {
+    const a = await athome(TRAINED, pair(5, 10, 15, 20, 25))
+    const bench = async () =>
+      (await workout(a)).find((row) =>
+        [row.exercise!.slug, row.equipmentChange?.sourceSlug].includes('db_bench_press')
+      )!
+    const { workout: opened, draft, startAs, at } = await page(a)
+    const { id } = at.plan.rows.find((row) => row.own.slug === 'db_bench_press')!
+    const { sessionId } = await startAs(
+      changed(opened, draft, { type: 'SWAP', id, slug: 'db_bench_press' })
+    )
+    await finish(a, sessionId)
+    expect((await bench()).exercise!.slug).toBe('db_bench_press')
+    await a.t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      const gear = HOME.gear.filter((item) => item !== 'bench')
+      await ctx.db.patch(program._id, { equipmentSetup: { ...HOME, gear } })
+    })
+    expect((await bench()).exercise!.slug).not.toBe('db_bench_press')
+  })
+
+  it('starts after other weights or a new max gave the plan what they added (regression)', async () => {
+    const twenties = pair(5, 10, 15, 20, 25)
+    const news: [Who, HomeWeights | undefined, (a: Athlete) => Promise<unknown>][] = [
+      [TRAINED, undefined, (a) => own(a, pair(25))],
+      [
+        NEW,
+        twenties,
+        (a) =>
+          a.me.mutation(api.userMaxes.setMaxBySlug, {
+            exerciseSlug: 'back_squat',
+            oneRepMax: 275,
+            source: 'user_input',
+          }),
+      ],
+    ]
+    for (const [who, rack, change] of news) {
+      const a = await athome(who, rack)
+      const before = await page(a)
+      const slug = 'bulgarian_split_squat'
+      const act = (event: Edit): EditingEvent => ({ type: 'DO', event })
+      const opened = openEditing(before.read as ServerWorkout, 'phone', null)
+      const squat = before.at.plan.rows.find((row) => row.slug === 'goblet_squat')!
+      const mine = [
+        act({ type: 'REMOVE', id: before.at.plan.rows[1].id }),
+        act({ type: 'ADD', slug }),
+      ].reduce(editingStep, opened)
+      const saved = await a.me.mutation(api.workoutDrafts.save, {
+        ...before.which,
+        draft: mine.screen.draft as Doc<'workout_drafts'>['draft'],
+        planKey: mine.planKey,
+        baseVersion: 0,
+        device: 'phone',
+      })
+      expect(saved).toMatchObject({ saved: true })
+      await change(a)
+      const { read, at } = await page(a)
+      expect(at.plan.rows.find((row) => row.id === squat.id)!.slug).toBe(slug)
+      expect(read.saved).toMatchObject({ planChanged: true })
+      const next = editingStep(mine, {
+        type: 'SERVER',
+        server: { ...read, saved: null } as ServerWorkout,
+        device: 'phone',
+      })
+      expect(next.notice).not.toBe('')
+      const { draft, planKey, shown: rows } = startOf(next)
+      expect(rows.filter((row) => row.slug === slug)).toHaveLength(1)
+      const { sessionId } = await a.me.mutation(api.gppWorkoutSessions.startSession, {
+        ...before.which,
+        skipCascade: true,
+        edited: {
+          draft: draft as Doc<'workout_drafts'>['draft'],
+          planKey,
+          shown: rows,
+          baseVersion: read.saved!.version,
+          device: 'phone',
+        },
+      })
+      await finish(a, sessionId)
+    }
   })
 
   it('lets a phone from before this start, log and finish the same workout', async () => {

@@ -29,7 +29,7 @@ import {
   type LoggedSet,
 } from './relatedLoads'
 import { lacksBarbell, loadIsOptional } from './equipmentCatalog'
-import { bodyweightRange, leastReps, repsRange, type RepsRange } from './gearFit'
+import { bodyweightRange, leastReps, mayGoOver, repsRange, type RepsRange } from './gearFit'
 import { fitToOwned, hasWeightsAt, type HomeWeights, type OwnedFit } from './homeWeights'
 import { savedMainRow, type unfittedLoadValidator } from './sessionRows'
 
@@ -356,7 +356,12 @@ export function withLoads<R extends Row>(
       slug: row.exercise!.slug,
       suggested: load.targetWeight,
       eachHand: !!row.eachHand,
-      tooHeavy: isTeen ? 0 : failed,
+      mayGoOver: (lb) =>
+        !isTeen &&
+        // The effort formula knows reps, not a share of a max
+        row.percentOf1RM === undefined &&
+        lb < (failed ?? Infinity) &&
+        mayGoOver(asReps(row), load.targetWeight, lb),
       setup,
       homeWeights,
     })
