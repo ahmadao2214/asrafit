@@ -412,6 +412,13 @@ describe('A workout', () => {
     })
 
     describe('left while a change is on its way', () => {
+      const ended = {
+        status: 'completed',
+        startedAt: 1,
+        completedAt: 2,
+        totalDurationSeconds: 60,
+        exercises: [],
+      }
       const kept = () => keptDrafts.read('user_1:template_1:GPP-2-1')
       const openOn = (week: number) => {
         const copy = { phase: 'GPP' as const, week, day: 1 }
@@ -456,6 +463,40 @@ describe('A workout', () => {
         full.mockRestore()
         expect(mockSave).toHaveBeenCalledTimes(2)
         expect(mockSave.mock.lastCall![0].baseVersion).toBe(7)
+      })
+
+      it.each([true, false])(
+        'never sends one the phone couldn’t write down over a later one, storage back: %s (regression)',
+        async (isBack) => {
+          const { view, arrive } = await onItsWay()
+          const full = jest.spyOn(mockStorage, 'set').mockImplementation(() => {
+            throw new Error('full')
+          })
+          await press(view, 'workout-undo')
+          await act(async () => view.unmount())
+          if (isBack) full.mockRestore()
+          const again = await renderRoute()
+          await press(again, row(second, '-press'))
+          await press(again, row(second, '-remove'))
+          await act(async () => jest.advanceTimersByTimeAsync(700))
+          const sends = mockSave.mock.calls.length
+          await arrive()
+          full.mockRestore()
+          expect(mockSave).toHaveBeenCalledTimes(sends)
+        }
+      )
+
+      it('sends nothing Start took along when a redo closes before it loads (regression)', async () => {
+        const view = await changed()
+        await start(view)
+        const done = { ...ended, _id: 'session_9' }
+        mockQueries.getSessionForTemplate = done
+        mockQueries.getLastCompletedSessionForTemplate = done
+        await act(async () => view.rerender(<WorkoutRoute />))
+        mockQueries.forWorkout = undefined
+        await press(view, 'workout-review-again')
+        await act(async () => view.unmount())
+        expect(mockSave).not.toHaveBeenCalled()
       })
 
       it('sends a waiting one for its own copy when another opens here (regression)', async () => {

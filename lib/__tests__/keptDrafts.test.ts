@@ -86,6 +86,19 @@ describe('what a phone keeps', () => {
     expect(await drafts.read('a')).toBeNull()
   })
 
+  it('has a change storage didn’t take for as long as it is open', async () => {
+    const { open, storage } = phone()
+    await open().keep('a', kept(1))
+    const full = createKeptDrafts(
+      { ...storage, setItem: () => Promise.reject(new Error('full')) },
+      () => 'phone'
+    )
+    await full.keep('a', kept(2)).catch(() => undefined)
+    expect(await full.read('a')).toEqual(kept(2))
+    await full.forget('a')
+    expect(await full.read('a')).toBeNull()
+  })
+
   it('has the last whole change wherever a write stops, and leaves nothing behind', async () => {
     const outcomes = new Set<string>()
     for (let stop = 0; stop < 40; stop++) {

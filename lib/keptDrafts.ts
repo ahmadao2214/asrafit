@@ -57,7 +57,12 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
     while (parts > 0) await storage.removeItem(partKey(workout, side, --parts))
   }
 
+  /** What storage didn't take, kept for as long as the app is open. */
+  const unwritten = new Map<string, Kept>()
+
   const read = async (workout: string) => {
+    const here = unwritten.get(workout)
+    if (here) return here
     try {
       const mark = await marked(workout)
       if (!mark) return null
@@ -75,6 +80,7 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
   }
 
   const forget = async (workout: string) => {
+    unwritten.delete(workout)
     await storage.removeItem(draftKey(workout))
     await clear(workout, 'a')
     await clear(workout, 'b')
@@ -92,6 +98,7 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
     read: (workout) => inTurn(() => read(workout)),
     keep: (workout, draft) =>
       inTurn(async () => {
+        unwritten.set(workout, draft)
         const old = (await marked(workout))?.side ?? 'b'
         const side = old === 'a' ? 'b' : 'a'
         await clear(workout, side)
@@ -106,6 +113,7 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
         }
         // Only a whole draft takes over from the old one
         await storage.setItem(draftKey(workout), `${side}${parts}`)
+        unwritten.delete(workout)
         await clear(workout, old)
       }),
     // Looked at and let go in one turn, so a change kept in between stays
