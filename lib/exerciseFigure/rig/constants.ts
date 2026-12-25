@@ -99,6 +99,7 @@ export const PROP_KIND_ID = {
   knee_band: 19,
   chest_band: 20,
   foot_band: 21,
+  weight_plate: 22,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_ball: 101,
   volleyball: 102,
@@ -143,6 +144,7 @@ export const ENV_KIND_ID = {
   tank: 16,
   cable_station: 17,
   band_post: 18,
+  ankle_bar: 19,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_goal: 101,
   volleyball_net: 102,
@@ -255,11 +257,12 @@ export const TAUT_BAND = {
   loop: { x: 0.486, half: 0.04, long: 0.24, lean: 0.045 },
 } as const
 /**
- * A padded bar across the backs of the ankles, on two low uprights joined to the rack behind the
- * athlete, so a Nordic curl shows what holds the feet. In the rack's frame, whose origin is on the
- * floor under the bar overhead: [y, z] of the pad, its half length and radius, the uprights' radius.
+ * A padded bar across the backs of the ankles, on two low uprights, so a Nordic curl shows what holds
+ * the feet. The uprights' feet run back to a beam on the floor: the rack's, or its own (`ankle_bar`,
+ * envDims = [half the beam, how far the pad is in front of it]). `z` is the pad's height, then its half
+ * length and radius and the uprights' radius. `rack` is how far it is in front of a rack.
  */
-export const ANKLE_BAR = { at: [-0.57, 0.158], half: 0.185, r: 0.038, upright: 0.014 } as const
+export const ANKLE_BAR = { rack: 0.57, z: 0.158, half: 0.185, r: 0.038, upright: 0.014 } as const
 /**
  * A band looped over a bar or under a hand, and round part of the athlete. `knee`: half the loop's
  * width, then where each side lets go of the left thigh, [across, up] from the middle of the strap
@@ -427,6 +430,9 @@ export const DUMBBELL_PARTS = {
   handle: { r: 0.017, from: 0, to: 0.075, bevel: 0.002 },
   head: { r: 0.065, from: 0.068, to: 0.169, bevel: 0.008 },
 } as const
+
+/** A loose weight plate, centred on its own origin, its faces along ±Y: small enough to carry overhead. */
+export const WEIGHT_PLATE = { r: 0.185, half: 0.024, hub: 0.05, hole: 0.026 } as const
 
 /** Measured TricksUp medicine ball bind-pose parameters (metres, sphere resting at z=0). */
 export const MEDBALL_CENTRE = [0, 0, 0.125] as const

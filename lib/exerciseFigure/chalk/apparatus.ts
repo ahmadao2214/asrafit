@@ -57,6 +57,7 @@ import {
   STRAP,
   TANK,
   VENUE,
+  WEIGHT_PLATE,
 } from '../rig/constants'
 import type { ClipConsts, EnvKind, PropKind, SportGear, SportVenue, Vec3 } from '../types'
 import { JOINT_NAMES } from '../motion'
@@ -330,6 +331,20 @@ function barOrDumbbell(m: Geometry, bone: number, db: boolean): void {
   }
 }
 
+/** One plate off a bar, its face to the front, with the hole for the sleeve. */
+function weightPlate(m: Geometry, bone: number): void {
+  const { r, half, hub, hole } = WEIGHT_PLATE
+  const o: Vec3 = [0, 0, 0]
+  rod(m, bone, o, [0, 1, 0], -half, half, r, 0.009, MAT_IRON, 40)
+  for (const s of [-1, 1]) {
+    const p: Vec3 = [0, s * half, 0]
+    const out: Vec3 = [0, s, 0]
+    rod(m, bone, p, out, -0.002, 0.002, r * 0.81, 0.0018, MAT_FRAME, 28)
+    rod(m, bone, p, out, 0.001, 0.004, hub, 0.0014, MAT_STEEL, 24)
+    rod(m, bone, p, out, 0.002, 0.0055, hole, 0.001, MAT_IRON, 20)
+  }
+}
+
 /** A hexagon round the athlete, with a handle at each side and the plates on its two corners. */
 function trapbar(m: Geometry, bone: number): void {
   const { rail, depth, corner, tubeR, gripR, grip, sleeveR, sleeveTo, plateR, plate } = TRAPBAR_HEX
@@ -600,14 +615,14 @@ function hungBand(
   line(m, [off(-1), ...loop, off(1)], MAT_RIM, 16)
 }
 
-/** The padded bar over the ankles, its two uprights and the feet that join them to the rack. */
-function ankleBar(m: Geometry, rackHalf: number): void {
-  const { at, half, r, upright } = ANKLE_BAR
-  const [y, z] = at
+/** The padded bar over the ankles, its two uprights and the feet that join them to a beam behind. */
+function ankleBar(m: Geometry, beamHalf: number, reach: number): void {
+  const { z, half, r, upright } = ANKLE_BAR
+  const y = -reach
   const x = half + 0.03
   rod(m, BONE_ENV, [0, y, z], [1, 0, 0], -half, half, r, 0.008, MAT_PAD, 24)
   rod(m, BONE_ENV, [0, y, z], [1, 0, 0], -x, x, 0.012, 0.002, MAT_STEEL, 16)
-  box(m, [0, 0, 0.018], [rackHalf, 0.02, 0.018], 0.006, MAT_IRON)
+  box(m, [0, 0, 0.018], [beamHalf, 0.02, 0.018], 0.006, MAT_IRON)
   for (const s of [-1, 1]) {
     rod(m, BONE_ENV, [s * x, y, 0], [0, 0, 1], 0.018, z + 0.02, upright, 0.004, MAT_FRAME, 16)
     box(m, [s * x, (y - 0.06) / 2, 0.018], [0.02, (0.06 - y) / 2, 0.018], 0.006, MAT_IRON)
@@ -737,6 +752,7 @@ function prop(
   else if (kind === 'taut_band') tautBand(m, bone)
   else if (kind === 'knee_band' || kind === 'chest_band') hungBand(m, kind, bone, d)
   else if (kind === 'foot_band') footBand(m, bone)
+  else if (kind === 'weight_plate') weightPlate(m, bone)
   else if (kind) gear(m, kind, bone)
 }
 
@@ -761,7 +777,7 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[], held?
       rod(m, E, [s * hx, 0, 0], [0, 0, 1], 0.018, h + 0.05, pr, 0.005, MAT_FRAME, 16)
       box(m, [s * hx, 0, 0.018], [0.035, 0.24, 0.018], 0.006, MAT_IRON)
     }
-    if (held === 'chest_band') ankleBar(m, hx)
+    if (held === 'chest_band') ankleBar(m, hx, ANKLE_BAR.rack)
   } else if (kind === 'dipbars') {
     const [hx, hy, bz, rr] = d
     for (const s of [-1, 1]) {
@@ -817,6 +833,8 @@ function env(m: Geometry, kind: EnvKind | undefined, d: readonly number[], held?
     cableStation(m, d, held)
   } else if (kind === 'band_post') {
     bandPost(m, d)
+  } else if (kind === 'ankle_bar') {
+    ankleBar(m, d[0], d[1])
   } else if (kind) {
     venue(m, kind)
   }

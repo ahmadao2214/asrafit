@@ -277,6 +277,8 @@ function nearFloorSpheres(motion: Motion): { spheres: FloorSpheres; pivot: Vec3 
       for (const s of [-1, 1])
         for (const t of [-1, 1])
           xf(s * BAND_POST.foot[0], t * BAND_POST.foot[1] - BAND_POST.r, 0.02, 0.02)
+    } else if (clip.env === 'ankle_bar') {
+      for (const s of [-1, 1]) for (const y of [-d[1], 0]) xf(s * d[0], y, 0.02, 0.02)
     } else if (clip.env === 'air_bike') {
       for (const { y, half } of [AIR_BIKE.rearFoot, AIR_BIKE.frontFoot])
         for (const s of [-1, 1]) xf(s * half, y, 0.02, 0.03)
