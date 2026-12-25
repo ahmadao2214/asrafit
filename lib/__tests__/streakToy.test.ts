@@ -257,6 +257,25 @@ describe('an athlete in a finger’s hand', () => {
     expect(wrong).toEqual([])
   })
 
+  it('takes a tap whose finger slips a little for a tap', () => {
+    const wrong = ATHLETES.filter((sport) => {
+      const felt = jest.fn()
+      const toy = make(sport, LOOKS.burning, felt)
+      const { run } = hand(toy)
+      const { x, y } = toy.reach
+      toy.down(x, y, 0)
+      run(0.06)
+      toy.move(x + 7, y, 0.06)
+      run(0.06)
+      const { frame, distance } = toy.moment!
+      toy.up(0.12)
+      run(0.2)
+      const moved = toy.moment!.frame !== frame || toy.moment!.distance !== distance
+      return !moved || !felt.mock.calls.length
+    })
+    expect(wrong).toEqual([])
+  })
+
   it('winds up while it is held, and lets more go for longer', () => {
     const wrong = ATHLETES.filter((sport) => {
       const after = (seconds: number) => {

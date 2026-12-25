@@ -9,12 +9,10 @@ import { MOVE_FPS, type StrikeMove } from '../moves'
 import { STILL, type Moment } from '../play'
 import { AthleteToy, type AthleteSetting } from './athleteToy'
 import { HEAT, drawRays, leap } from './effects'
-import { TAP_SECONDS } from './toy'
+import { TAP_POINTS, TAP_SECONDS } from './toy'
 
 /** These turn round and do it from the other side, every second tap. */
 const TURNS: ReadonlySet<string> = new Set(['roundhouse', 'double_leg_lift', 'block_start'])
-/** A finger that moved less than this only presses. */
-const STILL_POINTS = 6
 /** Taps that can wait their turn. */
 const MOST_WAITING = 2
 /** Seconds the blow's own marks show. */
@@ -162,7 +160,7 @@ export class StrikeToy extends AthleteToy {
     const { film, finger, path } = this
     if (!finger) return
     this.heldFor = this.phase === 'standing' ? this.heldFor + dt : 0
-    if (this.phase !== 'held' && finger.moved >= STILL_POINTS) {
+    if (this.phase !== 'held' && finger.moved >= TAP_POINTS) {
       this.phase = 'held'
       this.charge = 0
       this.pause = this.waiting = 0

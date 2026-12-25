@@ -287,6 +287,16 @@ describe('playing with it', () => {
       expect(held).toHaveBeenLastCalledWith(false)
     })
 
+    it('lets the page scroll again when its screen is left with a finger on it', () => {
+      const { rerender } = render(picture({ room }))
+      finger('responderGrant', 0)
+      wait(500)
+      expect(held).toHaveBeenLastCalledWith(true)
+      mockFocused.value = false
+      rerender(picture({ room }))
+      expect(held).toHaveBeenLastCalledWith(false)
+    })
+
     it('puts the number back when Reduce Motion or leaving ends it', () => {
       const { rerender, unmount } = render(picture({ room }))
       finger('responderGrant', 0)
