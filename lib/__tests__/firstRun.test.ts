@@ -173,18 +173,42 @@ describe('intakeArgs', () => {
       preferredTrainingDaysPerWeek: 2,
       selectedTrainingDays: [1, 5],
       weeksUntilSeason: 9,
+      targetDate: isoDaysFrom(NOW, 63),
       ageGroup: '14-17',
     })
   })
 
-  it('leaves weeksUntilSeason out with no set season', () => {
-    expect(intakeArgs(complete, NOW).weeksUntilSeason).toBeUndefined()
+  it('leaves the weeks and the date out for No date yet', () => {
+    const args = intakeArgs(complete, NOW)
+    expect(args.weeksUntilSeason).toBeUndefined()
+    expect('targetDate' in args).toBe(false)
   })
 
   it('never sends the strength answer, which an older server would refuse', () => {
     expect(intakeArgs({ ...complete, strengthTrainingExperience: '3+' }, NOW)).toEqual(
       intakeArgs(complete, NOW)
     )
+  })
+})
+
+describe('a saved date that has passed', () => {
+  // An adult, whose age check doesn't run out with the month
+  const adult = { ...complete, ageGroup: '18-35' as const }
+  const dated = { ...adult, seasonStart: '2027-03-29' }
+
+  it('counts as unanswered from the day itself', () => {
+    expect(isComplete(dated, new Date(2027, 2, 28, 23, 59))).toBe(true)
+    expect(isComplete(dated, new Date(2027, 2, 29))).toBe(false)
+    expect(isComplete(dated, new Date(2027, 3, 2))).toBe(false)
+  })
+
+  it('never happens to No date yet', () => {
+    expect(isComplete(adult, new Date(2030, 0, 1))).toBe(true)
+  })
+
+  it('keeps every date the calendar offers, to its last day', () => {
+    const last = seasonStartForWeeks(52, NOW)
+    expect(isComplete({ ...adult, seasonStart: last }, NOW)).toBe(true)
   })
 })
 

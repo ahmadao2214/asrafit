@@ -113,7 +113,7 @@ export function useSavePlan() {
       requireReady()
 
       const now = new Date()
-      const args = intakeArgs(draft.answers, now)
+      const { targetDate, ...args } = intakeArgs(draft.answers, now)
       const base = {
         ...args,
         sportId: args.sportId as Id<'sports'>,
@@ -123,7 +123,7 @@ export function useSavePlan() {
       let result
       try {
         // The plan starts on the athlete's day, as the reveal shows it.
-        result = await completeIntake({ ...base, ...localDayArgs(now) })
+        result = await completeIntake({ ...base, ...localDayArgs(now), targetDate })
       } catch (error) {
         // The app ships before the server (docs/BUILDS.md): an older
         // completeIntake rejects the day fields, so save without them.

@@ -36,7 +36,8 @@ import {
 import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
-import { athleteDayArgs, athleteToday, type AthleteDay } from './athleteClock'
+import { athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
+import { isOpenDate } from './targetDate'
 import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
@@ -205,6 +206,8 @@ export const getCurrentProgramState = query({
       weeksPerPhase: program.weeksPerPhase ?? null,
       // When the first game is, from the intake that set the season; null with no set season
       seasonStartsAt,
+      /** The date they train for, YYYY-MM-DD. Null: none, or a plan from before it was kept. */
+      targetDate: program.targetDate ?? null,
       // Sport and category info
       sportName,
       categoryName,
@@ -427,6 +430,21 @@ export function newPlanAnchors(
   return { calendarAnchors: { GPP: anchor, SPP: anchor, SSP: anchor } }
 }
 
+/**
+ * The date a new plan is for, if it is 1 to 364 days after the plan's first
+ * day. Any other date is left out: a bad date must not lose a signup.
+ */
+function newPlanTargetDate(
+  targetDate: string | undefined,
+  day: AthleteDay,
+  now: number
+): { targetDate?: string } {
+  if (targetDate === undefined) return {}
+  const anchor = newPlanAnchors(day, now).calendarAnchors?.GPP
+  const start = anchor === undefined ? athleteToday({}, now) : new Date(anchor)
+  return isOpenDate(targetDate, isoDate(start)) ? { targetDate } : {}
+}
+
 /** The first launch time, kept the first time it arrives and never in the future. */
 function firstLaunchPatch(
   user: Doc<'users'>,
@@ -481,6 +499,8 @@ export const completeIntake = mutation({
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
     equipmentSetup: v.optional(equipmentSetupValidator),
     weeksUntilSeason: v.optional(v.number()),
+    // The date they train for, YYYY-MM-DD. Left out for "No date yet".
+    targetDate: v.optional(v.string()),
     ageGroup: v.union(v.literal('14-17'), v.literal('18-35'), v.literal('36+')),
     intakeType: v.optional(intakeTypeValidator), // Defaults to "initial"
     // First Run: when the app first opened on this device (ms since epoch).
@@ -652,6 +672,7 @@ export const completeIntake = mutation({
         ageGroup: args.ageGroup,
         totalProgramWeeks: shape.totalProgramWeeks,
         weeksPerPhase: shape.weeksPerPhase,
+        ...newPlanTargetDate(args.targetDate, args, now),
         currentPhase: 'GPP',
         currentWeek: 1,
         currentDay: 1,
