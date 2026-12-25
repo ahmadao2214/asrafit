@@ -18,7 +18,7 @@ import {
   useSystemRoles,
 } from '../../system'
 
-/** The strip's height, held while the streak loads so the board doesn't move. */
+/** The strip's height, which Today's loading shapes hold too. */
 export const STREAK_STRIP_HEIGHT = 76
 const SMALL = { width: 104, height: 68 }
 /** The big picture takes what the header, the number, two rows and the tab bar leave. */
@@ -46,15 +46,8 @@ function Risk({ children }: { children: string }) {
   )
 }
 
-/** On the board before a workout. Blank while the streak loads. */
-export function StreakStrip({
-  streak,
-  sport,
-  scheme,
-  athlete,
-  testID,
-}: Omit<StreakOnToday, 'streak'> & { streak: Streak | undefined }) {
-  if (!streak) return <YStack height={STREAK_STRIP_HEIGHT} />
+/** On the board before a workout. */
+export function StreakStrip({ streak, sport, scheme, athlete, testID }: StreakOnToday) {
   const { count, risk } = streakWords(streak)
   return (
     <XStack
@@ -77,12 +70,18 @@ export function StreakStrip({
         {...SMALL}
         small
       />
-      <YStack flex={1}>
-        <Display numeric accessibilityRole="text" maxFontSizeMultiplier={MAX_FONT_SCALE.instrument}>
-          {count}
-        </Display>
-        {risk ? <Risk>{risk}</Risk> : null}
-      </YStack>
+      {count ? (
+        <YStack flex={1}>
+          <Display
+            numeric
+            accessibilityRole="text"
+            maxFontSizeMultiplier={MAX_FONT_SCALE.instrument}
+          >
+            {count}
+          </Display>
+          {risk ? <Risk>{risk}</Risk> : null}
+        </YStack>
+      ) : null}
     </XStack>
   )
 }
@@ -139,9 +138,9 @@ export function StreakHero({
             </Text>
             <Display accessibilityRole="text">{streak.weeks === 1 ? 'week' : 'weeks'}</Display>
           </XStack>
-        ) : (
+        ) : count ? (
           <Display accessibilityRole="text">{count}</Display>
-        )}
+        ) : null}
         {risk ? <Risk>{risk}</Risk> : null}
         {side ? <Supporting>{side}</Supporting> : null}
       </YStack>

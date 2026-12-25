@@ -12,6 +12,7 @@ import { DEFAULT_SPORT, resolveSportSlug, type Scheme, type Sport } from '../../
 import type { HoldSave } from '../../../hooks/useStreakHold'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import type { Streak } from '../../../lib/streak'
+import { streakIsEmpty } from '../../../lib/streakPicture'
 import { pregameTicker } from '../../../lib/today'
 import type { WorkoutSlot } from '../../../lib/workoutSlot'
 import type {
@@ -55,7 +56,7 @@ export interface TodayScreenProps {
   upcoming?: readonly UpNextData[]
   /** A finished phase waiting on the check-in. */
   checkIn?: CheckInData | null
-  /** Undefined while it loads; null when there is none to show, and Today is the boards alone. */
+  /** Null when there is none to show, and Today is the boards alone. */
   streak?: Streak | null
   /** `athleteForGender` of the athlete's gender: it goes to the figure, the pictures and nowhere else. */
   athlete?: Athlete
@@ -77,9 +78,8 @@ export interface TodayScreenProps {
   /** The check-in was sent and hasn't landed: a line says so in place of its card. */
   checkInSaving?: boolean
   /**
-   * Whether today's workout is already done, or its phase open, is still
-   * loading: Start Workout waits (disabled) so it can't start a redo or a
-   * locked workout.
+   * The workout's session, which may hold the athlete's exercise order, is
+   * still loading: Start Workout waits (disabled).
    */
   startPending?: boolean
   /**
@@ -254,8 +254,10 @@ function TodayInner({
         : 'Check Program for your next workout.'
       : 'Tap the workout title to review the exercises.'
   )
+  // No streak and no day trained this week: nothing to draw, so Today is the boards alone
+  const shown = streak && !streakIsEmpty(streak) ? streak : null
   // A finished day and a rest day are the streak's: no board, only what comes next under it
-  const hero = streak && !held && (status === 'final' || status === 'off') ? streak : null
+  const hero = !held && (status === 'final' || status === 'off') ? shown : null
   const look = { sport: resolveSportSlug(sport), scheme, athlete, testID: `${testID}-streak` }
   let board: React.ReactNode = null
   let action: React.ReactNode = null
@@ -315,11 +317,7 @@ function TodayInner({
     board = (
       <Scoreboard
         status={status}
-        strip={
-          status === 'pregame' && streak !== null ? (
-            <StreakStrip streak={streak} {...look} />
-          ) : undefined
-        }
+        strip={status === 'pregame' && shown ? <StreakStrip streak={shown} {...look} /> : undefined}
         title={workout.name}
         onOpenTitle={onOpenWorkout}
         titleRef={workoutRef}

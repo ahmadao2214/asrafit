@@ -224,6 +224,7 @@ describe('android-e2e workflow', () => {
     })
     // Only node built-ins: no install step, so no dependency code holds the token.
     expect(report.steps.some((item) => /bun install/.test(item.run || ''))).toBe(false)
+    expect(JSON.stringify(report.steps)).not.toContain('actions/install')
     expect(Object.keys(workflow.jobs)).toEqual(['android-e2e', 'report-failures'])
   })
 })

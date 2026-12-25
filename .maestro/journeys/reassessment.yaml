@@ -96,8 +96,6 @@ url: ${VERIFY_URL}
 - assertNotVisible:
     id: "today-check-in-action|Start check-in"
 - assertNotVisible: "Next · Train"
-- assertVisible:
-    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
 - assertVisible: "Start Workout"
 - takeScreenshot: 05-today-train
 - runFlow: ../subflows/_evidence-stop.yaml
