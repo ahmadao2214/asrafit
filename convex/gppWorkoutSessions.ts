@@ -1246,7 +1246,7 @@ export const startSession = mutation({
     }
     if (cascade) await moveDrafts(ctx, userProgram._id, cascade.moves)
     // As when saving: another phone's newer changes win, and this one gets them to look at first
-    if (args.edited && plan.slot) {
+    if (args.edited && plan.slot && !redo) {
       requireNewest(await draftIn(ctx, userProgram, plan.slot, template), args.edited)
     }
 
