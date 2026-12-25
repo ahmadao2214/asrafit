@@ -65,7 +65,7 @@ function RangeLine({
   }
   const held = useRef<RangeEnd>('to')
   const poundsAt = (x: number) => ((x - INSET) / length) * most
-  const drag = useSlide({
+  const { surface, inside } = useSlide({
     takes: 'any',
     onStart: ({ x }) => {
       held.current = nearestEnd(value, poundsAt(x))
@@ -75,7 +75,12 @@ function RangeLine({
   })
 
   return (
-    <YStack {...drag} testID={testID} height={72}>
+    <View
+      {...surface}
+      {...inside({ x: 0, y: 0 })}
+      testID={testID}
+      style={[surface.style, { height: 72 }]}
+    >
       <YStack
         pointerEvents="none"
         position="absolute"
@@ -128,6 +133,7 @@ function RangeLine({
         return (
           <View
             key={end}
+            {...inside({ x: at(value[end]) - RACK_TOUCH / 2, y: 0 })}
             testID={`${testID}-${end}`}
             accessible
             focusable
@@ -188,7 +194,7 @@ function RangeLine({
           </View>
         )
       })}
-    </YStack>
+    </View>
   )
 }
 

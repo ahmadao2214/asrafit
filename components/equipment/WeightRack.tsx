@@ -11,31 +11,27 @@ import Animated, {
 import { Plus } from '@tamagui/lucide-icons'
 import { Text, XStack, YStack } from 'tamagui'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
-import { selectionFeedback } from '../../lib/haptics'
 import {
-  FULL_RULE,
   PER_SHELF,
-  addWeights,
   countOf,
-  isFull,
-  rackSlots,
   rangeWords,
-  removeWeights,
-  setCount,
   sharedCount,
-  slideTo,
   slotAt,
   slotLabel,
-  startSlide,
   touchedWords,
-  typedWeight,
-  typedWeightRule,
   weightNumber,
   type OwnedWeights,
   type RackUnit,
-  type Slide,
   type WeightKind,
 } from '../../lib/homeRack'
+import {
+  rackRule,
+  slotsOn,
+  typingOn,
+  type Landing,
+  type RackAction,
+  type RackState,
+} from '../../lib/rackState'
 import { FeedbackError, FeedbackField } from '../feedback/FeedbackParts'
 import { Segmented } from '../screens/training/TrainingParts'
 import {
@@ -49,7 +45,7 @@ import {
   spaceActivates,
   useSystemRoles,
 } from '../system'
-import type { Point } from './slide'
+import type { Inside, Point } from './slide'
 import { useSlide } from './useSlide'
 import { AdjustableWeight, RACK_PAINT, RackWeight } from './WeightArt'
 
@@ -130,9 +126,6 @@ function ChalkPuff() {
   )
 }
 
-/** How a weight arrives: put down on the shelf, and with chalk when it is the only one. */
-export type Landing = 'drop' | 'chalk' | null
-
 function Slot({
   kind,
   lb,
@@ -142,6 +135,7 @@ function Slot({
   height,
   scale,
   landing,
+  touch,
   onPress,
   testID,
 }: {
@@ -152,7 +146,8 @@ function Slot({
   width: number
   height: number
   scale: number
-  landing: Landing
+  landing: Landing | null
+  touch: ReturnType<Inside>
   onPress: () => void
   testID: string
 }) {
@@ -173,6 +168,7 @@ function Slot({
   }))
   return (
     <Pressable
+      {...touch}
       testID={testID}
       accessibilityRole="checkbox"
       accessibilityLabel={slotLabel(lb, count, unit)}
@@ -183,16 +179,8 @@ function Slot({
       style={{ width, height, alignItems: 'center', justifyContent: 'flex-end', borderRadius: 6 }}
     >
       {unit === 'kg' ? (
-        <Caption
-          numeric
-          position="absolute"
-          t={0}
-          l={0}
-          r={0}
-          text="center"
-          maxFontSizeMultiplier={1}
-          pointerEvents="none"
-        >
+        // Close over its own bell, not under the shelf above
+        <Caption numeric mb="$1" text="center" maxFontSizeMultiplier={1} pointerEvents="none">
           {`${lb} lb`}
         </Caption>
       ) : null}
@@ -242,23 +230,16 @@ function Shelf() {
   )
 }
 
-/** Only this may be under way at once: nothing, a slide, or a weight being typed. */
-type Doing =
-  | { step: 'idle' }
-  | { step: 'sliding'; slide: Slide; at: number | null }
-  | { step: 'typing'; text: string; error: string | null }
-const IDLE: Doing = { step: 'idle' }
-
 export interface WeightRackProps {
   kind: WeightKind
   value: OwnedWeights
-  onChange: (next: OwnedWeights) => void
   /** What the numbers on the kettlebells are in. */
   unit: RackUnit
+  /** What they are doing on it. `send` says what they did next (lib/rackState.ts). */
+  rack: RackState
+  send: (action: RackAction) => void
   /** Opens the adjustable dumbbell's own page. */
   onAdjustable: () => void
-  /** The other weight they are typing, once it is one that can be added. Leaving adds it too. */
-  onTyped: (lb: number | null) => void
   testID: string
 }
 
@@ -269,10 +250,10 @@ export interface WeightRackProps {
 export function WeightRack({
   kind,
   value,
-  onChange,
   unit,
+  rack,
+  send,
   onAdjustable,
-  onTyped,
   testID,
 }: WeightRackProps) {
   const roles = useSystemRoles()
@@ -282,81 +263,38 @@ export function WeightRack({
   const room = kind === 'kettlebell' && unit === 'kg' ? ROOM.kilograms : ROOM[kind]
   const cell = { width: (width - 2 * UPRIGHT) / PER_SHELF, height: room * scale }
 
-  const [doing, showDoing] = useState<Doing>(IDLE)
-  // A quick slide is over before the screen has drawn again
-  const now = useRef(doing)
-  const setDoing = (next: Doing) => {
-    now.current = next
-    showDoing(next)
-  }
-  // The weights Pair and One apply to. A rack opened again starts with all of them.
-  const [touched, setTouched] = useState<readonly number[]>(() => value.fixed.map(({ lb }) => lb))
-  const [landed, setLanded] = useState<{ weights: readonly number[]; as: Landing }>()
-  const slots = doing.step === 'sliding' ? doing.slide.slots : rackSlots(value, unit)
+  const { touched, landed } = rack
+  const slots = slotsOn(rack, value, unit)
+  const typing = typingOn(rack)
+  const rule = rackRule(rack, value, unit)
   const isAdjustable = kind === 'dumbbell'
 
-  const add = (lb: number) => {
-    onChange(addWeights(value, [lb], kind))
-    setTouched([lb])
-    setLanded({ weights: [lb], as: 'chalk' })
-    selectionFeedback()
-  }
-  const toggle = (lb: number) => {
-    if (slid.current) return
-    if (!countOf(value, lb)) {
-      if (!isFull(value)) add(lb)
-      return
-    }
-    onChange(removeWeights(value, [lb]))
-    setTouched([])
-    setLanded(undefined)
-    selectionFeedback()
-  }
-
   // A browser may end a slide with a click on the weight under the finger
-  const slid = useRef(false)
+  const slidUntil = useRef(0)
+  const tap = (lb: number) => {
+    if (Date.now() >= slidUntil.current) send({ do: 'tap', lb })
+  }
   const pointAt = (at: Point) =>
     slotAt(
       { x: at.x - UPRIGHT, y: at.y },
       { width: cell.width, height: cell.height + SHELF },
       slots
     )
-  const slide = useSlide({
+  const { surface, inside } = useSlide({
     takes: 'sideways',
     onStart: (at) => {
-      slid.current = true
       const from = pointAt(at)
-      if (from !== null)
-        setDoing({ step: 'sliding', slide: startSlide(value, slots, from), at: null })
+      if (from !== null) send({ do: 'slide', from })
     },
     onMove: (at) => {
-      const sliding = now.current
-      if (sliding.step !== 'sliding') return
-      const to = pointAt(at)
-      if (to === null || to === sliding.at) return
-      const next = slideTo(sliding.slide, to, kind)
-      onChange(next.owned)
-      setTouched(next.touched)
-      setLanded({ weights: next.touched, as: 'drop' })
-      setDoing({ ...sliding, at: to })
-      selectionFeedback()
+      const lb = pointAt(at)
+      if (lb !== null) send({ do: 'slideTo', lb })
     },
     onEnd: () => {
-      setDoing(IDLE)
-      setTimeout(() => (slid.current = false), AFTER_SLIDE_MS)
+      slidUntil.current = Date.now() + AFTER_SLIDE_MS
+      send({ do: 'lift' })
     },
   })
-
-  const typing = doing.step === 'typing' ? doing : null
-  const submit = () => {
-    if (!typing) return
-    const lb = typedWeight(typing.text, unit)
-    if (lb === null) return setDoing({ ...typing, error: typedWeightRule(unit) })
-    if (!countOf(value, lb) && isFull(value)) return setDoing({ ...typing, error: FULL_RULE })
-    add(lb)
-    onTyped(null)
-    setDoing(IDLE)
-  }
 
   const count = sharedCount(value, touched)
   const shelves = Array.from({ length: Math.ceil(slots.length / PER_SHELF) }, (_, i) =>
@@ -386,7 +324,7 @@ export function WeightRack({
             <Segmented<CountChoice>
               options={COUNTS[kind]}
               value={count ? `${count}` : ''}
-              onChange={(next) => onChange(setCount(value, touched, next === '2' ? 2 : 1))}
+              onChange={(next) => send({ do: 'count', count: next === '2' ? 2 : 1 })}
               label="How many"
               fitContent
               minTouch={RACK_TOUCH}
@@ -398,21 +336,19 @@ export function WeightRack({
         )}
       </XStack>
 
-      <YStack
-        {...slide}
+      <View
+        {...surface}
         testID={`${testID}-shelves`}
         role="group"
         aria-label={kind === 'dumbbell' ? 'Dumbbells' : 'Kettlebells'}
-        width={width}
-        px={UPRIGHT}
-        mb={SHELF}
+        style={[surface.style, { width, paddingHorizontal: UPRIGHT, marginBottom: SHELF }]}
       >
         <Upright side="left" />
         <Upright side="right" />
-        {shelves.map((shelf) => (
+        {shelves.map((shelf, row) => (
           <YStack key={shelf[0]}>
             <XStack>
-              {shelf.map((lb) => (
+              {shelf.map((lb, column) => (
                 <Slot
                   key={lb}
                   kind={kind}
@@ -422,7 +358,11 @@ export function WeightRack({
                   {...cell}
                   scale={scale}
                   landing={landed?.weights.includes(lb) ? landed.as : null}
-                  onPress={() => toggle(lb)}
+                  touch={inside({
+                    x: UPRIGHT + column * cell.width,
+                    y: row * (cell.height + SHELF),
+                  })}
+                  onPress={() => tap(lb)}
                   testID={`${testID}-${lb}`}
                 />
               ))}
@@ -430,18 +370,24 @@ export function WeightRack({
             <Shelf />
           </YStack>
         ))}
+        {rule ? (
+          <YStack px="$2" pt="$2" items="center">
+            <FeedbackError testID={`${testID}-rule`}>{rule}</FeedbackError>
+          </YStack>
+        ) : typing ? (
+          // The rule's line, so the field stays put above the keyboard when it shows
+          <YStack pt="$2" aria-hidden>
+            <Supporting> </Supporting>
+          </YStack>
+        ) : null}
         <XStack minH={LOW_SHELF} items="center">
           {typing ? (
             <OtherWeight
               text={typing.text}
               unit={unit}
-              onChange={(text) => {
-                const lb = typedWeight(text, unit)
-                onTyped(lb)
-                // Once wrong, it clears as soon as it is right
-                setDoing({ step: 'typing', text, error: lb === null ? typing.error : null })
-              }}
-              onSubmit={submit}
+              onChange={(text) => send({ do: 'type', text })}
+              onSubmit={() => send({ do: 'add' })}
+              onBlur={() => send({ do: 'blur' })}
               testID={`${testID}-other`}
             />
           ) : (
@@ -465,7 +411,7 @@ export function WeightRack({
               ) : null}
               <LowButton
                 label="Other weight"
-                onPress={() => setDoing({ step: 'typing', text: '', error: null })}
+                onPress={() => send({ do: 'other' })}
                 testID={`${testID}-other`}
               >
                 <Plus size={18} color={roles.words} />
@@ -474,10 +420,7 @@ export function WeightRack({
           )}
         </XStack>
         <Shelf />
-      </YStack>
-      {typing?.error ? (
-        <FeedbackError testID={`${testID}-other-error`}>{typing.error}</FeedbackError>
-      ) : null}
+      </View>
     </YStack>
   )
 }
@@ -534,12 +477,14 @@ function OtherWeight({
   unit,
   onChange,
   onSubmit,
+  onBlur,
   testID,
 }: {
   text: string
   unit: RackUnit
   onChange: (text: string) => void
   onSubmit: () => void
+  onBlur: () => void
   testID: string
 }) {
   return (
@@ -561,6 +506,12 @@ function OtherWeight({
             // The same for the web, which doesn't know that one
             blurOnSubmit: false,
             onSubmitEditing: onSubmit,
+            // On web a control being pressed takes the focus, and says itself what happens next.
+            // A tap beside them all gives it to the sheet, which Tab can't reach.
+            onBlur: (event) => {
+              const { relatedTarget } = event as { relatedTarget?: { tabIndex: number } | null }
+              if (!relatedTarget || relatedTarget.tabIndex < 0) onBlur()
+            },
           }}
           testID={`${testID}-field`}
         />

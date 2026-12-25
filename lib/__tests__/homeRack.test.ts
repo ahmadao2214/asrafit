@@ -99,7 +99,7 @@ describe('a slide', () => {
 
   it('takes away when it starts on one they own, and gives back what it backs off', () => {
     const slide = startSlide(pairs(10, 15, 20), slots, 10)
-    expect(slideTo(slide, 20, 'dumbbell')).toEqual({ owned: { fixed: [] }, touched: [] })
+    expect(slideTo(slide, 20, 'dumbbell')).toMatchObject({ owned: { fixed: [] }, touched: [] })
     expect(pounds(slideTo(slide, 15, 'dumbbell').owned)).toEqual([20])
   })
 

@@ -3,7 +3,7 @@ import { api } from '../../convex/_generated/api'
 import { useOptionalQuery } from '../../hooks/useOptionalQuery'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
-import { TrainingEquipmentSheet, type EquipmentChanges } from './TrainingEquipmentSheet'
+import { TrainingEquipmentSheet } from './TrainingEquipmentSheet'
 
 export interface ProfileEquipmentSheetProps {
   open: boolean
@@ -20,17 +20,13 @@ export function ProfileEquipmentSheet({ equipment, ...sheet }: ProfileEquipmentS
   // Profile and the equipment itself work without the weights
   const program = useOptionalQuery(api.userPrograms.getCurrentUserProgram, {}, 'home-weights')
 
-  const save = async ({ homeWeights, equipmentSetup }: EquipmentChanges) => {
-    // If the second fails, what is left to change is the setup alone, and Save sends that again
-    if (homeWeights) await saveWeights({ homeWeights })
-    if (equipmentSetup) await saveSetup({ equipmentSetup })
-  }
   return (
     <TrainingEquipmentSheet
       {...sheet}
       value={equipment}
       weights={program === undefined ? undefined : (program?.homeWeights ?? {})}
-      onSave={save}
+      onSaveWeights={(homeWeights) => saveWeights({ homeWeights })}
+      onSaveSetup={(equipmentSetup) => saveSetup({ equipmentSetup })}
     />
   )
 }

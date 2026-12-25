@@ -5,7 +5,6 @@ import { YStack } from 'tamagui'
 import {
   NO_WEIGHTS,
   USUAL_RANGE,
-  addWeights,
   isEmpty,
   setAdjustable,
   type AdjustableRange,
@@ -13,6 +12,8 @@ import {
   type RackUnit,
   type WeightKind,
 } from '../../lib/homeRack'
+import { selectionFeedback } from '../../lib/haptics'
+import { openRack, rackNext, type RackAction, type RackState } from '../../lib/rackState'
 import { StepIn } from '../screens/onboarding/SavePlanParts'
 import { Segmented } from '../screens/training/TrainingParts'
 import {
@@ -36,12 +37,15 @@ const UNITS = [
   { value: 'kg', label: 'kg' },
 ] as const
 
+/** What a finger feels. Pair and One have their own. */
+const FELT = new Set<RackAction['do']>(['tap', 'slideTo', 'add'])
+
 /** Native reads a title out once its page has settled. */
 const FOCUS_DELAY_MS = 100
 
 type Page =
   | { at: 'home' }
-  | { at: 'rack'; kind: WeightKind }
+  | { at: 'rack'; kind: WeightKind; rack: RackState }
   /** `range` is kept only by Done. */
   | { at: 'adjustable'; kind: WeightKind; range: AdjustableRange }
 
@@ -86,6 +90,7 @@ export interface RackPages {
   homeFrom: 'left' | null
   titleRef: RefObject<ViewInstance | null>
   open: (kind: WeightKind) => void
+  /** Back one page. A weight that can't be added first says why, and keeps the page once. */
   back: () => void
   /** Back to the sheet's own page without a move, for a sheet that has closed. */
   reset: () => void
@@ -112,8 +117,9 @@ export function useRackPages({
   // What their kettlebells say on them. Kept while the sheet is: weights are saved in pounds
   const [unit, setUnit] = useState<RackUnit>('lb')
   const titleRef = useRef<ViewInstance>(null)
-  // A weight typed but not added yet. Done and Back take it along
-  const typed = useRef<number | null>(null)
+  // A quick slide is over before the screen has drawn again, so each step reads the last one here
+  const now = useRef({ page, value })
+  now.current = { page, value }
 
   const go = (next: Page, way: 'left' | 'right') => {
     setPage(next)
@@ -126,19 +132,37 @@ export function useRackPages({
     return () => clearTimeout(timer)
   }, [page.at, from])
 
-  const open = (kind: WeightKind) => go({ at: 'rack', kind }, 'right')
-  const back = () => {
-    if (page.at === 'adjustable') return go({ at: 'rack', kind: page.kind }, 'left')
+  const rackOf = (kind: WeightKind): Page => ({
+    at: 'rack',
+    kind,
+    rack: openRack(value[kind] ?? NO_WEIGHTS),
+  })
+  const send = (action: RackAction) => {
+    const { page, value } = now.current
     if (page.at !== 'rack') return
     const { kind } = page
-    if (typed.current !== null) {
-      onChange({ ...value, [kind]: addWeights(value[kind] ?? NO_WEIGHTS, [typed.current], kind) })
-      typed.current = null
+    const before = value[kind] ?? NO_WEIGHTS
+    const { rack, owned, left } = rackNext({ rack: page.rack, owned: before }, action, {
+      kind,
+      unit: unitOf(kind),
+    })
+    const next = { page: { ...page, rack }, value: { ...value, [kind]: owned } }
+    now.current = next
+    if (owned !== before) {
+      onChange(next.value)
+      if (FELT.has(action.do)) selectionFeedback()
     }
-    go({ at: 'home' }, 'left')
+    if (left) go({ at: 'home' }, 'left')
+    else setPage(next.page)
+  }
+  const unitOf = (kind: WeightKind): RackUnit => (kind === 'kettlebell' ? unit : 'lb')
+
+  const open = (kind: WeightKind) => go(rackOf(kind), 'right')
+  const back = () => {
+    if (page.at === 'adjustable') go(rackOf(page.kind), 'left')
+    else send({ do: 'leave', by: 'back' })
   }
   const reset = () => {
-    typed.current = null
     setPage({ at: 'home' })
     setFrom(null)
   }
@@ -153,12 +177,12 @@ export function useRackPages({
 
   const { kind } = page
   const owned = value[kind] ?? NO_WEIGHTS
-  const set = (next: typeof owned) => onChange({ ...value, [kind]: next })
   const headerLead = <BackButton onPress={back} testID={`${testID}-back`} />
 
   if (page.at === 'adjustable') {
     const keep = (range: AdjustableRange | undefined) => {
-      set(setAdjustable(owned, range))
+      const next = setAdjustable(owned, range)
+      onChange({ ...value, [kind]: next })
       back()
     }
     return {
@@ -225,17 +249,17 @@ export function useRackPages({
             <WeightRack
               kind={kind}
               value={owned}
-              onChange={set}
-              unit={kind === 'kettlebell' ? unit : 'lb'}
+              unit={unitOf(kind)}
+              rack={page.rack}
+              send={send}
               onAdjustable={() =>
                 go({ at: 'adjustable', kind, range: owned.adjustable ?? USUAL_RANGE }, 'right')
               }
-              onTyped={(lb) => (typed.current = lb)}
               testID={`${testID}-rack`}
             />
             <ActionButton
               label={isEmpty(owned) ? emptyLabel : 'Done'}
-              onPress={back}
+              onPress={() => send({ do: 'leave', by: 'done' })}
               testID={`${testID}-done`}
             />
           </YStack>

@@ -23,7 +23,7 @@ function onWeb(takes: SlideOptions['takes']) {
   })
   renderHook(() => {
     const slide = useWebSlide({ takes, ...options })
-    slide.ref.current = node as never
+    slide.surface.ref.current = node as never
   })
   const fire = (type: string, x: number, y: number, more = {}) => {
     const event = { clientX: CORNER.x + x, clientY: CORNER.y + y, isPrimary: true, button: 0 }
@@ -36,45 +36,53 @@ function onWeb(takes: SlideOptions['takes']) {
   return { seen, fire }
 }
 
-/** A finger on a phone's view, as React Native's responder system reports it. */
+/**
+ * Fingers on a phone's view, as React Native reports them. They come down on a thing 60 to the
+ * right and 10 down in the view; `event` takes where each finger is in the view.
+ */
+const THING = { x: 60, y: 10 }
 function onNative(takes: SlideOptions['takes']) {
   const { seen, options } = follow()
-  const { result } = renderHook(() => useNativeSlide({ takes, ...options }))
-  const view = result.current
-  view.ref.current = {
-    measure: (tell: (...sizes: number[]) => void) => tell(0, 0, 300, 200, CORNER.x, CORNER.y),
-  } as never
+  const { surface, inside } = renderHook(() => useNativeSlide({ takes, ...options })).result.current
   let time = 0
-  let start = { x: 0, y: 0 }
-  let last = start
-  const event = (x: number, y: number) => {
-    const at = { x: CORNER.x + x, y: CORNER.y + y }
-    if (time === 0) start = last = at
+  const event = (at: Record<string, Point>, changed = Object.keys(at)) => {
+    const touch = ([identifier, { x, y }]: [string, Point]) => ({
+      identifier,
+      pageX: CORNER.x + x,
+      pageY: CORNER.y + y,
+      locationX: x - THING.x,
+      locationY: y - THING.y,
+    })
+    const touches = Object.entries(at).map(touch)
+    const changedTouches = changed.map((id) => touch([id, at[id] ?? { x: 0, y: 0 }]))
     time += 16
-    const touch = {
-      touchActive: true,
-      startPageX: start.x,
-      startPageY: start.y,
-      startTimeStamp: 1,
-      previousPageX: last.x,
-      previousPageY: last.y,
-      previousTimeStamp: time - 16,
-      currentPageX: at.x,
-      currentPageY: at.y,
-      currentTimeStamp: time,
-    }
-    last = at
     return {
-      nativeEvent: { pageX: at.x, pageY: at.y, touches: [touch] },
-      touchHistory: {
-        touchBank: [touch],
-        numberActiveTouches: 1,
-        indexOfSingleActiveTouch: 0,
-        mostRecentTimeStamp: time,
-      },
+      nativeEvent: { ...changedTouches[0], touches, changedTouches, timestamp: time },
     } as unknown as GestureResponderEvent
   }
-  return { seen, view, event }
+  /** A finger comes down: the view hears first, then the thing under it. */
+  const down = (at: Record<string, Point>, changed?: string[]) => {
+    const touch = event(at, changed)
+    const taken = surface.onStartShouldSetResponderCapture?.(touch)
+    if (taken) surface.onResponderGrant?.(touch)
+    inside(THING).onTouchStart?.(touch)
+    return taken
+  }
+  const move = (at: Record<string, Point>, changed?: string[]) => {
+    const touch = event(at, changed)
+    const taken = surface.onMoveShouldSetResponderCapture?.(touch)
+    if (taken) surface.onResponderGrant?.(touch)
+    return taken
+  }
+  const goOn = (at: Record<string, Point>, changed?: string[]) =>
+    surface.onResponderMove?.(event(at, changed))
+  /** `left` are the fingers still down. */
+  const lift = (id: string, left: Record<string, Point> = {}) => {
+    const touch = event(left, [id])
+    surface.onTouchEnd?.(touch)
+    if (Object.keys(left).length === 0) surface.onResponderRelease?.(touch)
+  }
+  return { seen, surface, down, move, goOn, lift }
 }
 
 describe('a slide on the web', () => {
@@ -113,30 +121,57 @@ describe('a slide on the web', () => {
 
 describe('a slide on a phone', () => {
   it('starts where the finger came down, not where it became a slide', () => {
-    const { seen, view, event } = onNative('sideways')
-    expect(view.onStartShouldSetResponderCapture?.(event(20, 30))).toBe(false)
-    expect(view.onMoveShouldSetResponderCapture?.(event(26, 30))).toBe(false)
-    const over = event(40, 34)
-    expect(view.onMoveShouldSetResponderCapture?.(over)).toBe(true)
-    view.onResponderGrant?.(over)
-    view.onResponderMove?.(event(90, 80))
-    view.onResponderRelease?.(event(90, 80))
-    expect(seen).toEqual(['start 20,30', 'move 90,80', 'end'])
-    // The sheet can't take it back halfway
-    expect(view.onResponderTerminationRequest?.(over)).toBe(false)
+    const { seen, surface, down, move, goOn, lift } = onNative('sideways')
+    expect(down({ a: { x: 70, y: 30 } })).toBe(false)
+    expect(move({ a: { x: 76, y: 30 } })).toBe(false)
+    expect(move({ a: { x: 90, y: 34 } })).toBe(true)
+    goOn({ a: { x: 140, y: 80 } })
+    lift('a')
+    expect(seen).toEqual(['start 70,30', 'move 140,80', 'end'])
+    // The sheet can't take it back halfway, and Android's scrolling is kept out
+    expect(surface.onResponderTerminationRequest?.({} as never)).toBe(false)
+    expect(surface.onResponderGrant?.({} as never)).toBe(true)
+  })
+
+  it('counts from the thing under the finger, wherever the sheet has moved to', () => {
+    const { seen, down, move, goOn } = onNative('sideways')
+    // The sheet is still rising: the page says 400 lower than where the view will be
+    CORNER.y += 400
+    down({ a: { x: 70, y: 30 } })
+    move({ a: { x: 90, y: 30 } })
+    goOn({ a: { x: 130, y: 30 } })
+    CORNER.y -= 400
+    expect(seen).toEqual(['start 70,30', 'move 130,30'])
+  })
+
+  it('follows the first finger only, and ends when that one lifts', () => {
+    const { seen, down, move, goOn, lift } = onNative('sideways')
+    const second = { x: 280, y: 150 }
+    down({ a: { x: 70, y: 30 } })
+    // A second finger before the slide, during it and after it
+    down({ a: { x: 70, y: 30 }, b: second }, ['b'])
+    expect(move({ a: { x: 72, y: 30 }, b: { x: 240, y: 150 } }, ['b'])).toBe(false)
+    expect(move({ a: { x: 90, y: 30 }, b: second }, ['a'])).toBe(true)
+    goOn({ a: { x: 95, y: 30 }, b: { x: 200, y: 150 } }, ['b'])
+    lift('a', { b: second })
+    goOn({ b: { x: 100, y: 150 } })
+    lift('b')
+    expect(seen).toEqual(['start 70,30', 'move 95,30', 'end'])
   })
 
   it('leaves up and down to the sheet', () => {
-    const { view, event } = onNative('sideways')
-    view.onStartShouldSetResponderCapture?.(event(20, 30))
-    expect(view.onMoveShouldSetResponderCapture?.(event(24, 60))).toBe(false)
+    const { down, move } = onNative('sideways')
+    down({ a: { x: 70, y: 30 } })
+    expect(move({ a: { x: 74, y: 60 } })).toBe(false)
   })
 
-  it('takes any touch when asked to', () => {
-    const { seen, view, event } = onNative('any')
-    const down = event(20, 30)
-    expect(view.onStartShouldSetResponderCapture?.(down)).toBe(true)
-    view.onResponderGrant?.(down)
-    expect(seen).toEqual(['start 20,30'])
+  it('takes any touch when asked to, but not a second finger', () => {
+    const { seen, down, lift } = onNative('any')
+    expect(down({ a: { x: 70, y: 30 } })).toBe(true)
+    expect(down({ a: { x: 70, y: 30 }, b: { x: 200, y: 30 } }, ['b'])).toBe(false)
+    lift('b', { a: { x: 70, y: 30 } })
+    expect(seen).toEqual(['start 70,30'])
+    lift('a')
+    expect(seen).toEqual(['start 70,30', 'end'])
   })
 })
