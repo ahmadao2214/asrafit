@@ -233,8 +233,11 @@ export const ROW_HANDLE = {
   meet: 0.175,
 } as const
 export const PULL_BAR = { half: 0.29, r: 0.014, grip: [0.13, 0.27] } as const
-/** A flat band: half its width and half its thickness. */
-export const BAND = { wide: 0.017, thick: 0.0035 } as const
+/**
+ * A flat band: half its width and half its thickness. It turns with the hands, so the camera sees
+ * its edge too: that is as thick as a cable, or it thins to a hairline on a phone.
+ */
+export const BAND = { wide: 0.017, thick: 0.009 } as const
 
 /**
  * Air rower, in its own frame: origin on the floor at mid-length, athlete facing -Y, so the fan is

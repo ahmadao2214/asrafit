@@ -3,7 +3,7 @@ import { anchorPoint, leavesFist, linkMatrix } from '../exerciseFigure/chalk/cra
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { add, apply, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
-import { BONE_FLOATS, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
+import { BONE_FLOATS, SCENE_CRANK, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
 import { TAIL_BONE } from '../exerciseFigure/chalk/tail'
 import {
@@ -127,6 +127,61 @@ function solids({ prop, ...c }: ClipConsts, f: FrameInputs): Rod[] {
 describe.each(CLIPS)('%s', (clip) => {
   const { consts, frames } = motions[clip]
 
+  it.each(['standard', 'female'] as const)(
+    'keeps the gear and the %s athlete in the picture for the whole loop',
+    (athlete) => {
+      const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete })
+      // Bones 55 to 58 are the gear: two props, the station or post, and the ring. Their matrices
+      // follow the skeleton's in the block.
+      const gear = [12, 28, 44, SCENE_CRANK].map((o) => BONE_FLOATS + o)
+      const seen = { station: 0, athlete: 0 }
+      let edge = 0
+      const block = player.packed(0)
+      const scale = block[BONE_FLOATS + 11]
+      const place = (bone: number, p: Vec3): Vec3 => {
+        if (bone < 55) return apply(block, bone, p)
+        const m = gear[bone - 55]
+        return [0, 1, 2].map(
+          (i) =>
+            block[m + i] * p[0] +
+            block[m + 4 + i] * p[1] +
+            block[m + 8 + i] * p[2] +
+            block[m + 12 + i]
+        ) as Vec3
+      }
+      // The shader's own projection: -1 to 1 from edge to edge.
+      const view = (row: number, middle: number, p: Vec3) =>
+        (dot([0, 1, 2].map((i) => block[BONE_FLOATS + row + i]) as Vec3, p) -
+          block[BONE_FLOATS + middle]) *
+        scale
+      for (let i = 0; i < frames.length - 1; i += 6) {
+        player.packed(i / consts.fps)
+        for (const { v } of meshesForClip(consts, athlete)) {
+          const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+          for (let k = 0; k < v.length / VERTEX_FLOATS; k++) {
+            const o = k * VERTEX_BYTES + 32
+            const [b0, b1, w, part] = [bytes[o], bytes[o + 1], bytes[o + 2] / 255, bytes[o + 3]]
+            // Her tail has its own frame check, in ponytail-gate.ts. The station stands still.
+            if ((b0 < 55 && part > 7) || (b0 === 57 && i > 0)) continue
+            const n = k * VERTEX_FLOATS
+            const rest: Vec3 = [v[n], v[n + 1], v[n + 2]]
+            const p = w ? mix(place(b0, rest), place(b1, rest), w) : place(b0, rest)
+            const [x, y] = [view(0, 3, p), view(8, 7, p)]
+            edge = Math.max(edge, Math.abs(x), Math.abs(y))
+            if (b0 === 57) seen.station++
+            else if (b0 < 55) seen.athlete++
+          }
+        }
+      }
+      expect(seen.station).toBeGreaterThan(100)
+      expect(seen.athlete).toBeGreaterThan(1000)
+      expect(consts.camera.aspect).toBe(1)
+      expect(edge).toBeLessThan(0.98)
+      // And not small in the middle of it.
+      expect(edge).toBeGreaterThan(0.9)
+    }
+  )
+
   it('hangs her ponytail behind her head in a held pose', () => {
     for (const phase of [0, 0.2, 0.45, 0.8]) {
       const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
@@ -218,6 +273,10 @@ describe.each(CLIPS)('%s', (clip) => {
 })
 
 describe('the woodchops', () => {
+  it('the band is never thinner than a cable, also edge-on', () => {
+    expect(Math.min(BAND.wide, BAND.thick)).toBeGreaterThanOrEqual(CABLE_STATION.cableR)
+  })
+
   it.each(CHOPS)('%s: both fists are stacked on one handle, and the arms stay long', (clip) => {
     for (const { joints: J } of motions[clip].frames) {
       const apart = len(sub(J.middle_01_l, J.middle_01_r))
