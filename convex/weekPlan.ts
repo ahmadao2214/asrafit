@@ -45,3 +45,17 @@ export const phaseWeeks = (plan: PlanWeeks): Record<ProgramPhase, number> => ({
 /** The longest phase: the one length that older copies of the app know. */
 export const longestPhase = (plan: PlanWeeks): number =>
   Math.max(...PHASES.map((phase) => weeksOf(plan, phase).length))
+
+/** How many phases a number of finished weeks adds up to, over as many rounds as they fill. */
+export function phasesIn(plan: PlanWeeks, weeks: number): number {
+  const lengths = PHASES.map((phase) => weeksOf(plan, phase).length).filter(Boolean)
+  const round = lengths.reduce((sum, length) => sum + length, 0)
+  let phases = Math.floor(weeks / round) * lengths.length
+  let left = weeks % round
+  for (const length of lengths) {
+    if (left < length) break
+    left -= length
+    phases++
+  }
+  return phases
+}

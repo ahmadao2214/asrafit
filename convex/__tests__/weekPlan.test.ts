@@ -1,7 +1,14 @@
 import { anchorsAfterCheckIn, programLayout, slotKey } from '../blockCompletion'
 import { isoDate } from '../athleteClock'
 import { mapUserWeekToTemplateWeek } from '../weekMapping'
-import { longestPhase, phaseWeeks, templateWeekAt, weeksBefore, weeksOf } from '../weekPlan'
+import {
+  longestPhase,
+  phasesIn,
+  phaseWeeks,
+  templateWeekAt,
+  weeksBefore,
+  weeksOf,
+} from '../weekPlan'
 import {
   daysAfterCheckIn,
   defaultTrainingDays,
@@ -94,6 +101,12 @@ describe('a plan with one length for every phase', () => {
     ])
   })
 
+  it('counts finished phases as before', () => {
+    for (const weeksPerPhase of LENGTHS)
+      for (let weeks = 0; weeks <= 60; weeks++)
+        expect(phasesIn({ weeksPerPhase }, weeks)).toBe(Math.floor(weeks / weeksPerPhase))
+  })
+
   it('holds the same workout in every slot as before', () => {
     for (const weeksPerPhase of LENGTHS)
       expect(programLayout(templates, [], { weeksPerPhase })).toEqual(before.layout(weeksPerPhase))
@@ -173,6 +186,13 @@ describe('a plan whose phases differ', () => {
     expect(templateWeekAt({ weekPlan: NO_BUILD }, { phase: 'GPP', week: 1 })).toBeUndefined()
     // The written weeks win over what the length alone would give
     expect(templateWeekAt({ weekPlan: NO_BUILD }, { phase: 'SSP', week: 3 })).toBe(4)
+  })
+
+  it('counts a phase as finished after its own weeks, round after round', () => {
+    const finished = (weekPlan: typeof UNEVEN, weeks: number[]) =>
+      weeks.map((week) => phasesIn({ weekPlan }, week))
+    expect(finished(UNEVEN, [2, 3, 6, 7, 10, 11, 13, 14])).toEqual([0, 1, 1, 2, 2, 3, 3, 4])
+    expect(finished(NO_BUILD, [3, 4, 8, 12])).toEqual([0, 1, 2, 3])
   })
 
   it('counts its workouts by the calendar, not by the number of days on the intake', () => {

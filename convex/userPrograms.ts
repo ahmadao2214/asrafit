@@ -7,7 +7,7 @@ import {
 } from './_generated/server'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { longestPhase, phaseWeeks, templateWeekAt, weeksOf, type PlanWeeks } from './weekPlan'
+import { phasesIn, phaseWeeks, templateWeekAt, weeksOf, type PlanWeeks } from './weekPlan'
 import {
   CATEGORY_UNAVAILABLE_MESSAGE,
   earnedSkillLevel,
@@ -285,7 +285,7 @@ export const getProgressSummary = query({
     const weeksCompleted = hasDayRecord(program)
       ? weeksOfWorkouts(completedSessions, trainingDaysPerWeek)
       : Math.floor(completedSessions.length / trainingDaysPerWeek) || 0
-    const blocksCompleted = Math.floor(weeksCompleted / longestPhase(program))
+    const blocksCompleted = phasesIn(program, weeksCompleted)
 
     return {
       // Scheduled workout pointer
