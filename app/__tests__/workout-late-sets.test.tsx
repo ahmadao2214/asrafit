@@ -253,6 +253,23 @@ describe('after the app was closed before it reconnected', () => {
     expect(mockHeld.size).toBe(0)
   })
 
+  it('keeps a correction of a set that landed as one, in case the app is closed again', async () => {
+    let land!: (answer: object) => void
+    mockUpdate.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+    mockPath = '/'
+    renderHook(() => useSendKeptSets('user_1')).unmount()
+    await settle()
+    const { log, unmount } = await openWorkout()
+    await settle(3000)
+    await act(async () => land({ success: true, notKept: [] }))
+    mockUpdate.mockImplementation(never)
+    await log(1, 105)
+    const [kept] = await keptSets.read('user_1')
+    expect(kept.base?.[0].sets[0].weight).toBe(100)
+    expect(kept.exercises[0].sets[0].weight).toBe(105)
+    unmount()
+  })
+
   it('doesn’t keep a log again that Today sent, when the workout changes on the server', async () => {
     const { log, rerender } = await openWorkout()
     await settle(AUTOSAVE_DELAY_MS)

@@ -32,26 +32,6 @@ export const hasUnsaved = (
     )
   })
 
-/**
- * The baseline of a screen after a kept log landed beside it: the sets that log
- * brought are this phone's own, so changing one later is a correction.
- */
-export const withLanded = <T extends string>(
-  baseline: readonly ExerciseCompletion<T>[] | undefined,
-  { exercises, base }: Pick<KeptLog, 'exercises' | 'base'>
-) =>
-  baseline?.map((record, i) => {
-    const log = exercises[i]
-    if (log?.exerciseId !== record.exerciseId) return record
-    const sets = [...record.sets]
-    log.sets.forEach((set, j) => {
-      if (sameSet(set, base?.[i]?.sets[j])) return
-      while (sets.length < j) sets.push(EMPTY_SET)
-      sets[j] = set
-    })
-    return { ...record, sets }
-  })
-
 export function takeLateSets<T extends string>({
   stored,
   log,
@@ -146,3 +126,23 @@ export function takeLateSets<T extends string>({
   })
   return { exercises, changed, notKept }
 }
+
+/**
+ * A log this phone kept, taken into the workout as the server takes it. For the
+ * screen that opens with it, and for the baseline of one it landed beside: there
+ * only the sets the server took are this phone's own to correct.
+ */
+export const takeKept = <T extends string>(
+  stored: readonly ExerciseCompletion<T>[],
+  { exercises, base }: Pick<KeptLog, 'exercises' | 'base'>,
+  rows: readonly (SectionedExercise & { sets: number; scaledSets?: number })[],
+  isFinished = false
+) =>
+  takeLateSets({
+    stored,
+    log: exercises as ExerciseCompletion<T>[],
+    base: base as ExerciseCompletion<T>[] | undefined,
+    rows: rows.map((row) => ({ ...row, count: row.scaledSets ?? row.sets })),
+    isFinished,
+    mayRepeat: true,
+  })

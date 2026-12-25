@@ -2,7 +2,7 @@
 import { api } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { athlete, finish, start } from '../../jest/athleteFixture'
-import { withLanded } from '../../lib/lateSets'
+import { takeKept } from '../../lib/lateSets'
 
 type Log = Doc<'gpp_workout_sessions'>['exercises']
 const set = (weight: number) => ({ weight, repsCompleted: 8, completed: true, skipped: false })
@@ -22,7 +22,12 @@ async function setup() {
       i === at ? { ...row, sets: [...sets, ...row.sets.slice(sets.length)] } : row
     )
   const opened = (await read()).exercises
-  return { a, id, read, program, at, withSets, opened }
+  /** What a screen that opened on this log corrects from, once the kept one has landed beside it. */
+  const landedBeside = async (log: Log, kept: { exercises: Log; base: Log }) => {
+    const session = await a.me.query(api.gppWorkoutSessions.getById, { sessionId: id })
+    return takeKept(log, kept, session!.template!.exercises).exercises
+  }
+  return { a, id, read, program, at, withSets, opened, landedBeside }
 }
 
 describe('a set that comes after the finish', () => {
@@ -138,7 +143,7 @@ describe('sets kept on the phone while the app was closed', () => {
   })
 
   it.each(['running', 'finished'])('are corrected, not doubled, by the screen (%s)', async (is) => {
-    const { a, id, read, at, withSets, opened } = await setup()
+    const { a, id, read, at, withSets, opened, landedBeside } = await setup()
     if (is === 'finished') await finish(a, id)
     const kept = withSets(opened, [set(100), set(105), set(110), set(115)])
     const args = { sessionId: id, exercises: kept, baseExercises: opened }
@@ -149,8 +154,37 @@ describe('sets kept on the phone while the app was closed', () => {
     await a.me.mutation(api.gppWorkoutSessions.pauseSession, {
       sessionId: id,
       exercises: withSets(opened, [set(101), set(105), set(110), set(116)]),
-      baseExercises: withLanded(opened, { exercises: kept, base: opened }),
+      baseExercises: await landedBeside(opened, { exercises: kept, base: opened }),
     })
     expect((await read()).exercises[at].sets).toEqual([set(101), set(105), set(110), set(116)])
+  })
+
+  it.each(['running', 'finished'])('stay beside the other phone’s, once each (%s)', async (is) => {
+    const { a, id, read, at, withSets, opened, landedBeside } = await setup()
+    const count = opened[at].sets.length
+    const mine = Array.from({ length: count }, (_, i) => set(100 + i))
+    // The other phone has another first set, and an added set of its own
+    const there = withSets(opened, [set(90), ...mine.slice(1), set(80)])
+    await a.me.mutation(updateProgress, { sessionId: id, exercises: there, baseExercises: opened })
+    if (is === 'finished') await finish(a, id)
+    const kept = { exercises: withSets(opened, [...mine, set(85)]), base: opened }
+    const answer = await a.me.mutation(updateProgress, {
+      sessionId: id,
+      exercises: kept.exercises,
+      baseExercises: kept.base,
+      late: true,
+    })
+    expect(answer.notKept).toEqual([`${at}.0`])
+    const both = [set(90), ...mine.slice(1), set(80), set(85)]
+    expect((await read()).exercises[at].sets).toEqual(both)
+    // The screen opened on the other phone's sets, before the kept ones landed
+    const corrected = [set(95), ...both.slice(1)]
+    const saved = await a.me.mutation(updateProgress, {
+      sessionId: id,
+      exercises: withSets(there, corrected),
+      baseExercises: await landedBeside(there, kept),
+    })
+    expect(saved.notKept ?? []).toEqual([])
+    expect((await read()).exercises[at].sets).toEqual(corrected)
   })
 })

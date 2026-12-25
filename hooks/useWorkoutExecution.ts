@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { isSendingKept, landedOf, whenSent, type KeptLog } from '../lib/keptSets'
 import { keptSets } from '../lib/keptSetsStorage'
-import { hasUnsaved, takeLateSets, withLanded } from '../lib/lateSets'
+import { hasUnsaved, takeKept } from '../lib/lateSets'
 import { tellNotKept } from '../lib/tellNotKept'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
@@ -208,6 +208,7 @@ export function useWorkoutExecution(
   const baseExercisesRef = useRef<ExerciseCompletion<ExerciseId>[] | undefined>(undefined)
   // The version of the rows the baseline is on
   const versionRef = useRef(0)
+  const baseRowsRef = useRef<SessionExercise[]>(NO_EXERCISES)
   // The version at which a row last started over, by position
   const startedOverRef = useRef(new Map<number, number>())
   /** Lets the next write go: the log is on the rows this screen changed. */
@@ -243,6 +244,15 @@ export function useWorkoutExecution(
   const keptRef = useRef<KeptLog | null>(null)
   /** How many of the kept logs that landed from Today are in this screen's baseline. */
   const landedSeenRef = useRef(0)
+  const takeLanded = useCallback(() => {
+    const landed = landedOf(String(sessionId))
+    for (const log of landed.slice(landedSeenRef.current)) {
+      const base = baseExercisesRef.current
+      if (base?.length !== baseRowsRef.current.length) break
+      baseExercisesRef.current = takeKept(base, log, baseRowsRef.current).exercises
+    }
+    landedSeenRef.current = landed.length
+  }, [sessionId])
   const forgetKept = useCallback(
     (log: KeptLog | null) => {
       if (!userId || !log) return
@@ -266,10 +276,7 @@ export function useWorkoutExecution(
       return enqueue(async () => {
         const id = String(sessionId)
         if (isSendingKept(id)) await whenSent(id)
-        for (const log of landedOf(id).slice(landedSeenRef.current)) {
-          baseExercisesRef.current = withLanded(baseExercisesRef.current, log)
-        }
-        landedSeenRef.current = landedOf(id).length
+        takeLanded()
         try {
           // The rows can change while it waits its turn, and again while it is on its way
           const sentOn = versionRef.current
@@ -295,7 +302,7 @@ export function useWorkoutExecution(
         }
       })
     },
-    [enqueue, onRowsNow, forgetKept, sessionId]
+    [enqueue, onRowsNow, forgetKept, takeLanded, sessionId]
   )
 
   const saveProgress = useCallback(
@@ -354,14 +361,7 @@ export function useWorkoutExecution(
     // One still on its way isn't in what this screen starts from
     landedSeenRef.current = landedOf(String(sessionId)).length
     if (kept && rows?.length === log.length) {
-      const late = takeLateSets({
-        stored: log,
-        log: kept.exercises as ExerciseCompletion<ExerciseId>[],
-        base: kept.base as ExerciseCompletion<ExerciseId>[] | undefined,
-        rows: rows.map((row) => ({ ...row, count: row.scaledSets ?? row.sets })),
-        isFinished: session.status !== 'in_progress',
-        mayRepeat: true,
-      })
+      const late = takeKept(log, kept, rows, session.status !== 'in_progress')
       log = late.exercises
       tellNotKept(kept.sessionId, late.notKept)
     }
@@ -373,9 +373,10 @@ export function useWorkoutExecution(
     )
     baseExercisesRef.current = session.exercises
     versionRef.current = session.rowsVersion ?? 0
+    baseRowsRef.current = rows ?? NO_EXERCISES
     setInUse({
       version: session.rowsVersion ?? 0,
-      rows: (session.template?.exercises as SessionExercise[] | undefined) ?? NO_EXERCISES,
+      rows: rows ?? NO_EXERCISES,
     })
     loadSetLog(
       start.completions,
@@ -407,15 +408,16 @@ export function useWorkoutExecution(
   useEffect(() => {
     if (!isInitialized || !userId || !sessionId) return
     const exercises = lookAtPayload()
-    const base = baseExercisesRef.current
     // The session changed and not this log. Kept again it could bring back a set taken out since
     const text = JSON.stringify(exercises)
     if (text === lookedAtRef.current) return
     lookedAtRef.current = text
+    takeLanded()
+    const base = baseExercisesRef.current
     if (!hasUnsaved(exercises, base)) return forgetKept(keptRef.current)
     keptRef.current = { sessionId, exercises, base }
     keptSets.keep(userId, keptRef.current).catch(() => undefined)
-  }, [isInitialized, userId, sessionId, lookAtPayload, forgetKept])
+  }, [isInitialized, userId, sessionId, lookAtPayload, forgetKept, takeLanded])
 
   // The phone doesn't lock mid-set or mid-rest: the screen stays on while the
   // workout screen is focused and the session runs. Not while it's paused (an
@@ -555,6 +557,7 @@ export function useWorkoutExecution(
     if (lost) setSetConflictCount(++conflictsRef.current)
     baseExercisesRef.current = base
     versionRef.current = rowsVersion
+    baseRowsRef.current = liveExercises
     for (const position of fresh) startedOverRef.current.set(position, rowsVersion)
     onNewRowsRef.current()
     const start = startExecution(liveExercises, log, undefined)
