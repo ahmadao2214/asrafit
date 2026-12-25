@@ -291,7 +291,7 @@ export function keepsPlan(
  * 0 when that is under `floor`: there is nothing lighter to load. Null when no
  * set was logged with a weight.
  *
- * `shown` is for a row their own weights decided. Its completed sets can be far
+ * `shown` is for a row their own weights made lighter. Its completed sets can be far
  * under what they can lift, so when every miss was heavier than `shown`, 5 lb
  * under the lightest one counts too, if that is more.
  */

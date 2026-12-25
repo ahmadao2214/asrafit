@@ -507,7 +507,7 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     for (const [sets, carried] of [
       [[[30, REACHED]], 30],
       [[[60, REACHED]], 60],
-      // Tried heavier and missed: 5 lb under it, more than the 40 they completed
+      // Shown 40 of a plan of 70, tried heavier and missed: 5 lb under the miss
       [
         [
           [40, REACHED],
@@ -761,6 +761,48 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
       [45, 7],
     ])
     expect((await next('GPP')).targetWeight).toBe(25)
+  })
+
+  it('treats someone who owns the planned weight like someone with nothing saved', async () => {
+    /** The plan and where it came from, after each of three workouts. */
+    const plans = async (max: number, sets: Lifted, homeWeights?: HomeWeights) => {
+      const { next, lift } = await overPhases(homeWeights, max)
+      const seenPlans: [number | undefined, string | undefined][] = []
+      for (const lifted of [sets, sets, sets]) {
+        await next('GPP')
+        await lift(lifted)
+        const { targetWeight, ownedFit, loadSource } = await next('GPP')
+        const planned = (ownedFit as { suggested: number } | undefined)?.suggested
+        seenPlans.push([planned ?? targetWeight, loadSource])
+      }
+      return seenPlans
+    }
+    const range = { dumbbell: { fixed: [], adjustable: { from: 5, to: 100, count: 2 as const } } }
+    // Maxes that plan 55 and 40
+    for (const [max, plan] of [
+      [180, 55],
+      [135, 40],
+    ]) {
+      for (const [sets, next] of [
+        [[[plan, REACHED]], plan],
+        [[[plan, 7]], plan - 5],
+        [
+          [
+            [plan, REACHED],
+            [plan + 10, 7],
+          ],
+          plan,
+        ],
+      ] as [Lifted, number][]) {
+        const nothingSaved = await plans(max, sets)
+        expect(nothingSaved[0]).toEqual([next, 'logged'])
+        expect([plan, sets, await plans(max, sets, range)]).toEqual([plan, sets, nothingSaved])
+        // Owning just that pair: the plan is the same, also where a miss leaves
+        // it under the only weight they have and none shows
+        const [[planned]] = await plans(max, sets, { dumbbell: pair(plan) })
+        expect([plan, sets, planned]).toEqual([plan, sets, next])
+      }
+    }
   })
 
   it('still counts a miss and a lighter weight', async () => {
