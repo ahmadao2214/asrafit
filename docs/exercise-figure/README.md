@@ -11,7 +11,7 @@ All three use the bundled motion files offline.
   jump remains in the developer viewer for clip repair. Both box jumps use the warm-up recording with a clear landing
   and step down because the original recording intersects the box.
 - `chalk/player.ts` decodes one motion and samples its 55 recorded joints. The camera stays fixed
-  throughout each rep. In the lift sheet on Workout details the athlete can turn the figure with a
+  throughout each rep. In the lift sheet of a workout the athlete can turn the figure with a
   sideways drag (`components/exercise-figure/figureTurn.tsx`), as the developer viewer does.
   Execute's figure stays fixed: a sideways swipe there goes to the next lift.
 - `chalk/pose.ts` derives joint rotations and stabilizes limb twist over the loop.

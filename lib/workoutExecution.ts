@@ -383,20 +383,6 @@ export function warmupExercises<E extends SectionedExercise>(templateExercises: 
   return templateExercises.filter((exercise) => isWarmupExercise(exercise) && !exercise.dropped)
 }
 
-/** Minutes the warm-up takes: the sum of the phases its steps belong to, rounded. */
-export function warmupMinutes(
-  steps: readonly { warmupPhase?: string }[],
-  phases: readonly { phase: string; durationMin: number }[]
-): number {
-  if (steps.length === 0) return 0
-  const used = new Set(steps.map((step) => step.warmupPhase).filter(Boolean))
-  return Math.round(
-    phases
-      .filter((phase) => used.has(phase.phase))
-      .reduce((sum, phase) => sum + phase.durationMin, 0)
-  )
-}
-
 /** "1:14" from 74 seconds. Minutes are not padded and not capped at an hour. */
 export function formatClock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds))

@@ -218,6 +218,10 @@ export interface SystemSheetProps {
    */
   revealThroughRef?: RefObject<ViewInstance | null>
   dismissOnSnapToBottom?: boolean
+  /** Stays over the scroll, such as a search field. Scrolling then puts the keyboard away. */
+  pinned?: ReactNode
+  /** A new page of content starts at its top. */
+  page?: string
   testID?: string
   children: ReactNode
 }
@@ -246,6 +250,8 @@ export function SystemSheet({
   revealFocusedInput = false,
   revealThroughRef,
   dismissOnSnapToBottom = true,
+  pinned,
+  page = '',
   testID,
   children,
 }: SystemSheetProps) {
@@ -661,9 +667,11 @@ export function SystemSheet({
                 width="100%"
               >
                 {isTight ? null : header}
+                {pinned ?? null}
 
                 <ScrollView
-                  key={revealFocusedInput ? 'form' : 'text'}
+                  key={`${revealFocusedInput ? 'form' : 'text'}${page}`}
+                  {...(pinned ? { keyboardDismissMode: 'on-drag' as const } : null)}
                   {...(keyboardMargin > 0 ? { mb: keyboardMargin } : null)}
                   {...(avoidKeyboard
                     ? {

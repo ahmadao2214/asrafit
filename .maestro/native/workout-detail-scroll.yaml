@@ -1,21 +1,20 @@
-# Regression for #407: on Android, Workout details scrolled only from the area
-# above the lifts. The reorder list's pan claimed every vertical drag that
-# started on a lift row, so the page never moved.
+# Regression for #407: on Android, the workout scrolled only from the area above
+# the exercises. The list's pan claimed every vertical drag that started on a
+# row, so the page never moved.
 #
-# Starts at the top of Workout detail for an unlocked, uncompleted workout whose
-# lifts run below the fold (Reorder must show; a locked workout has no reorder
-# list and can't catch this). Seeded E2E account only. See
+# Starts at the top of an unlocked, uncompleted workout whose exercises run below
+# the fold (its rows must have grips; a locked workout has none and can't catch
+# this). Use large text, or more minutes, if they all fit. Seeded E2E account
+# only. See
 # .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
 #
-# FIRST_LIFT and LAST_LIFT are the first and last lift rows, as regexes that
-# cover the prescription too (e.g. "Goblet Squat.*").
+# FIRST_LIFT, SECOND_LIFT and LAST_LIFT are those rows, as regexes that cover the
+# prescription too (e.g. "Goblet Squat.*").
 appId: com.offseason.asrafit
 ---
 - assertVisible:
     id: workout-detail-title
-- assertVisible: 'Reorder exercises'
-# No grips ("Reorder Goblet Squat") until Reorder is on: a flick on one swapped two lifts
-- assertNotVisible: 'Reorder (?!exercises).+'
+- assertVisible: 'Move .+'
 - assertVisible: '${FIRST_LIFT}'
 - assertNotVisible: '${LAST_LIFT}'
 - takeScreenshot: native-detail-scroll-top
@@ -26,13 +25,13 @@ appId: com.offseason.asrafit
       text: '${FIRST_LIFT}'
     direction: UP
 # Prove movement before a swipe outside the row could mask the bug.
-# On a short list the final lift can appear while the title is still visible.
+# On a short list the last exercise can appear while the first is still visible.
 - runFlow:
     when:
       notVisible: '${LAST_LIFT}'
     commands:
       - assertNotVisible:
-          id: workout-detail-title
+          id: workout-detail-warmup
 - repeat:
     times: 5
     while:
@@ -43,9 +42,8 @@ appId: com.offseason.asrafit
           end: 60%, 25%
 - assertVisible: '${LAST_LIFT}'
 
-# The drags opened no lift and started no workout
-- assertNotVisible:
-    id: workout-detail-lift-sheet
+# The drags opened no row and started no workout
+- assertNotVisible: 'How to do .+'
 - assertNotVisible:
     id: execute-title
 - assertVisible:
@@ -57,75 +55,48 @@ appId: com.offseason.asrafit
     from:
       text: '${LAST_LIFT}'
     direction: DOWN
-# A short list can still show the title. A long one may need more swipes
-# after the last lift disappears before the title returns.
-- repeat:
-    times: 5
-    while:
-      visible: '${LAST_LIFT}'
-    commands:
-      - swipe:
-          from:
-            text: '${LAST_LIFT}'
-          direction: DOWN
-- assertNotVisible: '${LAST_LIFT}'
 - repeat:
     times: 5
     while:
       notVisible:
-        id: workout-detail-title
+        id: workout-detail-warmup
     commands:
       - swipe:
-          start: 60%, 35%
-          end: 60%, 75%
+          start: 60%, 25%
+          end: 60%, 60%
 - assertVisible:
-    id: workout-detail-title
+    id: workout-detail-warmup
 - assertNotVisible: '${LAST_LIFT}'
 
-# The same drag with the grips showing: only the strip under them is the list's
-- tapOn: 'Reorder exercises'
-- assertVisible: 'Reorder (?!exercises).+'
-- assertNotVisible: '${LAST_LIFT}'
-- takeScreenshot: native-detail-scroll-reorder
+# A flick that starts on a grip scrolls too, and moves no exercise: it isn't held
+- assertVisible:
+    text: '${SECOND_LIFT}'
+    below:
+      text: '${FIRST_LIFT}'
 - swipe:
     from:
-      text: '${FIRST_LIFT}'
+      text: 'Move .+'
+      index: 1
     direction: UP
-# Again, prove the row's own drag moved the page before any other swipe
-- runFlow:
-    when:
-      notVisible: '${LAST_LIFT}'
-    commands:
-      - assertNotVisible:
-          id: workout-detail-title
-- repeat:
-    times: 5
-    while:
-      notVisible: '${LAST_LIFT}'
-    commands:
-      - swipe:
-          start: 60%, 65%
-          end: 60%, 25%
-- assertVisible: '${LAST_LIFT}'
-# Back to the very top: scrolled a little, Done can sit under the status bar, and a tap
-# there opens Android's notifications
-- swipe:
-    start: 60%, 35%
-    end: 60%, 75%
 - repeat:
     times: 5
     while:
       notVisible:
-        id: workout-detail-title
+        id: workout-detail-warmup
     commands:
       - swipe:
-          start: 60%, 35%
-          end: 60%, 75%
-- tapOn: 'Done reordering'
-- assertNotVisible: 'Reorder (?!exercises).+'
+          start: 60%, 25%
+          end: 60%, 60%
+- assertVisible:
+    text: '${SECOND_LIFT}'
+    below:
+      text: '${FIRST_LIFT}'
+- assertNotVisible: 'Undo'
+- takeScreenshot: native-detail-scroll-grip
 
-# A plain tap on the same row still opens the lift
+# A plain tap on the same row opens it, and How to opens the exercise
 - tapOn: '${FIRST_LIFT}'
+- tapOn: 'How to do .+'
 - assertVisible:
     id: workout-detail-lift-sheet
 # The prescription is on screen as the sheet opens, with no scroll. Under the

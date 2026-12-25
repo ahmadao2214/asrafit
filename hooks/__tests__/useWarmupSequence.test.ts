@@ -1,3 +1,4 @@
+import { workoutMinutes } from '../../lib/workoutMinutes'
 import {
   groupWarmupPhases,
   warmupPhaseLabel,
@@ -136,6 +137,19 @@ describe('warmupSheetDataOf', () => {
       ['lunge', ''],
       ['lunge-2', ''],
     ])
+  })
+
+  it('takes its minutes from the drills, by the formula the whole workout uses', () => {
+    const rows = template.slice(0, 3).map(({ sets, reps, restSeconds }) => ({
+      kind: 'warmup' as const,
+      sets,
+      reps,
+      restSeconds,
+      buildUp: false,
+    }))
+    const minutes = Math.round(workoutMinutes(rows))
+    expect(warmupStepsOf(template).minutes).toBe(minutes)
+    expect(warmupSheetDataOf(template)?.summary).toBe(`~${minutes} min · 3 exercises`)
   })
 
   it('is null for a workout with no warm-up', () => {

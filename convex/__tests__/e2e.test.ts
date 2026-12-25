@@ -290,7 +290,7 @@ describe('e2e inspect: a saved log against what the session allocated', () => {
       const after = await t.query(internal.e2e.inspect, { email })
       return after.found ? after.sessions[0].mainExercisesNotLogged : null
     }
-    return { allocated, notLoggedAfter }
+    return { t, allocated, notLoggedAfter }
   }
   const logged = { completed: true, skipped: false, repsCompleted: 10 }
   const skipped = { completed: false, skipped: true }
@@ -302,6 +302,28 @@ describe('e2e inspect: a saved log against what the session allocated', () => {
     const partial = [logged, logged, ...Array.from({ length: allocated - 2 }, () => skipped)]
     expect(await notLoggedAfter(partial)).toBe(1)
     expect(await notLoggedAfter(Array.from({ length: allocated }, () => logged))).toBe(0)
+  })
+
+  it('asks for no sets of an exercise taken out before Start', async () => {
+    const { t, notLoggedAfter } = await provisioned(2)
+    const [first] = await t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())
+    const { exerciseId } = first.exercises[0]
+    const row = {
+      sourceId: exerciseId,
+      exerciseId,
+      sets: 2,
+      reps: '10',
+      restSeconds: 60,
+      orderIndex: 0,
+      hasOneRepMax: false,
+      isBodyweight: false,
+    }
+    const withRow = (dropped?: true) =>
+      t.run((ctx) => ctx.db.patch(first._id, { rows: [{ ...row, dropped }] }))
+    await withRow()
+    expect(await notLoggedAfter([skipped, skipped])).toBe(1)
+    await withRow(true)
+    expect(await notLoggedAfter([])).toBe(0)
   })
 
   it('catches a save that left allocated sets out', async () => {

@@ -1,0 +1,956 @@
+import React from 'react'
+import { render, fireEvent, act } from '@testing-library/react-native'
+import { TamaguiProvider } from 'tamagui'
+import config from '../../tamagui.config'
+import { pictureLayers } from '../../jest/pictureLayers'
+import { mockAndroidBack } from '../../jest/androidBack'
+import { analytics } from '../../lib/analytics'
+import { trackSessionEnding } from '../../lib/endingSessions'
+import { STILL_DISCARDING, STILL_FINISHING_TODAY } from '../../lib/saveMessages'
+
+// A workout as the route opens it: changed and started, resumed, only read, or
+// reviewed once it is done.
+
+const exercise = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+  exerciseId: id,
+  sets: 3,
+  reps: '10',
+  restSeconds: 60,
+  orderIndex: 0,
+  section: 'main',
+  exercise: {
+    _id: id,
+    slug: id,
+    name,
+    instructions: 'Brace first. Sit back.',
+    equipment: ['dumbbell'],
+    tags: ['lower_body'],
+  },
+  ...extra,
+})
+
+const template = {
+  _id: 'template_1',
+  name: 'Lower Body Foundation',
+  phase: 'GPP',
+  week: 2,
+  // The week the server says it is scheduled in (getWorkoutWithScaling)
+  scheduledWeek: 2,
+  day: 1,
+  estimatedDurationMinutes: 40,
+  exercises: [
+    { ...exercise('cat_cow', 'Cat-Cow'), section: 'warmup', warmupPhase: 'mobility' },
+    exercise('goblet_squat', 'Goblet Squat', {
+      scaledSets: 4,
+      scaledReps: '8',
+      targetWeight: 35,
+      percentOf1RM: 75,
+    }),
+    exercise('romanian_deadlift', 'Romanian Deadlift'),
+  ],
+}
+
+let mockQueries: Record<string, unknown>
+const mockStart = jest.fn().mockResolvedValue({ sessionId: 'session_9', isExisting: false })
+const mockSave = jest.fn().mockResolvedValue({ saved: true, version: 1 })
+const mockPause = jest.fn().mockResolvedValue({ success: true })
+const track = jest.spyOn(analytics, 'track')
+const mockSetFocus = jest.fn().mockResolvedValue(undefined)
+const mockSetMax = jest.fn().mockResolvedValue(undefined)
+const mockPush = jest.fn()
+const mockNavigate = jest.fn()
+const mockSetParams = jest.fn()
+let mockParams: { id: string; from?: string; slot?: string } = { id: 'template_1' }
+// Every call a query got, by name
+let mockArgs: Record<string, unknown[]> = {}
+const mockBack = jest.fn()
+
+jest.mock('convex/react', () => ({
+  useQuery: (name: string, args: { place?: { mode: string } } | 'skip') => {
+    ;(mockArgs[name] ??= []).push(args)
+    if (name === 'forWorkout') {
+      if (args === 'skip') return undefined
+      return args.place?.mode === 'home' ? mockQueries.home : mockQueries.forWorkout
+    }
+    return mockQueries[name] ?? null
+  },
+  useMutation: (name: string) =>
+    ({
+      startSession: mockStart,
+      pauseSession: mockPause,
+      setTodayFocus: mockSetFocus,
+      setMaxBySlug: mockSetMax,
+      saveDraft: mockSave,
+    })[name] ?? jest.fn(),
+}))
+
+jest.mock('../../convex/_generated/api', () => ({
+  api: {
+    programTemplates: { getWorkoutWithScaling: 'getWorkoutWithScaling' },
+    userMaxes: { setMaxBySlug: 'setMaxBySlug', setMultipleMaxes: 'setMultipleMaxes' },
+    gppWorkoutSessions: {
+      getSessionForTemplate: 'getSessionForTemplate',
+      getLastCompletedSessionForTemplate: 'getLastCompletedSessionForTemplate',
+      getCurrentSession: 'getCurrentSession',
+      getById: 'getById',
+      startSession: 'startSession',
+      pauseSession: 'pauseSession',
+    },
+    userPrograms: {
+      getUnlockedPhases: 'getUnlockedPhases',
+      getReassessmentStatus: 'getReassessmentStatus',
+    },
+    workoutDrafts: { forWorkout: 'forWorkout', howTo: 'howTo', save: 'saveDraft' },
+    scheduleOverrides: { setTodayFocus: 'setTodayFocus', getTodayWorkout: 'getTodayWorkout' },
+  },
+}))
+
+let mockFocused = true
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockFocused,
+  useRouter: () => ({
+    back: mockBack,
+    push: mockPush,
+    navigate: mockNavigate,
+    setParams: mockSetParams,
+    replace: jest.fn(),
+    canGoBack: () => true,
+    canDismiss: () => false,
+  }),
+  useLocalSearchParams: () => mockParams,
+}))
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
+}))
+let mockGender: string | undefined
+jest.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({
+    user: { _id: 'user_1', name: 'Test Athlete', gender: mockGender },
+    isLoading: false,
+  }),
+}))
+jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
+jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+// Records the slug each form demo card asks for; Jest has no WebGPU, so the card draws nothing
+const mockDemoSlugs: (string | null | undefined)[] = []
+jest.mock('../../components/exercise-figure/figureSwitch', () => ({
+  ...jest.requireActual('../../components/exercise-figure/figureSwitch'),
+  useLiveDemo: (slug: string | null | undefined) => {
+    mockDemoSlugs.push(slug)
+    return false
+  },
+}))
+
+// The fixture doses with the server's own code, which names the verification targets
+jest.mock('../../scripts/verify/targets.mjs', () => ({}))
+const mockStorage = new Map<string, string>()
+jest.mock('../../lib/keptDraftsStorage', () => ({
+  keptDrafts: jest.requireActual('../../lib/keptDrafts').createKeptDrafts(
+    {
+      getItem: async (key: string) => mockStorage.get(key) ?? null,
+      setItem: async (key: string, value: string) => void mockStorage.set(key, value),
+      removeItem: async (key: string) => void mockStorage.delete(key),
+    },
+    () => 'this-phone'
+  ),
+}))
+
+import WorkoutRoute from '../(athlete)/workout/[id]'
+import { GYM, HOME, serverWorkout } from '../../jest/workoutFixture'
+import { bestPicks, openChoices } from '../../lib/exercisePicks'
+import { mainRows, planDraft, rowsOf } from '../../lib/workoutDraft'
+import { openEditing, startOf } from '../../lib/workoutEditing'
+import { keptDrafts } from '../../lib/keptDraftsStorage'
+import {
+  consumeProgramReturn,
+  openWorkoutFromProgram,
+  resetProgramReturn,
+} from '../../lib/programReturn'
+import { SLOT_MOVED_MESSAGE } from '../../convex/blockCompletion'
+import { ABOVE_LEVEL_MESSAGE } from '../../convex/programShape'
+import { PAUSED_SESSION_MESSAGE } from '../../lib/sessionTiming'
+import { athleteDayOf } from '../../lib/trainingScreens'
+
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <TamaguiProvider config={config}>{children}</TamaguiProvider>
+)
+
+// The workout to change opens once the phone's own storage has answered
+const renderRoute = async () => {
+  const view = render(<WorkoutRoute />, { wrapper: AllTheProviders })
+  await act(async () => {})
+  return view
+}
+type View = Awaited<ReturnType<typeof renderRoute>>
+// Phones hide the steppers' buttons, and the rows under an open sheet, from screen readers
+const HIDDEN = { includeHiddenElements: true }
+const press = (view: View, testID: string) =>
+  act(async () => {
+    fireEvent.press(view.getByTestId(testID, HIDDEN))
+  })
+const start = (view: View) => press(view, 'workout-detail-primary')
+
+const slot = { phase: 'GPP', week: 2, day: 1 }
+const server = { ...serverWorkout('lower'), slot }
+const opened = openEditing(server, 'this-phone', null)
+const lifts = mainRows(rowsOf(opened.workout, opened.screen.draft))
+const [first, second] = lifts
+const row = (at: { slug: string }, part = '') => `workout-lift-${at.slug}${part}`
+const order = (view: View) =>
+  view.getAllByTestId(/^workout-row-.*-grip$/, HIDDEN).map((grip) => grip.props.accessibilityLabel)
+const moveDown = (view: View, id: string) =>
+  act(async () => {
+    fireEvent(view.getByTestId(`workout-row-${id}-grip`), 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
+  })
+const plain = { ...startOf(opened), device: 'this-phone' }
+
+describe('A workout', () => {
+  beforeEach(() => {
+    mockFocused = true
+    jest.clearAllMocks()
+    mockStorage.clear()
+    resetProgramReturn()
+    mockParams = { id: 'template_1' }
+    mockArgs = {}
+    mockQueries = {
+      getWorkoutWithScaling: template,
+      getUnlockedPhases: { phases: ['GPP'] },
+      forWorkout: server,
+    }
+  })
+
+  describe('before Start', () => {
+    it('opens on its rows, its time and one Start Workout', async () => {
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-detail-title')).toHaveTextContent('Lower Body Foundation')
+      expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+      expect(view.getByTestId('workout-detail-warmup')).toBeTruthy()
+      expect(view.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
+      expect(view.queryByTestId('workout-undo')).toBeNull()
+    })
+
+    it('starts the workout on screen and opens Execute on the new session', async () => {
+      const view = await renderRoute()
+      await start(view)
+      expect(mockStart).toHaveBeenCalledTimes(1)
+      expect(mockStart).toHaveBeenCalledWith({
+        ...athleteDayOf(new Date()),
+        templateId: 'template_1',
+        exerciseOrder: undefined,
+        edited: plain,
+      })
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/(athlete)/workout/execute/[id]',
+        params: { id: 'session_9', from: 'today' },
+      })
+      expect(track.mock.calls).toEqual([
+        [
+          'workout_opened',
+          {
+            phase: 'GPP',
+            week: 2,
+            day: 1,
+            intensity: 'Moderate',
+            is_redo: false,
+            has_custom_order: false,
+          },
+        ],
+      ])
+    })
+
+    it('starts with what was changed, order included, even before it is saved', async () => {
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-sets-less'))
+      await moveDown(view, first.id)
+      expect(order(view).slice(0, 2)).toEqual([`Move ${second.name}`, `Move ${first.name}`])
+      await start(view)
+      const { edited } = mockStart.mock.lastCall![0]
+      expect(edited.shown.find((shown: { slug: string }) => shown.slug === first.slug).sets).toBe(
+        first.sets - 1
+      )
+      expect(edited.draft.order.slice(0, 2)).toEqual([second.id, first.id])
+      expect(track.mock.lastCall![1]).toMatchObject({ has_custom_order: true })
+    })
+
+    it('saves a change a moment later, and keeps it on the phone until then', async () => {
+      jest.useFakeTimers()
+      try {
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        expect(mockSave).not.toHaveBeenCalled()
+        expect(await keptDrafts.read('user_1:template_1:')).toMatchObject({ planKey: 'plan' })
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(mockSave).toHaveBeenCalledTimes(1)
+        expect(mockSave.mock.lastCall![0]).toMatchObject({
+          templateId: 'template_1',
+          slot,
+          baseVersion: 0,
+          device: 'this-phone',
+        })
+        expect(await keptDrafts.read('user_1:template_1:')).toBeNull()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('says a save failed, and tries again when asked', async () => {
+      jest.useFakeTimers()
+      try {
+        mockSave.mockRejectedValueOnce(new Error('offline'))
+        const view = await renderRoute()
+        await press(view, row(first, '-press'))
+        await press(view, row(first, '-remove'))
+        await act(async () => jest.advanceTimersByTimeAsync(700))
+        expect(view.getByTestId('workout-note')).toHaveTextContent('Couldn’t save your change.')
+        await press(view, 'workout-retry')
+        expect(mockSave).toHaveBeenCalledTimes(2)
+        expect(view.queryByTestId('workout-retry')).toBeNull()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('opens with a change the server never got', async () => {
+      const draft = {
+        ...planDraft(GYM),
+        order: [second.id, first.id, ...lifts.slice(2).map((r) => r.id)],
+      }
+      await keptDrafts.keep('user_1:template_1:', { draft, planKey: 'plan', version: 0 })
+      const view = await renderRoute()
+      expect(order(view).slice(0, 2)).toEqual([`Move ${second.name}`, `Move ${first.name}`])
+    })
+
+    it('takes back a removed exercise with Undo', async () => {
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-remove'))
+      expect(view.queryByTestId(row(first))).toBeNull()
+      await press(view, 'workout-undo')
+      expect(view.getByTestId(row(first))).toBeTruthy()
+    })
+
+    it('swaps an exercise in its place for the first pick', async () => {
+      const view = await renderRoute()
+      const draft = opened.screen.draft
+      const [pick] = bestPicks(opened.workout, draft, first)
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-swap'))
+      await press(view, `workout-pick-${pick.slug}`)
+      expect(order(view)).toEqual([pick, ...lifts.slice(1)].map(({ name }) => `Move ${name}`))
+      await start(view)
+      expect(mockStart.mock.lastCall![0].edited.shown.map(({ slug }: any) => slug)).toContain(
+        pick.slug
+      )
+    })
+
+    it('adds an exercise found by its name, with an outline like any change by hand', async () => {
+      const view = await renderRoute()
+      const choice = openChoices(opened.workout, opened.screen.draft).at(-1)!
+      await press(view, 'workout-add')
+      await act(async () => {
+        fireEvent.changeText(view.getByTestId('workout-picker-search'), choice.name)
+      })
+      await press(view, `workout-pick-${choice.slug}`)
+      expect(order(view)).toContain(`Move ${choice.name}`)
+      expect(
+        view.getByTestId(row(choice, '-press')).props.accessibilityLabel.endsWith('Set by you')
+      ).toBe(true)
+    })
+
+    it('says nothing matches a search', async () => {
+      const view = await renderRoute()
+      await press(view, 'workout-add')
+      await act(async () => {
+        fireEvent.changeText(view.getByTestId('workout-picker-search'), 'zzz')
+      })
+      expect(view.getByTestId('workout-picker-none')).toBeTruthy()
+    })
+
+    it('changes the time from the full clock, and a tap in the list closes it', async () => {
+      const view = await renderRoute()
+      const title = () => view.getByTestId('workout-detail-title', HIDDEN)
+      await press(view, 'workout-clock-open')
+      expect(view.getByTestId('workout-clock-full')).toBeTruthy()
+      await press(view, 'workout-clock-more')
+      expect(view.getByTestId('workout-undo')).toBeTruthy()
+      const touch = (pageY: number) => ({ nativeEvent: { pageX: 0, pageY } })
+      // A scroll leaves it open
+      await act(async () => {
+        fireEvent(title(), 'touchStart', touch(0))
+        fireEvent(title(), 'touchEnd', touch(60))
+      })
+      expect(view.queryByTestId('workout-clock-full')).toBeTruthy()
+      await act(async () => {
+        fireEvent(title(), 'touchStart', touch(0))
+        fireEvent(title(), 'touchEnd', touch(2))
+      })
+      expect(view.queryByTestId('workout-clock-full')).toBeNull()
+    })
+
+    it('keeps one exercise open at a time', async () => {
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      await press(view, row(second, '-press'))
+      expect(view.queryByTestId(row(first, '-remove'))).toBeNull()
+      expect(view.getByTestId(row(second, '-remove'))).toBeTruthy()
+      await press(view, row(second, '-press'))
+      expect(view.queryByTestId(row(second, '-remove'))).toBeNull()
+    })
+
+    it('loads the plan of another place before its rows change', async () => {
+      mockQueries.getWorkoutWithScaling = { ...template, equipmentGear: ['dumbbell', 'band'] }
+      const view = await renderRoute()
+      await press(view, 'workout-place-open')
+      await press(view, 'workout-equipment-home')
+      // The server hasn't answered: the rows are still the gym's
+      expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+      const home = serverWorkout('lower', {}, [HOME])
+      const atHome = openEditing(home, 'this-phone', null)
+      // As the server answers for home with nothing ticked yet
+      const bare = { mode: 'home' as const, gear: [] }
+      mockQueries.home = { ...home, slot, places: [{ ...home.places[0], place: bare }] }
+      view.rerender(<WorkoutRoute />)
+      await act(async () => {})
+      expect(order(view)).toEqual(
+        mainRows(rowsOf(atHome.workout, atHome.screen.draft)).map(({ name }) => `Move ${name}`)
+      )
+    })
+
+    it('says why a start failed, in the line above the clock, until the next change', async () => {
+      mockStart.mockRejectedValueOnce(new Error('nope'))
+      const view = await renderRoute()
+      await start(view)
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(view.getByTestId('workout-note')).toHaveTextContent(/./)
+      await press(view, row(first, '-press'))
+      await press(view, row(first, '-sets-less'))
+      await start(view)
+      expect(mockPush).toHaveBeenCalledTimes(1)
+    })
+
+    it("makes the workout Today's focus when another one was", async () => {
+      mockQueries.getTodayWorkout = { _id: 'template_2' }
+      await start(await renderRoute())
+      expect(mockSetFocus).toHaveBeenCalledWith({ templateId: 'template_1' })
+    })
+
+    it('opens an exercise’s page over the workout, and never starts from it', async () => {
+      const view = await renderRoute()
+      await press(view, row(first, '-press'))
+      mockQueries.howTo = undefined
+      await press(view, row(first, '-how-to'))
+      const title = () => view.getByTestId('workout-detail-lift-sheet-sheet-title')
+      expect(title()).toHaveTextContent(first.name)
+      expect(mockStart).not.toHaveBeenCalled()
+      await press(view, 'workout-detail-lift-sheet-close')
+      expect(view.queryByTestId('workout-detail-lift-sheet-sheet-title')).toBeNull()
+      expect(mockBack).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("one week's copy of a repeated workout", () => {
+    const week3 = { phase: 'GPP', week: 3, day: 1 }
+    const copy = { ...template, scheduledWeek: 3, slot: week3 }
+    const slotsSent = () =>
+      Object.values(mockArgs)
+        .flat()
+        .filter((args) => args !== 'skip' && (args as { slot?: unknown })?.slot)
+
+    beforeEach(() => {
+      mockParams = { id: 'template_1', from: 'program', slot: 'GPP-3-1' }
+      mockQueries.getWorkoutWithScaling = copy
+      mockQueries.forWorkout = { ...server, slot: week3 }
+    })
+
+    it("names the copy in every call, Today's focus and Start included", async () => {
+      mockQueries.getTodayWorkout = { _id: 'template_2' }
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: week3 })
+      const view = await renderRoute()
+      const last = (name: string) => mockArgs[name].filter((args) => args !== 'skip').at(-1)
+      expect(last('getWorkoutWithScaling')).toMatchObject({ slot: week3 })
+      expect(last('forWorkout')).toMatchObject({ slot: week3 })
+      expect(last('getSessionForTemplate')).toEqual({ templateId: 'template_1', slot: week3 })
+      expect(last('getLastCompletedSessionForTemplate')).toEqual({
+        templateId: 'template_1',
+        slot: week3,
+      })
+      await start(view)
+      expect(mockSetFocus).toHaveBeenCalledWith({ templateId: 'template_1', slot: week3 })
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: week3 }))
+      expect(mockSetParams).not.toHaveBeenCalled()
+    })
+
+    it('starts the copy a rest day opened, and picks nothing for today', async () => {
+      // Today has no workout; this copy is next week's
+      mockQueries.getTodayWorkout = null
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: week3 })
+      await start(await renderRoute())
+      expect(mockStart).toHaveBeenCalledTimes(1)
+      expect(mockSetFocus).not.toHaveBeenCalled()
+    })
+
+    it('names no copy when none was opened (History)', async () => {
+      mockParams = { id: 'template_1' }
+      await start(await renderRoute())
+      expect(slotsSent()).toEqual([])
+      expect(mockStart.mock.calls[0][0]).not.toHaveProperty('slot')
+    })
+
+    it('follows a workout that Start moved to today', async () => {
+      const today = { phase: 'GPP', week: 2, day: 2 }
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false, slot: today })
+      await start(await renderRoute())
+      expect(mockSetParams).toHaveBeenCalledWith({ slot: 'GPP-2-2' })
+      expect(mockSetParams.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPush.mock.invocationCallOrder[0]
+      )
+    })
+
+    it('says the workout moved when its slot no longer holds it, and offers no start', async () => {
+      // Another week's copy is open: this link must not resume it
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: null }
+      mockQueries.forWorkout = null
+      mockQueries.getSessionForTemplate = null
+      mockQueries.getCurrentSession = { _id: 'session_7', templateId: 'template_1' }
+      const view = await renderRoute()
+      expect(view.getByText(SLOT_MOVED_MESSAGE)).toBeTruthy()
+      expect(view.queryByTestId('workout-detail-primary')).toBeNull()
+    })
+
+    it("names the link's own slot on Resume, never the open session's", async () => {
+      // An answer that lags the swap still says another slot
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: { phase: 'GPP', week: 2, day: 1 } }
+      mockQueries.getSessionForTemplate = { _id: 'session_9', status: 'in_progress' }
+      mockQueries.getById = { template: copy }
+      await start(await renderRoute())
+      expect(mockStart).toHaveBeenCalledWith(expect.objectContaining({ slot: week3 }))
+    })
+
+    it("doesn't say so while its own Start is moving it to today", async () => {
+      let started: (result: unknown) => void = () => {}
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      const view = await renderRoute()
+      await start(view)
+      // The schedule changes before the route has the new slot
+      mockQueries.getWorkoutWithScaling = { ...copy, slot: null }
+      mockQueries.forWorkout = null
+      view.rerender(<WorkoutRoute />)
+      expect(view.queryByText(SLOT_MOVED_MESSAGE)).toBeNull()
+      expect(view.getByTestId(row(first))).toBeTruthy()
+      const today = { phase: 'GPP', week: 2, day: 2 }
+      await act(async () => started({ sessionId: 'session_9', isExisting: false, slot: today }))
+      expect(mockSetParams).toHaveBeenCalledWith({ slot: 'GPP-2-2' })
+    })
+
+    it("offers no Resume for another week's paused copy, and starts nothing over it", async () => {
+      mockQueries.getCurrentSession = {
+        _id: 'session_7',
+        templateId: 'template_1',
+        status: 'in_progress',
+        templateSnapshot: { name: 'Lower Body Foundation' },
+      }
+      mockQueries.getSessionForTemplate = null
+      const view = await renderRoute()
+      expect(view.queryByRole('button', { name: 'Resume Workout' })).toBeNull()
+      await start(view)
+      expect(view.getByTestId('workout-note')).toHaveTextContent(PAUSED_SESSION_MESSAGE)
+      expect(mockStart).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('where it was opened from', () => {
+    it('tells Execute, and Program opens on this week next time', async () => {
+      mockParams = { id: 'template_1', from: 'program' }
+      openWorkoutFromProgram()
+      await start(await renderRoute())
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/(athlete)/workout/execute/[id]',
+        params: { id: 'session_9', from: 'program' },
+      })
+      expect(consumeProgramReturn()).toBe(false)
+    })
+
+    // Founder, iPhone 17: Program → Upper Body A → Back → Program, then a second Back landed on Today
+    it('goes back to Program by name, which keeps the week it was on', async () => {
+      mockParams = { id: 'template_1', from: 'program' }
+      openWorkoutFromProgram()
+      await press(await renderRoute(), 'workout-detail-back')
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
+      expect(mockBack).not.toHaveBeenCalled()
+      expect(consumeProgramReturn()).toBe(true)
+    })
+
+    it('goes back to Today when the workout says no tab', async () => {
+      await press(await renderRoute(), 'workout-detail-back')
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+      expect(mockBack).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('started, and waiting to be resumed', () => {
+    const paused = { _id: 'session_7', status: 'in_progress', exerciseOrder: [2, 1] }
+    beforeEach(() => {
+      mockQueries.getSessionForTemplate = paused
+    })
+    const read = (view: View) =>
+      view
+        .getAllByTestId(/^workout-detail-lift-(goblet_squat|romanian_deadlift)$/)
+        .map((node) => node.props.testID.replace('workout-detail-lift-', ''))
+
+    it('is only read, in the order it was started in, and resumes', async () => {
+      mockStart.mockResolvedValueOnce({ sessionId: 'session_7', isExisting: true })
+      const view = await renderRoute()
+      expect(read(view)).toEqual(['romanian_deadlift', 'goblet_squat'])
+      expect(view.queryByTestId('workout-add')).toBeNull()
+      expect(view.queryByTestId('workout-clock-wheel')).toBeNull()
+      expect(view.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
+      await start(view)
+      expect(mockStart.mock.lastCall![0]).not.toHaveProperty('edited')
+      expect(track).not.toHaveBeenCalled()
+    })
+
+    it("shows its own session's dose, not today's plan (regression)", async () => {
+      // The session started at 2 × 30s each side; a start today would get 4 × 8
+      mockQueries.getById = {
+        template: {
+          ...template,
+          exercises: template.exercises.map((at) =>
+            at.section === 'main'
+              ? { ...at, scaledSets: 2, scaledReps: '30s each side', targetWeight: undefined }
+              : at
+          ),
+        },
+      }
+      const view = await renderRoute()
+      expect(view.getAllByText('2 × 30s/side')).toHaveLength(2)
+      expect(view.getByTestId('workout-detail-line')).toHaveTextContent(/^\d+ min left$/)
+    })
+
+    it('opens an exercise and the warm-up to read, on the exercise’s own demo', async () => {
+      mockDemoSlugs.length = 0
+      const view = await renderRoute()
+      await press(view, 'workout-detail-lift-goblet_squat-press')
+      expect(view.getByTestId('workout-detail-lift-sheet-prescription-value')).toHaveTextContent(
+        '4 sets of 8 reps at 35 lb'
+      )
+      expect(view.getByText('Brace first.')).toBeTruthy()
+      expect(mockDemoSlugs).toContain('goblet_squat')
+      await press(view, 'workout-detail-lift-sheet-close')
+      await press(view, 'workout-detail-warmup')
+      expect(view.getByTestId('workout-detail-warmup-sheet-step-cat_cow')).toHaveTextContent(
+        'Cat-Cow3 × 10'
+      )
+    })
+
+    it('draws each picture on the figure the athlete has everywhere else', async () => {
+      mockGender = 'female'
+      try {
+        const view = await renderRoute()
+        const tile = view.getByTestId('workout-detail-lift-goblet_squat-picture', {
+          includeHiddenElements: true,
+        })
+        expect(pictureLayers(tile)[1].slice(0, 2)).toEqual(['goblet-squat.webp', 'female'])
+      } finally {
+        mockGender = undefined
+      }
+    })
+
+    it.each([
+      ['finishing', STILL_FINISHING_TODAY],
+      ['discarding', STILL_DISCARDING],
+    ] as const)('holds Resume while the workout is still %s', async (ending, why) => {
+      let land!: () => void
+      trackSessionEnding('session_7', ending, new Promise<void>((resolve) => (land = resolve)))
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-detail-primary')).toBeDisabled()
+      expect(view.getByTestId('workout-detail-status')).toHaveTextContent(why)
+      await start(view)
+      expect(mockStart).not.toHaveBeenCalled()
+      await act(async () => land())
+      expect(view.queryByTestId('workout-detail-status')).toBeNull()
+      expect(view.getByTestId('workout-detail-primary')).toBeEnabled()
+    })
+
+    it('still resumes above the level, as the server allows', async () => {
+      mockQueries.getWorkoutWithScaling = { ...template, aboveLevel: true }
+      const view = await renderRoute()
+      expect(view.queryByText(ABOVE_LEVEL_MESSAGE)).toBeNull()
+      await start(view)
+      expect(mockStart).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('that can’t be started', () => {
+    it('offers no Start above the level, and says why (regression)', async () => {
+      // Dropped, then opened from History after a move to an easier level
+      mockQueries.getSessionForTemplate = { status: 'abandoned' }
+      mockQueries.getWorkoutWithScaling = { ...template, aboveLevel: true }
+      mockQueries.forWorkout = null
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-detail-line')).toHaveTextContent(ABOVE_LEVEL_MESSAGE)
+      expect(view.queryByTestId('workout-detail-primary')).toBeNull()
+      expect(view.queryByTestId('workout-place-open')).toBeNull()
+    })
+
+    it('offers the check-in when it gates the phase, and no Start', async () => {
+      mockQueries.getUnlockedPhases = { phases: [] }
+      mockQueries.getReassessmentStatus = { reassessmentPending: true }
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-detail-line')).toHaveTextContent(
+        /Your check-in unlocks this workout$/
+      )
+      expect(view.getByTestId('workout-detail-primary')).toHaveTextContent('Start check-in')
+      await start(view)
+      expect(mockPush).toHaveBeenCalledWith('/(reassessment)/celebration')
+      expect(mockStart).not.toHaveBeenCalled()
+    })
+
+    it('names the phase before a locked one as a word', async () => {
+      mockQueries.getWorkoutWithScaling = { ...template, phase: 'SSP' }
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-detail-line')).toHaveTextContent(/your Train phase$/)
+      expect(view.queryByText(/GPP|SPP|SSP/)).toBeNull()
+      expect(view.queryByTestId('workout-detail-primary')).toBeNull()
+    })
+
+    it('says so when the workout does not exist', async () => {
+      // useQuery returns null for a missing template; undefined would be loading
+      mockQueries.getWorkoutWithScaling = null
+      expect((await renderRoute()).getByText('Workout not found')).toBeTruthy()
+    })
+  })
+
+  describe('done', () => {
+    const done = {
+      _id: 'session_1',
+      completedAt: new Date(2026, 10, 25, 18).getTime(),
+      totalDurationSeconds: 41 * 60,
+      exercises: [],
+    }
+    beforeEach(() => {
+      mockQueries.getSessionForTemplate = { status: 'completed' }
+      mockQueries.getLastCompletedSessionForTemplate = done
+    })
+
+    it('opens the workout first when it is done again, for everyone', async () => {
+      const view = await renderRoute()
+      await press(view, 'workout-review-again')
+      expect(mockStart).not.toHaveBeenCalled()
+      expect(order(view)).toEqual(lifts.map(({ name }) => `Move ${name}`))
+      await start(view)
+      expect(mockStart.mock.lastCall![0]).toMatchObject({ edited: plain })
+      // A redo doesn't touch Today's focus
+      expect(mockSetFocus).not.toHaveBeenCalled()
+      expect(track.mock.lastCall![1]).toMatchObject({ is_redo: true })
+    })
+
+    it('opens as its review again after leaving that', async () => {
+      const view = await renderRoute()
+      await press(view, 'workout-review-again')
+      expect(view.queryByTestId('workout-review-again')).toBeNull()
+      for (const focused of [false, true]) {
+        mockFocused = focused
+        view.rerender(<WorkoutRoute />)
+        await act(async () => {})
+      }
+      expect(view.getByTestId('workout-review-again')).toBeTruthy()
+    })
+
+    it('can be read but not done again above the level the athlete is on now', async () => {
+      mockQueries.getWorkoutWithScaling = { ...template, aboveLevel: true }
+      const view = await renderRoute()
+      expect(view.getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')
+      expect(view.queryByTestId('workout-review-again')).toBeNull()
+    })
+  })
+
+  it('reviews a completed workout from the lifts the server lists', async () => {
+    const set = { completed: true, skipped: false, repsCompleted: 8, weight: 35, rpe: 7 }
+    mockQueries.getSessionForTemplate = { status: 'completed' }
+    // The server leaves warm-up records out (see historyReview.test.ts)
+    mockQueries.getLastCompletedSessionForTemplate = {
+      _id: 'session_1',
+      completedAt: new Date(2026, 10, 25, 18).getTime(),
+      totalDurationSeconds: 41 * 60,
+      exercises: [
+        {
+          exerciseId: 'goblet_squat',
+          exerciseName: 'Goblet Squat',
+          prescribedSets: 3,
+          prescribedReps: '10',
+          completed: true,
+          skipped: false,
+          sets: [set, set, set, set],
+        },
+        {
+          exerciseId: 'romanian_deadlift',
+          exerciseName: 'Romanian Deadlift',
+          prescribedSets: 3,
+          prescribedReps: '10',
+          completed: false,
+          skipped: false,
+          sets: [{ completed: false, skipped: false }],
+        },
+      ],
+    }
+    const { getByTestId, getByText, queryByText } = await renderRoute()
+
+    expect(getByTestId('workout-review-context')).toHaveTextContent('Wed, Nov 25 · Done')
+    expect(getByText('41 min · 4 sets logged')).toBeTruthy()
+    expect(getByText('35 lb × 8, 8, 8, 8 · RPE 7')).toBeTruthy()
+    expect(queryByText('4/4 sets')).toBeNull()
+    expect(getByText('Skipped')).toBeTruthy()
+    expect(queryByText('Cat-Cow')).toBeNull()
+  })
+
+  it("lists every lift the server classified, not the template's positions now (regression)", async () => {
+    const set = { completed: true, skipped: false, repsCompleted: 10, weight: 35 }
+    const skipped = { completed: false, skipped: true }
+    mockQueries.getSessionForTemplate = { status: 'completed' }
+    // As many rows as the template has exercises, the first a warm-up slot now:
+    // filtering by template position would drop the Goblet Squat
+    mockQueries.getLastCompletedSessionForTemplate = {
+      _id: 'session_1',
+      completedAt: new Date(2026, 10, 25, 18).getTime(),
+      totalDurationSeconds: 30 * 60,
+      exercises: [
+        {
+          exerciseId: 'goblet_squat',
+          exerciseName: 'Goblet Squat',
+          prescribedSets: 1,
+          prescribedReps: '10',
+          completed: true,
+          skipped: false,
+          sets: [set],
+        },
+        {
+          exerciseId: 'romanian_deadlift',
+          exerciseName: 'Romanian Deadlift',
+          prescribedSets: 2,
+          prescribedReps: '10',
+          completed: true,
+          skipped: false,
+          sets: [set, set],
+        },
+        {
+          exerciseId: 'hip_90_90',
+          exerciseName: '90/90 Hip Stretch',
+          prescribedSets: 2,
+          prescribedReps: '10',
+          completed: true,
+          skipped: false,
+          sets: [skipped, skipped],
+        },
+      ],
+    }
+    const { getByText, getAllByLabelText, queryByText } = await renderRoute()
+    expect(getByText('Goblet Squat')).toBeTruthy()
+    expect(getByText('Romanian Deadlift')).toBeTruthy()
+    expect(getByText('90/90 Hip Stretch')).toBeTruthy()
+    // Each lift's own allocated sets are all logged: Done, nothing fell short
+    expect(getAllByLabelText(/, Done, Plan /)).toHaveLength(2)
+    expect(queryByText(/ of \d+ sets/)).toBeNull()
+    expect(getByText('Skipped')).toBeTruthy()
+    expect(queryByText('Cat-Cow')).toBeNull()
+  })
+
+  it('opens the workout, as its note says, for an athlete who left and came back', async () => {
+    let started!: (result: { sessionId: string; isExisting: boolean }) => void
+    mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+    const { getByTestId, rerender } = await renderRoute()
+    await act(async () => {
+      fireEvent.press(getByTestId('workout-detail-primary'))
+    })
+    for (const focused of [false, true]) {
+      mockFocused = focused
+      rerender(<WorkoutRoute />)
+    }
+    await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(mockPause).not.toHaveBeenCalled()
+  })
+
+  // Tabs keep no history, so an unhandled Back closes the app (#446)
+  describe('Android Back', () => {
+    let back: ReturnType<typeof mockAndroidBack>
+    beforeEach(() => {
+      back = mockAndroidBack()
+    })
+    afterEach(() => back.restore())
+
+    it.each([
+      [undefined, '/(athlete)'],
+      ['program', '/(athlete)/program'],
+    ])('returns to the screen the workout was opened from (%s)', async (from, route) => {
+      mockParams = { id: 'template_1', from }
+      await renderRoute()
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledTimes(1)
+      expect(mockNavigate).toHaveBeenCalledWith(route)
+    })
+
+    it.each(['workout-add', 'workout-place-open', 'workout-detail-warmup'])(
+      'closes what is open over the workout first, then leaves (%s)',
+      async (testID) => {
+        const view = await renderRoute()
+        await press(view, testID)
+        expect(back.press()).toBe(true)
+        expect(mockNavigate).not.toHaveBeenCalled()
+        expect(back.press()).toBe(true)
+        expect(mockNavigate).toHaveBeenCalledWith('/(athlete)')
+      }
+    )
+
+    it("doesn't open the workout when the athlete left before it started, and pauses it", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      mockParams = { id: 'template_1', from: 'program' }
+      const { getByTestId, rerender } = await renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(back.press()).toBe(true)
+      expect(mockNavigate).toHaveBeenCalledWith('/(athlete)/program')
+      mockFocused = false
+      rerender(<WorkoutRoute />)
+
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+
+      // Back on the workout, it starts as usual
+      mockFocused = true
+      rerender(<WorkoutRoute />)
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      expect(mockPush).toHaveBeenCalledTimes(1)
+      expect(mockPause).toHaveBeenCalledTimes(1)
+    })
+
+    it("doesn't open the workout when the screen closed before it started", async () => {
+      let started!: (result: { sessionId: string; isExisting: boolean }) => void
+      mockStart.mockReturnValueOnce(new Promise((resolve) => (started = resolve)))
+      const { getByTestId, unmount } = await renderRoute()
+      await act(async () => {
+        fireEvent.press(getByTestId('workout-detail-primary'))
+      })
+      unmount()
+      await act(async () => started({ sessionId: 'session_9', isExisting: false }))
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(mockPause.mock.calls).toEqual([[{ sessionId: 'session_9' }]])
+    })
+
+    it('leaves Back to the next screen once this one loses focus', async () => {
+      const { rerender } = await renderRoute()
+      mockFocused = false
+      rerender(<WorkoutRoute />)
+      expect(back.press()).toBe(false)
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+  })
+})

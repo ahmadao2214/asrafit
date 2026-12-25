@@ -9,7 +9,7 @@ The dose rules the app runs today (dose version 2), for review without reading `
 - **Warm-ups** keep the values the template stores. They do not go through the scaler.
 - **Exercise choice and load.** Resolve the movement before calculating its dose. New sessions save the selected exercise and its starting max for each main lift. Adding or updating a max affects the next workout. Older sessions without saved prescriptions use the original exercise and current max.
 - **Sessions already started** keep their dose. A session records `doseVersion` in its scaling snapshot. One with no version was started under version 1 and is still shown with the old function (`getCategoryExerciseParameters`), which must not change. A session from before the scaling snapshot keeps the old Low/Moderate/High scaling, and its rep parser (`parseRepsString`) reads strings exactly as it always has.
-- **Paused and finished workouts** show their own session's dose (`sessionDosedRows` in `convex/doses.ts`) on Today, Workout detail and the History review. Only a fresh start or a redo shows today's preview.
+- **Paused and finished workouts** show their own session's dose (`sessionDosedRows` in `convex/doses.ts`) on Today, the workout screen and the History review. Only a fresh start or a redo shows today's preview.
 - **Week**: sets follow the week of the slot a workout fills (see Sets by week). Nothing else changes by week.
 
 ## Exercise kinds

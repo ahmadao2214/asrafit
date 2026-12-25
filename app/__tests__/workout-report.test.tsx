@@ -55,6 +55,7 @@ jest.mock('../../convex/_generated/api', () => ({
       getUnlockedPhases: 'getUnlockedPhases',
       getReassessmentStatus: 'getReassessmentStatus',
     },
+    workoutDrafts: { forWorkout: 'forWorkout', howTo: 'howTo', save: 'save' },
     scheduleOverrides: { setTodayFocus: 'setTodayFocus', getTodayWorkout: 'getTodayWorkout' },
   },
 }))

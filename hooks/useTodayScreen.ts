@@ -7,6 +7,8 @@ import { useRememberAthleteSport } from './useRememberAthleteSport'
 import { useCurrentDate } from './useCurrentDate'
 import { usePauseAbandonedSession } from './usePauseAbandonedSession'
 import { useSlow } from './useSlow'
+import { draftOf } from '../lib/keptDrafts'
+import { keptDrafts } from '../lib/keptDraftsStorage'
 import { useStartWorkout } from './useStartWorkout'
 import { useStreakHold, type HoldSave } from './useStreakHold'
 import { useTodaysWorkout } from './useTodaysWorkout'
@@ -297,6 +299,30 @@ export function useTodayScreen(): TodayScreenModel {
     if (todayWorkout) router.push(workoutRoute(todayWorkout._id, { slot: todaySlot }) as never)
   }
 
+  const startToday = async () => {
+    if (!todayWorkout) return
+    const { edited } = todayWorkout
+    const mine = draftOf(user._id, todayWorkout._id, todaySlot)
+    const [device, kept] = await Promise.all([keptDrafts.device(), keptDrafts.read(mine)])
+    // A change that hasn't reached the server isn't in today's card: the workout shows it first
+    if (kept) {
+      openWorkout()
+      return
+    }
+    // In the order the workout screen would open and start it in
+    const order = normalizeExerciseOrder(
+      savedOrderOf(todayWorkout, todaySession),
+      templateExercises
+    )
+    await start({
+      template: todayWorkout,
+      slot: todaySlot,
+      ...(edited
+        ? { edited: { ...edited, device } }
+        : { exerciseOrder: startOrderArg(order, templateExercises) }),
+    })
+  }
+
   return {
     status: 'today',
     sport,
@@ -326,16 +352,7 @@ export function useTodayScreen(): TodayScreenModel {
           openWorkout()
           return
         }
-        // In the order the detail would open and start it in
-        const order = normalizeExerciseOrder(
-          savedOrderOf(todayWorkout, todaySession),
-          templateExercises
-        )
-        void start({
-          template: todayWorkout,
-          slot: todaySlot,
-          exerciseOrder: startOrderArg(order, templateExercises),
-        })
+        void startToday()
       },
       onOpenWorkout: openWorkout,
       onOpenWarmup: () => setWarmupOpen(true),

@@ -4,6 +4,7 @@ import { ABOVE_LEVEL_MESSAGE } from '../convex/programShape'
 import { mainTemplateIndices, type SectionedExercise } from './executionOrder'
 import { phaseWord } from './sportScreen'
 import { PAUSED_SESSION_MESSAGE } from './sessionTiming'
+import { WORKOUT_CHANGED_MESSAGE } from './workoutDraft'
 
 /**
  * The Execute route's `entry` param for a session started straight from
@@ -69,5 +70,6 @@ export function startErrorMessage(error: unknown): string {
   if (text.includes(LOCKED_PHASE_MESSAGE)) return LOCKED_PHASE_MESSAGE
   if (text.includes(ABOVE_LEVEL_MESSAGE)) return ABOVE_LEVEL_MESSAGE
   if (text.includes(SLOT_MOVED_MESSAGE)) return SLOT_MOVED_MESSAGE
+  if (text.includes(WORKOUT_CHANGED_MESSAGE)) return WORKOUT_CHANGED_MESSAGE
   return 'Couldn’t start your workout. Check your connection and try again.'
 }

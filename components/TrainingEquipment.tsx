@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { Platform, Pressable } from 'react-native'
-import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
+import { Pressable } from 'react-native'
+import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
 import {
   BODYWEIGHT_SETUP,
@@ -42,11 +42,6 @@ export interface TrainingEquipmentProps {
   onChange: (next: EquipmentSetup) => void
   /** Limits the Home checkboxes to these options (a single workout's). Default: all. */
   gear?: readonly string[]
-  /**
-   * Fold the Home checkboxes behind a "Home gear" row that names what is
-   * ticked, for a screen whose subject is something else (a workout).
-   */
-  collapseGear?: boolean
   disabled?: boolean
   testID: string
 }
@@ -60,7 +55,6 @@ export function TrainingEquipment({
   value,
   onChange,
   gear,
-  collapseGear = false,
   disabled = false,
   testID,
 }: TrainingEquipmentProps) {
@@ -71,10 +65,8 @@ export function TrainingEquipment({
   const [homeGear, setHomeGear] = useState(value.mode === 'home' ? value.gear : [])
   // Home picked with nothing ticked yet stays Home on screen while the athlete ticks
   const [choosingHome, setChoosingHome] = useState(false)
-  const [open, setOpen] = useState(false)
   const preset = presetOf(value)
   const shown: EquipmentPreset = preset === 'bodyweight' && choosingHome ? 'home' : preset
-  const gearOpen = !collapseGear || open
 
   const setGear = (next: string[]) => {
     setChoosingHome(true)
@@ -93,24 +85,10 @@ export function TrainingEquipment({
       onChange({ mode: 'home', gear: homeGear })
       return
     }
-    // Nothing to restore: open the list so the athlete can tick what they have
+    // Nothing to restore: the athlete ticks what they have
     setChoosingHome(true)
-    setOpen(true)
     if (value.mode !== 'home') onChange(BODYWEIGHT_SETUP)
   }
-
-  const toggleOpen = () => {
-    // Home with nothing ticked is Bodyweight: say so once the list closes
-    if (open && value.gear.length === 0) setChoosingHome(false)
-    setOpen(!open)
-  }
-
-  const ticked = options.filter((item) => value.gear.includes(item))
-  // Nothing ticked at all closes to Bodyweight, so an empty summary means
-  // the saved gear is for other workouts
-  const summary =
-    ticked.length > 0 ? ticked.map((item) => GEAR_LABELS[item]).join(', ') : 'None for this workout'
-  const Chevron = open ? ChevronUp : ChevronDown
 
   return (
     <YStack gap="$2" testID={`${testID}-selector`}>
@@ -125,90 +103,56 @@ export function TrainingEquipment({
         testID={testID}
       />
       {shown === 'home' && options.length > 0 ? (
-        <YStack>
-          {collapseGear ? (
-            <Pressable
-              testID={`${testID}-gear`}
-              accessibilityRole="button"
-              // Open, the row names no summary: the checkboxes below say it
-              accessibilityLabel={open ? 'Home gear' : `Home gear: ${summary}`}
-              aria-expanded={open}
-              accessibilityState={{ expanded: open, disabled }}
-              // React Native's iOS renderer only speaks the expanded state when true.
-              accessibilityValue={
-                Platform.OS === 'ios' && !open ? { text: 'collapsed' } : undefined
-              }
-              disabled={disabled}
-              onPress={toggleOpen}
-              style={({ pressed }) => ({ opacity: pressed || disabled ? MUTED_OPACITY : 1 })}
-            >
-              <XStack minH={MIN_TOUCH} items="center" gap="$2">
-                {/* text="left": RNW renders role="button" with the UA's centred text. */}
-                <Body flex={1} text="left">
-                  Home gear
-                </Body>
-                {!open ? (
-                  <Body fontWeight="600" shrink={1} numberOfLines={1}>
-                    {summary}
-                  </Body>
-                ) : null}
-                <Chevron size={18} color={roles.words} />
-              </XStack>
-            </Pressable>
-          ) : null}
-          {gearOpen ? (
-            <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
-              {options.map((item) => {
-                const checked = value.gear.includes(item)
-                const toggle = () =>
-                  setGear(
-                    checked ? value.gear.filter((entry) => entry !== item) : [...value.gear, item]
-                  )
-                return (
-                  <Pressable
-                    key={item}
-                    testID={`${testID}-gear-${item}`}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={GEAR_LABELS[item]}
-                    accessibilityState={{ checked, disabled }}
-                    aria-checked={checked}
-                    disabled={disabled}
-                    onPress={disabled ? undefined : toggle}
-                    {...spaceActivates(disabled ? undefined : toggle)}
-                    style={({ pressed }) => ({
-                      // One fixed width, no grow: every line, the last included,
-                      // starts its columns at the same x. Large text fits fewer;
-                      // a cell never outgrows a narrow screen, and its label wraps.
-                      width: 140 * scale,
-                      maxWidth: '100%',
-                      minHeight: MIN_TOUCH,
-                      justifyContent: 'center',
-                      opacity: pressed || disabled ? MUTED_OPACITY : 1,
-                    })}
+        <XStack flexWrap="wrap" columnGap="$2" role="group" accessibilityLabel="Home gear">
+          {options.map((item) => {
+            const checked = value.gear.includes(item)
+            const toggle = () =>
+              setGear(
+                checked ? value.gear.filter((entry) => entry !== item) : [...value.gear, item]
+              )
+            return (
+              <Pressable
+                key={item}
+                testID={`${testID}-gear-${item}`}
+                accessibilityRole="checkbox"
+                accessibilityLabel={GEAR_LABELS[item]}
+                accessibilityState={{ checked, disabled }}
+                aria-checked={checked}
+                disabled={disabled}
+                onPress={disabled ? undefined : toggle}
+                {...spaceActivates(disabled ? undefined : toggle)}
+                style={({ pressed }) => ({
+                  // One fixed width, no grow: every line, the last included,
+                  // starts its columns at the same x. Large text fits fewer;
+                  // a cell never outgrows a narrow screen, and its label wraps.
+                  width: 140 * scale,
+                  maxWidth: '100%',
+                  minHeight: MIN_TOUCH,
+                  justifyContent: 'center',
+                  opacity: pressed || disabled ? MUTED_OPACITY : 1,
+                })}
+              >
+                <XStack items="center" gap="$2" pointerEvents="none">
+                  <YStack
+                    width={20}
+                    height={20}
+                    rounded="$1"
+                    borderWidth={1.5}
+                    borderColor={checked ? roles.marker : roles.words}
+                    // Unchecked matches an unselected segment's outline, so the gear stays secondary
+                    opacity={checked ? 1 : MUTED_OPACITY}
+                    items="center"
+                    justify="center"
+                    shrink={0}
                   >
-                    <XStack items="center" gap="$2" pointerEvents="none">
-                      <YStack
-                        width={20}
-                        height={20}
-                        rounded="$1"
-                        borderWidth={1.5}
-                        borderColor={checked ? roles.marker : roles.words}
-                        // Unchecked matches an unselected segment's outline, so the gear stays secondary
-                        opacity={checked ? 1 : MUTED_OPACITY}
-                        items="center"
-                        justify="center"
-                        shrink={0}
-                      >
-                        {checked ? <Check size={16} color={roles.marker} /> : null}
-                      </YStack>
-                      <Body shrink={1}>{GEAR_LABELS[item]}</Body>
-                    </XStack>
-                  </Pressable>
-                )
-              })}
-            </XStack>
-          ) : null}
-        </YStack>
+                    {checked ? <Check size={16} color={roles.marker} /> : null}
+                  </YStack>
+                  <Body shrink={1}>{GEAR_LABELS[item]}</Body>
+                </XStack>
+              </Pressable>
+            )
+          })}
+        </XStack>
       ) : null}
     </YStack>
   )

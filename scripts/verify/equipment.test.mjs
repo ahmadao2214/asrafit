@@ -55,10 +55,9 @@ describe('equipment flow', () => {
     expect(ids.indexOf('workout-equipment-bodyweight')).toBeLessThan(
       ids.indexOf('workout-detail-primary')
     )
-    expect(ids.filter((id) => id === 'equipment-restore-back_squat')).toHaveLength(2)
-    expect(ids.indexOf('equipment-skip-trap_bar_deadlift')).toBeGreaterThan(0)
+    expect(ids.indexOf('workout-lift-trap_bar_deadlift-remove')).toBeGreaterThan(0)
     expect(ids.indexOf('workout-detail-primary')).toBeGreaterThan(
-      ids.indexOf('equipment-skip-trap_bar_deadlift')
+      ids.indexOf('workout-lift-trap_bar_deadlift-remove')
     )
   })
 
@@ -81,10 +80,11 @@ describe('workout equipment inspect', () => {
     exerciseIds: ['warm', 'body', 'trap'],
     mainIndices: [1, 2],
     skippedIndices: [0, 2],
+    droppedIndices: [2],
     loggedIndices: [1],
     prescriptions: [
       { sourceId: 'squat', exerciseId: 'body' },
-      { sourceId: 'trap', exerciseId: 'trap', equipmentSkipped: true },
+      { sourceId: 'trap', exerciseId: 'trap' },
     ],
   }
   const inspect = (changes = {}, account = {}) =>
@@ -110,7 +110,7 @@ describe('workout equipment inspect', () => {
     expect(() => inspect({ status: 'abandoned' })).toThrow(/in-progress/)
   })
 
-  it('rejects preview-only swaps, wrong sources, inconsistent snapshots and unskipped gaps', () => {
+  it('rejects preview-only swaps, wrong sources, inconsistent snapshots and gaps left in', () => {
     expect(() => inspect({ exerciseIds: session.templateExerciseIds })).toThrow(/prescriptions/)
     expect(() => inspect({ exerciseIds: ['body', 'trap'] })).toThrow(/template/)
     expect(() => inspect({ prescriptions: [] })).toThrow(/prescriptions/)
@@ -128,11 +128,7 @@ describe('workout equipment inspect', () => {
       })
     ).toThrow(/prescriptions/)
     expect(() => inspect({ loggedIndices: [] })).toThrow(/Bodyweight Squat/)
-    expect(() =>
-      inspect({
-        prescriptions: [session.prescriptions[0], { sourceId: 'trap', exerciseId: 'trap' }],
-      })
-    ).toThrow(/Trap Bar Deadlift/)
+    expect(() => inspect({ droppedIndices: [] })).toThrow(/Trap Bar Deadlift/)
     expect(() => inspect({ skippedIndices: [0] })).toThrow(/Trap Bar Deadlift/)
     expect(() => inspect({ skippedIndices: [1, 2] })).toThrow(/Bodyweight Squat/)
   })

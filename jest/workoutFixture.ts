@@ -11,7 +11,8 @@ import type { SkillLevel } from '../convex/programShape'
 import { EXERCISES } from '../convex/seedData'
 import { choicesFor, placedRowOf } from '../convex/workoutRows'
 import { GYM_SETUP, type EquipmentSetup } from '../lib/trainingEquipment'
-import { placeKey, type PlacePlan, type Workout } from '../lib/workoutDraft'
+import { placeKey, planDraft, type PlacePlan, type Workout } from '../lib/workoutDraft'
+import type { ServerWorkout } from '../lib/workoutEditing'
 import type { FitAthlete } from '../lib/workoutFit'
 
 export const HOME: EquipmentSetup = { mode: 'home', gear: ['dumbbell', 'band'] }
@@ -93,5 +94,33 @@ export function workoutFixture(name: SampleName, over: Partial<FitAthlete> = {})
   return {
     athlete: { ageGroup, yearsOfExperience, phase, week, ...over },
     places: { [placeKey(GYM)]: placePlan(GYM), [placeKey(HOME)]: placePlan(HOME) },
+  }
+}
+
+/** The same workout as `workoutDrafts.forWorkout` answers: nothing saved, no weights known. */
+export function serverWorkout(
+  name: SampleName,
+  over: Partial<ServerWorkout> = {},
+  setups: readonly EquipmentSetup[] = [GYM]
+): ServerWorkout {
+  const { athlete, places } = workoutFixture(name)
+  return {
+    athlete,
+    planKey: 'plan',
+    places: setups.map((place) => {
+      const plan = places[placeKey(place)]
+      return {
+        place,
+        plan,
+        details: {
+          rows: plan.rows.map(() => ({})),
+          own: plan.rows.map(() => ({})),
+          choices: plan.choices.map(() => ({})),
+        },
+      }
+    }),
+    first: planDraft(setups[0]),
+    saved: null,
+    ...over,
   }
 }

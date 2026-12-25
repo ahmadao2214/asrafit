@@ -1,7 +1,6 @@
 import React from 'react'
 import { Check } from '@tamagui/lucide-icons'
 import { XStack, YStack } from 'tamagui'
-import { STILL_STARTING } from '../../../lib/saveMessages'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { TYPE_SCALE } from '../../../lib/typeScale'
@@ -11,7 +10,6 @@ import {
   Body,
   Display,
   MAX_FONT_SCALE,
-  StatusNote,
   Supporting,
   SystemThemeProvider,
   TextAction,
@@ -30,9 +28,6 @@ export interface WorkoutReviewScreenProps {
   onBack?: () => void
   /** Left out when the workout can't be done again (a locked phase). */
   onDoAgain?: () => void
-  /** That start is on its way, and once it is slow a line says so. */
-  starting?: boolean
-  startSlow?: boolean
   /** The flag at the end of the top bar, and the workout its feedback names. */
   feedback?: FeedbackOrigin
   testID?: string
@@ -129,8 +124,6 @@ function WorkoutReviewInner({
   athlete,
   onBack,
   onDoAgain,
-  starting = false,
-  startSlow = false,
   feedback,
   testID,
 }: Required<Pick<WorkoutReviewScreenProps, 'sport' | 'scheme' | 'testID'>> &
@@ -151,24 +144,14 @@ function WorkoutReviewInner({
       </YStack>
 
       {onDoAgain ? (
-        <YStack>
-          <TextAction
-            label="Do workout again"
-            onPress={onDoAgain}
-            disabled={starting}
-            testID={`${testID}-again`}
-          />
-          {startSlow ? (
-            <StatusNote testID={`${testID}-start-slow`}>{STILL_STARTING}</StatusNote>
-          ) : null}
-        </YStack>
+        <TextAction label="Do workout again" onPress={onDoAgain} testID={`${testID}-again`} />
       ) : null}
     </TrainingScreen>
   )
 }
 
 /**
- * Workout detail, completed review (Instrument). No play. Each lift reads
+ * The review of a finished workout (Instrument). No play. Each lift reads
  * Done in the words colour; the only action is text.
  */
 export function WorkoutReviewScreen({

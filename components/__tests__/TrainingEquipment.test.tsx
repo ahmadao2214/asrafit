@@ -14,20 +14,11 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
 function show(
   value: EquipmentSetup,
   gear?: readonly string[],
-  collapseGear = false,
   /** The phone's text size; Jest's window otherwise reports 2 */
   textScale?: number
 ) {
   const onChange = jest.fn()
-  const element = (
-    <TrainingEquipment
-      value={value}
-      onChange={onChange}
-      gear={gear}
-      collapseGear={collapseGear}
-      testID="eq"
-    />
-  )
+  const element = <TrainingEquipment value={value} onChange={onChange} gear={gear} testID="eq" />
   const view = render(
     textScale ? <TextScalePreview scale={textScale}>{element}</TextScalePreview> : element,
     { wrapper: AllTheProviders }
@@ -98,53 +89,21 @@ describe('TrainingEquipment', () => {
     expect(view.getAllByRole('checkbox')).toHaveLength(8)
   })
 
-  it('opens the gear list on Home when there is nothing to bring back', () => {
-    const view = show(GYM_SETUP, undefined, true)
+  it('shows the gear list on Home when there is nothing to bring back', () => {
+    const view = show(GYM_SETUP)
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
     fireEvent.press(view.getByTestId('eq-home'))
     expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP)
     view.rerender(
-      <TrainingEquipment
-        value={BODYWEIGHT_SETUP}
-        onChange={view.onChange}
-        collapseGear
-        testID="eq"
-      />
+      <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
     )
     // Still Home while the athlete ticks, though nothing is ticked yet
     expect(selected(view, 'home')).toBe(true)
     expect(view.getAllByRole('checkbox')).toHaveLength(8)
   })
 
-  it('closes to Bodyweight when the list folds with nothing ticked', () => {
-    const view = show(GYM_SETUP, undefined, true)
-    fireEvent.press(view.getByTestId('eq-home'))
-    view.rerender(
-      <TrainingEquipment
-        value={BODYWEIGHT_SETUP}
-        onChange={view.onChange}
-        collapseGear
-        testID="eq"
-      />
-    )
-    fireEvent.press(view.getByRole('button', { name: 'Home gear' }))
-    // Never "Home gear: None": that is Bodyweight, so the switch says Bodyweight
-    expect(selected(view, 'bodyweight')).toBe(true)
-    expect(view.queryByTestId('eq-gear')).toBeNull()
-    expect(view.queryAllByRole('checkbox')).toHaveLength(0)
-    expect(view.queryByText(/None/)).toBeNull()
-  })
-
-  it('keeps Home while the list folds with gear ticked', () => {
-    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, true)
-    fireEvent.press(view.getByRole('button', { name: 'Home gear: Dumbbells' }))
-    fireEvent.press(view.getByRole('button', { name: 'Home gear' }))
-    expect(selected(view, 'home')).toBe(true)
-    expect(view.getByRole('button', { name: 'Home gear: Dumbbells' })).toBeTruthy()
-  })
-
   it('splits the switch in equal thirds so Home sits in the middle', () => {
-    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, 1)
+    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, 1)
     for (const preset of ['gym', 'home', 'bodyweight']) {
       const flex = StyleSheet.flatten(view.getByTestId(`eq-${preset}`).props.style).flex
       expect({ preset, flex }).toEqual({ preset, flex: 1 })
@@ -152,7 +111,7 @@ describe('TrainingEquipment', () => {
   })
 
   it('sizes each segment to its word at a large text size', () => {
-    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, 1.3)
+    const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, 1.3)
     const style = StyleSheet.flatten(view.getByTestId('eq-bodyweight').props.style)
     expect(style.flex).toBeUndefined()
     expect(style.flexShrink).toBe(0)
@@ -170,44 +129,13 @@ describe('TrainingEquipment', () => {
     expect(StyleSheet.flatten(view.getByTestId('eq-home').props.style).borderWidth).toBeUndefined()
   })
 
-  it('folds the gear behind a row naming what is ticked', () => {
-    const view = show(
-      { mode: 'home', gear: ['dumbbell', 'pull_up_bar'] },
-      ['dumbbell', 'bench'],
-      true
-    )
-    expect(view.getByRole('button', { name: 'Home gear: Dumbbells' })).toBeTruthy()
-    view.rerender(
-      <TrainingEquipment
-        value={{ mode: 'home', gear: ['pull_up_bar'] }}
-        onChange={view.onChange}
-        gear={['dumbbell', 'bench']}
-        collapseGear
-        testID="eq"
-      />
-    )
-    expect(view.getByRole('button', { name: 'Home gear: None for this workout' })).toBeTruthy()
-    view.rerender(
-      <TrainingEquipment
-        value={{ mode: 'home', gear: ['dumbbell', 'pull_up_bar'] }}
-        onChange={view.onChange}
-        gear={['dumbbell', 'bench']}
-        collapseGear
-        testID="eq"
-      />
-    )
-    expect(view.queryAllByRole('checkbox')).toHaveLength(0)
-    fireEvent.press(view.getByRole('button', { name: 'Home gear: Dumbbells' }))
-    expect(view.getAllByRole('checkbox')).toHaveLength(2)
-  })
-
   it.each([
     [1, 140],
     [1.3, 182],
   ])(
     'gives every Home gear cell one width at text size %p, so rows share columns',
     (textScale, width) => {
-      const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, false, textScale)
+      const view = show({ mode: 'home', gear: ['dumbbell'] }, undefined, textScale)
       const cells = view.getAllByRole('checkbox').map((cell) => {
         const style = StyleSheet.flatten(cell.props.style)
         return {

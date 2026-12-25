@@ -102,6 +102,8 @@ let mockDone = false
 let mockRestDay = false
 let mockHome = false
 let mockPlannedOrder: number[] | undefined
+// The workout as the athlete changed it, as the server saved it
+let mockEdited: Record<string, unknown> | undefined
 // The copy today's workout is
 const MOCK_SLOT = { phase: 'GPP', week: 2, day: 1 }
 let mockSlot = MOCK_SLOT
@@ -140,6 +142,7 @@ jest.mock('convex/react', () => ({
                 ...(mockHome && { equipmentSetup: { mode: 'home', gear: [] } }),
                 slot: mockSlot,
                 plannedOrder: mockPlannedOrder,
+                edited: mockEdited,
               },
       getReassessmentStatus: mockReassessment,
       getFullProgramCalendar: mockCalendarValue,
@@ -189,6 +192,17 @@ jest.mock('../../convex/_generated/api', () => ({
   },
 }))
 
+const mockStorage = new Map<string, string>()
+jest.mock('../../lib/keptDraftsStorage', () => ({
+  keptDrafts: jest.requireActual('../../lib/keptDrafts').createKeptDrafts(
+    {
+      getItem: async (key: string) => mockStorage.get(key) ?? null,
+      setItem: async (key: string, value: string) => void mockStorage.set(key, value),
+      removeItem: async (key: string) => void mockStorage.delete(key),
+    },
+    () => 'this-phone'
+  ),
+}))
 const mockNavigate = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('expo-router', () => ({
@@ -245,7 +259,11 @@ jest.mock('../../components/feedback', () => ({
 import { fireEvent, within } from '@testing-library/react-native'
 import AthleteDashboard from '../(athlete)/index'
 import { SPORT_SCHEMES, paint, paintedColors, sportPaint } from '../../jest/sportPaint'
+import { draftOf } from '../../lib/keptDrafts'
+import { keptDrafts } from '../../lib/keptDraftsStorage'
 import { athleteDayOf } from '../../lib/trainingScreens'
+import { planDraft } from '../../lib/workoutDraft'
+import { GYM_SETUP } from '../../lib/trainingEquipment'
 
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
   <TamaguiProvider config={config}>{children}</TamaguiProvider>
@@ -261,6 +279,8 @@ describe('Today route', () => {
     mockRestDay = false
     mockSlot = MOCK_SLOT
     mockPlannedOrder = undefined
+    mockEdited = undefined
+    mockStorage.clear()
     mockSlotDoseLoading = false
     mockAccount = 'ready'
     mockCalendarValue = mockCalendar
@@ -365,6 +385,34 @@ describe('Today route', () => {
       fireEvent.press(getByTestId('today-primary'))
     })
     expect(mockStart.mock.lastCall![0].exerciseOrder).toEqual([2, 1])
+  })
+
+  it('starts the workout as the athlete changed it', async () => {
+    mockEdited = { draft: { ...planDraft(GYM_SETUP), order: ['b', 'a'] }, shown: [], planKey: 'p' }
+    mockPlannedOrder = [2, 1]
+    mockStart.mockResolvedValueOnce({ sessionId: 'session_9', isExisting: false })
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    const sent = mockStart.mock.lastCall![0]
+    expect(sent.edited).toEqual({ ...mockEdited, device: 'this-phone' })
+    // The changed workout has its order in it
+    expect(sent.exerciseOrder).toBeUndefined()
+  })
+
+  it('opens the workout instead when a change on this phone never reached the server', async () => {
+    await keptDrafts.keep(draftOf('user_1', 'template_1', MOCK_SLOT as never), {
+      draft: planDraft(GYM_SETUP),
+      planKey: 'p',
+      version: 0,
+    })
+    const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
+    await act(async () => {
+      fireEvent.press(getByTestId('today-primary'))
+    })
+    expect(mockStart).not.toHaveBeenCalled()
+    expect(mockPush).toHaveBeenCalledWith('/(athlete)/workout/template_1?slot=GPP-2-1')
   })
 
   it('starts the workout from Start Workout and lands in execution', async () => {
@@ -690,7 +738,10 @@ describe('Today route', () => {
       const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
       })
-      fireEvent.press(getByTestId('today-primary'))
+      // It looks for a change kept on the phone before it starts
+      await act(async () => {
+        fireEvent.press(getByTestId('today-primary'))
+      })
       await act(async () => {
         jest.advanceTimersByTime(SLOW_SAVE_MS - 1)
       })
@@ -721,7 +772,10 @@ describe('Today route', () => {
       const { getByTestId, queryByTestId, rerender } = render(screen(true), {
         wrapper: AllTheProviders,
       })
-      fireEvent.press(getByTestId('today-primary'))
+      // It looks for a change kept on the phone before it starts
+      await act(async () => {
+        fireEvent.press(getByTestId('today-primary'))
+      })
       await act(async () => {
         jest.advanceTimersByTime(SLOW_SAVE_MS)
       })
