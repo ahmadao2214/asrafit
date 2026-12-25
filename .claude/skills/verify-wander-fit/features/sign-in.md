@@ -33,7 +33,7 @@ Preconditions: `node scripts/verify/run.mjs doctor` passed, and `node scripts/ve
 
 - The submitted path uses a new `e2e.<timestamp>+clerk_test@example.com` user on `wander-fit-e2e`. It does not use the shared manual account.
 - A missing Clerk publishable key leaves the page on `Loading...`.
-- The controls are `sign-in-email-input`, `sign-in-send-code`, `sign-in-code-input-digit-0` to `-5`, `sign-in-verify-code`, `sign-in-different-email`, and `sign-in-build-plan`. Maestro targets each digit separately using its unique `nativeID`. Pasting a full code also fills all six cells. Save plan uses a single `save-plan-code` field.
+- The controls are `sign-in-email-input`, `sign-in-send-code`, `sign-in-code-input-digit-0` to `-5`, `sign-in-verify-code`, `sign-in-different-email`, and `sign-in-build-plan`. Maestro targets each digit separately using its unique `nativeID`. Pasting a full code also fills all six cells. Typing over a digit in the first cell replaces only that digit: only this journey asks the shared sign-in steps to check it (`RETYPE_FIRST_DIGIT`, screenshot `02a-first-digit-replaced`). Save plan uses a single `save-plan-code` field.
 - Clerk development instances with email codes enabled accept the fixed test code for test addresses.
 - Maestro web matches a React Native Web `testID` with `id:`. Include the accessibility label as an alternative when the driver reports it instead.
 - The card renders with the program. The deploy step generates the program templates, so the title becomes the workout name; this flow still asserts only the card, not the name.
