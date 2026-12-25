@@ -1,6 +1,6 @@
-import type { SportSlug } from '../../sportTokens'
 import type { Stage } from '../stage'
 import type { Toy, ToyHost } from '../toy'
+import type { ToyId } from '../words'
 import { badminton } from './badminton'
 import { baseball } from './baseball'
 import { basketball } from './basketball'
@@ -14,6 +14,9 @@ import { gymnastics } from './gymnastics'
 import { iceHockey } from './iceHockey'
 import { lacrosse } from './lacrosse'
 import { martialArts } from './martialArts'
+import { martialArtsGrappling } from './martialArtsGrappling'
+import { martialArtsMixed } from './martialArtsMixed'
+import { martialArtsStriking } from './martialArtsStriking'
 import { pickleball } from './pickleball'
 import { rugby } from './rugby'
 import { running } from './running'
@@ -27,11 +30,11 @@ import { volleyball } from './volleyball'
 import { weightlifting } from './weightlifting'
 import { wrestling } from './wrestling'
 
-/** Builds a sport's scene on a stage. */
+/** Builds a scene on a stage. */
 export type MakeToy = (stage: Stage, host: ToyHost) => Toy
 
-/** Every sport's joke. A new sport doesn't typecheck until it has one. */
-export const TOYS: Record<SportSlug, MakeToy> = {
+/** Every joke. A new sport, or a position given its own, doesn't typecheck until it has one. */
+export const TOYS: Record<ToyId, MakeToy> = {
   basketball,
   soccer,
   'track-sprints-jumps': track,
@@ -53,6 +56,9 @@ export const TOYS: Record<SportSlug, MakeToy> = {
   golf,
   wrestling,
   'martial-arts': martialArts,
+  'martial-arts/striking': martialArtsStriking,
+  'martial-arts/grappling': martialArtsGrappling,
+  'martial-arts/mixed': martialArtsMixed,
   gymnastics,
   cheerleading,
   weightlifting,
