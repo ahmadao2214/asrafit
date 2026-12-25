@@ -182,6 +182,47 @@ describe('the picture', () => {
     }
   })
 
+  it.each(ALL_SPORTS)('strikes one brief spark where the first move ends: %s', (sport) => {
+    const colors = streakColors('chalkboard', '#110c08')
+    const FRAME = 1 / 30
+    /** The times it showed fire, as stretches of [from, seconds]. */
+    const burnt = (marks: number, { small = false, moves = true } = {}) => {
+      let burns = false
+      const pen = new Proxy({} as Pen, {
+        get: () => () => {},
+        set: (_, key, value: string) => {
+          if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+          burns ||= colors.fire.some((fire) => value.replace(/ /g, '').includes(fire))
+          return true
+        },
+      })
+      const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
+      const look: StreakLook = { fire: 'none', size: 0, marks }
+      const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
+      const picture = streakPicture({ sport, look, ...box, small, colors, figure })
+      const play = new StreakPlay(moveOf(sport), moves)
+      const seen: [number, number][] = []
+      let before = false
+      for (let i = 0; i < (moves ? 6 : 1) / FRAME; i++) {
+        burns = false
+        picture.back(pen, play.moment)
+        if (burns && !before) seen.push([i * FRAME, 0])
+        if (burns) seen[seen.length - 1][1] += FRAME
+        before = burns
+        play.advance(FRAME)
+      }
+      return seen
+    }
+    const sparks = burnt(1)
+    expect(sparks).toHaveLength(1)
+    const [[start, seconds]] = sparks
+    expect(start).toBeGreaterThan(0.2)
+    expect(seconds).toBeGreaterThan(0.2)
+    expect(seconds).toBeLessThan(0.5)
+    // Nowhere else: no marks, the small picture, one that holds still
+    expect([burnt(0), burnt(1, { small: true }), burnt(1, { moves: false })]).toEqual([[], [], []])
+  })
+
   it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {
     const look: StreakLook = { fire: 'held', size: 0, marks: 0 }
     const colors = streakColors('chalkboard', sportTheme('soccer', 'chalkboard').boardSurface.hex)
