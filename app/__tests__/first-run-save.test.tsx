@@ -1100,6 +1100,24 @@ describe('Save your plan', () => {
     expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the date the athlete picked', async () => {
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ targetDate: answers.seasonStart, weeksUntilSeason: 12 })
+    )
+  })
+
+  it('leaves the date out for No date yet', async () => {
+    testDraft.reset()
+    await testDraft.seed({ answers: { ...answers, seasonStart: null }, lastStep: 'reveal' })
+    await show()
+    await signUpWithEmailCode()
+    expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
+    const sent = mockCompleteIntake.mock.calls[0][0] as Record<string, unknown>
+    expect(sent.targetDate).toBeUndefined()
+  })
+
   it('saves again without the day fields when an older server rejects them', async () => {
     mockCompleteIntake.mockRejectedValueOnce(
       new Error(
@@ -1114,11 +1132,12 @@ describe('Save your plan', () => {
       expect.objectContaining({ today: expect.any(String) })
     )
     const retry = mockCompleteIntake.mock.calls[1][0] as Record<string, unknown>
-    expect([retry.today, retry.timezoneOffsetMinutes, retry.firstLaunchAt]).toEqual([
-      undefined,
-      undefined,
-      expect.any(Number),
-    ])
+    expect([
+      retry.today,
+      retry.timezoneOffsetMinutes,
+      retry.targetDate,
+      retry.firstLaunchAt,
+    ]).toEqual([undefined, undefined, undefined, expect.any(Number)])
     // Only the day fields go: both tries name the account.
     for (const [args] of mockCompleteIntake.mock.calls)
       expect(args).toEqual(expect.objectContaining({ expectedClerkId: 'user_1' }))

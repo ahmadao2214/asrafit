@@ -138,6 +138,9 @@ describe('firstUnanswered', () => {
     ).toBe('/(first-run)/equipment')
     const upToEquipment = { ...upToDays, equipmentSetup: { mode: 'gym' as const, gear: [] } }
     expect(firstUnanswered(upToEquipment)).toBe('/(first-run)/about')
+    const dated = { ...upToEquipment, seasonStart: '2027-03-29' }
+    expect(firstUnanswered(dated, false, new Date(2027, 2, 28))).toBe('/(first-run)/about')
+    expect(firstUnanswered(dated, false, new Date(2027, 2, 29))).toBe('/(first-run)/season')
     expect(firstUnanswered({ ...upToEquipment, ageGroup: '18-35' })).toBe('/(first-run)/about')
   })
 })

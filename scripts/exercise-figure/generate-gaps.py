@@ -846,26 +846,52 @@ def locomotion(rig, slug, theta):
     return quadruped(rig, slug, theta)
 
 
+# The middle of a closed fist from the wrist: along the hand, and towards the palm.
+FIST = (.068, .03)
+
+
 def sled(rig, slug, theta):
     pull = slug.endswith('pull')
     tank = slug.startswith('tank')
-    phase = theta + (-.70 if pull else .65)
-    height = (.785 if pull else .733) + (.082 if tank else 0)
-    rear = -.355 if pull else -.89
+    # A push walks forward and a pull walks backward, facing the sled: the same stride, played in reverse.
+    phase = -theta - .70 if pull else theta + .65
     p = Pose(rig, V(.026 * math.sin(phase), (.028 if pull else .07) + .023 * math.cos(2 * phase),
                     (.734 if pull else .766) + .025 * math.sin(phase)**2),
              -.16 if pull else .96 if tank else 1.07, bank=.04 * math.sin(phase),
              hip_twist=.11 * math.sin(phase), chest_twist=-.025 * math.sin(phase), look=.11 if pull else .68)
     for side, sign in SIDES:
         q = phase + (0 if sign > 0 else math.pi)
-        lift = max(0, math.sin(q) * (-1 if pull else 1)) ** 2
-        p.sole(side, sign * (.153 if tank else .132), (.12 if pull else .24) - (.36 if pull else .38) * math.cos(q),
-               .003 + .155 * lift, (.055 if pull else .61) + .35 * lift,
-               yaw=sign * .12, pole=V(sign * .16, -1, -.03))
-        wrist = V(sign * (.235 if tank else .194), rear + .088, height + .038)
-        p.hand(side, wrist, V(sign * .20, .51 if pull else .34, -1), FRONT, -Z, .95)
-    dims = [.305 if tank else .258, .245 if tank else .183, height, .055 if tank else .027]
-    return p, ('box', transform(rz(0), V(0, rear - dims[1], 0)), dims)
+        # The foot on the floor travels from front to back of a push. It lifts on the way to its next step.
+        lift = max(0, -math.sin(q)) ** 2
+        pitch, yaw = (.055 if pull else .61) + .35 * lift, sign * .12
+        y = (.12 if pull else .24) - (.36 if pull else .38) * math.cos(q)
+        if pull:
+            # Behind the body only the ball of the foot is down. The heel comes down as the body passes over
+            # it. The ball stays where a flat foot would have it.
+            flat = p.shoe(side, pitch, yaw)[0]
+            pitch += .62 * ((1 - math.cos(q)) / 2) ** 1.5
+            y += (flat - p.shoe(side, pitch, yaw)[0]).y
+        p.sole(side, sign * (.153 if tank else .132), y, .003 + .155 * lift, pitch, yaw=yaw,
+               pole=V(sign * .16, -1, -.03))
+    if pull:
+        # A strap from the front of the sled ends in two handles. Straight arms carry on its line.
+        shoulder, hook = V(.16, .095, 1.222), V(0, -1.02 if tank else -1., .2 if tank else .13)
+        along = (hook - shoulder).unit()
+        reach = .5 if tank else .535
+        middle = V(0, hook.y - (.36 if tank else .34), 0)
+        grip = shoulder + along * (reach + FIST[0])
+        for side, sign in SIDES:
+            line = V(sign * along.x, along.y, along.z)
+            palm = V(-sign, 0, 0)
+            wrist = V(sign * grip.x, grip.y, grip.z) - line * FIST[0] - palm * FIST[1]
+            p.hand(side, wrist, V(sign * .35, .3, -1), line, palm, .95)
+        return p, ('tank' if tank else 'sled', transform(rz(math.pi), middle), [grip.x, grip.z, grip.y - middle.y, 1.05])
+    pole = V(.25 if tank else .22, -.89 if tank else -.92, .96 if tank else .9)
+    for side, sign in SIDES:
+        palm = V(-sign, 0, 0)
+        wrist = V(sign * pole.x, pole.y, pole.z) - FRONT * FIST[0] - palm * FIST[1]
+        p.hand(side, wrist, V(sign * .35, .3, -1), FRONT, palm, .95)
+    return p, ('tank' if tank else 'sled', transform(rz(0), V(0, pole.y - .3, 0)), [0, 0, 0, pole.z + .16])
 
 
 def strength(rig, slug, theta):
@@ -971,6 +997,9 @@ def camera(frames, azimuth, aspect, env, prop):
         if kind in ('box', 'wall'):
             points.extend((rotate(r, V(x, y, z)) + v, .045)
                           for x in (-dims[0], dims[0]) for y in (-dims[1], dims[1]) for z in (0, dims[2]))
+        elif kind in ('sled', 'tank'):
+            points.extend((rotate(r, V(x, y, z)) + v, .045)
+                          for x in (-.27, .27) for y in (-.34, .32) for z in (0, dims[3] if y > 0 else .2))
         else:
             points.extend((rotate(r, V(x, 0, dims[1])) + v, dims[1]) for x in (-dims[0], dims[0]))
     lo = min(p.dot(right) - radius for p, radius in points)

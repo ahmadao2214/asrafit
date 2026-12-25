@@ -53,7 +53,7 @@ import type { WorkoutSlotRef } from './scheduleOverrides'
 import { slotDates } from './slotDates'
 import { trainingDaysNow } from './trainingDaysChange'
 import { pendingCheckIn, sportAndSeason } from './userPrograms'
-import { DEFAULT_WEEKS_PER_PHASE } from './weekMapping'
+import { weeksOf } from './weekPlan'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 import { currentSportName } from '../lib/sportTokens'
@@ -99,7 +99,7 @@ export const readProgram = internalQuery({
       phase: program.currentPhase,
       phaseName: phaseWord(program.currentPhase),
       week: program.currentWeek,
-      weeksPerPhase: program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE,
+      weeksPerPhase: weeksOf(program, program.currentPhase).length,
       day: program.currentDay,
       skillLevel: program.skillLevel,
       sport: currentSportName(sportName),
@@ -345,7 +345,7 @@ async function planSwap(
   if (!isPhaseUnlocked(program, slotA.phase)) return refuse('locked')
   const pair = await resolveSlotPair(ctx, program, slotA, slotB)
   const { completion, existingOverride, templateA, templateB } = pair
-  const weeks = program.weeksPerPhase ?? DEFAULT_WEEKS_PER_PHASE
+  const weeks = weeksOf(program, slotA.phase).length
   if (Math.max(slotA.week, slotB.week) > weeks) return refuse('out_of_range')
   const isPlanned = (slot: WorkoutSlotRef) => hasSlot(who, completion, slot)
   if (!templateA || !templateB || !isPlanned(slotA) || !isPlanned(slotB)) {
