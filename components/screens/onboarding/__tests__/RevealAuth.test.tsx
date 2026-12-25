@@ -721,6 +721,26 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
       }
     })
 
+    it.each([
+      ['before the digit', 0, '1829101', '182910'],
+      ['after the digit', 1, '1182911', '182911'],
+    ])(
+      'fills all six from a code that starts with the digit there: pasted %s',
+      (_where, caret, text, code) => {
+        const step = codeStep('123456')
+        fireEvent(step.first(), 'focus')
+        const caretAt = (at: number) =>
+          fireEvent(step.first(), 'selectionChange', {
+            nativeEvent: { selection: { start: at, end: at } },
+          })
+        caretAt(caret)
+        // Some platforms report where the cursor landed before the new text
+        caretAt(caret + 6)
+        enter(step.first(), text)
+        expect(step.code()).toBe(code)
+      }
+    )
+
     it('keeps every digit of a part of a code pasted over the selected digit', () => {
       const step = codeStep('123456')
       fireEvent(step.first(), 'focus')
