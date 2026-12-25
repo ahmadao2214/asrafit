@@ -141,12 +141,14 @@ export interface Kept extends Unsaved {
   sent?: Draft[]
 }
 
-/** More tries than this without an answer, and the oldest is forgotten. */
-const MOST_SENT = 5
-
-/** The tries so far, with `draft` as the last one. */
-export const withSent = (sent: readonly Draft[], draft: Draft): Draft[] =>
-  [...sent.filter((one) => !isSame(one, draft)), draft].slice(-MOST_SENT)
+/**
+ * The tries so far, with `draft` as the last one. None is forgotten before its answer: any of
+ * them can be the one that arrives. Slow saves are ten seconds apart, so the list stays short.
+ */
+export const withSent = (sent: readonly Draft[], draft: Draft): Draft[] => [
+  ...sent.filter((one) => !isSame(one, draft)),
+  draft,
+]
 
 /** What a workout opens with: a kept change if nothing newer was saved since, else the saved one. */
 export function openingDraft(
