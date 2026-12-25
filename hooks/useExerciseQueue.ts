@@ -113,9 +113,11 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
       const at = next.indexOf(kept)
       const isNewWork = (index: number) =>
         !orderRef.current.includes(index) || reopened.includes(index)
-      const newWork = next.filter((index, i) => i < at && isNewWork(index))
-      const back = stays || newWork.length === 0 ? -1 : next.indexOf(newWork[0])
-      if (stays) setBehind((was) => [...was, ...newWork])
+      const newWork = next.filter((index, i) => (at < 0 || i < at) && isNewWork(index))
+      // With nothing left to stay on, the new work is next
+      const isStaying = stays && at >= 0
+      const back = isStaying || newWork.length === 0 ? -1 : next.indexOf(newWork[0])
+      if (isStaying) setBehind((was) => [...was, ...newWork])
       orderRef.current = [...next]
       positionRef.current = back >= 0 ? back : at < 0 ? Math.max(0, next.length - 1) : at
       if (unsavedRef.current) unsavedRef.current = orderRef.current

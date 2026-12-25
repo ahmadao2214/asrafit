@@ -151,6 +151,21 @@ describe('useExerciseQueue when the exercises changed', () => {
     expect(result.current.isLast).toBe(true)
   })
 
+  it.each([false, true])(
+    'goes to the first new one when the last exercise is taken out, training: %s (regression)',
+    (stays) => {
+      const after = (next: number[], reopened: number[] = []) => {
+        const { result } = renderHook(() => useExerciseQueue(template))
+        act(() => result.current.load([1, 2, 3], 2))
+        act(() => result.current.replace(next, reopened, stays))
+        return result.current.order[result.current.position]
+      }
+      expect(after([1, 2, 4, 5])).toBe(4)
+      expect(after([1, 2], [1])).toBe(1)
+      expect(after([1, 2])).toBe(2)
+    }
+  )
+
   it('stays with the lift in hand for one that joins later, or a new order', () => {
     expect(replaced([1, 2, 4, 3], 1)).toBe(2)
     expect(replaced([3, 1, 2])).toBe(3)
