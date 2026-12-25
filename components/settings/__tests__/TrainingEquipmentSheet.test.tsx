@@ -338,6 +338,8 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     expect(view.getByTestId('profile-weights-rack-rule')).toHaveTextContent(
       '40 weights is the most.'
     )
+    // In the line that answers every tap, over the shelves
+    expect(view.queryByTestId('profile-weights-rack-touched')).toBeNull()
     press(view, rack(101))
     expect(view.queryByTestId('profile-weights-rack-rule')).toBeNull()
   })

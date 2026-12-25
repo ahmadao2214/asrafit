@@ -267,6 +267,8 @@ export function WeightRack({
   const slots = slotsOn(rack, value, unit)
   const typing = typingOn(rack)
   const rule = rackRule(rack, value, unit)
+  // A weight on the shelves is answered in the line over them: the field may be a screen away
+  const answer = typing?.refused === 'wrong' ? null : rule
   const isAdjustable = kind === 'dumbbell'
 
   // A browser may end a slide with a click on the weight under the finger
@@ -304,36 +306,40 @@ export function WeightRack({
   return (
     <YStack testID={testID}>
       <XStack minH={RACK_TOUCH + 10} mb="$2" items="center" justify="space-between" gap="$3">
-        {touched.length > 0 ? (
-          <>
-            <Text
-              testID={`${testID}-touched`}
-              accessibilityLiveRegion="polite"
-              aria-live="polite"
-              fontFamily="$display"
-              fontWeight="700"
-              fontSize={24}
-              lineHeight={30}
-              maxFontSizeMultiplier={1.35}
-              color={roles.words}
-              shrink={1}
-              style={numeric}
-            >
-              {touchedWords(touched, slots, unit)}
-            </Text>
-            <Segmented<CountChoice>
-              options={COUNTS[kind]}
-              value={count ? `${count}` : ''}
-              onChange={(next) => send({ do: 'count', count: next === '2' ? 2 : 1 })}
-              label="How many"
-              fitContent
-              minTouch={RACK_TOUCH}
-              testID={`${testID}-count`}
-            />
-          </>
+        {answer ? (
+          <YStack shrink={1}>
+            <FeedbackError testID={`${testID}-rule`}>{answer}</FeedbackError>
+          </YStack>
+        ) : touched.length > 0 ? (
+          <Text
+            testID={`${testID}-touched`}
+            accessibilityLiveRegion="polite"
+            aria-live="polite"
+            fontFamily="$display"
+            fontWeight="700"
+            fontSize={24}
+            lineHeight={30}
+            maxFontSizeMultiplier={1.35}
+            color={roles.words}
+            shrink={1}
+            style={numeric}
+          >
+            {touchedWords(touched, slots, unit)}
+          </Text>
         ) : (
           <Supporting testID={`${testID}-hint`}>Tap one. Slide for a set.</Supporting>
         )}
+        {touched.length > 0 ? (
+          <Segmented<CountChoice>
+            options={COUNTS[kind]}
+            value={count ? `${count}` : ''}
+            onChange={(next) => send({ do: 'count', count: next === '2' ? 2 : 1 })}
+            label="How many"
+            fitContent
+            minTouch={RACK_TOUCH}
+            testID={`${testID}-count`}
+          />
+        ) : null}
       </XStack>
 
       <View
@@ -370,7 +376,7 @@ export function WeightRack({
             <Shelf />
           </YStack>
         ))}
-        {rule ? (
+        {rule && !answer ? (
           <YStack px="$2" pt="$2" items="center">
             <FeedbackError testID={`${testID}-rule`}>{rule}</FeedbackError>
           </YStack>

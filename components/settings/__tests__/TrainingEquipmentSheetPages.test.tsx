@@ -129,10 +129,16 @@ describe('leaving a rack page', () => {
     it.each([
       ['Escape', () => escape()],
       [
-        // This renderer doesn't draw Tamagui's overlay. A tap on it asks the sheet to close.
+        // This renderer doesn't draw Tamagui's overlay, which hides the sheet by itself if it may
         'a tap outside',
         (view: ReturnType<typeof openSheet>) =>
-          act(() => view.UNSAFE_getByType(Sheet).props.onOpenChange(false)),
+          act(() => {
+            expect(view.UNSAFE_getByType(Sheet).props.dismissOnOverlayPress).toBe(false)
+            const [overlay] = view.UNSAFE_getAllByProps({
+              testID: 'profile-equipment-sheet-overlay',
+            })
+            overlay.props.onPress()
+          }),
       ],
     ])('goes back one page at a time on %s, and closes from the first', (_way, leave) => {
       const view = openSheet(webConfig)
