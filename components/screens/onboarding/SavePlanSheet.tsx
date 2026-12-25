@@ -49,8 +49,8 @@ const TITLES: Record<SavePlanStep, string> = {
 
 /** The tallest the sheet gets, as a percent of the screen. */
 const TALLEST = 92
-/** Its height before the content is measured, for one frame. */
-const FIRST_GUESS = [45]
+/** Its height before the content is measured. A little short, so it only ever goes up. */
+const FIRST_GUESS = [30]
 /** A native screen reader needs the new step on screen before it can move to its title. */
 const TITLE_FOCUS_MS = 100
 

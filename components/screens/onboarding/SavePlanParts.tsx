@@ -294,6 +294,8 @@ export function VerificationCode({
               color: 'rgba(255, 255, 255, 0)',
               backgroundColor: 'transparent',
             },
+            // The outlined digit shows the focus.
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null,
           ]}
         />
       </View>
