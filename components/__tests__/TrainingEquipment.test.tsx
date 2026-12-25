@@ -39,6 +39,12 @@ describe('TrainingEquipment', () => {
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
   })
 
+  it('lets Bodyweight go on a line of its own at large text (regression)', () => {
+    const wrap = (scale: number) =>
+      StyleSheet.flatten(show(GYM_SETUP, undefined, scale).getByTestId('eq').props.style).flexWrap
+    expect([wrap(1), wrap(1.5)]).toEqual(['nowrap', 'wrap'])
+  })
+
   it('offers every Home option when no workout narrows them', () => {
     const view = show({ mode: 'home', gear: ['dumbbell'] })
     expect(selected(view, 'home')).toBe(true)

@@ -317,6 +317,8 @@ export interface SegmentedProps<T extends string> {
    * segments beside other controls (Week | Month). Labels never wrap.
    */
   fitContent?: boolean
+  /** With `fitContent`: segments that don't fit beside the others go on a line below. */
+  wraps?: boolean
   disabled?: boolean
   testID: string
 }
@@ -336,6 +338,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   fitContent = false,
+  wraps = false,
   disabled = false,
   testID,
 }: SegmentedProps<T>) {
@@ -348,6 +351,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       accessibilityLabel={label}
+      flexWrap={wraps ? 'wrap' : 'nowrap'}
       p="$1"
       gap="$1"
       rounded={RADIUS_ROLES.container}
