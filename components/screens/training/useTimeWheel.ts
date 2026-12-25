@@ -54,6 +54,7 @@ export function useTimeWheel({
   minutes,
   step,
   send,
+  isLocked = false,
 }: {
   turn: Turn
   /** The time to rest at: what the rows take. */
@@ -61,6 +62,8 @@ export function useTimeWheel({
   /** The time one step up or down from here (`steppedTime`). */
   step: (by: 1 | -1) => number
   send: (event: WheelEvent) => void
+  /** Start is on its way: the time can't change, so the wheel doesn't turn. */
+  isLocked?: boolean
 }) {
   // Unknown (native, first tick) counts as reduced, as everywhere
   const still = useReducedMotion() !== false
@@ -74,8 +77,8 @@ export function useTimeWheel({
   /** Counts the times the wheel went into overtime, for the number's jump. */
   const [overtimes, setOvertimes] = useState(0)
 
-  const live = useRef({ turn, minutes, step, send, still })
-  live.current = { turn, minutes, step, send, still }
+  const live = useRef({ turn, minutes, step, send, still, isLocked })
+  live.current = { turn, minutes, step, send, still, isLocked }
   const feel = useRef({
     armed: overtimeGate(true, minutes).armed,
     quiet: true,
@@ -193,9 +196,10 @@ export function useTimeWheel({
       flick.current = speed
       live.current.send({ type: 'LIFT', to: minutesAt(restingStop(drag.at, speed)) })
     }
+    const canTurn = () => live.current.turn.is !== 'typing' && !live.current.isLocked
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => live.current.turn.is !== 'typing',
-      onMoveShouldSetPanResponder: () => live.current.turn.is !== 'typing',
+      onStartShouldSetPanResponder: canTurn,
+      onMoveShouldSetPanResponder: canTurn,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: ({ nativeEvent }) => {
         const wasCaught = live.current.turn.is === 'gliding'
@@ -248,7 +252,8 @@ export function useTimeWheel({
   /** To a time at once, for a key or a screen reader: they don't wait for a wheel. */
   const jump = useCallback(
     (to: number) => {
-      const { minutes: now, send: tell } = live.current
+      const { minutes: now, send: tell, isLocked: isStuck } = live.current
+      if (isStuck) return
       if (to === now) return onEnd()
       feel.current.quiet = false
       straight.set(true)
