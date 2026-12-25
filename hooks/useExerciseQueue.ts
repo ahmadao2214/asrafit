@@ -102,15 +102,22 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
    * kept in hand. Taken out, the one after it is. One ahead of it that joined,
    * as before the cooldown, or was over and has open sets again (`reopened`),
    * comes first, or after the last one when the athlete is in the middle of a
-   * lift (`stays`): nothing else would lead back to it. A reorder made here is
-   * part of `next` already.
+   * lift (`stays`): nothing else would lead back to it. One `skipped` for its
+   * equipment is passed by, unless that is all there is. A reorder made here
+   * is part of `next` already.
    */
   const replace = useCallback(
-    (next: readonly number[], reopened: readonly number[], stays: boolean) => {
+    (
+      next: readonly number[],
+      reopened: readonly number[],
+      stays: boolean,
+      skipped: readonly number[] = []
+    ) => {
       const inHand = orderRef.current[positionRef.current]
       const upcoming = orderRef.current.slice(positionRef.current)
-      const kept = upcoming.find((index) => next.includes(index)) ?? inHand
-      const at = next.indexOf(kept)
+      const open = next.filter((index) => index === inHand || !skipped.includes(index))
+      const places = open.length > 0 ? open : next
+      const at = next.indexOf(upcoming.find((index) => places.includes(index)) ?? inHand)
       const isNewWork = (index: number) =>
         !orderRef.current.includes(index) || reopened.includes(index)
       const newWork = next.filter((index, i) => (at < 0 || i < at) && isNewWork(index))
@@ -119,7 +126,8 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
       const back = isStaying || newWork.length === 0 ? -1 : next.indexOf(newWork[0])
       if (isStaying) setBehind((was) => [...was, ...newWork])
       orderRef.current = [...next]
-      positionRef.current = back >= 0 ? back : at < 0 ? Math.max(0, next.length - 1) : at
+      positionRef.current =
+        back >= 0 ? back : at >= 0 ? at : Math.max(0, next.indexOf(places[places.length - 1]))
       if (unsavedRef.current) unsavedRef.current = orderRef.current
       setOrder(orderRef.current)
       setUnsavedOrder(unsavedRef.current)

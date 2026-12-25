@@ -166,6 +166,25 @@ describe('useExerciseQueue when the exercises changed', () => {
     }
   )
 
+  // The lift at `position` is taken out, and 3 is skipped for its equipment
+  it.each([
+    ['one that joined after it', [1, 2, 3], 1, [1, 3, 4], [], 4],
+    ['one that has open sets again', [1, 2, 3], 1, [1, 3], [1], 1],
+    ['the last one the athlete can do', [1, 3, 2], 2, [1, 3], [], 1],
+    ['a skipped one when that is all there is', [2, 3], 0, [3], [], 3],
+  ])(
+    'passes a skipped exercise by, for %s (regression)',
+    (_, was, position, next, reopened, to) => {
+      const landings = [true, false].map((stays) => {
+        const { result } = renderHook(() => useExerciseQueue(template))
+        act(() => result.current.load(was, position))
+        act(() => result.current.replace(next, reopened, stays, [3]))
+        return result.current.order[result.current.position]
+      })
+      expect(landings).toEqual([to, to])
+    }
+  )
+
   it('stays with the lift in hand for one that joins later, or a new order', () => {
     expect(replaced([1, 2, 4, 3], 1)).toBe(2)
     expect(replaced([3, 1, 2])).toBe(3)

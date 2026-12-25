@@ -483,7 +483,8 @@ export function useWorkoutExecution(
         liveExercises
       ),
       reopened,
-      isTrainingRef.current()
+      isTrainingRef.current(),
+      liveExercises.flatMap((row, index) => (row.equipmentSkipped ? [index] : []))
     )
     serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
     // Not a move by the athlete
