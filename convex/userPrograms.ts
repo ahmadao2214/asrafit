@@ -36,8 +36,17 @@ import {
 import { clearOfMoves } from './trainingDaysChange'
 import { loadProgramCompletion } from './programCompletion'
 import { slotKey } from './blockCompletion'
-import { athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
+import { athleteDayArgs, athleteToday, isoDate, possibleDay, type AthleteDay } from './athleteClock'
 import { isOpenDate } from './targetDate'
+import {
+  blockAfterCheckIn,
+  firstPhase,
+  isNewerAthlete,
+  isShortPhase,
+  newDatedPlan,
+  planFields,
+  strengthAnswer,
+} from './peakPlan'
 import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
@@ -432,18 +441,30 @@ export function newPlanAnchors(
 }
 
 /**
- * The date a new plan is for, if it is 1 to 364 days after the plan's first
- * day. Any other date is left out: a bad date must not lose a signup.
+ * The date a new plan is for and the weeks that lead up to it, if it is 1 to 364
+ * days after the plan's first day. Any other date is left out: a bad date must
+ * not lose a signup.
  */
-function newPlanTargetDate(
+function newPlanForDate(
   targetDate: string | undefined,
   day: AthleteDay,
-  now: number
-): { targetDate?: string } {
-  if (targetDate === undefined) return {}
+  now: number,
+  newer: boolean
+) {
+  if (targetDate === undefined) return undefined
   const anchor = newPlanAnchors(day, now).calendarAnchors?.GPP
-  const start = anchor === undefined ? athleteToday({}, now) : new Date(anchor)
-  return isOpenDate(targetDate, isoDate(start)) ? { targetDate } : {}
+  const start = isoDate(anchor === undefined ? athleteToday({}, now) : new Date(anchor))
+  if (!isOpenDate(targetDate, start)) return undefined
+  return { targetDate, ...planFields(newDatedPlan({ start, targetDate, newer })) }
+}
+
+/** What opens a phase that isn't the first: it and the ones before it are unlocked. */
+function unlocksUpTo(phase: Doc<'user_programs'>['currentPhase'], now: number) {
+  const reached = PHASES.indexOf(phase)
+  return {
+    sppUnlockedAt: reached >= 1 ? now : undefined,
+    sspUnlockedAt: reached >= 2 ? now : undefined,
+  }
 }
 
 /** The first launch time, kept the first time it arrives and never in the future. */
@@ -459,9 +480,8 @@ function firstLaunchPatch(
 
 /**
  * Records how long the athlete has done strength training on the intake they
- * just saved. A mutation of its own, not a `completeIntake` argument: a server
- * without it still saves the plan, where an unknown argument would refuse the
- * whole intake. Nothing in the plan reads it.
+ * just saved, for installed apps from before `completeIntake` took the answer.
+ * It arrives after the plan, so it counts from the next check-in.
  */
 export const saveStrengthTrainingExperience = mutation({
   args: {
@@ -496,6 +516,8 @@ export const completeIntake = mutation({
     // An id in lib/positions. Left out for "Not sure yet" and sports without one.
     position: v.optional(v.string()),
     yearsOfExperience: v.number(),
+    // Decides which phases a plan too short for all three keeps (convex/peakPlan.ts).
+    strengthTrainingExperience: v.optional(strengthTrainingExperienceValidator),
     preferredTrainingDaysPerWeek: v.number(), // 1-7
     selectedTrainingDays: v.optional(v.array(v.number())), // [1, 3, 5] = Mon, Wed, Fri (0=Sun, 6=Sat)
     equipmentSetup: v.optional(equipmentSetupValidator),
@@ -568,6 +590,7 @@ export const completeIntake = mutation({
           equipmentSetup,
           sportId: args.sportId,
           yearsOfExperience: args.yearsOfExperience,
+          strengthTrainingExperience: args.strengthTrainingExperience,
           preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
           selectedTrainingDays:
             args.selectedTrainingDays ?? defaultTrainingDays(args.preferredTrainingDaysPerWeek),
@@ -606,7 +629,22 @@ export const completeIntake = mutation({
     // Never save a plan with nothing in it: the level this intake assigns
     // must have a first workout for the program's category.
     const { gppCategoryId, position } = existingProgram ?? placed
-    if (!(await hasStartingTemplate(ctx, gppCategoryId, skillLevel, args.yearsOfExperience))) {
+    const dated = existingProgram
+      ? undefined
+      : newPlanForDate(args.targetDate, args, now, isNewerAthlete(args))
+    const startsIn = dated ? firstPhase(dated.weekPlan) : FIRST_WORKOUT.phase
+    const firstWorkout = dated
+      ? { phase: startsIn, week: dated.weekPlan[startsIn][0], day: 1 }
+      : FIRST_WORKOUT
+    if (
+      !(await hasStartingTemplate(
+        ctx,
+        gppCategoryId,
+        skillLevel,
+        args.yearsOfExperience,
+        firstWorkout
+      ))
+    ) {
       throw new ConvexError(NO_STARTING_WORKOUT_MESSAGE)
     }
 
@@ -634,6 +672,7 @@ export const completeIntake = mutation({
       userId: user._id,
       sportId: args.sportId,
       yearsOfExperience: args.yearsOfExperience,
+      strengthTrainingExperience: args.strengthTrainingExperience,
       preferredTrainingDaysPerWeek: args.preferredTrainingDaysPerWeek,
       selectedTrainingDays,
       equipmentSetup,
@@ -661,8 +700,9 @@ export const completeIntake = mutation({
       await dropPicksAboveLevel(ctx, existingProgram._id, skillLevel)
       programId = existingProgram._id
     } else {
-      // Initial intake: Create new program. Uses weeksUntilSeason if
-      // provided, otherwise 12 weeks (4 per phase); see programShape.
+      // Initial intake: Create new program. With a date its weeks are shared
+      // out up to it (convex/peakPlan.ts). Otherwise uses weeksUntilSeason if
+      // provided, or 12 weeks (4 per phase); see programShape.
       programId = await ctx.db.insert('user_programs', {
         userId: user._id,
         intakeResponseId,
@@ -673,8 +713,8 @@ export const completeIntake = mutation({
         ageGroup: args.ageGroup,
         totalProgramWeeks: shape.totalProgramWeeks,
         weeksPerPhase: shape.weeksPerPhase,
-        ...newPlanTargetDate(args.targetDate, args, now),
-        currentPhase: 'GPP',
+        ...(dated && { ...dated, ...unlocksUpTo(startsIn, now), cycleStartedAt: now }),
+        currentPhase: startsIn,
         currentWeek: 1,
         currentDay: 1,
         phaseStartDate: now,
@@ -939,7 +979,13 @@ export async function advanceFinishedWorkout(
   }
 
   const counts = workoutCounts(program, intake)
-  const weeks = counts.weeksIn(program.currentPhase)
+  const planned = counts.workoutsInPhase(program.currentPhase)
+  if (planned === 0) {
+    await ctx.db.patch(program._id, activity)
+    return {}
+  }
+  // The last week with a workout: the few days before a date can hold none
+  const weeks = counts.slotAt(program.currentPhase, planned - 1).week
   const daysIn = (week: number) => counts.workoutsInWeek({ phase: program.currentPhase, week })
   const days = daysIn(program.currentWeek)
   const finished =
@@ -1134,19 +1180,16 @@ const phaseDifficultyValidator = v.union(
 
 const energyLevelValidator = v.union(v.literal('low'), v.literal('moderate'), v.literal('high'))
 
-/**
- * Helper to get the next phase in sequence
- */
-function getNextPhase(phase: 'GPP' | 'SPP' | 'SSP'): 'GPP' | 'SPP' | 'SSP' {
-  switch (phase) {
-    case 'GPP':
-      return 'SPP'
-    case 'SPP':
-      return 'SSP'
-    case 'SSP':
-      return 'GPP' // Full cycle wraps
-  }
-}
+/** Which phases a short plan keeps for this athlete (see isNewerAthlete). */
+const isNewer = (
+  program: Doc<'user_programs'>,
+  intake: Doc<'intake_responses'> | null,
+  answers: readonly Doc<'intake_responses'>[]
+) =>
+  isNewerAthlete({
+    ageGroup: intake?.ageGroup ?? program.ageGroup,
+    strengthTrainingExperience: strengthAnswer(answers),
+  })
 
 /**
  * Completed sessions in the block that just ended: the pending phase, since
@@ -1248,14 +1291,22 @@ async function dropPicksAboveLevel(
   })
 }
 
-/** Years of training today, from the athlete's own answers (see `trainingYears`). */
-export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Promise<number> {
-  const records = await ctx.db
+/** Every intake and check-in the athlete answered, oldest first. */
+const intakesOf = (ctx: QueryCtx, userId: Id<'users'>) =>
+  ctx.db
     .query('intake_responses')
     .withIndex('by_user', (q) => q.eq('userId', userId))
     .collect()
-  return trainingYears(records, Date.now())
+
+/** Years of training today, from the athlete's own answers (see `trainingYears`). */
+export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Promise<number> {
+  return trainingYears(await intakesOf(ctx, userId), Date.now())
 }
+
+/** The date is over wherever the athlete is: its last hour is at UTC-12. */
+const isDateOver = ({ targetDate }: Doc<'user_programs'>, now: number) =>
+  targetDate !== undefined &&
+  new Date(now - 12 * 60 * 60 * 1000).toISOString().slice(0, 10) > targetDate
 
 /** The phase whose check-in is due, if one is. */
 export async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
@@ -1264,6 +1315,9 @@ export async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'
   const checkIn = blockCheckInCreationTime(program, intake)
   const counts = workoutCounts(program, intake)
   const expected = counts.workoutsInPhase(program.currentPhase)
+  // Too close to the date for a workout: nothing to check in on until it is over
+  if (program.weekPlan && expected === 0)
+    return isDateOver(program, Date.now()) ? program.currentPhase : undefined
   const sessions = await ctx.db
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) =>
@@ -1368,8 +1422,10 @@ async function checkInCount(
  * Returns whether a reassessment is pending, stats, and upgrade eligibility
  */
 export const getReassessmentStatus = query({
-  args: {},
-  handler: async (ctx) => {
+  // The athlete's own day, for the next phase of a plan with a date. Optional:
+  // installed apps don't send it.
+  args: athleteDayArgs,
+  handler: async (ctx, args) => {
     const user = await getContinuityUser(ctx)
     if (!user) return null
 
@@ -1394,11 +1450,16 @@ export const getReassessmentStatus = query({
       }
     }
 
-    const nextPhase = getNextPhase(pendingPhase)
-    const isFullCycleComplete = pendingPhase === 'SSP'
-
     // Calculate completion stats
     const intake = await ctx.db.get(program.intakeResponseId)
+    const answers = await intakesOf(ctx, user._id)
+    const next = blockAfterCheckIn({
+      program,
+      intake,
+      completed: pendingPhase,
+      newer: isNewer(program, intake, answers),
+      today: athleteToday(possibleDay(args)),
+    })
     const { weeksIn, workoutsInPhase } = workoutCounts(program, intake)
     const expectedWorkouts = workoutsInPhase(pendingPhase)
 
@@ -1417,7 +1478,8 @@ export const getReassessmentStatus = query({
       skillLevel: program.skillLevel,
       completionRate,
       completedReassessments,
-      trainingYears: await userTrainingYears(ctx, user._id),
+      trainingYears: trainingYears(answers, Date.now()),
+      isShort: isShortPhase(program, pendingPhase),
     })
 
     return {
@@ -1430,8 +1492,8 @@ export const getReassessmentStatus = query({
         weeksPerPhase: weeksIn(pendingPhase),
         blockStartedAt: program.phaseStartDate,
       },
-      nextPhase,
-      isFullCycleComplete,
+      nextPhase: next.phase,
+      isFullCycleComplete: next.newRound,
       currentSkillLevel: program.skillLevel,
       canUpgradeSkillLevel: nextSkillLevel !== null,
       nextSkillLevel,
@@ -1444,7 +1506,9 @@ export const getReassessmentStatus = query({
  * Complete a reassessment after a phase.
  * "move_on" (the default) starts the next phase and may raise the skill
  * level. "repeat" runs the same phase again from week 1, with no unlock and
- * no skill change.
+ * no skill change. In a plan with a date the weeks left are shared out again,
+ * so the next phase can be another one than the next in order
+ * (`blockAfterCheckIn`).
  */
 export const completeReassessment = mutation({
   args: {
@@ -1453,6 +1517,9 @@ export const completeReassessment = mutation({
     notes: v.optional(v.string()),
     maxesUpdated: v.boolean(),
     decision: v.optional(v.union(v.literal('move_on'), v.literal('repeat'))),
+    // The athlete's own day, which a plan with a date starts its next phase on.
+    // Optional: installed apps don't send it.
+    ...athleteDayArgs,
   },
   handler: async (ctx, args) => {
     const identity = await getActiveIdentity(ctx)
@@ -1482,12 +1549,24 @@ export const completeReassessment = mutation({
     if (!completedPhase) throw new Error('No reassessment pending')
     const decision = args.decision ?? 'move_on'
     const repeat = decision === 'repeat'
-    const nextPhase = repeat ? completedPhase : getNextPhase(completedPhase)
-    const isFullCycleComplete = !repeat && completedPhase === 'SSP'
     const now = Date.now()
 
     // Calculate completion stats for the intake record
     const intake = await ctx.db.get(program.intakeResponseId)
+    // The athlete can have corrected their experience since the linked intake
+    const answers = await intakesOf(ctx, user._id)
+    const nextBlock = (notBefore?: { phase: Doc<'user_programs'>['currentPhase']; day: Date }) =>
+      blockAfterCheckIn({
+        program,
+        intake,
+        completed: completedPhase,
+        repeat,
+        newer: isNewer(program, intake, answers),
+        today: athleteToday(possibleDay(args, now), now),
+        notBefore,
+      })
+    const next = nextBlock()
+    const { phase: nextPhase, newRound: isFullCycleComplete } = next
     const expectedWorkouts = workoutCounts(program, intake).workoutsInPhase(completedPhase)
 
     const completedCount = await checkInCount(ctx, program, intake, completedPhase)
@@ -1510,17 +1589,12 @@ export const completeReassessment = mutation({
             skillLevel: previousSkillLevel,
             completionRate,
             completedReassessments,
-            trainingYears: await userTrainingYears(ctx, user._id),
+            trainingYears: trainingYears(answers, now),
+            isShort: isShortPhase(program, completedPhase),
           })
         : null
     const newSkillLevel = earned ?? previousSkillLevel
     const skillLevelChanged = earned !== null
-
-    // The athlete can have corrected their experience since the linked intake
-    const answers = await ctx.db
-      .query('intake_responses')
-      .withIndex('by_user', (q) => q.eq('userId', user._id))
-      .collect()
 
     // Create intake_responses record for this reassessment
     const intakeResponseId = await ctx.db.insert('intake_responses', {
@@ -1561,6 +1635,27 @@ export const completeReassessment = mutation({
           ? 'sppReassessmentCompletedAt'
           : 'sspReassessmentCompletedAt'
 
+    /** The weeks and dates from the next phase on. */
+    const startBlock = ({ dated, newRound }: typeof next, notBefore?: Date) => {
+      if (!dated) return daysAfterCheckIn(program, intake, nextPhase, now, notBefore)
+      const { start, plan } = dated
+      const days = daysAfterCheckIn(
+        { ...program, ...plan },
+        intake,
+        nextPhase,
+        start.getTime(),
+        undefined,
+        now
+      )
+      // A new round can leave out its first phases, which then have no dates of their own
+      const anchor = days.calendarAnchors[nextPhase]
+      return {
+        ...plan,
+        ...days,
+        ...(newRound && { calendarAnchors: { GPP: anchor, SPP: anchor, SSP: anchor } }),
+      }
+    }
+
     // Build program update
     const programUpdate: Record<string, any> = {
       intakeResponseId,
@@ -1568,7 +1663,7 @@ export const completeReassessment = mutation({
       currentWeek: 1,
       currentDay: 1,
       phaseStartDate: now,
-      ...daysAfterCheckIn(program, intake, nextPhase, now),
+      ...startBlock(next),
       reassessmentPendingForPhase: undefined,
       [reassessmentTimestampField]: now,
       updatedAt: now,
@@ -1578,12 +1673,14 @@ export const completeReassessment = mutation({
     if (repeat) {
       // Same phase again: nothing new unlocks
     } else if (!isFullCycleComplete) {
-      const unlockField = completedPhase === 'GPP' ? 'sppUnlockedAt' : 'sspUnlockedAt'
-      programUpdate[unlockField] = now
+      // A plan with a date can leave Train out: it opens with Sharpen
+      if (nextPhase === 'SSP') programUpdate.sspUnlockedAt = now
+      if (nextPhase === 'SPP' || (next.dated && !program.sppUnlockedAt))
+        programUpdate.sppUnlockedAt = now
     } else {
-      // Full cycle complete: reset to GPP, clear phase unlocks
-      programUpdate.sppUnlockedAt = undefined
-      programUpdate.sspUnlockedAt = undefined
+      // A new round: only the phases up to its first one stay open
+      Object.assign(programUpdate, unlocksUpTo(nextPhase, now))
+      if (next.dated || program.cycleStartedAt !== undefined) programUpdate.cycleStartedAt = now
     }
 
     // A legacy program saved without an age group takes the intake's, so
@@ -1613,12 +1710,12 @@ export const completeReassessment = mutation({
         const started = { ...program, ...programUpdate }
         const { isSlotDone } = await loadProgramCompletion(ctx, started)
         const clear = clearOfMoves(started, intake, { dateOverrides, isDone: isSlotDone })
-        if (clear.startOn)
-          Object.assign(
-            programUpdate,
-            daysAfterCheckIn(program, intake, nextPhase, now, clear.startOn)
-          )
-        else dateOverrides = [...dateOverrides, ...clear.moved]
+        if (clear.startOn) {
+          const later = nextBlock({ phase: nextPhase, day: clear.startOn })
+          // Not past the athlete's date: then the last days hold two workouts instead
+          if (later.newRound === isFullCycleComplete)
+            Object.assign(programUpdate, startBlock(later, clear.startOn))
+        } else dateOverrides = [...dateOverrides, ...clear.moved]
       }
       await ctx.db.patch(override._id, {
         todayFocusTemplateId: undefined,

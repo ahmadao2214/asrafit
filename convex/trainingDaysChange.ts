@@ -32,6 +32,7 @@ import {
   type TrainingSchedule,
   type WorkoutSlot,
 } from './trainingDays'
+import { phaseAfter } from './weekPlan'
 
 type TemplateId = Id<'program_templates'>
 type SlotOverride = Doc<'user_schedule_overrides'>['slotOverrides'][number]
@@ -103,8 +104,6 @@ type OverrideConflict = ProgramWeek & {
     otherWeeks: (Workout & { week: number; day: number; date: string })[]
   }[]
 }
-
-const NEXT_PHASE: Record<Phase, Phase> = { GPP: 'SPP', SPP: 'SSP', SSP: 'GPP' }
 
 const sameDays = (a: readonly number[], b: readonly number[]) =>
   sorted(a).join() === sorted(b).join()
@@ -680,7 +679,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
     const lastWeek = { phase, week: schedule.weeksIn(phase) }
     const carried = schedule.trainingDays(lastWeek)
     const unchanged = sameDays(days, next ?? carried)
-    const week: ProgramWeek = { phase: NEXT_PHASE[phase], week: 1 }
+    const week: ProgramWeek = { phase: phaseAfter(program, phase), week: 1 }
     // The earliest the check-in can start it, for the order of the days
     const phaseEnd = isoAfter(isoDate(schedule.weekStart(lastWeek)), 7)
     const start = phaseEnd > today ? phaseEnd : today

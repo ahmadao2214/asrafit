@@ -439,6 +439,9 @@ export default defineSchema({
 
     // Phase tracking
     phaseStartDate: v.number(),
+    // When this round of the phases began. Only plans built for a date save it: they can end on
+    // any phase. Missing: worked out from the check-in after SSP (convex/blockCompletion.ts).
+    cycleStartedAt: v.optional(v.number()),
     // Where the calendar counts each phase's slots from, set at each check-in
     // (convex/blockCompletion.ts). Missing phases count from createdAt.
     calendarAnchors: v.optional(

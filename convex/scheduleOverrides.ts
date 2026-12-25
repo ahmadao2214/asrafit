@@ -365,7 +365,8 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     const workout = await offer(slot)
     if (workout) return workout
   }
-  if (open.length) return null
+  // A phase right before the athlete's date can hold no workout at all
+  if (open.length || !inPhase.length) return null
 
   // The phase is finished, and the check-in is next
   return offer({

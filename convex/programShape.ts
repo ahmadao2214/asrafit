@@ -129,7 +129,10 @@ export function earnedSkillLevel(input: {
   /** Check-ins finished before this one. */
   completedReassessments: number
   trainingYears: number
+  /** A phase cut short by the athlete's date (`isShortPhase`): too little work to go up on. */
+  isShort?: boolean
 }): SkillLevel | null {
+  if (input.isShort) return null
   if (input.skillLevel === 'Novice' && input.completionRate >= 0.75) return 'Moderate'
   if (
     input.skillLevel === 'Moderate' &&

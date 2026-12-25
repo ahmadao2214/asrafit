@@ -1,16 +1,27 @@
 /**
  * What the First Run shows of a plan before it is saved: the week on the days
  * step, and the size, phases and first week on the finish. Pure functions only.
- * Every number comes from `programShape`, the function `completeIntake` saves
- * with, so the screens can't promise a different plan.
+ * The numbers come from the functions `completeIntake` saves with, so the
+ * screens can't promise a different plan: `programShape`, and with a date
+ * `newDatedPlan` and the calendar's own `trainingSchedule`.
  */
+import {
+  firstPhase,
+  isLightOnly,
+  isNewerAthlete,
+  newDatedPlan,
+  planFields,
+} from '../convex/peakPlan'
 import { programShape, type ProgramShape, type SkillLevel } from '../convex/programShape'
-import { phaseWeeks, weeksBefore, type PlanWeeks } from '../convex/weekPlan'
+import { isOpenDate } from '../convex/targetDate'
+import { trainingSchedule } from '../convex/trainingDays'
+import { phaseWeeks, weeksBefore, type PlanWeeks, type WeekPlan } from '../convex/weekPlan'
 import {
   dayLabel,
   firstTrainingDate,
   normalizeTrainingDays,
   seasonWeeksArg,
+  toIsoDate,
   yearsForChoice,
   type YearsChoice,
 } from './firstRun'
@@ -99,7 +110,36 @@ export function payoffCueLine(sport: Sport | string, cue: PayoffCue, endsInTime 
 
 // ─── Runway ─────────────────────────────────────────────────────────────────
 
+/** The answers that decide the weeks of a plan for a date. */
+export interface PlanAnswers {
+  seasonStart: string | null
+  ageGroup?: string
+  strengthTrainingExperience?: YearsChoice
+}
+
+/** The weeks of each phase of the plan for their date, or undefined with no date. */
+export function datedPlan(
+  { seasonStart, ...athlete }: PlanAnswers,
+  now: Date
+): WeekPlan | undefined {
+  const start = toIsoDate(now)
+  if (seasonStart === null || !isOpenDate(seasonStart, start)) return undefined
+  return newDatedPlan({ start, targetDate: seasonStart, newer: isNewerAthlete(athlete) })
+}
+
+/** Where the plan's first workouts are: its first phase, and the template week that opens it. */
+export function openingWeek(answers: PlanAnswers, now: Date) {
+  const plan = datedPlan(answers, now)
+  if (!plan) return { phase: 'GPP' as const, week: 1 }
+  const phase = firstPhase(plan)
+  return { phase, week: plan[phase][0] }
+}
+
 export interface RunwaySummary extends ProgramShape {
+  /** The weeks of each phase, for a plan with a date. */
+  weekPlan?: WeekPlan
+  /** The date is so close that every workout is a light one. */
+  isLightOnly: boolean
   /** The last workout lands before the athlete's date. False with no date yet. */
   endsInTime: boolean
   /** "12 weeks to March 20", counted as the scorebug counts it, or "12-week plan". */
@@ -107,24 +147,52 @@ export interface RunwaySummary extends ProgramShape {
 }
 
 export function buildRunwaySummary({
-  seasonStart,
   trainingDays,
   years,
   now,
-}: {
-  seasonStart: string | null
+  ...answers
+}: PlanAnswers & {
   /** An empty list is no days, not the default week. */
   trainingDays: readonly number[]
   years?: YearsChoice
   now: Date
 }): RunwaySummary {
-  const daysPerWeek = WEEK_ORDER.filter((day) => trainingDays.includes(day)).length
+  const { seasonStart } = answers
+  const days = WEEK_ORDER.filter((day) => trainingDays.includes(day))
   const weeksLeft = seasonWeeksArg(seasonStart, now)
   const shape = programShape({
     yearsOfExperience: yearsForChoice(years ?? 'new'),
     weeksUntilSeason: weeksLeft,
-    trainingDaysPerWeek: daysPerWeek,
+    trainingDaysPerWeek: days.length,
   })
+  const headlineToDate = (date: string) =>
+    `${countdownWords(date, now)} to ${longDate(parseLocalDate(date))}`
+
+  const weekPlan = datedPlan(answers, now)
+  if (weekPlan && seasonStart) {
+    const schedule = trainingSchedule(
+      {
+        currentPhase: firstPhase(weekPlan),
+        createdAt: now.getTime(),
+        weekPlan,
+        targetDate: seasonStart,
+      },
+      { preferredTrainingDaysPerWeek: days.length, selectedTrainingDays: days }
+    )
+    const { weeksPerPhase, totalProgramWeeks } = planFields(weekPlan)
+    return {
+      ...shape,
+      weekPlan,
+      weeksPerPhase,
+      totalProgramWeeks,
+      programWeeks: totalProgramWeeks,
+      sessionCount: schedule.slots.length,
+      isLightOnly: isLightOnly(weekPlan),
+      endsInTime: true,
+      headline: headlineToDate(seasonStart),
+    }
+  }
+
   // By date, not by week: the weeks left are rounded up, so a plan that fills
   // them can still end after the date.
   const lastSession = lastSessionDate(trainingDays, shape.sessionCount, now)
@@ -132,10 +200,9 @@ export function buildRunwaySummary({
     seasonStart !== null && lastSession !== null && lastSession < parseLocalDate(seasonStart)
   return {
     ...shape,
+    isLightOnly: false,
     endsInTime,
-    headline: endsInTime
-      ? `${countdownWords(seasonStart, now)} to ${longDate(parseLocalDate(seasonStart))}`
-      : `${shape.programWeeks}-week plan`,
+    headline: endsInTime ? headlineToDate(seasonStart) : `${shape.programWeeks}-week plan`,
   }
 }
 
@@ -192,6 +259,7 @@ export interface PhaseSpec {
   /**
    * "Dec 23–Jan 19", or "Dec 23–29" inside one month. Phases span whole weeks from the
    * first training day; the last one ends on the final workout so it can't pass the athlete's date.
+   * Empty for a plan too close to its date to hold a workout.
    */
   dateRange: string
 }
@@ -244,7 +312,7 @@ export function buildPhaseSpecs({
     return {
       name: phaseWord(phase),
       weeks: from === to ? `Wk ${from}` : `Wks ${from}–${to}`,
-      dateRange: shortDateRange(phaseStart, phaseEnd),
+      dateRange: sessionCount > 0 ? shortDateRange(phaseStart, phaseEnd) : '',
     }
   })
 }
@@ -288,6 +356,8 @@ interface WeekInput {
   trainingDays: readonly number[]
   templates?: readonly WeekTemplate[] | null
   now: Date
+  /** The workouts in the whole plan. One right before the athlete's date can hold less than a week. */
+  sessionCount?: number
 }
 
 function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekTemplate {
@@ -301,9 +371,15 @@ function isTemplate(row: Partial<WeekTemplate> | null | undefined): row is WeekT
  * first training day from today, as the saved plan's does, so a week begun on
  * a Thursday opens with Lower Body A on that day and not on the Monday after.
  */
-export function buildWeek1Sessions({ trainingDays, templates, now }: WeekInput): Week1Session[] {
+export function buildWeek1Sessions({
+  trainingDays,
+  templates,
+  now,
+  sessionCount,
+}: WeekInput): Week1Session[] {
   const rows = (templates ?? []).filter(isTemplate)
-  return firstWeekDates(trainingDays, now).map((date, slotIndex) => {
+  const dates = firstWeekDates(trainingDays, now).slice(0, sessionCount)
+  return dates.map((date, slotIndex) => {
     const real = rows.find((row) => row.day === slotIndex + 1)
     const whenWord = dayLabel(date, now)
     return {

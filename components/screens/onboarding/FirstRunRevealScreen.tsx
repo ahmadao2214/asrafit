@@ -82,6 +82,8 @@ export interface FirstRunRevealScreenProps {
   trainingDays: readonly number[]
   equipment: EquipmentAnswer
   years?: YearsChoice
+  /** The strength answer, which decides the phases of a plan too short for all three. */
+  strengthTrainingExperience?: YearsChoice
   ageGroup?: AgeGroup
   /** The optional answer, for the About you row. Held in memory only. */
   gender?: GenderAnswer
@@ -130,6 +132,9 @@ function aboutSummary({
     .filter(Boolean)
     .join(' · ')
 }
+
+/** For a date under two weeks away, in place of the words about the moves. */
+const LIGHT_ONLY_LINE = 'Light workouts until your date. Your full plan starts after.'
 
 const OUT = Easing.out(Easing.quad)
 const CUE_FADE_MS = 140
@@ -304,7 +309,7 @@ function PreviewRow({
   )
 }
 
-/** The first week's workouts, and the three phases they open. */
+/** The first week's workouts, and the phases they open. */
 function WeekPreview({
   sessions,
   phases,
@@ -338,7 +343,7 @@ function WeekPreview({
             first={i === 0}
             dot={colors[i]}
             title={phase.name}
-            detail={`${phase.weeks} · ${phase.dateRange}`}
+            detail={[phase.weeks, phase.dateRange].filter(Boolean).join(' · ')}
           />
         ))}
       </YStack>
@@ -394,6 +399,7 @@ function FirstRunReveal({
   trainingDays,
   equipment,
   years,
+  strengthTrainingExperience,
   ageGroup,
   gender,
   athlete = 'standard',
@@ -423,19 +429,17 @@ function FirstRunReveal({
   const today = now ?? mountedAt
 
   // ── The plan ──
-  const { skillLevel, sessionCount, weeksPerPhase, headline, endsInTime } = buildRunwaySummary({
+  const plan = buildRunwaySummary({
     seasonStart,
     trainingDays,
     years,
+    strengthTrainingExperience,
+    ageGroup,
     now: today,
   })
-  const phases = buildPhaseSpecs({
-    weeksPerPhase,
-    sessionCount,
-    trainingDays,
-    now: today,
-  })
-  const sessions = buildWeek1Sessions({ trainingDays, templates, now: today })
+  const { skillLevel, sessionCount, headline } = plan
+  const phases = buildPhaseSpecs({ ...plan, trainingDays, now: today })
+  const sessions = buildWeek1Sessions({ trainingDays, templates, now: today, sessionCount })
   const phaseColors = phases.map((phase) => phaseMarker(slug, scheme, phase.name).hex)
 
   // ── The performance ──
@@ -450,13 +454,13 @@ function FirstRunReveal({
   const build = usePhaseBar()
   const train = usePhaseBar()
   const sharpen = usePhaseBar()
-  const bars = [build, train, sharpen]
+  const bars = { build, train, sharpen }
   const drawn = useRef([0, 0, 0])
   const draw = ({ progress }: PayoffPhaseInfo) => {
     progress.forEach((next, i) => {
       if (next === drawn.current[i]) return
       drawn.current[i] = next
-      const { fill, ink } = bars[i]
+      const { fill, ink } = bars[PAYOFF_PHASES[i]]
       cancelAnimation(ink)
       if (next > 0) {
         fill.value = next
@@ -494,7 +498,14 @@ function FirstRunReveal({
   }, [running])
 
   // Coming back from an edit with a different plan plays it again.
-  const planKey = [slug, seasonStart, trainingDays.join('.'), years, categoryId].join('|')
+  const planKey = [
+    slug,
+    seasonStart,
+    trainingDays.join('.'),
+    years,
+    categoryId,
+    phases.map(({ name }) => name).join('.'),
+  ].join('|')
   const playedPlan = useRef(planKey)
   useFocusEffect(
     useCallback(() => {
@@ -662,22 +673,28 @@ function FirstRunReveal({
           <Display {...HEADLINE} numeric text="center" testID={`${testID}-headline`}>
             {headline}
           </Display>
-          <CueLine testID={`${testID}-cue`}>{payoffCueLine(slug, cue, endsInTime)}</CueLine>
+          <CueLine testID={`${testID}-cue`}>
+            {plan.isLightOnly ? LIGHT_ONLY_LINE : payoffCueLine(slug, cue, plan.endsInTime)}
+          </CueLine>
           <XStack gap="$2" pt="$1" testID={`${testID}-phases`}>
-            {phases.map((spec, i) => (
-              <PhaseSegment
-                key={spec.name}
-                testID={`${testID}-phase-${i}`}
-                phase={spec}
-                bar={bars[i]}
-                color={phaseColors[i]}
-                selected={PAYOFF_PHASES[i] === phase}
-                onPress={() => {
-                  setPhase(PAYOFF_PHASES[i])
-                  figure.current?.selectPhase(PAYOFF_PHASES[i])
-                }}
-              />
-            ))}
+            {phases.map((spec, i) => {
+              // The athlete performs all three; a short plan has fewer to show
+              const move = spec.name.toLowerCase() as PayoffPhase
+              return (
+                <PhaseSegment
+                  key={spec.name}
+                  testID={`${testID}-phase-${i}`}
+                  phase={spec}
+                  bar={bars[move]}
+                  color={phaseColors[i]}
+                  selected={move === phase}
+                  onPress={() => {
+                    setPhase(move)
+                    figure.current?.selectPhase(move)
+                  }}
+                />
+              )
+            })}
           </XStack>
         </YStack>
       </ScrollView>
@@ -729,9 +746,9 @@ function FirstRunReveal({
 }
 
 /**
- * The First Run's finish: one athlete performs the plan's three phases as one
- * move, over the plan's size, a line for each phase that fills with it, and Save
- * my plan. A tap on a phase shows it. The first week and the answers wait in
+ * The First Run's finish: one athlete performs the three phases as one move, over
+ * the plan's size, a line for each phase it has that fills with it, and Save my
+ * plan. A tap on a phase shows it. The first week and the answers wait in
  * sheets, and each answer opens its question and comes straight back.
  */
 export function FirstRunRevealScreen(props: FirstRunRevealScreenProps) {

@@ -270,6 +270,7 @@ export function useTodayScreen(): TodayScreenModel {
     todaySession,
     calendar: calendar?.calendarData,
     checkInPhase: checkInDue ? reassessment?.pendingForPhase : null,
+    checkInNext: reassessment?.isFullCycleComplete ? null : reassessment?.nextPhase,
     streak,
   })
   const templateExercises = (todayWorkout?.exercises ??

@@ -233,7 +233,7 @@ describe('finish interruptions and retries', () => {
         }
       }
       expect((await program()).reassessmentPendingForPhase).toBe('GPP')
-      expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+      expect(await athlete.query(api.userPrograms.getReassessmentStatus, {})).toMatchObject({
         reassessmentPending: true,
         pendingForPhase: 'GPP',
       })
@@ -302,7 +302,7 @@ describe('finish interruptions and retries', () => {
         })
       }
     })
-    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus, {})).toMatchObject({
       reassessmentPending: true,
       completionStats: { completed: 8 },
     })
@@ -319,14 +319,14 @@ describe('finish interruptions and retries', () => {
       await ctx.db.patch(finished[0], { templateSnapshot: undefined, scalingSnapshot: undefined })
     })
     const before = await history()
-    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus, {})).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
       completionStats: { expected: 8, completed: 8, completionRate: 1 },
     })
     await athlete.mutation(api.userPrograms.advanceToNextDay, { programId, sessionId: finished[7] })
     expect((await program()).reassessmentPendingForPhase).toBe('GPP')
-    expect(await athlete.query(api.userPrograms.getReassessmentStatus)).toMatchObject({
+    expect(await athlete.query(api.userPrograms.getReassessmentStatus, {})).toMatchObject({
       completionStats: { expected: 8, completed: 8, completionRate: 1 },
     })
     await athlete.mutation(api.userPrograms.completeReassessment, {

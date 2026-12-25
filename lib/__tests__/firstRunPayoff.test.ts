@@ -1,17 +1,12 @@
 import { programShape } from '../../convex/programShape'
 import { trainingSchedule } from '../../convex/trainingDays'
-import {
-  seasonStartForWeeks,
-  seasonWeeksArg,
-  toIsoDate,
-  yearsForChoice,
-  type YearsChoice,
-} from '../firstRun'
+import { toIsoDate, yearsForChoice, type YearsChoice } from '../firstRun'
 import {
   buildPhaseSpecs,
   buildRunwaySummary,
   buildWeek1Sessions,
   buildWeekdaySchedule,
+  openingWeek,
   payoffCueLine,
   weekChanges,
 } from '../firstRunPayoff'
@@ -27,48 +22,88 @@ const DAY_SETS = [[2], [1], MWF, [0, 6], EVERY_DAY]
 describe('buildRunwaySummary', () => {
   const plan = { trainingDays: MWF, now: NOW }
 
-  it('always agrees with the program that is saved', () => {
+  it('is the program saved without a date, for every year and day choice', () => {
+    const levels = new Set<string>()
     for (const years of ['new', '1-2', '3+'] as YearsChoice[])
-      for (const weeks of [null, 1, 6, 12, 52])
-        for (const trainingDays of [[2], MWF, EVERY_DAY]) {
-          const seasonStart = weeks === null ? null : seasonStartForWeeks(weeks, NOW)
-          expect(buildRunwaySummary({ ...plan, seasonStart, trainingDays, years })).toMatchObject(
-            programShape({
-              yearsOfExperience: yearsForChoice(years),
-              weeksUntilSeason: seasonWeeksArg(seasonStart, NOW),
-              trainingDaysPerWeek: trainingDays.length,
-            })
-          )
-        }
+      for (const trainingDays of [[2], MWF, EVERY_DAY]) {
+        const shown = buildRunwaySummary({ ...plan, seasonStart: null, trainingDays, years })
+        expect(shown).toMatchObject(
+          programShape({
+            yearsOfExperience: yearsForChoice(years),
+            trainingDaysPerWeek: trainingDays.length,
+          })
+        )
+        expect(shown.weekPlan).toBeUndefined()
+        levels.add(shown.skillLevel)
+      }
+    expect([...levels]).toEqual(['Novice', 'Moderate', 'Advanced'])
   })
 
   it.each([
     ['2027-03-16', '12 weeks to March\u00a016'],
-    // More weeks away than the plan is long: the headline counts to the date.
+    // The first of two rounds
     ['2027-07-20', '30 weeks to July\u00a020'],
-    // The plan can't be done in time, so it promises only its own length.
-    ['2027-01-12', '6-week plan'],
+    ['2027-01-12', '3 weeks to January\u00a012'],
+    ['2027-01-01', '10 days to January\u00a01'],
     [null, '12-week plan'],
   ])('training for %s is "%s"', (seasonStart, headline) => {
     expect(buildRunwaySummary({ ...plan, seasonStart }).headline).toBe(headline)
   })
 
-  it('ends in time only when the last workout is before the date', () => {
+  it('never counts a workout on the date or the day before it', () => {
     const wrong: string[] = []
-    for (let out = 1; out <= 200; out += 1)
+    for (let out = 1; out <= 168; out += 1)
       for (const trainingDays of DAY_SETS) {
         const seasonStart = toIsoDate(new Date(2026, 11, 22 + out))
-        const { sessionCount, endsInTime } = buildRunwaySummary({
-          ...plan,
-          seasonStart,
-          trainingDays,
-        })
+        const { sessionCount } = buildRunwaySummary({ ...plan, seasonStart, trainingDays })
         let fits = 0
-        for (let i = 0; i < out; i++)
+        for (let i = 0; i < out - 1; i++)
           if (trainingDays.includes(new Date(2026, 11, 22 + i).getDay())) fits++
-        if (endsInTime !== sessionCount <= fits) wrong.push(`${out} ${trainingDays}`)
+        if (sessionCount !== fits) wrong.push(`${out} ${trainingDays}: ${sessionCount} of ${fits}`)
       }
     expect(wrong).toEqual([])
+  })
+
+  it('shows the phases that fit, and which athlete keeps which', () => {
+    const phases = (seasonStart: string, answers = {}) =>
+      buildPhaseSpecs({
+        ...buildRunwaySummary({ ...plan, seasonStart, ageGroup: '18-35', ...answers }),
+        trainingDays: MWF,
+        now: NOW,
+      }).map(({ name, weeks, dateRange }) => `${name} ${weeks} ${dateRange}`)
+    const experienced = { strengthTrainingExperience: '3+' }
+    // 77 days: the last workout is on Friday, before the free Monday
+    expect(phases('2027-03-09')).toEqual([
+      'Build Wks 1–3 Dec 23–Jan 12',
+      'Train Wks 4–7 Jan 13–Feb 9',
+      'Sharpen Wks 8–11 Feb 10–Mar 5',
+    ])
+    expect(phases('2027-02-16').map((phase) => phase.split(' ')[0])).toEqual(['Build', 'Train'])
+    expect(phases('2027-02-16', experienced).map((phase) => phase.split(' ')[0])).toEqual([
+      'Train',
+      'Sharpen',
+    ])
+    expect(phases('2027-01-01', experienced)).toEqual(['Sharpen Wks 1–2 Dec 23–30'])
+    // No room for a workout, so no dates to give
+    expect(phases('2026-12-23')).toEqual(['Build Wk 1 '])
+  })
+
+  it('says a plan is only light workouts for a date under two weeks away', () => {
+    const light = (out: number) =>
+      buildRunwaySummary({ ...plan, seasonStart: toIsoDate(new Date(2026, 11, 22 + out)) })
+        .isLightOnly
+    expect([1, 10, 13, 14, 84].map(light)).toEqual([true, true, true, false, false])
+    expect(buildRunwaySummary({ ...plan, seasonStart: null }).isLightOnly).toBe(false)
+  })
+
+  it('asks for the first workouts of the phase and week the plan opens on', () => {
+    const opening = (seasonStart: string | null, strengthTrainingExperience?: YearsChoice) =>
+      openingWeek({ seasonStart, ageGroup: '18-35', strengthTrainingExperience }, NOW)
+    expect(opening(null, '3+')).toEqual({ phase: 'GPP', week: 1 })
+    expect(opening('2027-03-16', '3+')).toEqual({ phase: 'GPP', week: 1 })
+    expect(opening('2027-02-16', '3+')).toEqual({ phase: 'SPP', week: 1 })
+    expect(opening('2027-01-01', '3+')).toEqual({ phase: 'SSP', week: 4 })
+    expect(opening('2027-01-01')).toEqual({ phase: 'GPP', week: 4 })
   })
 })
 
@@ -199,6 +234,8 @@ describe('the first week', () => {
       [2, 1, 'Power & Conditioning', 'Mon, Dec 28', 'Mon, Dec 28'],
     ])
     expect(buildWeek1Sessions({ trainingDays: EVERY_DAY, now: NOW })[0].whenWord).toBe('Today')
+    // The date is on Saturday, so there are only two
+    expect(buildWeek1Sessions({ trainingDays: MWF, now: NOW, sessionCount: 2 })).toHaveLength(2)
   })
 
   it('uses the real workouts, and fills any gap with its own', () => {

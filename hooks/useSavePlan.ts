@@ -50,9 +50,6 @@ export function useSavePlan() {
   const recordTermsAcceptance = useMutation(api.users.recordTermsAcceptance)
   const completeIntake = useMutation(api.userPrograms.completeIntake)
   const setGender = useMutation(api.users.setGender)
-  const saveStrengthTrainingExperience = useMutation(
-    api.userPrograms.saveStrengthTrainingExperience
-  )
 
   // Convex checks the caller's identity, so wait for the new session's token.
   const { isAuthenticated } = useConvexAuth()
@@ -148,15 +145,6 @@ export function useSavePlan() {
           console.error('Saving the optional profile answer failed')
         )
       }
-      // Same rule for the strength answer: recorded beside the new intake, and
-      // nothing in the plan waits for it. A kept program keeps its own intake.
-      const { strengthTrainingExperience } = draft.answers
-      if (strengthTrainingExperience && !result.keptExistingProgram && isSameAccount()) {
-        saveStrengthTrainingExperience({
-          intakeResponseId: result.intakeResponseId,
-          strengthTrainingExperience,
-        }).catch(() => console.error('Saving the strength training answer failed'))
-      }
       return { keptExistingProgram: result.keptExistingProgram }
     },
     [
@@ -169,7 +157,6 @@ export function useSavePlan() {
       recordTermsAcceptance,
       completeIntake,
       setGender,
-      saveStrengthTrainingExperience,
     ]
   )
 }

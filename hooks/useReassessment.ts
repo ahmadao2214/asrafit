@@ -34,6 +34,7 @@ import {
 import { resolveSportSlug, type Scheme, type SportSlug } from '../lib/sportTokens'
 import { tellAthlete } from '../lib/tellAthlete'
 import { trackCheckIn, useCheckInSaving } from '../lib/pendingCheckIn'
+import { localDayArgs } from '../lib/weeksOnPlan'
 import { useAuth } from './useAuth'
 import { useOfflineLine } from './useOffline'
 import { useSlow } from './useSlow'
@@ -75,7 +76,9 @@ function useCheckInContext(hold: () => boolean) {
   const isFocused = useIsFocused()
   const { user } = useAuth()
   const scheme = useSportScheme()
-  const status = useQuery(api.userPrograms.getReassessmentStatus, user ? {} : 'skip')
+  // The next phase of a plan with a date starts on the athlete's own day
+  const [now] = useState(() => new Date())
+  const status = useQuery(api.userPrograms.getReassessmentStatus, user ? localDayArgs(now) : 'skip')
   const programState = useQuery(api.userPrograms.getCurrentProgramState, user ? {} : 'skip')
   // The check-in can be the first screen of a cold start, so it tells the loading
   // mark the athlete's own sport. `sport` below falls back to basketball, for the theme only.
@@ -314,6 +317,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
             notes: answers.notes || undefined,
             maxesUpdated: answers.maxesUpdated,
             decision: decisionOf(choice),
+            ...localDayArgs(),
           })
           trackCheckIn(athlete, request)
           await request

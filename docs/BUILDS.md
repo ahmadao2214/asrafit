@@ -234,6 +234,15 @@ save again without it: production hides why a save was refused. So any rollback
 keeps the optional `targetDate` argument on `completeIntake`, and the optional
 `user_programs.targetDate` in the schema, because saved plans hold it.
 
+Plans that fit their date add to both lists. A rollback keeps these optional
+arguments, which the app sends: `strengthTrainingExperience` on `completeIntake`,
+and `today` and `timezoneOffsetMinutes` on `completeReassessment` and
+`getReassessmentStatus`. It keeps `user_programs.weekPlan` and
+`user_programs.cycleStartedAt` in the schema, and the code that reads `weekPlan`
+(`convex/weekPlan.ts`): a plan can have 3, 4 and 4 weeks, or no Build at all, and
+older functions would show it 4 weeks of each phase. To stop making new plans
+this way, deploy `completeIntake` without `newPlanForDate`; saved ones go on.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

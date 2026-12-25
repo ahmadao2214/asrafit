@@ -43,7 +43,7 @@ export function slotDates(
   const { intake, override } = completion
   const schedule = trainingSchedule(program, intake)
   const moves = new Map((override?.dateOverrides ?? []).map((o) => [slotKey(o), o.dateISO]))
-  const began = calendarBeganAt(program)
+  const began = program.cycleStartedAt ?? calendarBeganAt(program)
 
   /**
    * The day a finished workout shows on: the day it was done, whatever day it
@@ -90,6 +90,13 @@ export function slotDates(
   return {
     schedule,
     own,
+    /**
+     * Whether a plan built for a date still has room for a workout. The athlete is
+     * behind when a locked phase is drawn later than planned, and what then falls
+     * on the date or after it goes: the check-in shares out the weeks again.
+     */
+    fits: (slot: WorkoutSlot) =>
+      !program.weekPlan || slot.day <= of(slot).schedule.workoutsInWeek(slot),
     /** Whether the athlete chose its date themselves. */
     isMoved: (slot: WorkoutSlot) => moves.has(slotKey(slot)),
     /** After the athlete's own moves. */

@@ -265,7 +265,7 @@ export const getProgramCalendarMeta = query({
 
     const programStartDate = calendarStart(program)
 
-    const programEndDate = schedule.dateOf(schedule.lastSlot)
+    const programEndDate = schedule.lastSlot ? schedule.dateOf(schedule.lastSlot) : programStartDate
 
     const totalWorkouts = schedule.slots.length
 
@@ -474,6 +474,7 @@ export const getFullProgramCalendar = query({
     // A finished workout goes on the day it was done instead, and only there.
     const placedSessions = new Set<string>()
     for (const slot of schedule.slots) {
+      if (!dates.fits(slot)) continue
       const { phase, week, day } = slot
       const isLocked = !unlockedPhases.includes(phase)
       const plannedDateISO = dates.planned(slot)
@@ -621,7 +622,7 @@ export const getFullProgramCalendar = query({
       ),
       programStartDate: isoDate(programStartDate),
       // The plan's last workout
-      programEndDate: dates.own(schedule.lastSlot),
+      programEndDate: schedule.lastSlot ? dates.own(schedule.lastSlot) : isoDate(programStartDate),
       trainingDays,
       /** Each phase of the plan in order: the first date of its week 1, and how many weeks it has. */
       phases: PHASES.filter(schedule.weeksIn).map((phase) => ({

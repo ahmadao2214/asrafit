@@ -273,6 +273,8 @@ export function changedMaxes(
 
 /** The result in words: every session trained, or how many of the plan. */
 export function reassessmentSummary(completed: number, planned: number): string {
+  // The date was a day or two after the plan began
+  if (planned === 0) return 'This phase had no planned sessions.'
   if (planned > 0 && completed >= planned) return 'You trained every planned session in this phase.'
   return `You trained ${completed} of ${planned} planned sessions in this phase.`
 }

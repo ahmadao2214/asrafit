@@ -402,6 +402,15 @@ describe('checkInFrom', () => {
     expect(checkInFrom('SSP', calendar)).toEqual({ phase: 'Sharpen', next: null, preview: [] })
     expect(checkInFrom('GPP', null).preview).toEqual([])
   })
+
+  it('follows the server where a plan for a date skips a phase or starts over', () => {
+    const calendar = { '2026-12-06': { workouts: [slot('SSP', 1, 1, 'Speed')] } }
+    expect(checkInFrom('GPP', calendar, 'SSP')).toMatchObject({
+      next: 'Sharpen',
+      preview: [{ name: 'Speed' }],
+    })
+    expect(checkInFrom('SPP', calendar, null)).toEqual({ phase: 'Train', next: null, preview: [] })
+  })
 })
 
 describe('todayPausedFrom', () => {

@@ -185,6 +185,7 @@ describe('the result in words', () => {
   it('counts sessions plainly', () => {
     expect(reassessmentSummary(16, 16)).toBe('You trained every planned session in this phase.')
     expect(reassessmentSummary(0, 16)).toBe('You trained 0 of 16 planned sessions in this phase.')
+    expect(reassessmentSummary(0, 0)).toBe('This phase had no planned sessions.')
   })
 })
 

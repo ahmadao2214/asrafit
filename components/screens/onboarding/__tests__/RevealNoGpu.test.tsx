@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import type { ExerciseFigureProps } from '../../../exercise-figure/ExerciseFigure'
-import { FirstRunRevealScreen } from '../FirstRunRevealScreen'
+import { FirstRunRevealScreen, type FirstRunRevealScreenProps } from '../FirstRunRevealScreen'
 
 // The finish with the real payoff figure, where it can't be drawn. Only the canvas host is a stand-in.
 const mockGpu = { on: false }
@@ -44,7 +44,7 @@ const page = () =>
 const onSavePlan = jest.fn()
 const onBack = jest.fn()
 const onEditSport = jest.fn()
-const reveal = () => (
+const reveal = (answers: Partial<FirstRunRevealScreenProps> = {}) => (
   <FirstRunRevealScreen
     sport="soccer"
     scheme="chalkboard"
@@ -61,10 +61,11 @@ const reveal = () => (
     onEditEquipment={jest.fn()}
     onEditAbout={jest.fn()}
     testID="reveal"
+    {...answers}
   />
 )
-const show = () =>
-  render(reveal(), {
+const show = (answers?: Partial<FirstRunRevealScreenProps>) =>
+  render(reveal(answers), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <TamaguiProvider config={config}>{children}</TamaguiProvider>
     ),
@@ -144,5 +145,35 @@ describe('the finish where the athlete can’t be drawn', () => {
     act(() => mockHost!.onError?.(new Error('GPU device lost')))
     expectWordsAlone()
     expect(errors).not.toHaveBeenCalled()
+  })
+})
+
+describe('the finish of a plan for a date', () => {
+  beforeEach(() => {
+    mockGpu.on = false
+  })
+  afterEach(() => screen.unmount())
+  const adult = { ageGroup: '18-35', strengthTrainingExperience: '3+' } as const
+  const phaseNames = () =>
+    screen
+      .getAllByTestId(/^reveal-phase-\d$/, hidden)
+      .map((bar) => String(bar.props.accessibilityLabel).split(/[^A-Za-z]/)[0])
+
+  it('shows only the phases that fit, each with the line of its own move', () => {
+    show({ ...adult, seasonStart: '2027-02-16' })
+    expect(words('headline')).toBe('8 weeks to February\u00a016')
+    expect(phaseNames()).toEqual(['Train', 'Sharpen'])
+    press('reveal-phase-0')
+    expect(words('cue')).toBe('Add speed.')
+    press('reveal-phase-1')
+    expect(words('cue')).toBe('Put it in the upper 90.')
+    expect(at('phase-1').props.accessibilityState.selected).toBe(true)
+  })
+
+  it('says the workouts are light until a date ten days away', () => {
+    show({ ...adult, ageGroup: '14-17', seasonStart: '2027-01-01' })
+    expect(words('headline')).toBe('10 days to January\u00a01')
+    expect(phaseNames()).toEqual(['Build'])
+    expect(words('cue')).toBe('Light workouts until your date. Your full plan starts after.')
   })
 })

@@ -11,12 +11,7 @@ import {
   type EquipmentPreset,
   type EquipmentSetup,
 } from './trainingEquipment'
-import {
-  programShape,
-  skillLevelFromYears,
-  type ProgramShape,
-  type SkillLevel,
-} from '../convex/programShape'
+import { skillLevelFromYears, type SkillLevel } from '../convex/programShape'
 import { isOpenDate } from '../convex/targetDate'
 
 // ─── Choices ────────────────────────────────────────────────────────────────
@@ -240,17 +235,6 @@ export function seasonWeeksArg(seasonStart: string | null, now: Date): number | 
   return seasonStart === null ? undefined : weeksUntilSeason(seasonStart, now)
 }
 
-// ─── Program ────────────────────────────────────────────────────────────────
-
-/** The program the reveal shows. Same function `completeIntake` stores. */
-export function revealProgram(answers: CompleteFirstRunAnswers, now: Date): ProgramShape {
-  return programShape({
-    yearsOfExperience: yearsForChoice(answers.years),
-    weeksUntilSeason: seasonWeeksArg(answers.seasonStart, now),
-    trainingDaysPerWeek: normalizeTrainingDays(answers.trainingDays).length,
-  })
-}
-
 /** Arguments for `completeIntake`, minus the typed sport id. */
 export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
   const selectedTrainingDays = normalizeTrainingDays(answers.trainingDays)
@@ -258,6 +242,9 @@ export function intakeArgs(answers: CompleteFirstRunAnswers, now: Date) {
     sportId: answers.sportId,
     ...(answers.position ? { position: answers.position } : {}),
     yearsOfExperience: yearsForChoice(answers.years),
+    ...(answers.strengthTrainingExperience
+      ? { strengthTrainingExperience: answers.strengthTrainingExperience }
+      : {}),
     preferredTrainingDaysPerWeek: selectedTrainingDays.length,
     selectedTrainingDays,
     ...(answers.equipmentSetup
