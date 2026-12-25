@@ -15,7 +15,7 @@ import type { ClipConsts, CreateFigureRenderer } from '../exerciseFigure/types'
 import { seeded } from '../finish/shapes'
 import type { Scheme } from '../sportTokens'
 import { NOWHERE, withCircles, type Bounds } from '../streakPicture/bounds'
-import { FLINT, drawAsh, drawFire, drawFlint, drawMarks, type Strike } from '../streakPicture/fire'
+import { FLINT, drawAsh, drawFire, drawFlint, type Strike } from '../streakPicture/fire'
 import { drawSmoke, strokeInk, type StreakColors } from '../streakPicture/ink'
 import { Flint } from '../streakPicture/flint'
 import type { Act, Camera } from './act'
@@ -36,7 +36,7 @@ export interface StageView {
 /** What is behind them. */
 export type Flame =
   | { kind: 'burning' | 'low' | 'ash' | 'none' }
-  /** Not lit yet: a chalk line for each day trained. */
+  /** Not lit yet: nothing is behind them, but a play ends in a spark. */
   | { kind: 'marks'; marks: number }
 
 interface Spark {
@@ -90,7 +90,7 @@ export class Stage {
   /** The fire's clock. */
   clock = 3
   flame: Flame = { kind: 'burning' }
-  /** The one spark where a play ends, while there are only marks. */
+  /** The one spark where a play ends, before the first week. */
   readonly flint = new Flint()
   private cam: Camera
   private quake = 0
@@ -465,7 +465,8 @@ export class Stage {
 
   private drawFlame(pen: Pen, colors: StreakColors, small: boolean) {
     const { flame, act, clock } = this
-    if (flame.kind === 'none') return
+    // Before the first week nothing is behind them
+    if (flame.kind === 'none' || flame.kind === 'marks') return
     if (flame.kind === 'ash') {
       const path = act.ash()?.map((p) => this.see(p))
       if (!path || small) return
@@ -480,10 +481,6 @@ export class Stage {
     const box = { width: this.view.width, height: this.view.height, small }
     for (const { path, size, width, reach, heat } of act.fires()) {
       const seen = path.map((p) => this.see(p))
-      if (flame.kind === 'marks') {
-        drawMarks(pen, seen, flame.marks, 2.6, 8, colors)
-        continue
-      }
       const k = sat((heat - 3) / 4)
       const hot = k * k * (3 - 2 * k)
       const white = WHITE_HOT[colors.scheme]

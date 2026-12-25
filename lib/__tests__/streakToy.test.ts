@@ -33,6 +33,14 @@ const make = (sport: SportSlug, look: StreakLook, felt: (strong: boolean) => voi
   return toy
 }
 
+it('is in the middle before the first week, with no fire beside it to make room for', () => {
+  for (const sport of [...BALLS, 'track-sprints-jumps'] as const) {
+    const off = Math.abs(make(sport, LOOKS.first).reach.x - BOX.width / 2)
+    expect([sport, off < 35]).toEqual([sport, true])
+    expect(make(sport, LOOKS.burning).reach.x - BOX.width / 2).toBeGreaterThan(50)
+  }
+})
+
 const FRAME = 1 / 60
 /** A finger, on the same clock as the toy. */
 function hand(toy: Toy) {
@@ -449,7 +457,7 @@ describe('an athlete in a finger’s hand', () => {
       toy.over(pen)
       return COLORS.fire.filter((color) => seen.has(color.replace(/ /g, '')))
     }
-    // Without marks, so that the one spark where it ends isn't there either
+    // With nobody trained, so that the one spark where it ends isn't there either
     expect(colors({ ...LOOKS.first, marks: 0 })).toEqual([])
     expect(colors(LOOKS.out)).toEqual([])
   })

@@ -14,27 +14,6 @@ export interface PictureBox {
 /** [x, y, radius] */
 export type Circle = readonly [number, number, number]
 
-/** Chalk lines along a path, side by side, one for each day trained. */
-export function drawMarks(
-  pen: Pen,
-  path: readonly Point[],
-  marks: number,
-  width: number,
-  apart: number,
-  colors: StreakColors
-): void {
-  for (let k = 0; k < marks; k++) {
-    const off = (k - (marks - 1) / 2) * apart
-    const beside = path.map(([x, y], i): Point => {
-      const a = path[Math.max(0, i - 1)]
-      const b = path[Math.min(path.length - 1, i + 1)]
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-      return [x - ((b[1] - a[1]) / length) * off, y + ((b[0] - a[0]) / length) * off]
-    })
-    strokeInk(pen, beside, width, k * 5 + 3, colors.words, colors, { alpha: 0.75, taper: 16 })
-  }
-}
-
 /** Where a move ends, and which way what it strikes flies off. */
 export interface Strike {
   at: Point
@@ -48,7 +27,7 @@ const FLINT_REACH = 30
 
 /**
  * Before the first week is kept nothing burns, but a move that ends strikes one spark: flint, not
- * a flame. `age` is the seconds since then. The marks alone, and the small picture, have none.
+ * a flame. `age` is the seconds since then. With no day trained, or in the small picture, there is none.
  */
 export function drawFlint(
   pen: Pen,

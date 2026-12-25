@@ -251,6 +251,28 @@ describe('the spark of the sofa before the first week', () => {
     expect([rests, small, out].map(({ starts }) => starts())).toEqual([[], [], []])
   })
 
+  it('is all there is: no line behind them, still, moving or in play', () => {
+    const inked = (of: Streak) => {
+      const play = new SofaPlay(of, 'standard', BIG, true)
+      return Array.from({ length: 40 }, (_, i) => {
+        for (let k = 0; k < 6; k++) play.advance(FRAME)
+        if (i === 30) play.down(1, 195, 200, 0)
+        let fills = 0
+        const pen = new Proxy({} as Pen, {
+          get: (_, key) => () => {
+            if (key === 'fill') fills++
+            return {}
+          },
+          set: () => true,
+        })
+        play.draw(pen, colors)
+        return fills
+      })
+    }
+    // It was one line for each day trained. Day one starts sitting down, so its move is another one
+    expect(inked(streak(0, 'unlit', 3, 4))).toEqual(inked(streak(0, 'unlit', 2, 4)))
+  })
+
   it('is struck once after a hold, and not while it is held', () => {
     const { play, run, starts } = watch(FIRST)
     play.down(1, 195, 200, 0)
