@@ -58,11 +58,21 @@ function CodeCells({
   background: string
 }) {
   const inputs = useRef<Array<React.ElementRef<typeof TextInput> | null>>([])
+  // The athlete came back to a filled first cell. Without this, two keys typed
+  // before the focus moves on would look the same as one typed over a digit.
+  const cameBackToFirst = useRef(false)
 
   const write = (index: number, text: string) => {
     if (disabled) return
-    const digits = text.replace(/\D/g, '')
+    let digits = text.replace(/\D/g, '')
     if (!digits) return
+    // The first cell has room for a whole code, so typing there adds to its digit
+    const held = value[0]
+    const added = digits.length > 1 && digits.length !== CODE_LENGTH
+    if (index === 0 && held && cameBackToFirst.current && added) {
+      digits = digits.startsWith(held) ? digits.slice(1) : digits.slice(0, -1)
+    }
+    cameBackToFirst.current = false
     const prefix = value.slice(0, index)
     const suffix = value.slice(index + digits.length)
     const next = (prefix + digits + suffix).slice(0, CODE_LENGTH)
@@ -98,13 +108,16 @@ function CodeCells({
           testID={`${testID}-digit-${index}`}
           value={value[index] ?? ''}
           editable={!disabled}
+          onFocus={() => {
+            if (index === 0) cameBackToFirst.current = Boolean(value[0])
+          }}
           onChangeText={(text) => write(index, text)}
           onSubmitEditing={disabled ? undefined : onSubmit}
           onKeyPress={({ nativeEvent }) => {
             if (nativeEvent.key === 'Backspace') erase(index)
           }}
           keyboardType="number-pad"
-          maxLength={index === 0 ? CODE_LENGTH : 1}
+          maxLength={index === 0 ? CODE_LENGTH + (value[0] ? 1 : 0) : 1}
           textAlign="center"
           accessibilityLabel={`Digit ${index + 1} of ${CODE_LENGTH}`}
           style={{
