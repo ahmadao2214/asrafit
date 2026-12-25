@@ -28,9 +28,21 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   },
   {
     id: 'exercise-pictures',
-    date: '2026-12-24',
+    date: '2026-12-25',
     title: 'See every exercise',
     line: 'Your warm-up and workout now show a picture beside each exercise.',
+  },
+  {
+    id: 'cable-band-demos',
+    date: '2026-12-25',
+    title: 'Real cables and bands in the demos',
+    line: 'Woodchops, cable rows, face pulls and straight-arm pulldowns now show the machine and your grip.',
+  },
+  {
+    id: 'streak-spark',
+    date: '2026-12-24',
+    title: 'Your first workout strikes a spark',
+    line: 'Today’s move ends in one. Keep your first week and it becomes a fire.',
   },
   {
     id: 'pickles-and-sofa',

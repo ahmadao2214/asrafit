@@ -237,6 +237,40 @@ describe('Workout execution after reordering', () => {
     expect(queryByTestId('execute-rest')).toBeNull()
   })
 
+  it('ends the rest when the set it follows is un-logged (regression)', () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-rest')).toBeTruthy()
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-unlog'))
+    expect(queryByTestId('execute-set-1-done')).toBeNull()
+    expect(queryByTestId('execute-rest')).toBeNull()
+  })
+
+  it('keeps the rest when an earlier set is un-logged', () => {
+    const { getByTestId, queryByTestId } = renderSession(session(inTemplateOrder))
+
+    fireEvent.press(getByTestId('execute-primary'))
+    fireEvent.press(getByTestId('execute-primary'))
+    act(() => {
+      jest.advanceTimersByTime(14_000)
+    })
+    // Set 2 was still done, so its rest still counts
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-unlog'))
+    expect(queryByTestId('execute-set-1-done')).toBeNull()
+    expect(getByTestId('execute-rest-elapsed')).toHaveTextContent('0:14')
+
+    // Logged again from the sheet, set 1 has a rest of its own, which goes with it
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    expect(getByTestId('execute-rest-elapsed')).toHaveTextContent('0:00')
+    fireEvent.press(getByTestId('execute-set-1-edit'))
+    fireEvent.press(getByTestId('execute-set-edit-unlog'))
+    expect(queryByTestId('execute-rest')).toBeNull()
+  })
+
   it('opens the coaching cues from the arrow, without the prescription', () => {
     const withCues = {
       ...template,

@@ -29,6 +29,11 @@ export type PropKind =
   | 'rower_seat'
   | 'ski_handle'
   | 'air_bike_arm'
+  | 'rope'
+  | 'd_handle'
+  | 'row_handle'
+  | 'pull_bar'
+  | 'band'
   | SportGear
   | null
 /** Drawn only by the plan payoff's sports (`chalk/apparatus.ts`). No exercise uses them. */
@@ -76,6 +81,8 @@ export type EnvKind =
   | 'air_bike'
   | 'sled'
   | 'tank'
+  | 'cable_station'
+  | 'band_post'
   | SportVenue
   | null
 /** The one landmark of the court or field behind each payoff sport. */

@@ -37,6 +37,14 @@ describe('startErrorMessage', () => {
     )
   })
 
+  it('says the workout changed, not that the connection failed (regression)', () => {
+    // What a production app receives: the text hidden, the data kept
+    const text = 'This workout changed. Check the equipment preview and try again.'
+    const refused = new ConvexError(text)
+    refused.message = '[CONVEX M(gppWorkoutSessions:startSession)] Server Error'
+    expect(startErrorMessage(refused)).toBe(text)
+  })
+
   it('asks the athlete to try again for anything else', () => {
     expect(startErrorMessage(new Error('network'))).toBe(
       'Couldn’t start your workout. Check your connection and try again.'

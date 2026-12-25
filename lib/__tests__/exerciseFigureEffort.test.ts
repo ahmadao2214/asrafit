@@ -45,7 +45,8 @@ const alternating: Effort = {
 const SPEC: Readonly<Record<EffortKind, string>> = {
   rep: `
     goblet lunge* rdl back_squat pull_up push_press front_squat hip_thrust trap_bar_deadlift
-    single_leg_glute_bridge* bench_press kroc_row* single_leg_rdl* woodchop inverted_row
+    single_leg_glute_bridge* bench_press kroc_row* single_leg_rdl* cable_woodchop
+    low_high_woodchop band_woodchop inverted_row
     toes_to_bar push_up side_plank_hip_dip overhead_press bulgarian_split_squat*
     cossack_squat* conventional_deadlift hanging_leg_raise db_shoulder_press kickstand_rdl*
     step_up* glute_bridge assisted_pistol_squat* bodyweight_squat deficit_reverse_lunge*
@@ -319,7 +320,7 @@ describe('the entries', () => {
       return primary.length + supporting.length > 0
     })
     const clips = new Set(lit.map((slug) => teachingClipForSlug(slug)))
-    expect(clips.size).toBe(168)
+    expect(clips.size).toBe(170)
     expect(Object.keys(EFFORT_BY_CLIP).sort()).toEqual([...clips].sort())
   })
 

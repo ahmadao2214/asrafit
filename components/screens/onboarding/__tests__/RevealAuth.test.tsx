@@ -252,7 +252,8 @@ describe('SavePlanSheet', () => {
     )
 
     expect(getByText('Save your plan')).toBeTruthy()
-    expect(getByText('Keep your plan on all your devices.')).toBeTruthy()
+    // The title says it: no line under it until a later step has something to add
+    expect(queryByTestId('save-sheet-supporting')).toBeNull()
 
     // Hairline outline buttons: transparent fill, 1px border in words at 0.72 opacity.
     const googleBtn = getByTestId('save-sheet-google')
@@ -336,6 +337,9 @@ describe('SignInScreen', () => {
       theme.instrumentBackground.hex
     )
     expect(rendered.UNSAFE_queryAllByType(Svg as React.ComponentType)).toHaveLength(0)
+    // "Send code" says what happens next, so nothing sits between the title and the form
+    expect(rendered.getByText('Sign in')).toBeTruthy()
+    expect(rendered.queryByTestId('sign-in-supporting')).toBeNull()
 
     // Secondary action works.
     fireEvent.press(rendered.getByTestId('sign-in-build-plan'))

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Checks formatting with oxfmt on changed files in CI (PRs and main pushes),
-// or across the entire repo when passed `--all`. Ratchets formatting cleanly on
+// Checks formatting with oxfmt on changed files: in CI those of the pull request or
+// push, on your machine everything your branch changed since it left origin/main,
+// committed or not. Pass `--all` for the entire repo. Ratchets formatting cleanly on
 // every touched file without requiring a noisy 300-file reformat commit (#137).
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -56,7 +57,11 @@ export function selectFormatTargets({
   exists = (file) => fs.existsSync(path.join(root, file)),
 } = {}) {
   if (!Array.isArray(changedFiles)) {
-    return { mode: 'error', files: [], reason: 'git diff unavailable (need fetch-depth >= 2)' }
+    return {
+      mode: 'error',
+      files: [],
+      reason: 'git diff unavailable (in CI: fetch-depth >= 2, here: git fetch origin)',
+    }
   }
   const files = [...new Set(changedFiles)]
     .filter((file) => isFormattableFile(file) && exists(file))
@@ -65,6 +70,27 @@ export function selectFormatTargets({
     return { mode: 'skip', files: [], reason: 'no changed formattable files' }
   }
   return { mode: 'check', files, reason: `checking ${files.length} changed file(s)` }
+}
+
+function git(args, cwd) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 26 })
+  return result.status === 0 ? result.stdout : null
+}
+
+/** What this branch changed since it left `base`: its commits, edits and new files. */
+export function localChangedFiles({ base = 'origin/main', cwd = root } = {}) {
+  const start = git(['merge-base', base, 'HEAD'], cwd)?.trim()
+  if (!start) return null
+  const diff = git(['diff', '--no-renames', '--name-only', '-z', start], cwd)
+  const added = git(['ls-files', '--others', '--exclude-standard', '-z'], cwd)
+  if (diff === null || added === null) return null
+  return [...parseNullSeparatedPaths(diff), ...parseNullSeparatedPaths(added)]
+}
+
+/** CI names the event it runs for. Without one this is somebody's machine. */
+export function filesToCheck(env, { local = localChangedFiles, ci = changedFilesFromGit } = {}) {
+  if (!env.GITHUB_EVENT_NAME) return local()
+  return ci(env.GITHUB_EVENT_NAME, env.GITHUB_PUSH_BEFORE || '')
 }
 
 function changedFilesFromGit(eventName, pushBefore) {
@@ -93,9 +119,7 @@ function main() {
     const result = spawnSync(oxfmtBin, ['--check', '.'], { cwd: root, stdio: 'inherit' })
     process.exit(result.status ?? 1)
   }
-  const eventName = process.env.GITHUB_EVENT_NAME || ''
-  const pushBefore = process.env.GITHUB_PUSH_BEFORE || ''
-  const changedFiles = changedFilesFromGit(eventName, pushBefore)
+  const changedFiles = filesToCheck(process.env)
   const plan = selectFormatTargets({ changedFiles })
   console.log(`[format] ${plan.mode}: ${plan.reason}`)
   if (plan.mode === 'error') {

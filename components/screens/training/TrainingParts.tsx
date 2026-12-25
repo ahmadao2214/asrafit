@@ -1,8 +1,16 @@
-import React, { type ReactNode } from 'react'
+import React, {
+  createContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   Platform,
   Pressable,
   ScrollView,
+  type HostInstance,
   type ScrollViewProps,
   type TextStyle,
   type ViewStyle,
@@ -112,6 +120,13 @@ export interface TrainingScreenProps {
   children: ReactNode
 }
 
+/** What the screen's body is seen through, for something in it that moves about. */
+export const TrainingFrame = createContext<{
+  frame: RefObject<HostInstance | null>
+  /** A finger holds it, so the body must not scroll with that finger. */
+  hold: (held: boolean) => void
+}>({ frame: { current: null }, hold: () => {} })
+
 /**
  * The frame every Page 02 screen sits in: the ground, safe-area padding,
  * a scrolling body, then either a pinned footer or the tab bar.
@@ -134,21 +149,35 @@ export function TrainingScreen({
   const roles = useSystemRoles()
   const bg = ground === 'board' ? roles.boardSurface : roles.instrumentBackground
   const layer = useHiddenLayer(hiddenFromAccessibility)
+  const frame = useRef<HostInstance>(null)
+  const [held, hold] = useState(false)
+  const inFrame = useMemo(() => ({ frame, hold }), [])
+  // A footer or the tab bar clears the system bar itself. With neither, the page does.
+  const pageMeetsSystemBar = !footer && !activeTab
 
   return (
     <YStack testID={testID} flex={1} bg={bg} position="relative">
       <YStack {...layer} flex={1}>
         {header ? <YStack pt={insets.top + 4}>{header}</YStack> : null}
         <ScrollView
+          ref={frame as RefObject<React.ComponentRef<typeof ScrollView> | null>}
           {...scroll}
+          // A browser leaves the scroll alone by itself, where the finger is
+          scrollEnabled={held && Platform.OS !== 'web' ? false : scroll?.scrollEnabled}
           testID={`${testID}-scroll`}
           style={{ flex: 1 }}
           contentContainerStyle={{ flexGrow: 1 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <YStack pt={header ? 0 : insets.top + 12} px="$4" pb="$4" gap="$4">
-            {children}
+          <YStack
+            pt={header ? 0 : insets.top + 12}
+            px="$4"
+            pb={pageMeetsSystemBar ? insets.bottom + 16 : 16}
+            gap="$4"
+            testID={`${testID}-page`}
+          >
+            <TrainingFrame.Provider value={inFrame}>{children}</TrainingFrame.Provider>
           </YStack>
         </ScrollView>
 

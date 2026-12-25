@@ -130,6 +130,10 @@ export class Sofa extends Act {
   getUp() {
     this.weeks = 1
     this.stage.blaze = 1
+    // The one seat left is as long as the sofa was: the others would only show through it
+    this.seats.forEach((seat, k) => {
+      if (k > 0) seat.here = 0
+    })
   }
 
   /** A new seat drops in from above. */
@@ -487,6 +491,22 @@ export class Sofa extends Act {
     })
   }
 
+  /** Still on the way: a step, the sofa or a cushion in the air. After it things only swing out. */
+  get going() {
+    const { height, walk, air, top, seats, script, press } = this
+    const settled = this.out || (Math.abs(height.x - CARRIED) < 0.03 && Math.abs(height.v) < 0.15)
+    return (
+      press >= 0 ||
+      script.length > 0 ||
+      walk.moving ||
+      air > 0 ||
+      top > 0 ||
+      !settled ||
+      (!this.out && this.sitting.x > 0.02) ||
+      seats.some(({ up }) => up > 0)
+    )
+  }
+
   protected moving() {
     return (
       this.walk.moving ||
@@ -556,6 +576,15 @@ export class Sofa extends Act {
   override ash(): Vec3[] {
     const y = this.walk.middle + this.half + 0.2
     return Array.from({ length: 30 }, (_, i): Vec3 => [-0.45, y + 0.95 - (0.75 * i) / 29, 0.1])
+  }
+
+  /** On the floor behind each of them, at the heel that is furthest out: nothing hides it there. */
+  override strikes() {
+    return [this.last, this.partner()].map(({ joints: { foot_l: l, foot_r: r } }, who) => {
+      const way = who ? -1 : 1
+      const [x, y] = (l[1] - r[1]) * way > 0 ? l : r
+      return { at: [x, y + 0.08 * way, 0.02] as Vec3, way: [0, way, 0.6] as Vec3 }
+    })
   }
 
   glow() {
