@@ -65,8 +65,15 @@ url: ${VERIFY_URL}
 # Kettlebells in kilograms: 16 and 24, one of each.
 - tapOn:
     id: 'profile-weights-kettlebell|Kettlebells, Add weights'
-- tapOn:
-    id: 'profile-weights-unit-kg|kg'
+# The sheet is still growing to this page, so a tap can land beside kg.
+- repeat:
+    while:
+      notVisible:
+        id: '16 kilograms, 35 pounds'
+    times: 3
+    commands:
+      - tapOn:
+          id: 'profile-weights-unit-kg|kg'
 - tapOn:
     id: 'profile-weights-rack-35|16 kilograms, 35 pounds'
 - tapOn:
