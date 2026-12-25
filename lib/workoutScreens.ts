@@ -1011,7 +1011,10 @@ export function sheetLoggedSet(
   return { ...editedSet(previous, edit), rpe: plannedRpe(previous?.rpe, edit.rpe) }
 }
 
-/** What Save in Set edit writes. A load of 0 is no load. */
+/**
+ * What Save in Set edit writes. A load of 0 is no load, and the sheet's 7 is no
+ * RPE on a set that had none.
+ */
 export function editedSet(
   previous: SetData | undefined,
   edit: { reps: number; load: number; rpe: number | null }
@@ -1020,7 +1023,7 @@ export function editedSet(
     ...previous,
     repsCompleted: edit.reps,
     weight: edit.load > 0 ? edit.load : undefined,
-    rpe: edit.rpe ?? undefined,
+    rpe: plannedRpe(previous?.rpe, edit.rpe),
     completed: true,
     skipped: false,
   }
