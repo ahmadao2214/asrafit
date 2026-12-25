@@ -3,7 +3,7 @@ import { FIRST_RUN_STEPS } from '../firstRunDraft'
 import { countdownTo, gearCellValue, seasonCellValue } from '../firstRunScorebug'
 import { FIRST_RUN_QUESTIONS, stepCount } from '../firstRunScreens'
 
-it('counts to the first game in weeks, then in days over the last two weeks', () => {
+it('counts to the date in weeks, then in days over the last two weeks', () => {
   const now = new Date(2026, 11, 22, 23, 30)
   const cell = (date: string | null | undefined) => seasonCellValue(date, now)
   expect(countdownTo('2027-03-16', now)).toEqual({ count: 12, unit: 'week' })
@@ -11,7 +11,7 @@ it('counts to the first game in weeks, then in days over the last two weeks', ()
   expect(cell('2027-01-06')).toBe('2 WKS')
   expect(cell('2027-01-05')).toBe('14 DAYS')
   expect(cell('2026-12-23')).toBe('1 DAY')
-  // A draft from before the game.
+  // A draft from before the date.
   expect(cell('2026-12-22')).toBe('TODAY')
   expect(cell('2026-11-01')).toBe('PAST')
   expect(cell(null)).toBe('OPEN')

@@ -76,7 +76,7 @@ import { ClearFirstRunStage } from './FirstRunStage'
 export interface FirstRunRevealScreenProps {
   sport: Sport | string
   scheme: Scheme
-  /** Local ISO date of the first game, or null for no set season. */
+  /** Local ISO date the athlete trains for, or null for "No date yet". */
   seasonStart: string | null
   /** Selected training days (0 = Sun … 6 = Sat). */
   trainingDays: readonly number[]
@@ -413,7 +413,7 @@ function FirstRunReveal({
   testID = 'first-run-reveal',
 }: FirstRunRevealScreenProps) {
   const slug = resolveSportSlug(sport)
-  const { name, firstEvent } = boardSpecFor(slug)
+  const { name } = boardSpecFor(slug)
   const insets = useSafeAreaInsets()
   const roles = useSystemRoles()
   const reduced = useReducedMotion()
@@ -424,7 +424,6 @@ function FirstRunReveal({
 
   // ── The plan ──
   const { skillLevel, sessionCount, weeksPerPhase, headline, endsInTime } = buildRunwaySummary({
-    sport: slug,
     seasonStart,
     trainingDays,
     years,
@@ -525,8 +524,8 @@ function FirstRunReveal({
       : []),
     {
       id: 'season',
-      label: firstEvent,
-      value: seasonStart === null ? 'No set season' : formatSeasonDate(seasonStart),
+      label: 'Target date',
+      value: seasonStart === null ? 'No date yet' : formatSeasonDate(seasonStart),
       onPress: onEditSeason,
     },
     {
