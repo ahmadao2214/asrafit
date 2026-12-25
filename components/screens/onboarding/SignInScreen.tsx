@@ -387,12 +387,7 @@ function SignInScreenInner({
           >
             {step === 'email' ? (
               <YStack testID={`${testID}-email-step`} gap="$5">
-                <YStack gap="$2">
-                  <Display testID={`${testID}-title`}>Sign in</Display>
-                  <Supporting testID={`${testID}-supporting`}>
-                    Enter your email and we will send a sign-in code.
-                  </Supporting>
-                </YStack>
+                <Display testID={`${testID}-title`}>Sign in</Display>
 
                 <YStack gap="$3">
                   {onContinueWithGoogle || onContinueWithApple ? (
