@@ -33,6 +33,25 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "sign-in-code-input-digit-5|Digit 6 of 6"
 - inputText: "2"
+# Typing over the first digit used to replace the second. sign-in.yaml alone
+# asks for this check: it types a wrong first digit, then the right one back.
+- runFlow:
+    when:
+      true: ${typeof RETYPE_FIRST_DIGIT !== 'undefined'}
+    commands:
+      - tapOn:
+          id: "sign-in-code-input-digit-0|Digit 1 of 6"
+      - inputText: "9"
+      - assertVisible:
+          id: "sign-in-code-input-digit-0|Digit 1 of 6"
+          text: "9"
+      - assertVisible:
+          id: "sign-in-code-input-digit-1|Digit 2 of 6"
+          text: "2"
+      - takeScreenshot: 02a-first-digit-replaced
+      - tapOn:
+          id: "sign-in-code-input-digit-0|Digit 1 of 6"
+      - inputText: "4"
 - takeScreenshot: 02b-code
 - tapOn:
     id: "sign-in-verify-code|Verify and sign in"
