@@ -85,6 +85,44 @@ url: ${VERIFY_URL}
     id: execute-set-1-done
 - takeScreenshot: 01-set-logged
 
+# Regression: a set un-logged by mistake left its rest counting. The rest goes
+# with the set; logging it again starts a new one. A one-set lift has no rest.
+- runFlow:
+    when:
+      visible:
+        id: execute-rest-elapsed
+    commands:
+      - tapOn:
+          id: "execute-set-1-edit|Set 1, .*Edit set."
+      - extendedWaitUntil:
+          visible:
+            id: execute-set-edit-reps-value
+          timeout: 10000
+      # Un-log is below the short web viewport.
+      - runFlow:
+          when:
+            notVisible:
+              id: "execute-set-edit-unlog|Un-log set"
+          commands:
+            - swipe:
+                start: 50%, 90%
+                end: 50%, 57%
+                duration: 500
+      - tapOn:
+          id: "execute-set-edit-unlog|Un-log set"
+      - extendedWaitUntil:
+          notVisible:
+            id: execute-set-1-done
+          timeout: 10000
+      - assertNotVisible:
+          id: execute-rest-elapsed
+      - tapOn:
+          id: "execute-primary|Log Set"
+      - assertVisible:
+          id: execute-set-1-done
+      - assertVisible:
+          id: execute-rest-elapsed
+
 # X → Pause and exit lands on Today with the session paused, not abandoned
 # Web reports the accessibility label as the id when there is one
 - tapOn:
