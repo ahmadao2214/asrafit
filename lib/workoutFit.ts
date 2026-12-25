@@ -56,8 +56,6 @@ export interface FitAthlete {
   phase: Phase
   /** The week of the block, 1 to 4. The fourth is the easy one. */
   week: number | undefined
-  /** The last week before a date the plan peaks for. */
-  easeOff?: boolean
 }
 
 /** The hand-set values a fit works around. */
@@ -189,7 +187,7 @@ export function fitWorkout(
   giveBack()
   balance()
   const isWhole = rows.every((row) => !isFree(row) || row.sets === row.plannedSets)
-  if (isWhole && !isEasy(athlete) && !athlete.easeOff && fillLifts()) {
+  if (isWhole && !isEasy(athlete) && fillLifts()) {
     addExercises()
   }
   return rows

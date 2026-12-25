@@ -76,6 +76,7 @@ const startWith = async (a: Athlete, page: Opened, draft: Draft, over = {}, day 
       draft: draft as Doc<'workout_drafts'>['draft'],
       planKey: page.planKey,
       shown: shownOf(page.workout, draft),
+      baseVersion: 0,
       device: 'phone',
       ...over,
     },
@@ -139,10 +140,16 @@ describe('saving a draft', () => {
     const a = await athlete()
     const page = await open(a, 1, HOME)
     const mine = changed(page, planDraft(HOME), { type: 'SETS', id: 'goblet_squat', by: 1 })
-    expect(await save(a, page, mine)).toEqual({ saved: true, version: 1 })
+    const saved = await save(a, page, mine)
+    expect(saved).toEqual({ saved: true, version: expect.any(Number) })
     const again = await open(a)
     expect(again.place).toEqual(HOME)
-    expect(again.saved).toEqual({ draft: mine, version: 1, savedBy: 'phone', planChanged: false })
+    expect(again.saved).toEqual({
+      draft: mine,
+      version: saved.version,
+      savedBy: 'phone',
+      planChanged: false,
+    })
     const atGym = await open(a, 1, GYM_SETUP)
     expect(atGym.places.map((one) => one.place)).toEqual([GYM_SETUP, HOME])
   })
@@ -156,16 +163,26 @@ describe('saving a draft', () => {
         id: ['bench_press', 'pull_up', 'goblet_squat'][i],
       })
     )
-    await save(a, page, one, 0, 'phone')
-    expect(await save(a, page, two, 1, 'tablet')).toEqual({ saved: true, version: 2 })
-    expect(await save(a, page, three, 1, 'phone')).toEqual({
+    const v1 = (await save(a, page, one, 0, 'phone')).version
+    const second = await save(a, page, two, v1, 'tablet')
+    expect(second.saved).toBe(true)
+    expect(second.version).toBeGreaterThan(v1)
+    expect(await save(a, page, three, v1, 'phone')).toEqual({
       saved: false,
       why: 'newer draft',
-      version: 2,
+      version: second.version,
     })
     expect((await open(a)).saved!.draft).toEqual(two)
     // Its own late saves don't count against it
-    expect(await save(a, page, three, 1, 'tablet')).toEqual({ saved: true, version: 3 })
+    const third = await save(a, page, three, v1, 'tablet')
+    expect(third.saved).toBe(true)
+    expect(third.version).toBeGreaterThan(second.version)
+    // A slot that was cleared and used again still counts up
+    await a.t.run(async (ctx) => {
+      for (const old of await ctx.db.query('workout_drafts').collect()) await ctx.db.delete(old._id)
+    })
+    const again = await save(a, page, one, 0, 'phone')
+    expect(again.version).toBeGreaterThanOrEqual(third.version)
   })
 
   it('refuses one that breaks a rule or was made on another plan', async () => {
@@ -203,6 +220,21 @@ describe('saving a draft', () => {
 })
 
 describe('starting it', () => {
+  it('refuses one made before another phone saved, and leaves that change alone', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const [mine, theirs] = ['pull_up', 'goblet_squat'].map((id) =>
+      changed(page, planDraft(GYM_SETUP), { type: 'REMOVE', id })
+    )
+    const { version } = await save(a, page, theirs, 0, 'tablet')
+    await expect(startWith(a, page, mine)).rejects.toThrow('This workout changed')
+    expect((await drafts(a)).map((one) => one.draft)).toEqual([theirs])
+    expect(await a.t.run((ctx) => ctx.db.query('gpp_workout_sessions').collect())).toEqual([])
+    // With the newer one in hand it starts, as does the phone's own late save
+    await startWith(a, page, mine, { baseVersion: version })
+    expect((await drafts(a)).map((one) => one.draft)).toEqual([mine])
+  })
+
   it('saves the rows the athlete saw, and every screen leaves out what they took out', async () => {
     const a = await athlete()
     const page = await open(a)
@@ -367,6 +399,7 @@ describe('where a draft goes', () => {
         draft: draft as Doc<'workout_drafts'>['draft'],
         planKey: page.planKey,
         shown: shownOf(page.workout, draft),
+        baseVersion: 0,
         device: 'phone',
       },
     })
@@ -570,6 +603,7 @@ describe('the assistant', () => {
     })
     const [after] = await drafts(a)
     expect(after.draft.hand).toEqual(stored.draft.hand)
-    expect([after.planKey, after.version]).toEqual(['another week', 2])
+    expect(after.planKey).toBe('another week')
+    expect(after.version).toBeGreaterThan(stored.version)
   })
 })

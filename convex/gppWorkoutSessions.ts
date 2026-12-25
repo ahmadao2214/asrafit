@@ -55,8 +55,15 @@ import {
   sessionIntensity,
 } from './doses'
 import { suggestLoads } from './suggestedLoads'
-import { clearDrafts, moveDrafts, putDraft } from './draftStore'
-import { editedArg, loadLibrary, requireEditedRows, sourceOf, type StartRow } from './workoutDrafts'
+import { clearDrafts, draftIn, moveDrafts, putDraft } from './draftStore'
+import {
+  editedArg,
+  loadLibrary,
+  requireEditedRows,
+  requireNewest,
+  sourceOf,
+  type StartRow,
+} from './workoutDrafts'
 import { canSwapBarForPair } from './relatedLoads'
 import { matchesPlan, rowsToSave, savedMainRow, savedRowsByRecord } from './sessionRows'
 
@@ -1216,6 +1223,10 @@ export const startSession = mutation({
       })
     }
     if (cascade) await moveDrafts(ctx, userProgram._id, cascade.moves)
+    // As when saving: another phone's newer changes win, and this one gets them to look at first
+    if (args.edited && plan.slot) {
+      requireNewest(await draftIn(ctx, userProgram, plan.slot, template), args.edited)
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
     // CREATE SESSION

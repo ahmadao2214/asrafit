@@ -45,7 +45,10 @@ export const isFor = (
   template: Pick<Doc<'program_templates'>, 'phase' | 'day'>
 ) => saved.phase === template.phase && saved.day === template.day
 
-/** Saves a draft over the one in the slot. Returns its new version. */
+/**
+ * Saves a draft over the one in the slot. Returns its new version: always above any the slot
+ * had before, also after its draft was cleared, so a phone never takes an old one for newer.
+ */
 export async function putDraft(
   ctx: MutationCtx,
   program: Doc<'user_programs'>,
@@ -59,7 +62,7 @@ export async function putDraft(
       q.eq('userProgramId', program._id).eq('slotKey', slotKey(slot))
     )
     .first()
-  const version = (saved?.version ?? 0) + 1
+  const version = Math.max((saved?.version ?? 0) + 1, Date.now())
   const next = {
     phase: template.phase,
     day: template.day,
