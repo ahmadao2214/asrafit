@@ -6,6 +6,13 @@ export interface ToyHost {
   readonly calm: boolean
   /** The scene's own clock, in milliseconds. It stops while nobody can see the scene. */
   now(): number
+  /**
+   * The clock of what moves by itself, in milliseconds: breathing, wind, a flag. It slows to a
+   * stop while nobody plays, so the motion comes to rest instead of being cut off.
+   */
+  idle(): number
+  /** How fast that clock runs, from 0 (stopped, and always under Reduce Motion) to 1. */
+  idlePace(): number
   /** Runs something later, on the scene's clock. */
   after(milliseconds: number, run: () => void): void
   /** The joke has landed: one buzz, and its own line. */

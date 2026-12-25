@@ -242,7 +242,7 @@ export function wrestling(stage: Stage, host: ToyHost): Toy {
       translate(s * (FOOT - 0.76 * k), 0, MAT + 0.06 * k),
       rotateY(s * t),
       translate(-s * FOOT * (1 - k * 0.2), 0, 0),
-      rotateZ((-s * k * PI) / 2 + (host.calm || t > 0.1 ? 0 : Math.sin(now / 1300) * 0.05))
+      rotateZ((-s * k * PI) / 2 + (t > 0.1 ? 0 : Math.sin(host.idle() / 1300) * 0.05))
     )
   }
   return {

@@ -1,6 +1,7 @@
 import type { Scheme } from '../sportTokens'
 import { lineColors } from './colors'
 import type { MakeToy } from './scenes'
+import { ease } from './space'
 import { Stage, type Drawing } from './stage'
 import type { Toy, ToyHost } from './toy'
 
@@ -13,6 +14,19 @@ const LONGEST_FRAME = 0.1
  * longer than any scene waits before it puts itself back.
  */
 const REST_AFTER_MS = 12_000
+/** This long after the last touch the scene is still being played: a joke lands and is put back. */
+const PLAYED_MS = 12_000
+/**
+ * Without a touch for this long, what moves by itself slows to a stop. The scene is then at rest
+ * about a minute after the touch.
+ */
+const IDLE_MS = 45_000
+/** How long that takes, and how long it takes to start again. */
+const SLOWING_MS = 3000
+const WAKING_MS = 800
+
+/** `playing`: a finger is on it, or was just now. `still`: nothing will move until a touch. */
+export type ToyPace = 'playing' | 'waiting' | 'still'
 
 export interface ToyEvents {
   /** The joke has landed. Once, until the scene has put itself back. */
@@ -39,19 +53,28 @@ export class ToyPlay {
   private due: { at: number; run: () => void }[] = []
   private finger: number | null = null
   private stillFor = 0
+  /** Since a finger was on it, or since it opened. */
+  private untouchedFor = 0
+  private touched = false
+  private idleClock = 0
+  /** From 0, stopped, to 1. */
+  private idling: number
   private landed = false
 
   constructor(
     make: MakeToy,
     size: { width: number; height: number },
     scheme: Scheme,
-    calm: boolean,
+    private readonly calm: boolean,
     events: ToyEvents
   ) {
     this.stage = new Stage(size.width, size.height, lineColors(scheme))
+    this.idling = calm ? 0 : 1
     const host: ToyHost = {
       calm,
       now: () => this.clock,
+      idle: () => this.idleClock,
+      idlePace: () => ease(this.idling),
       after: (milliseconds, run) => this.due.push({ at: this.clock + milliseconds, run }),
       payoff: () => {
         if (this.landed) return
@@ -83,6 +106,10 @@ export class ToyPlay {
   get still() {
     return this.finger === null && this.stillFor > REST_AFTER_MS
   }
+  get pace(): ToyPace {
+    if (this.still) return 'still'
+    return this.touched && this.untouchedFor < PLAYED_MS ? 'playing' : 'waiting'
+  }
 
   /** Moves the scene on and draws it to the list. */
   advance(seconds: number) {
@@ -98,6 +125,12 @@ export class ToyPlay {
 
   private step(dt: number) {
     this.clock += dt * 1000
+    this.untouchedFor = this.held ? 0 : this.untouchedFor + dt * 1000
+    if (!this.calm) {
+      const change = this.untouchedFor > IDLE_MS ? -dt / SLOWING_MS : dt / WAKING_MS
+      this.idling = Math.min(1, Math.max(0, this.idling + change * 1000))
+    }
+    this.idleClock += dt * 1000 * ease(this.idling)
     const ready = this.due.filter(({ at }) => at <= this.clock)
     this.due = this.due.filter(({ at }) => at > this.clock)
     for (const { run } of ready) run()
@@ -108,7 +141,8 @@ export class ToyPlay {
   down(id: number, x: number, y: number) {
     if (this.finger !== null) return
     this.finger = id
-    this.stillFor = 0
+    this.touched = true
+    this.wake()
     this.toy.down(x, y)
   }
   move(id: number, x: number, y: number) {
@@ -117,9 +151,14 @@ export class ToyPlay {
   up(id: number) {
     if (id !== this.finger) return
     this.finger = null
+    this.wake()
     this.toy.up()
   }
-  /** The system took the finger away. */
+  /** Drawing goes on, whatever the scene does with the touch. */
+  private wake() {
+    this.stillFor = this.untouchedFor = 0
+  }
+  /** The system took the finger away. The scene lets go of what it had, which can count as a tap. */
   cancel() {
     if (this.finger !== null) this.up(this.finger)
   }

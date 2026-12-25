@@ -203,7 +203,8 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
           const s = Math.sign(swingAngle.x)
           swingAngle.v +=
             (-G * Math.sin(swingAngle.x) -
-              swingAngle.v * (shoveWay ? 0 : host.calm ? 6 : flewAt ? 1.1 : 0.35)) *
+              swingAngle.v *
+                (shoveWay ? 0 : host.calm ? 6 : flewAt ? 1.1 : mix(4, 0.35, host.idlePace()))) *
             h
           swingAngle.x += swingAngle.v * h
           if (
@@ -226,14 +227,8 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
             launch(now)
         }
       }
-      if (
-        !flewAt &&
-        !hold &&
-        !shoveWay &&
-        !host.calm &&
-        Math.abs(swingAngle.v) + Math.abs(swingAngle.x) < 0.09
-      )
-        swingAngle.v += Math.sin(now / 520) * 0.12 * dt * 9
+      if (!flewAt && !hold && !shoveWay && Math.abs(swingAngle.v) + Math.abs(swingAngle.x) < 0.09)
+        swingAngle.v += Math.sin(host.idle() / 520) * 0.12 * dt * 9 * host.idlePace()
       if (flewAt && !backSince) {
         if (host.calm) {
           const t = clamp((now - flewAt) / 600)

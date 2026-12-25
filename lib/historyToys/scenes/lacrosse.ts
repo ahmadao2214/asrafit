@@ -471,9 +471,7 @@ export function lacrosse(stage: Stage, host: ToyHost): Toy {
           Array.from({ length: 16 }, (_, i) => {
             const u = i / 15
             return [
-              CX +
-                k * 0.13 +
-                Math.sin(u * 7 + k * 2 - (host.calm ? 0 : now / 460)) * 0.03 * (0.4 + u),
+              CX + k * 0.13 + Math.sin(u * 7 + k * 2 - host.idle() / 460) * 0.03 * (0.4 + u),
               0.1,
               ZR + 0.26 + u * (0.2 + (k ? 0 : 0.07)),
             ] as Vec3

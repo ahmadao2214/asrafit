@@ -300,7 +300,7 @@ export function golf(stage: Stage, host: ToyHost): Toy {
       stage.draw(M_.Tee)
       stage.draw(M_.Pin)
       const fg = new Shape()
-      const wv = host.calm ? 0 : 1
+      const wind = host.idle() / 260
       const a = 0.035 + Math.abs(flagWave.x) * 0.05
       sheet(
         fg,
@@ -311,8 +311,8 @@ export function golf(stage: Stage, host: ToyHost): Toy {
           const half = 0.13 * (1 - u * 0.92)
           return [
             HOLE[0] + 0.012 + k * 0.96,
-            PY + Math.sin(u * 6 - (now / 260) * wv) * a * u * 1.2,
-            1.03 + (v - 0.5) * 2 * half + Math.sin(u * 5 - (now / 260) * wv) * a * 0.4 * u,
+            PY + Math.sin(u * 6 - wind) * a * u * 1.2,
+            1.03 + (v - 0.5) * 2 * half + Math.sin(u * 5 - wind) * a * 0.4 * u,
           ]
         },
         EMBER,

@@ -16,6 +16,7 @@ import { canUseWebgl, WebglToy } from './WebglToy'
 type Toys = typeof import('../../lib/historyToys')
 type ToyRenderer = typeof import('../../lib/historyToys/webgpuRenderer')
 type Play = InstanceType<Toys['ToyPlay']>
+type ToyPace = Play['pace']
 
 /** The scenes load the first time one is shown: most athletes have a workout and never see them. */
 const loadToys = () => require('../../lib/historyToys') as Toys
@@ -28,6 +29,12 @@ const MAX_WIDTH = 480
 const MAX_HEIGHT = 500
 /** The still mark's share of the room it is in. */
 const MARK_SHARE = 0.42
+
+/**
+ * Every frame runs on the thread that also hears taps, so a scene nobody plays with asks for half
+ * as many. What moves in it then is slow.
+ */
+const MAX_FPS: Record<ToyPace, number | undefined> = { playing: 60, waiting: 30, still: undefined }
 
 const report = (error: unknown) =>
   captureBoundaryError(error instanceof Error ? error : new Error(String(error)), {
@@ -94,7 +101,8 @@ function PlayedToy({
   }, [])
 
   const { width, height } = size
-  const [live, setLive] = useState(true)
+  const [pace, setPace] = useState<ToyPace>('waiting')
+  const live = pace !== 'still'
   const tell = useRef({ onState, onHeld })
   useEffect(() => {
     tell.current = { onState, onHeld }
@@ -123,7 +131,7 @@ function PlayedToy({
   // canvas is set up again, which reads the new size
   useLayoutEffect(() => play?.resize(width, height), [play, width, height])
   useEffect(() => {
-    setLive(true)
+    if (play) setPace(play.pace)
     tell.current.onState(play ? 'waiting' : 'still')
     return () => tell.current.onHeld(false)
   }, [play])
@@ -140,7 +148,7 @@ function PlayedToy({
     (seconds: number) => {
       play?.advance(seconds - hostTime.current)
       hostTime.current = seconds
-      if (play?.still) setLive(false)
+      if (play) setPace(play.pace)
       return NOTHING
     },
     [play]
@@ -169,7 +177,7 @@ function PlayedToy({
   }
   const touched = () => {
     tell.current.onHeld(play.held)
-    setLive(true)
+    setPace(play.pace)
   }
   return (
     <View
@@ -189,6 +197,7 @@ function PlayedToy({
           width={width}
           height={height}
           paused={!live}
+          maxFps={MAX_FPS[pace]}
           fallback={null}
           decorative
           onError={(error) => giveUpOn('webgpu', error)}
@@ -200,6 +209,8 @@ function PlayedToy({
           width={width}
           height={height}
           running={live && focused}
+          shown={focused}
+          maxFps={MAX_FPS[pace]}
           advanceTo={advanceTo}
           onError={(error) => giveUpOn('webgl', error)}
         />

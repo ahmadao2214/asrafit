@@ -275,7 +275,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
       rotateX(
         -p.up - (looseSince ? clamp((looseDisc[2] - 0.8) * 0.9, -0.3, 0.5) : 0) + tugged[2] * 0.5
       ),
-      rotateY(host.calm ? 0 : Math.sin(now / 1900) * 0.05)
+      rotateY(Math.sin(host.idle() / 1900) * 0.05)
     )
   }
   const seat = (now: number): Mat4 =>
@@ -330,7 +330,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
         tugged[k] += tugSpeed[k] * dt
       }
       joy = Math.max(0, joy - dt * (hold || looseSince ? 0 : 0.45))
-      wag += dt * (host.calm ? 0 : 5 + joy * 21)
+      wag += dt * (host.calm ? 0 : 5 * host.idlePace() + joy * 21)
       springTo(earFlop, 0, 90, 5, dt)
       springTo(hop, 0, 220, 11, dt)
       if (hop.x < 0) {

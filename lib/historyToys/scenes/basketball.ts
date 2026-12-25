@@ -333,7 +333,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
         const wide = host.calm
           ? 0.32
           : 0.1 + 0.42 * Math.max(0, Math.sin(clamp(t / 0.34) * PI)) + (wonAt ? 0.12 : 0)
-        const nod = host.calm ? 0 : Math.sin(now / 240 + i * 2) * 0.05
+        const nod = host.calm ? 0 : Math.sin(host.idle() / 240 + i * 2) * 0.05
         const head = chain(up, rotateX(-0.32 * u + nod))
         stage.draw(Neck, head)
         const b = chain(head, translate(0, -0.05, 0.05), rotateX(-0.12), scale(1.3))

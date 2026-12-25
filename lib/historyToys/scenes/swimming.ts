@@ -288,7 +288,7 @@ export function swimming(stage: Stage, host: ToyHost): Toy {
         rollSpeed += ((want - roll) * 90 - rollSpeed * 9) * dt
         roll += rollSpeed * dt
       }
-      if (!host.calm && !held && Math.random() < dt * 1.1) poke(duck[0], 0, 0.2, -0.11)
+      if (!held && Math.random() < dt * 1.1 * host.idlePace()) poke(duck[0], 0, 0.2, -0.11)
       drops = drops.filter((d) => {
         d.v = add(d.v, [0, 0, -6.5 * dt])
         d.p = add(d.p, mul(d.v, dt))

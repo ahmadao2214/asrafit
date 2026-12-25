@@ -235,7 +235,12 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       }
       const s2 = h / 2
       const rest =
-        host.calm && whole() && !held && plucked < 0 && barHeight === HOOK && now - rackedAt > 900
+        !host.idlePace() &&
+        whole() &&
+        !held &&
+        plucked < 0 &&
+        barHeight === HOOK &&
+        now - rackedAt > 900
       for (let n = 0; n < (rest ? 0 : 2); n++) {
         knots.forEach((p, i) => {
           const k = tiedTo[i]
@@ -246,7 +251,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
             return
           }
           if (k === 'post') return
-          const wind = host.calm ? 0 : Math.sin(now / 900 + i) * 0.03
+          const wind = host.calm ? 0 : Math.sin(host.idle() / 900 + i) * 0.03
           knotsBefore[i] = p
           knots[i] = [
             p[0] + (p[0] - b[0]) * 0.97,
@@ -316,7 +321,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
         const up = scaredAt && now - scaredAt < 1500 ? 1 : 0
         if (scaredAt && now - scaredAt > 1500) scaredAt = 0
         thread += ((up ? 0.06 : 0.34) - thread) * Math.min(1, dt * (up ? 9 : 1.6))
-        goal = [0.36 + (host.calm ? 0 : Math.sin(now / 1100) * 0.02), -0.04, barHeight - thread]
+        goal = [0.36 + Math.sin(host.idle() / 1100) * 0.02, -0.04, barHeight - thread]
       }
       spiderSpeed = add(
         mul(spiderSpeed, 1 - Math.min(1, dt * 11)),
@@ -363,7 +368,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
         const f = (i - 1.5) * 0.5
         const w = host.calm
           ? 0
-          : Math.sin(now / (busy ? 38 : 520) + i * 1.9 + s) * (busy ? 0.012 : 0.004)
+          : Math.sin((busy ? now / 38 : host.idle() / 520) + i * 1.9 + s) * (busy ? 0.012 : 0.004)
         return [
           add(spider, [s * 0.03, 0, 0.012]),
           add(spider, [s * (0.075 + Math.abs(f) * 0.012), -0.018, 0.048 + f * 0.05 + w]),

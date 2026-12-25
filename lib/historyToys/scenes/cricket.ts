@@ -447,7 +447,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
         const P = (u: number): Vec3 => [
           top[0] +
             s * 0.05 +
-            Math.sin(u * 5.5 + s * 1.6 - (host.calm ? 0 : now / 620)) * 0.024 * (0.4 + u) -
+            Math.sin(u * 5.5 + s * 1.6 - host.idle() / 620) * 0.024 * (0.4 + u) -
             tilt.x * u * 0.1,
           0,
           top[2] + 0.02 + u * (s ? 0.17 : 0.24),

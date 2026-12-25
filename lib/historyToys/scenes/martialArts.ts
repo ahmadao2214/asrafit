@@ -371,7 +371,7 @@ export function martialArts(stage: Stage, host: ToyHost): Toy {
         const g = new Shape()
         for (const i of [1, 2]) {
           const q = things[i]
-          const w = host.calm ? 0 : now / 700
+          const w = host.idle() / 700
           g.tube(
             Array.from({ length: 12 }, (_, k): Vec3 => {
               const u = k / 11

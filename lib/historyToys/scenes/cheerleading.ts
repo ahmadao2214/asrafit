@@ -228,7 +228,11 @@ export function cheerleading(stage: Stage, host: ToyHost): Toy {
           } else {
             const sway: Vec3 = host.calm
               ? [0, 0, 0]
-              : [Math.sin(now / 1200 + i * 2) * 0.016, 0, Math.sin(now / 900 + i) * 0.006]
+              : [
+                  Math.sin(host.idle() / 1200 + i * 2) * 0.016,
+                  0,
+                  Math.sin(host.idle() / 900 + i) * 0.006,
+                ]
             speed[i] = add(
               speed[i],
               mul(sub(mul(sub(add(HOME[i], sway), p[i]), 95), mul(speed[i], 6)), h)

@@ -276,7 +276,9 @@ export function soccer(stage: Stage, host: ToyHost): Toy {
       for (const b of blades) {
         springTo(
           b.bend,
-          lastFinger || host.calm ? 0 : Math.sin(now / 1300 + b.p[0] * 3 + b.ph * 0.25) * 0.022,
+          lastFinger || host.calm
+            ? 0
+            : Math.sin(host.idle() / 1300 + b.p[0] * 3 + b.ph * 0.25) * 0.022,
           70,
           7,
           dt

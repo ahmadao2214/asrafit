@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
@@ -74,11 +74,11 @@ const device = {
 const flush = () => act(async () => {})
 let clock = 0
 /** Runs animation frames until the scene stops asking for them. Says how many there were. */
-const run = async (seconds: number) => {
+const run = async (seconds: number, fps = 30) => {
   let frames = 0
   await act(async () => {
-    for (let left = seconds; left > 0 && mockFrames.length; left -= 1 / 30) {
-      clock += 1000 / 30
+    for (let left = seconds; left > 0 && mockFrames.length; left -= 1 / fps) {
+      clock += 1000 / fps
       frames++
       for (const frame of mockFrames.splice(0)) frame(clock)
       await Promise.resolve()
@@ -187,6 +187,20 @@ it('changes the line on History empty while the joke stands', async () => {
   expect(screen.getByTestId('history-empty-body')).toHaveTextContent(opening)
 })
 
+it.each([
+  ['ios', 1],
+  ['android', 0],
+] as const)('says the payoff aloud on %s %i times, beside the live region', async (os, times) => {
+  jest.replaceProperty(Platform, 'OS', os)
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {})
+  await openScreen('running')
+  await run(0.5)
+  expect(say).not.toHaveBeenCalled()
+  await tapTwice()
+  await run(12)
+  expect(say.mock.calls).toEqual(Array(times).fill([TOY_WORDS.running.payoff]))
+})
+
 it('goes on with the same scene when the offline line takes some of its room', async () => {
   await open()
   const made = mockCalm.length
@@ -208,6 +222,46 @@ it('stops drawing when nothing moves, and starts again at a touch', async () => 
   touch('responderGrant')
   await flush()
   expect(mockFrames.length).toBeGreaterThan(0)
+})
+
+it('draws up to 60 frames a second while it is played with, and 30 while it waits', async () => {
+  await open()
+  const drawnInASecond = async () => {
+    mockRenderer.render.mockClear()
+    await run(1, 60)
+    return mockRenderer.render.mock.calls.length
+  }
+  expect(await drawnInASecond()).toBe(30)
+  touch('responderGrant')
+  touch('responderRelease')
+  expect(await drawnInASecond()).toBe(60)
+  await run(12)
+  expect(await drawnInASecond()).toBe(30)
+})
+
+it('comes to rest when nobody plays, is drawn again on coming back to the tab, and wakes', async () => {
+  const view = await open('golf')
+  await run(50)
+  expect(mockFrames).toHaveLength(1)
+  await run(12)
+  expect(mockFrames).toHaveLength(0)
+  const show = async (focused: boolean) => {
+    mockRenderer.render.mockClear()
+    mockFocus.value = focused
+    view.rerender(toy('golf'))
+    await flush()
+  }
+  await show(false)
+  expect(mockRenderer.render).not.toHaveBeenCalled()
+  await show(true)
+  expect(mockRenderer.render).toHaveBeenCalledTimes(1)
+  expect(mockFrames).toHaveLength(0)
+  touch('responderGrant')
+  touch('responderRelease')
+  await flush()
+  mockRenderer.render.mockClear()
+  await run(1)
+  expect(mockRenderer.render.mock.calls.length).toBeGreaterThan(20)
 })
 
 it('stops drawing on another screen, and lets go of the page', async () => {

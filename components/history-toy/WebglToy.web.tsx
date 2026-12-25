@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { MAX_FIGURE_PIXEL_RATIO } from '../exercise-figure/ExerciseFigure'
+import { EARLY_FRAME_MS, MAX_FIGURE_PIXEL_RATIO } from '../exercise-figure/ExerciseFigure'
 import type { WebglToyProps } from './webglToyProps'
 
 type RendererModule = typeof import('../../lib/historyToys/webglRenderer')
@@ -7,13 +7,24 @@ type RendererModule = typeof import('../../lib/historyToys/webglRenderer')
 export const canUseWebgl = () => typeof WebGL2RenderingContext !== 'undefined'
 
 /** The scene in a browser that has no WebGPU, looking the same. */
-export function WebglToy({ stage, width, height, running, advanceTo, onError }: WebglToyProps) {
+export function WebglToy({
+  stage,
+  width,
+  height,
+  running,
+  shown,
+  maxFps,
+  advanceTo,
+  onError,
+}: WebglToyProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   /** Draws one frame. Null until there is a renderer. */
   const drawRef = useRef<((seconds: number) => void) | null>(null)
   const failed = useRef(onError)
+  const cap = useRef(maxFps)
   useEffect(() => {
     failed.current = onError
+    cap.current = maxFps
   })
 
   useEffect(() => {
@@ -47,6 +58,7 @@ export function WebglToy({ stage, width, height, running, advanceTo, onError }: 
   useEffect(() => {
     let frame = 0
     let start: number | null = null
+    let drawnAt = -Infinity
     const draw = (seconds: number) => {
       try {
         drawRef.current?.(seconds)
@@ -57,13 +69,18 @@ export function WebglToy({ stage, width, height, running, advanceTo, onError }: 
       }
     }
     const tick = (now: number) => {
+      if (cap.current && now - drawnAt < 1000 / cap.current - EARLY_FRAME_MS) {
+        frame = requestAnimationFrame(tick)
+        return
+      }
       start ??= now
+      drawnAt = now
       if (draw((now - start) / 1000)) frame = requestAnimationFrame(tick)
     }
     if (running) frame = requestAnimationFrame(tick)
-    else draw(0)
+    else if (shown) draw(0)
     return () => cancelAnimationFrame(frame)
-  }, [running, stage, width, height, advanceTo])
+  }, [running, shown, stage, width, height, advanceTo])
 
   return <canvas ref={canvasRef} aria-hidden style={{ display: 'block', width, height }} />
 }

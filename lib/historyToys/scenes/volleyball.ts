@@ -315,7 +315,7 @@ export function volleyball(stage: Stage, host: ToyHost): Toy {
       }
       tape = g.mesh(tape)
       stage.draw(tape)
-      const breath = host.calm || wonAt ? 0 : Math.sin(now / 900) * 0.02
+      const breath = wonAt ? 0 : Math.sin(host.idle() / 900) * 0.02
       const b = ball()
       const sit = chain(translate(...b), rotateY(-0.55 + breath))
       const pz = net(-0.4, 0)

@@ -258,7 +258,7 @@ export function fieldHockey(stage: Stage, host: ToyHost): Toy {
           PAPER_SHADE
         )
     }
-    tears = lines.positions.length ? lines.mesh(tears) : undefined
+    tears = lines.mesh(tears)
   }
 
   return {

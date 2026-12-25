@@ -212,6 +212,7 @@ export const createToyRenderer =
           usage: usage | COPY_DST,
         })
       }
+      if (!data.byteLength) return target
       device.queue.writeBuffer(
         target,
         0,

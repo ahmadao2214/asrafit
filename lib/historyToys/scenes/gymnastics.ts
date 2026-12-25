@@ -213,7 +213,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
             ? (swingTo - angles[0]) * 120 - swingSpeeds[0] * 16
             : -angles[i] * 11.5 -
               swingSpeeds[i] * 0.55 +
-              (host.calm ? 0 : Math.sin(now / 1300 + i * 2) * 0.035)
+              (host.calm ? 0 : Math.sin(host.idle() / 1300 + i * 2) * 0.035)
         swingSpeeds[i] += w * h
         angles[i] += swingSpeeds[i] * h
       }
@@ -267,7 +267,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
       }
       stage.draw(Rail)
       const f = foot(0)
-      const sleep = host.calm || turnAt ? 0 : Math.sin(now / 850) * 0.014
+      const sleep = turnAt ? 0 : Math.sin(host.idle() / 850) * 0.014
       const M = chain(
         translate(f[0], -0.004, f[2]),
         rotateY(-angles[0] - lag * 0.5 - spin),

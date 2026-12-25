@@ -291,7 +291,7 @@ export function football(stage: Stage, host: ToyHost): Toy {
         plant = [0, 0, REST + Math.max(0, give.x)]
         rock.x = sideways.x * 0.12
       }
-      sway = host.calm ? 0 : Math.sin(now / 1400) * 0.02
+      sway = Math.sin(host.idle() / 1400) * 0.02
       if (outAt) {
         const t = (now - outAt) / 1000
         if (host.calm) {
@@ -372,7 +372,11 @@ export function football(stage: Stage, host: ToyHost): Toy {
           m,
           multiply(
             P,
-            shear(k * (0.8 + (i % 3) * 0.25) + (host.calm ? 0 : Math.sin(now / 900 + i) * 0.012), 0)
+            shear(
+              k * (0.8 + (i % 3) * 0.25) +
+                (host.calm ? 0 : Math.sin(host.idle() / 900 + i) * 0.012),
+              0
+            )
           )
         )
       )

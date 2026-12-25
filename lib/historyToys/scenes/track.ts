@@ -239,7 +239,7 @@ export function track(stage: Stage, host: ToyHost): Toy {
       } else if (!off) {
         facing = [1, 0, 0]
         if (!host.calm && snail[0] < 0.3) {
-          creep += dt * 0.004
+          creep += dt * 0.004 * host.idlePace()
           snail = [home[0] + creep, home[1], TOP]
         }
       }
@@ -278,7 +278,7 @@ export function track(stage: Stage, host: ToyHost): Toy {
       const F: Mat4 = [...x, 0, ...y, 0, ...z, 0, ...base, 1]
       const M = off ? F : multiply(H, F)
       const k = ease(outOfShell)
-      const wob = host.calm || off ? 0 : Math.sin(now / 620) * 0.012
+      const wob = off ? 0 : Math.sin(host.idle() / 620) * 0.012
       const spine: Vec3[] = [
         [-0.215, 0, 0.012],
         [-0.15, 0, 0.022],
@@ -303,7 +303,7 @@ export function track(stage: Stage, host: ToyHost): Toy {
         )
         for (const s of [-1, 1]) {
           const a = spine[7]
-          const sway = host.calm ? 0 : Math.sin(now / 480 + s) * 0.012
+          const sway = host.calm ? 0 : Math.sin(host.idle() / 480 + s) * 0.012
           const e = add(a, [0.05 + sway, s * 0.045, 0.125 * k])
           g.tube(
             [a, lerp(a, e, 0.5), e].map((q) => lerp(C, q, k)),

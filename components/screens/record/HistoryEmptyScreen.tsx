@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { AccessibilityInfo, Platform } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { STILL_LINE, toyWords } from '../../../lib/historyToys/words'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
@@ -39,6 +40,13 @@ export function HistoryEmptyScreen({
   const [toy, setToy] = useState<ToyState>('waiting')
   const [held, setHeld] = useState(false)
   const words = toyWords(sport)
+  const onState = (state: ToyState) => {
+    setToy(state)
+    // Android and web announce it through the live region below; iOS has none
+    if (state === 'landed' && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(words.payoff)
+    }
+  }
   return (
     <RecordShell
       sport={sport}
@@ -65,7 +73,7 @@ export function HistoryEmptyScreen({
         <HistoryToy
           sport={sport}
           scheme={scheme}
-          onState={setToy}
+          onState={onState}
           onHeld={setHeld}
           testID={`${testID}-toy`}
         />
