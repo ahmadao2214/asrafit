@@ -160,12 +160,13 @@ function Drawing({
             look: { fire, size, marks },
             box: { width, height, small },
             colors: streakColors(scheme, ground),
+            figure,
             felt: createFelt(),
           }),
-    [reduced, sport, fire, size, marks, width, height, small, scheme, ground]
+    [reduced, sport, fire, size, marks, width, height, small, scheme, ground, figure]
   )
   const play = useMemo(() => new Playable(move, toy), [move, toy])
-  const { root, shaken, canvas: stage, touches, drawToy } = useToy(play, width, room)
+  const { root, shaken, moved, canvas: stage, touches, drawToy } = useToy(play, width, room)
   const moment = useRef(play.moment)
   // The athlete may draw themselves once before anything else is drawn
   useLayoutEffect(() => {
@@ -175,9 +176,19 @@ function Drawing({
   const front = useRef<Paint>(null)
   const draw = useCallback(() => {
     const now = (moment.current = play.moment)
-    if (!drawToy(back.current)) back.current?.((pen) => picture.back(pen, now))
+    if (!drawToy(back.current)) {
+      back.current?.((pen) => {
+        pen.save()
+        if (toy?.flipped) {
+          pen.translate(width, 0)
+          pen.scale(-1, 1)
+        }
+        picture.back(pen, now)
+        pen.restore()
+      })
+    }
     if (picture.front) front.current?.((pen) => picture.front?.(pen, now))
-  }, [play, picture, drawToy])
+  }, [play, toy, picture, drawToy, width])
   const { live, wake } = usePlaying({ play, draw, ready, grow, onGrow, moves })
 
   const canvas = { width, height }
@@ -206,10 +217,15 @@ function Drawing({
       pointerEvents={toy ? 'box-none' : 'none'}
     >
       <Animated.View style={[canvas, shaken]} pointerEvents="none">
+        {toy?.behind ? stage : null}
         <PenCanvas {...canvas} drawRef={back} />
-        {figure && picture.stand ? athleteOf(figure, picture.stand) : null}
+        {figure && picture.stand ? (
+          <Animated.View style={[canvas, { position: 'absolute' }, moved]}>
+            {athleteOf(figure, picture.stand)}
+          </Animated.View>
+        ) : null}
         {picture.front ? <PenCanvas {...canvas} drawRef={front} /> : null}
-        {stage}
+        {toy?.behind ? null : stage}
       </Animated.View>
       {touches(wake)}
     </View>

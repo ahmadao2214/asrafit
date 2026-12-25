@@ -322,6 +322,17 @@ describe('playing with it', () => {
     expect(draws()).toBe(false)
   })
 
+  it('answers a finger on an athlete too', () => {
+    render(picture({ sport: 'wrestling', streak: FIRST }))
+    wait(2000)
+    expect(draws()).toBe(false)
+    finger('responderGrant', 2000)
+    finger('responderRelease', 2060)
+    expect(draws()).toBe(true)
+    wait(14_000)
+    expect(draws()).toBe(false)
+  })
+
   it('follows the first finger only', () => {
     render(picture())
     finger('responderGrant', 0)
@@ -425,6 +436,16 @@ describe('playing with it', () => {
       expect(held).toHaveBeenLastCalledWith(false)
       finger('responderGrant', 800)
       unmount()
+      expect(held).toHaveBeenLastCalledWith(false)
+    })
+
+    it('lets the page scroll again when its screen is left with a finger on it', () => {
+      const { rerender } = render(picture({ room }))
+      finger('responderGrant', 0)
+      wait(500)
+      expect(held).toHaveBeenLastCalledWith(true)
+      mockFocused.value = false
+      rerender(picture({ room }))
       expect(held).toHaveBeenLastCalledWith(false)
     })
 

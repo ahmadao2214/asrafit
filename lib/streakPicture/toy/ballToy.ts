@@ -12,7 +12,7 @@ import type { StreakLook } from '../look'
 import { REST, SETTLE } from '../play'
 import { HEAT, drawBursts, drawRays, hotColors, leap, older, type Burst } from './effects'
 import { flingOf, turnTo, type Sample } from './fling'
-import { NO_NUDGE, STEP, Shake, TAP_POINTS, TAP_SECONDS } from './toy'
+import { NO_BODY, NO_NUDGE, STEP, Shake, TAP_POINTS, TAP_SECONDS } from './toy'
 import type { Nudge, Reach, Room, Toy } from './toy'
 
 /** How the real one behaves. */
@@ -126,6 +126,9 @@ type Step = 'still' | 'held' | 'free' | 'home' | 'landed'
 
 export class BallToy implements Toy {
   readonly moment = null
+  readonly body = NO_BODY
+  readonly flipped = false
+  readonly behind = false
   private readonly feel: Feel
   private readonly radius: number
   /** The chalk line it stands on. */
