@@ -94,7 +94,7 @@
     },
     {
       "clip": "woodchop",
-      "slugs": ["cable_woodchop", "low_high_woodchop", "band_woodchop"],
+      "slugs": [],
       "body": "UltSportsAnimBundle/KettlebellAnimPack/Animations/AS_Kettlebell_032_WoodChop.FBX",
       "prop": "kettlebell",
       "prop_anim": "UltSportsAnimBundle/KettlebellAnimPack/Equipment/Kettlebell/Kettlebell_Animations/AS_Kettlebell_032.FBX",

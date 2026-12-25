@@ -29,8 +29,8 @@ Main counts are slots across 1,008 generated templates, before athlete-specific 
 | `pallof_press` · 128 | Band or cable | `bird_dog` | Check loss of lateral resistance and whether a longer reach is enough. Keep reps per side. |
 | `toes_to_bar` · 128 | Pull-up bar | `lying_leg_raise` | Grip and suspension disappear. Is trunk flexion alone acceptable for this advanced slot? |
 | `hanging_leg_raise` · 96 | Pull-up bar | `lying_leg_raise` | Keep reps. Check pelvic control and the loss of hanging effort. |
-| `low_high_woodchop` · 76 | Cable | **Gap.** | The current band demo does not establish a low-to-high path. Confirm anchor height and direction before suggesting it. |
-| `cable_woodchop` · 36 | Cable | `band_woodchop` (band) | Check secure anchor, resistance curve and reps per side. Both map to the same motion. |
+| `low_high_woodchop` · 76 | Cable | **Gap.** | `band_woodchop` goes high to low, from a shoulder-high anchor. Confirm anchor height and direction before suggesting a band version. |
+| `cable_woodchop` · 36 | Cable | `band_woodchop` (band) | Check secure anchor, resistance curve and reps per side. Both go down across the body, the cable from overhead and the band from shoulder height. |
 | `band_woodchop` · 16 | Band | **Gap.** | An unloaded reach loses resisted rotation. |
 | `kneeling_med_ball_rotation` · 0 | Medicine ball | **Gap.** | Preserve controlled kneeling rotation. A throw changes intent. |
 
