@@ -53,6 +53,11 @@ url: ${VERIFY_URL}
           start: 50%, 22%
           end: 50%, 38%
           duration: 400
+# The loop ends at the first pixel of the row, and a tap needs more of it
+- swipe:
+    start: 50%, 22%
+    end: 50%, 30%
+    duration: 400
 - tapOn:
     id: "workout-lift-side_plank_hip_dip-press|Side Plank Hip Dip\\. .+"
 - extendedWaitUntil:
@@ -122,6 +127,10 @@ url: ${VERIFY_URL}
           start: 50%, 25%
           end: 50%, 50%
           duration: 400
+- swipe:
+    start: 50%, 25%
+    end: 50%, 33%
+    duration: 400
 - tapOn:
     id: "workout-lift-walking_lunge-press|Walking Lunge\\. .+"
 - tapOn:
@@ -179,6 +188,10 @@ url: ${VERIFY_URL}
           start: 50%, 50%
           end: 50%, 25%
           duration: 400
+- swipe:
+    start: 50%, 50%
+    end: 50%, 42%
+    duration: 400
 - tapOn:
     id: 'workout-add|Add exercise'
 - extendedWaitUntil:
