@@ -7,6 +7,7 @@ import {
   recordMockCanvasCalls,
 } from '../../../jest/skiaMock'
 import { Stage } from '../../../lib/liveMoves/stage'
+import { AthleteToy } from '../../../lib/streakPicture/toy/athleteToy'
 import type { Streak } from '../../../lib/streak'
 
 const mockReport = jest.fn()
@@ -345,6 +346,116 @@ describe('playing with it', () => {
     expect(draws()).toBe(true)
     wait(14_000)
     expect(draws()).toBe(false)
+  })
+
+  const ATHLETES = [
+    'martial-arts',
+    'gymnastics',
+    'cheerleading',
+    'weightlifting',
+    'wrestling',
+    'track-sprints-jumps',
+    'running',
+    'swimming',
+  ] as const
+  /** At rest again, with nothing gone wrong on the way. */
+  const restsAgain = () => {
+    rest()
+    expect(mockReport).not.toHaveBeenCalled()
+    expect(draws()).toBe(false)
+    expect(mockAthlete.mock.lastCall![0].live).toBe(false)
+  }
+
+  // The sparks of a hot landing are ovals turned the way they fly, which the phone's pen refused:
+  // the athlete froze in the middle of a kick, and nothing woke them until the app was closed
+  it.each(ATHLETES)('%s: many quick taps, then a long hold, and it still rests again', (sport) => {
+    render(picture({ sport }))
+    let now = 2000
+    wait(now)
+    // In the middle of the move, as it lands, and as it ends
+    for (const apart of [90, 250, 140, 400, 60, 700, 200, 1100, 90, 90]) {
+      finger('responderGrant', now)
+      finger('responderStart', now)
+      wait(50)
+      finger('responderEnd', now + 50)
+      finger('responderRelease', now + 50)
+      wait(apart)
+      now += 50 + apart
+    }
+    restsAgain()
+    finger('responderGrant', now)
+    wait(2500)
+    finger('responderRelease', now + 2500)
+    expect(draws()).toBe(true)
+    restsAgain()
+  })
+
+  it('takes quick taps with a second finger and with touches the phone takes away', () => {
+    render(picture({ sport: 'martial-arts' }))
+    wait(2000)
+    for (let i = 0; i < 12; i++) {
+      const now = 2000 + i * 200
+      finger('responderGrant', now)
+      finger('responderStart', now + 10, [60, 60], 2)
+      wait(50)
+      finger('responderEnd', now + 50, [60, 60], 2)
+      // React Native says a touch that was taken away has ended first
+      finger('responderEnd', now + 60)
+      if (i % 3) finger('responderRelease', now + 60)
+      else finger('responderTerminate', now + 60)
+      wait(150)
+    }
+    restsAgain()
+  })
+
+  describe('when something goes wrong in a frame', () => {
+    const tap = (at: number) => {
+      finger('responderGrant', at)
+      wait(50)
+      finger('responderRelease', at + 50)
+    }
+    const pose = () => (mockAthlete.mock.lastCall![0].moment.current as { frame: number }).frame
+    let still = 0
+    const kick = () => {
+      render(picture({ sport: 'martial-arts' }))
+      wait(2000)
+      still = pose()
+      tap(2000)
+      wait(200)
+    }
+    const fail = () => {
+      throw new Error('no frame')
+    }
+    afterEach(() => jest.restoreAllMocks())
+
+    it('leaves out the frames it can’t draw, says so once, and finishes the move', () => {
+      kick()
+      jest
+        .spyOn(AthleteToy.prototype, 'over')
+        .mockImplementationOnce(fail)
+        .mockImplementationOnce(fail)
+      expect(draws()).toBe(true)
+      expect(mockReport).toHaveBeenCalledTimes(1)
+      rest()
+      expect(draws()).toBe(false)
+      expect(mockAthlete.mock.lastCall![0].live).toBe(false)
+    })
+
+    it('is back at rest when the move can’t go on, and can be played with again', () => {
+      kick()
+      expect(pose()).not.toBe(still)
+      const broken = jest.spyOn(AthleteToy.prototype, 'advance').mockImplementation(fail)
+      wait(100)
+      broken.mockRestore()
+      expect(pose()).toBe(still)
+      expect(mockReport).toHaveBeenCalledTimes(1)
+      expect(draws()).toBe(false)
+      expect(mockAthlete.mock.lastCall![0].live).toBe(false)
+      tap(9000)
+      expect(draws()).toBe(true)
+      rest()
+      expect(draws()).toBe(false)
+    })
   })
 
   it('follows the first finger only', () => {
