@@ -31,11 +31,7 @@ import {
   MEDBALL_CENTRE,
   MEDBALL_RADIUS,
   TRAPBAR_HALF_GRIP_X,
-  TRAPBAR_HALF_LEN_Y,
-  TRAPBAR_PLATE_FROM,
-  TRAPBAR_PLATE_R,
-  TRAPBAR_PLATE_TO,
-  TRAPBAR_SLEEVE_TO,
+  TRAPBAR_HEX,
   CABLE_BAR_BEND,
   CABLE_BAR_DROP,
   CABLE_BAR_HALF_LEN,
@@ -321,26 +317,29 @@ function barOrDumbbell(m: Geometry, bone: number, db: boolean): void {
   }
 }
 
+/** A hexagon round the athlete, with a handle at each side and the plates on its two corners. */
 function trapbar(m: Geometry, bone: number): void {
+  const { rail, depth, corner, tubeR, gripR, grip, sleeveR, sleeveTo, plateR, plate } = TRAPBAR_HEX
   const gx = TRAPBAR_HALF_GRIP_X
-  const gy = TRAPBAR_HALF_LEN_Y
+  // The handles end on the slanted tubes.
+  const gy = (depth * (corner - gx)) / (corner - rail)
   for (const s of [-1, 1]) {
-    capsule(m, bone, [s * gx, -gy, 0], [s * gx, gy, 0], 0.016, MAT_STEEL)
-    capsule(m, bone, [-gx, s * gy, 0], [gx, s * gy, 0], 0.016, MAT_STEEL)
-    const dir: Vec3 = [s, 0, 0]
-    rod(m, bone, [0, 0, 0], dir, gx, TRAPBAR_SLEEVE_TO, 0.024, 0.004, MAT_STEEL, 20)
-    rod(
-      m,
-      bone,
-      [0, 0, 0],
-      dir,
-      TRAPBAR_PLATE_FROM,
-      TRAPBAR_PLATE_TO,
-      TRAPBAR_PLATE_R,
-      0.008,
-      MAT_IRON,
-      40
-    )
+    capsule(m, bone, [-rail, s * depth, 0], [rail, s * depth, 0], tubeR, MAT_STEEL)
+    for (const end of [-1, 1])
+      capsule(m, bone, [s * rail, end * depth, 0], [s * corner, 0, 0], tubeR, MAT_STEEL)
+    capsule(m, bone, [s * gx, -gy, 0], [s * gx, gy, 0], tubeR, MAT_STEEL)
+    rod(m, bone, [s * gx, 0, 0], [0, 1, 0], -grip, grip, gripR, 0.002, MAT_IRON, 16)
+    const out: Vec3 = [s, 0, 0]
+    rod(m, bone, [0, 0, 0], out, corner - 0.01, sleeveTo, sleeveR, 0.004, MAT_STEEL, 20)
+    rod(m, bone, [0, 0, 0], out, plate[0], plate[1], plateR, 0.01, MAT_IRON, 40)
+    for (const [t, sign] of [
+      [plate[0], -1],
+      [plate[1], 1],
+    ]) {
+      const p = mul(out, t)
+      rod(m, bone, p, mul(out, sign), -0.002, 0.002, plateR * 0.81, 0.0018, MAT_FRAME, 28)
+      rod(m, bone, p, mul(out, sign), 0.001, 0.004, plateR * 0.31, 0.0014, MAT_STEEL, 20)
+    }
   }
 }
 
