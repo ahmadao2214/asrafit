@@ -386,7 +386,8 @@ export function WeightRack({
             <Supporting> </Supporting>
           </YStack>
         ) : null}
-        <XStack minH={LOW_SHELF} items="center">
+        {/* Large text on a small phone puts the second one under the first */}
+        <XStack minH={LOW_SHELF} items="center" flexWrap="wrap">
           {typing ? (
             <OtherWeight
               text={typing.text}
@@ -454,7 +455,7 @@ function LowButton({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
+        flexGrow: 1,
         minHeight: LOW_SHELF,
         justifyContent: 'center',
         opacity: pressed ? MUTED_OPACITY : 1,
