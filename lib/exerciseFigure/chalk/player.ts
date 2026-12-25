@@ -55,7 +55,11 @@ const VIEWS: Record<string, readonly [number, number, number, number, number, nu
   // From in front, where the band is.
   assisted_pull_up: [45, 3, 0, 1.2903, 2.8499, -0.0068, 0.36],
   // From behind, where the hamstrings are.
+  nordic_curl: [95, 3, -0.6395, 0.6654, 2.1416, -0.0112, 0.46],
   band_assisted_nordic_curl: [110, 3, -0.2684, 0.9876, 2.68, -0.0123, 0.46],
+  overhead_plate_carry: [45, 0, -0.078, 1.1149, 2.3963, -0.004, 0.46],
+  // From the side the arm works on.
+  kroc_row: [-80, 3, 0.2478, 0.5987, 1.3047, -0.0171, 0.46],
   bird_dog_band: [62, 3, 0.079, 0.3195, 2.2243, -0.006, 0.46],
 }
 

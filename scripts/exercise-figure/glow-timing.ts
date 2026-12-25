@@ -273,9 +273,9 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   half_kneeling_press: oneArmPress,
   landmine_press: oneArmPress,
   ez_curl_skullcrusher: rep(elbowsOpen, 1, DIM),
-  push_press: byHand('rep', 'the legs drive before the arm presses', [
-    [0.09, 1],
-    [0.3, DIM],
+  push_press: byHand('rep', 'the legs drive before the arms press', [
+    [0.176, 1],
+    [0.424, DIM],
   ]),
   /** The arms hang unloaded at the sides. */
   db_lateral_raise: rep(handHeight, 0, 1),
@@ -302,7 +302,7 @@ const RECIPES: Readonly<Record<string, Recipe>> = {
   rower: rep(handsBack, 0, 0, { back: 0, pause: 0.02 }),
   ski_erg: rep(handsDownAndBack, 0, 0, { back: 0, pause: 0.02 }),
   // Core reps
-  toes_to_bar: rep(legsRaised, 0, 1),
+  toes_to_bar: rep(legsRaised, DIM, 1),
   hanging_leg_raise: rep(legsRaised, DIM, 1),
   /** Straight up, the legs weigh nothing on the hips. */
   lying_leg_raise: rep(legsRaised, 0, DIM),
