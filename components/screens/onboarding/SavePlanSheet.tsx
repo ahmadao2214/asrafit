@@ -1,5 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Platform, View, type TextInputInstance, type ViewInstance } from 'react-native'
+import {
+  AccessibilityInfo,
+  Platform,
+  View,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import { HEALTH_DISCLAIMER } from '../../../lib/legal'
 import { isForward, stepBefore, type SavePlanStep } from '../../../lib/savePlanSteps'
@@ -276,6 +282,11 @@ function SavePlanSheetInner({
     const from = !open || !shown.open ? null : isForward(shown.step, step) ? 'right' : 'left'
     setShown({ open, step, from })
   }
+
+  // iOS has no live regions, so it is told; Android and web hear the status line.
+  useEffect(() => {
+    if (open && notice && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(notice)
+  }, [open, notice])
 
   // A new step reads its title first, wherever focus was.
   const titleRef = useRef<ViewInstance>(null)

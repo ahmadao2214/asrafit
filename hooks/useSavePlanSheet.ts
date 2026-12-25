@@ -20,6 +20,13 @@ import { useFirstRunDraft } from './useFirstRunDraft'
 import { useOfflineLine } from './useOffline'
 import { AccountChangedError, useSavePlan } from './useSavePlan'
 
+/**
+ * What the hook knows of the sheet's box. `checked`: a button was pressed with it checked, and it
+ * still is. `closed`: the sheet has closed since, which unchecks it, but a code sent before that
+ * still works. A new age group or person is back to `none`.
+ */
+type Agreement = 'none' | 'checked' | 'closed'
+
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
 export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
 
@@ -45,8 +52,13 @@ export function useSavePlanSheet({
 
   const [open, setOpen] = useState(false)
   const [at, setStep] = useState<SavePlanStep>('choose')
-  /** The age group whose agreement was accepted on the way to the email step. */
-  const [agreedAs, setAgreedAs] = useState<string | null>(null)
+  const [agreement, setShownAgreement] = useState<Agreement>('none')
+  // Also in a ref: a sign-up checks it after waiting, when the sheet may have closed.
+  const agreementNow = useRef<Agreement>('none')
+  const setAgreement = (next: Agreement) => {
+    agreementNow.current = next
+    setShownAgreement(next)
+  }
   const [email, setEmail] = useState('')
   const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
@@ -67,11 +79,29 @@ export function useSavePlanSheet({
   useEffect(() => {
     isOffline.current = offline
   }, [offline])
-  // The email steps are for someone without an account who has agreed for the age group the
-  // plan now has. At 14 to 17 the agreement is another one, with a parent's permission, so an
-  // age changed halfway goes back to the box.
-  const mayMakeAccount = clerkUser ? busy : agreedAs === (ageGroup ?? '')
+  // The email steps are for someone without an account whose box is checked. Once the sheet has
+  // closed only the code step opens again. While it closes, it keeps the step it had.
+  const mayMakeAccount = clerkUser
+    ? busy
+    : agreement === 'checked' || (agreement === 'closed' && (at === 'code' || !open))
   const step: SavePlanStep = makesAccount(at) && !mayMakeAccount ? 'choose' : at
+  // At 14 to 17 the agreement is another one, with a parent's permission, so an age changed
+  // halfway goes back to the box.
+  const agreedAge = useRef(ageGroup)
+  useLayoutEffect(() => {
+    if (agreedAge.current === ageGroup) return
+    agreedAge.current = ageGroup
+    setAgreement('none')
+  }, [ageGroup])
+  /**
+   * Every request that starts a sign-up asks this right before it goes out, after any wait.
+   * Without the box checked it doesn't go, whichever way the athlete came.
+   */
+  const mayStartSignUp = () => agreementNow.current === 'checked'
+  const close = () => {
+    if (agreementNow.current === 'checked') setAgreement('closed')
+    setOpen(false)
+  }
   const reset = () => {
     setError('')
     setNotice('')
@@ -94,6 +124,7 @@ export function useSavePlanSheet({
     setEmail('')
     setCodeSentTo('')
     setName('')
+    setAgreement('none')
     // A save under way still ends by itself.
     setStep((now) => (now === 'saving' ? now : 'choose'))
     reset()
@@ -219,6 +250,7 @@ export function useSavePlanSheet({
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
       // A closed, cancelled or dismissed browser sheet still returns `signUp`:
@@ -251,7 +283,10 @@ export function useSavePlanSheet({
     Keyboard.dismiss()
     reset()
     setEmail(next)
+    // The steps after this one name the address, and the last code went to another.
+    setCodeSentTo('')
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       const created = await signUp.create({ emailAddress: next })
       const missingFields =
@@ -280,6 +315,7 @@ export function useSavePlanSheet({
       return
     }
     setName(trimmed)
+    if (!mayStartSignUp()) return
     try {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
       setCodeSentTo(email)
@@ -307,6 +343,7 @@ export function useSavePlanSheet({
     }
     setName(trimmedName)
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       // The Clerk instance doesn't collect names; the name goes to our users row.
       await signUp.create({ emailAddress: email, password: fields.password })
@@ -341,9 +378,10 @@ export function useSavePlanSheet({
 
   const resendCode = async () => {
     if (!isLoaded) return
+    // First, so an old "New code sent." goes, and a second failure is new to the sheet.
+    reset()
     try {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
-      reset()
       setNotice('New code sent.')
     } catch {
       setError("We couldn't resend the code. Try again in a moment.")
@@ -368,7 +406,8 @@ export function useSavePlanSheet({
     // Saving can't be cancelled halfway.
     onOpenChange: (next: boolean) => {
       if (step === 'saving') return
-      setOpen(next)
+      if (next) setOpen(true)
+      else close()
     },
     step,
     initialEmail: email,
@@ -380,11 +419,20 @@ export function useSavePlanSheet({
     isSubmitting: busy || step === 'saving',
     signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
     showApple: isAppleSignInEnabled(),
-    onContinueWithGoogle: () => void submit(() => sso('oauth_google', 'Google')),
-    onContinueWithApple: () => void submit(() => sso('oauth_apple', 'Apple')),
+    // The sheet calls these three only with the box checked.
+    onContinueWithGoogle: () => {
+      if (inFlight.current) return
+      setAgreement('checked')
+      void submit(() => sso('oauth_google', 'Google'))
+    },
+    onContinueWithApple: () => {
+      if (inFlight.current) return
+      setAgreement('checked')
+      void submit(() => sso('oauth_apple', 'Apple'))
+    },
     onChooseEmail: () => {
       if (inFlight.current) return
-      setAgreedAs(ageGroup ?? '')
+      setAgreement('checked')
       goTo('email')
     },
     onSubmitEmail: (next: string) => void submit(() => submitEmail(next)),
@@ -392,7 +440,8 @@ export function useSavePlanSheet({
     onCreateAccount: (fields) => void submit(() => createAccount(fields)),
     onSubmitCode: (code) => void submit(() => submitCode(code)),
     onResendCode: () => void submit(resendCode),
-    onChangeEmail: () => goTo('email'),
+    // Another address is another sign-up, so it starts from the box when that is unchecked.
+    onChangeEmail: () => goTo(agreement === 'checked' ? 'email' : 'choose'),
     onBack: () => {
       const before = stepBefore(step)
       if (before) goTo(before)
@@ -405,7 +454,7 @@ export function useSavePlanSheet({
       }),
     onSignInInstead: () => {
       if (inFlight.current) return
-      setOpen(false)
+      close()
       router.push('/(auth)/sign-in' as Href)
     },
   }

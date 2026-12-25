@@ -212,6 +212,22 @@ async function submitEmail(email = 'a@b.co') {
   await press('save-plan-submit')
 }
 
+/** An email sign-up as far as the code step. */
+async function sendCode(email = 'a@b.co') {
+  await submitEmail(email)
+  await type('save-plan-name', 'Jordan')
+  await press('save-plan-name-continue')
+}
+
+/** Dragged down or Escape, which work on every step. */
+const dismissSheet = () =>
+  act(async () =>
+    screen
+      .UNSAFE_getAllByType(SystemSheet)
+      .find((sheet) => sheet.props.testID === 'save-plan')!
+      .props.onOpenChange(false)
+  )
+
 async function signUpWithEmailCode(email = 'a@b.co', name = 'Jordan') {
   await submitEmail(email)
   await type('save-plan-name', name)
@@ -1293,15 +1309,87 @@ describe('Save your plan', () => {
     await show()
     await submitEmail()
     expect(screen.getByTestId('save-plan-name')).toBeTruthy()
-    // Dragged down: the header offers Back here, not Close.
-    const sheet = screen
-      .UNSAFE_getAllByType(SystemSheet)
-      .find((s) => s.props.testID === 'save-plan')
-    await act(async () => sheet!.props.onOpenChange(false))
+    // The header offers Back here, not Close.
+    await dismissSheet()
     await press('first-run-reveal-save-plan')
     expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
     await press('save-plan-email')
     expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
+  })
+
+  it.each(['18-35', '14-17'] as const)(
+    'asks a %s athlete again before a second address, once the sheet has been closed',
+    async (ageGroup) => {
+      await testDraft.current.save({ answers: { ageGroup } })
+      await show()
+      await sendCode('first@b.co')
+      // Still checked, so another address can go straight in.
+      await press('save-plan-change-email')
+      expect(screen.getByTestId('save-plan-email-input').props.value).toBe('first@b.co')
+      await sendCode('first@b.co')
+      await press('save-plan-close')
+      await press('first-run-reveal-save-plan')
+      // The code that went out still works.
+      expect(screen.getByTestId('save-plan-code')).toBeTruthy()
+      mockSignUp.create.mockClear()
+      await press('save-plan-change-email')
+      expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
+      expect(
+        screen.getByRole('checkbox', {
+          checked: false,
+          name: ageGroup === '14-17' ? /parent or legal guardian/ : /^I agree to the/,
+        })
+      ).toBeTruthy()
+      await press('save-plan-email')
+      expect(screen.getByText('Check this box to continue')).toBeTruthy()
+      expect(mockSignUp.create).not.toHaveBeenCalled()
+      await submitEmail('second@b.co')
+      expect(mockSignUp.create.mock.calls).toEqual([[{ emailAddress: 'second@b.co' }]])
+    }
+  )
+
+  it.each(['email', 'google', 'account'])(
+    'starts no %s sign-up when the sheet closes, and unchecks the box, during the device check',
+    async (way) => {
+      await show()
+      if (way === 'account') {
+        mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
+        await submitEmail()
+        await type('save-plan-name', 'Jordan')
+        await type('save-plan-password', 'example-password')
+        mockSignUp.create.mockClear()
+      } else {
+        await press('save-plan-accept')
+        if (way === 'email') {
+          await press('save-plan-email')
+          await type('save-plan-email-input', 'a@b.co')
+        }
+      }
+      const check = delayAgeCheck()
+      await press(
+        { email: 'save-plan-submit', google: 'save-plan-google', account: 'save-plan-create' }[way]!
+      )
+      await dismissSheet()
+      // Open again before the check ends: from the box, not the step that was waiting.
+      await press('first-run-reveal-save-plan')
+      expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
+      await check.finish()
+      expect(check.status).toHaveBeenCalled()
+      expect(mockSignUp.create).not.toHaveBeenCalled()
+      expect(mockStartSSOFlow).not.toHaveBeenCalled()
+      expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
+    }
+  )
+
+  it('asks again when the age changes and then changes back', async () => {
+    await show()
+    await submitEmail()
+    for (const ageGroup of ['18-35', '14-17'] as const)
+      await act(async () => {
+        await testDraft.current.save({ answers: { ageGroup } })
+      })
+    expect(screen.queryByTestId('save-plan-name')).toBeNull()
+    expect(screen.getByRole('checkbox', { checked: false })).toBeTruthy()
   })
 
   // An adult's agreement has no parent's permission in it, so it can't make a 14–17 account.
@@ -1343,6 +1431,51 @@ describe('Save your plan', () => {
     await type('save-plan-code', '111111')
     expect(screen.queryByText('New code sent.')).toBeNull()
     expect(screen.getByTestId('save-plan-error').props.children).toMatch(/^That code isn't right/)
+  })
+
+  it('says each time that a new code could not be sent, and never brings back an old notice', async () => {
+    await show()
+    await sendCode()
+    await press('save-plan-resend')
+    expect(screen.getByText('New code sent.')).toBeTruthy()
+    for (const _again of [1, 2]) {
+      let fail = () => {}
+      mockSignUp.prepareEmailAddressVerification.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (fail = () => reject(new Error('offline'))))
+      )
+      await press('save-plan-resend')
+      expect(screen.queryByText('New code sent.')).toBeNull()
+      await act(async () => fail())
+      expect(screen.getByTestId('save-plan-error').props.children).toMatch(
+        /^We couldn't resend the code/
+      )
+      await type('save-plan-code', '1')
+      expect(screen.queryByTestId('save-plan-error')).toBeNull()
+      expect(screen.queryByText('New code sent.')).toBeNull()
+    }
+  })
+
+  it('names the new address on the password step, not the one the last code went to', async () => {
+    await show()
+    await sendCode('first@b.co')
+    await press('save-plan-change-email')
+    mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
+    await submitEmail('second@b.co')
+    expect(screen.getByText('For second@b.co')).toBeTruthy()
+  })
+
+  it('stays open while the plan saves', async () => {
+    let finishSave = () => {}
+    mockCompleteIntake.mockImplementationOnce(
+      () => new Promise((resolve) => (finishSave = () => resolve({ keptExistingProgram: false })))
+    )
+    await show()
+    await signUpWithEmailCode()
+    expect(screen.getByText('Saving your plan…')).toBeTruthy()
+    await dismissSheet()
+    expect(screen.getByText('Saving your plan…')).toBeTruthy()
+    await act(async () => finishSave())
+    expect(router.replace).toHaveBeenCalled()
   })
 
   it('says the plan is still on the phone when the app knows it is offline', async () => {

@@ -105,6 +105,7 @@ export function PlanAcceptance({
             testID={`${testID}-accept`}
             accessibilityRole="checkbox"
             accessibilityLabel={acceptanceText(ageGroup)}
+            accessibilityHint={asks ? ACCEPT_HINT : undefined}
             accessibilityState={{ checked }}
             aria-checked={checked}
             onPress={onToggle}

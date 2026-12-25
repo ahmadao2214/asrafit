@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   AccessibilityInfo,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -8,8 +9,9 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
+import * as Reanimated from 'react-native-reanimated'
 import { Svg } from 'react-native-svg'
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import { MUTED_ALPHA, sportTheme, type Scheme } from '../../../../lib/sportTokens'
@@ -274,7 +276,10 @@ describe('SavePlanSheet', () => {
     fireEvent.press(view.getByTestId(`save-sheet-${button}`))
     fireEvent.press(view.getByTestId(`save-sheet-${button}`))
     expect(view.getByText('Check this box to continue')).toBeTruthy()
-    // Each early tap takes a screen reader to the box again.
+    // Each early tap takes a screen reader to the box again, which says what to do with it.
+    expect(view.getByTestId('save-sheet-accept').props.accessibilityHint).toBe(
+      'Check this box to continue'
+    )
     expect(focus.mock.calls.filter(([, event]) => event === 'focus')).toHaveLength(2)
     // Checking the box clears the line, and doesn't carry on by itself.
     fireEvent.press(view.getByTestId('save-sheet-accept'))
@@ -283,6 +288,23 @@ describe('SavePlanSheet', () => {
     fireEvent.press(view.getByTestId(`save-sheet-${button}`))
     expect(start).toHaveBeenCalledTimes(1)
     focus.mockRestore()
+  })
+
+  // Unknown counts as reduced, as it does everywhere.
+  it.each([
+    [false, 1],
+    [true, 0],
+    [null, 0],
+  ])('with Reduce Motion %s, an early tap lifts the row %i times', (reduced, times) => {
+    mockReduced.value = reduced
+    const rise = jest.spyOn(Reanimated, 'withSequence')
+    const view = render(<SavePlanSheet open onOpenChange={jest.fn()} testID="save-sheet" />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(view.getByTestId('save-sheet-google'))
+    expect(view.getByText('Check this box to continue')).toBeTruthy()
+    expect(rise).toHaveBeenCalledTimes(times)
+    rise.mockRestore()
   })
 
   it('toggles the box from its sentence, and not from a link in it', () => {
@@ -726,6 +748,59 @@ describe('SavePlanSheet sign-up steps', () => {
       fireEvent.press(view.getByTestId('sheet-close'))
     }
     expect(onOpenChange.mock.calls).toEqual([[false], [false]])
+  })
+
+  it('moves a screen reader to the title of each new step, and to the disclaimer’s', () => {
+    jest.useFakeTimers()
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation()
+    focus.mockClear()
+    const settle = () => act(() => jest.advanceTimersByTime(1000))
+    const focused = () =>
+      focus.mock.calls.map(([node]) => (node as unknown as { props: { testID: string } }).props)
+    try {
+      const view = render(<SavePlanSheet {...base} />, { wrapper: AllTheProviders })
+      settle()
+      expect(focus).not.toHaveBeenCalled()
+      for (const [step, title] of [
+        ['email', "What's your email?"],
+        ['name', 'What should we call you?'],
+        ['code', 'Check your email'],
+        ['choose', 'Save your plan'],
+      ] as const) {
+        focus.mockClear()
+        view.rerender(<SavePlanSheet {...base} step={step} />)
+        settle()
+        expect(focused()).toEqual([
+          expect.objectContaining({ testID: 'sheet-title', children: title }),
+        ])
+      }
+      focus.mockClear()
+      fireEvent.press(view.getByTestId('sheet-link-disclaimer'))
+      settle()
+      expect(focused()).toEqual([expect.objectContaining({ testID: 'sheet-disclaimer-title' })])
+    } finally {
+      focus.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['ios', 1],
+    ['android', 0],
+  ] as const)('on %s, announces a new code %i times', (os, times) => {
+    const platform = jest.replaceProperty(Platform, 'OS', os)
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {})
+    try {
+      const view = render(<SavePlanSheet {...base} step="code" />, { wrapper: AllTheProviders })
+      expect(announce).not.toHaveBeenCalled()
+      view.rerender(<SavePlanSheet {...base} step="code" notice="New code sent." />)
+      expect(announce.mock.calls).toEqual(['New code sent.'].slice(0, times).map((said) => [said]))
+    } finally {
+      announce.mockRestore()
+      platform.restore()
+    }
   })
 
   it('takes Save my plan with too few digits, and says how many it needs', () => {
