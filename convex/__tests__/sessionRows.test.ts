@@ -296,11 +296,14 @@ describe('after a workout is over and its plan changed', () => {
   it('counts the lifts that were done on Today', async () => {
     const { a, sessionId } = await reordered()
     const { rows } = await session(a, sessionId)
+    const setup = { mode: 'home' as const, gear: ['dumbbell'] }
+    await a.t.run((ctx) => ctx.db.patch(sessionId, { equipmentSetup: setup }))
     await a.me.mutation(api.scheduleOverrides.setTodayFocus, { templateId: a.ids.templates[0] })
     await finish(a, sessionId)
     await changeEverything(a, sessionId)
     const today = await a.me.query(api.scheduleOverrides.getTodayWorkout, {})
     expect(today!.done).toBe(true)
+    expect(today!.equipmentSetup).toEqual(setup)
     expect(today!.exercises.map((row) => [row.exerciseId, row.scaledSets])).toEqual(
       rows!.map((row) => [row.exerciseId, row.sets])
     )

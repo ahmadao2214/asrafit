@@ -279,7 +279,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       done: slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(template._id),
       exercises,
       plannedOrder: plan.plannedOrder,
-      equipmentSetup: equipment.setup,
+      equipmentSetup: finished ? finished.equipmentSetup : equipment.setup,
       // The length of the dose the athlete will see
       estimatedDurationMinutes: estimateSessionMinutes(exercises),
       _isFocusOverride: flags.isFocusOverride ?? false,
