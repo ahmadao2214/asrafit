@@ -129,6 +129,7 @@ export function WorkoutRow({
 }: WorkoutRowProps) {
   const roles = useSystemRoles()
   const isLarge = useFontScale() >= LARGE_TEXT
+  const isUnder = isLarge && !isDone
   const isLifted = isHeld || isOpen
   const [rest, ...others] = line.split(' · ')
   const end = isDone ? (
@@ -193,9 +194,9 @@ export function WorkoutRow({
                   )}
                 </Supporting>
               ) : null}
-              {isLarge && end ? <XStack>{end}</XStack> : null}
+              {isUnder && end ? <XStack>{end}</XStack> : null}
             </YStack>
-            {isLarge ? null : end}
+            {isUnder ? null : end}
           </XStack>
         </Pressable>
       </XStack>

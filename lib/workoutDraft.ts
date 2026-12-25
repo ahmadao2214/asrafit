@@ -441,8 +441,8 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
     case 'SETS': {
       if (!row) return refuse('not here')
       const n = row.sets + change.by
-      if (n < 1) return refuse('last set')
       if (change.by < 0 && n < logged) return refuse('set is done')
+      if (n < 1) return refuse('last set')
       if (change.by > 0 && n > mostSetsOf(workout, row)) return refuse('most sets')
       if (change.by > 0 && isTraining(row) && room < 1) return refuse('day is full')
       const mine = takeOver(workout, draft, row)
