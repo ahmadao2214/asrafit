@@ -3,8 +3,9 @@ name: Checks
 
 # A draft runs everything but the web flows. Marking it ready starts a full run, and the web check
 # branch protection requires is only ever reported by a run that was not a draft's.
-# A push to main skips what its pull request already passed on exactly the same files
-# (scripts/ci/main-repeat.mjs); the nightly runs every flow on main.
+# A push to main skips its tests when its pull request passed on exactly the same files
+# (scripts/ci/main-repeat.mjs). That pull request ran only the web flows its files can affect, so
+# the others, and workout-loop always, then wait for the nightly, which runs every flow on main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -141,9 +142,10 @@ jobs:
       - name: Replay progression on a disposable Convex database
         run: CONVEX_LOCAL_BACKEND="$RUNNER_TEMP/convex-backend/convex-local-backend" bash "$GITHUB_WORKSPACE/scripts/progression/run.sh"
 
-  # Says whether main repeats its pull request, then plans Web E2E: selects the backend mode ("preview", "shared", or "dev"),
-  # picks affected flows on PRs (all flows on main/manual), and balances them
-  # into parallel shards by recorded run time.
+  # Says whether main repeats its pull request, then plans Web E2E: selects the
+  # backend mode ("preview", "shared", or "dev"), picks affected flows on PRs
+  # (on main all or, for a repeat, none; all on manual), and balances them into
+  # parallel shards by recorded run time.
   e2e-plan:
     name: Plan Web E2E
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

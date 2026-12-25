@@ -82,7 +82,7 @@ Teardown is for an interrupted run. It stops the server, redacts the password of
 
 `Web E2E (advisory)` is a required check on `main`, despite its name. It sums up a run in three parts:
 
-1. `e2e-plan` in `.github/workflows/checks.yml` picks the flows and the backend. A pull request runs only the flows its files can affect, and none for a docs-only change or a draft: marking a draft ready runs them. A push to `main` runs them all, unless its pull request passed on exactly the same files and the backend didn't change. The nightly runs them all.
+1. `e2e-plan` in `.github/workflows/checks.yml` picks the flows and the backend. A pull request runs only the flows its files can affect, and none for a docs-only change or a draft: marking a draft ready runs them. A push to `main` runs them all, unless its pull request passed on exactly the same files and the backend didn't change. Then the flows that pull request left out wait for the nightly, which runs them all.
 2. `.github/workflows/web-e2e-run.yml` deploys, exports once, and drives up to four shards. Each flow uploads one artifact (`e2e-web-<flow>`). Teardown always runs.
 3. `scripts/verify/summary.mjs` writes the pass/fail table.
 

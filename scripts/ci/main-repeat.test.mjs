@@ -248,6 +248,12 @@ describe('checks.yml', () => {
             .map((shard) => name.replace('${{ matrix.shard }}', shard))
             .filter((check) => !PROOF_CHECKS.includes(check))
     )
+    // GitHub also skips a job that needs a skipped one, so such a job has to say so itself
+    const ids = skipped.map(([id]) => id)
+    const dragged = Object.entries(jobs).filter(
+      ([id, { needs }]) => !ids.includes(id) && [needs].flat().some((need) => ids.includes(need))
+    )
+    expect(dragged).toEqual([])
     expect(skipped.length).toBeGreaterThan(4)
     expect(unread).toEqual([])
   })

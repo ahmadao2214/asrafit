@@ -31,7 +31,8 @@ export function listWebFlows(dir = webFlowsDir) {
 
 // Flows too slow for the per-PR web job (AGENTS.md: when the per-PR suite
 // goes over 10 minutes, the slowest flows move to nightly). Pull request runs
-// leave them out. Main pushes, the nightly run and local runs keep them.
+// leave them out. The nightly run and local runs keep them, and so do main
+// pushes, except one that repeats its pull request (scripts/ci/main-repeat.mjs).
 export const nightlyOnlyFlows = ['workout-loop']
 
 // The flows a run with no named flows covers. `set` is "pr" on pull request
