@@ -183,7 +183,7 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     press(view, 'profile-weights-dumbbell')
     press(view, rack(25))
     press(view, 'profile-weights-back')
-    expect(view.getByLabelText('Dumbbells, 25 lb')).toBeTruthy()
+    expect(view.getByLabelText('Dumbbells, 25 lb pair')).toBeTruthy()
     await saveIt(view)
     expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) } }]])
   })
