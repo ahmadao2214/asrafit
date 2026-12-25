@@ -255,11 +255,16 @@ describe('tapping an answer in the scorebug', () => {
 
 describe('a saved date that has passed', () => {
   const passed = { ...done, seasonStart: toIsoDate(new Date()) }
+  // The circle is drawn for the eye only, so it is hidden from the queries by default.
+  const circled = () =>
+    front()
+      .queryAllByTestId(/^season-day-.*-circle$/, { includeHiddenElements: true })
+      .map((circle) => circle.props.testID)
 
   it('opens the date question again from the finish, with nothing picked', async () => {
     await open('reveal', { answers: passed, lastStep: 'reveal' })
     expect(stackPath()).toEqual(['season?edit'])
-    expect(front().queryAllByTestId(/^season-day-.*-circle$/)).toEqual([])
+    expect(circled()).toEqual([])
     await press('first-run-primary-cta')
     expect(stackPath()).toEqual(['season?edit'])
     await press('season-choice-none')
@@ -272,6 +277,29 @@ describe('a saved date that has passed', () => {
     await open('about', { answers: passed, lastStep: 'about' })
     await press('first-run-primary-cta')
     expect(stackPath()).toEqual(['about', 'season?edit'])
+  })
+
+  it('drops the pick when its day comes while the date question is open', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 21, 23, 59, 59) })
+    try {
+      await open('season', { answers: { sportId: 'basketball' }, lastStep: 'season' })
+      await press('season-day-2026-12-22')
+      const next = () => front().getByTestId('first-run-primary-cta').props.accessibilityState
+      expect(circled()).toEqual(['season-day-2026-12-22-circle'])
+      expect(next()?.disabled).toBeFalsy()
+      await act(async () => {
+        jest.advanceTimersByTime(3000)
+      })
+      expect(circled()).toEqual([])
+      expect(next()?.disabled).toBe(true)
+      await press('season-day-2026-12-23')
+      expect(next()?.disabled).toBeFalsy()
+      await press('first-run-primary-cta')
+      expect(stackPath()).toEqual(['season', 'days'])
+      expect(answers()?.seasonStart).toBe('2026-12-23')
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })
 

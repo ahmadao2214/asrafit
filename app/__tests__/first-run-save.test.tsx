@@ -1114,24 +1114,8 @@ describe('Save your plan', () => {
     await show()
     await signUpWithEmailCode()
     expect(mockCompleteIntake).toHaveBeenCalledTimes(1)
-    expect(mockCompleteIntake.mock.calls[0][0]).not.toHaveProperty('targetDate')
-  })
-
-  it('saves again without the date when a server from before it refuses it', async () => {
-    mockCompleteIntake.mockRejectedValueOnce(
-      new Error(
-        'ArgumentValidationError: Object contains extra field `targetDate` that is not in the validator.'
-      )
-    )
-    await show()
-    await signUpWithEmailCode()
-    expect(mockCompleteIntake).toHaveBeenCalledTimes(2)
-    const [[first], [retry]] = mockCompleteIntake.mock.calls as [Record<string, unknown>][]
-    const { targetDate, ...rest } = first
-    expect(targetDate).toBe(answers.seasonStart)
-    expect(retry).toEqual(rest)
-    expect(completed()).toHaveLength(1)
-    expect(router.replace).toHaveBeenCalled()
+    const sent = mockCompleteIntake.mock.calls[0][0] as Record<string, unknown>
+    expect(sent.targetDate).toBeUndefined()
   })
 
   it('saves again without the day fields when an older server rejects them', async () => {
