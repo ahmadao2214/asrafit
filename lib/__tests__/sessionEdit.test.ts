@@ -243,7 +243,7 @@ describe('a log on rows that changed', () => {
       log: stored,
       base: stored,
       fresh: [0],
-      reopened: [],
+      reopened: [0],
       lost: false,
     })
     // Done here all the same: the set stays
@@ -252,7 +252,7 @@ describe('a log on rows that changed', () => {
       log: [done],
       base: stored,
       fresh: [],
-      reopened: [],
+      reopened: [0],
       lost: false,
     })
   })

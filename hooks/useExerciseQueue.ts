@@ -93,7 +93,7 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
   /**
    * The exercises themselves changed: their new order, with the lift in hand
    * kept in hand. Taken out, the one after it is. One ahead of it that joined,
-   * as before the cooldown, or was finished and got more sets (`reopened`),
+   * as before the cooldown, or was over and has open sets again (`reopened`),
    * comes first: nothing else would lead back to it. A reorder made here is
    * part of `next` already.
    */

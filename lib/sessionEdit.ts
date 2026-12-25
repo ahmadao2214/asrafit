@@ -222,8 +222,8 @@ export function ontoRows<T extends string>(
 /**
  * What an open workout does when its rows change under it: its own log and the
  * last one it saved, both on the new rows. `fresh`: the positions that start
- * over. `reopened`: those that were finished and have an open set now. `lost`:
- * a set logged here was for an exercise that is gone.
+ * over. `reopened`: those with an open set now that were finished, or skipped for
+ * their equipment. `lost`: a set logged here was for an exercise that is gone.
  */
 export function followRows<T extends string>({
   log,
@@ -259,9 +259,10 @@ export function followRows<T extends string>({
   return {
     log: moved,
     base: onto(base),
-    reopened: moved.flatMap((record, i) =>
-      isSameRow(log[i], i) && log[i].completed && !record.completed ? [i] : []
-    ),
+    reopened: moved.flatMap((record, i) => {
+      const wasOver = was[i]?.equipmentSkipped || (isSameRow(log[i], i) && log[i].completed)
+      return wasOver && !now[i]?.equipmentSkipped && !record.completed ? [i] : []
+    }),
     fresh: stored.flatMap((_, i) => (isSameRow(log[i], i) ? [] : [i])),
     lost: log.some((record, i) => !isSameRow(record, i) && !isSameLog(record, base?.[i])),
   }
