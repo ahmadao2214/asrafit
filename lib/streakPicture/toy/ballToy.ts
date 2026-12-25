@@ -5,8 +5,8 @@
 import { clamp, easeInOut, lerp, rgba, smooth, type Pen, type Point } from '../../boardInk'
 import { seeded } from '../../finish/shapes'
 import type { SportSlug } from '../../sportTokens'
-import { drawBall, flightOf, placeOf, restTurn } from '../ball'
-import { beforeEnd, drawAsh, drawFloor, drawMarks, drawSpark, type PictureBox } from '../fire'
+import { ballStrike, drawBall, flightOf, placeOf, restTurn } from '../ball'
+import { drawAsh, drawFlint, drawFloor, drawMarks, type PictureBox } from '../fire'
 import { drawFlame, drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from '../ink'
 import type { StreakLook } from '../look'
 import { REST, SETTLE } from '../play'
@@ -638,10 +638,7 @@ export class BallToy implements Toy {
     const colors = burns ? hotColors(this.colors, this.heat * (1 - landed)) : this.colors
     const path = this.path(landed)
     if (burns) this.drawFire(pen, path, landed, t, colors)
-    else if (look.marks) {
-      drawMarks(pen, path, look.marks, 2.8, 13, colors)
-      drawSpark(pen, beforeEnd(path, this.radius + 9), t, 1, this.box, colors)
-    }
+    else if (look.marks) drawMarks(pen, path, look.marks, 2.8, 13, colors)
     drawBursts(pen, this.bursts, t, colors, burns)
     if (this.rays > 0) drawRays(pen, [x, y], this.rays, colors, 40)
     for (const { x: gx, y: gy, size, age, life } of dust) {
@@ -651,6 +648,9 @@ export class BallToy implements Toy {
       pen.fill()
     }
     this.drawBall(pen, colors)
+    // However often it was hit on the way, its move ends once: back home
+    const struck = this.step === 'landed' ? this.time - this.wayBack.at - HOME : undefined
+    if (look.fire === 'none') drawFlint(pen, [ballStrike(this.box)], struck, look, this.box, colors)
   }
 
   /** Where it has been, the oldest of it rising like smoke, or its own trail once it is home. */

@@ -134,6 +134,7 @@ export class TuckToy extends AthleteToy {
     if (frame < LANDED && this.frame >= LANDED) {
       this.frame = LANDED
       this.land(0.4 + 3 * force, 0.012 + 0.13 * force)
+      this.finish(this.next)
     }
     if (this.frame < TUCK_END) return
     this.frame = 0

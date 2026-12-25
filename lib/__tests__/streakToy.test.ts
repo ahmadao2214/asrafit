@@ -203,8 +203,7 @@ describe('the ball', () => {
       return [...seen]
     }
     const chalk = [`rgba(${COLORS.words}`]
-    // Without the marks there is no spark either: what is left is what it throws
-    expect(colors({ ...LOOKS.first, marks: 0 })).toEqual(chalk)
+    expect(colors(LOOKS.first)).toEqual(chalk)
     expect(colors(LOOKS.out)).toEqual(chalk)
     expect(colors(LOOKS.burning).length).toBeGreaterThan(3)
   })
@@ -434,6 +433,7 @@ describe('an athlete in a finger’s hand', () => {
       toy.over(pen)
       return COLORS.fire.filter((color) => seen.has(color.replace(/ /g, '')))
     }
+    // Without marks, so that the one spark where it ends isn't there either
     expect(colors({ ...LOOKS.first, marks: 0 })).toEqual([])
     expect(colors(LOOKS.out)).toEqual([])
   })
@@ -451,6 +451,61 @@ describe('an athlete in a finger’s hand', () => {
       return toy.on || off.some((by) => Math.abs(by) > 0.01)
     })
     expect(stuck).toEqual([])
+  })
+})
+
+describe('the spark before the first week', () => {
+  /** The times it burns in one play: when each began and how long it was, in seconds. */
+  const sparks = (sport: SportSlug, look: StreakLook, play: 'taps' | 'hold' | 'taken away') => {
+    const toy = make(sport, look)
+    const { run, tap } = hand(toy)
+    let burns = false
+    const pen = new Proxy({} as Pen, {
+      get: () => () => ({}),
+      set: (_, key, value) => {
+        if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+        burns ||= COLORS.fire.some((fire) => String(value).replace(/ /g, '').includes(fire))
+        return true
+      },
+    })
+    const seen: boolean[] = []
+    const each = () => {
+      burns = false
+      toy.back(pen)
+      toy.over(pen)
+      seen.push(burns)
+    }
+    if (play === 'taps') {
+      for (let i = 0; i < 6; i++) {
+        tap()
+        run(0.1, each)
+      }
+    } else {
+      toy.down(toy.reach.x, toy.reach.y, 0)
+      run(1.5, each)
+      if (play === 'hold') toy.up(1.5)
+      else toy.cancel()
+    }
+    while (toy.on && seen.length < 1500) run(FRAME, each)
+    const starts = seen.flatMap((now, i) => (now && !seen[i - 1] ? [i * FRAME] : []))
+    return { starts, seconds: seen.filter(Boolean).length * FRAME }
+  }
+
+  it('is struck once where a play ends, however often it was tapped, and is gone at once', () => {
+    const wrong = ALL_SPORTS.flatMap((sport) =>
+      (['taps', 'hold', 'taken away'] as const).flatMap((play) => {
+        const { starts, seconds } = sparks(sport, LOOKS.first, play)
+        // Never while they are held, or while taps still come
+        const once = starts.length === 1 && starts[0] > (play === 'taps' ? 0.6 : 1.5)
+        return once && seconds > 0.2 && seconds < 0.6 ? [] : [[sport, play, starts, seconds]]
+      })
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it('is not there where a fire went out and nobody has trained', () => {
+    const lit = ALL_SPORTS.filter((sport) => sparks(sport, LOOKS.out, 'taps').starts.length)
+    expect(lit).toEqual([])
   })
 })
 

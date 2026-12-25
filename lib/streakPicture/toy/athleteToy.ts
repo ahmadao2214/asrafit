@@ -81,6 +81,8 @@ export abstract class AthleteToy implements Toy {
   protected t = REST
   /** Seconds since they last came to rest. */
   protected rested = 0
+  /** Seconds since their last move ended, for the spark it strikes before the first week. */
+  private ended: number | undefined
   private playing = false
   private room: Room
   private aura = 0
@@ -199,7 +201,8 @@ export abstract class AthleteToy implements Toy {
   get moment(): Moment {
     const act = this.now
     const flare = 1 + this.flares * (1 - Math.exp(-0.55 * this.flare))
-    return { ...act, power: act.power * (flare + 0.45 * clamp(this.heat / HEAT)) }
+    const power = act.power * (flare + 0.45 * clamp(this.heat / HEAT))
+    return { ...act, power, struck: this.ended }
   }
 
   get body(): Body {
@@ -243,6 +246,7 @@ export abstract class AthleteToy implements Toy {
     const px = this.inside(x)
     this.finger = { x: px, y, from: [px, y], since: at, moved: 0 }
     this.rested = 0
+    this.ended = undefined
     this.grab()
   }
 
@@ -289,6 +293,11 @@ export abstract class AthleteToy implements Toy {
     this.setting.felt(this.force > 0.3)
   }
 
+  /** Their move is over. One that leads straight into the next, or into a hold, strikes nothing. */
+  protected finish(more: boolean): void {
+    if (!more && !this.finger) this.ended = 0
+  }
+
   /** They came to rest: the fire dies down from here. */
   protected settle(): void {
     this.rested = 0
@@ -308,6 +317,7 @@ export abstract class AthleteToy implements Toy {
       return
     }
     this.time += dt
+    if (this.ended !== undefined) this.ended += dt
     const { charge } = this
     const cooling = (this.heat >= HEAT ? 0.75 : 0.5) * (this.rested > 1 ? 3 : 1)
     this.heat = Math.max(0, this.heat - dt * cooling)
@@ -350,6 +360,7 @@ export abstract class AthleteToy implements Toy {
   /** Exactly as it was before anybody touched it. */
   private rest(): void {
     this.playing = false
+    this.ended = undefined
     this.t = REST
     this.heat = this.flare = this.aura = this.rays = this.pulse = 0
     this.squash = this.squashing = this.force = 0

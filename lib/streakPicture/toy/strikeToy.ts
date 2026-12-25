@@ -142,6 +142,7 @@ export class StrikeToy extends AthleteToy {
       this.phase = 'standing'
       this.struck = 0
       this.land(this.strength, 0.012 + 0.15 * this.force)
+      this.finish(this.waiting > 0)
       if (!this.waiting) return
       this.waiting--
       this.pause = 0.11

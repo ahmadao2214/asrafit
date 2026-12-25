@@ -182,14 +182,17 @@ describe('the picture', () => {
     }
   })
 
-  it('has a spark from the first day trained, in every sport and at both sizes', () => {
+  it('strikes one brief spark where a first move ends, in every sport, and burns nowhere else', () => {
     const colors = streakColors('chalkboard', '#110c08')
-    const burns = (sport: SportSlug, small: boolean, marks: number) => {
-      const seen: string[] = []
+    const FRAME = 1 / 60
+    /** The times it showed fire, as stretches of [from, seconds]. */
+    const burnt = (sport: SportSlug, marks: number, { small = false, moves = true } = {}) => {
+      let burns = false
       const pen = new Proxy({} as Pen, {
         get: () => () => {},
         set: (_, key, value: string) => {
-          if (key === 'fillStyle' || key === 'strokeStyle') seen.push(value.replace(/ /g, ''))
+          if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+          burns ||= colors.fire.some((fire) => value.replace(/ /g, '').includes(fire))
           return true
         },
       })
@@ -197,13 +200,30 @@ describe('the picture', () => {
       const look: StreakLook = { fire: 'none', size: 0, marks }
       const box = small ? { width: 104, height: 68 } : { width: 390, height: 300 }
       const picture = streakPicture({ sport, look, ...box, small, colors, figure })
-      picture.back(pen, new StreakPlay(moveOf(sport), false).moment)
-      return seen.some((color) => color.includes(colors.fire[0].replace(/ /g, '')))
+      const play = new StreakPlay(moveOf(sport), moves)
+      const seen: [number, number][] = []
+      let before = false
+      for (let i = 0; i < 6 * 60; i++) {
+        burns = false
+        picture.back(pen, play.moment)
+        if (burns && !before) seen.push([i * FRAME, 0])
+        if (burns) seen[seen.length - 1][1] += FRAME
+        before = burns
+        play.advance(FRAME)
+      }
+      return seen
     }
-    for (const small of [true, false]) {
-      expect(ALL_SPORTS.filter((sport) => !burns(sport, small, 1))).toEqual([])
-      expect(ALL_SPORTS.filter((sport) => burns(sport, small, 0))).toEqual([])
-    }
+    const wrong = ALL_SPORTS.filter((sport) => {
+      const [first, ...more] = burnt(sport, 1)
+      return !first || more.length > 0 || first[0] < 0.2 || first[1] < 0.2 || first[1] > 0.5
+    })
+    expect(wrong).toEqual([])
+    const lit = ALL_SPORTS.filter((sport) =>
+      [burnt(sport, 0), burnt(sport, 1, { small: true }), burnt(sport, 1, { moves: false })].some(
+        ({ length }) => length > 0
+      )
+    )
+    expect(lit).toEqual([])
   })
 
   it.each(['standard', 'female'] as const)('is a campfire on hold, %s', (athlete) => {

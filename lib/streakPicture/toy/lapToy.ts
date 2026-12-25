@@ -134,6 +134,7 @@ export class LapToy extends AthleteToy {
     this.phase = 'waiting'
     this.squashing = 0.5
     this.settle()
+    this.finish(this.next)
     if (this.finger) this.grab()
     if (!this.next) return
     this.next = false
