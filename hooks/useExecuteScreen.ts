@@ -226,7 +226,8 @@ export function useExecuteScreen(
   const changeToShow = useRef(false)
   const { next } = execution
   const goNext = useCallback(() => {
-    if (stageRef.current === 'leaving') return
+    // Also the second of two quick presses, when the first one opened something
+    if (stageRef.current !== 'lift') return
     endRest()
     if (queue.isLast) {
       // It may add an exercise: show it once, still saving, before the workout ends without it.
