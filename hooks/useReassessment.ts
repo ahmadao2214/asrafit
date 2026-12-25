@@ -295,6 +295,7 @@ export function useDecisionStep(): StepState<ReassessmentScreenProps> {
       phase: pending.phase,
       nextPhase: pending.nextPhase,
       isFullCycleComplete: pending.isFullCycleComplete,
+      startsAfterDate: pending.startsAfterDate,
       completedSessions: pending.completedSessions,
       plannedSessions: pending.plannedSessions,
       felt: feltLine(answers),

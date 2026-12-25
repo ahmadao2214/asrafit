@@ -171,13 +171,13 @@ export function trainingDaysNow(program: DaysProgram, intake: DaysIntake, today:
  * has a planned workout finished or one under way either, since the days carry
  * on through those too, and it isn't a week the program is part of the way
  * through. A week under days changed before starts on its recorded date, so it
- * is under way from then, even before its first workout. `hasRoomFrom` can put
+ * is under way from then, even before its first workout. `fitsFrom` can put
  * the change off by a week. Undefined when the phase has no such week.
  */
 function firstNewWeek(
   input: ChangeInput,
   schedule: TrainingSchedule,
-  hasRoomFrom: (first: ProgramWeek) => boolean
+  fitsFrom: (first: ProgramWeek) => boolean
 ): ProgramWeek | undefined {
   const { program, today } = input
   if (program.reassessmentPendingForPhase) return undefined
@@ -196,7 +196,7 @@ function firstNewWeek(
       ...slots.flatMap((slot) => moved.get(slotKey(slot)) ?? []),
     ]
     const untouched = !input.finishedWeeks.has(week) && dates.every((date) => date > today)
-    if (untouched && hasRoomFrom({ phase, week })) return { phase, week }
+    if (untouched && fitsFrom({ phase, week })) return { phase, week }
   }
   return undefined
 }
@@ -658,7 +658,10 @@ export function planTrainingDaysChange(input: ChangeInput) {
   const schedule = trainingSchedule(program, intake)
   const phase = program.currentPhase
   const startingAt = (first: ProgramWeek) => {
-    const startDate = weekStartDate(program, schedule, first)
+    // The weeks of a plan for a date are counted to that date, so they never shift
+    const startDate = program.weekPlan
+      ? isoDate(schedule.weekStart(first))
+      : weekStartDate(program, schedule, first)
     // A phase begun by a check-in can start in a week already trained in, and
     // the streak judges that week by the days before it
     const checkInAt =
@@ -679,9 +682,15 @@ export function planTrainingDaysChange(input: ChangeInput) {
     const changed = { trainingDaySets, nextPhaseDays: undefined }
     return { startDate, changed, after: trainingSchedule({ ...program, ...changed }, intake) }
   }
-  const first = firstNewWeek(input, schedule, (week) =>
-    hasRoom(input, startingAt(week).after, week)
-  )
+  const first = firstNewWeek(input, schedule, (week) => {
+    const { startDate, after } = startingAt(week)
+    // A week counted to a date can have begun already: then its new workouts all
+    // have to be ahead, and there has to be one
+    const isAhead =
+      startDate > today ||
+      (after.workoutsInWeek(week) > 0 && isoDate(after.dateOf({ ...week, day: 1 })) > today)
+    return isAhead && hasRoom(input, after, week)
+  })
   const next = nextDays(program)
   const current = trainingDaysNow(program, intake, today)
 
@@ -729,6 +738,8 @@ export function planTrainingDaysChange(input: ChangeInput) {
   }
 
   const { startDate, changed, after } = startingAt(first)
+  // In a week that has begun, they show from their first workout
+  const startsOn = startDate > today ? startDate : isoDate(after.dateOf({ ...first, day: 1 }))
   const inForce = weeksFrom(first, schedule).every((week) =>
     sameDays(schedule.trainingDays(week), days)
   )
@@ -745,7 +756,7 @@ export function planTrainingDaysChange(input: ChangeInput) {
       fitted,
       shown: {
         waitsForCheckIn: false,
-        firstWeek: { ...first, startDate, endDate: isoAfter(startDate, 6) },
+        firstWeek: { ...first, startDate: startsOn, endDate: isoAfter(startDate, 6) },
         ...compareWeeks(
           now.view(first).map(withWeekday),
           fitted.view(first).map(withWeekday),

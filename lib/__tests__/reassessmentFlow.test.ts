@@ -109,6 +109,7 @@ describe('the pending block', () => {
       phase: 'Build',
       nextPhase: 'Train',
       isFullCycleComplete: false,
+      startsAfterDate: false,
       completedSessions: 14,
       plannedSessions: 16,
       weeksInBlock: 4,
@@ -225,6 +226,22 @@ describe('the choice', () => {
         skillLevelUp: 'Advanced',
       }).supporting
     ).toBe('A new cycle draws onto your board today. Your skill level goes up to Advanced.')
+  })
+
+  it('says the full plan waits when the athlete’s date is still ahead', () => {
+    expect(
+      nextStepLine({
+        phase: 'Sharpen',
+        nextPhase: 'Build',
+        isFullCycleComplete: true,
+        startsAfterDate: true,
+        maxesUpdated: false,
+        skillLevelUp: null,
+      })
+    ).toEqual({
+      label: 'Move on to Build',
+      supporting: 'Your full plan starts after your date.',
+    })
   })
 
   it('labels the confirm button with what happens', () => {

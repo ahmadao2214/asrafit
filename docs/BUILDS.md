@@ -241,7 +241,13 @@ and `today` and `timezoneOffsetMinutes` on `completeReassessment` and
 `user_programs.cycleStartedAt` in the schema, and the code that reads `weekPlan`
 (`convex/weekPlan.ts`): a plan can have 3, 4 and 4 weeks, or no Build at all, and
 older functions would show it 4 weeks of each phase. To stop making new plans
-this way, deploy `completeIntake` without `newPlanForDate`; saved ones go on.
+this way, have `completeIntake` save only the `targetDate` that `newPlanForDate`
+returns, without its weeks, and start those plans on Build in week 1. Don't take
+`newPlanForDate` out: it is also what checks and saves the date. A plan with a
+date and no weeks gets weeks at its next check-in, so `blockAfterCheckIn`
+(`convex/peakPlan.ts`) has to return `next` for it too. Saved plans go on as they
+are. The app previews the plan with its own copy of the rule, so publish an update
+without it as well.
 
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only

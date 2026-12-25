@@ -184,5 +184,18 @@ describe('the finish of a plan for a date', () => {
     expect(words('headline')).toBe('10 days to January\u00a01')
     expect(phaseNames()).toEqual(['Build'])
     expect(words('cue')).toBe('Light workouts until your date. Your full plan starts after.')
+    expect(at('preview-week')).toBeTruthy()
+  })
+
+  it.each([
+    ['tomorrow', '2026-12-23', [1, 3, 5]],
+    ['in two days, with today no training day', '2026-12-24', [1, 5]],
+  ])('says to rest until a date %s, with no week to preview', (_, seasonStart, trainingDays) => {
+    show({ ...adult, seasonStart, trainingDays })
+    expect(words('cue')).toBe('Rest until your date. Your full plan starts after.')
+    expect(screen.queryByTestId('reveal-preview-week')).toBeNull()
+    expect(screen.queryByText('·', hidden)).toBeNull()
+    expect(at('edit-answers')).toBeTruthy()
+    expect(at('save-plan')).toBeTruthy()
   })
 })

@@ -211,11 +211,20 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
         .filter((w) => w.phase === phase && !w.loggedOnly)
         .map((w) => `${on} ${w.name}${w.isCompleted ? ' done' : ''}`)
     )
-  const today = (date: string) => me.query(api.scheduleOverrides.getTodayWorkout, on(date))
-  const start = async (date: string) => {
-    const workout = (await today(date))!
+  const today = (date: string, hour?: number) =>
+    me.query(api.scheduleOverrides.getTodayWorkout, on(date, hour))
+  /** Starts Today's workout, or the one of this name, opened from Program. */
+  const start = async (date: string, name?: string) => {
+    const workout = name
+      ? await t.run((ctx) =>
+          ctx.db
+            .query('program_templates')
+            .filter((q) => q.eq(q.field('name'), name))
+            .first()
+        )
+      : await today(date)
     const { sessionId } = await me.mutation(api.gppWorkoutSessions.startSession, {
-      templateId: workout._id,
+      templateId: workout!._id,
       ...on(date),
     })
     return sessionId
@@ -240,13 +249,53 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
   }
   const status = async (date: string) =>
     (await me.query(api.userPrograms.getReassessmentStatus, on(date)))!
-  const checkIn = (date: string, decision: 'move_on' | 'repeat' = 'move_on') =>
+  const checkIn = (date: string, decision: 'move_on' | 'repeat' = 'move_on', hour?: number) =>
     me.mutation(api.userPrograms.completeReassessment, {
       phaseDifficulty: 'just_right',
       maxesUpdated: false,
       decision,
-      ...on(date),
+      ...on(date, hour),
     })
+  /**
+   * What an athlete who trains every workout and checks in at once gets: the workout
+   * Today offers each day, up to `until`. They train at noon and check in at two, so
+   * a check-in never shares its time with a workout.
+   */
+  const follow = async (until: string, trains: (date: string) => boolean = () => true) => {
+    const days: { date: string; workout: string | null; checkedIn: boolean }[] = []
+    for (let date = START; date <= until; date = plus(date, 1)) {
+      const offered = await today(date, 9)
+      const workout = offered && !offered.done ? offered.name : null
+      if (workout && trains(date)) await finish(await start(date))
+      const { reassessmentPending: checkedIn } = await status(date)
+      if (checkedIn) await checkIn(date, 'move_on', 14)
+      days.push({ date, workout, checkedIn })
+    }
+    return days
+  }
+  /** Saves new training days, the way the sheet does when nothing was moved. */
+  const changeDays = async (date: string, days: number[]) => {
+    const args = { days, ...on(date) }
+    const choice = await me.query(api.trainingDaysChange.previewTrainingDays, args)
+    if (choice.status !== 'ready') throw new Error(choice.status)
+    const { fingerprint, firstWeek } = choice.preview
+    const saved = await me.mutation(api.trainingDaysChange.saveTrainingDays, {
+      ...args,
+      answers: [],
+      fingerprint,
+    })
+    expect(saved.status).toBe('saved')
+    return firstWeek
+  }
+  /** Every open workout on the calendar: its date and the share of the sets it trains. */
+  const doses = async (date: string) => {
+    const saved = await program()
+    return Object.entries((await calendar(date)).calendarData).flatMap(([on, day]) =>
+      day.workouts
+        .filter((w) => !w.isCompleted)
+        .map((w) => ({ on, sets: SETS[templateWeekAt(saved, w)!] }))
+    )
+  }
   /** The marker the last workout of the current phase leaves. */
   const endPhase = async () => {
     const { _id, currentPhase } = await program()
@@ -265,6 +314,9 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
     trainFrom,
     status,
     checkIn,
+    follow,
+    changeDays,
+    doses,
     endPhase,
   }
 }
@@ -421,13 +473,13 @@ describe('the check-in of a plan with a date', () => {
     const { workouts, calendar, start, finish } = await athlete({ targetDate: '2027-03-29' })
     // On plan there is a locked workout three days before the date, and none after
     expect((await workouts('2027-01-05', 'SSP')).at(-1)).toBe('2027-03-26 SSP W4D3')
-    for (const [done, left] of [
+    for (const [done, name, left] of [
       // Train would start on March 25. Friday the 26th is its only day left.
-      ['2027-03-24', ['2027-03-26 SPP W1D1']],
-      ['2027-03-28', []],
-      ['2027-04-05', []],
+      ['2027-03-24', 'GPP W1D1', ['2027-03-26 SPP W1D1']],
+      ['2027-03-28', 'GPP W1D2', []],
+      ['2027-04-05', 'GPP W1D3', []],
     ] as const) {
-      await finish(await start(done))
+      await finish(await start(done, name))
       expect(await workouts(done, 'SPP')).toEqual(left)
       expect(await workouts(done, 'SSP')).toEqual([])
     }
@@ -594,6 +646,249 @@ describe('the check-in of a plan with a date', () => {
     await checkIn('2027-02-15')
     expect(await read()).toEqual(before)
   })
+})
+
+describe('the days around the date', () => {
+  it.each([
+    ['Train and Sharpen', 56, '3+', [1, 3, 5]],
+    ['Sharpen for five weeks', 35, '1-2', [1, 3, 5]],
+    ['Sharpen, light only', 10, '1-2', [1, 3, 5]],
+    ['Sharpen, training every day', 36, '3+', [0, 1, 2, 3, 4, 5, 6]],
+    ['Build', 35, 'new', [1, 3, 5]],
+    ['all three phases', 84, '3+', [1, 3, 5]],
+  ] as const)(
+    'are rest after the last workout and its check-in: %s',
+    async (_, days, strengthTrainingExperience, selectedTrainingDays) => {
+      const targetDate = plus(START, days)
+      const { follow, program } = await athlete({
+        targetDate,
+        strengthTrainingExperience,
+        selectedTrainingDays: [...selectedTrainingDays],
+      })
+      const all = await follow(plus(targetDate, 7))
+      const last = all.findLast((day) => day.checkedIn)!.date
+      expect(last < plus(targetDate, -1)).toBe(true)
+      const after = all.filter((day) => day.date > last)
+      // The first training day after the date opens the full plan, and nothing before it
+      const opens = [1, 2, 3, 4, 5, 6, 7]
+        .map((n) => plus(targetDate, n))
+        .find((date) =>
+          (selectedTrainingDays as readonly number[]).includes(parseDate(date).getDay())
+        )
+      expect(after.find((day) => day.workout)).toMatchObject({ date: opens, workout: 'GPP W1D1' })
+      expect((await program()).weekPlan).toBeUndefined()
+    }
+  )
+
+  it.each([
+    [1, [2, 4, 6]],
+    [8, [1, 3, 5]],
+    [10, [1, 3, 5]],
+    [13, [0, 3]],
+  ])(
+    'the full plan starts on the first training day after a date %i days away',
+    async (days, selectedTrainingDays) => {
+      const targetDate = plus(START, days)
+      const { follow } = await athlete({ targetDate, selectedTrainingDays })
+      const all = await follow(plus(targetDate, 9))
+      const isTraining = (date: string) => selectedTrainingDays.includes(parseDate(date).getDay())
+      const opens = all.find((day) => day.date > targetDate && isTraining(day.date))!.date
+      expect(all.find((day) => day.date > targetDate && day.workout)).toMatchObject({
+        date: opens,
+        workout: 'GPP W1D1',
+      })
+    }
+  )
+
+  it('a missed light workout is off Today, and the check-in opens the day after the date', async () => {
+    const targetDate = plus(START, 10) // Thursday, January 14
+    const { status, today, checkIn, program, start, finish } = await athlete({ targetDate })
+    // They train the first week, then miss Monday the 11th
+    for (let date = START; date <= plus(START, 4); date = plus(date, 1))
+      if ((await today(date))?.done === false) await finish(await start(date))
+    expect((await today('2027-01-12'))?.name).toBe('GPP W4D1')
+    for (const date of ['2027-01-13', targetDate]) {
+      expect(await today(date)).toBeNull()
+      expect((await status(date)).reassessmentPending).toBe(false)
+      await expect(checkIn(date)).rejects.toThrow('No reassessment pending')
+    }
+    // At one minute past midnight where the athlete is
+    const after = plus(targetDate, 1)
+    expect(await today(after, 1 / 60)).toBeNull()
+    expect(await status(after)).toMatchObject({
+      reassessmentPending: true,
+      pendingForPhase: 'GPP',
+      nextPhase: 'GPP',
+      isFullCycleComplete: true,
+      startsAfterDate: false,
+      completionStats: { expected: 4, completed: 3 },
+    })
+    await checkIn(after)
+    expect((await program()).weekPlan).toBeUndefined()
+    // Friday is a training day, so the full plan opens on it
+    expect((await today(after, 15))?.name).toBe('GPP W1D1')
+  })
+
+  it('an older copy of the app, which sends no day, gets the check-in once the date is over everywhere', async () => {
+    const targetDate = plus(START, 10)
+    const { me, on } = await athlete({ targetDate })
+    const pending = async () =>
+      (await me.query(api.userPrograms.getReassessmentStatus, {}))!.reassessmentPending
+    on(plus(targetDate, 1), 5) // 11:00 UTC: still the date at UTC-12
+    expect(await pending()).toBe(false)
+    on(plus(targetDate, 1), 7)
+    expect(await pending()).toBe(true)
+  })
+
+  it('a workout already open, one picked for today and one moved to it still show', async () => {
+    const targetDate = plus(START, 10)
+    const { t, me, on, program, today, start } = await athlete({ targetDate })
+    const missed = (await today('2027-01-12'))!
+    const free = plus(targetDate, -1)
+    expect(await today(free)).toBeNull()
+    const { _id, userId } = await program()
+    const move = { phase: 'GPP' as const, week: 1, day: 2, dateISO: free }
+    const overrides = await t.run((ctx) =>
+      ctx.db.insert('user_schedule_overrides', {
+        userId,
+        userProgramId: _id,
+        slotOverrides: [],
+        dateOverrides: [move],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+    )
+    expect((await today(free))?.name).toBe('GPP W4D2')
+    await t.run((ctx) => ctx.db.patch(overrides, { dateOverrides: [] }))
+    expect(await today(free)).toBeNull()
+    on(free)
+    await me.mutation(api.scheduleOverrides.setTodayFocus, { templateId: missed._id })
+    expect((await today(free))?.name).toBe(missed.name)
+    await start(free)
+    expect((await today(targetDate))?.name).toBe(missed.name)
+  })
+
+  it('a phase repeated after the date goes on as usual', async () => {
+    const targetDate = plus(START, 10)
+    const { today, status, checkIn } = await athlete({ targetDate })
+    const after = plus(targetDate, 4) // A Monday
+    await checkIn(after, 'repeat')
+    expect((await status(after)).reassessmentPending).toBe(false)
+    expect((await today(after, 15))?.name).toBe('GPP W4D1')
+  })
+
+  it('an early finish says the full plan waits for the date', async () => {
+    const { trainFrom, status } = await athlete({ targetDate: plus(START, 35) })
+    await trainFrom(START, plus(START, 33))
+    expect(await status(plus(START, 33))).toMatchObject({
+      reassessmentPending: true,
+      isFullCycleComplete: true,
+      startsAfterDate: true,
+    })
+    expect(await status(plus(START, 36))).toMatchObject({ startsAfterDate: false })
+  })
+
+  it('a plan saved before its weeks were shared out trains as before up to its check-in', async () => {
+    const old = {
+      weekPlan: undefined,
+      cycleStartedAt: undefined,
+      weeksPerPhase: 2,
+      totalProgramWeeks: 6,
+      currentPhase: 'GPP' as const,
+      sppUnlockedAt: undefined,
+      sspUnlockedAt: undefined,
+    }
+    const upTo = plus(START, 13)
+    const run = async (targetDate?: string) => {
+      const { t, program, follow } = await athlete({ targetDate, strengthTrainingExperience: '3+' })
+      const { _id } = await program()
+      await t.run((ctx) => ctx.db.patch(_id, old))
+      return { days: await follow(upTo), after: await program() }
+    }
+    const dated = await run(plus(START, 56))
+    const undated = await run()
+    expect(dated.days).toEqual(undated.days)
+    expect(dated.days.filter((day) => day.workout)).toHaveLength(6)
+    expect(undated.after).toMatchObject({ currentPhase: 'SPP', weeksPerPhase: 2 })
+    // From the check-in on, the weeks left lead up to the date
+    expect(dated.after.weekPlan).toEqual({ GPP: [1, 4], SPP: [1, 2, 4], SSP: [1, 2, 4] })
+  })
+})
+
+describe('new training days in a plan for a date', () => {
+  const changes = [
+    [
+      [1, 3, 5],
+      [2, 4],
+    ],
+    [
+      [3, 5],
+      [1, 3, 5],
+    ],
+    [[5], [1, 2, 4, 5]],
+    [[6], [0, 3]],
+    [
+      [1, 3, 5],
+      [0, 1, 2, 3, 4, 5, 6],
+    ],
+    [
+      [4, 6],
+      [1, 3, 5],
+    ],
+  ]
+
+  /** What a change breaks: a workout too close to the date, a last week that isn't light, one in the past. */
+  const broken = async (
+    { doses }: Pick<Awaited<ReturnType<typeof athlete>>, 'doses'>,
+    on: string,
+    targetDate: string
+  ) => {
+    const open = await doses(on)
+    return open
+      .filter(
+        (w) =>
+          w.on >= plus(targetDate, -1) ||
+          (w.on >= plus(targetDate, -7) && w.sets !== 60) ||
+          w.on < on
+      )
+      .map((w) => `${w.on} at ${w.sets}%`)
+  }
+
+  it.each(['3+', 'new'] as const)(
+    'keep the last week light and the days before the date free, for every change (%s)',
+    async (strengthTrainingExperience) => {
+      const wrong: string[] = []
+      for (const days of [15, 22, 28, 29, 30, 34, 35, 36, 56, 57, 84])
+        for (const [from, to] of changes) {
+          const targetDate = plus(START, days)
+          const me = await athlete({
+            targetDate,
+            strengthTrainingExperience,
+            selectedTrainingDays: from,
+          })
+          await me.changeDays(START, to)
+          const found = await broken(me, START, targetDate)
+          if (found.length) wrong.push(`${days} days, ${from} to ${to}: ${found}`)
+        }
+      expect(wrong).toEqual([])
+    }
+  )
+
+  it.each([
+    // Friday to Monday, Tuesday, Thursday and Friday: Tuesday the 5th has both behind it
+    ['2027-01-05', 35, [5], [1, 2, 4, 5], 2, '2027-01-11'],
+    // Thursday is ahead, so this week takes the new days
+    ['2027-01-05', 35, [5], [4, 6], 1, '2027-01-07'],
+    ['2027-01-04', 30, [3, 5], [2, 4, 6], 1, '2027-01-05'],
+  ])(
+    'on %s start in a week whose workouts are all ahead',
+    async (on, days, from, to, week, starts) => {
+      const targetDate = plus(START, days)
+      const me = await athlete({ targetDate, selectedTrainingDays: from })
+      expect(await me.changeDays(on, to)).toMatchObject({ phase: 'GPP', week, startDate: starts })
+      expect(await broken(me, on, targetDate)).toEqual([])
+    }
+  )
 })
 
 describe('a plan with no date', () => {

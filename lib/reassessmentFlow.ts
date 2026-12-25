@@ -134,6 +134,8 @@ export interface PendingCheckIn {
   phase: PhaseName
   nextPhase: PhaseName
   isFullCycleComplete: boolean
+  /** The athlete's date is still ahead, and the new cycle starts after it. */
+  startsAfterDate: boolean
   completedSessions: number
   plannedSessions: number
   /** Weeks in the block that just ended, when known. */
@@ -147,6 +149,8 @@ interface StatusShape {
   pendingForPhase: string | null
   nextPhase: string | null
   isFullCycleComplete: boolean
+  /** A server from before plans fit their date doesn't send it. */
+  startsAfterDate?: boolean
   canUpgradeSkillLevel: boolean
   nextSkillLevel: string | null
   completionStats: { expected: number; completed: number; weeksPerPhase?: number } | null
@@ -160,6 +164,7 @@ export function pendingCheckInFrom(status: StatusShape | null | undefined): Pend
     phase,
     nextPhase: status.nextPhase ? phaseNameOf(status.nextPhase) : phase,
     isFullCycleComplete: status.isFullCycleComplete,
+    startsAfterDate: status.startsAfterDate ?? false,
     // Never more than planned: some plans hold more distinct workouts than weeks × days ("15 of 12")
     completedSessions: Math.min(
       status.completionStats?.completed ?? 0,
@@ -295,6 +300,8 @@ export interface NextStepContext {
   phase: PhaseName
   nextPhase: PhaseName
   isFullCycleComplete: boolean
+  /** The new cycle waits for the athlete's date to pass. */
+  startsAfterDate?: boolean
   /** The athlete saved a new max on the step before. */
   maxesUpdated: boolean
   /** The level moving on raises the athlete to, if it does. */
@@ -306,9 +313,11 @@ export interface NextStepContext {
  * Repeat choice, so this is a statement, not a pick.
  */
 export function nextStepLine(ctx: NextStepContext): { label: string; supporting: string } {
-  const draws = ctx.isFullCycleComplete
-    ? 'A new cycle draws onto your board today.'
-    : `${ctx.nextPhase} draws onto your board today.`
+  const draws = ctx.startsAfterDate
+    ? 'Your full plan starts after your date.'
+    : ctx.isFullCycleComplete
+      ? 'A new cycle draws onto your board today.'
+      : `${ctx.nextPhase} draws onto your board today.`
   const raise = ctx.skillLevelUp ? ` Your skill level goes up to ${ctx.skillLevelUp}.` : ''
   return { label: `Move on to ${ctx.nextPhase}`, supporting: `${draws}${raise}` }
 }

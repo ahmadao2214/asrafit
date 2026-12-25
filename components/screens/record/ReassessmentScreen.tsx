@@ -30,6 +30,8 @@ export interface ReassessmentScreenProps {
   nextPhase?: PhaseName
   /** The block was Sharpen, so moving on starts a new cycle. */
   isFullCycleComplete?: boolean
+  /** The athlete's date is still ahead, and the new cycle starts after it. */
+  startsAfterDate?: boolean
   /** Sessions trained in the phase just finished. */
   completedSessions?: number
   /** Sessions planned in that phase. */
@@ -72,6 +74,7 @@ export function ReassessmentScreen({
   phase = 'Build',
   nextPhase = 'Train',
   isFullCycleComplete = false,
+  startsAfterDate = false,
   completedSessions = 10,
   plannedSessions = 10,
   felt = 'Just right · Moderate energy',
@@ -87,7 +90,14 @@ export function ReassessmentScreen({
   testID = 'reassessment',
 }: ReassessmentScreenProps) {
   const headline = reassessmentHeadline(phase, completedSessions, plannedSessions)
-  const next = nextStepLine({ phase, nextPhase, isFullCycleComplete, maxesUpdated, skillLevelUp })
+  const next = nextStepLine({
+    phase,
+    nextPhase,
+    isFullCycleComplete,
+    startsAfterDate,
+    maxesUpdated,
+    skillLevelUp,
+  })
   const locked = saving || confirmed !== null
 
   return (

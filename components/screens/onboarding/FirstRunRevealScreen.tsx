@@ -135,6 +135,8 @@ function aboutSummary({
 
 /** For a date under two weeks away, in place of the words about the moves. */
 const LIGHT_ONLY_LINE = 'Light workouts until your date. Your full plan starts after.'
+/** For a date so close that no workout fits before it. */
+const REST_LINE = 'Rest until your date. Your full plan starts after.'
 
 const OUT = Easing.out(Easing.quad)
 const CUE_FADE_MS = 140
@@ -438,6 +440,7 @@ function FirstRunReveal({
     now: today,
   })
   const { skillLevel, sessionCount, headline } = plan
+  const hasNoWorkouts = plan.isLightOnly && sessionCount === 0
   const phases = buildPhaseSpecs({ ...plan, trainingDays, now: today })
   const sessions = buildWeek1Sessions({ trainingDays, templates, now: today, sessionCount })
   const phaseColors = phases.map((phase) => phaseMarker(slug, scheme, phase.name).hex)
@@ -691,7 +694,11 @@ function FirstRunReveal({
             {headline}
           </Display>
           <CueLine testID={`${testID}-cue`}>
-            {plan.isLightOnly ? LIGHT_ONLY_LINE : payoffCueLine(slug, cue, plan.endsInTime)}
+            {hasNoWorkouts
+              ? REST_LINE
+              : plan.isLightOnly
+                ? LIGHT_ONLY_LINE
+                : payoffCueLine(slug, cue, plan.endsInTime)}
           </CueLine>
           <XStack gap="$2" pt="$1" testID={`${testID}-phases`}>
             {phases.map((spec, i) => {
@@ -724,14 +731,18 @@ function FirstRunReveal({
           testID={`${testID}-save-plan`}
         />
         <XStack justify="center" items="center" flexWrap="wrap" columnGap="$3">
-          <TextAction
-            label="Preview Week 1"
-            onPress={() => setSheet('week')}
-            testID={`${testID}-preview-week`}
-          />
-          <Supporting aria-hidden accessible={false}>
-            ·
-          </Supporting>
+          {hasNoWorkouts ? null : (
+            <>
+              <TextAction
+                label="Preview Week 1"
+                onPress={() => setSheet('week')}
+                testID={`${testID}-preview-week`}
+              />
+              <Supporting aria-hidden accessible={false}>
+                ·
+              </Supporting>
+            </>
+          )}
           <TextAction
             label="Edit answers"
             onPress={() => setSheet('answers')}

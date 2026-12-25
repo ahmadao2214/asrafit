@@ -30,6 +30,7 @@ import {
   hasDayRecord,
   parseDate,
   PHASES,
+  trainingSchedule,
   weeksOfWorkouts,
   workoutCounts,
   type ChangedSlots,
@@ -1305,21 +1306,42 @@ export async function userTrainingYears(ctx: QueryCtx, userId: Id<'users'>): Pro
   return trainingYears(await intakesOf(ctx, userId), Date.now())
 }
 
-/** The date is over wherever the athlete is: its last hour is at UTC-12. */
-const isDateOver = ({ targetDate }: Doc<'user_programs'>, now: number) =>
-  targetDate !== undefined &&
-  new Date(now - 12 * 60 * 60 * 1000).toISOString().slice(0, 10) > targetDate
+/**
+ * Whether the athlete's date ended the current phase: it led up to the date, and
+ * the date is over. Without the athlete's own day it is over once it is
+ * everywhere: its last hour is at UTC-12.
+ */
+function endedByDate(
+  program: Doc<'user_programs'>,
+  intake: Doc<'intake_responses'> | null,
+  day: AthleteDay = {}
+) {
+  const { targetDate, currentPhase } = program
+  if (!program.weekPlan || !targetDate) return false
+  const today = possibleDay(day).today ?? possibleDay({ timezoneOffsetMinutes: 720 }).today!
+  return (
+    today > targetDate &&
+    trainingSchedule(program, intake).freeFromIn({ phase: currentPhase, week: 1 }) !== undefined
+  )
+}
 
-/** The phase whose check-in is due, if one is. */
-export async function pendingCheckIn(ctx: QueryCtx, program: Doc<'user_programs'>) {
+/**
+ * The phase whose check-in is due, if one is: all its workouts are done, or the
+ * athlete's date ended it, whatever they missed.
+ */
+export async function pendingCheckIn(
+  ctx: QueryCtx,
+  program: Doc<'user_programs'>,
+  day?: AthleteDay
+) {
   if (program.reassessmentPendingForPhase) return program.reassessmentPendingForPhase
   const intake = await ctx.db.get(program.intakeResponseId)
+  if (endedByDate(program, intake, day)) return program.currentPhase
   const checkIn = blockCheckInCreationTime(program, intake)
   const counts = workoutCounts(program, intake)
   const expected = counts.workoutsInPhase(program.currentPhase)
   // Too close to the date for a workout: nothing to check in on until it is over
-  if (program.weekPlan && expected === 0)
-    return isDateOver(program, Date.now()) ? program.currentPhase : undefined
+  if (program.weekPlan && expected === 0) return undefined
   const sessions = await ctx.db
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) =>
@@ -1383,13 +1405,15 @@ async function checkInCount(
   ctx: QueryCtx,
   program: Doc<'user_programs'>,
   intake: Doc<'intake_responses'> | null,
-  phase: Doc<'user_programs'>['currentPhase']
+  phase: Doc<'user_programs'>['currentPhase'],
+  day: AthleteDay
 ) {
   const counts = workoutCounts(program, intake)
   const expected = counts.workoutsInPhase(phase)
-  // Without a marker, pendingCheckIn already verified every scheduled slot.
-  // Recounting snapshots would drop older completions with no snapshot.
-  if (!program.reassessmentPendingForPhase) return expected
+  // Without a marker, pendingCheckIn already verified every scheduled slot,
+  // unless the date ended the phase. Recounting snapshots would drop older
+  // completions with no snapshot.
+  if (!program.reassessmentPendingForPhase && !endedByDate(program, intake, day)) return expected
   const sessions = await ctx.db
     .query('gpp_workout_sessions')
     .withIndex('by_user_program', (q) => q.eq('userProgramId', program._id))
@@ -1438,7 +1462,7 @@ export const getReassessmentStatus = query({
 
     if (!program) return null
 
-    const pendingPhase = await pendingCheckIn(ctx, program)
+    const pendingPhase = await pendingCheckIn(ctx, program, args)
     if (!pendingPhase) {
       return {
         reassessmentPending: false,
@@ -1455,17 +1479,18 @@ export const getReassessmentStatus = query({
     // Calculate completion stats
     const intake = await ctx.db.get(program.intakeResponseId)
     const answers = await intakesOf(ctx, user._id)
+    const today = athleteToday(possibleDay(args))
     const next = blockAfterCheckIn({
       program,
       intake,
       completed: pendingPhase,
       newer: isNewer(program, intake, answers),
-      today: athleteToday(possibleDay(args)),
+      today,
     })
     const { weeksIn, workoutsInPhase } = workoutCounts(program, intake)
     const expectedWorkouts = workoutsInPhase(pendingPhase)
 
-    const completedCount = await checkInCount(ctx, program, intake, pendingPhase)
+    const completedCount = await checkInCount(ctx, program, intake, pendingPhase, args)
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count completed reassessments for skill upgrade criteria
@@ -1496,6 +1521,13 @@ export const getReassessmentStatus = query({
       },
       nextPhase: next.phase,
       isFullCycleComplete: next.newRound,
+      // An early finish: the date is still ahead, and the full plan waits for it
+      startsAfterDate:
+        next.newRound &&
+        next.dated !== undefined &&
+        program.targetDate !== undefined &&
+        isoDate(next.dated.start) > program.targetDate &&
+        isoDate(today) <= program.targetDate,
       currentSkillLevel: program.skillLevel,
       canUpgradeSkillLevel: nextSkillLevel !== null,
       nextSkillLevel,
@@ -1547,7 +1579,7 @@ export const completeReassessment = mutation({
       throw new Error('Program not found')
     }
 
-    const completedPhase = await pendingCheckIn(ctx, program)
+    const completedPhase = await pendingCheckIn(ctx, program, args)
     if (!completedPhase) throw new Error('No reassessment pending')
     const decision = args.decision ?? 'move_on'
     const repeat = decision === 'repeat'
@@ -1571,7 +1603,7 @@ export const completeReassessment = mutation({
     const { phase: nextPhase, newRound: isFullCycleComplete } = next
     const expectedWorkouts = workoutCounts(program, intake).workoutsInPhase(completedPhase)
 
-    const completedCount = await checkInCount(ctx, program, intake, completedPhase)
+    const completedCount = await checkInCount(ctx, program, intake, completedPhase, args)
     const completionRate = expectedWorkouts > 0 ? Math.min(1, completedCount / expectedWorkouts) : 0
 
     // Count already-completed reassessments

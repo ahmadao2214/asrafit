@@ -513,6 +513,22 @@ describe('results route → ReassessmentScreen', () => {
     expect(getByText('You finished Build')).toBeTruthy()
   })
 
+  it('says the full plan waits for the date after an early finish', () => {
+    setData({
+      status: {
+        ...PENDING,
+        pendingForPhase: 'SSP',
+        nextPhase: 'GPP',
+        isFullCycleComplete: true,
+        startsAfterDate: true,
+      },
+    })
+    mockParams = { ...ON_MAXES, difficulty: 'too_hard' }
+    const { getByText, queryByText } = render(<DecisionRoute />, { wrapper: AllTheProviders })
+    expect(getByText('Your full plan starts after your date.')).toBeTruthy()
+    expect(queryByText(/draws onto your board today/)).toBeNull()
+  })
+
   it('states the skill raise only for an answer that earns it', () => {
     setData()
     mockParams = ON_MAXES

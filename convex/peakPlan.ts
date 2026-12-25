@@ -207,7 +207,8 @@ export function blockAfterCheckIn(input: {
   if (days <= 0) {
     // A plan from before its weeks were shared out goes on as one without a date
     if (!program.weekPlan) return next
-    const after = latest(start, addDays(parseDate(targetDate), 1))
+    // The full plan doesn't wait for the last week to end, only for the date
+    const after = latest(today, notBefore?.day, addDays(parseDate(targetDate), 1))
     if (repeat) return { ...next, dated: { start: after } }
     return {
       phase: 'GPP',
