@@ -36,6 +36,9 @@ const RESTING_SEATS = 4
 const CARRIED = 0.8
 const LOWEST = 0.31
 const HIGHEST = 1.95
+/** From its bottom to over its back, and what the picture shows under the floor. */
+const BACK_HEIGHT = 1.1
+const UNDER_FLOOR = 0.42
 const FIRST_CUSHION = MOST_SEATS
 const FAR_ARM = 2 * MOST_SEATS
 const NEAR_ARM = FAR_ARM + 1
@@ -508,14 +511,26 @@ export class Sofa extends Act {
     const across = Math.sin((-yaw * Math.PI) / 180)
     const wide = 2 * (this.half + 2 * ARM + 0.45) * across + 1
     const high = smooth(1, 1.9, this.height.x) + 0.5 * this.air
-    const width = Math.max(2.35, wide, 2.55 / tall) + 0.25 * high
+    // A flat room is widened for the sofa over their heads, from the moment it is thrown
+    const peak = (from: number, speed: number) => from + Math.max(0, speed) ** 2 / 19.62
+    const top =
+      Math.min(HIGHEST, peak(this.height.x, this.height.v)) +
+      peak(this.air, this.rising) +
+      BACK_HEIGHT
+    const width = Math.max(
+      Math.max(2.35, wide, 2.55 / tall) + 0.25 * high,
+      (top + UNDER_FLOOR) / tall
+    )
     return {
       yaw,
       pitch: lerp(6, 11, long),
       at: [
         0,
         this.walk.middle - 0.13 * this.speed,
-        Math.min((width * tall) / 2 - 0.42, 1.16 + 0.14 * high),
+        Math.max(
+          Math.min((width * tall) / 2 - UNDER_FLOOR, 1.16 + 0.14 * high),
+          top - (width * tall) / 2
+        ),
       ],
       side: 0,
       width,

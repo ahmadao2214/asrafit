@@ -1,12 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Platform,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-  type NativeTouchEvent,
-  type ViewStyle,
-} from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Platform, StyleSheet, View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useActiveSkinTone } from '../../hooks/useFigureSkinTone'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -27,6 +20,7 @@ import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme } from '../../lib/sportTokens'
 import { ReplayMask } from '../ReplayMask'
 import { loadWebGPU } from '../exercise-figure/loadWebGPU'
+import { NO_SCROLL, pictureTouches } from '../pictureTouches'
 import { FinishCanvas } from './FinishCanvas'
 
 /** How much chalk one hit throws. A phone runs JavaScript slower than a browser does. */
@@ -57,9 +51,6 @@ const LONGEST_CATCH_UP = 0.15
 const FRAME_BUDGET_MS = 9
 /** This many frames in a row over it, and there is less chalk. One pause is not a slow phone. */
 const SLOW_FRAMES = 4
-
-/** Drags here play with the picture, so the browser must not scroll the page with them. */
-const NO_SCROLL = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : null
 
 /**
  * The picture at the end of a workout: two fists meet, a stuck jar opens, a
@@ -235,25 +226,18 @@ export function FinishPicture({
     return () => clearTimeout(timer)
   }, [waits])
 
-  const touches = useCallback(
-    (event: GestureResponderEvent, use: (on: FinishPlay, touch: NativeTouchEvent) => void) => {
-      const on = play.current
-      if (!on) return
-      // Chalk in the air may still settle while it is held, but nothing plays again
-      if (!wake.current || held.current) return on.cancel()
-      for (const touch of event.nativeEvent.changedTouches) use(on, touch)
-      wake.current()
-    },
-    []
-  )
-  const onDown = (event: GestureResponderEvent) =>
-    touches(event, (on, t) => on.down(t.identifier, t.locationX, t.locationY, t.timestamp))
-  const onUp = (event: GestureResponderEvent) => touches(event, (on, t) => on.up(t.identifier))
-
+  const fingers = () => {
+    const on = play.current
+    // Chalk in the air may still settle while it is held, but nothing plays again
+    if (wake.current && !held.current) return on
+    on?.cancel()
+    return null
+  }
   const athleteOf = (canvas: { width: number; height: number }, of: FinishFigure) => {
-    const { FinishAthlete } = require('./FinishAthlete') as typeof import('./FinishAthlete')
+    const { LiveAthlete } =
+      require('../exercise-figure/LiveAthlete') as typeof import('../exercise-figure/LiveAthlete')
     return (
-      <FinishAthlete
+      <LiveAthlete
         {...canvas}
         figure={of}
         scheme={scheme}
@@ -264,6 +248,7 @@ export function FinishPicture({
           of.shown()
         }}
         onFailed={() => setNoAthlete(true)}
+        testID="finish-athlete"
       />
     )
   }
@@ -282,17 +267,7 @@ export function FinishPicture({
       accessible={Boolean(accessibilityLabel)}
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
       accessibilityLabel={accessibilityLabel}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={onDown}
-      onResponderStart={onDown}
-      onResponderMove={(event) =>
-        touches(event, (on, t) => on.move(t.identifier, t.locationX, t.locationY, t.timestamp))
-      }
-      onResponderEnd={onUp}
-      onResponderRelease={onUp}
-      onResponderTerminate={() => play.current?.cancel()}
+      {...pictureTouches(fingers, () => wake.current?.())}
     >
       {/* The fist is in the athlete's skin tone, which a replay never shows */}
       <ReplayMask style={StyleSheet.absoluteFill} pointerEvents="none">

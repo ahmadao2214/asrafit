@@ -8,6 +8,7 @@ import {
   recordMockCanvasCalls,
 } from '../../../jest/skiaMock'
 import { ChalkDust, type FinishKind } from '../../../lib/finish'
+import { Stage } from '../../../lib/liveMoves/stage'
 import { SCHEMES, type Scheme } from '../../../lib/sportTokens'
 
 const mockReport = jest.fn()
@@ -38,6 +39,21 @@ jest.mock('../../../lib/finish', () => {
 })
 const mockFocused = { value: true }
 jest.mock('../../../hooks/useScreenFocused', () => ({ useScreenFocused: () => mockFocused.value }))
+
+const mockGpu = { on: false }
+jest.mock('../../exercise-figure/loadWebGPU', () => ({
+  loadWebGPU: () => (mockGpu.on ? {} : null),
+}))
+type AthleteProps = { live: boolean; version: number; onShown: () => void; onFailed: () => void }
+const mockAthlete = jest.fn((_props: AthleteProps) => null)
+jest.mock('../../exercise-figure/LiveAthlete', () => ({
+  LiveAthlete: (props: AthleteProps) => mockAthlete(props),
+}))
+const mockJarLoaded = jest.fn()
+jest.mock('../../../lib/liveMoves/jarPlay', () => {
+  mockJarLoaded()
+  return jest.requireActual('../../../lib/liveMoves/jarPlay')
+})
 
 import { FinishPicture } from '../FinishPicture'
 
@@ -85,6 +101,7 @@ describe('FinishPicture', () => {
     jest.clearAllMocks()
     mockReduced.value = false
     mockFocused.value = true
+    mockGpu.on = false
     recordMockCanvasCalls(true)
   })
   afterEach(() => {
@@ -363,5 +380,99 @@ describe('FinishPicture', () => {
     expect(draws()).toBe(true)
     view.unmount()
     expect(draws()).toBe(false)
+  })
+
+  describe('the jar', () => {
+    const jar = (hold = false) => picture('chalkboard', WORDS, hold, 'jar')
+    const athlete = () => mockAthlete.mock.lastCall![0]
+    let fire: jest.SpyInstance
+    beforeEach(() => {
+      mockGpu.on = true
+      // Hundreds of frames of real fire take a minute here; one test keeps it
+      fire = jest.spyOn(Stage.prototype, 'draw').mockImplementation((pen) => {
+        pen.beginPath()
+        pen.fill()
+      })
+    })
+
+    it('waits for the athlete, opens once with one knock, and comes to rest', () => {
+      render(jar())
+      layOut()
+      wait(1500)
+      expect(onReady).not.toHaveBeenCalled()
+      act(() => athlete().onShown())
+      wait(2000)
+      expect([knocks().length, onReady.mock.calls.length]).toEqual([0, 0])
+      expect(athlete().live).toBe(true)
+      wait(1500)
+      expect([knocks().length, onReady.mock.calls.length]).toEqual([1, 1])
+      wait(12_000)
+      expect(draws(1000)).toBe(false)
+      expect(athlete().live).toBe(false)
+    })
+
+    it('answers a finger after it came to rest', () => {
+      render(jar())
+      layOut()
+      act(() => athlete().onShown())
+      wait(15_000)
+      tap()
+      expect(draws()).toBe(true)
+      expect(athlete().live).toBe(true)
+      wait(1000)
+      expect(knocks()).toContainEqual(['light'])
+    })
+
+    it.each(['has no way to draw them', 'fails to', 'never answers'])(
+      'is the Bump where the phone %s',
+      (how) => {
+        mockGpu.on = how !== 'has no way to draw them'
+        render(jar())
+        layOut()
+        if (how === 'fails to') act(() => athlete().onFailed())
+        if (how === 'never answers') wait(2500)
+        wait(2500)
+        expect(mockCanvasCalls()).toContain('drawPoints')
+        expect([knocks().length, onReady.mock.calls.length]).toEqual([1, 1])
+      }
+    )
+
+    it('is simply open with Reduce Motion: no knock, no taps', () => {
+      fire.mockRestore()
+      mockReduced.value = true
+      render(jar())
+      layOut()
+      expect(onReady.mock.calls).toEqual([[true]])
+      act(() => athlete().onShown())
+      tap()
+      expect(draws(3000)).toBe(false)
+      expect(athlete().live).toBe(false)
+      expect(knocks()).toHaveLength(0)
+    })
+
+    it('waits while it is held, and opens once it is let go', () => {
+      const view = render(jar())
+      layOut()
+      act(() => athlete().onShown())
+      wait(1500)
+      view.rerender(jar(true))
+      expect(draws(5000)).toBe(false)
+      expect(athlete().live).toBe(false)
+      expect(knocks()).toHaveLength(0)
+      view.rerender(jar())
+      wait(3500)
+      expect(knocks()).toHaveLength(1)
+    })
+  })
+})
+
+it('loads the jar only for who gets it', () => {
+  mockGpu.on = true
+  jest.isolateModules(() => {
+    mockJarLoaded.mockClear()
+    const { FinishPicture: Fresh } =
+      require('../FinishPicture') as typeof import('../FinishPicture')
+    expect(Fresh).toBeDefined()
+    expect(mockJarLoaded).not.toHaveBeenCalled()
   })
 })

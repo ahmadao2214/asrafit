@@ -1,0 +1,91 @@
+import { useCallback, useMemo, useRef } from 'react'
+import { View } from 'react-native'
+import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
+import { useReducedMotion } from '../../hooks/useReducedMotion'
+import type { Pen } from '../../lib/boardInk'
+import { hitFeedback, selectionFeedback } from '../../lib/haptics'
+import { SofaPlay } from '../../lib/liveMoves/sofaPlay'
+import { streakColors } from '../../lib/streakPicture'
+import { LiveAthlete } from '../exercise-figure/LiveAthlete'
+import { NO_SCROLL, pictureTouches } from '../pictureTouches'
+import { PenCanvas } from './PenCanvas'
+import type { StreakPictureProps } from './StreakPicture'
+import { useAthleteReady, usePlaying } from './usePlaying'
+
+const SMALL_OVERSIZE = 2
+
+/**
+ * The General Fitness streak: two athletes carry a sofa with a seat for every week, up to ten.
+ * After a workout they heave it up, and a kept week drops in another seat. While no fire burns
+ * they sit on it.
+ *
+ * The big one can be played with. Nothing on screen says so, it never changes the streak, and
+ * Reduce Motion turns it off.
+ */
+export function SofaPicture({
+  streak,
+  scheme,
+  athlete,
+  ground,
+  width,
+  height,
+  small = false,
+  grow = false,
+  onGrow,
+  onFailed,
+}: StreakPictureProps & {
+  /** The athletes can't be drawn at all. */
+  onFailed: () => void
+}) {
+  // The live setting once it answers; until then the one the app started with
+  const startupReduced = useStartupReducedMotion()
+  const reduced = useReducedMotion() ?? startupReduced
+  const [ready, setReady] = useAthleteReady(false)
+  const moves = grow && !reduced
+  const {
+    weeks,
+    fire,
+    thisWeek: { trained, toKeep },
+  } = streak
+  const play = useMemo(
+    () =>
+      new SofaPlay(
+        { weeks, fire, thisWeek: { trained, toKeep } },
+        athlete,
+        { width, height, small },
+        moves,
+        (strong) => (strong ? hitFeedback() : selectionFeedback())
+      ),
+    [weeks, fire, trained, toKeep, athlete, width, height, small, moves]
+  )
+  const drawRef = useRef<((paint: (pen: Pen) => void) => void) | null>(null)
+  const draw = useCallback(() => {
+    const colors = streakColors(scheme, ground)
+    drawRef.current?.((pen) => play.draw(pen, colors))
+  }, [play, scheme, ground])
+  const { live, wake, again } = usePlaying({ play, draw, ready, grow, onGrow, moves })
+
+  const canvas = { width, height }
+  const playable = !small && !reduced
+  return (
+    // What is empty on the left takes no room, so the picture starts where its row does
+    <View
+      style={[canvas, { marginLeft: -play.spare }, playable && NO_SCROLL]}
+      pointerEvents={playable ? 'box-only' : 'none'}
+      {...(playable ? pictureTouches(() => (again.current ? play : null), wake) : null)}
+      testID="streak-sofa"
+    >
+      <PenCanvas {...canvas} drawRef={drawRef} />
+      <LiveAthlete
+        figure={play.figure}
+        {...canvas}
+        scheme={scheme}
+        live={live}
+        over={small ? SMALL_OVERSIZE : 1}
+        onShown={() => setReady(true)}
+        onFailed={onFailed}
+        testID="streak-athlete"
+      />
+    </View>
+  )
+}

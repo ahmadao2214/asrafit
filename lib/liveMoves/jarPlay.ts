@@ -67,13 +67,15 @@ export class JarPlay implements FinishPlay {
   /** Seconds into the step. */
   private time = 0
   private quiet = false
+  /** A finger has played with it. */
+  private played = false
 
   constructor(room: FinishRoom, athlete: Athlete, events: FinishEvents) {
     this.room = new EasedRoom(room)
     this.stage = new Stage(this.act, JAR_BONES, athlete, jarView(room), (strong) => {
       if (strong) this.opened(events)
       // On its own only the moment it opens is felt
-      else if (this.step === 'open' && !this.quiet) events.onTouch?.()
+      else if (this.played) events.onTouch?.()
     })
   }
 
@@ -141,6 +143,7 @@ export class JarPlay implements FinishPlay {
 
   down(id: number, x: number, y: number, at: number) {
     if (this.waiting) return
+    this.played = true
     this.touch.down(id, x, y, at)
     this.stage.wake()
   }

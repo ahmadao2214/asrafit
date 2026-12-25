@@ -1,10 +1,11 @@
 import React from 'react'
-import { act, render } from '@testing-library/react-native'
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import {
   clearMockCanvasCalls,
   mockCanvasCalls,
   recordMockCanvasCalls,
 } from '../../../jest/skiaMock'
+import { Stage } from '../../../lib/liveMoves/stage'
 import type { Streak } from '../../../lib/streak'
 
 const mockReport = jest.fn()
@@ -23,6 +24,23 @@ const mockAthlete = jest.fn((_props: { live: boolean; onSettled: () => void }) =
 jest.mock('../StreakAthlete', () => ({
   StreakAthlete: (props: { live: boolean; onSettled: () => void }) => mockAthlete(props),
 }))
+
+type LiveProps = { live: boolean; onShown: () => void; onFailed: () => void }
+const mockCarriers = jest.fn((_props: LiveProps) => null)
+jest.mock('../../exercise-figure/LiveAthlete', () => ({
+  LiveAthlete: (props: LiveProps) => mockCarriers(props),
+}))
+const mockHit = jest.fn()
+const mockTick = jest.fn()
+jest.mock('../../../lib/haptics', () => ({
+  hitFeedback: () => mockHit(),
+  selectionFeedback: () => mockTick(),
+}))
+const mockSofaLoaded = jest.fn()
+jest.mock('../../../lib/liveMoves/sofaPlay', () => {
+  mockSofaLoaded()
+  return jest.requireActual('../../../lib/liveMoves/sofaPlay')
+})
 
 import { StreakPicture } from '../StreakPicture'
 
@@ -134,5 +152,88 @@ describe('StreakPicture', () => {
     expect(onGrow).toHaveBeenCalledTimes(1)
     mockAthlete.mockImplementation(() => null)
     quiet.mockRestore()
+  })
+})
+
+describe('the sofa, in General Fitness', () => {
+  const sofa = (props: Partial<React.ComponentProps<typeof StreakPicture>> = {}) =>
+    picture({ sport: 'general-fitness', ...props })
+  const carriers = () => mockCarriers.mock.lastCall![0]
+  const finger = (name: string, y: number, timestamp: number) =>
+    fireEvent(screen.getByTestId('streak-sofa'), name, {
+      nativeEvent: { changedTouches: [{ identifier: 1, locationX: 195, locationY: y, timestamp }] },
+    })
+  beforeEach(() => {
+    mockGpu.on = true
+    // Hundreds of frames of real fire take long here; the still ones keep it
+    jest.spyOn(Stage.prototype, 'draw').mockImplementation((pen) => {
+      pen.beginPath()
+      pen.fill()
+    })
+  })
+  afterEach(() => jest.restoreAllMocks())
+
+  // The first test here: later ones have loaded it
+  it('is loaded for nobody else', () => {
+    render(picture({ sport: 'running' }))
+    expect(mockSofaLoaded).not.toHaveBeenCalled()
+    render(sofa())
+    expect(mockSofaLoaded).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the athletes, makes its move once and holds still', () => {
+    render(sofa({ grow: true }))
+    expect(draws()).toBe(false)
+    expect(onGrow).not.toHaveBeenCalled()
+    act(() => carriers().onShown())
+    expect(onGrow).toHaveBeenCalledTimes(1)
+    expect(draws()).toBe(true)
+    expect(carriers().live).toBe(true)
+    wait(9000)
+    expect(draws()).toBe(false)
+    expect(carriers().live).toBe(false)
+    expect(onGrow).toHaveBeenCalledTimes(1)
+    expect([mockHit.mock.calls.length, mockTick.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('answers a finger, buzzes, and rests again', () => {
+    render(sofa())
+    act(() => carriers().onShown())
+    expect(draws()).toBe(false)
+    finger('responderGrant', 200, 0)
+    finger('responderRelease', 200, 60)
+    expect(draws()).toBe(true)
+    expect(mockTick).toHaveBeenCalled()
+    wait(12_000)
+    expect(draws()).toBe(false)
+  })
+
+  it('takes no finger beside the words, or with Reduce Motion', () => {
+    jest.mocked(Stage.prototype.draw).mockRestore()
+    const { rerender } = render(sofa({ small: true, width: 104, height: 68 }))
+    expect(screen.getByTestId('streak-sofa').props.onResponderGrant).toBeUndefined()
+    mockReduced.value = true
+    rerender(sofa({ grow: true }))
+    act(() => carriers().onShown())
+    expect(screen.getByTestId('streak-sofa').props.onResponderGrant).toBeUndefined()
+    expect(draws()).toBe(false)
+    expect(onGrow).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes way for the campfire on hold, and comes back after it', () => {
+    const { rerender } = render(sofa({ streak: { ...STREAK, fire: 'held' } }))
+    expect(screen.queryByTestId('streak-sofa')).toBeNull()
+    expect(mockAthlete).toHaveBeenCalled()
+    rerender(sofa())
+    expect(screen.getByTestId('streak-sofa')).toBeTruthy()
+  })
+
+  it('is the fire alone where the athletes can’t be drawn', () => {
+    render(sofa({ grow: true }))
+    act(() => carriers().onFailed())
+    expect(screen.queryByTestId('streak-sofa')).toBeNull()
+    act(() => mockAthlete.mock.lastCall![0].onSettled())
+    expect(mockCanvasCalls().length).toBeGreaterThan(0)
+    expect(onGrow).toHaveBeenCalledTimes(1)
   })
 })

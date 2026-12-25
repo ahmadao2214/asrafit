@@ -14,6 +14,7 @@ import { JOINT_NAMES } from '../exerciseFigure/motion'
 import type { ClipConsts, CreateFigureRenderer } from '../exerciseFigure/types'
 import { seeded } from '../finish/shapes'
 import type { Scheme } from '../sportTokens'
+import { NOWHERE, withCircles, type Bounds } from '../streakPicture/bounds'
 import { drawAsh, drawFire, drawMarks } from '../streakPicture/fire'
 import { drawSmoke, strokeInk, type StreakColors } from '../streakPicture/ink'
 import type { Act, Camera } from './act'
@@ -61,6 +62,8 @@ const FLOOR_MARKS = 0.62
 const QUIET = 0.7
 const SLOWS_FOR = 0.9
 const STILL_AFTER = QUIET + SLOWS_FOR
+/** Metres the figure and the props go on past their joints and middles. */
+const REACH = 0.16
 /** Where the palette keeps the glow: how far it has faded, and which muscles. */
 const FADE = 7
 const PRIMARY = 8
@@ -221,6 +224,8 @@ export class Stage {
   }
 
   private tick(seconds: number) {
+    // A first frame: speeds can't be worked out from no time
+    if (seconds <= 0) return
     let dt = seconds
     if (this.frozen > 0) {
       this.frozen -= dt
@@ -366,6 +371,22 @@ export class Stage {
       room.x + room.width / 2 + (x * q[0] + y * q[1] - cam.side) * points,
       room.y + room.height / 2 - (-y * sin * q[0] + x * sin * q[1] + cos * q[2]) * points,
     ]
+  }
+
+  /** The room the athletes and their props take on the canvas, about. */
+  bounds(): Bounds {
+    const { act, cam, props, bones } = this
+    const places: Vec3[] = [act.last, act.partner?.()].flatMap((body) =>
+      body ? Object.values(body.joints).map((joint): Vec3 => [joint[0], joint[1], joint[2]]) : []
+    )
+    for (let at = 0; at < bones * 16; at += 16) {
+      if (props[at + 15]) places.push([props[at + 12], props[at + 13] + cam.at[1], props[at + 14]])
+    }
+    const reach = REACH * (this.room.width / cam.width)
+    return withCircles(
+      NOWHERE,
+      places.map((p) => [...this.see(p), reach])
+    )
   }
 
   /** Behind the athletes. A small picture is only them and the fire. */
