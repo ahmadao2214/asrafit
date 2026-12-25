@@ -104,8 +104,11 @@ function Stepper({
   }
 
   const handleChangeText = (raw: string) => {
-    // Allow digits and at most one decimal point (e.g. 62.5)
-    const cleaned = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
+    // Allow digits and at most one decimal point (e.g. 62.5), or the comma many regions type for it
+    const cleaned = raw
+      .replace(/,/g, '.')
+      .replace(/[^0-9.]/g, '')
+      .replace(/(\..*)\./g, '$1')
     setText(cleaned)
     if (cleaned === '' || cleaned === '.') {
       onChange(min)
