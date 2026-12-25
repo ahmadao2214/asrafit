@@ -237,8 +237,6 @@ export function useWorkoutEditing({
   const unsaved = status ? unsavedIn(status) : null
   const version = status?.version ?? 0
   const isOpen = editing !== null
-  /** The change the phone couldn't write down: it is only here. */
-  const notKept = useRef<Unsaved | null>(null)
   useEffect(() => {
     if (!visit || !isOpen || isTaken.current) return
     void (unsaved
@@ -248,9 +246,7 @@ export function useWorkoutEditing({
             version,
             sent: sent.current.visit === visit ? sent.current.drafts : [],
           })
-          .catch(() => {
-            notKept.current = unsaved
-          })
+          .catch(() => undefined)
       : keptDrafts.forget(visit).catch(() => undefined))
   }, [visit, isOpen, unsaved, version])
 
@@ -273,6 +269,8 @@ export function useWorkoutEditing({
   useEffect(
     () => () => {
       const { current: left } = last
+      // The same workout can open here again (a redo), with nothing of this visit
+      last.current = { ...left, visit: null }
       // Turned off, the changes are let go
       if (isTaken.current || !visit || left.visit !== visit || !onScreen.current) return
       const isOf = (change: Unsaved) => (kept: Unsaved) => isSame(kept.draft, change.draft)
@@ -291,10 +289,7 @@ export function useWorkoutEditing({
           if (!next) return keptDrafts.forget(visit, isOf(sent))
           // Changed during that save, so it goes after it, unless a later visit changed it again
           const kept = await keptDrafts.read(visit)
-          const isLatest = isOf(next)
-          if ([kept, notKept.current].some((one) => one && isLatest(one))) {
-            await sendLast(next, stored)
-          }
+          if (kept && isOf(next)(kept)) await sendLast(next, stored)
         })
         .catch(() => undefined)
     },
