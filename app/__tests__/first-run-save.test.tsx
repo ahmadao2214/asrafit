@@ -12,7 +12,13 @@ import { SIGN_OUT_FAILED, SIGN_OUT_FAILED_TITLE } from '../../lib/saveMessages'
 import { analytics } from '../../lib/analytics'
 import { ACCOUNT_MISMATCH } from '../../lib/accountMismatch'
 import * as appleSignIn from '../../lib/appleSignIn'
-import { ENROLLMENT_BLOCKED, SAVE_PLAN_FAILED } from '../../hooks/useSavePlanSheet'
+import { SystemSheet } from '../../components/system'
+import { OfflineLineContext } from '../../hooks/useOffline'
+import {
+  ENROLLMENT_BLOCKED,
+  SAVE_PLAN_FAILED,
+  SAVE_PLAN_OFFLINE,
+} from '../../hooks/useSavePlanSheet'
 
 jest.mock('../../lib/firstRunStorage', () => ({
   get firstRunDraft() {
@@ -192,9 +198,16 @@ async function show() {
   await press('first-run-reveal-save-plan')
 }
 
-async function submitEmail(email = 'a@b.co') {
+/** On to the email step, unless it is open already. */
+async function chooseEmail() {
+  if (screen.queryByTestId('save-plan-email-input')) return
   if (!screen.getByTestId('save-plan-accept').props.accessibilityState.checked)
     await press('save-plan-accept')
+  await press('save-plan-email')
+}
+
+async function submitEmail(email = 'a@b.co') {
+  await chooseEmail()
   await type('save-plan-email-input', email)
   await press('save-plan-submit')
 }
@@ -282,8 +295,8 @@ describe('Save your plan', () => {
     await show()
     expect(screen.getByText('Save your plan')).toBeTruthy()
     expect(screen.getByTestId('save-plan-google')).toBeTruthy()
-    expect(screen.getByTestId('save-plan-email-input')).toBeTruthy()
-    expect(screen.getByTestId('save-plan-submit')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-email')).toBeTruthy()
+    expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
     expect(screen.queryByText(/skip/i)).toBeNull()
     expect(screen.queryByText(/not now/i)).toBeNull()
     expect(screen.queryByText(/coach|trainer|role/i)).toBeNull()
@@ -296,10 +309,10 @@ describe('Save your plan', () => {
     expect(
       screen.getByRole('checkbox', { checked: false, name: /parent or legal guardian/ })
     ).toBeTruthy()
-    await type('save-plan-email-input', 'a@b.co')
-    await press('save-plan-submit')
-    fireEvent(screen.getByTestId('save-plan-email-input'), 'submitEditing')
+    await press('save-plan-email')
+    expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
     await press('save-plan-google')
+    expect(screen.getByText('Check this box to continue')).toBeTruthy()
     expect(mockSignUp.create).not.toHaveBeenCalled()
     expect(mockStartSSOFlow).not.toHaveBeenCalled()
     expect(mockCompleteIntake).not.toHaveBeenCalled()
@@ -325,6 +338,7 @@ describe('Save your plan', () => {
     try {
       await show()
       await submitEmail()
+      await press('save-plan-back')
       await press('save-plan-google')
       await press('save-plan-apple')
     } finally {
@@ -342,6 +356,7 @@ describe('Save your plan', () => {
     await show()
     match.mockReturnValue(false)
     await submitEmail()
+    await press('save-plan-back')
     await press('save-plan-google')
     expect(mockSignUp.create).not.toHaveBeenCalled()
     expect(mockStartSSOFlow).not.toHaveBeenCalled()
@@ -721,7 +736,7 @@ describe('Save your plan', () => {
       failOnce()
       await pickFemale()
       await signUpWithEmailCode('a@b.co', 'Alice')
-      expect(screen.getByText('Signed in as a@b.co')).toBeTruthy()
+      expect(screen.getByTestId('save-plan-signed-in-as').props.children).toBe('a@b.co')
       jest.clearAllMocks()
     }
     const routes: [string, () => Promise<void>][] = [
@@ -747,6 +762,7 @@ describe('Save your plan', () => {
           await type('save-plan-name', 'Alice')
           await press('save-plan-name-continue')
           await press('save-plan-change-email')
+          await press('save-plan-back')
           await press('save-plan-google')
         },
       ],
@@ -783,7 +799,7 @@ describe('Save your plan', () => {
         expect(screen.queryByTestId('first-run-reveal-save-plan')).toBeNull()
       await startOver('user_2')
       // Nothing of Alice's is on screen, and her tick isn't Lee's.
-      expect(screen.getByText('Signed in as lee@b.co')).toBeTruthy()
+      expect(screen.getByTestId('save-plan-signed-in-as').props.children).toBe('lee@b.co')
       expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
       expect(getFirstRunGender()).toBeUndefined()
       await press('save-plan-signed-in')
@@ -897,9 +913,7 @@ describe('Save your plan', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     await show()
     await signUpWithEmailCode()
-    expect(screen.getByTestId('save-plan-email-error').props.children).toMatch(
-      /couldn't save your plan/
-    )
+    expect(screen.getByTestId('save-plan-error').props.children).toMatch(/couldn't save your plan/)
     expect(router.replace).not.toHaveBeenCalled()
     expect(completed()).toEqual([])
     expect((await testDraft.reopen()).answers.sportId).toBe('basketball')
@@ -1192,9 +1206,7 @@ describe('Save your plan', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
     await show()
     await signUpWithEmailCode()
-    expect(screen.getByTestId('save-plan-email-error').props.children).toBe(
-      NO_STARTING_WORKOUT_MESSAGE
-    )
+    expect(screen.getByTestId('save-plan-error').props.children).toBe(NO_STARTING_WORKOUT_MESSAGE)
     expect(router.replace).not.toHaveBeenCalled()
     expect(completed()).toEqual([])
   })
@@ -1203,9 +1215,10 @@ describe('Save your plan', () => {
     mockSignUp.create.mockResolvedValueOnce({ missingFields: ['password'] })
     await show()
     await submitEmail()
-    expect(screen.getByText('Create your account for a@b.co.')).toBeTruthy()
+    expect(screen.getByText('Create your account')).toBeTruthy()
+    expect(screen.getByText('For a@b.co')).toBeTruthy()
     expect(screen.getByTestId('save-plan-name').props.accessibilityLabel).toBe('First name')
-    expect(screen.getByTestId('save-plan-password').props.accessibilityLabel).toBe('Password')
+    expect(screen.getByTestId('save-plan-password').props.accessibilityLabel).toMatch(/^Password/)
     for (const id of ['save-plan-name', 'save-plan-password']) {
       expect(screen.getByTestId(id).props.nativeID).toBe(id)
     }
@@ -1214,7 +1227,7 @@ describe('Save your plan', () => {
     expect(screen.getByTestId('save-plan-password').props.secureTextEntry).toBe(false)
     await press('save-plan-create')
     expect(screen.getByText('Enter your first name.')).toBeTruthy()
-    expect(screen.getByText('Choose a password of at least 8 characters.')).toBeTruthy()
+    expect(screen.getByText('Use at least 8 characters.')).toBeTruthy()
   })
 
   it('says so when there is no connection to switch accounts with, and stays signed in', async () => {
@@ -1239,7 +1252,7 @@ describe('Save your plan', () => {
     mockSignedIn = { id: 'user_1', primaryEmailAddress: { emailAddress: 'wrong@b.co' } }
     signIn()
     await show()
-    expect(screen.getByText('Signed in as wrong@b.co')).toBeTruthy()
+    expect(screen.getByTestId('save-plan-signed-in-as').props.children).toBe('wrong@b.co')
     expect(screen.queryByTestId('save-plan-google')).toBeNull()
     await press('save-plan-switch-account')
     expect(mockClerk.signOut).toHaveBeenCalled()
@@ -1266,9 +1279,85 @@ describe('Save your plan', () => {
     await submitEmail('a@b.cm')
     expect(screen.getByTestId('save-plan-name')).toBeTruthy()
     expect(screen.queryByText('Check your email')).toBeNull()
-    await press('save-plan-change-email')
+    await press('save-plan-back')
+    expect(screen.getByTestId('save-plan-email-input').props.value).toBe('a@b.cm')
     await submitEmail('a@b.co')
     expect(mockSignUp.create).toHaveBeenLastCalledWith({ emailAddress: 'a@b.co' })
+    // One more Back is the first step, still agreed to.
+    await press('save-plan-back')
+    await press('save-plan-back')
+    expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(true)
+  })
+
+  it('starts from an unchecked box when it is closed halfway and opened again', async () => {
+    await show()
+    await submitEmail()
+    expect(screen.getByTestId('save-plan-name')).toBeTruthy()
+    // Dragged down: the header offers Back here, not Close.
+    const sheet = screen
+      .UNSAFE_getAllByType(SystemSheet)
+      .find((s) => s.props.testID === 'save-plan')
+    await act(async () => sheet!.props.onOpenChange(false))
+    await press('first-run-reveal-save-plan')
+    expect(screen.getByTestId('save-plan-accept').props.accessibilityState.checked).toBe(false)
+    await press('save-plan-email')
+    expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
+  })
+
+  // An adult's agreement has no parent's permission in it, so it can't make a 14–17 account.
+  it.each(['name', 'code'])('asks again when the age changes at the %s step', async (step) => {
+    await testDraft.current.save({ answers: { ageGroup: '18-35' } })
+    await show()
+    await submitEmail()
+    if (step === 'code') {
+      await type('save-plan-name', 'Jordan')
+      await press('save-plan-name-continue')
+    }
+    expect(screen.getByTestId(`save-plan-${step}`)).toBeTruthy()
+    await act(async () => {
+      await testDraft.current.save({ answers: { ageGroup: '14-17' } })
+    })
+    expect(screen.queryByTestId(`save-plan-${step}`)).toBeNull()
+    expect(
+      screen.getByRole('checkbox', { checked: false, name: /parent or legal guardian/ })
+    ).toBeTruthy()
+    await signUpWithEmailCode()
+    expect(mockCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        termsAcceptance: { termsVersion: TERMS_VERSION, ageGroup: '14-17' },
+      })
+    )
+  })
+
+  it('says a new code is out, until the next one is tried', async () => {
+    await show()
+    await submitEmail()
+    await type('save-plan-name', 'Jordan')
+    await press('save-plan-name-continue')
+    await press('save-plan-resend')
+    expect(mockSignUp.prepareEmailAddressVerification).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('New code sent.')).toBeTruthy()
+    mockSignUp.attemptEmailAddressVerification.mockRejectedValueOnce({
+      errors: [{ code: 'form_code_incorrect' }],
+    })
+    await type('save-plan-code', '111111')
+    expect(screen.queryByText('New code sent.')).toBeNull()
+    expect(screen.getByTestId('save-plan-error').props.children).toMatch(/^That code isn't right/)
+  })
+
+  it('says the plan is still on the phone when the app knows it is offline', async () => {
+    mockCompleteIntake.mockRejectedValueOnce(new Error('offline'))
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    render(
+      <OfflineLineContext.Provider value>
+        <FirstRunReveal />
+      </OfflineLineContext.Provider>,
+      { wrapper }
+    )
+    await act(async () => {})
+    await press('first-run-reveal-save-plan')
+    await signUpWithEmailCode()
+    expect(screen.getByTestId('save-plan-error').props.children).toBe(SAVE_PLAN_OFFLINE)
   })
 
   it('submits a six-digit code once even if Verify is pressed during the age check', async () => {
@@ -1292,19 +1381,29 @@ describe('Save your plan', () => {
   it('locks email and social submissions together before re-render, then unlocks after a block', async () => {
     await show()
     await press('save-plan-accept')
+    const social = delayAgeCheck()
+    const google = screen.getByTestId('save-plan-google')
+    const email = screen.getByTestId('save-plan-email')
+    await act(async () => {
+      fireEvent.press(google)
+      fireEvent.press(google)
+      fireEvent.press(email)
+    })
+    expect(social.status).toHaveBeenCalledTimes(1)
+    await social.finish(true)
+    expect(mockStartSSOFlow).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('save-plan-email-input')).toBeNull()
+    await press('save-plan-email')
     await type('save-plan-email-input', 'a@b.co')
     const check = delayAgeCheck()
     const submit = screen.getByTestId('save-plan-submit')
-    const google = screen.getByTestId('save-plan-google')
     await act(async () => {
       fireEvent.press(submit)
       fireEvent.press(submit)
-      fireEvent.press(google)
     })
-    expect(check.status).toHaveBeenCalledTimes(1)
+    expect(check.status).toHaveBeenCalledTimes(2)
     await check.finish(true)
     expect(mockSignUp.create).not.toHaveBeenCalled()
-    expect(mockStartSSOFlow).not.toHaveBeenCalled()
     await press('save-plan-submit')
     expect(mockSignUp.create).toHaveBeenCalledTimes(1)
   })

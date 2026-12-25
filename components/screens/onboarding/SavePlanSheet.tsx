@@ -1,68 +1,58 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-  type GestureResponderEvent,
-  type TextInputInstance,
-  type ViewInstance,
-} from 'react-native'
-import { Input, Text, XStack, YStack, type ColorTokens } from 'tamagui'
-import { RADIUS_ROLES, SPACE } from '../../../lib/spaceScale'
+import { Platform, View, type TextInputInstance, type ViewInstance } from 'react-native'
+import { XStack, YStack } from 'tamagui'
+import { HEALTH_DISCLAIMER } from '../../../lib/legal'
+import { isForward, stepBefore, type SavePlanStep } from '../../../lib/savePlanSteps'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
-import { MAX_FONT_SCALE, TYPE_SCALE } from '../../../lib/typeScale'
-import { Check, ChevronDown, ChevronUp } from '@tamagui/lucide-icons'
-import * as WebBrowser from 'expo-web-browser'
-import { GENDER_CHOICES, GENDER_REASON, genderLabel, type GenderAnswer } from '../../../lib/gender'
-import { acceptanceParts, acceptanceText, LEGAL_URLS, HEALTH_DISCLAIMER } from '../../../lib/legal'
 import type { AgeGroup } from '../../../types'
-import { FeedbackChoices } from '../../feedback/FeedbackParts'
-import { GoogleIcon } from '../../GoogleIcon'
 import { SmallLoadingMark } from '../../loading'
 import {
   ActionButton,
   Body,
-  Divider,
-  MUTED_OPACITY,
   Supporting,
   SystemSheet,
   SystemThemeProvider,
   TextAction,
-  hexWithAlpha,
-  spaceActivates,
+  focusOn,
   useSystemRoles,
 } from '../../system'
-import { ACTION_BUTTON_HEIGHT, ACTION_BUTTON_RADIUS } from '../../system/Button'
+import { PlanAcceptance } from './PlanAcceptance'
+import {
+  CODE_LENGTH,
+  ErrorLine,
+  SheetField,
+  SignInWayButton,
+  StepIn,
+  VerificationCode,
+  type SignInWay,
+} from './SavePlanParts'
+
+export type { SavePlanStep }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function BrandLabel({ brand, words }: { brand: 'google' | 'apple'; words: ColorTokens }) {
-  return (
-    <XStack items="center" gap="$2.5">
-      {brand === 'google' ? <GoogleIcon size={18} /> : null}
-      <Text fontFamily="$body" fontSize={TYPE_SCALE.body.size} fontWeight="600" color={words}>
-        {brand === 'google' ? 'Continue with Google' : 'Continue with Apple'}
-      </Text>
-    </XStack>
-  )
-}
-
 function validateEmail(raw: string): string | null {
   const trimmed = raw.trim()
-  if (!trimmed) return 'Enter your email address to save your plan.'
+  if (!trimmed) return 'Enter your email address.'
   if (!EMAIL_PATTERN.test(trimmed)) return 'Enter a valid email address.'
   return null
 }
 
-/**
- * Where the sheet is. `choose` is the designed face (Google, Apple, email).
- * An email sign-up asks for a first name (`name`) before the code. A Clerk
- * instance that still requires a password uses `account` (name and password)
- * instead. `saving` holds while the program saves.
- */
-export type SavePlanStep = 'choose' | 'name' | 'account' | 'code' | 'saving'
+const TITLES: Record<SavePlanStep, string> = {
+  choose: 'Save your plan',
+  email: "What's your email?",
+  name: 'What should we call you?',
+  account: 'Create your account',
+  code: 'Check your email',
+  saving: 'Save your plan',
+}
+
+/** The tallest the sheet gets, as a percent of the screen. */
+const TALLEST = 92
+/** Its height before the content is measured, for one frame. */
+const FIRST_GUESS = [45]
+/** A native screen reader needs the new step on screen before it can move to its title. */
+const TITLE_FOCUS_MS = 100
 
 export interface SavePlanFieldErrors {
   email?: string
@@ -81,6 +71,8 @@ export interface SavePlanSheetProps {
   initialEmail?: string
   /** A general error, shown on whichever step is open. */
   initialError?: string
+  /** Good news for the open step, such as a code sent again. */
+  notice?: string
   isSubmitting?: boolean
   /** Default `choose`. */
   step?: SavePlanStep
@@ -93,12 +85,10 @@ export interface SavePlanSheetProps {
   fieldErrors?: SavePlanFieldErrors
   /** The email already has an account: offer sign-in. */
   accountExists?: boolean
-  /** The optional gender answer; unset means the athlete skipped it. */
-  gender?: GenderAnswer
-  /** The gender row shows only when this is wired. */
-  onSelectGender?: (gender: GenderAnswer) => void
   onContinueWithGoogle?: () => void
   onContinueWithApple?: () => void
+  /** Continue with email: on to the email step. Nothing is sent yet. */
+  onChooseEmail?: () => void
   onSubmitEmail?: (email: string) => void
   /** Passwordless sign-up: the first name, collected before the code is sent. */
   onSubmitName?: (name: string) => void
@@ -106,351 +96,19 @@ export interface SavePlanSheetProps {
   onSubmitCode?: (code: string) => void
   onResendCode?: () => void
   onChangeEmail?: () => void
+  /** To the step before (`stepBefore`), from the header or Android's Back. */
+  onBack?: () => void
   onSaveSignedIn?: () => void
   onSwitchAccount?: () => void
   onSignInInstead?: () => void
   testID?: string
 }
 
-const CODE_LENGTH = 6
-
-// A single native field owns editing, paste and AutoFill. The boxes only paint
-// its value, so a screen reader encounters one verification code control.
-function VerificationCode({
-  testID,
-  value,
-  disabled,
-  onChange,
-}: {
-  testID: string
-  value: string
-  disabled: boolean
-  onChange: (digits: string) => void
-}) {
-  const roles = useSystemRoles()
-  const [focused, setFocused] = useState(false)
-  const border = hexWithAlpha(roles.words, MUTED_OPACITY)
-  return (
-    <YStack gap="$2">
-      <Supporting fontWeight="500">Verification code</Supporting>
-      <View>
-        <View
-          aria-hidden
-          importantForAccessibility="no-hide-descendants"
-          pointerEvents="none"
-          style={{ flexDirection: 'row', gap: 8 }}
-        >
-          {Array.from({ length: CODE_LENGTH }, (_, index) => {
-            const active = focused && !disabled && index === Math.min(value.length, CODE_LENGTH - 1)
-            return (
-              <YStack
-                key={index}
-                testID={`${testID}-digit-${index}`}
-                flex={1}
-                minW={0}
-                minH={52}
-                items="center"
-                justify="center"
-                borderWidth={active ? 2 : 1}
-                borderColor={active ? roles.marker : border}
-                rounded={RADIUS_ROLES.control}
-              >
-                <Text
-                  color={roles.words}
-                  fontFamily="$body"
-                  fontSize={22}
-                  fontVariant={['tabular-nums']}
-                  maxFontSizeMultiplier={MAX_FONT_SCALE.running}
-                >
-                  {value[index] ?? ''}
-                </Text>
-              </YStack>
-            )
-          })}
-        </View>
-        <TextInput
-          testID={testID}
-          nativeID={testID}
-          accessibilityLabel="Verification code"
-          editable={!disabled}
-          value={value}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          caretHidden
-          selection={{ start: value.length, end: value.length }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onChangeText={(text) => {
-            if (disabled) return
-            // Normalize before limiting length so a pasted "123 456" stays complete.
-            const digits = text.replace(/\D/g, '').slice(-CODE_LENGTH)
-            if (digits !== value) onChange(digits)
-          }}
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              width: '100%',
-              height: '100%',
-              // Not 'transparent': Android reads that as no color and draws the text.
-              color: 'rgba(255, 255, 255, 0)',
-              backgroundColor: 'transparent',
-            },
-          ]}
-        />
-      </View>
-    </YStack>
-  )
-}
-
-/** A labelled sheet field in the instrument style; the label sits above it. */
-function SheetField({
-  label,
-  error,
-  testID,
-  ...input
-}: {
-  label: string
-  error?: string
-  testID: string
-} & React.ComponentProps<typeof Input>) {
-  const roles = useSystemRoles()
-  const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  return (
-    <YStack gap="$2">
-      <Supporting fontWeight="500">{label}</Supporting>
-      <Input
-        testID={testID}
-        nativeID={testID}
-        minH={48}
-        px="$3"
-        rounded={RADIUS_ROLES.control}
-        borderWidth={1}
-        borderColor={hairlineColor}
-        bg={roles.instrumentBackground}
-        color={roles.words}
-        placeholderTextColor={hairlineColor}
-        accessibilityLabel={label}
-        fontFamily="$body"
-        fontSize={TYPE_SCALE.body.size}
-        focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
-        {...input}
-      />
-      {error ? (
-        <Supporting
-          testID={`${testID}-error`}
-          opacity={1}
-          color="words"
-          accessibilityLiveRegion="polite"
-          role="alert"
-        >
-          {error}
-        </Supporting>
-      ) : null}
-    </YStack>
-  )
-}
-
-function HairlineAuthButton({
-  brand,
-  onPress,
-  disabled,
-  testID,
-}: {
-  brand: 'google' | 'apple'
-  onPress?: () => void
-  disabled?: boolean
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  const borderColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  const label = brand === 'google' ? 'Continue with Google' : 'Continue with Apple'
-
-  return (
-    <Pressable
-      testID={testID}
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      aria-disabled={Boolean(disabled)}
-      style={({ pressed }) => ({
-        width: '100%',
-        minHeight: ACTION_BUTTON_HEIGHT,
-        borderRadius: ACTION_BUTTON_RADIUS,
-        borderWidth: 1,
-        borderColor: String(borderColor),
-        backgroundColor: 'transparent',
-        paddingHorizontal: SPACE[4],
-        justifyContent: 'center',
-        alignItems: 'center',
-        opacity: disabled ? 0.5 : pressed ? MUTED_OPACITY : 1,
-        cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
-      })}
-    >
-      <BrandLabel brand={brand} words={roles.words} />
-    </Pressable>
-  )
-}
-
 /**
- * Web only: Enter follows a link. The legal links are text inside a sentence,
- * which the browser focuses (role="link") but never clicks on Enter.
+ * The box: checked, or asked for because a button was tapped first (`asks` times). Kept with who
+ * agreed and to which wording, so no render can show one person's agreement as the next one's.
  */
-function enterActivates(follow: () => void): Record<string, unknown> {
-  if (Platform.OS !== 'web') return {}
-  return {
-    onKeyDown: (event: { key?: string; repeat?: boolean; preventDefault: () => void }) => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      if (!event.repeat) follow()
-    },
-  }
-}
-
-function PlanAcceptance({
-  ageGroup,
-  checked,
-  onToggle,
-  onDisclaimer,
-  testID,
-}: {
-  ageGroup?: AgeGroup
-  checked: boolean
-  onToggle: () => void
-  onDisclaimer: () => void
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  return (
-    <XStack gap="$3" items="flex-start">
-      <Pressable
-        testID={`${testID}-accept`}
-        accessibilityRole="checkbox"
-        accessibilityLabel={acceptanceText(ageGroup)}
-        accessibilityState={{ checked }}
-        aria-checked={checked}
-        onPress={onToggle}
-        {...spaceActivates(onToggle)}
-        hitSlop={10}
-      >
-        <XStack
-          width={24}
-          height={24}
-          rounded={6}
-          borderWidth={1.5}
-          borderColor={roles.words}
-          items="center"
-          justify="center"
-        >
-          {checked ? <Check size={18} color={roles.words} /> : null}
-        </XStack>
-      </Pressable>
-      <Text
-        flex={1}
-        fontFamily="$body"
-        fontSize={14}
-        lineHeight={20}
-        color={roles.words}
-        onPress={onToggle}
-      >
-        {acceptanceParts(ageGroup).map((part) => {
-          if (typeof part === 'string') return part
-          const openLink = () => {
-            if (part.link === 'disclaimer') onDisclaimer()
-            else void WebBrowser.openBrowserAsync(LEGAL_URLS[part.link])
-          }
-          return (
-            <Text
-              key={part.link}
-              testID={`${testID}-link-${part.link}`}
-              accessibilityRole="link"
-              textDecorationLine="underline"
-              color={roles.words}
-              onPress={(event: GestureResponderEvent) => {
-                event?.stopPropagation?.()
-                openLink()
-              }}
-              {...enterActivates(openLink)}
-            >
-              {part.text}
-            </Text>
-          )
-        })}
-      </Text>
-    </XStack>
-  )
-}
-
-/**
- * The optional gender question: one closed row, so an athlete who skips it
- * taps nothing. It opens in place, after the agreement is accepted.
- */
-function GenderField({
-  value,
-  onSelect,
-  disabled,
-  testID,
-}: {
-  value?: GenderAnswer
-  onSelect: (gender: GenderAnswer) => void
-  disabled: boolean
-  testID: string
-}) {
-  const roles = useSystemRoles()
-  const [expanded, setExpanded] = useState(false)
-  const open = expanded && !disabled
-  const Chevron = open ? ChevronUp : ChevronDown
-  const label = 'Gender (optional)'
-  return (
-    <YStack gap="$2">
-      <Pressable
-        testID={testID}
-        onPress={() => setExpanded(!open)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={value ? `${label}, ${genderLabel(value)}` : label}
-        accessibilityState={{ expanded: open, disabled }}
-        aria-expanded={open}
-        aria-disabled={disabled}
-        style={({ pressed }) => ({
-          minHeight: 44,
-          justifyContent: 'center',
-          opacity: disabled ? 0.5 : pressed ? MUTED_OPACITY : 1,
-          cursor: Platform.OS === 'web' && !disabled ? 'pointer' : 'auto',
-        })}
-      >
-        <XStack items="center" gap="$2" pointerEvents="none">
-          <XStack flex={1} flexWrap="wrap" columnGap="$3" items="center">
-            <Body grow={1} text="left">
-              {label}
-            </Body>
-            {value && !open ? (
-              <Body opacity={MUTED_OPACITY} testID={`${testID}-value`}>
-                {genderLabel(value)}
-              </Body>
-            ) : null}
-          </XStack>
-          <Chevron size={18} color={roles.words} />
-        </XStack>
-      </Pressable>
-      {open ? (
-        <YStack gap="$3">
-          <Supporting>{GENDER_REASON}</Supporting>
-          <FeedbackChoices
-            label="Gender"
-            hideLabel
-            options={GENDER_CHOICES}
-            value={value}
-            onChange={onSelect}
-            testIDPrefix={testID}
-          />
-        </YStack>
-      ) : null}
-    </YStack>
-  )
-}
+type Agreement = { by: string; checked: true } | { by: string; checked: false; asks: number }
 
 function SavePlanSheetInner({
   ageGroup,
@@ -461,6 +119,7 @@ function SavePlanSheetInner({
   scheme,
   initialEmail = '',
   initialError = '',
+  notice = '',
   isSubmitting = false,
   step = 'choose',
   showApple = true,
@@ -468,16 +127,16 @@ function SavePlanSheetInner({
   codeSentTo,
   fieldErrors = {},
   accountExists = false,
-  gender,
-  onSelectGender,
   onContinueWithGoogle,
   onContinueWithApple,
+  onChooseEmail,
   onSubmitEmail,
   onSubmitName,
   onCreateAccount,
   onSubmitCode,
   onResendCode,
   onChangeEmail,
+  onBack,
   onSaveSignedIn,
   onSwitchAccount,
   onSignInInstead,
@@ -485,25 +144,44 @@ function SavePlanSheetInner({
 }: Required<Pick<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>> &
   Omit<SavePlanSheetProps, 'open' | 'onOpenChange' | 'sport' | 'scheme' | 'testID'>) {
   const roles = useSystemRoles()
-  const hairlineColor = hexWithAlpha(roles.words, MUTED_OPACITY)
-  // The tick is kept with who agreed and to which wording, so no render can
-  // show one person's agreement as the next one's.
-  const agreement = `${person} ${ageGroup}`
-  const [acceptedFor, setAcceptedFor] = useState<string | null>(null)
-  const accepted = acceptedFor === agreement
+
+  const by = `${person} ${ageGroup}`
+  const [latest, setAgreement] = useState<Agreement | null>(null)
+  const agreement = latest?.by === by ? latest : null
+  const accepted = agreement?.checked === true
+  const asks = agreement?.checked === false ? agreement.asks : 0
   const [disclaimer, setDisclaimer] = useState(false)
   useEffect(() => {
-    setAcceptedFor(null)
+    setAgreement(null)
     setDisclaimer(false)
-  }, [open, agreement])
+  }, [open, by])
+
+  /** Which button is working, while `isSubmitting`. */
+  const [started, setStarted] = useState<SignInWay | null>(null)
+  /** Everything that starts an account or a save goes through here: never without the box. */
+  const ifAgreed = (start: (() => void) | undefined, way: SignInWay | null = null) => {
+    if (isSubmitting) return
+    if (!accepted) {
+      setAgreement({ by, checked: false, asks: asks + 1 })
+      return
+    }
+    setStarted(way)
+    start?.()
+  }
+
   const [email, setEmail] = useState(initialEmail)
   const [error, setError] = useState(initialError)
+  /** What this sheet found wrong with the open step's one field, before sending anything. */
+  const [typo, setTypo] = useState('')
   const [code, setCode] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   // Name and password stay uncontrolled: re-rendering the sheet on every
   // keystroke dropped characters on iOS.
   const account = useRef({ name: '', password: '' })
+  const emailRef = useRef<TextInputInstance>(null)
+  const nameRef = useRef<TextInputInstance>(null)
   const passwordRef = useRef<TextInputInstance>(null)
+  const codeRef = useRef<TextInputInstance>(null)
   /** The open step's button, kept above the keyboard with the field (#457). */
   const submitRef = useRef<ViewInstance>(null)
   const typedBy = useRef(person)
@@ -524,20 +202,59 @@ function SavePlanSheetInner({
     setError(initialError)
   }, [initialError])
 
+  useEffect(() => {
+    setTypo('')
+  }, [open, step])
+
   // A fresh code box each time the code step opens, or a code is rejected.
   useEffect(() => {
     if (step !== 'code' || initialError) setCode('')
   }, [step, initialError])
 
-  const handleSubmit = () => {
-    if (!accepted || isSubmitting) return
-    const validationError = validateEmail(email)
-    if (validationError) {
-      setError(validationError)
+  // A field's error goes once the athlete types in it. The next answer brings a new object.
+  const [fixed, setFixed] = useState<{ of: SavePlanFieldErrors; fields: string[] } | null>(null)
+  const wrong = (field: keyof SavePlanFieldErrors) =>
+    fixed?.of === fieldErrors && fixed.fields.includes(field) ? undefined : fieldErrors[field]
+  const typedIn = (field: keyof SavePlanFieldErrors) => {
+    if (!wrong(field)) return
+    setFixed((now) => ({
+      of: fieldErrors,
+      fields: [...(now?.of === fieldErrors ? now.fields : []), field],
+    }))
+  }
+  const emailError = typo || wrong('email')
+  /** The address they sent has an account. Not once they change it. */
+  const hasAccount = accountExists && email.trim() === initialEmail
+  /** No field of its own on these two steps for a problem with the address. */
+  const problem = error || (step === 'name' || step === 'account' ? fieldErrors.email : undefined)
+
+  // To the field that is wrong, once it can be typed in again. When the address has an account
+  // the way on is the button, so the keyboard stays down.
+  const wrongField = isSubmitting
+    ? null
+    : step === 'email' && emailError && !hasAccount
+      ? emailRef
+      : (step === 'name' || step === 'account') && wrong('name')
+        ? nameRef
+        : step === 'account' && wrong('password')
+          ? passwordRef
+          : step === 'code' && (typo || error)
+            ? codeRef
+            : null
+  useEffect(() => {
+    if (open) wrongField?.current?.focus()
+  }, [open, wrongField])
+
+  const submitEmail = () => {
+    if (isSubmitting) return
+    if (hasAccount) {
+      onSignInInstead?.()
       return
     }
-    setError('')
-    onSubmitEmail?.(email.trim())
+    const mistake = validateEmail(email)
+    setTypo(mistake ?? '')
+    if (mistake) emailRef.current?.focus()
+    else onSubmitEmail?.(email.trim())
   }
   const submitName = () => {
     if (!isSubmitting) onSubmitName?.(account.current.name)
@@ -545,6 +262,36 @@ function SavePlanSheetInner({
   const createAccount = () => {
     if (!isSubmitting) onCreateAccount?.({ ...account.current })
   }
+  const submitCode = () => {
+    if (isSubmitting) return
+    if (code.length < CODE_LENGTH) {
+      setTypo(`Enter all ${CODE_LENGTH} digits.`)
+      codeRef.current?.focus()
+    } else onSubmitCode?.(code)
+  }
+
+  // Which side the open step came in from. None when the sheet itself has just opened.
+  const [shown, setShown] = useState({ open, step, from: null as 'left' | 'right' | null })
+  if (shown.open !== open || shown.step !== step) {
+    const from = !open || !shown.open ? null : isForward(shown.step, step) ? 'right' : 'left'
+    setShown({ open, step, from })
+  }
+
+  // A new step reads its title first, wherever focus was.
+  const titleRef = useRef<ViewInstance>(null)
+  const face = disclaimer ? 'disclaimer' : step
+  const lastFace = useRef<string>(face)
+  useEffect(() => {
+    if (lastFace.current === face) return
+    lastFace.current = face
+    if (!open) return
+    if (Platform.OS === 'web') {
+      focusOn(titleRef.current)
+      return
+    }
+    const timer = setTimeout(() => focusOn(titleRef.current), TITLE_FOCUS_MS)
+    return () => clearTimeout(timer)
+  }, [open, face])
 
   if (disclaimer) {
     const back = () => setDisclaimer(false)
@@ -555,6 +302,8 @@ function SavePlanSheetInner({
         sport={sport}
         scheme={scheme}
         title={HEALTH_DISCLAIMER.title}
+        titleRole="display"
+        titleRef={titleRef}
         snapPoints={[88]}
         testID={`${testID}-disclaimer`}
         headerAction={
@@ -576,212 +325,184 @@ function SavePlanSheetInner({
     )
   }
 
+  const goesBack = stepBefore(step) !== null
+  const errorLine = problem ? <ErrorLine testID={`${testID}-error`}>{problem}</ErrorLine> : null
+  const acceptance = (
+    // Its last line has room under it for the thumb, on top of the sheet's own padding.
+    <YStack mb="$-2">
+      <PlanAcceptance
+        testID={testID}
+        ageGroup={ageGroup}
+        checked={accepted}
+        asks={asks}
+        onToggle={() => {
+          if (!isSubmitting) setAgreement(accepted ? null : { by, checked: true })
+        }}
+        onDisclaimer={() => setDisclaimer(true)}
+      />
+    </YStack>
+  )
+  const nameField = (
+    <SheetField
+      ref={nameRef as never}
+      testID={`${testID}-name`}
+      label="First name"
+      error={wrong('name')}
+      defaultValue={account.current.name}
+      onChangeText={(next) => {
+        account.current.name = next
+        typedIn('name')
+      }}
+      autoComplete="given-name"
+      textContentType="givenName"
+      {...(step === 'account'
+        ? {
+            returnKeyType: 'next' as const,
+            submitBehavior: 'submit' as const,
+            onSubmitEditing: () => passwordRef.current?.focus(),
+          }
+        : { returnKeyType: 'done' as const, onSubmitEditing: submitName })}
+    />
+  )
+
   return (
     <SystemSheet
       open={open}
       onOpenChange={onOpenChange}
+      onBack={goesBack ? onBack : undefined}
       sport={sport}
       scheme={scheme}
-      title={step === 'code' ? 'Check your email' : 'Save your plan'}
-      snapPoints={step === 'choose' && signedInAs ? [75] : [88]}
+      title={TITLES[step]}
+      titleRole="display"
+      titleRef={titleRef}
+      snapPoints={FIRST_GUESS}
+      fitContentUpTo={TALLEST}
       keyboardSnapPoints={[88]}
       revealFocusedInput
       revealThroughRef={submitRef}
       dismissOnSnapToBottom={step !== 'saving'}
       testID={testID}
       headerAction={
-        <TextAction
-          testID={`${testID}-close`}
-          label="Close"
-          onPress={() => onOpenChange(false)}
-          disabled={step === 'saving'}
-          accessibilityLabel="Close save plan sheet"
-        />
+        step === 'saving' ? undefined : goesBack ? (
+          <TextAction
+            testID={`${testID}-back`}
+            label="Back"
+            onPress={onBack}
+            disabled={isSubmitting}
+          />
+        ) : (
+          <TextAction
+            testID={`${testID}-close`}
+            label="Close"
+            onPress={() => onOpenChange(false)}
+            accessibilityLabel="Close save plan sheet"
+          />
+        )
       }
     >
-      <YStack gap="$4">
-        {step === 'code' || step === 'name' || step === 'account' ? (
-          <Supporting testID={`${testID}-supporting`}>
-            {step === 'code'
-              ? `Enter the 6-digit code we sent to ${codeSentTo ?? email}.`
-              : step === 'name'
-                ? 'What should we call you?'
-                : `Create your account for ${codeSentTo ?? email}.`}
-          </Supporting>
-        ) : null}
-
-        {error && step !== 'choose' ? (
-          <Supporting
-            testID={`${testID}-error`}
-            opacity={1}
-            color="words"
-            accessibilityLiveRegion="polite"
-            role="alert"
-          >
-            {error}
-          </Supporting>
-        ) : null}
-
-        {step === 'saving' ? (
-          <YStack gap="$3" items="center" py="$4" testID={`${testID}-saving`}>
-            <SmallLoadingMark sport={sport} scheme={roles.scheme} />
-            <Supporting opacity={1}>Saving your plan…</Supporting>
-          </YStack>
-        ) : null}
-
-        {step === 'choose' ? (
-          <PlanAcceptance
-            testID={testID}
-            ageGroup={ageGroup}
-            checked={accepted}
-            onToggle={() => {
-              if (!isSubmitting) setAcceptedFor(accepted ? null : agreement)
-            }}
-            onDisclaimer={() => setDisclaimer(true)}
-          />
-        ) : null}
-        {step === 'choose' && onSelectGender ? (
-          <GenderField
-            key={person}
-            value={gender}
-            onSelect={onSelectGender}
-            disabled={!accepted || isSubmitting}
-            testID={`${testID}-gender`}
-          />
-        ) : null}
+      <StepIn key={step} from={shown.from}>
         {step === 'choose' && signedInAs ? (
-          <YStack gap="$3">
-            {error ? (
-              <Supporting
-                testID={`${testID}-error`}
-                opacity={1}
-                color="words"
-                accessibilityLiveRegion="polite"
-                role="alert"
-              >
-                {error}
-              </Supporting>
-            ) : null}
-            <Supporting numberOfLines={1} ellipsizeMode="middle" testID={`${testID}-signed-in-as`}>
-              {`Signed in as ${signedInAs}`}
-            </Supporting>
-            <ActionButton
-              testID={`${testID}-signed-in`}
-              label="Save to this account"
-              disabled={!accepted}
-              onPress={onSaveSignedIn}
-              loading={isSubmitting}
-            />
-            <TextAction
-              testID={`${testID}-switch-account`}
-              label="Use a different account"
-              onPress={onSwitchAccount}
-            />
+          <YStack gap="$2">
+            <YStack gap="$3">
+              <YStack>
+                <Supporting>Signed in as</Supporting>
+                <Body
+                  fontWeight="600"
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                  testID={`${testID}-signed-in-as`}
+                >
+                  {signedInAs}
+                </Body>
+              </YStack>
+              {errorLine}
+              <ActionButton
+                testID={`${testID}-signed-in`}
+                label={error ? 'Try again' : 'Save to this account'}
+                onPress={() => ifAgreed(onSaveSignedIn)}
+                loading={isSubmitting}
+              />
+              <TextAction
+                testID={`${testID}-switch-account`}
+                label="Use a different account"
+                onPress={onSwitchAccount}
+              />
+            </YStack>
+            {acceptance}
           </YStack>
         ) : null}
 
         {step === 'choose' && !signedInAs ? (
-          <>
-            {/* Hairline outline auth choices — never a second filled button */}
+          <YStack gap="$2">
             <YStack gap="$3">
-              <HairlineAuthButton
-                testID={`${testID}-google`}
-                brand="google"
-                onPress={onContinueWithGoogle}
-                disabled={!accepted || isSubmitting}
+              {errorLine}
+              {(
+                [
+                  ['google', `${testID}-google`, onContinueWithGoogle],
+                  ['apple', `${testID}-apple`, onContinueWithApple],
+                  ['email', `${testID}-email`, onChooseEmail],
+                ] as const
+              ).map(([way, id, start]) =>
+                way === 'apple' && !showApple ? null : (
+                  <SignInWayButton
+                    key={way}
+                    way={way}
+                    testID={id}
+                    onPress={() => ifAgreed(start, way)}
+                    busy={isSubmitting && started === way}
+                    blocked={isSubmitting}
+                  />
+                )
+              )}
+            </YStack>
+            {acceptance}
+          </YStack>
+        ) : null}
+
+        {step === 'email' ? (
+          <YStack gap="$4">
+            {errorLine}
+            <SheetField
+              ref={emailRef as never}
+              testID={`${testID}-email-input`}
+              errorTestID={`${testID}-email-error`}
+              label="Email address"
+              error={emailError}
+              placeholder="you@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="done"
+              submitBehavior="submit"
+              editable={!isSubmitting}
+              value={email}
+              onChangeText={(next) => {
+                if (isSubmitting) return
+                setEmail(next)
+                if (error) setError('')
+                if (typo) setTypo('')
+                typedIn('email')
+              }}
+              onSubmitEditing={submitEmail}
+            />
+            <View ref={submitRef} collapsable={false}>
+              {/* The same button throughout: with an account already, signing in is the way on. */}
+              <ActionButton
+                testID={hasAccount ? `${testID}-sign-in` : `${testID}-submit`}
+                label={hasAccount ? 'Sign in instead' : 'Continue'}
+                onPress={submitEmail}
+                loading={isSubmitting}
               />
-              {showApple ? (
-                <HairlineAuthButton
-                  testID={`${testID}-apple`}
-                  brand="apple"
-                  onPress={onContinueWithApple}
-                  disabled={!accepted || isSubmitting}
-                />
-              ) : null}
-            </YStack>
-
-            <Divider sport={sport} scheme={scheme} testID={`${testID}-divider`} />
-
-            <YStack gap="$3">
-              <YStack gap="$2">
-                <Supporting fontWeight="500">Email address</Supporting>
-                <Input
-                  testID={`${testID}-email-input`}
-                  minH={48}
-                  px="$3"
-                  rounded={RADIUS_ROLES.control}
-                  borderWidth={1}
-                  borderColor={hairlineColor}
-                  bg={roles.instrumentBackground}
-                  color={roles.words}
-                  placeholderTextColor={hairlineColor}
-                  placeholder="you@example.com"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="email"
-                  returnKeyType="done"
-                  editable={!isSubmitting}
-                  accessibilityLabel="Email address"
-                  fontFamily="$body"
-                  fontSize={TYPE_SCALE.body.size}
-                  value={email}
-                  onChangeText={(next) => {
-                    if (isSubmitting) return
-                    setEmail(next)
-                    if (error) setError('')
-                  }}
-                  onSubmitEditing={handleSubmit}
-                  focusStyle={{ borderColor: roles.marker, borderWidth: 2 }}
-                />
-                {error || fieldErrors.email ? (
-                  <Supporting
-                    testID={`${testID}-email-error`}
-                    opacity={1}
-                    color="words"
-                    accessibilityLiveRegion="polite"
-                    role="alert"
-                  >
-                    {error || fieldErrors.email}
-                  </Supporting>
-                ) : null}
-              </YStack>
-
-              <View ref={submitRef} collapsable={false}>
-                <ActionButton
-                  testID={`${testID}-submit`}
-                  label="Send code"
-                  disabled={!accepted}
-                  onPress={handleSubmit}
-                  loading={isSubmitting}
-                />
-              </View>
-              {accountExists ? (
-                <TextAction
-                  testID={`${testID}-sign-in`}
-                  label="Sign in instead"
-                  onPress={onSignInInstead}
-                />
-              ) : null}
-            </YStack>
-          </>
+            </View>
+          </YStack>
         ) : null}
 
         {step === 'name' ? (
-          <YStack gap="$3">
-            <SheetField
-              testID={`${testID}-name`}
-              label="First name"
-              error={fieldErrors.name}
-              defaultValue={account.current.name}
-              onChangeText={(next) => {
-                account.current.name = next
-              }}
-              autoComplete="given-name"
-              textContentType="givenName"
-              returnKeyType="done"
-              onSubmitEditing={submitName}
-            />
+          <YStack gap="$4">
+            {errorLine}
+            {nameField}
             <View ref={submitRef} collapsable={false}>
               <ActionButton
                 testID={`${testID}-name-continue`}
@@ -790,39 +511,25 @@ function SavePlanSheetInner({
                 onPress={submitName}
               />
             </View>
-            <TextAction
-              testID={`${testID}-change-email`}
-              label="Change email"
-              disabled={isSubmitting}
-              onPress={onChangeEmail}
-            />
           </YStack>
         ) : null}
 
         {step === 'account' ? (
-          <YStack gap="$3">
-            <SheetField
-              testID={`${testID}-name`}
-              label="First name"
-              error={fieldErrors.name}
-              defaultValue={account.current.name}
-              onChangeText={(next) => {
-                account.current.name = next
-              }}
-              autoComplete="given-name"
-              textContentType="givenName"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-            />
+          <YStack gap="$4">
+            <Supporting testID={`${testID}-supporting`} opacity={1}>
+              {`For ${codeSentTo ?? email}`}
+            </Supporting>
+            {errorLine}
+            {nameField}
             <SheetField
               ref={passwordRef as never}
               testID={`${testID}-password`}
-              label="Password"
-              error={fieldErrors.password ?? fieldErrors.email}
+              label="Password, 8 characters or more"
+              error={wrong('password')}
               defaultValue={account.current.password}
               onChangeText={(next) => {
                 account.current.password = next
+                typedIn('password')
               }}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
@@ -831,79 +538,100 @@ function SavePlanSheetInner({
               textContentType="newPassword"
               returnKeyType="done"
               onSubmitEditing={createAccount}
-            />
-            <TextAction
-              testID={`${testID}-show-password`}
-              label={showPassword ? 'Hide password' : 'Show password'}
-              onPress={() => setShowPassword((shown) => !shown)}
+              trailing={
+                <TextAction
+                  testID={`${testID}-show-password`}
+                  label={showPassword ? 'Hide' : 'Show'}
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  onPress={() => setShowPassword((now) => !now)}
+                />
+              }
             />
             <View ref={submitRef} collapsable={false}>
               <ActionButton
-                testID={`${testID}-create`}
-                label="Create account"
+                testID={accountExists ? `${testID}-sign-in` : `${testID}-create`}
+                label={accountExists ? 'Sign in instead' : 'Create account'}
                 loading={isSubmitting}
-                onPress={createAccount}
+                onPress={accountExists ? onSignInInstead : createAccount}
               />
             </View>
-            {accountExists ? (
-              <TextAction
-                testID={`${testID}-sign-in`}
-                label="Sign in instead"
-                onPress={onSignInInstead}
-              />
-            ) : null}
-            <TextAction
-              testID={`${testID}-change-email`}
-              label="Change email"
-              disabled={isSubmitting}
-              onPress={onChangeEmail}
-            />
           </YStack>
         ) : null}
 
         {step === 'code' ? (
-          <YStack gap="$3">
-            <VerificationCode
-              testID={`${testID}-code`}
-              value={code}
-              disabled={isSubmitting}
-              onChange={(digits) => {
-                setCode(digits)
-                if (error) setError('')
-                if (digits.length === CODE_LENGTH) onSubmitCode?.(digits)
-              }}
-            />
+          <YStack gap="$4">
+            <Supporting testID={`${testID}-supporting`} opacity={1}>
+              {'Enter the 6-digit code we sent to '}
+              <Supporting opacity={1} fontWeight="600">
+                {codeSentTo ?? email}
+              </Supporting>
+              .
+            </Supporting>
+            <YStack gap="$2">
+              <VerificationCode
+                ref={codeRef}
+                testID={`${testID}-code`}
+                value={code}
+                disabled={isSubmitting}
+                failed={!!(typo || error)}
+                onChange={(digits) => {
+                  setCode(digits)
+                  if (error) setError('')
+                  if (typo) setTypo('')
+                  if (digits.length === CODE_LENGTH) onSubmitCode?.(digits)
+                }}
+              />
+              {typo || error ? (
+                <ErrorLine testID={`${testID}-error`}>{typo || error}</ErrorLine>
+              ) : notice ? (
+                <Supporting
+                  testID={`${testID}-notice`}
+                  opacity={1}
+                  accessibilityLiveRegion="polite"
+                  role="status"
+                >
+                  {notice}
+                </Supporting>
+              ) : null}
+            </YStack>
             <View ref={submitRef} collapsable={false}>
               <ActionButton
                 testID={`${testID}-verify`}
-                label="Verify and save"
+                label="Save my plan"
                 loading={isSubmitting}
-                disabled={code.length < CODE_LENGTH}
-                onPress={() => {
-                  if (!isSubmitting) onSubmitCode?.(code)
-                }}
+                onPress={submitCode}
               />
             </View>
-            <TextAction
-              testID={`${testID}-resend`}
-              label="Resend code"
-              disabled={isSubmitting}
-              onPress={() => {
-                setCode('')
-                onResendCode?.()
-              }}
-            />
-            {/* Hidden while the code is checked, so a late success can't save to the old address. */}
-            {isSubmitting ? null : (
+            <XStack flexWrap="wrap" justify="space-between" columnGap="$6">
               <TextAction
-                testID={`${testID}-change-email`}
-                label="Change email"
-                onPress={onChangeEmail}
+                testID={`${testID}-resend`}
+                label="Resend code"
+                disabled={isSubmitting}
+                onPress={() => {
+                  setCode('')
+                  setTypo('')
+                  onResendCode?.()
+                }}
               />
-            )}
+              {/* Hidden while the code is checked, so a late success can't save to the old address. */}
+              {isSubmitting ? null : (
+                <TextAction
+                  testID={`${testID}-change-email`}
+                  label="Change email"
+                  onPress={onChangeEmail}
+                />
+              )}
+            </XStack>
           </YStack>
         ) : null}
-      </YStack>
+
+        {step === 'saving' ? (
+          <YStack gap="$3" items="center" pb="$4" testID={`${testID}-saving`}>
+            <SmallLoadingMark sport={sport} scheme={roles.scheme} />
+            <Supporting opacity={1}>Saving your plan…</Supporting>
+          </YStack>
+        ) : null}
+      </StepIn>
     </SystemSheet>
   )
 }

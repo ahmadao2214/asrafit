@@ -167,6 +167,7 @@ describe('web flows', () => {
       read('components/screens/onboarding/BirthFields.tsx'),
       read('components/screens/onboarding/FirstRunRevealScreen.tsx'),
       read('components/screens/onboarding/SavePlanSheet.tsx'),
+      read('components/screens/onboarding/PlanAcceptance.tsx'),
       read('components/screens/onboarding/PaywallScreen.tsx'),
       read('components/screens/training/TodayScreen.tsx'),
       read('components/screens/training/ProgramWeekScheduleScreen.tsx'),
@@ -276,12 +277,15 @@ describe('web flows', () => {
       'id: "first-run-reveal-days|Training days: Mon / Wed / Fri. Edit"',
       'id: "first-run-reveal-season|Target date: .*"',
       'tapOn: "Save my plan"',
-      'id: "save-plan-email-input|Email address"',
+      'id: "save-plan-google|Continue with Google"',
       'assertVisible: "Save your plan"',
       'assertNotVisible: "Skip"',
+      'id: "save-plan-email|Continue with email"',
+      'assertVisible: "Check this box to continue"',
       'id: "save-plan-accept|I agree to the Terms.*"',
+      'id: "save-plan-email-input|Email address"',
       'inputText: ${PERSONA_EMAIL}',
-      'id: "save-plan-submit|Send code"',
+      'id: "save-plan-submit|Continue"',
       'visible: "Check your email"',
       'id: "save-plan-code-digit-0"',
       'id: "save-plan-code-digit-5"',
@@ -644,13 +648,15 @@ describe('native Save your plan keyboard flow (#457)', () => {
   const flowText = read('.maestro/native/save-plan-send-code.yaml')
 
   it('only uses save-plan testIDs that exist in the sheet', () => {
-    const sheet = read('components/screens/onboarding/SavePlanSheet.tsx')
+    const sheet = ['SavePlanSheet', 'PlanAcceptance']
+      .map((name) => read(`components/screens/onboarding/${name}.tsx`))
+      .join('\n')
     const ids = [...flowText.matchAll(/id: save-plan-(\S+)/g)].map((m) => m[1])
     expect(ids.length).toBeGreaterThan(0)
     expect(ids.filter((id) => !sheet.includes(`\${testID}-${id}`))).toEqual([])
   })
 
-  it('taps Send code straight after typing, with the keyboard still open', () => {
+  it('taps Continue straight after typing, with the keyboard still open', () => {
     const steps = parse(flowText.split(/^---$/m)[1])
     const typed = steps.findIndex((s) => s.inputText === 'missing-domain')
     const sent = steps.findIndex((s) => s.tapOn?.id === 'save-plan-submit')

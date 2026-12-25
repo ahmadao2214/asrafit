@@ -35,21 +35,29 @@ describe('legalUrl', () => {
 describe('acceptanceText', () => {
   it('gives 14-17 the parent or legal guardian sentence', () => {
     expect(acceptanceText('14-17')).toBe(
-      "I have my parent or legal guardian's permission to use AsraFit, and together we agree to the Terms of Service, Privacy Policy, and Health & Fitness Disclaimer."
+      "I have my parent or legal guardian's permission, and we agree to the Terms, Privacy Policy and Health Disclaimer"
     )
   })
 
-  it('gives 18 and over the agree-and-acknowledge sentence', () => {
-    const adult =
-      'I agree to the Terms of Service and Privacy Policy, and I acknowledge the Health & Fitness Disclaimer (general strength and conditioning guidance only, not medical advice).'
+  it('gives 18 and over the short sentence', () => {
+    const adult = 'I agree to the Terms, Privacy Policy and Health Disclaimer'
     expect(acceptanceText('18-35')).toBe(adult)
     expect(acceptanceText('36+')).toBe(adult)
   })
 
-  it('links all three documents in either sentence', () => {
+  it('links all three documents in either sentence, each with its full name', () => {
     for (const group of ['14-17', '18-35'] as const) {
-      const links = acceptanceParts(group).flatMap((p) => (typeof p === 'string' ? [] : [p.link]))
-      expect({ group, links }).toEqual({ group, links: ['terms', 'privacy', 'disclaimer'] })
+      const links = acceptanceParts(group).flatMap((p) =>
+        typeof p === 'string' ? [] : [[p.link, p.name]]
+      )
+      expect({ group, links }).toEqual({
+        group,
+        links: [
+          ['terms', 'Terms of Service'],
+          ['privacy', 'Privacy Policy'],
+          ['disclaimer', 'Health & Fitness Disclaimer'],
+        ],
+      })
     }
   })
 })

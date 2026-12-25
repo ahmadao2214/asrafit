@@ -42,5 +42,13 @@ export {
   type FactRowProps,
   type SurfaceCardProps,
 } from './Card'
-export { SheetCaretContext, SystemSheet, type LineSpan, type SystemSheetProps } from './SystemSheet'
+export {
+  MAX_SHEET_WIDTH,
+  SheetCaretContext,
+  SystemSheet,
+  type LineSpan,
+  type SystemSheetProps,
+} from './SystemSheet'
+export { TickMark, type TickMarkProps } from './TickMark'
+export { focusOn } from './focusOn'
 export { pressPoint, useByTouch } from './pressPoint'
