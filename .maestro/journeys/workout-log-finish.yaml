@@ -449,7 +449,7 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: "today-open-workout|.*, Done\\. Open workout\\."
 - assertVisible:
-    id: "today-streak|Streak: .*|.* more lights? it|Light it again"
+    id: "today-streak|Streak: .*"
 - assertNotVisible: "Start Workout"
 - assertNotVisible: "Resume Workout"
 - takeScreenshot: 05-back-on-today

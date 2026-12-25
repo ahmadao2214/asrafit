@@ -410,21 +410,21 @@ export const inspect = internalQuery({
       // Oldest first, so a flow's own session is the last one.
       sessions: await Promise.all(
         sessions.map(async (session) => {
-          // Saved exercises line up by position with the template's, warmup
-          // included. A main exercise is logged when its saved entry is the
-          // prescribed exercise, completed, not skipped, and logs every set
-          // the session allocated: as many as it saved, and no fewer than the
-          // session's scaling (or, without it, the template) prescribes. So a
-          // save with skipped sets, or with sets left out, is caught.
+          // Saved exercises line up by position with the session's rows (the
+          // template's, for a session that saved none), warmup included. A
+          // main exercise is logged when its saved entry is the prescribed
+          // exercise, completed, not skipped, and logs every set the session
+          // allocated: as many as it saved, and no fewer than its rows (or
+          // its scaling, or the template) prescribe. So a save with skipped
+          // sets, or with sets left out, is caught.
           const template = await ctx.db.get(session.templateId)
-          const mainIndices = template ? mainTemplateIndices(template.exercises) : null
-          const prescriptions = savedPrescriptions(
-            session.scalingSnapshot,
-            template?.exercises ?? []
-          )
+          const slots = session.rows ?? template?.exercises
+          const mainIndices = slots ? mainTemplateIndices(slots) : null
+          const prescriptions =
+            session.rows ?? savedPrescriptions(session.scalingSnapshot, template?.exercises ?? [])
           const notLogged: number[] = []
           for (const index of mainIndices ?? []) {
-            const slot = template!.exercises[index]
+            const slot = slots![index]
             const saved = session.exercises[index]
             const intended = prescriptions[index]
             if (!saved || saved.exerciseId !== (intended?.exerciseId ?? slot.exerciseId)) {
@@ -432,7 +432,9 @@ export const inspect = internalQuery({
               continue
             }
             const exercise = await ctx.db.get(saved.exerciseId)
-            const prescribed = sessionPrescription(session, exercise)?.sets ?? slot.sets
+            const prescribed = session.rows
+              ? slot.sets
+              : (sessionPrescription(session, exercise)?.sets ?? slot.sets)
             const allocated = Math.max(saved.sets.length, prescribed)
             const logged = saved.sets.filter(isLoggedSet).length
             if (!saved.completed || saved.skipped || logged < allocated) notLogged.push(index)

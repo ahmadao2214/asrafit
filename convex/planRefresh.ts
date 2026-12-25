@@ -16,12 +16,14 @@ function loggedRecordsShown(
   session: Doc<'gpp_workout_sessions'>
 ): SavedRecord[] {
   const prescriptions = savedPrescriptions(session.scalingSnapshot, exercises)
-  const prescribed = exercises.map((row, index) => {
-    const saved = prescriptions[index]
-    return saved ? { ...row, exerciseId: saved.exerciseId } : row
-  })
+  const prescribed =
+    session.rows ??
+    exercises.map((row, index) => {
+      const saved = prescriptions[index]
+      return saved ? { ...row, exerciseId: saved.exerciseId } : row
+    })
   const aligned = alignCompletionsToTemplate(prescribed, session.exercises)
-  return mainTemplateIndices(exercises)
+  return mainTemplateIndices(prescribed)
     .map((index) => aligned[index])
     .filter((record) => record !== undefined)
     .filter((record) => record.sets.some(isLoggedSet))

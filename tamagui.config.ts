@@ -1,26 +1,7 @@
 import { defaultConfig } from '@tamagui/config/v4'
 import { RADIUS, spaceTokens } from './lib/spaceScale'
 import { createTamagui, createTokens, createFont } from 'tamagui'
-import {
-  blue,
-  blueDark,
-  orange,
-  orangeDark,
-  green,
-  greenDark,
-  yellow,
-  yellowDark,
-  red,
-  redDark,
-  purple,
-  purpleDark,
-  cyan,
-  cyanDark,
-  gray,
-  grayDark,
-  slate,
-  slateDark,
-} from '@tamagui/colors'
+import { red, redDark } from '@tamagui/colors'
 import { buildAllSportTamaguiThemes } from './lib/sportTamaguiTheme'
 import { sportTheme } from './lib/sportTokens'
 
@@ -32,111 +13,6 @@ import { sportTheme } from './lib/sportTokens'
 const LIGHT_PRIMARY = sportTheme('basketball', 'whiteboard').button.hex
 const DARK_PRIMARY = sportTheme('basketball', 'chalkboard').button.hex
 
-// ── BRAND COLOR TOKENS ──
-
-const brandColors = {
-  // Blue tints. No component uses either, and neither is the primary (issue #210).
-  brand1: '#EFF6FF',
-  brand2: '#DBEAFE',
-
-  // Secondary - Flame Orange (Energy/Achievements)
-  accent1: '#FFF7ED',
-  accent2: '#FFEDD5',
-  accent3: '#FED7AA',
-  accent4: '#FDBA74',
-  accent5: '#FB923C',
-  accent6: '#F97316', // Flame Orange - SECONDARY ACCENT
-  accent7: '#EA580C',
-  accent8: '#C2410C',
-  accent9: '#9A3412',
-  accent10: '#7C2D12',
-  accent11: '#431407',
-  accent12: '#1C0A00',
-}
-
-// Intensity Colors (Traffic Light System)
-const intensityColors = {
-  // Low Intensity - Emerald Green (Recovery)
-  intensityLow1: '#ECFDF5',
-  intensityLow2: '#D1FAE5',
-  intensityLow3: '#A7F3D0',
-  intensityLow4: '#6EE7B7',
-  intensityLow5: '#34D399',
-  intensityLow6: '#10B981', // Emerald - LOW INTENSITY
-  intensityLow7: '#059669',
-  intensityLow8: '#047857',
-  intensityLow9: '#065F46',
-  intensityLow10: '#064E3B',
-  intensityLow11: '#022C22',
-  intensityLow12: '#011613',
-
-  // Medium Intensity - Amber (Moderate)
-  intensityMed1: '#FFFBEB',
-  intensityMed2: '#FEF3C7',
-  intensityMed3: '#FDE68A',
-  intensityMed4: '#FCD34D',
-  intensityMed5: '#FBBF24',
-  intensityMed6: '#F59E0B', // Amber - MEDIUM INTENSITY
-  intensityMed7: '#D97706',
-  intensityMed8: '#B45309',
-  intensityMed9: '#92400E',
-  intensityMed10: '#78350F',
-  intensityMed11: '#451A03',
-  intensityMed12: '#1C0A00',
-
-  // High Intensity - Coral Red (Peak)
-  intensityHigh1: '#FEF2F2',
-  intensityHigh2: '#FEE2E2',
-  intensityHigh3: '#FECACA',
-  intensityHigh4: '#FCA5A5',
-  intensityHigh5: '#F87171',
-  intensityHigh6: '#EF4444', // Coral Red - HIGH INTENSITY
-  intensityHigh7: '#DC2626',
-  intensityHigh8: '#B91C1C',
-  intensityHigh9: '#991B1B',
-  intensityHigh10: '#7F1D1D',
-  intensityHigh11: '#450A0A',
-  intensityHigh12: '#1F0505',
-}
-
-// GPP Category Accent Tints
-const categoryColors = {
-  // Category 1: Endurance - Teal
-  catEndurance: '#14B8A6',
-  catEnduranceLight: '#99F6E4',
-  catEnduranceDark: '#0D9488',
-
-  // Category 2: Power - Purple
-  catPower: '#A855F7',
-  catPowerLight: '#E9D5FF',
-  catPowerDark: '#9333EA',
-
-  // Category 3: Rotation - Orange
-  catRotation: '#F97316',
-  catRotationLight: '#FFEDD5',
-  catRotationDark: '#EA580C',
-
-  // Category 4: Strength - Blue
-  catStrength: '#3B82F6',
-  catStrengthLight: '#DBEAFE',
-  catStrengthDark: '#2563EB',
-}
-
-// Semantic Colors
-const semanticColors = {
-  success: '#10B981',
-  successLight: '#D1FAE5',
-  successDark: '#059669',
-
-  warning: '#F59E0B',
-  warningLight: '#FEF3C7',
-  warningDark: '#D97706',
-
-  error: '#F43F5E',
-  errorLight: '#FFE4E6',
-  errorDark: '#E11D48',
-}
-
 // ── TOKENS ──
 
 // Spacing on a 4pt grid and three radius roles, from lib/spaceScale.ts
@@ -145,20 +21,7 @@ const customTokens = createTokens({
   space: spaceTokens(),
   radius: { ...RADIUS, true: RADIUS[3] },
   color: {
-    ...brandColors,
-    ...intensityColors,
-    ...categoryColors,
-    ...semanticColors,
-    // Base Tamagui colors for compatibility
-    ...blue,
-    ...orange,
-    ...green,
-    ...yellow,
     ...red,
-    ...purple,
-    ...cyan,
-    ...gray,
-    ...slate,
   },
 })
 
@@ -194,7 +57,7 @@ const lightTheme = {
   color7: '#475569',
   color8: '#334155',
   color9: '#1E293B',
-  color10: '#5F6F86', // Secondary text: 4.5:1 on the background, cards and $brand1
+  color10: '#5F6F86', // Secondary text: 4.5:1 on the background and cards
   color11: '#334155', // Strong text
   color12: '#0F172A', // Primary text
 
@@ -206,12 +69,6 @@ const lightTheme = {
   // The face again, as in the sport themes; labels on the fill use $background
   primaryText: LIGHT_PRIMARY,
 
-  // Accent (Flame Orange)
-  accent: '#F97316',
-  accentHover: '#EA580C',
-  accentPress: '#C2410C',
-  accentBackground: '#FFF7ED',
-
   borderColor: '#E2E8F0',
   borderColorHover: '#CBD5E1',
   borderColorPress: '#94A3B8',
@@ -222,27 +79,8 @@ const lightTheme = {
   shadowColor: 'rgba(15, 23, 42, 0.08)',
   shadowColorHover: 'rgba(15, 23, 42, 0.12)',
 
-  tabActive: LIGHT_PRIMARY,
-  tabInactive: '#64748B',
-
-  ...brandColors,
-
-  ...intensityColors,
-
-  ...categoryColors,
-
-  ...semanticColors,
-
-  // Preserve Tamagui color scales for compatibility
-  ...blue,
-  ...orange,
-  ...green,
-  ...yellow,
+  // Tamagui's red scale
   ...red,
-  ...purple,
-  ...cyan,
-  ...gray,
-  ...slate,
 }
 
 // ── DARK THEME ──
@@ -289,12 +127,6 @@ const darkTheme = {
   // The face again, as in the sport themes; labels on the fill use $background
   primaryText: DARK_PRIMARY,
 
-  // Accent (Flame Orange)
-  accent: '#FB923C',
-  accentHover: '#FDBA74',
-  accentPress: '#F97316',
-  accentBackground: '#431407',
-
   borderColor: '#334155',
   borderColorHover: '#475569',
   borderColorPress: '#64748B',
@@ -305,161 +137,7 @@ const darkTheme = {
   shadowColor: 'rgba(0, 0, 0, 0.3)',
   shadowColorHover: 'rgba(0, 0, 0, 0.4)',
 
-  tabActive: DARK_PRIMARY,
-  tabInactive: '#94A3B8',
-
-  // brand1 must differ from the page background, or a card tinted with it vanishes.
-  brand1: '#172554',
-  brand2: '#1E293B',
-
-  accent1: '#1C0A00',
-  accent2: '#431407',
-  accent3: '#7C2D12',
-  accent4: '#9A3412',
-  accent5: '#C2410C',
-  accent6: '#EA580C',
-  accent7: '#F97316',
-  accent8: '#FB923C',
-  accent9: '#FDBA74',
-  accent10: '#FED7AA',
-  accent11: '#FFEDD5',
-  accent12: '#FFF7ED',
-
-  // Intensity colors (adjusted for dark mode)
-  intensityLow1: '#011613',
-  intensityLow2: '#022C22',
-  intensityLow3: '#064E3B',
-  intensityLow4: '#065F46',
-  intensityLow5: '#047857',
-  intensityLow6: '#059669',
-  intensityLow7: '#10B981',
-  intensityLow8: '#34D399',
-  intensityLow9: '#6EE7B7',
-  intensityLow10: '#A7F3D0',
-  intensityLow11: '#D1FAE5',
-  intensityLow12: '#ECFDF5',
-
-  intensityMed1: '#1C0A00',
-  intensityMed2: '#451A03',
-  intensityMed3: '#78350F',
-  intensityMed4: '#92400E',
-  intensityMed5: '#B45309',
-  intensityMed6: '#D97706',
-  intensityMed7: '#F59E0B',
-  intensityMed8: '#FBBF24',
-  intensityMed9: '#FCD34D',
-  intensityMed10: '#FDE68A',
-  intensityMed11: '#FEF3C7',
-  intensityMed12: '#FFFBEB',
-
-  intensityHigh1: '#1F0505',
-  intensityHigh2: '#450A0A',
-  intensityHigh3: '#7F1D1D',
-  intensityHigh4: '#991B1B',
-  intensityHigh5: '#B91C1C',
-  intensityHigh6: '#DC2626',
-  intensityHigh7: '#EF4444',
-  intensityHigh8: '#F87171',
-  intensityHigh9: '#FCA5A5',
-  intensityHigh10: '#FECACA',
-  intensityHigh11: '#FEE2E2',
-  intensityHigh12: '#FEF2F2',
-
-  // Category colors (same, work well on dark)
-  ...categoryColors,
-
-  // Semantic (adjusted for dark)
-  success: '#34D399',
-  successLight: '#065F46',
-  successDark: '#10B981',
-
-  warning: '#FBBF24',
-  warningLight: '#78350F',
-  warningDark: '#F59E0B',
-
-  error: '#FB7185',
-  errorLight: '#881337',
-  errorDark: '#F43F5E',
-
-  // Tamagui dark color scales
-  ...blueDark,
-  ...orangeDark,
-  ...greenDark,
-  ...yellowDark,
   ...redDark,
-  ...purpleDark,
-  ...cyanDark,
-  ...grayDark,
-  ...slateDark,
-}
-
-// ── INTENSITY SUB-THEMES ──
-// These can wrap workout cards/screens based on selected intensity
-
-const lightIntensityLow = {
-  ...lightTheme,
-  background: '#ECFDF5',
-  surface: '#D1FAE5',
-  primary: '#10B981',
-  primaryHover: '#059669',
-  primaryPress: '#047857',
-  borderColor: '#A7F3D0',
-  accent: '#10B981',
-}
-
-const lightIntensityMedium = {
-  ...lightTheme,
-  background: '#FFFBEB',
-  surface: '#FEF3C7',
-  primary: '#F59E0B',
-  primaryHover: '#D97706',
-  primaryPress: '#B45309',
-  borderColor: '#FDE68A',
-  accent: '#F59E0B',
-}
-
-const lightIntensityHigh = {
-  ...lightTheme,
-  background: '#FEF2F2',
-  surface: '#FEE2E2',
-  primary: '#EF4444',
-  primaryHover: '#DC2626',
-  primaryPress: '#B91C1C',
-  borderColor: '#FECACA',
-  accent: '#EF4444',
-}
-
-const darkIntensityLow = {
-  ...darkTheme,
-  background: '#022C22',
-  surface: '#064E3B',
-  primary: '#10B981',
-  primaryHover: '#34D399',
-  primaryPress: '#059669',
-  borderColor: '#065F46',
-  accent: '#10B981',
-}
-
-const darkIntensityMedium = {
-  ...darkTheme,
-  background: '#451A03',
-  surface: '#78350F',
-  primary: '#F59E0B',
-  primaryHover: '#FBBF24',
-  primaryPress: '#D97706',
-  borderColor: '#92400E',
-  accent: '#F59E0B',
-}
-
-const darkIntensityHigh = {
-  ...darkTheme,
-  background: '#450A0A',
-  surface: '#7F1D1D',
-  primary: '#EF4444',
-  primaryHover: '#F87171',
-  primaryPress: '#DC2626',
-  borderColor: '#991B1B',
-  accent: '#EF4444',
 }
 
 // ── FONT DEFINITIONS ──
@@ -625,13 +303,6 @@ const customConfig = {
   themes: {
     light: lightTheme,
     dark: darkTheme,
-    // Intensity sub-themes (can be nested under light/dark)
-    light_intensity_low: lightIntensityLow,
-    light_intensity_medium: lightIntensityMedium,
-    light_intensity_high: lightIntensityHigh,
-    dark_intensity_low: darkIntensityLow,
-    dark_intensity_medium: darkIntensityMedium,
-    dark_intensity_high: darkIntensityHigh,
     // Sport themes: two full schemes (chalkboard and whiteboard), plus a nested
     // sub-theme per sport on each (`chalkboard_<sportKey>`, `whiteboard_<sportKey>`)
     // that overrides only `marker` and `boardSurface`.

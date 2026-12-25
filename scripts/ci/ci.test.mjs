@@ -202,11 +202,15 @@ describe('CI workflow speed and budgets', () => {
     expect(rn.strategy.matrix.shard).toEqual([1, 2, 3, 4])
     const jestCache = rn.steps.find((s) => s.with?.path === '.jest-cache')
     expect(jestCache.uses).toMatch(/^actions\/cache@/)
-    expect(jestCache.with.key).toContain('shard-${{ matrix.shard }}')
-    expect(jestCache.with.key).toContain(
-      "hashFiles('bun.lock', 'jest.config.js', 'babel.config.js')"
-    )
-    expect(jestCache.with['restore-keys']).toBeTruthy()
+    // Babel's output depends on the Node version and the configs, so a cache from others is no use
+    expect(rn.steps.find((s) => s.id === 'node').uses).toMatch(/^actions\/setup-node@/)
+    const sameOutput =
+      "jest-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('bun.lock', 'jest.config.js', 'babel.config.js') }}-"
+    expect(jestCache.with.key).toBe(sameOutput + 'shard-${{ matrix.shard }}')
+    expect(jestCache.with['restore-keys'].trim().split('\n')).toEqual([
+      sameOutput,
+      'jest-${{ runner.os }}-',
+    ])
     const rnRun = rn.steps.find((s) => (s.run || '').includes('jest'))
     expect(rnRun.run).toContain('run-budgeted.mjs')
     expect(rnRun.run).toContain(
@@ -253,11 +257,45 @@ describe('CI workflow speed and budgets', () => {
       runWorkflow.jobs['e2e-build'],
       runWorkflow.jobs['e2e-shard'],
     ]) {
-      expect(current.steps.some((s) => String(s.uses || '').startsWith('actions/cache@'))).toBe(
-        true
-      )
+      expect(current.steps.some((s) => s.uses === './.github/actions/install')).toBe(true)
       expect(current.steps[0].with?.filter).toBe('blob:none')
     }
+  })
+
+  it('installs packages in one place, with one retry and no Bun package cache', () => {
+    const install = fs.readFileSync(path.join(root, '.github/actions/install/action.yml'), 'utf8')
+    const { run } = parse(install).runs.steps.find((s) => s.run)
+    // `bun` here logs its call, then exits with the next code in $CODES.
+    const runInstall = (codes) => {
+      const bun = `bun() { echo "bun $*"; set -- $CODES; CODES="\${*:2}"; return "$1"; }; sleep() { :; }`
+      const { status, stdout } = spawnSync('bash', ['-e', '-c', `${bun}\n${run}`], {
+        env: { ...process.env, CODES: codes },
+        encoding: 'utf8',
+      })
+      return [
+        status,
+        stdout.split('\n').filter((l) => l === 'bun install --frozen-lockfile').length,
+      ]
+    }
+    expect(runInstall('0')).toEqual([0, 1])
+    expect(runInstall('1 0')).toEqual([0, 2])
+    expect(runInstall('1 1')).toEqual([1, 2])
+
+    // android-e2e.yml is left alone: gallery-android.mjs trusts one exact version of it
+    for (const file of ['checks', 'web-e2e-run', 'nightly-e2e']) {
+      const text = fs.readFileSync(path.join(root, `.github/workflows/${file}.yml`), 'utf8')
+      expect(text).toContain('uses: ./.github/actions/install')
+      expect(text).not.toMatch(/bun install|setup-bun|\.bun\/install/)
+    }
+    // Jest, Convex, Metro and the browsers keep their caches
+    const keep = [
+      checks.jobs['unit-rn'],
+      checks.jobs.progression,
+      runWorkflow.jobs['e2e-build'],
+      runWorkflow.jobs['e2e-shard'],
+    ]
+    const cached = (job) => job.steps.some((s) => String(s.uses).startsWith('actions/cache@'))
+    expect(keep.map(cached)).toEqual([true, true, true, true])
   })
 
   it('pins the Node 24 majors of the GitHub actions in checks and Android E2E', () => {
