@@ -97,8 +97,10 @@ export function TrainingEquipment({
         value={shown}
         onChange={pick}
         label="Training equipment"
-        // Equal thirds keep Home centred; large text sizes each segment to its word
+        // Equal thirds keep Home centred; large text sizes each segment to its word, and one
+        // that doesn't fit goes on a line of its own
         fitContent={fontScale > 1}
+        wraps={fontScale > 1}
         disabled={disabled}
         testID={testID}
       />
