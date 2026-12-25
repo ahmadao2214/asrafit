@@ -20,9 +20,9 @@ concurrency:
 jobs:
   # Pure-Node unit tests (Convex, lib/, hooks/, scripts/, babel/) on native
   # `bun test`; the few that need Jest run with the React Native shards.
-  # Two runners share the files, each with four processes, one per core.
+  # Three runners share the files, each with four processes, one per core.
   unit-bun-shard:
-    name: Unit tests (Bun ${{ matrix.shard }}/2)
+    name: Unit tests (Bun ${{ matrix.shard }}/3)
     needs: e2e-plan
     # A plan that failed never skips a test: only its own "true" does
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,9 +41,9 @@ jobs:
           node-version: 22
       - uses: ./.github/actions/install
       - name: Run Bun unit tests (budgeted)
-        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun ${{ matrix.shard }}/2)" --max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/2 --processes 4 --randomize
+        run: node scripts/ci/run-budgeted.mjs --name "Unit tests (Bun ${{ matrix.shard }}/3)" --max-seconds 45 -- bun run test:unit --shard ${{ matrix.shard }}/3 --processes 4 --randomize
 
-  # The one name branch protection requires. It passes only when both shards did.
+  # The one name branch protection requires. It passes only when every shard did.
   unit-bun:
     name: Unit tests (Bun)
     needs: [e2e-plan, unit-bun-shard]
