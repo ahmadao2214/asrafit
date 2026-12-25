@@ -82,7 +82,7 @@ describe('a workout being changed', () => {
 
   it('never sends or keeps the changes to a repeat', () => {
     const send: EditingEvent = { type: 'SYNC', event: { type: 'SEND' } }
-    expect(run(changed, send).sync.is).toBe('saving')
+    expect(run(changed, send).sync.is).toBe('sending')
     const repeat = run(openEditing(server({ isRepeat: true }), DEVICE, null), lessSquats, send)
     expect(repeat.sync.is).toBe('waiting')
     expect(toSave(repeat)).toBeNull()
