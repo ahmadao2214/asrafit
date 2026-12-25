@@ -10,10 +10,12 @@ export interface ToyWords {
 }
 
 /**
- * The styles with a scene of their own, as the sport and an id in lib/positions. Only where the
- * sport's scene isn't theirs: a boxer has no belt. Every other position keeps its sport's.
+ * The positions with a scene of their own, as the sport and an id in lib/positions. Only where the
+ * sport's scene isn't theirs: a boxer has no belt, and a jumper clears a bar, not a hurdle. Every
+ * other position keeps its sport's.
  */
 const POSITION_TOYS = [
+  'track-sprints-jumps/jumps',
   'martial-arts/striking',
   'martial-arts/grappling',
   'martial-arts/mixed',
@@ -38,6 +40,11 @@ export const TOY_WORDS: Record<ToyId, ToyWords> = {
     opening: 'So far, only a snail has cleared it.',
     payoff: 'New record, though.',
     picture: 'A snail resting on top of a hurdle',
+  },
+  'track-sprints-jumps/jumps': {
+    opening: 'So far, only a snail has cleared it.',
+    payoff: 'New record, though.',
+    picture: 'A snail resting on top of a high jump bar, over a landing mat',
   },
   football: {
     opening: 'A plant moved into the helmet. Rent-free.',
@@ -146,9 +153,9 @@ export const TOY_WORDS: Record<ToyId, ToyWords> = {
     picture: 'A hamster in a champion’s belt, running on its wheel inside a fight cage',
   },
   gymnastics: {
-    opening: 'The rings have a new regular.',
+    opening: 'The bar has a new regular.',
     payoff: 'Stuck the landing.',
-    picture: 'A bat asleep in a sleep mask, hanging from the gymnastics rings',
+    picture: 'A bat asleep in a sleep mask, hanging from a gymnastics bar',
   },
   cheerleading: {
     opening: 'The megaphone makes a lovely vase.',

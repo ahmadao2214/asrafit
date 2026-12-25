@@ -36,7 +36,6 @@ const WAYS: Partial<Record<ToyId, readonly Way[]>> = {
   ]),
   // Past the cup, which only hops
   cricket: [[[0.2, 0.6]]],
-  gymnastics: [[[0.2, 0.62]]],
   weightlifting: [
     [
       [0.8, 0.38],
@@ -128,6 +127,13 @@ describe('the scenes on History empty', () => {
     }
   })
 
+  it('gives a jumper the high jump bar, and a sprinter the hurdle', () => {
+    expect(toyFor('track-sprints-jumps', 'jumps')).toBe(TOYS['track-sprints-jumps/jumps'])
+    expect(toyWords('track-sprints-jumps', 'jumps')).toBe(TOY_WORDS['track-sprints-jumps/jumps'])
+    expect(toyFor('track-sprints-jumps', 'sprints')).toBe(TOYS['track-sprints-jumps'])
+    expect(toyFor('track-sprints-jumps', null)).toBe(TOYS['track-sprints-jumps'])
+  })
+
   it('keeps every position scene under a choice the athlete can still pick', () => {
     const choices = POSITION_SPORTS.flatMap((sport) =>
       positionQuestion(sport)!.choices.map(({ id }) => `${sport}/${id}`)
@@ -194,6 +200,51 @@ describe('the scenes on History empty', () => {
     }
   })
 
+  it('throws the snail when the high jump bar is pulled down and let go, not when it is touched', () => {
+    const { heard, run, touch } = playing('track-sprints-jumps/jumps', false)
+    // The end of the bar, clear of the snail
+    const pull = (to: number): Way => [
+      [0.7, 0.37],
+      [0.7, to],
+    ]
+    touch(pull(0.4))
+    run(4)
+    expect(heard).toEqual([])
+    touch(pull(0.7))
+    run(4)
+    expect(heard).toEqual(['payoff'])
+  })
+
+  it('takes the snail off the high jump bar with a finger, onto the mat', () => {
+    const { play, heard, run } = playing('track-sprints-jumps/jumps', false)
+    const [x, y] = [0.42 * SIZE.width, 0.28 * SIZE.height]
+    play.down(1, x, y)
+    for (let i = 1; i <= 30; i++) {
+      play.move(1, x + i * 2, y - i)
+      run(FRAME)
+    }
+    expect(heard).toEqual([])
+    play.up(1)
+    run(5)
+    expect(heard).toEqual(['payoff'])
+  })
+
+  it('takes the bat round the bar from a big swing either way, and lets it sleep on after a small one', () => {
+    for (const way of [1, -1]) {
+      const { heard, run, touch } = playing('gymnastics', false)
+      const swing = (far: number): Way => [
+        [0.5, 0.55],
+        [0.5 + way * far, 0.55],
+      ]
+      touch(swing(0.06))
+      run(3)
+      expect([way, heard]).toEqual([way, []])
+      touch(swing(0.35))
+      run(3)
+      expect([way, heard]).toEqual([way, ['payoff']])
+    }
+  })
+
   it.each(ALL_TOYS)(
     '%s lands its joke once, puts itself back, rests after about a minute, and wakes',
     (id) => {
@@ -220,7 +271,7 @@ describe('the scenes on History empty', () => {
 
   // A throw in a frame leaves the athlete a frozen picture, so no order of touches may cause one
   it.each(
-    ALL_TOYS.filter((id) => id.includes('/')).flatMap((id) => [
+    ALL_TOYS.filter((id) => id.includes('/') || id === 'gymnastics').flatMap((id) => [
       [id, 'as usual', false] as const,
       [id, 'under Reduce Motion', true] as const,
     ])

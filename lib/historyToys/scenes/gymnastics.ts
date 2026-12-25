@@ -1,7 +1,7 @@
 import { NAVY, INK, STEEL, EMBER, CREAM, BLUE } from '../colors'
 import {
   PI,
-  add,
+  apply,
   clamp,
   mix,
   ease,
@@ -13,40 +13,29 @@ import {
   chain,
   type Vec3,
 } from '../space'
-import { Shape, movingShape, type Mesh } from '../shape'
-import { fingerTrack } from '../motion'
-import { skin } from '../parts'
+import { Shape, movingShape, outlineByNormals, type Mesh } from '../shape'
+import { fingerTrack, spring, springTo } from '../motion'
+import { floorLine, skin } from '../parts'
 import type { Toy, ToyHost } from '../toy'
 import type { Stage } from '../stage'
 
-/** Gymnastics: a bat sleeps on the rings. Let go of it at the top of a swing, or tap it, and it does a full turn. */
+/**
+ * Gymnastics: a bat sleeps on the bar. Let go of it at the top of a swing, or tap it, and it goes
+ * all the way round, as a gymnast does.
+ */
 export function gymnastics(stage: Stage, host: ToyHost): Toy {
-  /** The straps' length, and how high the rail is that they hang from. */
-  const LONGS = 0.78
-  const TOPZ = 1.9
-  const RIN = 0.125
-  const GAPX = [-0.06, 0.44]
-  const ringG = new Shape().tube(
-    Array.from({ length: 40 }, (_, i): Vec3 => {
-      const a = (i / 40) * PI * 2
-      return [Math.cos(a) * RIN, 0, Math.sin(a) * RIN - RIN]
-    }),
-    0.021,
-    CREAM,
-    true,
-    14
-  )
-  const strap = new Shape()
-    .box([0, 0, LONGS / 2], [0.02, 0.006, LONGS / 2], STEEL, identity(), 0.002)
-    .box([0, -0.003, 0.2], [0.032, 0.016, 0.026], EMBER, identity(), 0.006)
-    .box([0, 0, 0.0], [0.024, 0.014, 0.03], STEEL, identity(), 0.005)
-  const rail = new Shape().box(
-    [(GAPX[0] + GAPX[1]) / 2, 0, TOPZ + 0.012],
-    [0.41, 0.034, 0.026],
-    NAVY,
-    identity(),
-    0.01
-  )
+  /** How high the bar is, how thick, and how far out its posts stand. */
+  const HIGH = 1.02
+  const BAR = 0.021
+  const POST = 0.56
+  const rig = new Shape()
+  for (const s of [-1, 1]) {
+    rig
+      .box([s * POST, 0, HIGH / 2], [0.024, 0.024, HIGH / 2 - 0.02], NAVY, identity(), 0.008)
+      .box([s * POST, 0, 0.018], [0.04, 0.24, 0.018], NAVY, identity(), 0.008)
+      .box([s * POST, 0, HIGH], [0.034, 0.036, 0.042], EMBER, identity(), 0.01)
+  }
+  const Mat = new Shape().box([0, 0, 0.03], [0.46, 0.4, 0.03], NAVY, identity(), 0.012).mesh()
   // it hangs down from its feet at the origin
   const b = new Shape()
   for (const s of [-1, 1]) {
@@ -115,34 +104,30 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     return [Math.cos(a) * 0.109, Math.sin(a) * 0.1, -0.561]
   })
   b.tube(strapPts, 0.009, EMBER, false, 8)
-  const Ring = ringG.mesh()
-  const Strap = strap.mesh()
-  const Rail = rail.mesh()
+  const Rig = rig.mesh()
+  const floor = floorLine(stage, 1.2)
   const Bat = b.mesh()
   const hand = fingerTrack(host)
+  let bar: Mesh | undefined
   let wings: Mesh | undefined
   let wingsOpen = 0
-  /** How far each ring has swung. */
-  let angles = [0.0, 0.0]
-  let swingSpeeds = [0, 0]
-  /** How far the bat trails behind its ring. */
-  let lag = 0
-  let lagSpeed = 0
+  /** How far the bat has swung, away from the viewer when it is more than 0. */
+  const swing = spring()
+  /** How far the middle of the bar is bent, by the bat's weight and more by a swing. */
+  const REST = 0.012
+  const bend = spring(REST)
   let open = 0
   let held = false
   let swingTo = 0
   let turnAt = 0
 
-  let idleSince = 0
   let spin = 0
   let turnWay = 0
   let landedAt = 0
   let flapping = 0
-  const foot = (i: number): Vec3 => [
-    GAPX[i] + Math.sin(angles[i]) * (LONGS + RIN * 2),
-    0,
-    TOPZ - Math.cos(angles[i]) * (LONGS + RIN * 2),
-  ]
+  /** Where its feet are: on the bar, which bends. */
+  const feet = (): Vec3 => [0, -0.004, HIGH - bend.x]
+  const hanging = () => chain(translate(...feet()), rotateX(swing.x + spin))
   const flip = (dir: number) => {
     turnAt = host.now()
     turnWay = dir
@@ -180,46 +165,36 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     )
   }
   return {
-    camera: { yaw: 0.16, pitch: 0.05, middle: [0.05, 0, 1.03] as Vec3, width: 1.28, height: 1.88 },
+    camera: { yaw: 0.56, pitch: 0.12, middle: [0, 0, 0.86] as Vec3, width: 1.28, height: 1.88 },
     down(x: number, y: number) {
       hand.down(x, y)
       if (turnAt) return
-      const s = stage.toCanvas(add(foot(0), [0, 0, -0.3]))
-      if (Math.hypot(s[0] - x, s[1] - y) < 125) {
+      if (stage.distanceFrom(apply(hanging(), [0, 0, -0.34]), x, y) < 125) {
         held = true
-        swingTo = angles[0]
-      } else {
-        const r = stage.toCanvas(add(foot(1), [0, 0, RIN]))
-        if (Math.hypot(r[0] - x, r[1] - y) < 70) {
-          swingSpeeds[1] += 1.6
-        }
+        swingTo = swing.x
+      } else if (stage.distanceFrom(feet(), x, y) < 170) {
+        // The bar, knocked: the bat rocks on it
+        bend.v += 0.5
+        swing.v += 0.9
       }
     },
     move(x: number, y: number) {
       const [dx] = hand.move(x, y)
-      if (held) swingTo = clamp(dx / 275, -0.5, 0.5)
+      // Seen from the side it swings to, so it stays under the finger until it is nearly level
+      if (held) swingTo = 1.25 * Math.tanh(dx / 78)
     },
     up() {
       if (!held) return
       held = false
-      idleSince = host.now()
-      if (hand.tap || Math.abs(angles[0]) > 0.24) flip(angles[0] > 0 ? -1 : 1)
+      if (hand.tap || Math.abs(swing.x) > 0.42) flip(swing.x > 0 ? -1 : 1)
     },
     step(dt: number, now: number) {
       const h = Math.min(dt, 0.022)
-      for (const i of [0, 1]) {
-        const w =
-          i === 0 && held
-            ? (swingTo - angles[0]) * 120 - swingSpeeds[0] * 16
-            : -angles[i] * 11.5 -
-              swingSpeeds[i] * 0.55 +
-              (host.calm ? 0 : Math.sin(host.idle() / 1300 + i * 2) * 0.035)
-        swingSpeeds[i] += w * h
-        angles[i] += swingSpeeds[i] * h
+      if (held) springTo(swing, swingTo, 120, 16, h)
+      else {
+        springTo(swing, 0, 13, 0.7, h)
+        if (!host.calm) swing.v += Math.sin(host.idle() / 1300) * 0.05 * host.idlePace() * h
       }
-      if (Math.abs(swingSpeeds[0]) > 0.2) swingSpeeds[1] += swingSpeeds[0] * 0.22 * h
-      lagSpeed += ((-angles[0] - lag) * 40 - lagSpeed * 5 - swingSpeeds[0] * 3) * h
-      lag += lagSpeed * h
       if (turnAt) {
         const t = (now - turnAt) / 1000
         if (host.calm) {
@@ -241,38 +216,40 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
               PI * 2 * (k < 0.5 ? 2 * k * k * 0.92 : 1 - (1 - k) ** 2 * 2 * 1.08))
           if (k > 0.5) spin = turnWay * PI * 2 * mix(0.46, 1, 1 - (1 - (k - 0.5) * 2) ** 2.1)
           flapping = t < T0 + T1 ? 1 : flapping * (1 - dt * 5)
-          swingSpeeds[0] += Math.cos(PI * 2 * k) * turnWay * 1.6 * h * (k < 1 ? 1 : 0)
           if (k >= 1 && !landedAt) {
             landedAt = now
-            spin = 0
-            lagSpeed += turnWay * 5
+            swing.v += turnWay * 1.7
             host.payoff()
           }
           if (k >= 1) spin = 0
-          if (t > 4.3) {
-            turnAt = 0
-          }
+          if (t > 4.3) turnAt = 0
         }
       }
+      // The bar bends toward the bat, and most as it comes through the bottom
+      const fast = turnAt && !host.calm && spin ? 0.034 * Math.cos(swing.x + spin) : 0
+      springTo(bend, REST + fast + Math.min(0.02, swing.v ** 2 * 0.004), 500, 14, h)
       if (landedAt && !turnAt && now - landedAt > 6500) {
         landedAt = 0
         host.rest()
       }
     },
     draw(now: number) {
-      for (const i of [1, 0]) {
-        const M = chain(translate(GAPX[i], 0, TOPZ), rotateY(-angles[i]), translate(0, 0, -LONGS))
-        stage.draw(Strap, M)
-        stage.draw(Ring, M)
-      }
-      stage.draw(Rail)
-      const f = foot(0)
+      floor()
+      stage.draw(Mat)
+      stage.draw(Rig)
+      bar = outlineByNormals(
+        new Shape().tube(
+          Array.from({ length: 21 }, (_, i): Vec3 => {
+            const x = (i / 20 - 0.5) * 2
+            return [x * POST, 0, HIGH - bend.x * (1 - x * x)]
+          }),
+          BAR,
+          STEEL
+        )
+      ).mesh(bar)
+      stage.draw(bar)
       const sleep = turnAt ? 0 : Math.sin(host.idle() / 850) * 0.014
-      const M = chain(
-        translate(f[0], -0.004, f[2]),
-        rotateY(-angles[0] - lag * 0.5 - spin),
-        scale(1 + sleep, 1 + sleep, 1 - sleep * 0.4)
-      )
+      const M = chain(hanging(), scale(1 + sleep, 1 + sleep, 1 - sleep * 0.4))
       stage.draw(Bat, M)
       if (!wings || open !== wingsOpen || flapping > 0.01) {
         const g = movingShape()
