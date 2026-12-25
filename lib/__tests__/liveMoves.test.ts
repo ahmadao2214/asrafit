@@ -258,7 +258,22 @@ describe('the spark of the sofa before the first week', () => {
     expect(starts()).toHaveLength(1)
   })
 
-  it.each([0.1, 0.3, 0.5, 0.8])('is no stream under taps %f s apart', (gap) => {
+  it.each([
+    ['a short hold', [195, 200], 0.25],
+    ['a drag that stops before it is let go', [285, 200], 0.2],
+    ['a small drag', [220, 200], 0.2],
+  ] as [string, [number, number], number][])('is struck once after %s', (_, to, held) => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    run(0.05)
+    play.move(1, ...to, 50)
+    run(held)
+    play.up(1)
+    run(5)
+    expect(starts()).toHaveLength(1)
+  })
+
+  it.each([0.1, 0.3, 0.42, 0.5, 0.8])('is no stream under taps %f s apart', (gap) => {
     const { run, tap, starts } = watch(FIRST)
     for (let i = 0; i < 6; i++) {
       tap()

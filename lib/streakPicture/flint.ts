@@ -16,10 +16,10 @@ export class Flint {
     if (this.age !== undefined) this.age += seconds
   }
 
-  /** A finger comes down. */
-  touch(): void {
+  /** A finger comes down, maybe in the `middle` of a move. */
+  touch(middle = false): void {
     this.age = undefined
-    this.hurried = this.sinceEnd < HURRY
+    this.hurried = middle || this.sinceEnd < HURRY
   }
 
   /** A move is over. `more` of it follows at once, or it was a `big` one, worth its spark now. */

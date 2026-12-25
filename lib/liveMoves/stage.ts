@@ -15,7 +15,7 @@ import type { ClipConsts, CreateFigureRenderer } from '../exerciseFigure/types'
 import { seeded } from '../finish/shapes'
 import type { Scheme } from '../sportTokens'
 import { NOWHERE, withCircles, type Bounds } from '../streakPicture/bounds'
-import { drawAsh, drawFire, drawFlint, drawMarks, type Strike } from '../streakPicture/fire'
+import { FLINT, drawAsh, drawFire, drawFlint, drawMarks, type Strike } from '../streakPicture/fire'
 import { drawSmoke, strokeInk, type StreakColors } from '../streakPicture/ink'
 import { Flint } from '../streakPicture/flint'
 import type { Act, Camera } from './act'
@@ -452,14 +452,15 @@ export class Stage {
   /** Where the play ends, before there is a fire. */
   private drawStrikes(pen: Pen, colors: StreakColors, small: boolean) {
     const { flame, act, flint, view } = this
-    if (flame.kind !== 'marks' || flint.age === undefined) return
+    const { age = -1 } = flint
+    if (small || flame.kind !== 'marks' || age < 0 || age >= FLINT) return
     const strikes = act.strikes().map(({ at, way }): Strike => {
       const from = this.see(at)
       const [x, y] = this.see(add(at, way))
       return { at: from, way: Math.atan2(y - from[1], x - from[0]) }
     })
     const look = { fire: 'none', size: 0, marks: flame.marks } as const
-    drawFlint(pen, strikes, flint.age, look, { ...view, small }, colors)
+    drawFlint(pen, strikes, age, look, { ...view, small }, colors)
   }
 
   private drawFlame(pen: Pen, colors: StreakColors, small: boolean) {

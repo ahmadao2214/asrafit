@@ -43,7 +43,7 @@ export interface Strike {
 }
 
 /** Seconds it takes. */
-const FLINT = 0.38
+export const FLINT = 0.38
 const FLINT_REACH = 30
 
 /**

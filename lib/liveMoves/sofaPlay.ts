@@ -71,6 +71,8 @@ export class SofaPlay {
   private played = false
   /** This play was held for, not tapped. */
   private big = false
+  /** It was still on the way when we last looked. */
+  private going: boolean
 
   constructor(
     streak: Streak,
@@ -99,6 +101,7 @@ export class SofaPlay {
     }
     stage.flame = start.flame
     this.resting = !moves
+    this.going = moves
     if (moves) this.begin(start, now)
     if (!small) return
 
@@ -147,11 +150,12 @@ export class SofaPlay {
   advance(seconds: number) {
     const { act, stage } = this
     this.touch.advance(seconds)
-    const was = act.going
     const hot = act.charge
     this.resting = !stage.advance(seconds)
     if (hot > 0.05) this.big = true
-    if (!was || act.going) return
+    const was = this.going
+    this.going = act.going
+    if (!was || this.going) return
     stage.flint.end({ big: this.big })
     this.big = false
   }
@@ -167,8 +171,9 @@ export class SofaPlay {
     // Not while it makes its own move
     if (!this.played && this.act.busy) return
     this.played = true
+    this.stage.flint.touch(this.going)
     this.touch.down(id, x, y, at)
-    this.stage.flint.touch()
+    this.going = true
     this.stage.wake()
     this.resting = false
   }
