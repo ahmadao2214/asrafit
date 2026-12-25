@@ -47,10 +47,13 @@ const WORDS_MIN_WIDTH = 112
 export function WordsAndValue({
   children,
   value,
+  align = 'center',
   testID,
 }: {
   children: ReactNode
   value?: ReactNode
+  /** `flex-start` keeps the value level with the first line. */
+  align?: 'center' | 'flex-start'
   testID?: string
 }) {
   // The words stop growing at their cap, so the width they need does too
@@ -60,7 +63,7 @@ export function WordsAndValue({
       flex={1}
       minW={0}
       flexWrap="wrap"
-      items="center"
+      items={align}
       columnGap="$3"
       rowGap="$1"
       testID={testID}

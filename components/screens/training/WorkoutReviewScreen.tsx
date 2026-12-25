@@ -16,7 +16,7 @@ import {
   useSystemRoles,
 } from '../../system'
 import { ExercisePicture } from './ExercisePicture'
-import { DetailTopBar, ListCard, TrainingScreen } from './TrainingParts'
+import { DetailTopBar, ListCard, TrainingScreen, WordsAndValue } from './TrainingParts'
 
 export interface WorkoutReviewScreenProps {
   sport?: Sport | string
@@ -75,7 +75,21 @@ function ReviewRow({
           scheme={scheme}
           testID={`${testID}-lift-${lift.id}-picture`}
         />
-        <YStack flex={1} minW={0} gap="$0.5">
+        <WordsAndValue
+          align="flex-start"
+          testID={`${testID}-lift-${lift.id}-words`}
+          value={
+            done ? (
+              <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
+                <Check size={18} color={roles.words} />
+              </YStack>
+            ) : (
+              <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
+                {lift.status}
+              </Body>
+            )
+          }
+        >
           <Body fontWeight="600">{lift.name}</Body>
           <Supporting numeric testID={`${testID}-lift-${lift.id}-logged`}>
             {lift.logged}
@@ -90,18 +104,7 @@ function ReviewRow({
               {lift.plan}
             </Supporting>
           ) : null}
-        </YStack>
-        <YStack shrink={0}>
-          {done ? (
-            <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
-              <Check size={18} color={roles.words} />
-            </YStack>
-          ) : (
-            <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
-              {lift.status}
-            </Body>
-          )}
-        </YStack>
+        </WordsAndValue>
       </XStack>
     </ListCard>
   )

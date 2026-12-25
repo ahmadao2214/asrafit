@@ -126,6 +126,9 @@ describe('Pictures on a workout', () => {
     expect(shown(slugs.map((id) => `workout-review-lift-${id}-picture`))).toEqual(
       slugs.map((id) => [`${id}.webp`, 'female', 'chalkboard'])
     )
+    // On a narrow phone with large text the status goes under the name
+    const words = screen.getByTestId('workout-review-lift-plank-words').props.style
+    expect(StyleSheet.flatten(words).flexWrap).toBe('wrap')
   })
 
   it('in the warm-up sheet, and on the warm-up itself', () => {
