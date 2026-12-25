@@ -1,5 +1,6 @@
 import { SPORTS } from '../../convex/seedData'
 import {
+  CATEGORY,
   categoryForPosition,
   isCategoryId,
   POSITION_SPORTS,
@@ -22,6 +23,14 @@ describe('positions', () => {
       const ids = positionQuestion(sport)!.choices.map((c) => c.id)
       expect(new Set(ids).size).toBe(ids.length)
     }
+  })
+
+  it('stacks cheerleading like a stunt, with every category where it was', () => {
+    expect(positionQuestion('cheerleading')!.choices.map((c) => [c.id, c.category])).toEqual([
+      ['flyer', CATEGORY.rotation],
+      ['tumbler', CATEGORY.power],
+      ['base', CATEGORY.strength],
+    ])
   })
 
   it('leaves the other sports to their own category', () => {
