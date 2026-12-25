@@ -422,6 +422,20 @@ describe('SetEditScreen', () => {
     fireEvent.press(rendered.getByTestId('set-edit-primary'))
     expect(onSave).toHaveBeenCalledWith({ reps: 6, load: 62.5, rpe: 7 })
 
+    // A comma is the decimal point, typed one key at a time or pasted (62,5 lb).
+    const loadField = () => rendered.getByTestId('set-edit-load-value')
+    fireEvent.changeText(loadField(), '')
+    const shown = [...'62,5,'].map((key) => {
+      fireEvent.changeText(loadField(), loadField().props.value + key)
+      return loadField().props.value
+    })
+    expect(shown).toEqual(['6', '62', '62.', '62.5', '62.5'])
+    fireEvent.press(rendered.getByTestId('set-edit-primary'))
+    expect(onSave).toHaveBeenLastCalledWith({ reps: 6, load: 62.5, rpe: 7 })
+    fireEvent.changeText(loadField(), '47,5')
+    fireEvent.press(rendered.getByTestId('set-edit-primary'))
+    expect(onSave).toHaveBeenLastCalledWith({ reps: 6, load: 47.5, rpe: 7 })
+
     fireEvent.press(rendered.getByTestId('set-edit-unlog'))
     expect(onUnlog).toHaveBeenCalledTimes(1)
     fireEvent.press(rendered.getByTestId('set-edit-skip'))

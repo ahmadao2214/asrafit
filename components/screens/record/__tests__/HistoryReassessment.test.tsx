@@ -8,7 +8,7 @@ import { FeedbackOpener } from '../../../feedback/opener'
 import { CheckInScreen } from '../CheckInScreen'
 import { HistoryEmptyScreen } from '../HistoryEmptyScreen'
 import { HistoryScreen } from '../HistoryScreen'
-import { SAMPLE_MAXES, parsePounds } from '../maxes'
+import { SAMPLE_MAXES, parsePounds, sanitizePoundsDraft } from '../maxes'
 import { ReassessmentMaxesScreen } from '../ReassessmentMaxesScreen'
 import { ReassessmentScreen, reassessmentSummary, type NextStepChoice } from '../ReassessmentScreen'
 import { historyData } from './fixtures/history'
@@ -248,6 +248,39 @@ describe('ReassessmentMaxesScreen', () => {
     expect(parsePounds('1a4b0')).toBe(140)
     expect(parsePounds('')).toBeNull()
     expect(parsePounds('123456')).toBe(1234)
+  })
+
+  it.each([
+    ['82,5', '82.5'],
+    ['102,5 lb', '102.5'],
+    ['82,', '82.'],
+    ['82,5,5', '82.5'],
+    ['82,5.5', '82.5'],
+    ['82.5,5', '82.5'],
+  ])('reads a pasted %s with the comma as the decimal point', (raw, draft) => {
+    expect(sanitizePoundsDraft(raw)).toBe(draft)
+    expect(parsePounds(raw)).toBe(Number(draft))
+  })
+
+  it('keeps a decimal comma typed one key at a time', () => {
+    const onChangeMax = jest.fn()
+    const rendered = render(
+      <ReassessmentMaxesScreen
+        sport="basketball"
+        scheme="chalkboard"
+        maxes={SAMPLE_MAXES}
+        onChangeMax={onChangeMax}
+      />,
+      { wrapper: AllTheProviders }
+    )
+    const field = () => rendered.getByTestId('reassessment-maxes-back_squat-input')
+    fireEvent.changeText(field(), '')
+    const shown = [...'82,5,'].map((key) => {
+      fireEvent.changeText(field(), field().props.value + key)
+      return field().props.value
+    })
+    expect(shown).toEqual(['8', '82', '82.', '82.5', '82.5'])
+    expect(onChangeMax).toHaveBeenLastCalledWith('back_squat', 82.5)
   })
 
   it.each(SCHEMES)(
