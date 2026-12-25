@@ -25,7 +25,9 @@ const SHARED = [
   /^(?:package\.json|bun\.lock|bunfig\.toml|jest\.config\.js|babel\.config\.js|tamagui\.config\.ts|tsconfig[^/]*\.json)$/,
   /^patches\//,
   /^babel\/[^/]+$/,
-  /^jest\/(?:importMetaPlugin|reanimatedPackageMock|reanimatedMock|skiaMock)\.\w+$/,
+  /^jest\/(?:importMetaPlugin|reanimatedPackageMock|reanimatedMock|skiaMock|timedSequencer)\.\w+$/,
+  // Says which runner a test belongs to.
+  /^scripts\/ci\/node-test-split\.cjs$/,
 ]
 // These list folders too, but each starts Chromium, so they run only when something they name changed.
 const STARTS_BROWSER = new Set([

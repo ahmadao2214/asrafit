@@ -110,7 +110,13 @@ describe('which tests a change can break', () => {
   })
 
   it('knows the files that reach every test', () => {
-    const files = ['bun.lock', 'jest.config.js', 'jest/skiaMock.tsx', 'patches/x.patch', 'lib/a.ts']
-    expect(files.filter(isShared)).toEqual(files.slice(0, 4))
+    const files = [
+      'bun.lock',
+      'jest.config.js',
+      'jest/skiaMock.tsx',
+      'patches/x.patch',
+      'scripts/ci/node-test-split.cjs',
+    ]
+    expect([...files, 'lib/a.ts'].filter(isShared)).toEqual(files)
   })
 })
