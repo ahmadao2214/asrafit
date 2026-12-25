@@ -95,6 +95,10 @@ export const PROP_KIND_ID = {
   row_handle: 15,
   pull_bar: 16,
   band: 17,
+  taut_band: 18,
+  knee_band: 19,
+  chest_band: 20,
+  foot_band: 21,
   // Sport gear never goes in a motion file, so its numbers stay clear of the ones that do.
   soccer_ball: 101,
   volleyball: 102,
@@ -238,6 +242,44 @@ export const PULL_BAR = { half: 0.29, r: 0.014, grip: [0.13, 0.27] } as const
  * its edge too: that is as thick as a cable, or it thins to a hairline on a phone.
  */
 export const BAND = { wide: 0.017, thick: 0.009 } as const
+/**
+ * A loop band held between two fists 0.85 m apart: half its length to the far side of the fists, half
+ * its width and thickness, how far the middle gives, and the loop left hanging outside each fist.
+ * Straight and without the loops it reads as a stick.
+ */
+export const TAUT_BAND = {
+  half: 0.49,
+  wide: 0.019,
+  thick: 0.007,
+  slack: 0.03,
+  loop: { x: 0.486, half: 0.04, long: 0.24, lean: 0.045 },
+} as const
+/**
+ * A padded bar across the backs of the ankles, on two low uprights joined to the rack behind the
+ * athlete, so a Nordic curl shows what holds the feet. In the rack's frame, whose origin is on the
+ * floor under the bar overhead: [y, z] of the pad, its half length and radius, the uprights' radius.
+ */
+export const ANKLE_BAR = { at: [-0.57, 0.158], half: 0.185, r: 0.038, upright: 0.014 } as const
+/**
+ * A band looped over a bar or under a hand, and round part of the athlete. `knee`: half the loop's
+ * width, then where each side lets go of the left thigh, [across, up] from the middle of the strap
+ * under the shin: the thigh widens towards the hip and pushes the outer side out. `chest`: half the width,
+ * how far the strap stands in front of the middle of the chest, and how far back it leaves the ribs.
+ * `foot`: half the shoe's width and height at the arch. `knot`: half the wrap on the bar.
+ */
+export const BAND_LOOP = {
+  knee: {
+    half: 0.077,
+    inside: [[-0.077, 0.24]],
+    outside: [
+      [0.092, 0.13],
+      [0.124, 0.24],
+    ],
+  },
+  chest: { half: 0.19, front: 0.147, back: 0.05 },
+  foot: { half: 0.063, high: 0.0745 },
+  knot: 0.022,
+} as const
 
 /**
  * Air rower, in its own frame: origin on the floor at mid-length, athlete facing -Y, so the fan is

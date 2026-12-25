@@ -385,29 +385,35 @@ url: ${VERIFY_URL}
 - tapOn: "Save my plan"
 - extendedWaitUntil:
     visible:
-      id: "save-plan-email-input|Email address"
+      id: "save-plan-google|Continue with Google"
     timeout: 30000
 - assertVisible: "Save your plan"
 - assertNotVisible: "Skip"
 - assertNotVisible:
     id: "report-bug|Report a bug|send-feedback|Send feedback"
-- assertVisible: "Continue with Google"
 - assertNotVisible: "Continue with Apple"
 - takeScreenshot: 07-save-plan
+# Nothing is greyed out. A button tapped too early points at the box and starts nothing.
+- tapOn:
+    id: "save-plan-email|Continue with email"
+- assertVisible: "Check this box to continue"
 - tapOn:
     id: "save-plan-accept|I agree to the Terms.*"
 # The About step has asked for the gender, so the sheet doesn't.
 - assertNotVisible:
     id: "save-plan-gender"
-- swipe:
-    start: 50%, 76%
-    end: 50%, 46%
-    duration: 500
+- assertNotVisible: "Check this box to continue"
+- tapOn:
+    id: "save-plan-email|Continue with email"
+- extendedWaitUntil:
+    visible: "What's your email?"
+    timeout: 15000
+- takeScreenshot: 07a-email
 - tapOn:
     id: "save-plan-email-input|Email address"
 - inputText: ${PERSONA_EMAIL}
 - tapOn:
-    id: "save-plan-submit|Send code"
+    id: "save-plan-submit|Continue"
 - extendedWaitUntil:
     visible:
       id: "save-plan-name|First name|save-plan-code|Verification code"
@@ -418,13 +424,13 @@ url: ${VERIFY_URL}
 - runFlow:
     when:
       visible:
-        id: "save-plan-password|Password"
+        id: "save-plan-password|Password.*"
     commands:
       - tapOn:
           id: "save-plan-name|First name"
       - inputText: "Verify Athlete"
       - tapOn:
-          id: "save-plan-password|Password"
+          id: "save-plan-password|Password.*"
       - inputText: ${PERSONA_PASSWORD}
       - takeScreenshot: 08-account
       - tapOn:

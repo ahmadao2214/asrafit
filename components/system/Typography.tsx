@@ -1,6 +1,6 @@
 import React, { useSyncExternalStore } from 'react'
 import { Dimensions, PixelRatio, Platform } from 'react-native'
-import { Text, type ColorTokens, type GetProps } from 'tamagui'
+import { Text, type ColorTokens, type GetProps, type TamaguiTextElement } from 'tamagui'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 import { MAX_FONT_SCALE, MIN_FONT_SIZE, TYPE_SCALE } from '../../lib/typeScale'
 import { useTextScalePreview } from './textScale'
@@ -23,6 +23,8 @@ export const OVERLINE_LETTER_SPACING = 0.96
 export type SystemTextColor = 'words' | 'marker' | 'buttonLabel' | ColorTokens
 
 export type SystemTextProps = Omit<GetProps<typeof Text>, 'color'> & {
+  /** The text itself, for moving focus to it. */
+  ref?: React.Ref<TamaguiTextElement>
   /** Apply tabular figures (`fontVariant: ['tabular-nums']`). */
   numeric?: boolean
   /** Semantic role alias (`'words' | 'marker' | 'buttonLabel'`) or explicit colour token. */

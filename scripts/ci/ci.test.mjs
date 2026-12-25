@@ -190,8 +190,10 @@ describe('CI workflow speed and budgets', () => {
     // The required check. A skipped job counts as passed, so it always runs and reads the result.
     const gate = checks.jobs['unit-bun']
     expect(gate.name).toBe('Unit tests (Bun)')
-    expect(gate.needs).toBe('unit-bun-shard')
-    expect(gate.if).toBe('always()')
+    expect(gate.needs).toEqual(['e2e-plan', 'unit-bun-shard'])
+    expect(gate.if).toBe(
+      "${{ always() && (github.event_name != 'push' || needs.e2e-plan.outputs.repeat != 'true') }}"
+    )
     expect(gate.steps.map((s) => s.run)).toEqual([
       'test "${{ needs.unit-bun-shard.result }}" = success',
     ])

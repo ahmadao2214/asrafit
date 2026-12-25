@@ -41,6 +41,7 @@ import type * as founderPage from "../founderPage.js";
 import type * as founderSources from "../founderSources.js";
 import type * as generateTemplates from "../generateTemplates.js";
 import type * as gppWorkoutSessions from "../gppWorkoutSessions.js";
+import type * as homeWeights from "../homeWeights.js";
 import type * as http from "../http.js";
 import type * as intakeValidators from "../intakeValidators.js";
 import type * as intensityScaling from "../intensityScaling.js";
@@ -121,6 +122,7 @@ declare const fullApi: ApiFromModules<{
   founderSources: typeof founderSources;
   generateTemplates: typeof generateTemplates;
   gppWorkoutSessions: typeof gppWorkoutSessions;
+  homeWeights: typeof homeWeights;
   http: typeof http;
   intakeValidators: typeof intakeValidators;
   intensityScaling: typeof intensityScaling;
