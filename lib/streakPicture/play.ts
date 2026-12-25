@@ -29,9 +29,11 @@ export interface Moment {
   lift: number
   /** Whether there is a fire to see: a tuck lights it on the way up. */
   lit: boolean
+  /** Seconds since a move ended. Only one that was made has it. */
+  struck?: number
 }
 
-const STILL: Moment = {
+export const STILL: Moment = {
   t: REST,
   clock: 0,
   power: 1,
@@ -46,6 +48,8 @@ const STILL: Moment = {
 type Part = Omit<Moment, 't' | 'clock'>
 interface Film {
   seconds: number
+  /** When what is moving gets where it was going. */
+  hit: number
   at: (time: number) => Part
 }
 
@@ -55,6 +59,7 @@ const burst = (size: number, since: number) =>
 
 const BALL: Film = {
   seconds: 1.05,
+  hit: 0.5,
   at: (time) => ({
     ...STILL,
     flown: 1 - (1 - clamp(time / 0.62)) ** 3.2,
@@ -89,6 +94,7 @@ function tuckFrame(time: number): number {
 const TUCK: Film = {
   // Half a second standing, like a strike, while the landing's flare dies down
   seconds: 2.27,
+  hit: 1.31,
   at: (time) => {
     const frame = tuckFrame(time)
     const air = clamp((frame - TUCK_OFF) / (TUCK_ON - TUCK_OFF))
@@ -110,6 +116,7 @@ function filmOf(move: Move | null): Film {
     const hit = lead + move.last / MOVE_FPS
     return {
       seconds: hit + 0.5,
+      hit,
       at: (time) => ({
         ...STILL,
         frame: clamp((time - lead) * MOVE_FPS, 0, move.last),
@@ -124,6 +131,8 @@ function filmOf(move: Move | null): Film {
   const pace = move.metres / move.seconds
   return {
     seconds,
+    // The last of it is too slow to see
+    hit: seconds - 0.3,
     at: (time) => {
       const left = 1 - clamp(time / seconds)
       return {
@@ -166,16 +175,18 @@ export class StreakPlay {
   get moment(): Moment {
     const { clock } = this
     if (this.done) return { ...this.rest, clock }
+    const struck = clock >= this.film.hit ? clock - this.film.hit : undefined
     if (this.playing) {
       return {
         ...this.film.at(this.time),
         clock,
+        struck,
         t: REST - SETTLE - (this.film.seconds - this.time),
       }
     }
     // The fire slows as it dies down
     const left = 1 - clamp(this.time / SETTLE)
-    return { ...this.rest, clock, t: REST - SETTLE * left * left }
+    return { ...this.rest, clock, struck, t: REST - SETTLE * left * left }
   }
 
   /** Goes to where it rests. */

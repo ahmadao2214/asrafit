@@ -3,14 +3,14 @@ import { clamp, lerp, rgba, type Pen, type Point } from '../boardInk'
 import { SPORT_BALLS, SPORT_BALL_RADIUS, SPORT_MARK_GRID } from '../sportMarks'
 import type { SportSlug } from '../sportTokens'
 import {
-  beforeEnd,
   drawAsh,
   drawFire,
+  drawFlint,
   drawFloor,
   drawMarks,
-  drawSpark,
   type Circle,
   type PictureBox,
+  type Strike,
 } from './fire'
 import { drawSmoke, type StreakColors } from './ink'
 import type { StreakLook } from './look'
@@ -84,11 +84,19 @@ export function ballCovers(look: StreakLook, box: PictureBox): Circle {
   return [x, y, radius * 1.05]
 }
 
+/** It stops as if it was caught, on the side it was flying to. */
+export function ballStrike(box: PictureBox): Strike {
+  const { radius, rest } = placeOf(box)
+  const way = -0.35
+  const far = radius + 3
+  return { at: [rest[0] + Math.cos(way) * far, rest[1] + Math.sin(way) * far], way }
+}
+
 export function drawBallPicture(
   pen: Pen,
   sport: SportSlug,
   look: StreakLook,
-  { t, flown, power }: Moment,
+  { t, flown, power, struck }: Moment,
   box: PictureBox,
   colors: StreakColors
 ): void {
@@ -105,8 +113,6 @@ export function drawBallPicture(
   }
   if (look.fire === 'none') {
     drawMarks(pen, path, look.marks, 2.8, 13, colors)
-    // Where they come out from behind the ball
-    if (look.marks) drawSpark(pen, beforeEnd(path, radius + 9), t, power, box, colors)
   } else {
     const low = look.fire === 'low'
     drawFire(
@@ -125,4 +131,5 @@ export function drawBallPicture(
   }
   const turn = restTurn(sport) + (sport === 'badminton' ? 0 : (flown - 1) * 5)
   drawBall(pen, sport, path[path.length - 1], radius, turn, colors)
+  drawFlint(pen, [ballStrike(box)], struck, look, box, colors)
 }

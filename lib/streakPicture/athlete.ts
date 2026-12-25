@@ -2,21 +2,21 @@
 import { TAU, clamp, lerp, rgba, smooth, type Pen, type Point } from '../boardInk'
 import { seeded } from '../finish/shapes'
 import {
-  beforeEnd,
   drawAsh,
   drawFire,
+  drawFlint,
   drawFloor,
   drawMarks,
-  drawSpark,
   type Burn,
   type Circle,
   type PictureBox,
+  type Strike,
 } from './fire'
 import type { MoveFigure, MoveView, Pose, PoseName, Stand } from './figure'
 import { drawSmoke, strokeInk, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 import { MOVE_FPS, type CycleMove, type Lead, type Move, type StrikeMove } from './moves'
-import type { Moment } from './play'
+import { STILL, type Moment } from './play'
 
 /** Metres to points: where the picture's zero is, and points for one metre. */
 interface Place {
@@ -96,17 +96,29 @@ const coversOf = (move: Move, pose: Pose, place: Place, [dx, dy]: Point) =>
     return [x, y, reach * place.scale]
   })
 
-/**
- * Where the first days' spark can be seen past the shoe, the plates or the pom-poms: metres back
- * along the marks, and up.
- */
-const SPARK_AT: Partial<Record<string, readonly [back: number, up: number]>> = {
-  roundhouse: [0, 0.07],
-  double_leg_lift: [0.45, 0],
-  toe_touch: [0.3, 0],
-  clean_and_jerk: [0.52, 0],
-  kettlebell_swing: [0.24, 0],
-  front_crawl: [0.24, 0],
+/** Where each move ends, from the pose it ends in. `metre` is in points. */
+function strikesOf(move: Move, pose: Pose, put: (point: Point) => Point, metre: number): Strike[] {
+  const toe = pose.ball_l[0] > pose.ball_r[0] ? pose.ball_l : pose.ball_r
+  if (move.kind === 'tuck') return [{ at: put([toe[0] + 0.1, toe[1]]), way: -0.7 }]
+  if (move.kind === 'cycle') {
+    if (move.water) {
+      const hand = pose.hand_l[0] > pose.hand_r[0] ? pose.hand_l : pose.hand_r
+      return [{ at: put([hand[0] + 0.12, 0.05]), way: -0.9 }]
+    }
+    const low = pose.ball_l[1] < pose.ball_r[1] ? pose.ball_l : pose.ball_r
+    return [{ at: put([low[0] + 0.08, low[1]]), way: -0.7 }]
+  }
+  const [px, py] = put(pose.pelvis)
+  return move.leads.map((lead) => {
+    const [x, y] = put(pose[lead])
+    // Behind the shoe, off the block
+    if (lead === 'ground') return { at: [x - 0.24 * metre, y - 0.1 * metre], way: -2.2 }
+    const gear = GEAR[move.clip]?.find(([name]) => name === lead)?.[1]
+    const reach = gear ? 0.65 * gear : lead === 'foot_r' ? 0.16 : 0.08
+    const way = Math.atan2(y - py, x - px)
+    const far = reach * metre
+    return { at: [x + Math.cos(way) * far, y + Math.sin(way) * far], way }
+  })
 }
 
 /** A small picture's path starts here, in points from the left of its box. */
@@ -115,10 +127,10 @@ const SMALL_FROM = 40
 /** What every athlete's picture does with its path: marks, fire, or where a fire was. */
 function drawBehind(
   pen: Pen,
-  { move, look, box, colors }: Setting,
+  { look, box, colors }: Setting,
   path: readonly Point[],
   whole: readonly Point[],
-  burn: Burn & { spark: { power: number; metre: number } },
+  burn: Burn,
   t: number,
   { onGround = false }: { onGround?: boolean } = {}
 ): void {
@@ -135,10 +147,6 @@ function drawBehind(
     const raised = seen.map(([x, y]): Point => [x, onGround ? y - 7 : y])
     if (raised.length < 3) return
     drawMarks(pen, raised, look.marks, 2.6, 8, colors)
-    if (!look.marks) return
-    const [back, up] = SPARK_AT[move.clip] ?? [0, 0]
-    const [x, y] = beforeEnd(raised, back * burn.spark.metre)
-    drawSpark(pen, [x, y - up * burn.spark.metre], t, burn.spark.power, box, colors)
     return
   }
   const cut = (path.length - 1) / Math.max(1, seen.length - 1)
@@ -197,6 +205,7 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
     return { x: width / 2 - ((left + right) / 2) * scale, y: height - 28, scale }
   })()
 
+  const strikes = strikesOf(move, held, (p) => at(place, local(p)), place.scale)
   const pairs = move.leads.length > 1 ? 0.8 : 1
   const long = move.dummy === true
   const frameAt = ({ frame }: Moment) => (out ? 0 : frame)
@@ -247,7 +256,6 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
           {
             width: (low ? 9 : lerp(12, 42, look.size) * (long ? 1.3 : 1)) * pairs * power,
             reach: (low ? 15 : lerp(16, 96, look.size)) * pairs * power * roomFor(box),
-            spark: { power, metre: place.scale },
             from: [long ? 0.12 : 0.72, 0],
             keepClear: clear,
           },
@@ -255,6 +263,7 @@ function strikePicture(setting: Setting & { move: StrikeMove }): AthletePicture 
         )
       })
       pen.restore()
+      drawFlint(pen, strikes, moment.struck, look, box, colors)
     },
   }
 }
@@ -426,6 +435,9 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
     }
   }
 
+  const [dx, dy] = shiftAt(STILL)
+  const strikes = strikesOf(move, figure.pose(0), ([u, v]) => at(place, [u + dx, v + dy]), scale)
+
   return {
     stand: (moment) => ({
       frame: frameAt(moment),
@@ -434,7 +446,7 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
       distance: moment.distance,
     }),
     covers: (moment) => coversOf(move, figure.pose(frameAt(moment)), place, shiftAt(moment)),
-    back(pen, { t, power, distance, speed }) {
+    back(pen, { t, power, distance, speed, struck }) {
       if (!small) {
         if (water) rope(pen, distance)
         else hills(pen, distance)
@@ -474,13 +486,13 @@ function cyclePicture(setting: Setting & { move: CycleMove }): AthletePicture {
         {
           width: (low ? 9 : lerp(18, 46, look.size)) * strong,
           reach: (low ? 15 : lerp(24, 96, look.size)) * strong * roomFor(box),
-          spark: { power, metre: scale },
           from: [0.34, 0],
         },
         t,
         { onGround: true }
       )
       pen.restore()
+      drawFlint(pen, strikes, struck, look, box, colors)
     },
     front: water
       ? (pen, { t, distance, speed }) => {
@@ -602,6 +614,8 @@ function tuckPicture(setting: Setting): AthletePicture {
     return path
   }
   const whole = arc(on, 0)
+  const landing = figure.pose(on)
+  const strikes = strikesOf(move, landing, ([u, v]) => at(place, [u + across(on), v]), scale)
 
   return {
     front: null,
@@ -613,7 +627,7 @@ function tuckPicture(setting: Setting): AthletePicture {
     }),
     covers: ({ frame, lift }) =>
       coversOf(move, figure.pose(recorded(frame)), place, [across(frame), lift]),
-    back(pen, { t, power, frame, lift, lit }) {
+    back(pen, { t, power, frame, lift, lit, struck }) {
       if (!box.small) drawFloor(pen, box, colors)
       if (!lit) return
       const low = look.fire === 'low'
@@ -626,11 +640,11 @@ function tuckPicture(setting: Setting): AthletePicture {
         {
           width: (low ? 9 : lerp(15, 48, look.size)) * power,
           reach: (low ? 15 : lerp(24, 96, look.size)) * power * roomFor(box),
-          spark: { power, metre: scale },
           from: [0.5, 0],
         },
         t
       )
+      drawFlint(pen, strikes, struck, look, box, colors)
     },
   }
 }

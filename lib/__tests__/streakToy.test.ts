@@ -201,10 +201,46 @@ describe('the ball', () => {
       return [...seen]
     }
     const chalk = [`rgba(${COLORS.words}`]
-    // Without the marks there is no spark either: what is left is what it throws
-    expect(colors({ ...LOOKS.first, marks: 0 })).toEqual(chalk)
+    expect(colors(LOOKS.first)).toEqual(chalk)
     expect(colors(LOOKS.out)).toEqual(chalk)
     expect(colors(LOOKS.burning).length).toBeGreaterThan(3)
+  })
+
+  it('strikes one spark when it is home, however often it was hit, and none where a fire went out', () => {
+    const struck = (sport: SportSlug, look: StreakLook) => {
+      const toy = make(sport, look)
+      const { drag, run, tap } = hand(toy)
+      let burns = false
+      const pen = new Proxy({} as Pen, {
+        get: () => () => {},
+        set: (_, key, value) => {
+          if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+          burns ||= COLORS.fire.some((fire) => String(value).replace(/ /g, '').includes(fire))
+          return true
+        },
+      })
+      const seen: boolean[] = []
+      const each = () => {
+        burns = false
+        toy.back(pen)
+        toy.over(pen)
+        seen.push(burns)
+      }
+      for (let i = 0; i < 5; i++) {
+        tap()
+        run(0.12, each)
+      }
+      drag(across(toy, -160, -120), each)
+      while (toy.on && seen.length < 1200) run(FRAME, each)
+      const times = seen.filter((now, i) => now && !seen[i - 1]).length
+      return [times, seen.filter(Boolean).length * FRAME < 0.45]
+    }
+    const wrong = BALLS.filter((sport) => {
+      const [times, brief] = struck(sport, LOOKS.first)
+      return times !== 1 || !brief
+    })
+    expect(wrong).toEqual([])
+    expect(struck('basketball', LOOKS.out)).toEqual([0, true])
   })
 
   it('draws on past the picture', () => {
