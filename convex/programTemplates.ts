@@ -1,7 +1,7 @@
 import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipmentArgs } from './equipmentValidators'
 import { relevantHomeGear, swapsForTemplate } from './equipmentCatalog'
-import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
+import { equipmentNeeds } from './workoutEquipment'
 import { query, internalMutation } from './_generated/server'
 import { v } from 'convex/values'
 import {
@@ -20,7 +20,7 @@ import {
   estimateSessionMinutes,
 } from './intensityScaling'
 import { suggestLoads } from './suggestedLoads'
-import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { dosedRows, loadMaxes, loadPlace, sessionDosedRows } from './doses'
 import { startDoseProfile } from './startPlan'
 import { athleteDayArgs } from './athleteClock'
 import { slotKey, workoutSlotArgs } from './blockCompletion'
@@ -599,18 +599,17 @@ export const getWorkoutWithScaling = query({
     const yearsOfExperience = saved?.scalingSnapshot?.yearsOfExperience ?? fresh.yearsOfExperience
     const experienceBucket = getExperienceBucket(yearsOfExperience)
 
-    const equipment = workoutEquipment(
-      user,
-      saved ? saved.equipmentSetup : (args.equipmentSetup ?? userProgram.equipmentSetup),
-      args.restoreIndices
-    )
-    const exerciseMap = await loadTemplateExercises(
-      ctx,
-      [template],
-      saved ? [saved] : [],
-      equipment
-    )
     const maxes = saved?.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
+    const { equipment, exercises: exerciseMap } = await loadPlace(ctx, {
+      user,
+      // A saved workout has its weights
+      homeWeights: saved ? undefined : userProgram.homeWeights,
+      templates: [template],
+      sessions: saved ? [saved] : [],
+      setup: saved ? saved.equipmentSetup : (args.equipmentSetup ?? userProgram.equipmentSetup),
+      restoreIndices: args.restoreIndices,
+      maxes,
+    })
 
     // Every screen's dose comes from prescribeTemplateExercise
     const scaledExercises = saved
@@ -621,8 +620,7 @@ export const getWorkoutWithScaling = query({
           dosedRows(template, exerciseMap, fresh, maxes, equipment),
           fresh,
           maxes,
-          equipment.setup,
-          userProgram.homeWeights
+          equipment
         )
 
     return {

@@ -234,6 +234,9 @@ function availableAt(setup: { gear: string[] }) {
   return available
 }
 
+/** A lift that can be done with a weight or without. */
+export const loadIsOptional = (slug: string) => !!alternatives.get(slug)?.includes('bodyweight')
+
 /** A lift whose load is optional, done at Home without that load. */
 export function unloadedAtHome(slug: string, setup: { mode: 'gym' | 'home'; gear: string[] }) {
   const options = alternatives.get(slug)

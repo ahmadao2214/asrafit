@@ -39,9 +39,11 @@ import type * as feedbackNotificationTables from "../feedbackNotificationTables.
 import type * as feedbackNotifications from "../feedbackNotifications.js";
 import type * as feedbackRelay from "../feedbackRelay.js";
 import type * as fieldPositionPools from "../fieldPositionPools.js";
+import type * as fitRows from "../fitRows.js";
 import type * as founderAccess from "../founderAccess.js";
 import type * as founderPage from "../founderPage.js";
 import type * as founderSources from "../founderSources.js";
+import type * as gearFit from "../gearFit.js";
 import type * as generateTemplates from "../generateTemplates.js";
 import type * as gppWorkoutSessions from "../gppWorkoutSessions.js";
 import type * as homeWeights from "../homeWeights.js";
@@ -126,9 +128,11 @@ declare const fullApi: ApiFromModules<{
   feedbackNotifications: typeof feedbackNotifications;
   feedbackRelay: typeof feedbackRelay;
   fieldPositionPools: typeof fieldPositionPools;
+  fitRows: typeof fitRows;
   founderAccess: typeof founderAccess;
   founderPage: typeof founderPage;
   founderSources: typeof founderSources;
+  gearFit: typeof gearFit;
   generateTemplates: typeof generateTemplates;
   gppWorkoutSessions: typeof gppWorkoutSessions;
   homeWeights: typeof homeWeights;

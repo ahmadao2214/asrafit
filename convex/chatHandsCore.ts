@@ -13,6 +13,7 @@ import {
   athleteDoseProfile,
   dosedRows,
   loadMaxes,
+  loadPlace,
   loadTemplateExercises,
   sessionDosedRows,
 } from './doses'
@@ -24,10 +25,10 @@ import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { fingerprintOf } from './trainingDaysChange'
 import { startWeekOf } from './startPlan'
+import type { EquipmentChange } from './workoutEquipment'
 import { inProgram, parseDate } from './trainingDays'
 import { templateWeekAt } from './weekPlan'
-import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
-import { workoutEquipment } from './workoutEquipment'
+import { draftedWorkout, libraryRack, loadLibrary, sourceOf } from './workoutDrafts'
 import { normalizeExerciseOrder } from '../lib/executionOrder'
 import { warmupExercises } from '../lib/workoutExecution'
 import { plannedMinutes } from '../lib/workoutMinutes'
@@ -157,20 +158,36 @@ export const commitResult = v.object({ written: v.boolean(), reason: v.string() 
 // ROWS
 // ─────────────────────────────────────────────────────────────────────────────
 
+const REASONS = {
+  missing: 'missing gear',
+  light: 'their weights are too light',
+  heavy: 'their weights are too heavy',
+  pair: 'it needs two of a weight',
+} as const satisfies Record<EquipmentChange['why'], string>
+
 const rowFields = {
   exerciseId: v.id('exercises'),
   name: v.string(),
   sets: v.number(),
   reps: v.string(),
+  /** Any number between these, for a weight that isn't the planned one or for none. */
+  repsRange: v.union(v.null(), v.object({ least: v.number(), most: v.number() })),
   targetWeightLb: v.union(v.number(), v.null()),
+  /** What the plan wants, where none of their own weights is that. */
+  plannedWeightLb: v.union(v.number(), v.null()),
   /** The weight is a guess from another lift's max, not one the athlete has lifted. */
   targetWeightIsEstimate: v.boolean(),
   /** The weight is one dumbbell's, with one in each hand. */
   weightIsEachHand: v.boolean(),
-  /** Gear the athlete doesn't have, and whether this exercise replaced another for it. */
+  /** What the athlete lacks for the plan's exercise, and whether this one replaced it. */
   equipmentChange: v.union(
     v.null(),
-    v.object({ original: v.string(), missing: v.array(v.string()), replaced: v.boolean() })
+    v.object({
+      original: v.string(),
+      missing: v.array(v.string()),
+      reason: v.string(),
+      replaced: v.boolean(),
+    })
   ),
 }
 export const dayExercisesFields = {
@@ -184,7 +201,7 @@ type DosedRow = Doc<'program_templates'>['exercises'][number] & {
   scaledSets: number
   scaledReps: string
   isBodyweight: boolean
-  equipmentChange?: { sourceName: string; missing: string[]; replacementName?: string }
+  equipmentChange?: EquipmentChange
 } & LoadFields
 
 /**
@@ -216,16 +233,19 @@ export async function resolvedRows(
     ])
     return sessionDosedRows(session, template.exercises, exercises, maxes)
   }
-  const equipment = workoutEquipment(user, program.equipmentSetup)
-  const [exercises, profile, maxes] = await Promise.all([
-    loadTemplateExercises(ctx, [template], [], equipment),
+  const [profile, maxes] = await Promise.all([
     athleteDoseProfile(ctx, user._id, program, template.phase),
     loadMaxes(ctx, user._id),
   ])
+  const { equipment, exercises } = await loadPlace(ctx, {
+    user,
+    homeWeights: program.homeWeights,
+    templates: [template],
+    setup: program.equipmentSetup,
+    maxes,
+  })
   const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
-  return weights
-    ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup, program.homeWeights)
-    : rows
+  return weights ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment) : rows
 }
 
 /**
@@ -269,21 +289,14 @@ export async function slotRows(
       library: exercises,
       program,
       maxes,
+      rack: await libraryRack(ctx, { user, program, library: exercises, maxes }),
     })
     const drafted = draftedWorkout(source, saved)
     if (drafted) {
       const { rows, minutes, setup } = drafted
       return {
         rows: weights
-          ? await suggestLoads(
-              ctx,
-              user._id,
-              rows,
-              source.profile,
-              maxes,
-              setup,
-              program.homeWeights
-            )
+          ? await suggestLoads(ctx, user._id, rows, source.profile, maxes, drafted)
           : rows,
         minutes,
         setup,
@@ -300,6 +313,13 @@ export async function slotRows(
   }
 }
 
+function repsRangeOf({ scaledReps, repsTo, repsFrom }: DosedRow) {
+  const reps = parseInt(scaledReps, 10)
+  return repsTo || repsFrom ? { least: repsFrom ?? reps, most: repsTo ?? reps } : null
+}
+const plannedWeightOf = ({ ownedFit, targetWeight, isBodyweight }: DosedRow) =>
+  ownedFit && !isBodyweight && ownedFit.suggested !== targetWeight ? ownedFit.suggested : null
+
 /**
  * A day as the workout screen runs it: warm-up first, in template order and
  * never moved, then the main exercises in the athlete's saved order. `index`
@@ -311,6 +331,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
     name: row.exercise?.name ?? 'Unknown exercise',
     sets: row.scaledSets,
     reps: row.scaledReps,
+    repsRange: repsRangeOf(row),
+    plannedWeightLb: plannedWeightOf(row),
     targetWeightLb: (!row.isBodyweight && row.targetWeight) || null,
     // A weight they own is a real one to pick up, not a guess
     targetWeightIsEstimate: !row.isBodyweight && row.loadSource === 'estimate' && !row.ownedFit,
@@ -319,7 +341,8 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
       ? {
           original: row.equipmentChange.sourceName,
           missing: row.equipmentChange.missing,
-          replaced: row.equipmentChange.replacementName !== undefined,
+          reason: REASONS[row.equipmentChange.why],
+          replaced: !row.equipmentChange.restored && !!row.equipmentChange.replacementName,
         }
       : null,
   })

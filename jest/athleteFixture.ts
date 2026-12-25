@@ -3,6 +3,7 @@ import { convexTest } from 'convex-test'
 import schema from '../convex/schema'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
+import type { HomeWeights } from '../convex/homeWeights'
 import { EXERCISES } from '../convex/seedData'
 import { ALLOWED } from './chatHandsFixture'
 import { convexModules } from './convexModules'
@@ -92,6 +93,19 @@ export async function athlete(years = 3) {
   return { t, ids, me }
 }
 export type Athlete = Awaited<ReturnType<typeof athlete>>
+
+/**
+ * Saves the weights they own, for someone who went back to these exercises
+ * whatever the app put in their place for those weights.
+ */
+export async function ownAndKeep(a: Athlete, homeWeights: HomeWeights, keep: string[]) {
+  const saved = await a.me.mutation(api.userPrograms.setHomeWeights, { homeWeights })
+  await a.t.run(async (ctx) => {
+    const { _id } = (await ctx.db.query('user_programs').first())!
+    await ctx.db.patch(_id, { homeWeights: saved ? { ...saved, keep } : undefined })
+  })
+  return saved
+}
 
 type Log = Record<string, [number, number][]>
 

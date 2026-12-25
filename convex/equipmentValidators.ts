@@ -11,18 +11,29 @@ const ownedWeightsValidator = v.object({
   adjustable: v.optional(v.object({ from: v.number(), to: v.number(), count: ownedCount })),
 })
 
-/** The weights a home athlete owns, in pounds. `count` is a pair or one. Limits: homeWeights.ts. */
-export const homeWeightsValidator = v.object({
+const ownedKinds = {
   dumbbell: v.optional(ownedWeightsValidator),
   kettlebell: v.optional(ownedWeightsValidator),
+}
+
+/** The weights a home athlete owns, in pounds. `count` is a pair or one. Limits: homeWeights.ts. */
+export const ownedWeightsArg = v.object(ownedKinds)
+
+/** The same as saved. */
+export const homeWeightsValidator = v.object({
+  ...ownedKinds,
+  /** Exercises they swapped back to, by slug. Kept until their weights change. */
+  keep: v.optional(v.array(v.string())),
 })
 
 /** What the weights an athlete owns made of a suggestion. */
 export const ownedFitValidator = v.object({
-  /** The weight suggested before it was fitted. Heavier than the row's, or equal to it. */
+  /** The weight suggested before it was fitted. The row's is lighter, equal, or one step heavier. */
   suggested: v.number(),
   /** What the row's weight is. Absent when nothing they own can be used, so the row has none. */
   gear: v.optional(v.union(v.literal('dumbbell'), v.literal('kettlebell'))),
+  /** They own one that would do, and the lift needs two. */
+  needsTwo: v.optional(v.literal(true)),
 })
 
 export const workoutEquipmentArgs = {

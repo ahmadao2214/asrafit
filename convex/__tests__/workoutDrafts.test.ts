@@ -10,7 +10,7 @@ import { followWorkouts } from '../draftStore'
 import { reviewedLifts } from '../gppWorkoutSessions'
 import { loadProgramCompletion } from '../programCompletion'
 import { applyWorkoutSwap } from '../scheduleOverrides'
-import { athlete, finish, type Athlete } from '../../jest/athleteFixture'
+import { athlete, finish, ownAndKeep, type Athlete } from '../../jest/athleteFixture'
 import { startExecution, withWarmupRecords } from '../../lib/workoutExecution'
 import {
   atTime,
@@ -358,9 +358,11 @@ describe('starting it', () => {
       })
     const home: EquipmentSetup = { mode: 'home', gear: ['dumbbell', 'bench'] }
     const own = (...weights: number[]) =>
-      a.me.mutation(api.userPrograms.setHomeWeights, {
-        homeWeights: { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } },
-      })
+      ownAndKeep(a, { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } }, [
+        'db_bench_press',
+        'goblet_squat',
+        'romanian_deadlift',
+      ])
     await a.me.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: home })
     await own(20)
 

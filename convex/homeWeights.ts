@@ -1,13 +1,17 @@
 /**
  * The dumbbells and kettlebells a home athlete owns, and the one of them a
- * suggested weight becomes. No database. `suggestedLoads.ts` fits its weights
+ * suggested weight becomes. `suggestedLoads.ts` fits its weights
  * here last. The rule: docs/RELATED_LIFT_WEIGHTS.md. All in pounds.
  */
 import { ConvexError, type Infer } from 'convex/values'
+import type { Doc } from './_generated/dataModel'
+import type { MutationCtx } from './_generated/server'
 import type { homeWeightsValidator, ownedFitValidator } from './equipmentValidators'
 import { weightKindsFor, type WeightKind } from './equipmentCatalog'
+import { mostOver } from './gearFit'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 
+/** As saved, with the exercises they swapped back to (`keep`). */
 export type HomeWeights = Infer<typeof homeWeightsValidator>
 export type OwnedWeights = NonNullable<HomeWeights[WeightKind]>
 
@@ -43,7 +47,9 @@ function checked({ fixed, adjustable }: OwnedWeights): OwnedWeights {
 
 /**
  * The saved weights with `change` made to them. A kind left out stays as it
- * was, and an empty one is removed. Undefined when nothing is left.
+ * was, and an empty one is removed. Undefined when nothing is left. The
+ * exercises they kept despite the old weights are forgotten once the weights
+ * are others.
  */
 export function changeHomeWeights(
   saved: HomeWeights | undefined,
@@ -54,8 +60,49 @@ export function changeHomeWeights(
     const owned = change[kind] ? checked(change[kind]) : saved?.[kind]
     if (owned && !isEmpty(owned)) next[kind] = owned
   }
-  return next.dumbbell || next.kettlebell ? next : undefined
+  if (!next.dumbbell && !next.kettlebell) return undefined
+  const isSame =
+    isSameRack(next.dumbbell, saved?.dumbbell) && isSameRack(next.kettlebell, saved?.kettlebell)
+  return { ...next, ...(isSame && saved?.keep && { keep: saved.keep }) }
 }
+
+/**
+ * Saves which exercises the athlete went back to after the app changed them for
+ * their weights, and which of those they left again.
+ */
+export async function rememberKept(
+  ctx: MutationCtx,
+  program: Pick<Doc<'user_programs'>, '_id' | 'homeWeights'>,
+  { add = [], remove = [] }: { add?: readonly string[]; remove?: readonly string[] }
+) {
+  const { homeWeights } = program
+  if (!homeWeights) return
+  const { keep: before = [], ...weights } = homeWeights
+  const keep = [...new Set([...before, ...add])].filter((slug) => !remove.includes(slug))
+  if (keep.length === before.length && keep.every((slug) => before.includes(slug))) return
+  await ctx.db.patch(program._id, {
+    homeWeights: { ...weights, ...(keep.length > 0 && { keep }) },
+  })
+}
+
+function isSameRack(a: OwnedWeights | undefined, b: OwnedWeights | undefined): boolean {
+  if (!a || !b) return a === b
+  const [x, y] = [a.adjustable, b.adjustable]
+  return (
+    a.fixed.length === b.fixed.length &&
+    a.fixed.every(({ lb, count }, i) => lb === b.fixed[i].lb && count === b.fixed[i].count) &&
+    x?.from === y?.from &&
+    x?.to === y?.to &&
+    x?.count === y?.count
+  )
+}
+
+/** Whether they saved weights of a kind they train with in this place. */
+export const hasWeightsAt = (setup: EquipmentSetup, homeWeights: HomeWeights | undefined) =>
+  setup.mode === 'home' &&
+  (['dumbbell', 'kettlebell'] as const).some(
+    (kind) => setup.gear.includes(kind) && !isEmpty(homeWeights?.[kind])
+  )
 
 /** What the weights an athlete owns made of a suggestion. */
 export type OwnedFit = Infer<typeof ownedFitValidator>
@@ -69,33 +116,64 @@ function heaviestUnder(owned: OwnedWeights, most: number, hands: 1 | 2): number 
   return weights.length > 0 ? Math.max(...weights) : undefined
 }
 
+/** The lightest weight over `least`, with `hands` of it to hold. */
+function lightestOver(owned: OwnedWeights, least: number, hands: 1 | 2): number | undefined {
+  const usable = owned.fixed.filter(({ lb, count }) => count >= hands && lb > least)
+  const weights = usable.map(({ lb }) => lb)
+  const range = owned.adjustable
+  if (range && range.count >= hands && range.from > least) weights.push(range.from)
+  return weights.length > 0 ? Math.min(...weights) : undefined
+}
+
 /**
- * A suggested weight as one the athlete owns: the heaviest at or under it, and
- * never one over it. No `weight` when all they own is too heavy, or they have
- * one and the lift needs two. Null leaves the suggestion alone: at the gym, for
- * a lift done without dumbbells or kettlebells, or where they haven't said what
- * they own.
+ * A suggested weight as one the athlete owns: the heaviest at or under it. When
+ * all they own is over it, the lightest, if that is one step at most and under
+ * `tooHeavy`. No `weight` when it is further off, or they have one and the lift
+ * needs two. Null leaves the suggestion alone: at the gym, for a lift
+ * done without dumbbells or kettlebells, or where they haven't said what they own.
  */
 export function fitToOwned(input: {
   slug: string
   suggested: number
   eachHand: boolean
+  /** From this weight up nothing over the suggestion is given. 0 at ages 14 to 17. */
+  tooHeavy?: number
   setup: EquipmentSetup
   homeWeights: HomeWeights | undefined
 }): { weight?: number; fit: OwnedFit } | null {
-  const { slug, suggested, setup, homeWeights } = input
+  const { slug, suggested, tooHeavy = Infinity, setup, homeWeights } = input
   if (setup.mode !== 'home' || !homeWeights) return null
+  const hands = input.eachHand ? 2 : 1
   // Weights of a kind they no longer pick stay saved, unused
   const kinds = weightKindsFor(slug).filter((kind) => setup.gear.includes(kind))
-  let best: { weight: number; gear: WeightKind } | undefined
-  for (const gear of kinds) {
-    const owned = homeWeights[gear]
-    const weight = owned && heaviestUnder(owned, suggested, input.eachHand ? 2 : 1)
-    // Dumbbells come first, and keep a tie
-    if (weight !== undefined && (!best || weight > best.weight)) best = { weight, gear }
+  const nearest = (
+    find: (owned: OwnedWeights) => number | undefined,
+    isNearer: (weight: number, than: number) => boolean
+  ) => {
+    let best: { weight: number; gear: WeightKind } | undefined
+    for (const gear of kinds) {
+      const owned = homeWeights[gear]
+      const weight = owned && find(owned)
+      // Dumbbells come first, and keep a tie
+      if (weight !== undefined && (!best || isNearer(weight, best.weight))) best = { weight, gear }
+    }
+    return best
   }
-  if (best) return { weight: best.weight, fit: { suggested, gear: best.gear } }
+  const under = nearest(
+    (owned) => heaviestUnder(owned, suggested, hands),
+    (a, b) => a > b
+  )
+  if (under) return { weight: under.weight, fit: { suggested, gear: under.gear } }
   // One they picked and haven't filled in may be the right weight
   if (kinds.some((kind) => isEmpty(homeWeights[kind])) || kinds.length === 0) return null
-  return { fit: { suggested } }
+  const over = nearest(
+    (owned) => lightestOver(owned, suggested, hands),
+    (a, b) => a < b
+  )
+  if (over && over.weight < tooHeavy && over.weight <= mostOver(suggested)) {
+    return { weight: over.weight, fit: { suggested, gear: over.gear } }
+  }
+  const needsTwo =
+    hands === 2 && kinds.some((kind) => heaviestUnder(homeWeights[kind]!, mostOver(suggested), 1))
+  return { fit: { suggested, ...(needsTwo && { needsTwo }) } }
 }

@@ -8,15 +8,15 @@ import { ConvexError, v } from 'convex/values'
 import { mutation, query, type QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { getContinuityUser } from './authHelpers'
-import { loadMaxes } from './doses'
+import { loadMaxes, unloadedHere, type DosedRow } from './doses'
 import { handValidator } from './draftValidators'
-import { unloadedAtHome } from './equipmentCatalog'
 import { ExerciseUnavailable } from './exerciseSelection'
 import {
   buildEmptySetCompletions,
   getOwnInProgressSession,
   skippedWarmup,
 } from './gppWorkoutSessions'
+import { rememberKept } from './homeWeights'
 import { normalizeAgeGroup } from './intensityScaling'
 import {
   matchesPlan,
@@ -26,15 +26,16 @@ import {
   type RowOrigin,
   type SessionRow,
 } from './sessionRows'
-import { suggestLoads } from './suggestedLoads'
+import { rackAt, suggestLoads } from './suggestedLoads'
 import {
+  cantLoad,
   choiceRows,
-  detailOf,
+  detailIn,
+  libraryRack,
   loadLibrary,
   placeRows,
   plannedNumbers,
   sourceOf,
-  type DosedRow,
 } from './workoutDrafts'
 import { workoutEquipment } from './workoutEquipment'
 import { choiceDose, choicesFor, movementOf } from './workoutRows'
@@ -108,19 +109,26 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
   }
   const place = workoutEquipment(user, session.equipmentSetup).setup
   const template = await ctx.db.get(session.templateId)
+  const loaded = await libraryRack(ctx, { user, program, library, maxes })
+  // As if they never went back to an exercise, so what the app put there can come back
+  const rack = loaded && { ...loaded, homeWeights: { ...loaded.homeWeights, keep: undefined } }
   const planned =
     template && matchesPlan({ rows: rows.filter((row) => !row.joined) }, template.exercises)
-      ? planNow(sourceOf({ user, template, profile, library, program, maxes }), place)
+      ? planNow(sourceOf({ user, template, profile, library, program, maxes, rack }), place)
       : null
   /**
    * What the plan has in this row's place, as Start would give it, where that
-   * isn't in it now. Never the template's exercise itself: that one can be above
-   * the athlete's level. None when the plan changed since.
+   * isn't in it now: what stood there before the athlete's own weights changed
+   * it, then the plan's own. In a row that is back to one of those, what the app
+   * put there. Never the template's exercise itself: that one can be above the
+   * athlete's level. None when the plan changed since.
    */
   const plansOwn = (row: SessionRow, i: number): DosedRow | undefined =>
     row.joined || isWarmupExercise(row)
       ? undefined
-      : [planned?.rows[i], planned?.own[i]].find((one) => one && one.exerciseId !== row.exerciseId)
+      : [planned?.rows[i], planned?.was[i], planned?.own[i]].find(
+          (one) => one && one.exerciseId !== row.exerciseId
+        )
   const own = rows.map(plansOwn)
   const started = rows.flatMap((row, i): StartedRow[] => {
     if (isWarmupExercise(row)) return []
@@ -151,7 +159,12 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
     ]
   })
 
-  const choices = choicesFor(library, profile, place)
+  const choices = choicesFor(
+    library,
+    profile,
+    place,
+    cantLoad({ library, exercises, profile, maxes, rack }, place)
+  )
   const usable = new Set(choices.filter((one) => one.needs.length === 0).map((one) => one.slug))
   // An exercise that joined stays possible, whatever the athlete's level or gear says by now
   const kept = started
@@ -186,7 +199,9 @@ async function startedWorkout(ctx: QueryCtx, user: Doc<'users'>, session: Sessio
     profile,
     maxes,
     place,
-    homeWeights: program.homeWeights,
+    program,
+    rack,
+    planned,
     own,
     workout,
     draft: startedDraft(started, place, order),
@@ -203,17 +218,8 @@ export const forSession = query({
     if (!session || session.userId !== user._id || !canChangeRows(session)) return null
     const started = await startedWorkout(ctx, user, session)
     if (!started) return null
-    const {
-      workout,
-      draft,
-      place,
-      rows,
-      own: plansOwn,
-      exercises,
-      profile,
-      maxes,
-      homeWeights,
-    } = started
+    const { workout, draft, place, rows, own: plansOwn, exercises, profile, maxes, rack } = started
+    const { homeWeights } = started.program
     const plan = workout.places[placeKey(place)]
 
     const planned = plan.rows.map((row) => ({ ...rows[Number(row.id)] }))
@@ -239,18 +245,19 @@ export const forSession = query({
       [...own, ...choiceRows(plan.choices, { exercises, profile, maxes }, place)],
       profile,
       maxes,
-      place,
-      homeWeights
+      { setup: place, rack }
     )
+    const detail = detailIn(place)
     return {
       rowsVersion: session.rowsVersion ?? 0,
       workout,
       draft,
+      homeWeights: homeWeights ?? null,
       details: {
         // The weights this workout already shows
-        rows: planned.map((row) => detailOf({ ...row, exercise: exercises.get(row.exerciseId) })),
-        own: others.slice(0, own.length).map(detailOf),
-        choices: others.slice(own.length).map(detailOf),
+        rows: planned.map((row) => detail({ ...row, exercise: exercises.get(row.exerciseId) })),
+        own: others.slice(0, own.length).map(detail),
+        choices: others.slice(own.length).map(detail),
       },
     }
   },
@@ -278,7 +285,7 @@ async function newRows(
   started: Started,
   changes: readonly RowChange[]
 ) {
-  const { rows, own, exercises, profile, maxes, place, homeWeights } = started
+  const { rows, own, exercises, profile, maxes, place, rack } = started
   const drafted = changes.flatMap((change) => {
     if (change.is !== 'new') return []
     const { position, row } = change
@@ -294,8 +301,7 @@ async function newRows(
     }
     return [
       {
-        ...choiceDose(exercise, profile, maxes[exercise._id]),
-        ...(unloadedAtHome(exercise.slug, place) && { isBodyweight: true }),
+        ...unloadedHere({ exercise, ...choiceDose(exercise, profile, maxes[exercise._id]) }, place),
         // What the plan had here comes back with the plan's dose, not a general one
         ...(isPlans && plans),
         position,
@@ -314,7 +320,10 @@ async function newRows(
       },
     ]
   })
-  const loaded = await suggestLoads(ctx, user._id, drafted, profile, maxes, place, homeWeights)
+  const loaded = await suggestLoads(ctx, user._id, drafted, profile, maxes, {
+    setup: place,
+    rack,
+  })
   const sourceIds = drafted.map((row) => row.sourceId)
   const saved = rowsToSave(loaded, sourceIds, new Set())
   return new Map(
@@ -323,6 +332,23 @@ async function newRows(
       { row: saved[i], prescription: prescriptionOf(row, sourceIds[i], maxes) },
     ])
   )
+}
+
+/** The exercises they went back to after the app changed them, and those they left for the app's again. */
+function wentBack({ planned, rack, place }: Started, changes: readonly RowChange[]) {
+  const add: string[] = []
+  const remove: string[] = []
+  if (!planned || !rackAt({ setup: place, rack })) return { add, remove }
+  for (const change of changes) {
+    if (change.is !== 'new' || change.position >= planned.rows.length) continue
+    const [apps, ...before] = [planned.rows, planned.was, planned.own].map(
+      (rows) => rows[change.position]?.exercise?.slug
+    )
+    const replaced = before.filter((slug) => slug !== undefined && slug !== apps) as string[]
+    if (change.row.slug === apps) remove.push(...replaced)
+    else if (replaced.includes(change.row.slug)) add.push(change.row.slug)
+  }
+  return { add, remove }
 }
 
 /** A row with other sets or rest, or back in the workout. */
@@ -428,6 +454,7 @@ export const save = mutation({
       }
     }
 
+    await rememberKept(ctx, started.program, wentBack(started, changes))
     await ctx.db.patch(sessionId, {
       rows: newRow,
       rowsVersion: rowsVersion + 1,

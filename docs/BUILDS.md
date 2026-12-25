@@ -241,6 +241,10 @@ the optional `user_programs.homeWeights` in the schema, and on
 doesn't fit. Once an app that saves them has shipped, it also keeps
 `userPrograms.setHomeWeights`, which that app calls.
 
+A workout changed to those weights saves three more optional fields. Any
+rollback keeps them in the schema: `homeWeights.keep` on `user_programs`, and on
+`gpp_workout_sessions` `repsTo`, `repsFrom` and `ownedFit.needsTwo` in `rows`.
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that

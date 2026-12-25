@@ -78,6 +78,9 @@ export const sessionRowValidator = v.object({
   // The dose
   sets: v.number(),
   reps: v.string(),
+  // The other end of the reps, where the weight isn't the planned one (`RepsRange`)
+  repsTo: v.optional(v.number()),
+  repsFrom: v.optional(v.number()),
   restSeconds: v.number(),
   tempo: v.optional(v.string()),
   rpeTarget: v.optional(v.object({ min: v.number(), max: v.number() })),
@@ -134,6 +137,8 @@ export function rowsToSave(
     orderIndex: row.orderIndex,
     sets: row.scaledSets,
     reps: row.scaledReps,
+    repsTo: row.repsTo,
+    repsFrom: row.repsFrom,
     restSeconds: row.scaledRestSeconds,
     tempo: row.tempo,
     rpeTarget: row.rpeTarget && { min: row.rpeTarget.min, max: row.rpeTarget.max },

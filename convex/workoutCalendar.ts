@@ -1,11 +1,10 @@
 import { getActiveIdentity, getContinuityUser } from './authHelpers'
-import { workoutEquipment } from './workoutEquipment'
 import { query, mutation, type MutationCtx, type QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { calendarStart, slotKey, type LayoutSlot } from './blockCompletion'
 import { draftsOf, isFor } from './draftStore'
 import { startWeekOf } from './startPlan'
-import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
+import { draftedWorkout, libraryRack, loadLibrary, sourceOf } from './workoutDrafts'
 import {
   addDays,
   inProgram,
@@ -30,7 +29,7 @@ import { ConvexError, v } from 'convex/values'
 import { longestPhase, templateWeekAt } from './weekPlan'
 import { isPhaseUnlocked } from './phaseUnlocks'
 import { writeOverride } from './scheduleOverrides'
-import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { athleteDoseProfile, dosedMinutes, loadMaxes, loadPlace, sessionDosedRows } from './doses'
 import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
 import { ExerciseUnavailable } from './exerciseSelection'
 
@@ -362,13 +361,17 @@ export const getFullProgramCalendar = query({
       .first()
 
     // Each workout's length at the dose the athlete sees, per phase profile
-    const equipment = workoutEquipment(user, program.equipmentSetup)
-    const exerciseDocs = await loadTemplateExercises(
-      ctx,
+    const { homeWeights } = program
+    // The athlete's own weights can change an exercise, and what a max says decides which
+    const maxes = homeWeights ? await loadMaxes(ctx, user._id) : {}
+    const { equipment, exercises: exerciseDocs } = await loadPlace(ctx, {
+      user,
+      homeWeights,
       templates,
-      inProgressSession ? [...completion.logged, inProgressSession] : completion.logged,
-      equipment
-    )
+      sessions: inProgressSession ? [...completion.logged, inProgressSession] : completion.logged,
+      setup: program.equipmentSetup,
+      maxes,
+    })
     const profiles = new Map<string, DoseProfile>()
     for (const phase of PHASES) {
       profiles.set(phase, await athleteDoseProfile(ctx, user._id, program, phase))
@@ -397,6 +400,7 @@ export const getFullProgramCalendar = query({
     // The athlete's own changes to workouts not started yet, by slot
     const drafts = new Map((await draftsOf(ctx, program._id)).map((one) => [one.slotKey, one]))
     const library = drafts.size > 0 ? await loadLibrary(ctx) : []
+    const rack = await libraryRack(ctx, { user, program, library, maxes })
     const draftedOf = (
       slot: LayoutSlot,
       template: (typeof templates)[0],
@@ -406,7 +410,7 @@ export const getFullProgramCalendar = query({
       if (!saved || !isFor(saved, template)) return null
       const profile = { ...profiles.get(template.phase)!, templateWeek }
       try {
-        return draftedWorkout(sourceOf({ user, template, profile, library, program }), saved)
+        return draftedWorkout(sourceOf({ user, template, profile, library, program, rack }), saved)
       } catch (error) {
         // As for the minutes: one unavailable workout must not hide the rest
         if (error instanceof ExerciseUnavailable) return null
