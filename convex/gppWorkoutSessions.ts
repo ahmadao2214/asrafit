@@ -27,6 +27,7 @@ import {
   alignCompletionsToTemplate,
   isWarmupExercise,
   mainTemplateIndices,
+  mergeExerciseOrder,
   normalizeExerciseOrder,
   savedOrderOf,
 } from '../lib/executionOrder'
@@ -1420,9 +1421,9 @@ export async function writeExerciseOrder(
   await ctx.db.patch(session._id, { exerciseOrder: orderToSave(session, exerciseOrder) })
 }
 
-/** An app from before rows could be left out puts them back in the order it sends. */
-const orderToSave = (session: Doc<'gpp_workout_sessions'>, order: number[]) =>
-  order.filter((index) => !session.rows?.[index]?.dropped)
+/** Rows taken out or added since may not have reached the phone that sends this order. */
+const orderToSave = ({ rows, exerciseOrder }: Doc<'gpp_workout_sessions'>, order: number[]) =>
+  rows ? mergeExerciseOrder(order, exerciseOrder, rows) : order
 
 /**
  * Claim the start in the write that first saves a logged set. Only the

@@ -13,7 +13,11 @@ import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
-import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
+import {
+  mainTemplateIndices,
+  mergeExerciseOrder,
+  normalizeExerciseOrder,
+} from '../lib/executionOrder'
 import { followRows, isSkippedAtStart, rowId, setMarks } from '../lib/sessionEdit'
 import type { Hand } from '../lib/workoutDraft'
 import type { BeforeFinish } from '../lib/finish/choose'
@@ -567,11 +571,11 @@ export function useWorkoutExecution(
       start.warmup,
       mainTemplateIndices(liveExercises).map((index) => log[index].sets.length)
     )
+    const order = session.exerciseOrder as number[] | undefined
     replaceQueue(
-      normalizeExerciseOrder(
-        unsavedOrder ?? (session.exerciseOrder as number[] | undefined),
-        liveExercises
-      ),
+      unsavedOrder
+        ? mergeExerciseOrder(unsavedOrder, order, liveExercises)
+        : normalizeExerciseOrder(order, liveExercises),
       reopened,
       isTrainingRef.current(),
       liveExercises.flatMap((row, index) => (row.equipmentSkipped ? [index] : []))

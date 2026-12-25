@@ -65,6 +65,25 @@ export function normalizeExerciseOrder(
 }
 
 /**
+ * An order from a phone that didn't know of every exercise yet, such as one
+ * another phone added. Each it left out goes behind the exercise it follows in
+ * the workout's own order, not to the end after the cooldown.
+ */
+export function mergeExerciseOrder(
+  order: readonly number[],
+  current: readonly number[] | undefined,
+  exercises: readonly SectionedExercise[]
+): number[] {
+  const main = new Set(mainTemplateIndices(exercises))
+  const merged = [...new Set(order)].filter((index) => main.has(index))
+  normalizeExerciseOrder(current, exercises).forEach((index, i, all) => {
+    // -1 for the first: it goes to the front
+    if (!merged.includes(index)) merged.splice(merged.indexOf(all[i - 1]) + 1, 0, index)
+  })
+  return merged
+}
+
+/**
  * The saved order a workout opens in: its own once it has started, else the
  * one planned for it (by an assistant), else the one a discarded try left.
  */
