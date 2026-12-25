@@ -18,6 +18,7 @@
     "test": "node scripts/ci/run-tests.mjs",
     "test:unit": "node scripts/ci/run-bun-tests.mjs",
     "test:jest": "jest",
+    "test:changed": "node scripts/ci/affected-tests.mjs",
     "test:watch": "jest --watch",
     "test:ci": "node scripts/ci/run-bun-tests.mjs --randomize && jest --ci --randomize",
     "lint": "oxlint --deny-warnings .",

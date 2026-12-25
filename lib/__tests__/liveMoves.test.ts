@@ -11,6 +11,7 @@ import { SofaPlay, sceneBefore, sofaScene } from '../liveMoves/sofaPlay'
 import { Stage } from '../liveMoves/stage'
 import { letGoSpeed } from '../liveMoves/touch'
 import type { Streak } from '../streak'
+import type { Pen } from '../boardInk'
 import { streakColors } from '../streakPicture'
 import { boundsOf } from '../streakPicture/bounds'
 
@@ -116,6 +117,12 @@ describe('the sofa on Today', () => {
     expect(tipBehindHead(play.figure.packed())).toBeGreaterThan(0.1)
   })
 
+  it('has no other seat show through the one they get up with', () => {
+    const play = new SofaPlay(streak(0, 'unlit', 1), 'standard', BIG, true)
+    play.advance(FRAME)
+    expect(seatsIn(play)).toBe(1)
+  })
+
   it('gets through a first frame that took no time', () => {
     const play = new SofaPlay(streak(4, 'burning', 2), 'standard', BIG, true)
     play.advance(0)
@@ -184,6 +191,142 @@ describe('the sofa on Today', () => {
     expect(them.right * zoom).toBeLessThanOrEqual(strip.width + 0.01)
     expect(them.top * zoom).toBeGreaterThanOrEqual(-0.01)
     expect(them.bottom * zoom).toBeLessThanOrEqual(strip.height + 0.01)
+  })
+})
+
+describe('the spark of the sofa before the first week', () => {
+  const colors = streakColors('chalkboard', '#110c08')
+  const FIRST = streak(0, 'unlit', 1)
+  /** Frame by frame, whether anything has the color of fire. */
+  const watch = (of: Streak, { moves = false, room = BIG, who = 'standard' as const } = {}) => {
+    const play = new SofaPlay(of, who, room, moves)
+    const lit: boolean[] = []
+    let burns = false
+    const pen = new Proxy({} as Pen, {
+      get: () => () => ({}),
+      set: (_, key, value) => {
+        if (key !== 'fillStyle' && key !== 'strokeStyle') return true
+        burns ||= colors.fire.some((fire) => String(value).replace(/ /g, '').includes(fire))
+        return true
+      },
+    })
+    const run = (seconds: number) => {
+      for (let time = 0; time < seconds; time += FRAME) {
+        play.advance(FRAME)
+        // Drawing is slow, and a spark is there for more than twenty frames: every third shows it
+        if (lit.length % 3 === 0) {
+          burns = false
+          play.draw(pen, colors)
+        }
+        lit.push(burns)
+      }
+    }
+    const tap = () => {
+      play.down(1, 195, 200, 0)
+      run(0.07)
+      play.up(1)
+    }
+    const starts = () => lit.flatMap((now, i) => (now && !lit[i - 1] ? [i * FRAME] : []))
+    return { play, run, tap, starts, seconds: () => lit.filter(Boolean).length * FRAME }
+  }
+
+  it.each([1, 2])('is struck once, when its own move is over, on day %i', (trained) => {
+    const { play, run, starts, seconds } = watch(streak(0, 'unlit', trained, 3), { moves: true })
+    run(9)
+    expect(starts()).toHaveLength(1)
+    expect(starts()[0]).toBeGreaterThan(0.9)
+    expect(seconds()).toBeGreaterThan(0.2)
+    expect(seconds()).toBeLessThan(0.6)
+    expect(play.still).toBe(true)
+  })
+
+  it('is not there at rest, beside the words, or where nobody has trained', () => {
+    const rests = watch(FIRST)
+    rests.run(2)
+    const small = watch(FIRST, { room: { width: 104, height: 68, small: true } })
+    small.run(2)
+    const out = watch(streak(0, 'out'))
+    out.tap()
+    out.run(4)
+    expect([rests, small, out].map(({ starts }) => starts())).toEqual([[], [], []])
+  })
+
+  it('is all there is: no line behind them, still, moving or in play', () => {
+    const inked = (of: Streak) => {
+      const play = new SofaPlay(of, 'standard', BIG, true)
+      return Array.from({ length: 40 }, (_, i) => {
+        for (let k = 0; k < 6; k++) play.advance(FRAME)
+        if (i === 30) play.down(1, 195, 200, 0)
+        let fills = 0
+        const pen = new Proxy({} as Pen, {
+          get: (_, key) => () => {
+            if (key === 'fill') fills++
+            return {}
+          },
+          set: () => true,
+        })
+        play.draw(pen, colors)
+        return fills
+      })
+    }
+    // It was one line for each day trained. Day one starts sitting down, so its move is another one
+    expect(inked(streak(0, 'unlit', 3, 4))).toEqual(inked(streak(0, 'unlit', 2, 4)))
+  })
+
+  it('is struck once after a hold, and not while it is held', () => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    run(1.5)
+    expect(starts()).toEqual([])
+    play.up(1)
+    run(6)
+    expect(starts()).toHaveLength(1)
+  })
+
+  it.each([
+    ['a short hold', [195, 200], 0.25],
+    ['a drag that stops before it is let go', [285, 200], 0.2],
+    ['a small drag', [220, 200], 0.2],
+  ] as [string, [number, number], number][])('is struck once after %s', (_, to, held) => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    run(0.05)
+    play.move(1, ...to, 50)
+    run(held)
+    play.up(1)
+    run(5)
+    expect(starts()).toHaveLength(1)
+  })
+
+  it('comes at once after one tap, though a touch is reported twice', () => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    play.down(1, 195, 200, 0)
+    run(0.07)
+    play.up(1)
+    run(3)
+    expect(starts()).toHaveLength(1)
+    expect(starts()[0]).toBeLessThan(0.8)
+  })
+
+  it('is not there when the finger is taken away before anything moved', () => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    run(0.05)
+    play.cancel()
+    run(3)
+    expect(starts()).toEqual([])
+  })
+
+  it.each([0.1, 0.3, 0.42, 0.5, 0.8])('is no stream under taps %f s apart', (gap) => {
+    const { run, tap, starts } = watch(FIRST)
+    for (let i = 0; i < 6; i++) {
+      tap()
+      run(gap)
+    }
+    run(5)
+    expect(starts().length).toBeGreaterThan(0)
+    expect(starts().length).toBeLessThan(3)
   })
 })
 
