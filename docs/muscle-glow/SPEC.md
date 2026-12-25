@@ -139,9 +139,8 @@ These came out of the review, and Azhar approved them with the plan on 2026-12-2
 
 ## Known exceptions
 
-One side setting can't show different muscles working on opposite sides, so these three light both:
+One side setting can't show different muscles working on opposite sides, so these two light both:
 
-- **Push press:** one arm presses while both legs drive.
 - **World's greatest stretch and walking spiderman:** the hip flexors stretch on the back leg while the hamstrings and glutes stretch on the front one. Both sides stay softly lit.
 
 ## Not in this work

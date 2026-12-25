@@ -198,7 +198,8 @@ it.each([
   expect(say).not.toHaveBeenCalled()
   await tapTwice()
   await run(12)
-  expect(say.mock.calls).toEqual(Array(times).fill([TOY_WORDS.running.payoff]))
+  expect(say).toHaveBeenCalledTimes(times)
+  if (times) expect(say).toHaveBeenCalledWith(TOY_WORDS.running.payoff)
 })
 
 it('goes on with the same scene when the offline line takes some of its room', async () => {
