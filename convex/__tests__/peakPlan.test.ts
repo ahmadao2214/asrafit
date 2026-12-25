@@ -66,6 +66,7 @@ function trainTo(days: number, newer: boolean, late: readonly number[], perWeek 
     weekPlan,
     targetDate,
   }
+  const [lastWeek, free] = [plus(targetDate, -7), plus(targetDate, -1)]
   const wrong: string[] = []
   const trained: { start: string; sets: number }[] = []
   for (let block = 0; ; block++) {
@@ -80,8 +81,8 @@ function trainTo(days: number, newer: boolean, late: readonly number[], perWeek 
       })
     for (const slot of schedule.slots.filter((s) => s.phase === phase)) {
       const date = isoDate(schedule.dateOf(slot))
-      if (date >= plus(targetDate, -1)) wrong.push(`workout on ${date}`)
-      if (date >= plus(targetDate, -7) && templateWeekAt(program, slot) !== 4)
+      if (date >= free) wrong.push(`workout on ${date}`)
+      if (date >= lastWeek && templateWeekAt(program, slot) !== 4)
         wrong.push(`${date} is not light`)
     }
     const end = addDays(schedule.weekStart({ phase, week: weeks }), 7)

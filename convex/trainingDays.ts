@@ -207,12 +207,20 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
     program.weekPlan && program.targetDate
       ? addDays(parseDate(program.targetDate), -PEAK_SETTINGS.freeDaysBeforeDate)
       : undefined
-  const counts = countsFrom(program, (at) => {
+  const heldBy = (at: ProgramWeek) => {
     const planned = trainingDays(at).length
     if (!freeFrom || weekStart(at) >= parseDate(program.targetDate!)) return planned
     let held = planned
     while (held > 0 && dateOf({ ...at, day: held }) >= freeFrom) held--
     return held
+  }
+  // Every slot asks for the weeks before it again
+  const held = new Map<string, number>()
+  const counts = countsFrom(program, (at) => {
+    const key = `${at.phase}-${at.week}`
+    const known = held.get(key) ?? heldBy(at)
+    held.set(key, known)
+    return known
   })
 
   const slotsIn = (phase: Phase) =>
