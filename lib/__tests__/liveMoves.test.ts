@@ -273,6 +273,26 @@ describe('the spark of the sofa before the first week', () => {
     expect(starts()).toHaveLength(1)
   })
 
+  it('comes at once after one tap, though a touch is reported twice', () => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    play.down(1, 195, 200, 0)
+    run(0.07)
+    play.up(1)
+    run(3)
+    expect(starts()).toHaveLength(1)
+    expect(starts()[0]).toBeLessThan(0.8)
+  })
+
+  it('is not there when the finger is taken away before anything moved', () => {
+    const { play, run, starts } = watch(FIRST)
+    play.down(1, 195, 200, 0)
+    run(0.05)
+    play.cancel()
+    run(3)
+    expect(starts()).toEqual([])
+  })
+
   it.each([0.1, 0.3, 0.42, 0.5, 0.8])('is no stream under taps %f s apart', (gap) => {
     const { run, tap, starts } = watch(FIRST)
     for (let i = 0; i < 6; i++) {

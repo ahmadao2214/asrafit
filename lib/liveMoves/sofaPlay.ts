@@ -170,6 +170,8 @@ export class SofaPlay {
   down(id: number, x: number, y: number, at: number) {
     // Not while it makes its own move
     if (!this.played && this.act.busy) return
+    // One finger at a time, and a touch is reported twice
+    if (this.act.touched) return
     this.played = true
     this.stage.flint.touch(this.going)
     this.touch.down(id, x, y, at)
@@ -187,5 +189,7 @@ export class SofaPlay {
     // Nobody let go of it, so nothing is felt
     this.played = false
     this.touch.cancel()
+    // What never started to move has no end either
+    this.going = this.act.going
   }
 }
