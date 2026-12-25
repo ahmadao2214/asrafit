@@ -126,9 +126,12 @@ export function useExecuteScreen(
 
   const closeOverlay = useCallback(() => void send('close'), [send])
 
+  /** The set the rest follows: the last one logged. */
+  const restSetRef = useRef(0)
   /** Rest after a set, unless it was the exercise's last. */
   const restAfter = useCallback(
-    (setsAfter: readonly SetData[]) => {
+    (setIndex: number, setsAfter: readonly SetData[]) => {
+      restSetRef.current = setIndex
       const seconds = exercise?.scaledRestSeconds ?? exercise?.restSeconds
       if (seconds && shouldRestAfter(setsAfter, seconds)) startRest(seconds)
       else endRest()
@@ -216,7 +219,10 @@ export function useExecuteScreen(
     tap()
     lastLoggedAt.current = Date.now()
     updateSet(entry.setIndex, entry.data)
-    restAfter(sets.map((set, index) => (index === entry.setIndex ? entry.data : set)))
+    restAfter(
+      entry.setIndex,
+      sets.map((set, index) => (index === entry.setIndex ? entry.data : set))
+    )
   }, [exercise, sets, queue.isLast, goNext, updateSet, restAfter])
 
   /** "+ Add set": one more set like the last, which becomes the set in hand. */
@@ -263,7 +269,10 @@ export function useExecuteScreen(
         const logged = sheetLoggedSet(previous, edit)
         tap()
         updateSet(setIndex, logged)
-        restAfter(sets.map((set, index) => (index === setIndex ? logged : set)))
+        restAfter(
+          setIndex,
+          sets.map((set, index) => (index === setIndex ? logged : set))
+        )
       } else {
         planEdit(edit)
         return
@@ -276,8 +285,10 @@ export function useExecuteScreen(
   const unlogEdit = useCallback(() => {
     const setIndex = lastEditedSetRef.current
     updateSet(setIndex, unloggedSet(sets[setIndex]))
+    // A rest goes with its set; un-logging an earlier one leaves it counting
+    if (setIndex === restSetRef.current) endRest()
     setEditingSet(null)
-  }, [sets, updateSet])
+  }, [sets, updateSet, endRest])
 
   const skipEdit = useCallback(() => {
     const setIndex = lastEditedSetRef.current
