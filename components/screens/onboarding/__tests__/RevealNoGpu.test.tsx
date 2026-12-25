@@ -163,8 +163,9 @@ describe('the finish of a plan for a date', () => {
     show({ ...adult, seasonStart: '2027-02-16' })
     expect(words('headline')).toBe('8 weeks to February\u00a016')
     expect(phaseNames()).toEqual(['Train', 'Sharpen'])
-    press('reveal-phase-0')
+    // It opens on the plan's first phase, not on the Build it doesn't have
     expect(words('cue')).toBe('Add speed.')
+    expect(at('phase-0').props.accessibilityState.selected).toBe(true)
     press('reveal-phase-1')
     expect(words('cue')).toBe('Put it in the upper 90.')
     expect(at('phase-1').props.accessibilityState.selected).toBe(true)

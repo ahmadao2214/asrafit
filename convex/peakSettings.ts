@@ -1,7 +1,10 @@
 /**
  * The coaching numbers behind a plan that is built for a date. Greg owns them:
- * change a value here and deploy Convex, no app build needed. A change applies
- * to new plans and from the next check-in, never to weeks already planned.
+ * change a value here, no app build needed. Convex saves plans with them once it
+ * is deployed. The first run previews the plan with the app's own copy, which
+ * follows in the over-the-air update of the same merge, so deploy Convex right
+ * after merging. A change applies to new plans and from the next check-in,
+ * never to weeks already planned.
  *
  * A week is named by its template week (1-4): 70, 85, 100 and 60% of the sets.
  * Changing those percentages is not done here: it needs a new `doseVersion`

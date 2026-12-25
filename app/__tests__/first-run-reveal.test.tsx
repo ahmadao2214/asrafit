@@ -176,6 +176,35 @@ describe('the plan’s first week, asked of the server', () => {
 })
 
 describe('First Run reveal', () => {
+  it('marks a phase the plan has while the athlete performs one it leaves out', async () => {
+    mockReduced = false
+    const date = new Date()
+    date.setDate(date.getDate() + 56)
+    const dated = { ...answers, seasonStart: toIsoDate(date) }
+    const marked = () =>
+      [0, 1].map((i) => at(`phase-${i}`).props.accessibilityState.selected === true)
+
+    // Build and Train: the sport's own move belongs to Train
+    await testDraft.seed({ answers: dated })
+    await show()
+    await reach({ phase: 'sharpen', cue: 'sharpen', beat: 'dunk', progress: [1, 1, 0.5] })
+    expect(marked()).toEqual([false, true])
+    screen.unmount()
+
+    // Train and Sharpen: the base belongs to Train, and so does the landing
+    payoff.reset()
+    testDraft.reset()
+    await testDraft.seed({
+      answers: { ...dated, ageGroup: '18-35', strengthTrainingExperience: '3+' },
+    })
+    await show()
+    expect(marked()).toEqual([true, false])
+    await reach({ phase: 'build', cue: 'ready', beat: 'land', progress: [1, 0, 0] })
+    screen.rerender(reveal())
+    expect(marked()).toEqual([true, false])
+    expect(fill(0)).toMatchObject({ width: '100%', opacity: 1 })
+  })
+
   it('moves the next training date on at midnight', async () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 21, 23, 59, 59) })
     try {

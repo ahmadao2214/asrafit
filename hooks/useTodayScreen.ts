@@ -144,7 +144,7 @@ export function useTodayScreen(): TodayScreenModel {
   const todayWorkout = useTodaysWorkout(athleteDay)
   // The copy Today means; none when no slot of the plan holds the workout
   const todaySlot = todayWorkout?.slot ?? undefined
-  const reassessment = useQuery(api.userPrograms.getReassessmentStatus, signedIn)
+  const reassessment = useQuery(api.userPrograms.getReassessmentStatus, athleteDay)
   const activeSession = useQuery(api.gppWorkoutSessions.getCurrentSession, signedIn)
   const calendar = useQuery(api.workoutCalendar.getFullProgramCalendar, athleteDay)
   // A paused workout shows the dose its session started with, read from the

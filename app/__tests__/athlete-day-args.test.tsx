@@ -117,6 +117,8 @@ describe("the athlete's day on Today, Workout detail and Start", () => {
     renderHook(() => useTodayScreen())
     expect(mockQueryArgs.getTodayWorkout).toEqual(PACIFIC_DAY)
     expect(mockQueryArgs.getFullProgramCalendar).toEqual(PACIFIC_DAY)
+    // The phase that comes next can depend on how many days are left
+    expect(mockQueryArgs.getReassessmentStatus).toEqual(PACIFIC_DAY)
   })
 
   it("Workout detail reads Today's focus on the athlete's day", () => {

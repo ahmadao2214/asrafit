@@ -355,6 +355,8 @@ url: ${VERIFY_URL}
     id: "first-run-reveal-phase-1|Sharpen, weeks 5 to 8"
 - assertNotVisible:
     id: "Build, weeks .*"
+# It opens on the plan's own first phase, not on Build's words.
+- assertVisible: "Add speed."
 - takeScreenshot: 06d-reveal-eight-weeks
 # Back to No date yet, so the plan that is saved starts on Build, week 1.
 - tapOn: "Edit answers"

@@ -416,6 +416,23 @@ describe('the check-in of a plan with a date', () => {
     expect((await workouts('2027-02-08', 'SSP')).at(-1)).toBe('2027-03-26 SSP W4D3')
   })
 
+  it('draws no locked workout from the day before the date on, however late Build is', async () => {
+    const { workouts, calendar, start, finish } = await athlete({ targetDate: '2027-03-29' })
+    // On plan there is a locked workout three days before the date, and none after
+    expect((await workouts('2027-01-05', 'SSP')).at(-1)).toBe('2027-03-26 SSP W4D3')
+    for (const [done, left] of [
+      // Train would start on March 25. Friday the 26th is its only day left.
+      ['2027-03-24', ['2027-03-26 SPP W1D1']],
+      ['2027-03-28', []],
+      ['2027-04-05', []],
+    ] as const) {
+      await finish(await start(done))
+      expect(await workouts(done, 'SPP')).toEqual(left)
+      expect(await workouts(done, 'SSP')).toEqual([])
+    }
+    expect((await calendar('2027-04-05')).programEndDate).toBe('2027-01-29')
+  })
+
   it('leaves Train out when there is only room for Sharpen, and unlocks both', async () => {
     const { program, endPhase, checkIn, status, today } = await athlete({
       targetDate: '2027-03-29',

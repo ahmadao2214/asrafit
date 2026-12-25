@@ -225,6 +225,7 @@ export function trainingSchedule(program: DaysProgram, intake: DaysIntake) {
     trainingDays,
     weekStart,
     dateOf,
+    freeFrom,
     slots,
     /** Missing for a plan too close to its date to hold a workout. */
     lastSlot: slots.at(-1),

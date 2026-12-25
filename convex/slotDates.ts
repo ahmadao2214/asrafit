@@ -86,17 +86,25 @@ export function slotDates(
 
   /** The slot's own date, before the athlete's moves. */
   const own = (slot: WorkoutSlot) => isoDate(of(slot).schedule.dateOf(slot))
+  const { freeFrom } = schedule
   const planned = (slot: WorkoutSlot) => moves.get(slotKey(slot)) ?? own(slot)
+  /**
+   * Whether a plan built for a date still has room for a workout. The athlete is
+   * behind when a locked phase is drawn later than planned, and what then falls
+   * in the free days before the date or after it goes: the check-in shares out
+   * the weeks again. A phase that is open can go past the date, as a repeat does.
+   */
+  const fits = (slot: WorkoutSlot) =>
+    !freeFrom ||
+    (slot.day <= of(slot).schedule.workoutsInWeek(slot) &&
+      !(isDrawn(slot) && own(slot) >= isoDate(freeFrom)))
+  const lastSlot = schedule.slots.findLast(fits)
   return {
     schedule,
     own,
-    /**
-     * Whether a plan built for a date still has room for a workout. The athlete is
-     * behind when a locked phase is drawn later than planned, and what then falls
-     * on the date or after it goes: the check-in shares out the weeks again.
-     */
-    fits: (slot: WorkoutSlot) =>
-      !program.weekPlan || slot.day <= of(slot).schedule.workoutsInWeek(slot),
+    fits,
+    /** The date of the plan's last workout. Undefined for a plan with none. */
+    lastDate: lastSlot && own(lastSlot),
     /** Whether the athlete chose its date themselves. */
     isMoved: (slot: WorkoutSlot) => moves.has(slotKey(slot)),
     /** After the athlete's own moves. */

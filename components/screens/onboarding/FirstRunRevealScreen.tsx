@@ -455,9 +455,16 @@ function FirstRunReveal({
   const train = usePhaseBar()
   const sharpen = usePhaseBar()
   const bars = { build, train, sharpen }
+  // The athlete performs all three moves, and a short plan has fewer phases. The
+  // move of one it leaves out belongs to the plan's nearest.
+  const moves = phases.map(({ name }) => name.toLowerCase() as PayoffPhase)
+  const inPlan = (move: PayoffPhase) =>
+    moves.includes(move) ? move : move === 'sharpen' ? moves[moves.length - 1] : moves[0]
   const drawn = useRef([0, 0, 0])
-  const draw = ({ progress }: PayoffPhaseInfo) => {
-    progress.forEach((next, i) => {
+  const draw = ({ progress, cue }: PayoffPhaseInfo) => {
+    // The landing stands for week 1, so it fills the plan's first phase
+    const landed = cue === 'ready' && PAYOFF_PHASES.map((move) => (move === moves[0] ? 1 : 0))
+    ;(landed || progress).forEach((next, i) => {
       if (next === drawn.current[i]) return
       drawn.current[i] = next
       const { fill, ink } = bars[PAYOFF_PHASES[i]]
@@ -497,6 +504,13 @@ function FirstRunReveal({
     return () => cancelAnimationFrame(frame)
   }, [running])
 
+  // A figure that holds still holds a phase the plan has.
+  const still = figureUnavailable || reduced !== false
+  const held = inPlan(phase)
+  useEffect(() => {
+    if (still && held !== phase) figure.current?.selectPhase(held)
+  }, [still, held, phase])
+
   // Coming back from an edit with a different plan plays it again.
   const planKey = [
     slug,
@@ -504,7 +518,7 @@ function FirstRunReveal({
     trainingDays.join('.'),
     years,
     categoryId,
-    phases.map(({ name }) => name).join('.'),
+    moves.join('.'),
   ].join('|')
   const playedPlan = useRef(planKey)
   useFocusEffect(
@@ -678,8 +692,7 @@ function FirstRunReveal({
           </CueLine>
           <XStack gap="$2" pt="$1" testID={`${testID}-phases`}>
             {phases.map((spec, i) => {
-              // The athlete performs all three; a short plan has fewer to show
-              const move = spec.name.toLowerCase() as PayoffPhase
+              const move = moves[i]
               return (
                 <PhaseSegment
                   key={spec.name}
@@ -687,7 +700,7 @@ function FirstRunReveal({
                   phase={spec}
                   bar={bars[move]}
                   color={phaseColors[i]}
-                  selected={move === phase}
+                  selected={move === held}
                   onPress={() => {
                     setPhase(move)
                     figure.current?.selectPhase(move)

@@ -622,7 +622,7 @@ export const getFullProgramCalendar = query({
       ),
       programStartDate: isoDate(programStartDate),
       // The plan's last workout
-      programEndDate: schedule.lastSlot ? dates.own(schedule.lastSlot) : isoDate(programStartDate),
+      programEndDate: dates.lastDate ?? isoDate(programStartDate),
       trainingDays,
       /** Each phase of the plan in order: the first date of its week 1, and how many weeks it has. */
       phases: PHASES.filter(schedule.weeksIn).map((phase) => ({
