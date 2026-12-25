@@ -3,7 +3,9 @@ import { anchorPoint, leavesFist, linkMatrix } from '../exerciseFigure/chalk/cra
 import { meshesForClip } from '../exerciseFigure/chalk/meshes'
 import { createChalkPlayer } from '../exerciseFigure/chalk/player'
 import { add, apply, len, mix, mul, sub, unit } from '../exerciseFigure/chalk/pose'
+import { BONE_FLOATS, SCENE_TAIL } from '../exerciseFigure/chalk/renderer'
 import { VERTEX_BYTES, VERTEX_FLOATS } from '../exerciseFigure/chalk/sculpt'
+import { TAIL_BONE } from '../exerciseFigure/chalk/tail'
 import {
   base64ToBytes,
   createFrameInputs,
@@ -124,6 +126,19 @@ function solids({ prop, ...c }: ClipConsts, f: FrameInputs): Rod[] {
 
 describe.each(CLIPS)('%s', (clip) => {
   const { consts, frames } = motions[clip]
+
+  it('hangs her ponytail behind her head in a held pose', () => {
+    for (const phase of [0, 0.2, 0.45, 0.8]) {
+      const player = createChalkPlayer(clip, MOTION_BASE64[clip], { athlete: 'female' })
+      const block = player.packed(phase * player.period, 0)
+      const head = TAIL_BONE * 16
+      for (let k = 2; k < 10; k++) {
+        const o = BONE_FLOATS + SCENE_TAIL + k * 4
+        const off = [0, 1, 2].map((i) => block[o + i] - block[head + 12 + i]) as Vec3
+        expect(dot(off, [0, 1, 2].map((i) => block[head + 4 + i]) as Vec3)).toBeGreaterThan(0.08)
+      }
+    }
+  })
 
   it('uses the gear the exercise is named after', () => {
     expect(consts).toMatchObject(GEAR[clip])

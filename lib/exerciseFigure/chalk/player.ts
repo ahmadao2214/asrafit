@@ -114,6 +114,8 @@ function createTailClock(
   period: number
 ) {
   const tail = createPonytail(consts)
+  // Her head tips forward over a cable or band, so the tail has to start behind it.
+  const behind = consts.env === 'cable_station' || consts.env === 'band_post'
   const frame = createFrameInputs(motion)
   const prev = new Float32Array(PROP_MATRIX + 16)
   const next = new Float32Array(prev.length)
@@ -143,7 +145,7 @@ function createTailClock(
   function settle(t: number) {
     time = t
     bonesAt(time, prev)
-    tail.reset(prev)
+    tail.reset(prev, behind)
     for (let i = 0; i < SETTLE_STEPS; i++) tail.step(prev, prev, true)
     before.set(tail.points)
     for (let i = 0; i < 16; i++) beforeHead[i] = prev[TAIL_BONE * 16 + i]
