@@ -61,6 +61,8 @@ function CodeCells({
   // The athlete came back to a filled first cell. Without this, two keys typed
   // before the focus moves on would look the same as one typed over a digit.
   const cameBackToFirst = useRef(false)
+  // The cursor sat before the first cell's digit, so new text went in front of it
+  const cursorBeforeFirst = useRef(false)
 
   const write = (index: number, text: string) => {
     if (disabled) return
@@ -71,7 +73,8 @@ function CodeCells({
     const held = value[0]
     const added = digits.length === 2 || digits.length === CODE_LENGTH + 1
     if (index === 0 && held && cameBackToFirst.current && added) {
-      digits = digits.startsWith(held) ? digits.slice(1) : digits.slice(0, -1)
+      const heldIsLast = digits.endsWith(held) && cursorBeforeFirst.current
+      digits = digits.startsWith(held) && !heldIsLast ? digits.slice(1) : digits.slice(0, -1)
     }
     cameBackToFirst.current = false
     const prefix = value.slice(0, index)
@@ -111,6 +114,10 @@ function CodeCells({
           editable={!disabled}
           onFocus={() => {
             if (index === 0) cameBackToFirst.current = Boolean(value[0])
+          }}
+          onSelectionChange={({ nativeEvent: { selection } }) => {
+            // Past 1 is where the cursor landed after a paste, not where it was
+            if (index === 0 && selection.end <= 1) cursorBeforeFirst.current = selection.end === 0
           }}
           onChangeText={(text) => write(index, text)}
           onSubmitEditing={disabled ? undefined : onSubmit}
