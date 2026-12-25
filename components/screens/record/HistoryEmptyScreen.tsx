@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { XStack, YStack } from 'tamagui'
-import { toyWords } from '../../../lib/historyToys/words'
+import { STILL_LINE, toyWords } from '../../../lib/historyToys/words'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { FeedbackFlag } from '../../feedback'
-import { HistoryToy } from '../../history-toy/HistoryToy'
+import { HistoryToy, type ToyState } from '../../history-toy/HistoryToy'
 import { ActionButton, Display, Supporting, type SystemTabId } from '../../system'
 import { TourTarget } from '../../tour/targets'
 import { RecordShell } from './RecordShell'
@@ -24,9 +24,9 @@ export interface HistoryEmptyScreenProps {
 }
 
 /**
- * History before the first finished workout (DESIGN.md: History empty): the
- * sport's gear, up to something else while it waits. It can be played with,
- * and nothing on screen says so. One filled button to today's workout.
+ * History before the first finished workout (DESIGN.md: History empty): a small
+ * scene for the sport, waiting. It can be played with, and nothing on screen
+ * says so. One filled button to today's workout.
  */
 export function HistoryEmptyScreen({
   sport,
@@ -36,7 +36,7 @@ export function HistoryEmptyScreen({
   hostTabBar = false,
   testID = 'history-empty',
 }: HistoryEmptyScreenProps) {
-  const [landed, setLanded] = useState(false)
+  const [toy, setToy] = useState<ToyState>('waiting')
   const [held, setHeld] = useState(false)
   const words = toyWords(sport)
   return (
@@ -65,7 +65,7 @@ export function HistoryEmptyScreen({
         <HistoryToy
           sport={sport}
           scheme={scheme}
-          onLanded={setLanded}
+          onState={setToy}
           onHeld={setHeld}
           testID={`${testID}-toy`}
         />
@@ -82,7 +82,7 @@ export function HistoryEmptyScreen({
           accessibilityLiveRegion="polite"
           testID={`${testID}-body`}
         >
-          {landed ? words.payoff : words.opening}
+          {toy === 'still' ? STILL_LINE : toy === 'landed' ? words.payoff : words.opening}
         </Supporting>
       </YStack>
     </RecordShell>

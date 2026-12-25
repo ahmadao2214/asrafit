@@ -5,7 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
 import { hitFeedback } from '../../../lib/haptics'
 import { ToyPlay } from '../../../lib/historyToys'
-import { TOY_WORDS } from '../../../lib/historyToys/words'
+import { STILL_LINE, TOY_WORDS } from '../../../lib/historyToys/words'
 import { captureBoundaryError } from '../../../lib/sentry'
 import config from '../../../tamagui.config'
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
@@ -88,7 +88,7 @@ const run = async (seconds: number) => {
   return frames
 }
 
-const told = { onLanded: jest.fn(), onHeld: jest.fn() }
+const told = { onState: jest.fn(), onHeld: jest.fn() }
 const toy = (sport = 'running') => (
   <HistoryToy sport={sport} scheme="chalkboard" testID="toy" {...told} />
 )
@@ -101,6 +101,14 @@ const open = async (sport?: string, ui = toy(sport), testID = 'toy') => {
   await flush()
   return view
 }
+const openScreen = (sport: string) =>
+  open(
+    sport,
+    <TamaguiProvider config={config}>
+      <HistoryEmptyScreen sport={sport} scheme="chalkboard" hostTabBar />
+    </TamaguiProvider>,
+    'history-empty-toy'
+  )
 const touch = (kind: string) =>
   fireEvent(screen.getByTestId(/toy-play$/), kind, {
     nativeEvent: {
@@ -157,24 +165,18 @@ it('buzzes once and says so when the joke lands, and holds the page only under a
   expect(told.onHeld).toHaveBeenLastCalledWith(true)
   touch('responderRelease')
   expect(told.onHeld).toHaveBeenLastCalledWith(false)
-  told.onLanded.mockClear()
+  told.onState.mockClear()
   await tapTwice()
-  expect(told.onLanded.mock.calls).toEqual([[true]])
+  expect(told.onState.mock.calls).toEqual([['landed']])
   expect(hitFeedback).toHaveBeenCalledTimes(1)
   await run(12)
-  expect(told.onLanded.mock.calls).toEqual([[true], [false]])
+  expect(told.onState.mock.calls).toEqual([['landed'], ['waiting']])
   expect(hitFeedback).toHaveBeenCalledTimes(1)
 })
 
 it('changes the line on History empty while the joke stands', async () => {
   const { opening, payoff } = TOY_WORDS.running
-  await open(
-    'running',
-    <TamaguiProvider config={config}>
-      <HistoryEmptyScreen sport="running" scheme="chalkboard" hostTabBar />
-    </TamaguiProvider>,
-    'history-empty-toy'
-  )
+  await openScreen('running')
   await run(0.5)
   expect(screen.getByTestId('history-empty-body')).toHaveTextContent(opening)
   await tapTwice()
@@ -218,9 +220,12 @@ it('follows Reduce Motion as it is switched', async () => {
 
 it('shows the sport’s still mark where nothing can draw a scene', async () => {
   mockGpu.there = false
-  await open('soccer')
-  expect(screen.getByTestId('toy-still')).toBeTruthy()
-  expect(screen.queryByTestId('toy-play')).toBeNull()
+  await openScreen('soccer')
+  expect(screen.getByTestId('history-empty-toy-still')).toBeTruthy()
+  expect(screen.queryByTestId('history-empty-toy-play')).toBeNull()
+  // The scene's joke would mean nothing beside it
+  expect(screen.getByTestId('history-empty-body')).toHaveTextContent(STILL_LINE)
+  expect(screen.queryByRole('image')).toBeNull()
 })
 
 it('shows the still mark, and reports it, when drawing fails', async () => {

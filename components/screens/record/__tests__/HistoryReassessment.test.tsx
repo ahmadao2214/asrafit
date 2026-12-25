@@ -95,8 +95,8 @@ describe('HistoryEmptyScreen', () => {
       expect(flatStyle(rendered.getByTestId('history-empty')).backgroundColor).toBe(
         theme.boardSurface.hex
       )
-      expect(rendered.getAllByRole('image')).toHaveLength(1)
-      expect(rendered.getByLabelText(TOY_WORDS.basketball.picture)).toBeTruthy()
+      expect(rendered.getByTestId('history-empty-toy')).toBeTruthy()
+      expect(boardsOf(rendered)).toHaveLength(0)
       expect(rendered.getByText('No workouts yet')).toBeTruthy()
       expect(rendered.getByText(TOY_WORDS.basketball.opening)).toBeTruthy()
 

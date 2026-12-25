@@ -315,7 +315,6 @@ describe('History tab', () => {
     it("shows the scene for the athlete's own sport", async () => {
       mockProgram = { sportName: 'Soccer' }
       const view = await renderPage()
-      expect(view.getByLabelText(TOY_WORDS.soccer.picture)).toBeTruthy()
       expect(view.getByText(TOY_WORDS.soccer.opening)).toBeTruthy()
     })
   })

@@ -140,5 +140,8 @@ export const TOY_WORDS: Record<SportSlug, ToyWords> = {
 }
 
 /** A sport the app doesn't know gets General Fitness, never another sport's joke. */
+/** The line where nothing can draw a scene, so there is no joke to go with. */
+export const STILL_LINE = 'Finish a workout to see your sets, reps and time here.'
+
 export const toySport = (sport: string): SportSlug => knownSportSlug(sport) ?? 'general-fitness'
 export const toyWords = (sport: string): ToyWords => TOY_WORDS[toySport(sport)]

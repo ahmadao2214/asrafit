@@ -34,11 +34,13 @@ const report = (error: unknown) =>
     boundary: 'history-toy',
   })
 
+/** `still`: there is no scene, only the sport's mark. `landed`: its joke has, until it is put back. */
+export type ToyState = 'waiting' | 'landed' | 'still'
+
 export interface HistoryToyProps {
   sport: string
   scheme: Scheme
-  /** The joke has landed, or the scene has put itself back. */
-  onLanded: (landed: boolean) => void
+  onState: (state: ToyState) => void
   /** A finger has hold of the scene, so the page must not scroll with it. */
   onHeld: (held: boolean) => void
   testID: string
@@ -60,14 +62,7 @@ export function HistoryToy(props: HistoryToyProps) {
     setSize((was) => (was?.width === width && was.height === height ? was : { width, height }))
   }
   return (
-    <View
-      style={styles.room}
-      onLayout={measure}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={toyWords(sport).picture}
-      testID={testID}
-    >
+    <View style={styles.room} onLayout={measure} testID={testID}>
       {size ? (
         <View style={size}>
           <PlayedToy key={`${sport} ${scheme}`} {...props} size={size} />
@@ -80,7 +75,7 @@ export function HistoryToy(props: HistoryToyProps) {
 function PlayedToy({
   sport,
   scheme,
-  onLanded,
+  onState,
   onHeld,
   testID,
   size,
@@ -100,9 +95,9 @@ function PlayedToy({
 
   const { width, height } = size
   const [live, setLive] = useState(true)
-  const tell = useRef({ onLanded, onHeld })
+  const tell = useRef({ onState, onHeld })
   useEffect(() => {
-    tell.current = { onLanded, onHeld }
+    tell.current = { onState, onHeld }
   })
 
   const drawn = how !== 'still'
@@ -114,9 +109,9 @@ function PlayedToy({
       return new ToyPlay(toyFor(sport), { width, height }, scheme, calm, {
         onPayoff: () => {
           hitFeedback()
-          tell.current.onLanded(true)
+          tell.current.onState('landed')
         },
-        onRest: () => tell.current.onLanded(false),
+        onRest: () => tell.current.onState('waiting'),
       })
     } catch (error) {
       report(error)
@@ -125,7 +120,7 @@ function PlayedToy({
   }, [drawn, sport, scheme, calm, width, height])
   useEffect(() => {
     setLive(true)
-    tell.current.onLanded(false)
+    tell.current.onState(play ? 'waiting' : 'still')
     return () => tell.current.onHeld(false)
   }, [play])
   // A finger that lifts on another screen is never heard here
@@ -177,6 +172,9 @@ function PlayedToy({
       style={[size, NO_SCROLL]}
       pointerEvents="box-only"
       {...pictureTouches(() => fingers, touched)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={toyWords(sport).picture}
       testID={`${testID}-play`}
     >
       {how === 'webgpu' && createRenderer ? (

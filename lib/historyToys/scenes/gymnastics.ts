@@ -21,8 +21,9 @@ import type { Stage } from '../stage'
 
 /** Gymnastics: a bat sleeps on the rings. Let go of it at the top of a swing, or tap it, and it does a full turn. */
 export function gymnastics(stage: Stage, host: ToyHost): Toy {
-  const LONGS = 1.0
-  const TOPZ = 2.12
+  /** The straps' length, and how high the rail is that they hang from. */
+  const LONGS = 0.78
+  const TOPZ = 1.9
   const RIN = 0.125
   const GAPX = [-0.06, 0.44]
   const ringG = new Shape().tube(
@@ -36,9 +37,16 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     14
   )
   const strap = new Shape()
-    .box([0, 0, LONGS * 0.75 - 0.02], [0.02, 0.006, LONGS * 0.75 + 0.02], STEEL, identity(), 0.002)
+    .box([0, 0, LONGS / 2], [0.02, 0.006, LONGS / 2], STEEL, identity(), 0.002)
     .box([0, -0.003, 0.2], [0.032, 0.016, 0.026], EMBER, identity(), 0.006)
     .box([0, 0, 0.0], [0.024, 0.014, 0.03], STEEL, identity(), 0.005)
+  const rail = new Shape().box(
+    [(GAPX[0] + GAPX[1]) / 2, 0, TOPZ + 0.012],
+    [0.41, 0.034, 0.026],
+    NAVY,
+    identity(),
+    0.01
+  )
   // it hangs down from its feet at the origin
   const b = new Shape()
   for (const s of [-1, 1]) {
@@ -109,6 +117,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
   b.tube(strapPts, 0.009, EMBER, false, 8)
   const Ring = ringG.mesh()
   const Strap = strap.mesh()
+  const Rail = rail.mesh()
   const Bat = b.mesh()
   const hand = fingerTrack(host)
   let wings: Mesh | undefined
@@ -171,7 +180,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     )
   }
   return {
-    camera: { yaw: 0.16, pitch: 0.05, middle: [0.02, 0, 0.94] as Vec3, width: 1.28, height: 1.7 },
+    camera: { yaw: 0.16, pitch: 0.05, middle: [0.05, 0, 1.03] as Vec3, width: 1.28, height: 1.88 },
     down(x: number, y: number) {
       hand.down(x, y)
       if (turnAt) return
@@ -188,13 +197,13 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     },
     move(x: number, y: number) {
       const [dx] = hand.move(x, y)
-      if (held) swingTo = clamp(dx / 330, -0.42, 0.42)
+      if (held) swingTo = clamp(dx / 275, -0.5, 0.5)
     },
     up() {
       if (!held) return
       held = false
       idleSince = host.now()
-      if (hand.tap || Math.abs(angles[0]) > 0.2) flip(angles[0] > 0 ? -1 : 1)
+      if (hand.tap || Math.abs(angles[0]) > 0.24) flip(angles[0] > 0 ? -1 : 1)
     },
     step(dt: number, now: number) {
       const h = Math.min(dt, 0.022)
@@ -202,7 +211,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
         const w =
           i === 0 && held
             ? (swingTo - angles[0]) * 120 - swingSpeeds[0] * 16
-            : -angles[i] * 9.5 -
+            : -angles[i] * 11.5 -
               swingSpeeds[i] * 0.55 +
               (host.calm ? 0 : Math.sin(now / 1300 + i * 2) * 0.035)
         swingSpeeds[i] += w * h
@@ -256,6 +265,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
         stage.draw(Strap, M)
         stage.draw(Ring, M)
       }
+      stage.draw(Rail)
       const f = foot(0)
       const sleep = host.calm || turnAt ? 0 : Math.sin(now / 850) * 0.014
       const M = chain(
