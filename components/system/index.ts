@@ -25,7 +25,13 @@ export {
   numeric,
 } from './Typography'
 
-export { TextScalePreview, useFontScale, useScaledType, useTextScalePreview } from './textScale'
+export {
+  TextScalePreview,
+  useDrawnLine,
+  useFontScale,
+  useScaledType,
+  useTextScalePreview,
+} from './textScale'
 
 export { ActionButton, TextAction, type TextActionIcon } from './Button'
 export { StatusNote } from './StatusNote'
@@ -42,5 +48,13 @@ export {
   type FactRowProps,
   type SurfaceCardProps,
 } from './Card'
-export { SheetCaretContext, SystemSheet, type LineSpan, type SystemSheetProps } from './SystemSheet'
+export {
+  MAX_SHEET_WIDTH,
+  SheetCaretContext,
+  SystemSheet,
+  type LineSpan,
+  type SystemSheetProps,
+} from './SystemSheet'
+export { TickMark, type TickMarkProps } from './TickMark'
+export { focusOn } from './focusOn'
 export { pressPoint, useByTouch } from './pressPoint'
