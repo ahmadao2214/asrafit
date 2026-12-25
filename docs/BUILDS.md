@@ -246,7 +246,11 @@ returns, without its weeks, and start those plans on Build in week 1. Don't take
 `newPlanForDate` out: it is also what checks and saves the date. A plan with a
 date and no weeks gets weeks at its next check-in, so `blockAfterCheckIn`
 (`convex/peakPlan.ts`) has to return `next` for it too. Saved plans go on as they
-are. The app previews the plan with its own copy of the rule, so publish an update
+are, so keep the check-in that belongs to them: `blockAfterCheckIn` with that one
+change, `pendingCheckIn` and `completeReassessment` (`convex/userPrograms.ts`).
+The older ones start the next phase in order. For a saved plan of Build or Sharpen
+alone that is a phase with no workouts, with another check-in due at once.
+The app previews the plan with its own copy of the rule, so publish an update
 without it as well.
 
 **How a phone and an update are matched.** The runtime version is a

@@ -1,6 +1,6 @@
 import { convexTest } from 'convex-test'
 import schema from '../schema'
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { convexModules } from '../../jest/convexModules'
 import { isoDate } from '../athleteClock'
@@ -15,6 +15,7 @@ import {
   type Phase,
 } from '../trainingDays'
 import { templateWeekAt, type WeekPlan } from '../weekPlan'
+import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
 import { upcomingFrom } from '../../lib/trainingScreens'
 
 const modules = convexModules()
@@ -256,8 +257,8 @@ async function athlete(answers: Answers = {}, { offset }: Place = CHICAGO) {
     }
     return count
   }
-  const status = async (date: string) =>
-    (await me.query(api.userPrograms.getReassessmentStatus, on(date)))!
+  const status = async (date: string, hour?: number) =>
+    (await me.query(api.userPrograms.getReassessmentStatus, on(date, hour)))!
   const checkIn = (date: string, decision: 'move_on' | 'repeat' = 'move_on', hour?: number) =>
     me.mutation(api.userPrograms.completeReassessment, {
       phaseDifficulty: 'just_right',
@@ -729,7 +730,7 @@ describe('the days around the date', () => {
     const after = plus(targetDate, 1)
     expect(await today(after, 1 / 60)).toBeNull()
     expect(await upNext(after)).toEqual([])
-    expect(await status(after)).toMatchObject({
+    expect(await status(after, 1 / 60)).toMatchObject({
       reassessmentPending: true,
       pendingForPhase: 'GPP',
       nextPhase: 'GPP',
@@ -741,6 +742,39 @@ describe('the days around the date', () => {
     // Friday is a training day, so the full plan opens on it
     expect((await today(after, 15))?.name).toBe('GPP W1D1')
     expect(await upNext(after)).toEqual(['2027-01-18 GPP W1D2', '2027-01-20 GPP W1D3'])
+  })
+
+  it('the assistant hears of the check-in at the same minute as the app', async () => {
+    const targetDate = plus(START, 10)
+    const { t, me, on } = await athlete({ targetDate })
+    await me.mutation(api.assistantAccess.allow, { version: ASSISTANT_ACCESS_VERSION })
+    const due = async (day: ReturnType<typeof on> | object) =>
+      (await t.query(internal.chatHands.readProgram, { clerkId, ...day }))!.checkInDue
+    expect(await due(on(targetDate, 23.9))).toBe(false)
+    const midnight = on(plus(targetDate, 1), 1 / 60)
+    expect(await due(midnight)).toBe(true)
+    // It may not know the athlete's day
+    expect(await due({})).toBe(false)
+  })
+
+  it('the free days and the date never cost the streak, before or after the check-in', async () => {
+    // Thursday, Friday and Saturday, for a date on Saturday the 23rd: that week
+    // has one workout, and Friday and Saturday are free
+    const targetDate = plus(START, 19)
+    const { trainFrom, calendar, checkIn, program } = await athlete({
+      targetDate,
+      selectedTrainingDays: [4, 5, 6],
+    })
+    expect(await trainFrom(START, '2027-01-17')).toBe(6)
+    expect(await trainFrom('2027-01-17', plus(targetDate, 1))).toBe(1)
+    const fire = async (date: string) => (await calendar(date)).streak
+    const after = plus(targetDate, 1)
+    expect(await fire(after)).toMatchObject({ weeks: 2, fire: 'burning' })
+    await checkIn(after)
+    expect((await program()).weekPlan).toBeUndefined()
+    expect(await fire(after)).toMatchObject({ weeks: 2, fire: 'burning' })
+    // The week after it is judged like any other
+    expect(await fire(plus(targetDate, 8))).toMatchObject({ weeks: 2, fire: 'low' })
   })
 
   it('an older copy of the app, which sends no day, gets the check-in once the date is over everywhere', async () => {
