@@ -264,7 +264,10 @@ const QUESTIONS = {
     title: 'What do you do most?',
     label: 'Position',
     unsure: PLAY.unsure,
+    // Stacked like a stunt: the flyer on top, the base holding everyone up.
     choices: [
+      { id: 'flyer', name: 'Flyer', short: 'FLYER', category: CATEGORY.rotation },
+      { id: 'tumbler', name: 'Tumbler', short: 'TUMBLER', category: CATEGORY.power },
       {
         id: 'base',
         name: 'Base',
@@ -272,8 +275,6 @@ const QUESTIONS = {
         short: 'BASE',
         category: CATEGORY.strength,
       },
-      { id: 'flyer', name: 'Flyer', short: 'FLYER', category: CATEGORY.rotation },
-      { id: 'tumbler', name: 'Tumbler', short: 'TUMBLER', category: CATEGORY.power },
     ],
   },
   'martial-arts': {

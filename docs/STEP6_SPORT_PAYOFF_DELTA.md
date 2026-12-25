@@ -14,7 +14,7 @@ The First Run finish (Step 6) plays one athlete through Build, Train and Sharpen
 | Pickleball | Third-shot drop | `pickleball_drop` | Paddle, ball, net | Drop it in the kitchen. |
 | Football | Touchdown catch | `gridiron_catch` | Ball, end zone corner, one pylon | Haul in the touchdown. |
 | Weightlifting | Clean & split jerk | `clean_and_jerk` | Loaded bar | Lock it overhead. |
-| General Fitness | Explosive box jump | `box_jump` (existing demo) | Box | Explode onto the box. |
+| General Fitness | One trip: every bag of groceries at once | `one_trip` | Four bags | Carry it all in one trip. |
 | Track (Sprints/Jumps) | Block start | `block_start` | Starting blocks, lane | Explode out of the blocks. |
 | Tennis | Forehand winner | `tennis_forehand` | Racquet, ball, net | Hit the winner. |
 | Baseball | Home run swing | `baseball_swing` | Bat, ball, plate | Send it over the fence. |
@@ -84,7 +84,8 @@ All posed in the build script, from the reels' ideas and footage of the skill.
 - **Swimming goes under the water.** It is a solid block, so whoever goes in is gone. The swimmer wears the figure's own kit and shoes.
 - **Rugby and Ultimate Frisbee fade out lying down,** while they still slide. They are in the picture to the end.
 - **A tap in the middle of a flip or a dive fades the athlete out in the air** and starts the next motion afresh (`UPENDED` in `payoffSequence.ts`). Blending someone upside down into someone standing throws the head a metre in one frame. `payoffSequenceTaps.test.ts` sweeps taps over every body move.
-- **General Fitness has no new motion.** It plays the box jump the Power chain already had, under its own line. The Power chain's box now starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
+- **General Fitness's bags swing from a recording.** `bun scripts/exercise-figure/build-one-trip.ts` works the move out with springs and straps and writes the athlete (`one_trip.wfm.ts`) and the bags' swing (`one_trip.bags.ts`). The app hangs them from the hands and forearms (`lib/liveMoves/bags.ts`), so a blend can't pull them off.
+- **The Power chain keeps the box jump** for a sport we add later. Its box starts ahead of the toes and is 43 cm deep. The demo's box is 82 cm deep, and the athlete stood inside it.
 - **Courts are shorter than real ones** so the net fits beside the athlete on a phone.
 - **The shuttle is drawn 1.4 times its real size.** At true size it is a few pixels wide on a phone.
 - **Incoming balls are ours, not the reels'.** The Tennis and Pickleball reels send the ball through the net. `returned()` in the build script drops it over the tape with one bounce.

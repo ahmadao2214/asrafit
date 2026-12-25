@@ -9,6 +9,7 @@ import { shouldRestAfter } from '../lib/restTimer'
 import { nextSetIndex } from '../lib/workout'
 import { PHASES } from '../lib/phase'
 import { phaseWord } from '../lib/sportScreen'
+import { DEFAULT_SPORT, resolveSportSlug, type Sport } from '../lib/sportTokens'
 import { completionSlotAt, withoutUnloggedExtras, type SetData } from '../lib/workoutExecution'
 import {
   WARMUP_QUEUE_ID,
@@ -76,7 +77,7 @@ export function useExecuteScreen(
   sessionId: string | undefined,
   navigation: ExecuteNavigation,
   /** The route still shows its loading screen, whatever this session reads (the sport is unknown). */
-  { covered = false }: { covered?: boolean } = {}
+  { covered = false, sport = DEFAULT_SPORT }: { covered?: boolean; sport?: Sport | string } = {}
 ) {
   const execution = useWorkoutExecution(sessionId)
   const {
@@ -126,9 +127,12 @@ export function useExecuteScreen(
 
   const closeOverlay = useCallback(() => void send('close'), [send])
 
+  /** The set the rest follows: the last one logged. */
+  const restSetRef = useRef(0)
   /** Rest after a set, unless it was the exercise's last. */
   const restAfter = useCallback(
-    (setsAfter: readonly SetData[]) => {
+    (setIndex: number, setsAfter: readonly SetData[]) => {
+      restSetRef.current = setIndex
       const seconds = exercise?.scaledRestSeconds ?? exercise?.restSeconds
       if (seconds && shouldRestAfter(setsAfter, seconds)) startRest(seconds)
       else endRest()
@@ -147,7 +151,11 @@ export function useExecuteScreen(
     })
     setFrozen({
       // Which picture plays is settled here, so nothing that lands later switches it
-      kind: chooseFinish(beforeFinish, finishLift(exercises, completions, beforeFinish)),
+      kind: chooseFinish(
+        beforeFinish,
+        finishLift(exercises, completions, beforeFinish),
+        resolveSportSlug(sport)
+      ),
       before: beforeFinish,
       workoutName: template.name,
       elapsedSeconds: elapsedSecondsNow(),
@@ -155,7 +163,7 @@ export function useExecuteScreen(
       completions,
     })
     void complete()
-  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish])
+  }, [template, complete, elapsedSecondsNow, exercises, completionAt, beforeFinish, sport])
 
   const { savedCompletions, setConflictCount } = execution
   const summary = useMemo<FinishData | null>(
@@ -216,7 +224,10 @@ export function useExecuteScreen(
     tap()
     lastLoggedAt.current = Date.now()
     updateSet(entry.setIndex, entry.data)
-    restAfter(sets.map((set, index) => (index === entry.setIndex ? entry.data : set)))
+    restAfter(
+      entry.setIndex,
+      sets.map((set, index) => (index === entry.setIndex ? entry.data : set))
+    )
   }, [exercise, sets, queue.isLast, goNext, updateSet, restAfter])
 
   /** "+ Add set": one more set like the last, which becomes the set in hand. */
@@ -263,7 +274,10 @@ export function useExecuteScreen(
         const logged = sheetLoggedSet(previous, edit)
         tap()
         updateSet(setIndex, logged)
-        restAfter(sets.map((set, index) => (index === setIndex ? logged : set)))
+        restAfter(
+          setIndex,
+          sets.map((set, index) => (index === setIndex ? logged : set))
+        )
       } else {
         planEdit(edit)
         return
@@ -276,8 +290,10 @@ export function useExecuteScreen(
   const unlogEdit = useCallback(() => {
     const setIndex = lastEditedSetRef.current
     updateSet(setIndex, unloggedSet(sets[setIndex]))
+    // A rest goes with its set; un-logging an earlier one leaves it counting
+    if (setIndex === restSetRef.current) endRest()
     setEditingSet(null)
-  }, [sets, updateSet])
+  }, [sets, updateSet, endRest])
 
   const skipEdit = useCallback(() => {
     const setIndex = lastEditedSetRef.current

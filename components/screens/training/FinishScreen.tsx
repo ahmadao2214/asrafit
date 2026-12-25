@@ -11,6 +11,7 @@ import { YStack } from 'tamagui'
 import { useOfflineLine } from '../../../hooks/useOffline'
 import { MOTION } from '../../../lib/motion'
 import { FINISH_FAILED, STILL_FINISHING, STILL_FINISHING_OFFLINE } from '../../../lib/saveMessages'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import type { FinishData, FinishSaveState } from '../../../lib/workoutScreens'
 import { FinishPicture } from '../../finish/FinishPicture'
@@ -36,6 +37,8 @@ const WORDS_WAIT_MS = 2600
 export interface FinishScreenProps {
   sport?: Sport | string
   scheme?: Scheme
+  /** It goes to the picture's figure and nowhere else. */
+  athlete?: Athlete
   data: FinishData
   onDone?: () => void
   saveState?: FinishSaveState
@@ -55,6 +58,7 @@ export interface FinishScreenProps {
 function FinishInner({
   sport,
   scheme,
+  athlete,
   data,
   onDone,
   saveState = 'saved',
@@ -135,6 +139,7 @@ function FinishInner({
         <FinishPicture
           kind={data.kind}
           scheme={scheme}
+          athlete={athlete}
           words={words}
           hold={hidden || failed}
           accessibilityLabel={failed ? undefined : 'Workout complete'}

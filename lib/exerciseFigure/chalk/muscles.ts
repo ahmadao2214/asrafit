@@ -157,6 +157,8 @@ export const MUSCLE_PROFILES = {
   squatThrust: profile(['core', 'quads'], ['front_delts', 'hip_flexors']),
   inchworm: profile(['hamstrings', 'core'], ['front_delts']),
   sledPush: profile(['quads', 'glutes'], ['calves', 'core']),
+  // Walking backward: the instructions name the quads and nothing else.
+  sledPull: profile(['quads'], []),
 
   // Carries
   farmersCarry: profile(['forearms', 'upper_back'], ['core']),
@@ -409,11 +411,11 @@ export const MUSCLE_PROFILE_BY_SLUG: Readonly<Record<string, MuscleProfileName>>
   shoulder_pass_through: 'shoulderPassThrough',
   shuttle_sprint: 'sprint',
   skip: 'skip',
-  sled_pull: 'none', // seed has no instructions: harness walk vs. backward drag vs. rope pull
+  sled_pull: 'sledPull',
   sled_push: 'sledPush',
   sprint: 'sprint',
   tall_kneeling_pallof_hold: 'kneelingPallofHold',
-  tank_pull: 'none', // as sled_pull
+  tank_pull: 'sledPull',
   tank_push: 'sledPush',
   walking_cradle_stretch: 'glutePullStretch',
   walking_quad_stretch: 'quadStretch',

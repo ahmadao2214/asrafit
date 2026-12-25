@@ -115,6 +115,8 @@ export const ENV_KINDS = {
   rower: 12,
   ski_erg: 13,
   air_bike: 14,
+  sled: 15,
+  tank: 16,
 }
 export const MODE = { POS: 0, DIR: 1, RIGID: 2 }
 
@@ -850,7 +852,9 @@ export function encodeMotion(clip, opts = {}) {
                   ? d0 > 0 && d1 > d0 && d2 > d1 && d3 > 0
                   : env === 'rower' || env === 'ski_erg' || env === 'air_bike'
                     ? d0 > 0 && d1 > 0 && d2 > 0 && d3 > 0
-                    : true
+                    : env === 'sled' || env === 'tank'
+                      ? d3 > 0
+                      : true
     if (!dimsOk) {
       throw new Error(`env "${consts.env}" has out-of-range envDims`)
     }

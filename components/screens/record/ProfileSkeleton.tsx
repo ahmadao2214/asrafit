@@ -107,7 +107,7 @@ export function ProfileSkeleton({
   testID?: string
 }) {
   return (
-    <RecordShell sport={sport} scheme={scheme} testID={testID}>
+    <RecordShell sport={sport} scheme={scheme} hostTabBar testID={testID}>
       <Skeleton message="Loading your profile…">
         <YStack gap="$1">
           <YStack minH={44} justify="center">
