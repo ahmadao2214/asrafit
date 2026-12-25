@@ -2,13 +2,13 @@ import { ConvexError } from 'convex/values'
 import { SLOT_MOVED_MESSAGE } from '../../convex/blockCompletion'
 import { PAUSED_SESSION_MESSAGE } from '../sessionTiming'
 import {
-import { WORKOUT_CHANGED_MESSAGE } from '../workoutDraft'
   LOCKED_PHASE_MESSAGE,
   aboveLevelNotice,
   lockedPhaseNotice,
   startErrorMessage,
   startOrderArg,
 } from '../startWorkout'
+import { WORKOUT_CHANGED_MESSAGE } from '../workoutDraft'
 
 const EXERCISES = [
   { exerciseId: 'warm', section: 'warmup' },
@@ -44,7 +44,9 @@ describe('startErrorMessage', () => {
     const refused = new ConvexError(text)
     refused.message = '[CONVEX M(gppWorkoutSessions:startSession)] Server Error'
     expect(startErrorMessage(refused)).toBe(WORKOUT_CHANGED_MESSAGE)
-    expect(startErrorMessage(new ConvexError(WORKOUT_CHANGED_MESSAGE))).toBe(WORKOUT_CHANGED_MESSAGE)
+    expect(startErrorMessage(new ConvexError(WORKOUT_CHANGED_MESSAGE))).toBe(
+      WORKOUT_CHANGED_MESSAGE
+    )
   })
 
   it('asks the athlete to try again for anything else', () => {

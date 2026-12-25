@@ -15,6 +15,7 @@ import { parseDose } from '../doseUnits'
 // What Training Science's worked example computes its load with
 import { workingLoad as exampleLoad } from '../../lib/intensityScaling'
 import { startErrorMessage } from '../../lib/startWorkout'
+import { WORKOUT_CHANGED_MESSAGE } from '../../lib/workoutDraft'
 import {
   CATEGORY_PHASE_CONFIG,
   CONDITIONING_NOTE,
@@ -703,9 +704,7 @@ describe('preview, execution and Today show one dose', () => {
       })
       .catch((error: unknown) => error)
     // The app knows this refusal by its words: they have to stay the same on both sides
-    expect(startErrorMessage(stale)).toBe(
-      'This workout changed. Check the equipment preview and try again.'
-    )
+    expect(startErrorMessage(stale)).toBe(WORKOUT_CHANGED_MESSAGE)
     await expect(
       asMe.mutation(api.gppWorkoutSessions.startSession, {
         ...args,
