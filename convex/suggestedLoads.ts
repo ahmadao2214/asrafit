@@ -24,6 +24,7 @@ import {
   type LoggedSet,
 } from './relatedLoads'
 import { lacksBarbell } from './equipmentCatalog'
+import { savedMainRow } from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Exercise = Doc<'exercises'>
@@ -97,13 +98,18 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
   const sets: LoggedSet[] = session.exercises
     .filter((record) => record.exerciseId === exercise._id)
     .flatMap((record) => record.sets)
-  const dose = prescribeTemplateExercise({
-    row: { sets: 1, reps: '', restSeconds: 0, section: 'main' },
-    exercise,
-    profile: snapshot,
-  })
-  const weight = carriedWeight(sets, dose.scaledReps, loadFloor(exercise.slug, eachHand))
-  return weight === null ? null : { weight, dose: doseOf(dose) }
+  const row = savedMainRow(session, exercise._id)
+  const dose = doseOf(
+    row
+      ? { ...row, scaledReps: row.reps }
+      : prescribeTemplateExercise({
+          row: { sets: 1, reps: '', restSeconds: 0, section: 'main' },
+          exercise,
+          profile: snapshot,
+        })
+  )
+  const weight = carriedWeight(sets, dose.reps, loadFloor(exercise.slug, eachHand))
+  return weight === null ? null : { weight, dose }
 }
 
 /** Each lift's last logged weight, from the athlete's finished workouts, newest first. */

@@ -641,7 +641,7 @@ export const getWorkoutWithScaling = query({
               : (row.exercise?.slug ?? ''),
           equipment: row.exercise?.equipment,
         })),
-        swapsForTemplate(template.exercises, equipment.swaps)
+        swapsForTemplate(saved?.rows ?? template.exercises, equipment.swaps)
       ),
       // The plan week the workout is scheduled in (user week), for headings
       scheduledWeek: (shown ?? args.slot)?.week ?? template.week,
