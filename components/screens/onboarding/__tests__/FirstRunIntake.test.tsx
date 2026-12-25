@@ -7,7 +7,7 @@ import {
   StyleSheet,
   type KeyboardEvent,
 } from 'react-native'
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import * as webKeyboard from '../../../../hooks/useWebKeyboardInset'
@@ -318,6 +318,24 @@ describe('Step 2, the date', () => {
     try {
       render(<FirstRunSeasonScreen {...base} seasonStart={undefined} />, { wrapper })
       expect(screen.getByText('January 2027')).toBeTruthy()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('stops offering a day once midnight makes it today', () => {
+    jest.useFakeTimers({ now: new Date(2027, 4, 9, 23, 59, 59) })
+    try {
+      const onChangeSeasonStart = jest.fn()
+      const props = { ...base, onChangeSeasonStart }
+      render(<FirstRunSeasonScreen {...props} seasonStart={undefined} />, { wrapper })
+      act(() => {
+        jest.advanceTimersByTime(3000)
+      })
+      press('season-day-2027-05-10')
+      expect(onChangeSeasonStart).not.toHaveBeenCalled()
+      press('season-day-2027-05-11')
+      expect(onChangeSeasonStart).toHaveBeenLastCalledWith('2027-05-11')
     } finally {
       jest.useRealTimers()
     }
