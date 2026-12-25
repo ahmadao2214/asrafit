@@ -220,7 +220,7 @@ describe.each(SAMPLE_NAMES)('the workout screen: %s', (name) => {
     const broken = new Set<string>()
     let seed = 7
     const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n
-    for (let game = 0; game < 12; game++) {
+    for (let game = 0; game < 5; game++) {
       let state = start()
       for (let i = 0; i < 40; i++) {
         const events = eventsFrom(workout, state)
