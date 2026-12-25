@@ -137,7 +137,16 @@ export function onServer(
 /** A change this phone kept because the server never got it. */
 export interface Kept extends Unsaved {
   version: number
+  /** What was sent before this was made, since `version`. Any of them can still arrive. */
+  sent?: Draft[]
 }
+
+/** More tries than this without an answer, and the oldest is forgotten. */
+const MOST_SENT = 5
+
+/** The tries so far, with `draft` as the last one. */
+export const withSent = (sent: readonly Draft[], draft: Draft): Draft[] =>
+  [...sent.filter((one) => !isSame(one, draft)), draft].slice(-MOST_SENT)
 
 /** What a workout opens with: a kept change if nothing newer was saved since, else the saved one. */
 export function openingDraft(
@@ -149,7 +158,12 @@ export function openingDraft(
 ): { draft: Draft; sync: DraftSync; note: 'new plan' | null } {
   const { saved, planKey } = server
   const version = saved?.version ?? 0
-  const isNewest = kept && (kept.version === version || (saved && saved.savedBy === device))
+  // This phone's own later save is older than `kept` only when it was sent before `kept` was made.
+  // A change that couldn't be kept can have reached the server past an older one that was
+  const isSentBefore =
+    saved?.savedBy === device &&
+    [...(kept?.sent ?? []), kept?.draft].some((one) => one && isSame(one, saved.draft))
+  const isNewest = kept && (kept.version === version || isSentBefore)
   const isSamePlan = kept?.planKey === planKey
   const draft = kept && (isSamePlan ? kept.draft : onNewPlan(workout, kept.draft))
   // One the rules no longer allow could be neither saved nor started
