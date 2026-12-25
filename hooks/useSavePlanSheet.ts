@@ -6,32 +6,33 @@ import { ConvexError } from 'convex/values'
 import { NO_STARTING_WORKOUT_MESSAGE } from '../convex/programShape'
 import { oauthRedirectUrl } from '../lib/oauthRedirect'
 import { ssoBrowserSucceeded } from '../lib/ssoSignIn'
-import type {
-  SavePlanFieldErrors,
-  SavePlanSheetProps,
-  SavePlanStep,
-} from '../components/screens/onboarding'
+import type { SavePlanFieldErrors, SavePlanSheetProps } from '../components/screens/onboarding'
 import { ageCheckRestriction } from '../lib/ageCheckRestrictionStorage'
 import { isAppleSignInEnabled } from '../lib/appleSignIn'
 import { analytics, type AuthMethod } from '../lib/analytics'
 import { isComplete } from '../lib/firstRun'
 import { clearFirstRunGender, useFirstRunGender } from '../lib/firstRunGender'
 import { programWelcomeParams } from '../lib/firstRunScreens'
+import { makesAccount, stepBefore, type SavePlanStep } from '../lib/savePlanSteps'
 import { signOutOrSay } from '../lib/signOut'
 import { getSignUpFormErrors, getVerificationErrorMessage } from '../lib/signUpErrors'
 import { useFirstRunDraft } from './useFirstRunDraft'
+import { useOfflineLine } from './useOffline'
 import { AccountChangedError, useSavePlan } from './useSavePlan'
 
+/**
+ * What the hook knows of the sheet's box. `checked`: a button was pressed with it checked, and it
+ * still is. `closed`: the sheet has closed since, which unchecks it, but a code sent before that
+ * still works. A new age group or person is back to `none`.
+ */
+type Agreement = 'none' | 'checked' | 'closed'
+
 /** The props `SavePlanSheet` takes from the adapter (everything but sport and scheme). */
-export type SavePlanSheetState = Omit<
-  SavePlanSheetProps,
-  // The About step has already asked for the gender, so the sheet doesn't.
-  'sport' | 'scheme' | 'testID' | 'gender' | 'onSelectGender'
->
+export type SavePlanSheetState = Omit<SavePlanSheetProps, 'sport' | 'scheme' | 'testID'>
 
 /**
  * "Save your plan": the account is created and the program saved in one
- * step, after the reveal. Email goes email → first name → Clerk's code.
+ * step, after the reveal. Email goes email → first name → Clerk's code (`lib/savePlanSteps`).
  * A Clerk instance that still requires a password asks for that too.
  * Google and Apple go through SSO. Closing the sheet keeps the draft, so
  * nothing is lost. The save lands on the Program tab.
@@ -50,13 +51,21 @@ export function useSavePlanSheet({
   const savePlan = useSavePlan()
 
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<SavePlanStep>('choose')
+  const [at, setStep] = useState<SavePlanStep>('choose')
+  const [agreement, setShownAgreement] = useState<Agreement>('none')
+  // Also in a ref: a sign-up checks it after waiting, when the sheet may have closed.
+  const agreementNow = useRef<Agreement>('none')
+  const setAgreement = (next: Agreement) => {
+    agreementNow.current = next
+    setShownAgreement(next)
+  }
   const [email, setEmail] = useState('')
   const [codeSentTo, setCodeSentTo] = useState('')
   const [name, setName] = useState('')
   // From the About step. In memory only: never in the saved draft or analytics.
   const gender = useFirstRunGender()
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [fieldErrors, setFieldErrors] = useState<SavePlanFieldErrors>({})
   const [accountExists, setAccountExists] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -64,8 +73,38 @@ export function useSavePlanSheet({
   const completedFor = useRef<string | null>(null)
   const wasOpen = useRef(false)
   const hasDraft = !!draft
+  const ageGroup = draft?.answers.ageGroup
+  const offline = useOfflineLine()
+  const isOffline = useRef(offline)
+  useEffect(() => {
+    isOffline.current = offline
+  }, [offline])
+  // The email steps are for someone without an account whose box is checked. Once the sheet has
+  // closed only the code step opens again. While it closes, it keeps the step it had.
+  const mayMakeAccount = clerkUser
+    ? busy
+    : agreement === 'checked' || (agreement === 'closed' && (at === 'code' || !open))
+  const step: SavePlanStep = makesAccount(at) && !mayMakeAccount ? 'choose' : at
+  // At 14 to 17 the agreement is another one, with a parent's permission, so an age changed
+  // halfway goes back to the box.
+  const agreedAge = useRef(ageGroup)
+  useLayoutEffect(() => {
+    if (agreedAge.current === ageGroup) return
+    agreedAge.current = ageGroup
+    setAgreement('none')
+  }, [ageGroup])
+  /**
+   * Every request that starts a sign-up asks this right before it goes out, after any wait.
+   * Without the box checked it doesn't go, whichever way the athlete came.
+   */
+  const mayStartSignUp = () => agreementNow.current === 'checked'
+  const close = () => {
+    if (agreementNow.current === 'checked') setAgreement('closed')
+    setOpen(false)
+  }
   const reset = () => {
     setError('')
+    setNotice('')
     setFieldErrors({})
     setAccountExists(false)
   }
@@ -85,6 +124,7 @@ export function useSavePlanSheet({
     setEmail('')
     setCodeSentTo('')
     setName('')
+    setAgreement('none')
     // A save under way still ends by itself.
     setStep((now) => (now === 'saving' ? now : 'choose'))
     reset()
@@ -175,7 +215,7 @@ export function useSavePlanSheet({
     } catch (err) {
       console.error('Saving the plan failed')
       if (err instanceof AccountChangedError) return accountChanged(clerkId)
-      setError(savePlanErrorMessage(err))
+      setError(savePlanErrorMessage(err, isOffline.current))
       // The account exists by now, so the first step offers "Save to this account" to retry.
       setStep('choose')
     }
@@ -210,6 +250,7 @@ export function useSavePlanSheet({
   const sso = async (strategy: 'oauth_google' | 'oauth_apple', label: string) => {
     reset()
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       const result = await startSSOFlow({ strategy, redirectUrl: oauthRedirectUrl() })
       // A closed, cancelled or dismissed browser sheet still returns `signUp`:
@@ -242,7 +283,10 @@ export function useSavePlanSheet({
     Keyboard.dismiss()
     reset()
     setEmail(next)
+    // The steps after this one name the address, and the last code went to another.
+    setCodeSentTo('')
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       const created = await signUp.create({ emailAddress: next })
       const missingFields =
@@ -271,6 +315,7 @@ export function useSavePlanSheet({
       return
     }
     setName(trimmed)
+    if (!mayStartSignUp()) return
     try {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
       setCodeSentTo(email)
@@ -289,7 +334,7 @@ export function useSavePlanSheet({
     const trimmedName = fields.name.trim()
     const missing: SavePlanFieldErrors = {
       name: trimmedName ? undefined : 'Enter your first name.',
-      password: fields.password ? undefined : 'Choose a password of at least 8 characters.',
+      password: fields.password ? undefined : 'Use at least 8 characters.',
     }
     reset()
     if (missing.name || missing.password) {
@@ -298,6 +343,7 @@ export function useSavePlanSheet({
     }
     setName(trimmedName)
     if (await enrollmentBlocked()) return
+    if (!mayStartSignUp()) return
     try {
       // The Clerk instance doesn't collect names; the name goes to our users row.
       await signUp.create({ emailAddress: email, password: fields.password })
@@ -332,45 +378,76 @@ export function useSavePlanSheet({
 
   const resendCode = async () => {
     if (!isLoaded) return
+    // First, so an old "New code sent." goes, and a second failure is new to the sheet.
+    reset()
     try {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' })
-      reset()
+      setNotice('New code sent.')
     } catch {
       setError("We couldn't resend the code. Try again in a moment.")
     }
   }
 
+  const goTo = (next: SavePlanStep) => {
+    if (inFlight.current) return
+    reset()
+    setStep(next)
+  }
+
   return {
     open,
     person,
-    ageGroup: draft?.answers.ageGroup,
-    show: () => setOpen(true),
+    ageGroup,
+    show: () => {
+      // The box is unchecked again, so start from it. A code already sent still works.
+      if (step !== 'code') goTo('choose')
+      setOpen(true)
+    },
     // Saving can't be cancelled halfway.
     onOpenChange: (next: boolean) => {
       if (step === 'saving') return
-      setOpen(next)
+      if (next) setOpen(true)
+      else close()
     },
-    // The sign-up steps are for someone without an account.
-    step: clerkUser && !busy && step !== 'saving' ? 'choose' : step,
+    step,
     initialEmail: email,
     codeSentTo: codeSentTo || email,
     initialError: error,
+    notice,
     fieldErrors,
     accountExists,
     isSubmitting: busy || step === 'saving',
     signedInAs: clerkUser ? (clerkUser.primaryEmailAddress?.emailAddress ?? 'your account') : null,
     showApple: isAppleSignInEnabled(),
-    onContinueWithGoogle: () => void submit(() => sso('oauth_google', 'Google')),
-    onContinueWithApple: () => void submit(() => sso('oauth_apple', 'Apple')),
+    // The sheet calls these three only with the box checked. Google and Apple start from the first
+    // step: an email sign-up that ended after the sheet closed can have left a later one behind.
+    onContinueWithGoogle: () => {
+      if (inFlight.current) return
+      setAgreement('checked')
+      setStep('choose')
+      void submit(() => sso('oauth_google', 'Google'))
+    },
+    onContinueWithApple: () => {
+      if (inFlight.current) return
+      setAgreement('checked')
+      setStep('choose')
+      void submit(() => sso('oauth_apple', 'Apple'))
+    },
+    onChooseEmail: () => {
+      if (inFlight.current) return
+      setAgreement('checked')
+      goTo('email')
+    },
     onSubmitEmail: (next: string) => void submit(() => submitEmail(next)),
     onSubmitName: (nextName: string) => void submit(() => submitName(nextName)),
     onCreateAccount: (fields) => void submit(() => createAccount(fields)),
     onSubmitCode: (code) => void submit(() => submitCode(code)),
     onResendCode: () => void submit(resendCode),
-    onChangeEmail: () => {
-      if (inFlight.current) return
-      reset()
-      setStep('choose')
+    // Another address is another sign-up, so it starts from the box when that is unchecked.
+    onChangeEmail: () => goTo(agreement === 'checked' ? 'email' : 'choose'),
+    onBack: () => {
+      const before = stepBefore(step)
+      if (before) goTo(before)
     },
     onSaveSignedIn: () =>
       void submit(() => finish('existing_session', clerkUser?.id, { name: name || undefined })),
@@ -380,7 +457,7 @@ export function useSavePlanSheet({
       }),
     onSignInInstead: () => {
       if (inFlight.current) return
-      setOpen(false)
+      close()
       router.push('/(auth)/sign-in' as Href)
     },
   }
@@ -390,13 +467,19 @@ export const ENROLLMENT_BLOCKED = 'Go back and answer every question before savi
 
 export const SAVE_PLAN_FAILED = "We couldn't save your plan. Check your connection and try again."
 
-/** The server's own words when the plan has no workout to start on; connection advice otherwise. */
-export function savePlanErrorMessage(error: unknown): string {
+export const SAVE_PLAN_OFFLINE =
+  "No connection, so your plan isn't saved yet. It's still on this phone."
+
+/**
+ * The server's own words when the plan has no workout to start on. Otherwise that there is no
+ * connection, when the app knows it, and connection advice when it doesn't.
+ */
+export function savePlanErrorMessage(error: unknown, offline = false): string {
   if (error instanceof ConvexError) {
     const data = error.data as unknown
     const message =
       typeof data === 'string' ? data : (data as { message?: unknown } | null)?.message
     if (message === NO_STARTING_WORKOUT_MESSAGE) return NO_STARTING_WORKOUT_MESSAGE
   }
-  return SAVE_PLAN_FAILED
+  return offline ? SAVE_PLAN_OFFLINE : SAVE_PLAN_FAILED
 }

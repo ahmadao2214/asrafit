@@ -6,10 +6,13 @@ appId: com.offseason.asrafit
     id: save-plan-accept
 - tapOn:
     id: save-plan-accept
-- scrollUntilVisible:
-    element:
+- tapOn:
+    id: save-plan-email
+- extendedWaitUntil:
+    visible:
       id: save-plan-email-input
-    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd
 - tapOn:
     id: save-plan-email-input
 - inputText: "missing-domain"
@@ -17,10 +20,6 @@ appId: com.offseason.asrafit
 - assertVisible:
     id: save-plan-email-input
 - takeScreenshot: save-plan-email-keyboard
-- scrollUntilVisible:
-    element:
-      id: save-plan-submit
-    direction: DOWN
 - tapOn:
     id: save-plan-submit
 - assertVisible:
