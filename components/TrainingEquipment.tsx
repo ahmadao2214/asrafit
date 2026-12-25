@@ -39,7 +39,10 @@ const PRESETS = (['gym', 'home', 'bodyweight'] as const).map((value) => ({
 
 export interface TrainingEquipmentProps {
   value: EquipmentSetup
-  onChange: (next: EquipmentSetup) => void
+  /** `homeGear`: what Home brings back from now on. */
+  onChange: (next: EquipmentSetup, homeGear: string[]) => void
+  /** What Home brings back when `value` has no gear, kept from before this was on screen. */
+  remembered?: readonly string[]
   /** Limits the Home checkboxes to these options (a single workout's). Default: all. */
   gear?: readonly string[]
   disabled?: boolean
@@ -54,6 +57,7 @@ export interface TrainingEquipmentProps {
 export function TrainingEquipment({
   value,
   onChange,
+  remembered = [],
   gear,
   disabled = false,
   testID,
@@ -62,7 +66,9 @@ export function TrainingEquipment({
   const fontScale = useFontScale()
   const scale = Math.min(fontScale, MAX_FONT_SCALE.running)
   const options = gear ? HOME_GEAR.filter((item) => gear.includes(item)) : HOME_GEAR
-  const [homeGear, setHomeGear] = useState(value.mode === 'home' ? value.gear : [])
+  const [homeGear, setHomeGear] = useState(
+    value.mode === 'home' && value.gear.length > 0 ? value.gear : [...remembered]
+  )
   // Home picked with nothing ticked yet stays Home on screen while the athlete ticks
   const [choosingHome, setChoosingHome] = useState(false)
   const preset = presetOf(value)
@@ -72,22 +78,22 @@ export function TrainingEquipment({
     setChoosingHome(true)
     // Unticking everything clears what Home brings back, too
     setHomeGear(next)
-    onChange({ mode: 'home', gear: next })
+    onChange({ mode: 'home', gear: next }, next)
   }
   const pick = (next: EquipmentPreset) => {
     if (next === shown) return
     if (next !== 'home') {
       setChoosingHome(false)
-      onChange(next === 'gym' ? GYM_SETUP : BODYWEIGHT_SETUP)
+      onChange(next === 'gym' ? GYM_SETUP : BODYWEIGHT_SETUP, homeGear)
       return
     }
     if (homeGear.length > 0) {
-      onChange({ mode: 'home', gear: homeGear })
+      onChange({ mode: 'home', gear: homeGear }, homeGear)
       return
     }
     // Nothing to restore: the athlete ticks what they have
     setChoosingHome(true)
-    if (value.mode !== 'home') onChange(BODYWEIGHT_SETUP)
+    if (value.mode !== 'home') onChange(BODYWEIGHT_SETUP, homeGear)
   }
 
   return (

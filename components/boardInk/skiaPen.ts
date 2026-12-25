@@ -17,6 +17,7 @@ import {
   arcCurves,
   nibStrokes,
   type Pen,
+  type Point,
 } from '../../lib/boardInk'
 import type { Scheme } from '../../lib/sportTokens'
 
@@ -97,13 +98,21 @@ export function skiaPen(canvas: SkCanvas, { scheme, detail, extra }: SkiaPenOpti
     ry: number,
     from: number,
     to: number,
-    anticlockwise?: boolean
+    anticlockwise = false,
+    turn = 0
   ) => {
     const { start, pieces } = arcCurves([x, y], [rx, ry], from, to, anticlockwise)
+    const cos = Math.cos(turn)
+    const sin = Math.sin(turn)
+    /** Turned about the oval's middle. */
+    const at = (px: number, py: number): Point =>
+      turn ? [x + (px - x) * cos - (py - y) * sin, y + (px - x) * sin + (py - y) * cos] : [px, py]
     // Like the browser's: a line joins an arc to what came before it
-    if (empty) builder.moveTo(...start)
-    else builder.lineTo(...start)
-    for (const piece of pieces) builder.cubicTo(...piece)
+    if (empty) builder.moveTo(...at(...start))
+    else builder.lineTo(...at(...start))
+    for (const [ax, ay, bx, by, ex, ey] of pieces) {
+      builder.cubicTo(...at(ax, ay), ...at(bx, by), ...at(ex, ey))
+    }
     empty = false
     ready = null
   }
@@ -182,10 +191,7 @@ export function skiaPen(canvas: SkCanvas, { scheme, detail, extra }: SkiaPenOpti
     },
     arc: (x, y, radius, from, to, anticlockwise) =>
       oval(x, y, radius, radius, from, to, anticlockwise),
-    ellipse(x, y, rx, ry, turn, from, to) {
-      if (turn) throw new Error('The board pen draws ovals level: rotate the pen instead')
-      oval(x, y, rx, ry, from, to)
-    },
+    ellipse: (x, y, rx, ry, turn, from, to) => oval(x, y, rx, ry, from, to, false, turn),
     roundRect(x, y, width, height, radius) {
       builder.addRRect(Skia.RRectXY(Skia.XYWHRect(x, y, width, height), radius, radius))
       empty = false

@@ -770,6 +770,77 @@ describe('A workout', () => {
       )
     })
 
+    describe('Home picked again', () => {
+      const gym = { mode: 'gym' as const, gear: [] }
+      const askedFor = () =>
+        (mockArgs.forWorkout.filter((args) => args !== 'skip').at(-1) as { place?: unknown }).place
+      const home = { ...serverWorkout('lower', {}, [HOME, GYM]), slot }
+      const pick = async (view: View, place: 'gym' | 'home' | 'bodyweight') => {
+        await press(view, 'workout-place-open')
+        await press(view, `workout-equipment-${place}`)
+        await press(view, 'workout-place-close')
+      }
+      const isAt = (view: View, place: string) =>
+        expect(view.getByLabelText(`Training: ${place}. Change`)).toBeTruthy()
+      beforeEach(() => {
+        // The usual place is home, so both plans are here once the gym is picked
+        mockQueries.forWorkout = home
+        mockQueries.home = home
+      })
+
+      it('brings the gear back after the sheet closed, and Gym after Home (regression)', async () => {
+        const view = await renderRoute()
+        isAt(view, 'At home')
+        await pick(view, 'gym')
+        isAt(view, 'At the gym')
+        await pick(view, 'home')
+        isAt(view, 'At home')
+        expect(askedFor()).toEqual(HOME)
+        await pick(view, 'gym')
+        isAt(view, 'At the gym')
+        expect(askedFor()).toEqual(gym)
+      })
+
+      it('brings it back after leaving the workout, before the change was saved (regression)', async () => {
+        mockSave.mockRejectedValueOnce(new Error('no signal'))
+        const view = await renderRoute()
+        await pick(view, 'gym')
+        await act(async () => view.unmount())
+        const again = await renderRoute()
+        isAt(again, 'At the gym')
+        await pick(again, 'home')
+        isAt(again, 'At home')
+        expect(askedFor()).toEqual(HOME)
+      })
+
+      it('brings it back on another phone, over the gear in Profile (regression)', async () => {
+        const view = await renderRoute()
+        await pick(view, 'gym')
+        await act(async () => view.unmount())
+        const { draft } = mockSave.mock.lastCall![0]
+        expect(draft).toMatchObject({ place: gym, homeGear: HOME.gear })
+
+        mockStorage.clear()
+        const saved = { draft, version: 5, savedBy: 'other-phone', planChanged: false }
+        mockQueries.forWorkout = { ...home, saved, homeGear: ['box'] }
+        mockQueries.home = mockQueries.forWorkout
+        const other = await renderRoute()
+        isAt(other, 'At the gym')
+        await pick(other, 'home')
+        isAt(other, 'At home')
+        expect(askedFor()).toEqual(HOME)
+      })
+
+      it('starts from the gear in Profile when this workout remembers none (regression)', async () => {
+        mockQueries.forWorkout = { ...server, homeGear: HOME.gear }
+        const view = await renderRoute()
+        isAt(view, 'At the gym')
+        await pick(view, 'home')
+        isAt(view, 'At home')
+        expect(askedFor()).toEqual(HOME)
+      })
+    })
+
     it('says why a start failed, in the line above the clock, until the next change', async () => {
       mockStart.mockRejectedValueOnce(new Error('nope'))
       const view = await renderRoute()

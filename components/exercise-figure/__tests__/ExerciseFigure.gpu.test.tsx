@@ -56,6 +56,8 @@ interface FakeGpu {
   popped: number
   /** Deliver an event to the listeners the host added (the only way the native library reports one). */
   fire: (type: string, event: object) => void
+  /** The phone takes the newest device away. */
+  lose: () => void
 }
 
 function installGpu(): FakeGpu {
@@ -65,10 +67,10 @@ function installGpu(): FakeGpu {
     pushed: [],
     popped: 0,
     device: { destroy: jest.fn(), workDone: [] },
+    lose: () => {},
     fire: (type, event) => (listeners[type] ?? []).forEach((listener) => listener(event)),
   }
   const device = Object.assign(gpu.device, {
-    lost: new Promise(() => {}),
     addEventListener: (type: string, listener: (event: object) => void) => {
       ;(listeners[type] ??= []).push(listener)
     },
@@ -81,10 +83,16 @@ function installGpu(): FakeGpu {
       onSubmittedWorkDone: () => new Promise<void>((resolve) => gpu.device.workDone.push(resolve)),
     },
   })
+  const requestDevice = async () => {
+    const lost = new Promise((resolve) => {
+      gpu.lose = () => resolve({ reason: 'unknown', message: 'taken away' })
+    })
+    return Object.assign(device, { lost })
+  }
   Object.defineProperty(globalThis.navigator, 'gpu', {
     configurable: true,
     value: {
-      requestAdapter: async () => ({ info: { vendor: 'test' }, requestDevice: async () => device }),
+      requestAdapter: async () => ({ info: { vendor: 'test' }, requestDevice }),
       getPreferredCanvasFormat: () => 'bgra8unorm',
     },
   })
@@ -93,10 +101,10 @@ function installGpu(): FakeGpu {
 
 const flush = () => act(async () => {})
 let clock = 0
-const runFrame = () =>
+const runFrame = (milliseconds = 16) =>
   act(async () => {
     const due = mockFrames.splice(0, mockFrames.length)
-    clock += 16
+    clock += milliseconds
     for (const cb of due) cb(clock)
   })
 
@@ -171,6 +179,35 @@ describe('ExerciseFigure on a GPU', () => {
     await runFrame()
     expect(made[0].render).toHaveBeenCalledTimes(2)
     expect(getPacked).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['no cap', undefined, 24],
+    ['a cap of 30', 30, 6],
+  ])('draws with %s on a 120 Hz display, on the same clock', async (_name, maxFps, drawn) => {
+    const gpu = installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const getPacked = jest.fn(() => packed)
+    render(
+      <ExerciseFigure
+        createRenderer={createRenderer}
+        getPacked={getPacked}
+        palette={PALETTE}
+        width={150}
+        height={200}
+        maxFps={maxFps}
+      />
+    )
+    await flush()
+    await flush()
+    for (let i = 0; i < 24; i++) {
+      await runFrame(1000 / 120)
+      gpu.device.workDone.splice(0).forEach((done) => done())
+      await flush()
+    }
+    expect(made[0].render).toHaveBeenCalledTimes(drawn)
+    const lastFrame = 24 - 24 / drawn
+    expect(getPacked).toHaveBeenLastCalledWith(expect.closeTo(lastFrame / 120, 5))
   })
 
   it('never draws with the old renderer after a resize', async () => {
@@ -444,6 +481,45 @@ describe('ExerciseFigure on a GPU', () => {
     expect(mockFrames).toHaveLength(0)
     expect(onError).toHaveBeenCalledTimes(1)
     expect(view.getByTestId('exercise-figure-fallback')).toBeTruthy()
+  })
+
+  it('gets a new device when the phone takes a working one away, and falls back when that fails too', async () => {
+    const gpu = installGpu()
+    const { made, createRenderer } = makeRenderers()
+    const onError = jest.fn()
+    let now = 1000
+    jest.spyOn(performance, 'now').mockImplementation(() => now)
+    const { queryByText } = render(
+      <ExerciseFigure
+        palette={PALETTE}
+        createRenderer={createRenderer}
+        getPacked={() => packed}
+        width={330}
+        height={300}
+        paused
+        fallback={<Text>no figure</Text>}
+        onError={onError}
+      />
+    )
+    await flush()
+    expect(made[0].render).toHaveBeenCalledTimes(1)
+
+    now += 60_000
+    await act(async () => gpu.lose())
+    await flush()
+    expect(made).toHaveLength(2)
+    expect(made[0].destroy).toHaveBeenCalledTimes(1)
+    // Held still, it is there again without anybody touching it
+    expect(made[1].render).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+    expect(queryByText('no figure')).toBeNull()
+
+    now += 100
+    await act(async () => gpu.lose())
+    await flush()
+    expect(made).toHaveLength(2)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(queryByText('no figure')).toBeTruthy()
   })
 
   it('falls back when the shader does not compile on this GPU', async () => {

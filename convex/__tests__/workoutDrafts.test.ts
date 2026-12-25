@@ -154,6 +154,18 @@ describe('saving a draft', () => {
     expect(atGym.places.map((one) => one.place)).toEqual([GYM_SETUP, HOME])
   })
 
+  it('keeps the Home gear of a workout at the gym for every phone, and knows the saved gear', async () => {
+    const a = await athlete()
+    expect((await open(a)).homeGear).toEqual([])
+    await a.me.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup: HOME })
+    const page = await open(a, 1, GYM_SETUP)
+    expect(page.homeGear).toEqual(HOME.gear)
+    const mine: Draft = { ...planDraft(GYM_SETUP), homeGear: ['dumbbell', 'band'] }
+    await save(a, page, mine)
+    const { saved, place } = await open(a)
+    expect([place, saved!.draft]).toEqual([GYM_SETUP, mine])
+  })
+
   it('lets the device that saved last win over an older copy', async () => {
     const a = await athlete()
     const page = await open(a)

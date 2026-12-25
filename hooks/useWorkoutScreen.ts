@@ -273,10 +273,11 @@ export function useWorkoutScreen(
         editing: editing && {
           editing,
           act,
-          setPlace: (place) => {
-            if (!isStarting) workout.setPlace(place)
+          setPlace: (place, homeGear) => {
+            if (!isStarting) workout.setPlace(place, homeGear)
           },
           heading: workout.heading,
+          homeGear: workout.homeGear,
           // An older backend sends no list: offer every option
           gear: 'equipmentGear' in template ? template.equipmentGear : undefined,
           isLocked: isStarting,

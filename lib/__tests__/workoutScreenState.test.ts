@@ -448,6 +448,32 @@ describe('another place', () => {
     expect(back.draft).toEqual(start().draft)
   })
 
+  it('remembers the Home gear, which is no change to the workout by itself', () => {
+    const gear = ['dumbbell', 'band']
+    const open: WorkoutEvent = { type: 'OPEN', sheet: { is: 'place' } }
+    const toGym: WorkoutEvent = { type: 'PLACE', to: GYM, homeGear: gear }
+    const back = run(lower, start(), open, { type: 'PLACE', to: HOME, homeGear: gear }, toGym)
+    expect(back.draft).toEqual({ ...start().draft, homeGear: gear })
+    // Nothing to undo and nothing to reset
+    expect([canUndo(back), canReset(back)]).toEqual([false, false])
+    // Told of more gear with the place as it is: kept, and still no step
+    const more = run(lower, back, { type: 'PLACE', to: GYM, homeGear: ['box'] })
+    expect([more.draft.homeGear, canUndo(more)]).toEqual([['box'], false])
+
+    // Undo and Reset give back the workout, not the gear
+    const [first] = liftIds(lower)
+    const home = run(
+      lower,
+      start(),
+      open,
+      { type: 'PLACE', to: HOME, homeGear: gear },
+      { type: 'CLOSE' }
+    )
+    expect(run(lower, home, { type: 'UNDO' }).draft).toEqual(back.draft)
+    const edited = run(lower, back, { type: 'REMOVE', id: first })
+    expect(run(lower, edited, { type: 'RESET' }).draft).toEqual(back.draft)
+  })
+
   it('keeps the time, and drops an added exercise the new plan already has', () => {
     const [first] = liftIds(lower)
     const added = run(lower, start(), { type: 'ADD', slug: 'goblet_squat' }, ...turnTo(75))

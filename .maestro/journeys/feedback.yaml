@@ -74,7 +74,7 @@ url: ${VERIFY_URL}
 # 2. An idea, from History. This athlete has no workouts yet.
 - tapOn: "History"
 - extendedWaitUntil:
-    visible: "No workouts logged yet"
+    visible: "No workouts yet"
     timeout: 30000
 - takeScreenshot: 04-history-flag
 - tapOn:

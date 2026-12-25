@@ -39,6 +39,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     line: 'Your warm-up and workout now show a picture beside each exercise.',
   },
   {
+    id: 'steady-weights',
+    date: '2026-12-25',
+    title: 'Suggested weights hold steady',
+    line: 'Do the sets as shown and a new phase no longer makes lifts like dumbbell bench and goblet squats lighter each time around.',
+  },
+  {
+    id: 'history-toys',
+    date: '2026-12-25',
+    title: 'History waits with something to play with',
+    line: 'Until your first finished workout, there’s a small scene for your sport. Pull it, tap it, see what happens.',
+  },
+  {
     id: 'free-weight-demos',
     date: '2026-12-25',
     title: 'Better demos for six more lifts',

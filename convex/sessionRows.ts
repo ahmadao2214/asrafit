@@ -52,10 +52,10 @@ export const suggestedLoadValidator = v.object({
 })
 
 /**
- * The plan behind a row the athlete's own weights decided, also where none of
- * them could be used: the last weight worked out without looking at what they
- * own, and the dose it was for. Later workouts start from this one, so neither
- * fitting nor rounding adds up over the phases.
+ * The plan behind a suggested weight, also where none of the weights they own
+ * could be used: the estimate, or the last weight they chose or missed, and the
+ * dose it was for. While they lift what is shown, later workouts start from
+ * this one, so neither fitting nor rounding adds up over the phases.
  */
 export const unfittedLoadValidator = v.object({
   weight: v.number(),
