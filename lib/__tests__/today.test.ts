@@ -26,6 +26,10 @@ describe('countMainExercises', () => {
     ).toBe(3)
   })
 
+  it('leaves out what was dropped from this workout', () => {
+    expect(countMainExercises([{ section: 'main' }, { section: 'main', dropped: true }])).toBe(1)
+  })
+
   it('handles a missing list', () => {
     expect(countMainExercises(undefined)).toBe(0)
   })

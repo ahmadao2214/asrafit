@@ -22,6 +22,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import {
   alignCompletionsToTemplate,
   isWarmupExercise,
+  mainTemplateIndices,
   normalizeExerciseOrder,
   savedOrderOf,
 } from '../lib/executionOrder'
@@ -157,6 +158,7 @@ function alignSessionExercises(
     exerciseId: SessionCompletion['exerciseId']
     section?: string
     notes?: string
+    dropped?: boolean
   }>,
   saved: SessionCompletion[],
   prescribedSetsAt: (index: number) => number
@@ -165,6 +167,7 @@ function alignSessionExercises(
     exerciseId: String(ex.exerciseId),
     section: ex.section,
     notes: ex.notes,
+    dropped: ex.dropped,
   }))
   const aligned = alignCompletionsToTemplate(slots, saved)
   return aligned.map((completion, index) => {
@@ -173,7 +176,7 @@ function alignSessionExercises(
       return { ...completion, sets: normalizeSetCompletions(completion.sets, prescribedSets) }
     }
     const exerciseId = templateExercises[index].exerciseId
-    if (isWarmupExercise(slots[index])) {
+    if (isWarmupExercise(slots[index]) || slots[index].dropped) {
       return skippedWarmup(exerciseId, prescribedSets)
     }
     return {
@@ -474,18 +477,17 @@ export const getById = query({
 
     // Trailing blanks are hidden from Execute. Preserve their positions on
     // reopen so a stale edit cannot target an identical replacement set.
-    const reservedCounts = (rows: typeof template.exercises) =>
-      session.setLogProtectedSets
-        ? alignCompletionsToTemplate(
-            rows,
-            session.exercises.map((row, index) => ({
-              exerciseId: row.exerciseId,
-              count: Math.max(-1, ...(session.setLogProtectedSets?.[index] ?? [])) + 1,
-            }))
-          )
-            .filter((_, index) => !isWarmupExercise(rows[index]))
-            .map((row) => row?.count ?? 0)
-        : undefined
+    const reservedCounts = (rows: Parameters<typeof alignCompletionsToTemplate>[0]) => {
+      if (!session.setLogProtectedSets) return undefined
+      const counts = alignCompletionsToTemplate(
+        rows,
+        session.exercises.map((row, index) => ({
+          exerciseId: row.exerciseId,
+          count: Math.max(-1, ...(session.setLogProtectedSets?.[index] ?? [])) + 1,
+        }))
+      )
+      return mainTemplateIndices(rows).map((index) => counts[index]?.count ?? 0)
+    }
     const exerciseMap = await loadTemplateExercises(ctx, [template], [session])
     const userMaxMap = session.scalingSnapshot?.prescriptions ? {} : await loadMaxes(ctx, user._id)
 

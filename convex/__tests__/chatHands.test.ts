@@ -3,6 +3,7 @@ import schema from '../schema'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { ALLOWED, fixture, modules } from '../../jest/chatHandsFixture'
+import { shownMinutes } from '../../lib/workoutMinutes'
 
 describe('chat hands', () => {
   it("reads today as the app's Today screen, warm-up apart from the main exercises", async () => {
@@ -18,7 +19,8 @@ describe('chat hands', () => {
     expect({ slot: tool.slot, status: tool.status, minutes: tool.minutes }).toEqual({
       slot: screen?.slot,
       status: 'not_started',
-      minutes: screen?.estimatedDurationMinutes,
+      // The same rounding the screen shows
+      minutes: shownMinutes(screen!.estimatedDurationMinutes),
     })
     expect(tool.templateId).toBe(screen?._id)
     expect(tool.warmup).toMatchObject([{ exerciseId: stretch, name: "World's Greatest Stretch" }])

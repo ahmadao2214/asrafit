@@ -67,6 +67,41 @@ describe('startExecution', () => {
     expect(startExecution(rows, saved, undefined, true).warmupDone).toBe(true)
   })
 
+  it('never shows a dropped row, and saves its record back where it was', () => {
+    const gone = (id: string) => ({
+      ...record(id, [{ completed: false, skipped: true }], true),
+      skipped: true,
+    })
+    const rows = [
+      { ...warmup('med_ball'), dropped: true },
+      warmup('cat_cow'),
+      main('goblet_squat', 1),
+      { ...main('sled', 1), dropped: true },
+      main('lunges', 1),
+    ]
+    const saved = [
+      gone('med_ball'),
+      record('cat_cow', fresh(1)),
+      record('goblet_squat', fresh(1)),
+      gone('sled'),
+      record('lunges', fresh(1)),
+    ]
+    const started = startExecution(rows, saved, undefined)
+    expect(started).toMatchObject({ order: [2, 4], warmupDone: false, hasProgress: false })
+    expect(started.completions.map((row) => row.exerciseId)).toEqual(['goblet_squat', 'lunges'])
+    expect(warmupExercises(rows).map((row) => row.exerciseId)).toEqual(['cat_cow'])
+    expect(orderedMainExercises(rows, []).map((row) => row.exerciseId)).toEqual([
+      'goblet_squat',
+      'lunges',
+    ])
+
+    const logged = [record('goblet_squat', done(1), true), record('lunges', fresh(1))]
+    const full = withWarmupRecords(rows, started.warmup, logged)
+    expect(full.map((row) => row.exerciseId)).toEqual(rows.map((row) => row.exerciseId))
+    expect(full[3]).toEqual(gone('sled'))
+    expect(full[4]).toEqual(logged[1])
+  })
+
   it('keeps one completion per main exercise in template order and sets the warm-up aside', () => {
     const start = startExecution(
       template,

@@ -57,6 +57,7 @@ import { weeksOf } from './weekPlan'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 import { currentSportName } from '../lib/sportTokens'
+import { shownMinutes } from '../lib/workoutMinutes'
 
 export const readProgram = internalQuery({
   args: { ...athlete, ...athleteDayArgs },
@@ -170,7 +171,7 @@ export const readDay = internalQuery({
       templateId: template._id,
       name: template.name,
       status,
-      minutes: estimateSessionMinutes(rows),
+      minutes: shownMinutes(estimateSessionMinutes(rows)),
       equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
       ...dayExercises(
         rows,
@@ -214,7 +215,7 @@ export const readToday = internalQuery({
         : today.done
           ? ('finished' as const)
           : ('not_started' as const),
-      minutes: today.estimatedDurationMinutes,
+      minutes: shownMinutes(today.estimatedDurationMinutes),
       equipment: setupShown(today.equipmentSetup),
       ...dayExercises(today.exercises, order),
       sessionId: session?._id ?? null,

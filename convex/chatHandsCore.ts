@@ -23,7 +23,8 @@ import { fingerprintOf } from './trainingDaysChange'
 import { inProgram, parseDate } from './trainingDays'
 import { templateWeekAt } from './weekPlan'
 import { workoutEquipment } from './workoutEquipment'
-import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
+import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { warmupExercises } from '../lib/workoutExecution'
 import { normalizeEquipmentSetup, presetOf, type EquipmentSetup } from '../lib/trainingEquipment'
 
 export const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
@@ -239,7 +240,7 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
       : null,
   })
   return {
-    warmup: rows.filter(isWarmupExercise).map(shown),
+    warmup: warmupExercises(rows).map(shown),
     main: normalizeExerciseOrder(savedOrder, rows).map((index) => ({
       index,
       ...shown(rows[index]),

@@ -27,6 +27,7 @@ import { addDays, parseDate } from './trainingDays'
 import { localDayOf, programStreak } from './streak'
 import { dateToDayNumber } from '../lib/weeksOnPlan'
 import { coachingCues } from '../lib/workoutScreens'
+import { shownMinutes } from '../lib/workoutMinutes'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const dateRange = { from: v.optional(v.string()), to: v.optional(v.string()) }
@@ -99,7 +100,9 @@ export const readSchedule = internalQuery({
           locked: false,
           slot,
           name: template.name,
-          minutes: await minutesOf(ctx, found, template, { session, week: slot.week }),
+          minutes: shownMinutes(
+            await minutesOf(ctx, found, template, { session, week: slot.week })
+          ),
           status,
           canMove: fixed ? null : { from: isoDate(athleteToday(args)) },
         }

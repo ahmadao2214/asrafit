@@ -27,6 +27,7 @@ import { heavierLift, type BeforeFinish, type FinishKind, type HeavierLift } fro
 import type { LiftName, LoadFields } from '../convex/suggestedLoads'
 import type { RestReading } from './restTimer'
 import { phaseWord } from './sportScreen'
+import { shownMinutes } from './workoutMinutes'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The contract
@@ -470,7 +471,7 @@ export function workoutDetailData(input: {
     ),
   ]
   const meta = [
-    input.minutes && input.minutes > 0 ? `${input.minutes} min` : null,
+    input.minutes && input.minutes > 0 ? `${shownMinutes(input.minutes)} min` : null,
     exercises.length > 0 ? plural(exercises.length, 'exercise', 'exercises') : null,
   ].filter(Boolean)
 

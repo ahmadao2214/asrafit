@@ -18,6 +18,7 @@ import { countMainExercises, todayHeading } from './today'
 import type { PhaseName } from './todayScorebug'
 import { dateToDayNumber } from './weeksOnPlan'
 import type { WorkoutSlot } from './workoutSlot'
+import { shownMinutes } from './workoutMinutes'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONTRACT
@@ -505,7 +506,7 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
 
-/** "45 min · 5 exercises". A zero part is left out. */
+/** "45 min · 5 exercises", from the workout's estimate. A zero part is left out. */
 export function sessionMeta({
   minutes,
   exerciseCount,
@@ -514,7 +515,7 @@ export function sessionMeta({
   exerciseCount?: number
 }): string {
   const parts: string[] = []
-  if (minutes && minutes > 0) parts.push(`${minutes} min`)
+  if (minutes && minutes > 0) parts.push(`${shownMinutes(minutes)} min`)
   if (exerciseCount && exerciseCount > 0) parts.push(plural(exerciseCount, 'exercise', 'exercises'))
   return parts.join(' · ')
 }
@@ -639,7 +640,7 @@ export function todayWorkoutFrom(
   const minutes = workout.estimatedDurationMinutes ?? null
   return {
     name: workout.name,
-    minutes: minutes && minutes > 0 ? minutes : null,
+    minutes: minutes && minutes > 0 ? shownMinutes(minutes) : null,
     exerciseCount: countMainExercises(workout.exercises),
     done: workout.done,
     firstLift: firstLiftOf(workout, session),

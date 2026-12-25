@@ -2014,13 +2014,14 @@ export function estimateSessionMinutes(
     notes?: string
     percentOf1RM?: number
     equipmentSkipped?: boolean
+    dropped?: boolean
   }[]
 ): number {
   return Math.round(
     workoutMinutes(
       rows.map((row) => ({
         kind: isWarmupRow(row) ? 'warmup' : row.notes === COOLDOWN_NOTE ? 'cooldown' : 'lift',
-        sets: row.equipmentSkipped ? 0 : (row.scaledSets ?? row.sets),
+        sets: row.equipmentSkipped || row.dropped ? 0 : (row.scaledSets ?? row.sets),
         reps: row.scaledReps ?? row.reps,
         restSeconds: row.scaledRestSeconds ?? row.restSeconds,
         buildUp: row.percentOf1RM !== undefined,
