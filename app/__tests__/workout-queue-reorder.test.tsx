@@ -286,6 +286,34 @@ describe('Reordering upcoming lifts in the Exercises drawer mid-workout', () => 
     expect(getByTestId('execute-next')).toHaveTextContent(next)
   })
 
+  it('shows the order a second save puts back over the other phone’s', async () => {
+    mockSession = midWorkout
+    const answers: ((answer: object) => void)[] = []
+    const answer = () => new Promise<object>((resolve) => answers.push(resolve))
+    mockUpdateProgress.mockImplementationOnce(answer).mockImplementationOnce(answer)
+    const { getByTestId, rerender } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(getByTestId('execute-queue-tab'))
+    moveDown(getByTestId, 'split_squat')
+    fireEvent.press(getByTestId('execute-queue-close'))
+    await act(async () => jest.advanceTimersByTime(2500))
+    // A set logged while the first save is out: the second one waits in line with the same order
+    fireEvent.press(getByTestId('execute-primary'))
+    await act(async () => jest.advanceTimersByTime(2500))
+    // The other phone moved it back, so the first answer brings nothing new
+    await act(async () => answers[0]({ success: true }))
+    expect(getByTestId('execute-next')).toHaveTextContent(/Split Squat/)
+    expect(mockUpdateProgress.mock.calls.at(-1)?.[0].exerciseOrder).toEqual([1, 2, 4, 3, 5])
+    await act(async () => {
+      answers[1]({ success: true })
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+      mockSession = { ...midWorkout, exerciseOrder: [1, 2, 4, 3, 5] }
+      rerender(<WorkoutExecutionScreen />)
+    })
+    expect(getByTestId('execute-next')).toHaveTextContent(/Glute Bridge/)
+  })
+
   it('resumes in the reordered order after leaving', () => {
     mockSession = { ...midWorkout, exerciseOrder: [1, 2, 4, 3, 5] }
     const { getByTestId } = render(<WorkoutExecutionScreen />, { wrapper: AllTheProviders })

@@ -327,8 +327,15 @@ export function useWorkoutExecution(
 
   // The session's saved order as last seen, to tell a new one saved elsewhere
   const serverOrderKeyRef = useRef<string | null>(null)
-  /** An order this screen saved. Once a save is answered, the session has it, or a newer one. */
-  const orderSavedRef = useRef<number[] | null>(null)
+  /** A move made here that is saved now: the session has it, or a newer one. */
+  const orderSavedRef = useRef<readonly number[] | null>(null)
+  const { acknowledge } = queue
+  const onOrderSaved = useCallback(
+    (order: readonly number[]) => {
+      if (acknowledge(order)) orderSavedRef.current = order
+    },
+    [acknowledge]
+  )
 
   const saveProgress = useCallback(
     async (progress: { exercises: ExerciseCompletion<ExerciseId>[]; exerciseOrder?: number[] }) => {
@@ -338,7 +345,6 @@ export function useWorkoutExecution(
         sessionId: sessionId as SessionId,
         ...progress,
       })
-      if (progress.exerciseOrder) orderSavedRef.current = progress.exerciseOrder
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
     },
     [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
@@ -353,7 +359,7 @@ export function useWorkoutExecution(
     endedRef,
     isOver,
     save: saveProgress,
-    onOrderSaved: queue.acknowledge,
+    onOrderSaved,
   })
 
   // Load the queue, the set log and the warm-up from the session, once
@@ -630,8 +636,6 @@ export function useWorkoutExecution(
   const { adopt: adoptOrder } = queue
   useEffect(() => {
     if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
-    // Not seen yet: the queue doesn't take an order while a move made here waits
-    if (unsavedOrder) return
     // Compared with what this phone saved: moved back on another one, the order is the one from
     // before, as if nothing changed
     if (orderSavedRef.current) {
