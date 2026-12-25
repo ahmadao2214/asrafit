@@ -22,6 +22,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/90-90-hip-stretch-female-dark.webp'),
     },
   },
+  a_skip: {
+    standard: {
+      skin: require('../assets/images/exercises/a-skip-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/a-skip-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/a-skip-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/a-skip-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/a-skip-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/a-skip-female-dark.webp'),
+    },
+  },
   ab_bicycle: {
     standard: {
       skin: require('../assets/images/exercises/ab-bicycle-standard-skin.webp'),
@@ -32,6 +44,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/ab-bicycle-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/ab-bicycle-female-light.webp'),
       chalkboard: require('../assets/images/exercises/ab-bicycle-female-dark.webp'),
+    },
+  },
+  aggressive_dribble: {
+    standard: {
+      skin: require('../assets/images/exercises/aggressive-dribble-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/aggressive-dribble-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/aggressive-dribble-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/aggressive-dribble-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/aggressive-dribble-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/aggressive-dribble-female-dark.webp'),
     },
   },
   air_bike: {
@@ -56,6 +80,42 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/alternating-lunge-jump-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/alternating-lunge-jump-female-light.webp'),
       chalkboard: require('../assets/images/exercises/alternating-lunge-jump-female-dark.webp'),
+    },
+  },
+  ankle_circles: {
+    standard: {
+      skin: require('../assets/images/exercises/ankle-circles-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/ankle-circles-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/ankle-circles-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/ankle-circles-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/ankle-circles-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/ankle-circles-female-dark.webp'),
+    },
+  },
+  arm_circles: {
+    standard: {
+      skin: require('../assets/images/exercises/arm-circles-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/arm-circles-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/arm-circles-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/arm-circles-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/arm-circles-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/arm-circles-female-dark.webp'),
+    },
+  },
+  arm_cross_body_stretch: {
+    standard: {
+      skin: require('../assets/images/exercises/arm-cross-body-stretch-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/arm-cross-body-stretch-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/arm-cross-body-stretch-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/arm-cross-body-stretch-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/arm-cross-body-stretch-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/arm-cross-body-stretch-female-dark.webp'),
     },
   },
   ascending_skater_jumps: {
@@ -92,6 +152,30 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/assisted-pull-up-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/assisted-pull-up-female-light.webp'),
       chalkboard: require('../assets/images/exercises/assisted-pull-up-female-dark.webp'),
+    },
+  },
+  assisted_squat: {
+    standard: {
+      skin: require('../assets/images/exercises/assisted-squat-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/assisted-squat-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/assisted-squat-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/assisted-squat-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/assisted-squat-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/assisted-squat-female-dark.webp'),
+    },
+  },
+  b_skip: {
+    standard: {
+      skin: require('../assets/images/exercises/b-skip-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/b-skip-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/b-skip-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/b-skip-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/b-skip-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/b-skip-female-dark.webp'),
     },
   },
   back_squat: {
@@ -142,6 +226,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/band-woodchop-female-dark.webp'),
     },
   },
+  bar_row: {
+    standard: {
+      skin: require('../assets/images/exercises/bar-row-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bar-row-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/bar-row-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/bar-row-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bar-row-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/bar-row-female-dark.webp'),
+    },
+  },
   bear_crawl: {
     standard: {
       skin: require('../assets/images/exercises/bear-crawl-standard-skin.webp'),
@@ -152,6 +248,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/bear-crawl-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/bear-crawl-female-light.webp'),
       chalkboard: require('../assets/images/exercises/bear-crawl-female-dark.webp'),
+    },
+  },
+  bear_crawl_hold: {
+    standard: {
+      skin: require('../assets/images/exercises/bear-crawl-hold-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bear-crawl-hold-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/bear-crawl-hold-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/bear-crawl-hold-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bear-crawl-hold-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/bear-crawl-hold-female-dark.webp'),
     },
   },
   bench_press: {
@@ -202,6 +310,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/bird-dog-band-female-dark.webp'),
     },
   },
+  bird_dog_crunch: {
+    standard: {
+      skin: require('../assets/images/exercises/bird-dog-crunch-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bird-dog-crunch-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/bird-dog-crunch-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/bird-dog-crunch-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/bird-dog-crunch-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/bird-dog-crunch-female-dark.webp'),
+    },
+  },
   bodyweight_squat: {
     standard: {
       skin: require('../assets/images/exercises/bodyweight-squat-standard-skin.webp'),
@@ -226,6 +346,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/box-jump-female-dark.webp'),
     },
   },
+  box_jump_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/box-jump-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/box-jump-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/box-jump-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/box-jump-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/box-jump-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/box-jump-warmup-female-dark.webp'),
+    },
+  },
   broad_jump: {
     standard: {
       skin: require('../assets/images/exercises/broad-jump-standard-skin.webp'),
@@ -236,6 +368,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/broad-jump-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/broad-jump-female-light.webp'),
       chalkboard: require('../assets/images/exercises/broad-jump-female-dark.webp'),
+    },
+  },
+  broad_jump_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/broad-jump-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/broad-jump-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/broad-jump-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/broad-jump-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/broad-jump-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/broad-jump-warmup-female-dark.webp'),
     },
   },
   bulgarian_split_squat: {
@@ -250,6 +394,42 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/bulgarian-split-squat-female-dark.webp'),
     },
   },
+  burpee: {
+    standard: {
+      skin: require('../assets/images/exercises/burpee-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/burpee-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/burpee-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/burpee-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/burpee-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/burpee-female-dark.webp'),
+    },
+  },
+  butt_kicks: {
+    standard: {
+      skin: require('../assets/images/exercises/butt-kicks-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/butt-kicks-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/butt-kicks-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/butt-kicks-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/butt-kicks-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/butt-kicks-female-dark.webp'),
+    },
+  },
+  cable_row: {
+    standard: {
+      skin: require('../assets/images/exercises/cable-row-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/cable-row-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/cable-row-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/cable-row-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/cable-row-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/cable-row-female-dark.webp'),
+    },
+  },
   cable_woodchop: {
     standard: {
       skin: require('../assets/images/exercises/cable-woodchop-standard-skin.webp'),
@@ -260,6 +440,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/cable-woodchop-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/cable-woodchop-female-light.webp'),
       chalkboard: require('../assets/images/exercises/cable-woodchop-female-dark.webp'),
+    },
+  },
+  carioca: {
+    standard: {
+      skin: require('../assets/images/exercises/carioca-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/carioca-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/carioca-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/carioca-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/carioca-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/carioca-female-dark.webp'),
     },
   },
   cat_cow: {
@@ -286,6 +478,30 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/chest-supported-row-female-dark.webp'),
     },
   },
+  close_grip_bench_press: {
+    standard: {
+      skin: require('../assets/images/exercises/close-grip-bench-press-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/close-grip-bench-press-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/close-grip-bench-press-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/close-grip-bench-press-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/close-grip-bench-press-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/close-grip-bench-press-female-dark.webp'),
+    },
+  },
+  close_grip_lat_pulldown: {
+    standard: {
+      skin: require('../assets/images/exercises/close-grip-lat-pulldown-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/close-grip-lat-pulldown-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/close-grip-lat-pulldown-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/close-grip-lat-pulldown-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/close-grip-lat-pulldown-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/close-grip-lat-pulldown-female-dark.webp'),
+    },
+  },
   consecutive_broad_jumps: {
     standard: {
       skin: require('../assets/images/exercises/consecutive-broad-jumps-standard-skin.webp'),
@@ -310,6 +526,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/conventional-deadlift-female-dark.webp'),
     },
   },
+  core_bicycle: {
+    standard: {
+      skin: require('../assets/images/exercises/core-bicycle-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/core-bicycle-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/core-bicycle-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/core-bicycle-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/core-bicycle-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/core-bicycle-female-dark.webp'),
+    },
+  },
   cossack_squat: {
     standard: {
       skin: require('../assets/images/exercises/cossack-squat-standard-skin.webp'),
@@ -332,6 +560,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/db-bench-press-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/db-bench-press-female-light.webp'),
       chalkboard: require('../assets/images/exercises/db-bench-press-female-dark.webp'),
+    },
+  },
+  db_lateral_raise: {
+    standard: {
+      skin: require('../assets/images/exercises/db-lateral-raise-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/db-lateral-raise-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/db-lateral-raise-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/db-lateral-raise-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/db-lateral-raise-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/db-lateral-raise-female-dark.webp'),
     },
   },
   db_row: {
@@ -368,6 +608,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/dead-bug-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/dead-bug-female-light.webp'),
       chalkboard: require('../assets/images/exercises/dead-bug-female-dark.webp'),
+    },
+  },
+  dead_bug_with_reach: {
+    standard: {
+      skin: require('../assets/images/exercises/dead-bug-with-reach-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/dead-bug-with-reach-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/dead-bug-with-reach-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/dead-bug-with-reach-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/dead-bug-with-reach-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/dead-bug-with-reach-female-dark.webp'),
     },
   },
   deceleration_skater_jump: {
@@ -430,6 +682,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/diamond-pushup-female-dark.webp'),
     },
   },
+  double_overhead_carry: {
+    standard: {
+      skin: require('../assets/images/exercises/double-overhead-carry-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/double-overhead-carry-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/double-overhead-carry-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/double-overhead-carry-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/double-overhead-carry-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/double-overhead-carry-female-dark.webp'),
+    },
+  },
   drop_jump: {
     standard: {
       skin: require('../assets/images/exercises/drop-jump-standard-skin.webp'),
@@ -454,6 +718,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/drop-landing-female-dark.webp'),
     },
   },
+  elbow_side_plank: {
+    standard: {
+      skin: require('../assets/images/exercises/elbow-side-plank-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/elbow-side-plank-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/elbow-side-plank-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/elbow-side-plank-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/elbow-side-plank-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/elbow-side-plank-female-dark.webp'),
+    },
+  },
   elevated_inverted_row: {
     standard: {
       skin: require('../assets/images/exercises/elevated-inverted-row-standard-skin.webp'),
@@ -476,6 +752,30 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/explosive-pushup-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/explosive-pushup-female-light.webp'),
       chalkboard: require('../assets/images/exercises/explosive-pushup-female-dark.webp'),
+    },
+  },
+  explosive_pushup_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/explosive-pushup-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/explosive-pushup-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/explosive-pushup-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/explosive-pushup-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/explosive-pushup-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/explosive-pushup-warmup-female-dark.webp'),
+    },
+  },
+  ez_curl_skullcrusher: {
+    standard: {
+      skin: require('../assets/images/exercises/ez-curl-skullcrusher-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/ez-curl-skullcrusher-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/ez-curl-skullcrusher-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/ez-curl-skullcrusher-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/ez-curl-skullcrusher-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/ez-curl-skullcrusher-female-dark.webp'),
     },
   },
   face_pull: {
@@ -514,6 +814,102 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/feet-elevated-inverted-row-female-dark.webp'),
     },
   },
+  foam_roll_adductors: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-adductors-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-adductors-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-adductors-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-adductors-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-adductors-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-adductors-female-dark.webp'),
+    },
+  },
+  foam_roll_calves: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-calves-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-calves-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-calves-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-calves-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-calves-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-calves-female-dark.webp'),
+    },
+  },
+  foam_roll_glutes: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-glutes-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-glutes-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-glutes-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-glutes-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-glutes-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-glutes-female-dark.webp'),
+    },
+  },
+  foam_roll_hamstrings: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-hamstrings-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-hamstrings-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-hamstrings-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-hamstrings-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-hamstrings-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-hamstrings-female-dark.webp'),
+    },
+  },
+  foam_roll_it_band: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-it-band-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-it-band-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-it-band-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-it-band-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-it-band-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-it-band-female-dark.webp'),
+    },
+  },
+  foam_roll_lats: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-lats-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-lats-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-lats-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-lats-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-lats-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-lats-female-dark.webp'),
+    },
+  },
+  foam_roll_quads: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-quads-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-quads-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-quads-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-quads-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-quads-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-quads-female-dark.webp'),
+    },
+  },
+  foam_roll_thoracic: {
+    standard: {
+      skin: require('../assets/images/exercises/foam-roll-thoracic-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-thoracic-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-thoracic-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/foam-roll-thoracic-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/foam-roll-thoracic-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/foam-roll-thoracic-female-dark.webp'),
+    },
+  },
   front_rack_carry: {
     standard: {
       skin: require('../assets/images/exercises/front-rack-carry-standard-skin.webp'),
@@ -548,6 +944,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/glute-bridge-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/glute-bridge-female-light.webp'),
       chalkboard: require('../assets/images/exercises/glute-bridge-female-dark.webp'),
+    },
+  },
+  glute_bridge_march: {
+    standard: {
+      skin: require('../assets/images/exercises/glute-bridge-march-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/glute-bridge-march-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/glute-bridge-march-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/glute-bridge-march-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/glute-bridge-march-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/glute-bridge-march-female-dark.webp'),
     },
   },
   goblet_carry: {
@@ -610,6 +1018,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/hanging-leg-raise-female-dark.webp'),
     },
   },
+  heel_toe_walk: {
+    standard: {
+      skin: require('../assets/images/exercises/heel-toe-walk-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/heel-toe-walk-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/heel-toe-walk-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/heel-toe-walk-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/heel-toe-walk-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/heel-toe-walk-female-dark.webp'),
+    },
+  },
   high_knees: {
     standard: {
       skin: require('../assets/images/exercises/high-knees-standard-skin.webp'),
@@ -620,6 +1040,30 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/high-knees-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/high-knees-female-light.webp'),
       chalkboard: require('../assets/images/exercises/high-knees-female-dark.webp'),
+    },
+  },
+  high_knees_drill: {
+    standard: {
+      skin: require('../assets/images/exercises/high-knees-drill-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/high-knees-drill-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/high-knees-drill-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/high-knees-drill-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/high-knees-drill-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/high-knees-drill-female-dark.webp'),
+    },
+  },
+  hip_circles: {
+    standard: {
+      skin: require('../assets/images/exercises/hip-circles-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/hip-circles-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/hip-circles-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/hip-circles-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/hip-circles-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/hip-circles-female-dark.webp'),
     },
   },
   hip_flexor_stretch: {
@@ -656,6 +1100,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/hollow-body-hold-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/hollow-body-hold-female-light.webp'),
       chalkboard: require('../assets/images/exercises/hollow-body-hold-female-dark.webp'),
+    },
+  },
+  inchworm: {
+    standard: {
+      skin: require('../assets/images/exercises/inchworm-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/inchworm-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/inchworm-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/inchworm-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/inchworm-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/inchworm-female-dark.webp'),
     },
   },
   incline_bench_press: {
@@ -706,6 +1162,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/inverted-row-female-dark.webp'),
     },
   },
+  jog: {
+    standard: {
+      skin: require('../assets/images/exercises/jog-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/jog-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/jog-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/jog-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/jog-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/jog-female-dark.webp'),
+    },
+  },
   jump_squat: {
     standard: {
       skin: require('../assets/images/exercises/jump-squat-standard-skin.webp'),
@@ -716,6 +1184,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/jump-squat-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/jump-squat-female-light.webp'),
       chalkboard: require('../assets/images/exercises/jump-squat-female-dark.webp'),
+    },
+  },
+  jumping_jacks: {
+    standard: {
+      skin: require('../assets/images/exercises/jumping-jacks-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/jumping-jacks-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/jumping-jacks-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/jumping-jacks-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/jumping-jacks-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/jumping-jacks-female-dark.webp'),
     },
   },
   kettlebell_swing: {
@@ -814,6 +1294,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/lat-pulldown-female-dark.webp'),
     },
   },
+  lateral_lean: {
+    standard: {
+      skin: require('../assets/images/exercises/lateral-lean-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-lean-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-lean-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/lateral-lean-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-lean-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-lean-female-dark.webp'),
+    },
+  },
   lateral_lunge: {
     standard: {
       skin: require('../assets/images/exercises/lateral-lunge-standard-skin.webp'),
@@ -826,6 +1318,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/lateral-lunge-female-dark.webp'),
     },
   },
+  lateral_shuffle: {
+    standard: {
+      skin: require('../assets/images/exercises/lateral-shuffle-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-shuffle-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-shuffle-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/lateral-shuffle-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-shuffle-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-shuffle-female-dark.webp'),
+    },
+  },
   lateral_single_leg_bounds: {
     standard: {
       skin: require('../assets/images/exercises/lateral-single-leg-bounds-standard-skin.webp'),
@@ -836,6 +1340,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/lateral-single-leg-bounds-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/lateral-single-leg-bounds-female-light.webp'),
       chalkboard: require('../assets/images/exercises/lateral-single-leg-bounds-female-dark.webp'),
+    },
+  },
+  lateral_skip: {
+    standard: {
+      skin: require('../assets/images/exercises/lateral-skip-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-skip-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-skip-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/lateral-skip-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/lateral-skip-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/lateral-skip-female-dark.webp'),
     },
   },
   lateral_step_up: {
@@ -898,6 +1414,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/med-ball-chest-pass-female-dark.webp'),
     },
   },
+  med_ball_chest_pass_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/med-ball-chest-pass-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-chest-pass-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-chest-pass-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/med-ball-chest-pass-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-chest-pass-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-chest-pass-warmup-female-dark.webp'),
+    },
+  },
   med_ball_overhead_pass: {
     standard: {
       skin: require('../assets/images/exercises/med-ball-overhead-pass-standard-skin.webp'),
@@ -908,6 +1436,30 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/med-ball-overhead-pass-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/med-ball-overhead-pass-female-light.webp'),
       chalkboard: require('../assets/images/exercises/med-ball-overhead-pass-female-dark.webp'),
+    },
+  },
+  med_ball_overhead_throw_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/med-ball-overhead-throw-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-overhead-throw-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-overhead-throw-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/med-ball-overhead-throw-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-overhead-throw-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-overhead-throw-warmup-female-dark.webp'),
+    },
+  },
+  med_ball_rotational_pass: {
+    standard: {
+      skin: require('../assets/images/exercises/med-ball-rotational-pass-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-rotational-pass-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-rotational-pass-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/med-ball-rotational-pass-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/med-ball-rotational-pass-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/med-ball-rotational-pass-female-dark.webp'),
     },
   },
   med_ball_rotational_throw: {
@@ -968,6 +1520,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/nordic-curl-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/nordic-curl-female-light.webp'),
       chalkboard: require('../assets/images/exercises/nordic-curl-female-dark.webp'),
+    },
+  },
+  overhead_plate_carry: {
+    standard: {
+      skin: require('../assets/images/exercises/overhead-plate-carry-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/overhead-plate-carry-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/overhead-plate-carry-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/overhead-plate-carry-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/overhead-plate-carry-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/overhead-plate-carry-female-dark.webp'),
     },
   },
   overhead_press: {
@@ -1066,6 +1630,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/pogo-hops-female-dark.webp'),
     },
   },
+  power_skip: {
+    standard: {
+      skin: require('../assets/images/exercises/power-skip-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/power-skip-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/power-skip-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/power-skip-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/power-skip-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/power-skip-female-dark.webp'),
+    },
+  },
   pull_up: {
     standard: {
       skin: require('../assets/images/exercises/pull-up-standard-skin.webp'),
@@ -1100,6 +1676,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/push-up-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/push-up-female-light.webp'),
       chalkboard: require('../assets/images/exercises/push-up-female-dark.webp'),
+    },
+  },
+  quadruped_belly_lift: {
+    standard: {
+      skin: require('../assets/images/exercises/quadruped-belly-lift-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/quadruped-belly-lift-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/quadruped-belly-lift-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/quadruped-belly-lift-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/quadruped-belly-lift-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/quadruped-belly-lift-female-dark.webp'),
     },
   },
   reverse_bear_crawl: {
@@ -1210,6 +1798,42 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/sa-rotational-bench-press-female-dark.webp'),
     },
   },
+  scapular_pull_up: {
+    standard: {
+      skin: require('../assets/images/exercises/scapular-pull-up-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/scapular-pull-up-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/scapular-pull-up-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/scapular-pull-up-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/scapular-pull-up-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/scapular-pull-up-female-dark.webp'),
+    },
+  },
+  scorpion_stretch: {
+    standard: {
+      skin: require('../assets/images/exercises/scorpion-stretch-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/scorpion-stretch-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/scorpion-stretch-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/scorpion-stretch-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/scorpion-stretch-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/scorpion-stretch-female-dark.webp'),
+    },
+  },
+  shoulder_pass_through: {
+    standard: {
+      skin: require('../assets/images/exercises/shoulder-pass-through-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/shoulder-pass-through-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/shoulder-pass-through-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/shoulder-pass-through-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/shoulder-pass-through-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/shoulder-pass-through-female-dark.webp'),
+    },
+  },
   shuttle_sprint: {
     standard: {
       skin: require('../assets/images/exercises/shuttle-sprint-standard-skin.webp'),
@@ -1246,6 +1870,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/side-plank-hip-dip-female-dark.webp'),
     },
   },
+  single_arm_cable_row: {
+    standard: {
+      skin: require('../assets/images/exercises/single-arm-cable-row-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/single-arm-cable-row-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/single-arm-cable-row-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/single-arm-cable-row-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/single-arm-cable-row-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/single-arm-cable-row-female-dark.webp'),
+    },
+  },
   single_arm_overhead_carry: {
     standard: {
       skin: require('../assets/images/exercises/single-arm-overhead-carry-standard-skin.webp'),
@@ -1256,6 +1892,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/single-arm-overhead-carry-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/single-arm-overhead-carry-female-light.webp'),
       chalkboard: require('../assets/images/exercises/single-arm-overhead-carry-female-dark.webp'),
+    },
+  },
+  single_arm_plank: {
+    standard: {
+      skin: require('../assets/images/exercises/single-arm-plank-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/single-arm-plank-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/single-arm-plank-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/single-arm-plank-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/single-arm-plank-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/single-arm-plank-female-dark.webp'),
     },
   },
   single_leg_deadlift: {
@@ -1354,6 +2002,30 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/ski-erg-female-dark.webp'),
     },
   },
+  skip: {
+    standard: {
+      skin: require('../assets/images/exercises/skip-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/skip-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/skip-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/skip-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/skip-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/skip-female-dark.webp'),
+    },
+  },
+  sled_pull: {
+    standard: {
+      skin: require('../assets/images/exercises/sled-pull-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/sled-pull-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/sled-pull-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/sled-pull-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/sled-pull-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/sled-pull-female-dark.webp'),
+    },
+  },
   sled_push: {
     standard: {
       skin: require('../assets/images/exercises/sled-push-standard-skin.webp'),
@@ -1414,6 +2086,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/squat-thrust-female-dark.webp'),
     },
   },
+  stability_ball_plank: {
+    standard: {
+      skin: require('../assets/images/exercises/stability-ball-plank-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/stability-ball-plank-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/stability-ball-plank-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/stability-ball-plank-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/stability-ball-plank-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/stability-ball-plank-female-dark.webp'),
+    },
+  },
   standing_long_jump: {
     standard: {
       skin: require('../assets/images/exercises/standing-long-jump-standard-skin.webp'),
@@ -1424,6 +2108,18 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/standing-long-jump-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/standing-long-jump-female-light.webp'),
       chalkboard: require('../assets/images/exercises/standing-long-jump-female-dark.webp'),
+    },
+  },
+  standing_rotation_reach: {
+    standard: {
+      skin: require('../assets/images/exercises/standing-rotation-reach-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/standing-rotation-reach-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/standing-rotation-reach-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/standing-rotation-reach-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/standing-rotation-reach-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/standing-rotation-reach-female-dark.webp'),
     },
   },
   step_up: {
@@ -1438,6 +2134,18 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/step-up-female-dark.webp'),
     },
   },
+  straight_arm_pulldown: {
+    standard: {
+      skin: require('../assets/images/exercises/straight-arm-pulldown-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/straight-arm-pulldown-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/straight-arm-pulldown-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/straight-arm-pulldown-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/straight-arm-pulldown-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/straight-arm-pulldown-female-dark.webp'),
+    },
+  },
   suitcase_carry: {
     standard: {
       skin: require('../assets/images/exercises/suitcase-carry-standard-skin.webp'),
@@ -1448,6 +2156,42 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/suitcase-carry-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/suitcase-carry-female-light.webp'),
       chalkboard: require('../assets/images/exercises/suitcase-carry-female-dark.webp'),
+    },
+  },
+  tall_kneeling_pallof_hold: {
+    standard: {
+      skin: require('../assets/images/exercises/tall-kneeling-pallof-hold-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tall-kneeling-pallof-hold-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/tall-kneeling-pallof-hold-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/tall-kneeling-pallof-hold-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tall-kneeling-pallof-hold-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/tall-kneeling-pallof-hold-female-dark.webp'),
+    },
+  },
+  tank_pull: {
+    standard: {
+      skin: require('../assets/images/exercises/tank-pull-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tank-pull-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/tank-pull-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/tank-pull-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tank-pull-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/tank-pull-female-dark.webp'),
+    },
+  },
+  tank_push: {
+    standard: {
+      skin: require('../assets/images/exercises/tank-push-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tank-push-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/tank-push-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/tank-push-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/tank-push-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/tank-push-female-dark.webp'),
     },
   },
   thoracic_rotation: {
@@ -1510,6 +2254,54 @@ export const EXERCISE_PICTURES: Readonly<
       chalkboard: require('../assets/images/exercises/trx-row-female-dark.webp'),
     },
   },
+  vertical_jump_warmup: {
+    standard: {
+      skin: require('../assets/images/exercises/vertical-jump-warmup-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/vertical-jump-warmup-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/vertical-jump-warmup-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/vertical-jump-warmup-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/vertical-jump-warmup-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/vertical-jump-warmup-female-dark.webp'),
+    },
+  },
+  waiter_carry: {
+    standard: {
+      skin: require('../assets/images/exercises/waiter-carry-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/waiter-carry-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/waiter-carry-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/waiter-carry-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/waiter-carry-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/waiter-carry-female-dark.webp'),
+    },
+  },
+  walking_cradle_stretch: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-cradle-stretch-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-cradle-stretch-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-cradle-stretch-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-cradle-stretch-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-cradle-stretch-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-cradle-stretch-female-dark.webp'),
+    },
+  },
+  walking_knee_hug: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-knee-hug-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-knee-hug-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-knee-hug-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-knee-hug-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-knee-hug-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-knee-hug-female-dark.webp'),
+    },
+  },
   walking_lunge: {
     standard: {
       skin: require('../assets/images/exercises/walking-lunge-standard-skin.webp'),
@@ -1520,6 +2312,66 @@ export const EXERCISE_PICTURES: Readonly<
       skin: require('../assets/images/exercises/walking-lunge-female-skin.webp'),
       whiteboard: require('../assets/images/exercises/walking-lunge-female-light.webp'),
       chalkboard: require('../assets/images/exercises/walking-lunge-female-dark.webp'),
+    },
+  },
+  walking_lunge_rotation: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-lunge-rotation-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-lunge-rotation-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-lunge-rotation-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-lunge-rotation-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-lunge-rotation-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-lunge-rotation-female-dark.webp'),
+    },
+  },
+  walking_quad_stretch: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-quad-stretch-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-quad-stretch-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-quad-stretch-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-quad-stretch-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-quad-stretch-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-quad-stretch-female-dark.webp'),
+    },
+  },
+  walking_rdl_reach: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-rdl-reach-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-rdl-reach-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-rdl-reach-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-rdl-reach-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-rdl-reach-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-rdl-reach-female-dark.webp'),
+    },
+  },
+  walking_spiderman: {
+    standard: {
+      skin: require('../assets/images/exercises/walking-spiderman-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-spiderman-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-spiderman-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/walking-spiderman-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/walking-spiderman-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/walking-spiderman-female-dark.webp'),
+    },
+  },
+  wall_handstand_push_up: {
+    standard: {
+      skin: require('../assets/images/exercises/wall-handstand-push-up-standard-skin.webp'),
+      whiteboard: require('../assets/images/exercises/wall-handstand-push-up-standard-light.webp'),
+      chalkboard: require('../assets/images/exercises/wall-handstand-push-up-standard-dark.webp'),
+    },
+    female: {
+      skin: require('../assets/images/exercises/wall-handstand-push-up-female-skin.webp'),
+      whiteboard: require('../assets/images/exercises/wall-handstand-push-up-female-light.webp'),
+      chalkboard: require('../assets/images/exercises/wall-handstand-push-up-female-dark.webp'),
     },
   },
   wall_push_up: {

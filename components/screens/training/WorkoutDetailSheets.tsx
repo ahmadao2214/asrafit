@@ -6,6 +6,7 @@ import type { ExerciseDetailData, LiftRow } from '../../../lib/workoutScreens'
 import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
+import { ExercisePicture } from './ExercisePicture'
 import { ListCard } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
@@ -95,9 +96,13 @@ export function WarmupSheet({
   scheme,
   open,
   data,
+  athlete,
   onClose,
   testID,
-}: DetailSheetProps<WarmupSheetData>) {
+}: DetailSheetProps<WarmupSheetData> & {
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
+}) {
   return (
     <SystemSheet
       open={open && data !== null}
@@ -136,6 +141,12 @@ export function WarmupSheet({
                     .join(', ')}
                   testID={`${testID}-step-${step.id}`}
                 >
+                  <ExercisePicture
+                    slug={step.slug}
+                    athlete={athlete}
+                    scheme={scheme}
+                    testID={`${testID}-step-${step.id}-picture`}
+                  />
                   <YStack flex={1} minW={0} gap="$0.5">
                     <Body fontWeight="600">{step.name}</Body>
                     {step.note ? <Supporting numeric>{step.note}</Supporting> : null}

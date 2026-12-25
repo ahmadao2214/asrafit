@@ -25,7 +25,7 @@ import { POSES } from './poses'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = resolve(HERE, '../../assets/images/exercises')
 const LIST = resolve(HERE, '../../lib/exercisePictures.ts')
-/** Over three pixels to a point on a row, at 40 points. */
+/** Over three pixels to a point on a row, at 46 points. */
 const SIZE = 144
 
 const ATHLETES: readonly Athlete[] = ['standard', 'female']

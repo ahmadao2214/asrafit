@@ -57,7 +57,7 @@ export interface TodayScreenProps {
   checkIn?: CheckInData | null
   /** Undefined while it loads; null when there is none to show, and Today is the boards alone. */
   streak?: Streak | null
-  /** `athleteForGender` of the athlete's gender: it goes to the figure and nowhere else. */
+  /** `athleteForGender` of the athlete's gender: it goes to the figure, the pictures and nowhere else. */
   athlete?: Athlete
   /** The big picture plays its move once (hooks/useStreakGrowth). */
   growStreak?: boolean
@@ -527,6 +527,7 @@ export function TodayScreen({
             scheme={scheme}
             open={warmupSheet.open}
             data={warmupSheet.data}
+            athlete={rest.athlete}
             onClose={warmupSheet.onClose}
             testID={`${testID}-warmup-sheet`}
           />

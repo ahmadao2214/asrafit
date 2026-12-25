@@ -7,10 +7,11 @@ import { EXERCISE_PICTURES } from '../../../lib/exercisePictures'
 import { RADIUS_ROLES } from '../../../lib/spaceScale'
 import type { Scheme } from '../../../lib/sportTokens'
 import { useActiveSkinTone } from '../../../hooks/useFigureSkinTone'
+import { ReplayExcludedSurface } from '../../ReplayExcludedSurface'
 import { hexWithAlpha, useSystemRoles } from '../../system'
 
 /** The picture beside an exercise in a list, points. */
-export const ROW_PICTURE = 40
+export const ROW_PICTURE = 46
 /** Just enough to hold a picture that is cut off at its edge. */
 const TILE_OPACITY = 0.06
 
@@ -49,8 +50,10 @@ export function ExercisePicture({
       aria-hidden
       testID={testID}
     >
-      {picture
-        ? (['skin', scheme] as const).map((layer) => (
+      {picture ? (
+        // The picture is drawn from the athlete's gender, so a replay never shows it
+        <ReplayExcludedSurface style={{ width: size, height: size }}>
+          {(['skin', scheme] as const).map((layer) => (
             <Image
               key={layer}
               source={picture[layer]}
@@ -64,8 +67,9 @@ export function ExercisePicture({
               fadeDuration={0}
               accessible={false}
             />
-          ))
-        : null}
+          ))}
+        </ReplayExcludedSurface>
+      ) : null}
     </YStack>
   )
 }

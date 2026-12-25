@@ -140,6 +140,7 @@ function ExecuteSession({ onLeave }: { onLeave: () => void }) {
       <WarmupScreen
         sport={sport}
         scheme={scheme}
+        athlete={athlete}
         steps={screen.warmup.steps}
         minutes={screen.warmup.minutes}
         onComplete={screen.warmup.finish}

@@ -16,9 +16,8 @@ const bySlug = new Map(EXERCISES.map((e) => [e.slug, e]))
  * each row of every generated template (warm-up to cool-down); then what `selectExercises`
  * can put in its place (the easier or harder version, or a listed alternative); then the
  * no-gear Home swap (or the test athlete's swap) of whichever exercise was picked.
- * With `mainOnly`, what can be on the workout's own rows: the warm-up opens from one row.
  */
-function workoutSlugs(mainOnly = false): string[] {
+function workoutSlugs(): string[] {
   const generated = new Set<string>()
   for (const categoryId of CATEGORIES)
     for (const phase of PHASES)
@@ -26,7 +25,7 @@ function workoutSlugs(mainOnly = false): string[] {
         for (const week of WEEKS)
           for (const day of DAYS)
             for (const row of generateTemplate(categoryId, phase, skillLevel, week, day).exercises)
-              if (!mainOnly || row.section !== 'warmup') generated.add(row.exerciseSlug)
+              generated.add(row.exerciseSlug)
   const selected = new Set(generated)
   for (const slug of generated) {
     const progressions = bySlug.get(slug)?.progressions
@@ -78,11 +77,9 @@ describe('exercise pictures', () => {
   const list = readFileSync(resolve(__dirname, '../exercisePictures.ts'), 'utf8')
   const listed = [...list.matchAll(/^  '?(\w+)'?: \{$/gm)].map(([, slug]) => slug)
 
-  it('has one for every exercise that can be on a workout row', () => {
+  it('has one for every exercise', () => {
     // Give a slug here a pose in scripts/exercise-art/poses.ts and run build.ts beside it.
-    const rows = workoutSlugs(true)
-    expect(rows.length).toBeGreaterThan(100)
-    expect(rows.filter((slug) => !listed.includes(slug))).toEqual([])
+    expect(EXERCISES.map(({ slug }) => slug).filter((slug) => !listed.includes(slug))).toEqual([])
   })
 
   it('is drawn from the poses as they are listed, with no file left over', () => {

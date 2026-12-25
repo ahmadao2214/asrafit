@@ -16,6 +16,7 @@ import {
   type WarmupPhaseGroup,
   type WarmupStep,
 } from '../../../hooks/useWarmupSequence'
+import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { DEFAULT_SPORT, type Scheme, type Sport } from '../../../lib/sportTokens'
 import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
@@ -33,6 +34,7 @@ import {
   spaceActivates,
   useSystemRoles,
 } from '../../system'
+import { ExercisePicture } from './ExercisePicture'
 import { ListCard, MIN_TOUCH, ROW_PRESS, TrainingScreen } from './TrainingParts'
 
 export interface WarmupResult {
@@ -46,6 +48,8 @@ export interface WarmupScreenProps {
   scheme?: Scheme
   steps: readonly WarmupStep[]
   minutes: number
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
   onComplete?: (result: WarmupResult) => void
   onBack?: () => void
   /** What feedback sent from the warm-up names. */
@@ -124,6 +128,7 @@ function PhaseCard({
   done,
   animate,
   onToggle,
+  athlete,
   sport,
   scheme,
   testID,
@@ -133,6 +138,7 @@ function PhaseCard({
   done: boolean
   animate: boolean
   onToggle: () => void
+  athlete?: Athlete
   sport: Sport | string
   scheme: Scheme
   testID: string
@@ -187,12 +193,20 @@ function PhaseCard({
                 minH={48}
                 pl={STEP_INDENT}
                 pr="$4"
-                py="$2"
+                py="$1"
                 gap="$3"
                 items="center"
                 accessible
                 accessibilityLabel={`${step.name}, ${warmupStepPrescription(step)}`}
               >
+                {/* A size that leaves the row as low as it was: the list is long */}
+                <ExercisePicture
+                  slug={step.slug}
+                  athlete={athlete}
+                  scheme={scheme}
+                  size={40}
+                  testID={`${testID}-step-${index}-picture`}
+                />
                 <Body flex={1}>{step.name}</Body>
                 <Supporting numeric shrink={0}>
                   {warmupStepPrescription(step)}
@@ -209,6 +223,7 @@ function WarmupScreenInner({
   scheme,
   steps,
   minutes,
+  athlete,
   onComplete,
   onBack,
   feedback,
@@ -314,6 +329,7 @@ function WarmupScreenInner({
               done={donePhases.has(group.key)}
               animate={animate}
               onToggle={() => togglePhase(group.key)}
+              athlete={athlete}
               sport={sport}
               scheme={scheme}
               testID={testID}

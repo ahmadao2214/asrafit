@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import { act, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
@@ -9,6 +9,8 @@ import { skinToneStore } from '../../../../lib/exerciseFigure/skinToneStorage'
 import type { Scheme } from '../../../../lib/sportTokens'
 import { SystemThemeProvider } from '../../../system'
 import { ExercisePicture } from '../ExercisePicture'
+import { WarmupScreen } from '../WarmupScreen'
+import { WarmupSheet } from '../WorkoutDetailSheets'
 import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from './fixtures/workout'
@@ -73,9 +75,22 @@ describe('ExercisePicture', () => {
       draw(slug)
       expect(layers('picture')).toEqual([])
       const tile = StyleSheet.flatten(screen.getByTestId('picture', HIDDEN).props.style)
-      expect(tile).toMatchObject({ width: 40, height: 40 })
+      expect(tile).toMatchObject({ width: 46, height: 46 })
     }
   )
+
+  it('stays out of session replays, since the athlete drawn follows their gender', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    try {
+      draw('back_squat', 'female')
+      const masked = screen
+        .getByTestId('picture', HIDDEN)
+        .findAll((node) => node.props.dataSet?.phNoCapture === 'true')
+      expect(masked[0].findAll((node) => (node.type as unknown) === 'Image')).toHaveLength(2)
+    } finally {
+      os.restore()
+    }
+  })
 
   it('is not read aloud', () => {
     draw('back_squat')
@@ -115,5 +130,38 @@ describe('Pictures on a workout', () => {
     expect(slugs.map((id) => layers(`workout-review-lift-${id}-picture`)[1][0])).toEqual(
       slugs.map((id) => `${id}-female-dark.webp`)
     )
+  })
+  it('in the warm-up sheet, and on the warm-up itself', () => {
+    const step = { exerciseId: 'e1', slug: 'jumping_jacks', name: 'Jumping Jacks' }
+    const { unmount } = render(
+      <WarmupSheet
+        sport="basketball"
+        scheme="whiteboard"
+        athlete="female"
+        open
+        data={{
+          summary: '~1 min · 1 exercise',
+          steps: [{ id: 'e1', slug: step.slug, name: step.name, prescription: '30s', note: '' }],
+        }}
+        testID="sheet"
+      />,
+      { wrapper }
+    )
+    expect(layers('sheet-step-e1-picture')[1][0]).toBe('jumping-jacks-female-light.webp')
+    unmount()
+
+    render(
+      <WarmupScreen
+        sport="basketball"
+        scheme="whiteboard"
+        athlete="female"
+        minutes={1}
+        steps={[
+          { ...step, sets: 1, reps: '30s', restSeconds: 0, section: 'warmup', orderIndex: 0 },
+        ]}
+      />,
+      { wrapper }
+    )
+    expect(layers('warmup-screen-step-0-picture')[1][0]).toBe('jumping-jacks-female-light.webp')
   })
 })

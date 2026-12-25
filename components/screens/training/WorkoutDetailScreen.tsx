@@ -460,6 +460,7 @@ export function WorkoutDetailScreen({
             scheme={scheme}
             open={warmupSheet.open}
             data={warmupSheet.data}
+            athlete={athlete}
             onClose={warmupSheet.onClose}
             testID={`${testID}-warmup-sheet`}
           />
