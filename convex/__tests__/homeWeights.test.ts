@@ -449,7 +449,7 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
   })
 
   it('has no drift after eight times through the plan, from rounding or fitting', async () => {
-    const { a, next, follow } = await overPhases({ dumbbell: pair(10, 25, 40, 55, 70) })
+    const { next, follow } = await overPhases({ dumbbell: pair(10, 25, 40, 55, 70) })
     const phases: Phase[] = ['SSP', 'GPP', 'SPP']
     const suggested = async () => {
       const found: Row['ownedFit'][] = []
@@ -461,8 +461,14 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     const shown = await follow(times(8, phases))
     expect(shown).toEqual(times(8, shown.slice(0, 3)))
     expect(await suggested()).toEqual(early as object[])
-    // Nor for an adjustable pair, which gives the suggestion itself
-    await own(a, { dumbbell: { fixed: [], adjustable: { from: 5, to: 90, count: 2 } } })
+  })
+
+  it('has no drift with an adjustable pair, which gives the suggestion itself', async () => {
+    const { follow } = await overPhases({
+      dumbbell: { fixed: [], adjustable: { from: 5, to: 90, count: 2 } },
+    })
+    const phases: Phase[] = ['SSP', 'GPP', 'SPP']
+    await follow(phases)
     const exact = await follow(times(8, phases))
     expect(exact).toEqual(times(8, exact.slice(0, 3)))
     expect(new Set(exact).size).toBeGreaterThan(1)
