@@ -36,7 +36,7 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 - "Week 7" leaves Today's date row. Program keeps it.
 - It grows only once the workout is saved, and only once per workout. A check-in comes first. The rating request waits for the next visit.
 - Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, low says what is left instead ("One more keeps it"), and out shows the marks.
-- Before the first week: the marks, one for each day trained, and no words. With no day trained this week there is no streak on Today at all.
+- Before the first week: the marks, one for each day trained, and no words. Nothing burns. When the move after a workout ends, one small spark pops where it ends (one on each side where the marks come in pairs) and is gone in under half a second. It is struck flint, far smaller than the first week's fire, and it changes neither the number nor the rule. There is none on a picture that holds still, beside the words, or with Reduce Motion. Lighting a fire again after it went out has the same marks and the same spark. With no day trained this week there is no streak on Today at all.
 
 ## Hurt or away
 
