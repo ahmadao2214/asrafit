@@ -257,6 +257,8 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
     [toy, play, ready, measure, hold, catcher]
   )
 
+  // As large as the room, and that is also why the ball can be caught outside the picture: a
+  // phone looks for touches as far as the layout of what is in a view reaches, not its transforms
   const canvas =
     toy && on && size ? (
       <View
