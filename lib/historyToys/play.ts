@@ -4,8 +4,10 @@ import type { MakeToy } from './scenes'
 import { Stage, type Drawing } from './stage'
 import type { Toy, ToyHost } from './toy'
 
-/** The longest step one frame takes: after a stall the scene carries on, it doesn't jump. */
-const LONGEST_FRAME = 1 / 30
+/** The longest step a scene takes at once. A slower frame is several, so it still keeps time. */
+const LONGEST_STEP = 1 / 30
+/** The most one frame moves it on: after a stall the scene carries on, it doesn't jump. */
+const LONGEST_FRAME = 0.1
 /**
  * With nothing moving for this long the scene is at rest, and drawing stops until a touch. It is
  * longer than any scene waits before it puts itself back.
@@ -80,17 +82,21 @@ export class ToyPlay {
   /** Moves the scene on and draws it to the list. */
   advance(seconds: number) {
     const dt = Math.min(LONGEST_FRAME, Math.max(0, seconds))
+    const before = this.stage.drawings
+    this.stage.begin(this.toy.camera)
+    const steps = Math.ceil(dt / LONGEST_STEP) || 1
+    for (let i = 0; i < steps; i++) this.step(dt / steps)
+    this.toy.draw(this.clock)
+    const same = this.due.length === 0 && unmoved(this.stage.drawings, before)
+    this.stillFor = same ? this.stillFor + dt * 1000 : 0
+  }
+
+  private step(dt: number) {
     this.clock += dt * 1000
     const ready = this.due.filter(({ at }) => at <= this.clock)
     this.due = this.due.filter(({ at }) => at > this.clock)
     for (const { run } of ready) run()
-
-    const before = this.stage.drawings
-    this.stage.begin(this.toy.camera)
     this.toy.step(dt || 0.001, this.clock)
-    this.toy.draw(this.clock)
-    const same = this.due.length === 0 && unmoved(this.stage.drawings, before)
-    this.stillFor = same ? this.stillFor + dt * 1000 : 0
   }
 
   /** One finger plays; a second one is ignored until it lifts. */
