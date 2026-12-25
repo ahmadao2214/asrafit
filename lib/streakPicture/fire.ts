@@ -46,7 +46,7 @@ export function drawSpark(
   { small }: PictureBox,
   colors: StreakColors
 ): void {
-  const size = (small ? 1.7 : 1) * power
+  const size = (small ? 1.3 : 1) * power
   drawFlame(pen, at, 7 * size, 24 * size, t, colors)
 }
 
