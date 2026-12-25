@@ -20,8 +20,14 @@ appId: com.offseason.asrafit
 - tapOn: "Pickleball"
 - tapOn: "Continue"
 - extendedWaitUntil:
-    visible: "When is your first game?"
+    visible: "What date are you training for?"
     timeout: 30000
+# Nothing comes picked, and Continue waits for an answer
+- scrollUntilVisible:
+    element:
+      id: season-choice-none
+- tapOn:
+    id: season-choice-none
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Which days can you train?"
