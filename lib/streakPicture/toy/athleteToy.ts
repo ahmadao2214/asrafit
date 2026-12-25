@@ -7,6 +7,7 @@ import { TAU, clamp, lerp, rgba, smooth, type InkColor, type Pen, type Point } f
 import { seeded } from '../../finish/shapes'
 import type { PlayedPicture } from '../athlete'
 import type { PictureBox } from '../fire'
+import { Flint } from '../flint'
 import { drawFlame, drawSparks, strokeInk, type StreakColors } from '../ink'
 import type { StreakLook } from '../look'
 import { REST, SETTLE, type Moment } from '../play'
@@ -19,9 +20,6 @@ const FULL = 3.2
 /** Each of these is felt on the way up. */
 const BEATS = [0.34, 0.67, 1]
 const GRAVITY = 620
-/** Taps closer behind a move than this are one play, whose spark waits until they stop coming. */
-const HURRY = 0.6
-const QUIET = 0.35
 /** Seconds the number takes to come down again. */
 const HOP = 0.46
 
@@ -84,11 +82,7 @@ export abstract class AthleteToy implements Toy {
   protected t = REST
   /** Seconds since they last came to rest. */
   protected rested = 0
-  /** Seconds since their last move ended, for the spark it strikes before the first week. */
-  private ended: number | undefined
-  /** When it did, and whether this one came right behind it. */
-  private endedAt = -HURRY
-  private hurried = false
+  private readonly flint = new Flint()
   private playing = false
   private room: Room
   private aura = 0
@@ -208,7 +202,7 @@ export abstract class AthleteToy implements Toy {
     const act = this.now
     const flare = 1 + this.flares * (1 - Math.exp(-0.55 * this.flare))
     const power = act.power * (flare + 0.45 * clamp(this.heat / HEAT))
-    return { ...act, power, struck: this.ended }
+    return { ...act, power, struck: this.flint.age }
   }
 
   get body(): Body {
@@ -252,8 +246,7 @@ export abstract class AthleteToy implements Toy {
     const px = this.inside(x)
     this.finger = { x: px, y, from: [px, y], since: at, moved: 0 }
     this.rested = 0
-    this.ended = undefined
-    this.hurried = this.time - this.endedAt < HURRY
+    this.flint.touch()
     this.grab()
   }
 
@@ -302,8 +295,7 @@ export abstract class AthleteToy implements Toy {
 
   /** Their move is over. One that leads straight into the next, or into a hold, strikes nothing. */
   protected finish(more: boolean): void {
-    this.endedAt = this.time
-    if (!more && !this.finger) this.ended = this.hurried && this.force < 0.3 ? -QUIET : 0
+    this.flint.end({ more: more || this.finger !== null, big: this.force >= 0.3 })
   }
 
   /** They came to rest: the fire dies down from here. */
@@ -325,7 +317,7 @@ export abstract class AthleteToy implements Toy {
       return
     }
     this.time += dt
-    if (this.ended !== undefined) this.ended += dt
+    this.flint.advance(dt)
     const { charge } = this
     const cooling = (this.heat >= HEAT ? 0.75 : 0.5) * (this.rested > 1 ? 3 : 1)
     this.heat = Math.max(0, this.heat - dt * cooling)
@@ -368,7 +360,7 @@ export abstract class AthleteToy implements Toy {
   /** Exactly as it was before anybody touched it. */
   private rest(): void {
     this.playing = false
-    this.ended = undefined
+    this.flint.clear()
     this.t = REST
     this.heat = this.flare = this.aura = this.rays = this.pulse = 0
     this.squash = this.squashing = this.force = 0

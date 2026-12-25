@@ -15,8 +15,9 @@ import type { ClipConsts, CreateFigureRenderer } from '../exerciseFigure/types'
 import { seeded } from '../finish/shapes'
 import type { Scheme } from '../sportTokens'
 import { NOWHERE, withCircles, type Bounds } from '../streakPicture/bounds'
-import { drawAsh, drawFire, drawMarks } from '../streakPicture/fire'
+import { drawAsh, drawFire, drawFlint, drawMarks, type Strike } from '../streakPicture/fire'
 import { drawSmoke, strokeInk, type StreakColors } from '../streakPicture/ink'
+import { Flint } from '../streakPicture/flint'
 import type { Act, Camera } from './act'
 import type { Body } from './body'
 import { packParts } from './mesh'
@@ -89,6 +90,8 @@ export class Stage {
   /** The fire's clock. */
   clock = 3
   flame: Flame = { kind: 'burning' }
+  /** The one spark where a play ends, while there are only marks. */
+  readonly flint = new Flint()
   private cam: Camera
   private quake = 0
   private frozen = 0
@@ -226,6 +229,7 @@ export class Stage {
   private tick(seconds: number) {
     // A first frame: speeds can't be worked out from no time
     if (seconds <= 0) return
+    this.flint.advance(seconds)
     let dt = seconds
     if (this.frozen > 0) {
       this.frozen -= dt
@@ -396,13 +400,16 @@ export class Stage {
     pen.translate(shakeX, shakeY)
     if (!small) this.drawFloor(pen, colors)
     this.drawFlame(pen, colors, small)
+    const burns = this.flame.kind === 'burning' || this.flame.kind === 'low'
     for (const { p, age, life, radius, shade } of this.sparks) {
       const [x, y] = this.see(p)
-      pen.fillStyle = rgba(colors.fire[shade], (1 - age / life) * 0.95)
+      // Without a fire it is chalk dust
+      pen.fillStyle = rgba(burns ? colors.fire[shade] : colors.words, (1 - age / life) * 0.95)
       pen.beginPath()
       pen.arc(x, y, radius * (1 - (0.6 * age) / life), 0, Math.PI * 2)
       pen.fill()
     }
+    this.drawStrikes(pen, colors, small)
     pen.restore()
   }
 
@@ -440,6 +447,19 @@ export class Stage {
         { alpha: 0.5 * edge, taper: 5 }
       )
     }
+  }
+
+  /** Where the play ends, before there is a fire. */
+  private drawStrikes(pen: Pen, colors: StreakColors, small: boolean) {
+    const { flame, act, flint, view } = this
+    if (flame.kind !== 'marks' || flint.age === undefined) return
+    const strikes = act.strikes().map(({ at, way }): Strike => {
+      const from = this.see(at)
+      const [x, y] = this.see(add(at, way))
+      return { at: from, way: Math.atan2(y - from[1], x - from[0]) }
+    })
+    const look = { fire: 'none', size: 0, marks: flame.marks } as const
+    drawFlint(pen, strikes, flint.age, look, { ...view, small }, colors)
   }
 
   private drawFlame(pen: Pen, colors: StreakColors, small: boolean) {
