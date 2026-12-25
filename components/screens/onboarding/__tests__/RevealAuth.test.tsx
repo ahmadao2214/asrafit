@@ -721,6 +721,13 @@ describe('SignInScreen — Google, Resend, CodeCells edit, and pending guards', 
       }
     })
 
+    it('keeps every digit of a part of a code pasted over the selected digit', () => {
+      const step = codeStep('123456')
+      fireEvent(step.first(), 'focus')
+      enter(step.first(), '508')
+      expect(step.code()).toBe('508456')
+    })
+
     it('keeps every digit typed before the focus has moved on', () => {
       const step = codeStep('')
       fireEvent(step.first(), 'focus')

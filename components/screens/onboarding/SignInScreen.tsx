@@ -66,9 +66,10 @@ function CodeCells({
     if (disabled) return
     let digits = text.replace(/\D/g, '')
     if (!digits) return
-    // The first cell has room for a whole code, so typing there adds to its digit
+    // The first cell has room for a whole code, so one digit typed there, or a
+    // whole code pasted, joins the digit it holds
     const held = value[0]
-    const added = digits.length > 1 && digits.length !== CODE_LENGTH
+    const added = digits.length === 2 || digits.length === CODE_LENGTH + 1
     if (index === 0 && held && cameBackToFirst.current && added) {
       digits = digits.startsWith(held) ? digits.slice(1) : digits.slice(0, -1)
     }
