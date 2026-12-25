@@ -1,5 +1,6 @@
 import { lerp, type Pen, type Point } from '../boardInk'
-import { drawFlame, drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from './ink'
+import { seeded } from '../finish/shapes'
+import { drawSmoke, drawSparks, drawTrail, strokeInk, type StreakColors } from './ink'
 import type { StreakLook } from './look'
 
 /** The size of one picture, and how much of it there is room for. */
@@ -34,26 +35,54 @@ export function drawMarks(
   }
 }
 
-/**
- * A day trained before the first week is kept: a spark at the end of the marks, far smaller than
- * the first week's fire. Beside a line of words the whole picture shrinks, so it is drawn larger.
- */
-export function drawSpark(
-  pen: Pen,
-  at: Point,
-  t: number,
-  power: number,
-  { small }: PictureBox,
-  colors: StreakColors
-): void {
-  const size = (small ? 1.3 : 1) * power
-  drawFlame(pen, at, 7 * size, 24 * size, t, colors)
+/** Where a move ends, and which way what it strikes flies off. */
+export interface Strike {
+  at: Point
+  /** Radians. */
+  way: number
 }
 
-/** The last place on a path that is at least `far` from its end. */
-export function beforeEnd(path: readonly Point[], far: number): Point {
-  const [x, y] = path[path.length - 1]
-  return path.findLast((point) => Math.hypot(point[0] - x, point[1] - y) >= far) ?? path[0]
+/** Seconds it takes. */
+const FLINT = 0.38
+const FLINT_REACH = 30
+
+/**
+ * Before the first week is kept nothing burns, but a move that ends strikes one spark: flint, not
+ * a flame. `age` is the seconds since then. The marks alone, and the small picture, have none.
+ */
+export function drawFlint(
+  pen: Pen,
+  strikes: readonly Strike[],
+  age: number | undefined,
+  look: StreakLook,
+  box: PictureBox,
+  colors: StreakColors
+): void {
+  if (age === undefined || age < 0 || age >= FLINT || box.small || !look.marks) return
+  const share = age / FLINT
+  const flown = 1 - (1 - share) ** 3
+  strikes.forEach(({ at: [x, y], way }, n) => {
+    for (let i = 0; i < 6; i++) {
+      const random = seeded(i * 13 + n * 5 + 2)
+      const angle = way + ((i + 0.5) / 6 - 0.5) * 2.5 + (random() - 0.5) * 0.3
+      const reach = FLINT_REACH * (0.55 + 0.45 * random())
+      const far = 3 + reach * flown
+      const long = Math.min(far, 12 * (1 - share) + 2)
+      const put = (at: number): Point => [
+        x + Math.cos(angle) * at,
+        y + Math.sin(angle) * at + 9 * share * share,
+      ]
+      strokeInk(
+        pen,
+        [put(far - long), put(far)],
+        3.4 * (1 - share) + 0.8,
+        i + 3,
+        colors.fire[i % 3 === 1 ? 1 : 0],
+        colors,
+        { alpha: Math.min(1, (1 - share) * 2), taper: 3 }
+      )
+    }
+  })
 }
 
 /** Where the fire was: five faint strokes, `spread` apart. */
