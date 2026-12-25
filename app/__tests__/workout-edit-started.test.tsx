@@ -162,7 +162,8 @@ async function openEdit() {
   })
   const tap = (id: string) =>
     act(async () => {
-      fireEvent.press(screen.getByTestId(id))
+      // The + and − are one adjustable control to a screen reader, and hidden from it
+      fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }))
     })
   const swapSquat = async () => {
     await tap('workout-lift-goblet_squat-press')
@@ -230,7 +231,9 @@ describe('changing the exercises of a started workout', () => {
     expect(screen.queryByTestId('workout-lift-bench_press-swap')).toBeNull()
     expect(screen.queryByTestId('workout-lift-bench_press-remove')).toBeNull()
     for (let i = 0; i < 3; i++) await screen.tap('workout-lift-bench_press-sets-less')
-    expect(screen.getByTestId('workout-lift-bench_press-sets-value')).toHaveTextContent('1')
+    expect(
+      screen.getByTestId('workout-lift-bench_press-sets-value', { includeHiddenElements: true })
+    ).toHaveTextContent('1')
     expect(screen.getByTestId('execute-edit-note')).toHaveTextContent('Sets you logged stay.')
   })
 
