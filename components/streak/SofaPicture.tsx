@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import { View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -42,7 +42,9 @@ export function SofaPicture({
   const startupReduced = useStartupReducedMotion()
   const reduced = useReducedMotion() ?? startupReduced
   const [ready, setReady] = useAthleteReady(false)
-  const moves = grow && !reduced
+  // Goes up when the play broke: then there is a new one, at rest
+  const [broken, onBroken] = useReducer((times: number) => times + 1, 0)
+  const moves = grow && !reduced && !broken
   const {
     weeks,
     fire,
@@ -58,7 +60,7 @@ export function SofaPicture({
         moves,
         (strong) => (strong ? hitFeedback() : selectionFeedback())
       ),
-    [weeks, fire, trained, toKeep, athlete, width, height, small, moves, reduced]
+    [weeks, fire, trained, toKeep, athlete, width, height, small, moves, reduced, broken]
   )
   // An iPhone scrolls the page under a finger unless it is told not to
   const hold = room?.hold
@@ -69,7 +71,7 @@ export function SofaPicture({
     drawRef.current?.((pen) => play.draw(pen, colors))
     hold?.(play.held)
   }, [play, scheme, ground, hold])
-  const { live, wake, again } = usePlaying({ play, draw, ready, grow, onGrow, moves })
+  const { live, wake, again } = usePlaying({ play, draw, ready, grow, onGrow, moves, onBroken })
 
   const touched = () => {
     hold?.(play.held)
