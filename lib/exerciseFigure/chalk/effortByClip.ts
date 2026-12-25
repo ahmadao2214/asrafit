@@ -27,7 +27,7 @@ export const EFFORT_BY_CLIP: Readonly<Record<string, Effort>> = {
   low_box_step_up: { kind: 'rep', left: [[0.256, 0], [0.438, 1], [0.71, 0.4], [0.715, 0.4], [0.987, 0]], right: [[0, 0]] },
   lateral_step_up_clean: { kind: 'rep', left: [[0.265, 0], [0.417, 1], [0.625, 0.4], [0.688, 0.4], [0.976, 0]], right: [[0, 0]] },
   rdl: { kind: 'rep', left: [[0.168, 0.4], [0.438, 0.4], [0.898, 1]] },
-  trap_bar_deadlift: { kind: 'rep', left: [[0.142, 0], [0.513, 0.4], [0.71, 1], [0.964, 0]] },
+  trap_bar_deadlift: { kind: 'rep', left: [[0.042, 0], [0.227, 1], [0.362, 0], [0.404, 0], [0.821, 0.4], [0.956, 0]] },
   conventional_deadlift: { kind: 'rep', left: [[0.042, 0], [0.225, 1], [0.36, 0], [0.406, 0], [0.823, 0.4], [0.958, 0]] },
   single_leg_rdl: { kind: 'rep', left: [[0.006, 0], [0.06, 0], [0.479, 0.4], [0.821, 1]], right: [[0, 0]] },
   kickstand_rdl: { kind: 'rep', left: [[0, 0]], right: [[0.09, 0], [0.419, 0.4], [0.731, 1], [0.91, 0]] },

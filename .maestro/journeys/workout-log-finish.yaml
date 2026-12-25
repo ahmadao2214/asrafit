@@ -300,7 +300,8 @@ url: ${VERIFY_URL}
             id: execute-title
           timeout: 10000
 
-# Edit set 1: its row opens the Set edit sheet. One more rep, then Save.
+# Edit set 1: its row opens the Set edit sheet. One more rep and a load typed
+# with a decimal comma, which used to save 625 lb, then Save.
 - tapOn:
     id: "execute-set-1-edit|Set 1, .*Edit set."
 - extendedWaitUntil:
@@ -310,6 +311,10 @@ url: ${VERIFY_URL}
 - takeScreenshot: 03-set-edit
 - tapOn:
     id: "execute-set-edit-reps-increment|More reps"
+- tapOn:
+    id: "execute-set-edit-load-value|load in lb.*"
+- inputText: "62,5"
+- takeScreenshot: 03a-comma-load
 - swipe:
     start: 50%, 90%
     end: 50%, 57%
@@ -320,6 +325,8 @@ url: ${VERIFY_URL}
     notVisible:
       id: execute-set-edit-reps-value
     timeout: 10000
+- assertVisible:
+    id: "Set 1, .*, 62\\.5 lb.*, Done.*"
 # The edit changed set 1; it did not log another set
 - assertVisible:
     id: execute-set-1-done
@@ -476,5 +483,12 @@ url: ${VERIFY_URL}
 - assertVisible: ".*sets? logged"
 - assertVisible:
     id: "workout-review-lift-.*-done|.*, Done, Plan .*"
+# No set was given an RPE. Correcting the reps of set 1 used to save the 7 the
+# sheet shows by default, and the first lift then read "· RPE 7" here.
+- assertVisible:
+    id: "workout-review-lift-.*-logged"
+- assertNotVisible:
+    id: "workout-review-lift-.*-logged"
+    text: ".*RPE.*"
 - takeScreenshot: 07-saved-log
 - runFlow: ../subflows/_evidence-stop.yaml

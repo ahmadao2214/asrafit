@@ -58,11 +58,26 @@ function CodeCells({
   background: string
 }) {
   const inputs = useRef<Array<React.ElementRef<typeof TextInput> | null>>([])
+  // The athlete came back to a filled first cell. Without this, two keys typed
+  // before the focus moves on would look the same as one typed over a digit.
+  const cameBackToFirst = useRef(false)
+  // The cursor sat before the first cell's digit, so new text went in front of it
+  const cursorBeforeFirst = useRef(false)
 
   const write = (index: number, text: string) => {
     if (disabled) return
-    const digits = text.replace(/\D/g, '')
+    let digits = text.replace(/\D/g, '')
     if (!digits) return
+    // The first cell has room for a whole code, so one digit typed there, or a
+    // whole code pasted, joins the digit it holds
+    const held = value[0]
+    const added = digits.length === 2 || digits.length === CODE_LENGTH + 1
+    if (index === 0 && held && cameBackToFirst.current && added) {
+      const heldIsLast = digits.endsWith(held) && cursorBeforeFirst.current
+      digits = digits.startsWith(held) && !heldIsLast ? digits.slice(1) : digits.slice(0, -1)
+    }
+    cameBackToFirst.current = false
+    cursorBeforeFirst.current = false
     const prefix = value.slice(0, index)
     const suffix = value.slice(index + digits.length)
     const next = (prefix + digits + suffix).slice(0, CODE_LENGTH)
@@ -98,13 +113,20 @@ function CodeCells({
           testID={`${testID}-digit-${index}`}
           value={value[index] ?? ''}
           editable={!disabled}
+          onFocus={() => {
+            if (index === 0) cameBackToFirst.current = Boolean(value[0])
+          }}
+          onSelectionChange={({ nativeEvent: { selection } }) => {
+            // Past 1 is where the cursor landed after a paste, not where it was
+            if (index === 0 && selection.end <= 1) cursorBeforeFirst.current = selection.end === 0
+          }}
           onChangeText={(text) => write(index, text)}
           onSubmitEditing={disabled ? undefined : onSubmit}
           onKeyPress={({ nativeEvent }) => {
             if (nativeEvent.key === 'Backspace') erase(index)
           }}
           keyboardType="number-pad"
-          maxLength={index === 0 ? CODE_LENGTH : 1}
+          maxLength={index === 0 ? CODE_LENGTH + (value[0] ? 1 : 0) : 1}
           textAlign="center"
           accessibilityLabel={`Digit ${index + 1} of ${CODE_LENGTH}`}
           style={{
