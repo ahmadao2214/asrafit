@@ -502,6 +502,8 @@ export interface LiftInView {
   latest: LiftPoint | null
   /** Pounds gained since the first point in view. Null when it didn't go up, or can't be known. */
   up: number | null
+  /** The reps they came from at the weight they still lift. Null when they do no more now. */
+  repsFrom: number | null
 }
 
 /** A lift's points in the picked phase, or all of them. */
@@ -515,7 +517,22 @@ export function liftInView(
   // The first one can be in what didn't load
   const known = phase ? phase.done !== null : !progress.missing
   const up = latest && known ? round(latest.weight - seen[0].weight) : 0
-  return { points: seen, latest, up: up > 0 ? up : null }
+  return {
+    points: seen,
+    latest,
+    up: up > 0 ? up : null,
+    repsFrom: up > 0 ? null : repsGainedFrom(seen, known),
+  }
+}
+
+/** The first count at the latest weight, when the latest one is higher. */
+function repsGainedFrom(seen: readonly LiftPoint[], known: boolean): number | null {
+  const latest = seen.at(-1)
+  if (!latest || latest.unit) return null
+  const other = seen.findLastIndex(({ weight }) => weight !== latest.weight)
+  if (other < 0 && !known) return null
+  const first = seen[other + 1]
+  return first.reps > 0 && first.reps < latest.reps ? first.reps : null
 }
 
 const round = (pounds: number) => Math.round(pounds * 100) / 100
@@ -553,6 +570,7 @@ export function pointLine(
   thisWeek: number
 ): string {
   const count = pointCount(point)
+  if (!picked && view.repsFrom !== null) return `${view.repsFrom} → ${count}`
   if (picked || view.up === null) return count ?? ''
   const { day } = view.points[0]
   const since = phase

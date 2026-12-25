@@ -4,7 +4,9 @@ import {
   NO_WEIGHTS,
   addWeights,
   changedWeights,
+  countFor,
   countOf,
+  withCount,
   isFull,
   moveEnd,
   nearestEnd,
@@ -70,6 +72,17 @@ describe('a tap', () => {
     expect(countOf(next, 10)).toBe(1)
     expect(next.adjustable).toEqual(owned.adjustable)
     expect(removeWeights(next, [10, 15])).toEqual({ fixed: [], adjustable: owned.adjustable })
+  })
+
+  it('adds a next weight as a pair for a lift that takes two, and takes it back', () => {
+    const one: OwnedWeights = { fixed: [{ lb: 30, count: 1 }] }
+    expect(countFor(one, 30, 'dumbbell', true)).toBe(2)
+    expect(countFor(one, 30, 'dumbbell', false)).toBe(1)
+    expect(countFor(NO_WEIGHTS, 30, 'dumbbell', false)).toBe(2)
+    expect(countFor(NO_WEIGHTS, 30, 'kettlebell', false)).toBe(1)
+    const more = withCount(pairs(25), 30, 2)
+    expect(more).toEqual(pairs(25, 30))
+    expect(withCount(more, 30, 0)).toEqual(pairs(25))
   })
 
   it('stops at as many as the server takes', () => {

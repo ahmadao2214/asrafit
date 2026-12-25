@@ -756,14 +756,38 @@ function showsEstimate(
   )
 }
 
+/** The reps of a set planned on its own, or copied from the last one logged where the row has a range. */
+function repsInHand(
+  sets: readonly SetData[],
+  set: SetData | undefined,
+  exercise: PrescribedExercise
+): number | undefined {
+  const own = isLoggedSet(set) ? undefined : set?.repsCompleted
+  return own ?? (exercise.repsTo ? sets.findLast(isLoggedSet)?.repsCompleted : undefined)
+}
+
 /**
- * The reps an unlogged set will be logged at: its own plan, else the prescription.
- * With a weight over the plan that is the fewest it asks for, so a tap on Log Set
- * never says they did more with it than they may have.
+ * The reps an unlogged set will be logged at: its own, else where it opens. On a range
+ * that is last time's number. With a weight over the plan it is the fewest it asks for,
+ * so it never says they did more with it than they may have.
  */
-function setPlannedReps(set: SetData | undefined, exercise: PrescribedExercise): number {
-  const own = !isLoggedSet(set) ? set?.repsCompleted : undefined
-  return own ?? exercise.repsFrom ?? prescribedCount(repsOf(exercise))
+const setPlannedReps = (
+  sets: readonly SetData[],
+  set: SetData | undefined,
+  exercise: PrescribedExercise
+): number =>
+  repsInHand(sets, set, exercise) ??
+  (exercise.repsTo ? exercise.repsLast : undefined) ??
+  exercise.repsFrom ??
+  prescribedCount(repsOf(exercise))
+
+/**
+ * Whether Log Set has to ask how many: the first one on a range. Only they know
+ * which number in it they did. The sets after it copy the answer.
+ */
+export function asksReps(sets: readonly SetData[], exercise: PrescribedExercise): boolean {
+  const set = sets[nextSetIndex(sets)]
+  return !!set && !!exercise.repsTo && repsInHand(sets, set, exercise) === undefined
 }
 
 /** What Log Set writes for the next set: its planned reps at its planned load. */
@@ -778,7 +802,7 @@ export function quickLog(
     data: {
       ...sets[setIndex],
       // A hold's seconds are logged as its count, as they always have been
-      repsCompleted: setPlannedReps(sets[setIndex], exercise),
+      repsCompleted: setPlannedReps(sets, sets[setIndex], exercise),
       weight: setPlannedLoad(sets, setIndex, exercise.targetWeight),
       completed: true,
       skipped: false,
@@ -825,7 +849,7 @@ export function executeData(input: {
   const rows = sets.map((set, index): ExecuteSetRow => {
     const done = isLoggedSet(set)
     const count =
-      (done ? (set.repsCompleted ?? set.durationSeconds) : set.repsCompleted) ??
+      (done ? (set.repsCompleted ?? set.durationSeconds) : repsInHand(sets, set, exercise)) ??
       (range ? range[0] : plainReps ? reps : prescribedCount(reps))
     const weight = done ? set.weight : setPlannedLoad(sets, index, exercise.targetWeight)
     const load =
@@ -949,7 +973,7 @@ export function setEditData(input: {
     countLabel: countWord(reps),
     reps: logged
       ? (set?.repsCompleted ?? set?.durationSeconds ?? prescribedCount(reps))
-      : setPlannedReps(set, exercise),
+      : setPlannedReps(sets, set, exercise),
     load,
     loadUnit: LOAD_UNIT,
     ...(exercise.eachHand && { loadEachHand: true }),

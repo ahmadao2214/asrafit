@@ -4,6 +4,7 @@ import { YStack } from 'tamagui'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { edit, type Draft, type DraftRow, type Workout } from '../../../lib/workoutDraft'
 import { formatClock } from '../../../lib/workoutExecution'
+import type { WeightKind } from '../../../lib/homeRack'
 import { isTraining } from '../../../lib/workoutFit'
 import type { shelfFor } from '../../../lib/rowWeight'
 import type { WorkoutEvent } from '../../../lib/workoutScreenState'
@@ -47,6 +48,8 @@ export interface OpenRowProps extends Pick<
   draft: Draft
   /** Their weights, with the one to take. */
   shelf?: ReturnType<typeof shelfFor>
+  /** Adds the next weight up to theirs. */
+  onNextWeight?: (kind: WeightKind, lb: number, isPair: boolean) => void
   act: (event: WorkoutEvent) => void
   onControls: (controls: HostInstance | null) => void
   /** It has a set logged, so it stays the exercise it is. */
@@ -61,6 +64,7 @@ export function OpenRow({
   workout,
   draft,
   shelf,
+  onNextWeight,
   act,
   onControls,
   isBegun = false,
@@ -73,7 +77,13 @@ export function OpenRow({
     'draft' in edit(workout, draft, { type, id, by })
   return (
     <YStack ref={onControls as never}>
-      {shelf ? <WeightShelf {...shelf} testID={`${testID}-shelf`} /> : null}
+      {shelf ? (
+        <WeightShelf
+          {...shelf}
+          onNext={onNextWeight && ((lb) => onNextWeight(shelf.kind, lb, shelf.isPair))}
+          testID={`${testID}-shelf`}
+        />
+      ) : null}
       <RowControls
         name={name}
         isExtra={row.from === 'dial'}

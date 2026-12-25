@@ -132,6 +132,46 @@ describe('A partly done workout logs every set the athlete entered', () => {
     jest.clearAllMocks()
   })
 
+  it('asks how many on a range of reps, once, and opens at last time’s number', async () => {
+    const lunge = {
+      ...exercise('reverse_lunge', 'Reverse Lunge', 2),
+      scaledReps: '8',
+      repsTo: 20,
+      repsLast: 15,
+      targetWeight: 25,
+    }
+    mockSession = {
+      _id: 'session_1',
+      userProgramId: 'program_1',
+      startedAt: Date.now(),
+      status: 'in_progress',
+      template: { ...template, exercises: [lunge] },
+      exercises: [{ exerciseId: 'reverse_lunge', ...open, sets: [open, open] }],
+      exerciseOrder: [0],
+    }
+    const { getByTestId, queryByTestId, findByTestId } = render(<WorkoutExecutionScreen />, {
+      wrapper: AllTheProviders,
+    })
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(queryByTestId('execute-set-1-done')).toBeNull()
+    fireEvent.press(getByTestId('execute-set-edit-reps-increment'))
+    fireEvent.press(getByTestId('execute-set-edit-primary'))
+    expect(getByTestId('execute-set-1-done')).toBeOnTheScreen()
+    // The second copies it
+    fireEvent.press(getByTestId('execute-primary'))
+    expect(getByTestId('execute-set-2-done')).toBeOnTheScreen()
+    fireEvent.press(getByTestId('execute-primary'))
+    await findByTestId('finish-line')
+    await act(async () => {
+      fireEvent.press(getByTestId('finish-primary'))
+    })
+    const { sets } = mockComplete.mock.calls[0][0].exercises[0]
+    expect(sets.map((set: any) => [set.weight, set.repsCompleted])).toEqual([
+      [25, 16],
+      [25, 16],
+    ])
+  })
+
   it('logs a Box Jump from the editor with the load cleared and another with Log Set', async () => {
     const jump = {
       ...exercise('box_jump', 'Box Jump', 2),

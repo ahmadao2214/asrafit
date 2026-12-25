@@ -1000,6 +1000,74 @@ describe('A workout', () => {
         expect(mockSetWeights.mock.calls).toEqual(sent)
       })
 
+      describe('the next weight up', () => {
+        const [at30] = fitted.places
+        const due = {
+          ...fitted,
+          places: [
+            {
+              ...at30,
+              details: {
+                ...at30.details,
+                rows: at(at30.details.rows, { ...light(35), nextWeight: 30, eachHand: true }),
+              },
+            },
+          ],
+        }
+        const next = `${squat}-shelf-next`
+        const own = (...weights: number[]) => ({ ...due, homeWeights: pairs(...weights) })
+        const answer = async (view: View, server: typeof due) => {
+          mockQueries.forWorkout = mockQueries.home = server
+          await act(async () => view.rerender(<WorkoutRoute />))
+        }
+        beforeEach(() => {
+          mockQueries.forWorkout = mockQueries.home = due
+        })
+
+        it('takes the plan’s place on the shelf, and a tap adds it to their weights', async () => {
+          const view = await renderRoute()
+          expect(view.queryByTestId(next, HIDDEN)).toBeNull()
+          await press(view, `${squat}-press`)
+          expect(view.getByTestId(`${squat}-shelf`, HIDDEN)).toHaveTextContent(
+            /25 lb × 2.*Next 30 lb$/
+          )
+          expect(view.getByRole('button', { name: /^Next, 30 pounds/ })).toBeTruthy()
+          await press(view, next)
+          expect(mockSetWeights.mock.calls).toEqual([[{ homeWeights: pairs(10, 25, 30) }]])
+        })
+
+        it('is taken back by Undo, after the changes made since', async () => {
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, next)
+          await answer(view, own(10, 25, 30))
+          await press(view, `${squat}-sets-less`)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights.mock.lastCall![0]).toEqual({ homeWeights: pairs(10, 25) })
+          await answer(view, own(10, 25))
+          expect(view.queryByTestId('workout-undo', HIDDEN)).toBeNull()
+        })
+
+        it('is really gone when Undo comes before the first save lands', async () => {
+          let stored = (_: unknown) => {}
+          mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, next)
+          await press(view, next)
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights.mock.lastCall![0].homeWeights.dumbbell).toEqual(
+            pairs(10, 25).dumbbell
+          )
+          await act(async () => stored(null))
+          await start(view)
+          expect(mockStart).toHaveBeenCalledTimes(1)
+        })
+      })
+
       it('keeps them when the save fails, and tries again when asked', async () => {
         mockSetWeights.mockRejectedValueOnce(new Error('offline'))
         const view = await renderRoute()

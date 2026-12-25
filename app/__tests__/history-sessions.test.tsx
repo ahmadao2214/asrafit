@@ -586,6 +586,16 @@ describe('History tab', () => {
       ])
     })
 
+    it('shows more reps where the weight stayed', async () => {
+      mockSessions = [
+        session({ lifts: [lift('bench', 25, 18)] }),
+        session({ _id: 'thu', startedAt: at(11, 10), lifts: [lift('bench', 25, 15)] }),
+      ]
+      const view = await renderPage()
+      expect(names(view)).toEqual(['Bench, 25 pounds, 15 to 18 reps. Open.'])
+      expect(view.getByText('15 → 18')).toBeTruthy()
+    })
+
     it("keeps the athlete's own choice and order", async () => {
       mockPlan = { ...mockPlan, chosenLifts: ['press', 'bench'] }
       expect(names(await renderPage())).toEqual([

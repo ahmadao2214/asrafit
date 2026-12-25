@@ -480,6 +480,7 @@ export const detailIn =
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
     ownedFit: row.ownedFit,
+    nextWeight: row.nextWeight,
     eachHand: row.eachHand,
     maxNeeded: row.maxNeeded,
   })

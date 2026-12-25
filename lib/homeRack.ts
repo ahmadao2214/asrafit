@@ -103,6 +103,17 @@ export function addWeights(
     ]),
   }
 }
+/** How many of a weight to add for a lift: two where it takes two, else as many as usual. */
+export const countFor = (owned: OwnedWeights, lb: number, kind: WeightKind, isPair: boolean) =>
+  isPair ? 2 : countOf(owned, lb) || USUAL[kind]
+/** With this many of one weight. 0 takes it out. */
+export const withCount = (owned: OwnedWeights, lb: number, count: 0 | Count): OwnedWeights => ({
+  ...owned,
+  fixed: light([
+    ...owned.fixed.filter((one) => one.lb !== lb),
+    ...(count === 0 ? [] : [{ lb, count }]),
+  ]),
+})
 export const removeWeights = (owned: OwnedWeights, weights: readonly number[]): OwnedWeights => ({
   ...owned,
   fixed: owned.fixed.filter(({ lb }) => !weights.includes(lb)),

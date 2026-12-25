@@ -21,7 +21,14 @@ const LEAST_REPS = 5
 export const CLOSER_BY = 0.1
 /** [Coach] Push-ups beat a dumbbell press only when the heaviest they can use is under this. */
 export const PUSH_UPS_UNDER = 35
+/** [Coach] How much the planned weight goes up once their reps are worth as much. */
+export const PLAN_RAISE = 5
+/** [Coach] How many seconds to lower for, once nothing harder is left. */
+const SLOW_SECONDS = 3
+/** Dumbbells go up in these steps. */
+const WEIGHT_STEP = 5
 
+/** [Coach] Hardest first. The ladder goes up from the last one. */
 const pushUps = ['decline_push_up', 'diamond_pushup', 'push_up']
 
 /** [Coach] What makes a light weight hard enough, best first. */
@@ -41,6 +48,8 @@ export const HARDER: Readonly<Record<string, readonly string[]>> = {
   sa_rotational_bench_press: pushUps,
 }
 export const isPushUp = (slug: string) => pushUps.includes(slug)
+/** The push-ups harder than this one, the next one up first. */
+export const harderPushUps = (slug: string) => pushUps.slice(0, pushUps.indexOf(slug)).reverse()
 
 /** [Coach] Pulls on a bar. Without one, a dumbbell row comes before anything without weights. */
 export const BAR_PULLS: ReadonlySet<string> = new Set([
@@ -130,6 +139,56 @@ export function repsRange(dose: FitDose, planned: number, owned: number): RepsRa
 
 /** The reps of a bodyweight exercise that stands in for a weighted one. */
 export const bodyweightRange = (reps: string) => repsUpTo(reps, MOST_REPS)
+
+// ── When the weight can't grow (the ladder) ────────────────────────────────
+
+/** Whether the top of a range is as hard as the plan, so doing it proves the plan. */
+export function provesPlan(dose: FitDose, planned: number, owned: number, repsTo: number) {
+  const count = countOf(dose.reps)
+  return !!count && sameEffortReps(dose, planned, owned) === repsTo / count.per
+}
+
+/**
+ * The heaviest weight a plan stands for. One their reps raised is the next thing
+ * to work up to: they did as much as the plan before it, and not yet this one.
+ */
+export const provenPlan = (planned: number, raised?: true) =>
+  raised ? planned - PLAN_RAISE : planned
+
+/** Whether a range goes to the most reps worth doing, so there are no more to add. */
+export const isMostReps = (reps: string, repsTo: number | undefined) =>
+  repsTo === MOST_REPS * (countOf(reps)?.per ?? 1)
+
+/** The reps to open the first set at: last time's, inside what the row asks for now. Undefined for the row's own. */
+export function repsToOpen(reps: string, { repsFrom, repsTo }: RepsRange, last: number) {
+  const count = countOf(reps)
+  if (!count) return undefined
+  const own = count.n * count.per
+  const least = repsFrom ?? own
+  const open = Math.min(last, repsTo ?? own)
+  return open > least ? open : undefined
+}
+
+/** A tempo ("2.1.2": lower, pause, lift) with a slower way down. Undefined where it has none to slow. */
+export function slowTempo(tempo: string | undefined): string | undefined {
+  const [down, ...rest] = tempo?.split('.') ?? []
+  return rest.length === 2 && !(Number(down) >= SLOW_SECONDS)
+    ? [SLOW_SECONDS, ...rest].join('.')
+    : undefined
+}
+
+/** The next weight up, where that one step brings the plan within reach. */
+export function nextWeightUp(
+  dose: FitDose,
+  planned: number,
+  owned: number,
+  raised?: true
+): number | undefined {
+  const next = (Math.floor(owned / WEIGHT_STEP) + 1) * WEIGHT_STEP
+  return next <= provenPlan(planned, raised) && !isFarTooLight(dose, planned, next)
+    ? next
+    : undefined
+}
 
 /** The reps of a row as a range, in the unit they are in: "8" up to 20 is "8–20", "20 steps" up to 40 "20–40 steps". */
 export function rangedReps(reps: string, { repsFrom, repsTo }: RepsRange): string {

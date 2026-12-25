@@ -1,0 +1,137 @@
+/**
+ * What moves on when the weight can't: more reps, a raised plan, a harder
+ * exercise, then a slower way down. Nothing here is stored for the athlete. How
+ * far they got is read back from their finished workouts, and only where a row
+ * has a range of reps, so all of it goes once a weight fits. The numbers:
+ * gearFit.ts. The rule in words: docs/RELATED_LIFT_WEIGHTS.md.
+ */
+import type { Infer } from 'convex/values'
+import type { Doc, Id } from './_generated/dataModel'
+import { isWarmupRow, type ParameterRange } from './intensityScaling'
+import {
+  isMostReps,
+  nextWeightUp,
+  repsToOpen,
+  slowTempo,
+  type FitDose,
+  type RepsRange,
+} from './gearFit'
+import { MAX_OWNED_LB, type OwnedFit } from './homeWeights'
+import { savedRowsByRecord, type SessionRow, type ladderValidator } from './sessionRows'
+
+type Session = Doc<'gpp_workout_sessions'>
+export type Ladder = Infer<typeof ladderValidator>
+
+/** What the last workout with an exercise says about the next, where its reps were a range. */
+export interface Rung {
+  /** The weight they used, 0 for none. */
+  weight: number
+  /** What their first set reached. */
+  reps?: number
+  slow: boolean
+  /** Every set reached the top of the range. */
+  isTopped: boolean
+  /** They did the most reps worth doing: time for something harder. */
+  isDone: boolean
+}
+/** By exercise. */
+export type Rungs = ReadonlyMap<Id<'exercises'>, Rung>
+
+function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boolean) {
+  if (isWarmupRow(row) || row.dropped) return null
+  if (row.repsTo === undefined && row.repsFrom === undefined) return null
+  const weight = row.targetWeight ?? 0
+  // Another weight than the one shown says nothing about the reps with this one
+  const sets = record.sets.filter(
+    (set) =>
+      set.completed &&
+      !set.skipped &&
+      set.repsCompleted !== undefined &&
+      (set.weight ?? 0) === weight
+  )
+  if (sets.length === 0) return null
+  const { repsTo } = row
+  const isTopped =
+    repsTo !== undefined &&
+    sets.length >= row.sets &&
+    sets.every(({ repsCompleted }) => repsCompleted! >= repsTo)
+  return {
+    weight,
+    reps: sets[0].repsCompleted,
+    slow,
+    isTopped,
+    isDone: slow || (isTopped && isMostReps(row.reps, repsTo)),
+  }
+}
+
+/** Adds what one finished workout says. Read newest first: what is there already is newer. */
+export function readRungs(session: Session, rungs: Map<Id<'exercises'>, Rung>) {
+  const prescriptions = session.scalingSnapshot?.prescriptions ?? []
+  const ladderOf = (id: Id<'exercises'>) =>
+    prescriptions.find(({ exerciseId }) => exerciseId === id)?.ladder
+  for (const [record, row] of savedRowsByRecord(session)) {
+    if (rungs.has(row.exerciseId)) continue
+    const rung = rungOf(row, record, !!ladderOf(row.exerciseId)?.slow)
+    if (rung) rungs.set(row.exerciseId, rung)
+  }
+  for (const { ladder } of prescriptions) {
+    for (const { exerciseId, weight } of ladder?.done ?? []) {
+      if (rungs.has(exerciseId)) continue
+      rungs.set(exerciseId, { weight, slow: false, isTopped: false, isDone: true })
+    }
+  }
+}
+
+export interface LadderFields {
+  /** Last time's reps with this weight: what the first set opens at. */
+  repsLast?: number
+  /** The next weight up, where every set reached the top last time and it would do. */
+  nextWeight?: number
+  ladder?: Ladder
+}
+
+interface Row extends RepsRange, LadderFields {
+  exerciseId: Id<'exercises'>
+  scaledReps: string
+  rpeTarget?: ParameterRange
+  targetWeight?: number
+  tempo?: string
+  ownedFit?: OwnedFit
+  unfitted?: { raised?: true }
+}
+
+const hasRange = ({ repsTo, repsFrom }: RepsRange) => repsTo !== undefined || repsFrom !== undefined
+
+/** Whether they did all there is to do of this exercise with the weight it has now. */
+export function isDone(row: Row, rungs: Rungs): boolean {
+  const rung = row.repsTo === undefined ? undefined : rungs.get(row.exerciseId)
+  return !!rung?.isDone && (row.targetWeight ?? 0) <= rung.weight
+}
+
+/** A row with where its first set opens, its tempo, and the next weight up. */
+export function onLadder<R extends Row>(row: R, rungs: Rungs): R {
+  if (!hasRange(row)) return row
+  const { exerciseId, scaledReps: reps, targetWeight, ownedFit, ladder } = row
+  const weight = targetWeight ?? 0
+  const last = rungs.get(exerciseId)
+  const same = last?.weight === weight ? last : undefined
+  const slow = isDone(row, rungs) ? slowTempo(row.tempo) : undefined
+  // A slower way down starts again from the coach's reps
+  const isAsLast = !!same && (slow === undefined || same.slow)
+  const repsLast =
+    isAsLast && same.reps !== undefined ? repsToOpen(reps, row, same.reps) : undefined
+  // They reached the top last time: of this one, or of the one it takes over from
+  const before = ladder?.done?.at(-1)
+  const isDue = !!same?.isTopped || !!(before && rungs.get(before.exerciseId)?.isTopped)
+  const dose: FitDose = { reps, rpe: row.rpeTarget }
+  const next =
+    isDue && weight > 0 && ownedFit
+      ? nextWeightUp(dose, ownedFit.suggested, weight, row.unfitted?.raised)
+      : undefined
+  return {
+    ...row,
+    ...(slow !== undefined && { tempo: slow, ladder: { ...ladder, slow: true as const } }),
+    ...(repsLast !== undefined && { repsLast }),
+    ...(next !== undefined && next <= MAX_OWNED_LB && { nextWeight: next }),
+  }
+}

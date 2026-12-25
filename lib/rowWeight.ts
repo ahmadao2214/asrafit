@@ -1,6 +1,6 @@
 /** What a row says about its weight: the words, and what there is to draw. */
 import { fitsPlan } from '../convex/gearFit'
-import type { HomeWeights, OwnedWeights, WeightKind } from './homeRack'
+import { isFull, type HomeWeights, type OwnedWeights, type WeightKind } from './homeRack'
 import { LOAD_UNIT, rpeLabel, type PrescribedExercise } from './workoutScreens'
 
 export interface RowWeight {
@@ -14,11 +14,13 @@ export interface RowWeight {
   isPair: boolean
   /** The weight the lift wants, where theirs is too light for it. */
   plan?: number
+  /** The next one up, once their reps with this one are at the top. */
+  next?: number
 }
 
 export type WeightDetail = Pick<
   PrescribedExercise,
-  'targetWeight' | 'ownedFit' | 'eachHand' | 'rpeTarget' | 'isBodyweight'
+  'targetWeight' | 'ownedFit' | 'nextWeight' | 'eachHand' | 'rpeTarget' | 'isBodyweight'
 > & { weightKind?: WeightKind }
 
 export const weightText = (lb: number, isPair: boolean) =>
@@ -49,16 +51,27 @@ export function rowWeight(detail: WeightDetail | undefined): RowWeight | null {
     lb,
     isPair,
     plan,
+    next: detail.nextWeight,
   }
+}
+
+/** What an open row's shelf shows. */
+export interface Shelf {
+  kind: WeightKind
+  lb: number
+  isPair: boolean
+  plan?: number
+  next?: number
+  rack: OwnedWeights
 }
 
 /** Their weights of the kind a row takes, for its shelf. Null when there is no shelf to show. */
 export function shelfFor(
   weight: RowWeight | null,
   owned: HomeWeights | null | undefined
-): { kind: WeightKind; lb: number; isPair: boolean; plan?: number; rack: OwnedWeights } | null {
+): Shelf | null {
   if (!weight?.kind || !weight.lb) return null
-  const { kind, lb, isPair, plan } = weight
+  const { kind, lb, isPair, plan, next } = weight
   const rack = owned?.[kind]
-  return rack ? { kind, lb, isPair, plan, rack } : null
+  return rack ? { kind, lb, isPair, plan, next: isFull(rack) ? undefined : next, rack } : null
 }

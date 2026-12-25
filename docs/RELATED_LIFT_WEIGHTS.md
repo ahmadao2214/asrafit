@@ -74,6 +74,23 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 **For the coach to confirm.** Each is marked `[Coach]` in `gearFit.ts`: 20 as the most reps, also in Sharpen (6–20); the `HARDER` lists and their order; 35 lb for push-ups; 5 lb or 10% as one step, first-year adults included, and only where 5 reps are still there; only beginner's exercises as the harder ones on a first plan; no going over when the next one down is far off; a dumbbell row, not a reverse plank, for a pull-up; a changed exercise keeping its row's sets and rest.
 
+## When the weight can't grow
+
+`convex/ladder.ts` moves an athlete on who has no heavier weight to pick up. It only acts where a row has a range going up, and one thing changes at a time:
+
+1. **More reps.** The first set opens at what the first set reached last time, and Log Set asks how many the athlete did.
+2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there.
+3. **A harder exercise.** Every set at the most reps worth doing (20) brings the next harder one from the same list as above, or the next harder push-up. Any harder one will do here, however little.
+4. **A slower way down.** With no harder one left, 3 seconds to lower, and the reps start again. An exercise the athlete went back to does this too, and stays.
+
+- **Nothing is stored for the athlete.** How far they got is read back from their finished workouts, so a new weight that fits ends all of it.
+- **Every set has to be there**, with the weight the row showed. A skipped set, a lighter one or a missing one changes nothing.
+- **A raised plan isn't proven yet.** They did as much as the plan before it. So a weight above that one is given only the way any weight over a plan is: adults, one step, with 5 reps still there. At ages 14 to 17 it isn't given until they prove it.
+- **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. A tap adds it to their weights.
+- **In History** a lift whose weight hasn't gone up shows its reps instead: `15 → 18`.
+
+**For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.
+
 ## The ratios
 
 Each is the lift's own max over the parent's: the whole bar, or **one** dumbbell. The Confidence column says where it comes from:
@@ -149,6 +166,7 @@ The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, 
 - `convex/__tests__/phaseWeights.test.ts` does eight plans as shown, through the real start and finish functions, and fails if any of the 22 lifts gets lighter.
 - `convex/__tests__/homeWeights.test.ts` covers each rule for the weights an athlete owns, and reads them back on every screen's query.
 - `convex/__tests__/gearFit.test.ts` covers the reps, the changed exercises and the way back, from the workout screen through Start and Finish, with a check that ages 14 to 17 never get more than a lift wants.
+- `convex/__tests__/ladder.test.ts` climbs the ladder through the real start and finish functions.
 - `convex/__tests__/relatedLoads.test.ts` runs 108 athlete profiles at eight strengths and names any odd weight: a harder variation heavier than the easier one, or a beginner starting above an experienced adult.
 - The same file pins all 66 reviewed weights, so a changed ratio or dose that moves one fails there.
 - **Beta goal:** 7 in 10 first suggestions within 5 lb of what the athlete lifted. An exercise that misses gets a new ratio or goes back to effort.

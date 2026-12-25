@@ -4,7 +4,7 @@ url: ${VERIFY_URL}
 # Squat 55 lb. At home with one pair of 25s that is far too light, so the row
 # becomes Reverse Lunge with a range of reps. Swap has Goblet Squat first,
 # it takes the 25s too, and starting with it is remembered in the next workout's
-# sheet. The gym is as it was.
+# sheet. The first Log Set on a range asks for the reps. The gym is as it was.
 # An id with both a testID and a label matches either, so where the words matter
 # the id is the label alone.
 - runFlow: ../subflows/_evidence-start.yaml
@@ -128,11 +128,40 @@ url: ${VERIFY_URL}
 # The set in hand starts at the plan's reps and their weight
 - assertVisible: '.*25 lb.*'
 - takeScreenshot: 08-started
+# Reps in a range: only the athlete knows how many, so the first set asks
 - tapOn:
     id: 'execute-primary|Log Set'
 - extendedWaitUntil:
     visible:
-      id: 'execute-primary|Log Set.*|Skip Rest.*|Start .+'
+      id: execute-set-edit-reps-value
+      text: '12'
     timeout: 15000
-- takeScreenshot: 09-logged
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: 'execute-set-edit-reps-increment|More reps'
+- assertVisible:
+    id: execute-set-edit-reps-value
+    text: '15'
+- takeScreenshot: 09-how-many
+# Below the fold in a short window
+- runFlow:
+    when:
+      notVisible:
+        id: 'execute-set-edit-primary|Log Set, 15 reps.*'
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 57%
+          duration: 500
+- tapOn:
+    id: 'execute-set-edit-primary|Log Set, 15 reps.*'
+- extendedWaitUntil:
+    notVisible:
+      id: execute-set-edit-reps-value
+    timeout: 15000
+- assertVisible:
+    id: execute-set-1-done
+- takeScreenshot: 10-logged
 - runFlow: ../subflows/_evidence-stop.yaml

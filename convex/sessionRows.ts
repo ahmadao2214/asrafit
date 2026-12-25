@@ -64,6 +64,18 @@ export const unfittedLoadValidator = v.object({
   percent: v.optional(v.number()),
   /** The max it came from, while it is an estimate. */
   from: v.optional(estimatedFromValidator),
+  /** Their reps raised it over that estimate. */
+  raised: v.optional(v.literal(true)),
+})
+
+/**
+ * Where a row stands on the ladder (docs/RELATED_LIFT_WEIGHTS.md): `slow` with
+ * nothing harder left, and `done` the exercises they did the most reps of on the
+ * way here. Later workouts read it, so none of those comes back.
+ */
+export const ladderValidator = v.object({
+  slow: v.optional(v.literal(true)),
+  done: v.optional(v.array(v.object({ exerciseId: v.id('exercises'), weight: v.number() }))),
 })
 
 export const sessionRowValidator = v.object({
@@ -81,6 +93,8 @@ export const sessionRowValidator = v.object({
   // The other end of the reps, where the weight isn't the planned one (`RepsRange`)
   repsTo: v.optional(v.number()),
   repsFrom: v.optional(v.number()),
+  // Last time's reps with this weight, for the first set to open at
+  repsLast: v.optional(v.number()),
   restSeconds: v.number(),
   tempo: v.optional(v.string()),
   rpeTarget: v.optional(v.object({ min: v.number(), max: v.number() })),
@@ -139,6 +153,7 @@ export function rowsToSave(
     reps: row.scaledReps,
     repsTo: row.repsTo,
     repsFrom: row.repsFrom,
+    repsLast: row.repsLast,
     restSeconds: row.scaledRestSeconds,
     tempo: row.tempo,
     rpeTarget: row.rpeTarget && { min: row.rpeTarget.min, max: row.rpeTarget.max },
@@ -173,6 +188,7 @@ export const prescriptionOf = (
       suggested: { weight: row.targetWeight, source: row.loadSource, from: row.estimatedFrom },
     }),
   unfitted: row.unfitted,
+  ladder: row.ladder,
   // A lift done with a bar or dumbbells says which, even when it is the
   // bar: one that doesn't is from before the app asked
   eachHand: row.eachHand ?? (canSwapBarForPair(row.exercise?.slug) ? false : undefined),

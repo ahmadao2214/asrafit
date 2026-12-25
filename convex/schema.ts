@@ -8,6 +8,7 @@ import {
   sectionValidator,
   sessionRowValidator,
   suggestedLoadValidator,
+  ladderValidator,
   unfittedLoadValidator,
   warmupPhaseValidator,
 } from './sessionRows'
@@ -631,8 +632,9 @@ export default defineSchema({
         // Main lifts as prescribed at Start. No max on a row means no target
         // was available, even if the athlete adds a max during the workout.
         // `suggested` is the weight a related lift showed (suggestedLoads.ts),
-        // `unfitted` the plan behind it, which later workouts start from, and
-        // `eachHand` that its weight is one dumbbell's.
+        // `unfitted` the plan behind it, which later workouts start from,
+        // `ladder` how far they got with it, and `eachHand` that its weight is
+        // one dumbbell's.
         prescriptions: v.optional(
           v.array(
             v.object({
@@ -641,6 +643,7 @@ export default defineSchema({
               oneRepMax: v.optional(v.number()),
               suggested: v.optional(suggestedLoadValidator),
               unfitted: v.optional(unfittedLoadValidator),
+              ladder: v.optional(ladderValidator),
               eachHand: v.optional(v.boolean()),
               equipmentSkipped: v.optional(v.boolean()),
             })
