@@ -365,7 +365,7 @@ describe('web E2E job', () => {
     expect(shardJob.strategy['fail-fast']).toBe(false)
     expect(shardJob.strategy.matrix.shard).toBe('${{ fromJson(inputs.shards) }}')
 
-    expect(job.name).toBe('Web E2E (advisory)')
+    expect(job.name).toContain("|| 'Web E2E (advisory)'")
     expect(job.needs).toEqual(['e2e-plan', 'e2e-run'])
   })
 
