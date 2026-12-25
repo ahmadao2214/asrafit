@@ -82,6 +82,15 @@ describe('SessionRow (#447)', () => {
     )
   })
 
+  it('keeps "Needs" with its first word, except in large text, where a word would split', () => {
+    const note = (scale: number) =>
+      renderRow({ scale, supporting: '30 lb · Needs dumbbells or kettlebell' }).getByTestId(
+        'row-supporting'
+      ).props.children
+    expect(note(1)).toBe('30 lb · Needs\u00a0dumbbells or kettlebell')
+    expect(note(1.5)).toBe('30 lb · Needs dumbbells or kettlebell')
+  })
+
   it('stays one button that reads the name, the amount in words, then the note', () => {
     const onPress = jest.fn()
     const { getAllByRole } = renderRow({ onPress })

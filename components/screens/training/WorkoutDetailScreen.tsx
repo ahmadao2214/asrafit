@@ -17,6 +17,7 @@ import {
   Supporting,
   SystemThemeProvider,
   TextAction,
+  useFontScale,
   useSystemRoles,
 } from '../../system'
 import {
@@ -25,7 +26,7 @@ import {
   WorkoutEquipment,
   type WorkoutEquipmentProps,
 } from './WorkoutEquipment'
-import { ExercisePicture } from './ExercisePicture'
+import { ExercisePicture, ROW_PICTURE } from './ExercisePicture'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { MaxSheet, type MaxSheetProps } from '../record/MaxSheet'
@@ -97,6 +98,7 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
+  const fontScale = useFontScale()
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
@@ -121,8 +123,9 @@ export function SessionRow({
         <Body fontWeight="600">{title}</Body>
         {supporting ? (
           <Supporting numeric testID={`${testID}-supporting`}>
-            {/* A long weight pushes the needs to a second line: break before "Needs", not after */}
-            {supporting.replace(' · Needs ', ' · Needs\u00a0')}
+            {/* A long weight pushes the needs to a second line: break before "Needs", not after.
+                In large text the line is too narrow for that, and a word would split. */}
+            {fontScale > 1 ? supporting : supporting.replace(' · Needs ', ' · Needs\u00a0')}
           </Supporting>
         ) : null}
       </WordsAndValue>
@@ -391,8 +394,8 @@ function WorkoutDetailInner({
                   <EquipmentNote
                     change={change}
                     disabled={starting}
-                    // Lines up with the title
-                    indent={reordering ? DRAG_STRIP_WIDTH : 16}
+                    // Lines up with the title, past the picture and the gap after it
+                    indent={(reordering ? DRAG_STRIP_WIDTH : 16) + ROW_PICTURE + 12}
                   />
                 ) : null}
               </SessionRow>

@@ -79,11 +79,7 @@ function ReviewRow({
           align="flex-start"
           testID={`${testID}-lift-${lift.id}-words`}
           value={
-            done ? (
-              <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
-                <Check size={18} color={roles.words} />
-              </YStack>
-            ) : (
+            done ? null : (
               <Body fontWeight="600" testID={`${testID}-lift-${lift.id}-status`}>
                 {lift.status}
               </Body>
@@ -105,6 +101,12 @@ function ReviewRow({
             </Supporting>
           ) : null}
         </WordsAndValue>
+        {/* The check is small enough to keep its place on the right in any text size */}
+        {done ? (
+          <YStack aria-hidden testID={`${testID}-lift-${lift.id}-done`}>
+            <Check size={18} color={roles.words} />
+          </YStack>
+        ) : null}
       </XStack>
     </ListCard>
   )

@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
 import { pictureLayers } from '../../jest/pictureLayers'
@@ -243,6 +243,14 @@ describe('A History session review', () => {
     expect(
       getByTestId('workout-review-lift-goblet_squat-0-done', { includeHiddenElements: true })
     ).toBeTruthy()
+    // "Skipped" may go under the name in large text; the check keeps its place on the right
+    const wraps = (row: string) => within(getByTestId(`workout-review-lift-${row}-words`))
+    expect(wraps('hip_90_90-1').getByText('Skipped')).toBeTruthy()
+    expect(
+      wraps('goblet_squat-0').queryByTestId('workout-review-lift-goblet_squat-0-done', {
+        includeHiddenElements: true,
+      })
+    ).toBeNull()
   })
 
   it('opens the log with no plan lines when the workout was removed', () => {
