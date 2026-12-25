@@ -56,9 +56,22 @@ const draws = (ms = 200) => {
   wait(ms)
   return mockCanvasCalls().length > 0
 }
+/** Waits until nothing is drawn any more, or as long as any play may last. */
+const rest = () => {
+  for (let i = 0; i < 28 && draws(500); i++);
+}
+
+/** The longest step the picture takes at once: every frame costs a real drawing. */
+const FRAME_MS = 50
 
 beforeEach(() => {
   jest.useFakeTimers()
+  jest
+    .spyOn(globalThis, 'requestAnimationFrame')
+    .mockImplementation(
+      (tick) => setTimeout(() => tick(performance.now()), FRAME_MS) as unknown as number
+    )
+  jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => clearTimeout(id!))
   recordMockCanvasCalls(true)
   jest.clearAllMocks()
   mockReduced.value = false
@@ -67,6 +80,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   recordMockCanvasCalls(false)
+  jest.restoreAllMocks()
   jest.useRealTimers()
 })
 
@@ -165,7 +179,7 @@ describe('playing with it', () => {
     finger('responderRelease', 60)
     expect(draws()).toBe(true)
     expect(mockTick).toHaveBeenCalled()
-    wait(14_000)
+    rest()
     expect(draws()).toBe(false)
   })
 
@@ -188,7 +202,7 @@ describe('playing with it', () => {
     // Still held, so it still burns
     expect(draws()).toBe(true)
     finger('responderRelease', 9000)
-    wait(14_000)
+    rest()
     expect(draws()).toBe(false)
   })
 
@@ -202,7 +216,7 @@ describe('playing with it', () => {
     mockFocused.value = true
     rerender(picture())
     expect(draws()).toBe(true)
-    wait(14_000)
+    rest()
     expect(draws()).toBe(false)
   })
 
@@ -252,7 +266,6 @@ describe('playing with it', () => {
         .mockImplementation(((answer: (...box: number[]) => void) =>
           answer(0, 0, 390, 300)) as never)
     })
-    afterEach(() => jest.restoreAllMocks())
 
     it('is drawn over all of it while somebody plays, and follows a page that scrolls', async () => {
       render(picture({ room }))
@@ -266,7 +279,7 @@ describe('playing with it', () => {
       wait(400)
       await settle()
       expect(stageTop()).toBe(-30)
-      wait(14_000)
+      rest()
       expect(stageTop()).toBeNull()
     })
 
