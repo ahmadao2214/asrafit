@@ -217,6 +217,8 @@ export interface SystemSheetProps {
   titleRole?: 'section' | 'display'
   /** The title itself, for moving focus to it when the sheet's content changes. */
   titleRef?: RefObject<ViewInstance | null>
+  /** A control before the title, such as a way back to the sheet's last page. */
+  headerLead?: ReactNode
   /** Optional trailing header control (e.g. a text-only Close button). */
   headerAction?: ReactNode
   /** Snap points when the software keyboard is hidden. Default `[55]`. */
@@ -262,6 +264,7 @@ export function SystemSheet({
   title,
   titleRole = 'section',
   titleRef,
+  headerLead,
   headerAction,
   snapPoints = DEFAULT_SNAP_POINTS,
   fitContentUpTo,
@@ -612,6 +615,7 @@ export function SystemSheet({
 
       {title || headerAction ? (
         <XStack items="center" justify="space-between" gap="$3" pb="$3">
+          {headerLead ?? null}
           {title && titleRole === 'display' ? (
             <Display
               ref={titleRef as never}

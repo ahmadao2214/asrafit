@@ -268,6 +268,8 @@ export interface SegmentedProps<T extends string> {
    * segments beside other controls (Week | Month). Labels never wrap.
    */
   fitContent?: boolean
+  /** The least a segment is tall, and wide with `fitContent`. */
+  minTouch?: number
   disabled?: boolean
   testID: string
 }
@@ -287,6 +289,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   fitContent = false,
+  minTouch = MIN_TOUCH,
   disabled = false,
   testID,
 }: SegmentedProps<T>) {
@@ -320,8 +323,8 @@ export function Segmented<T extends string>({
             onPress={() => pick?.(option.value)}
             {...spaceActivates(pick ? () => pick(option.value) : undefined)}
             style={({ pressed }): ViewStyle => ({
-              ...(fitContent ? { flexGrow: 1, flexShrink: 0 } : { flex: 1 }),
-              minHeight: MIN_TOUCH,
+              ...(fitContent ? { flexGrow: 1, flexShrink: 0, minWidth: minTouch } : { flex: 1 }),
+              minHeight: minTouch,
               // Equal segments centre their label, so padding only guards the edges:
               // "Bodyweight" fits a third of a 360-point phone
               paddingHorizontal: fitContent ? 14 : 4,
