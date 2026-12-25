@@ -1,6 +1,6 @@
 # Suggested weights for related lifts
 
-An athlete can enter a max for three lifts: back squat, bench press and trap bar deadlift. This gives the exercises close to those three a starting weight. Decided with Azhar on 2026-12-23. Greg reviews the ratios by testing the build, and nothing ships before he approves.
+An athlete can enter a max for three lifts: back squat, bench press and trap bar deadlift. This gives the exercises close to those three a starting weight. Decided on 2026-12-23. A coach has since reviewed the weights, and 14 of the 22 ratios changed.
 
 The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies them to a workout.
 
@@ -28,38 +28,74 @@ Two limits: only the last 60 finished workouts are searched for a logged weight,
 
 ## The ratios
 
-Each is the lift's own max over the parent's: the whole bar, or **one** dumbbell. Where studies measured it, we take the low end. **Judgment** means no study was found, so those need Greg most.
+Each is the lift's own max over the parent's: the whole bar, or **one** dumbbell. The Confidence column says where it comes from:
+
+- **Coach**: set from the coach review below, not from a study's low end. The studies are listed for comparison. Dumbbell bench press is now above what they measured, and the split squat, the lunges and the step-up are below it.
+- **High, Medium, Low**: how well the studies support it. We take the low end of what they found, or less.
+- **Judgment**: no study was found.
+
+The coach reviewed the lifts not marked Coach too, and their ratios stayed.
 
 | Lift | Ratio | Confidence | Where it comes from |
 | --- | --- | --- | --- |
 | **From bench press** | | | |
-| Dumbbell bench press | 0.415 each hand | High | 17% less than the bar in 12 trained men ([Saeterbakken 2011](https://pubmed.ncbi.nlm.nih.gov/21225489/)); 0.42 in [van den Tillaar 2012](https://pubmed.ncbi.nlm.nih.gov/22158100/) |
+| Dumbbell bench press | 0.45 each hand | Coach | Was 0.415. Studies: 17% less than the bar in 12 trained men ([Saeterbakken 2011](https://pubmed.ncbi.nlm.nih.gov/21225489/)); 0.42 in [van den Tillaar 2012](https://pubmed.ncbi.nlm.nih.gov/22158100/) |
 | Close-grip bench press | 0.90 | High | 0.94 ([Lockie 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5765782)) and 0.95 ([Lockie 2018](https://www.mdpi.com/2075-4663/6/3/97)), taken down a little |
-| Incline bench press | 0.78 | Medium | 30° bench, 30 trained adults ([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7579505)). It was 0.88 at 15° and 0.71 at 45° |
-| Incline dumbbell press | 0.32 each hand | Low | The incline and dumbbell ratios multiplied |
-| Single-arm dumbbell bench press | 0.38 | Low | Worked out from reps with one arm and two in 40 football players ([Heinecke 2021](https://pubmed.ncbi.nlm.nih.gov/33666593/)) |
-| Single-arm floor press | 0.38 | Judgment | As the single-arm bench press |
-| Single-arm rotational bench press | 0.30 | Judgment | |
+| Incline bench press | 0.815 | Coach | Was 0.78, measured on a 30° bench in 30 trained adults ([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC7579505)), with 0.88 at 15° and 0.71 at 45° |
+| Incline dumbbell press | 0.35 each hand | Coach | Was 0.32, the old incline and dumbbell ratios multiplied |
+| Single-arm dumbbell bench press | 0.425 | Coach | Was 0.38, worked out from reps with one arm and two in 40 football players ([Heinecke 2021](https://pubmed.ncbi.nlm.nih.gov/33666593/)) |
+| Single-arm floor press | 0.38 | Judgment | What the single-arm bench press had before the review |
+| Single-arm rotational bench press | 0.34 | Coach | Was 0.30, judgment |
 | **From back squat** | | | |
 | Front squat | 0.71 | Medium | 25 trained men ([Sinclair 2016](https://wnus.usz.edu.pl/cejssm/file/article/download/1297.pdf)). Coaches often use 0.80–0.85 |
-| Bulgarian split squat | 0.25 each hand | Low | 0.50 to 0.70 with a bar ([low](https://pmc.ncbi.nlm.nih.gov/articles/PMC13070802), [high](https://pmc.ncbi.nlm.nih.gov/articles/PMC12597917)), split over two dumbbells |
-| Reverse lunge, walking lunge | 0.25 each hand | Low | Lunges in general, about 0.52 to 0.71 ([Ebben 2008](https://pubmed.ncbi.nlm.nih.gov/18978614/), [Wong 2010](https://pubmed.ncbi.nlm.nih.gov/20838250/)) |
-| Step-up | 0.25 each hand | Low | 0.50 to 0.74 with a bar, the same two studies |
-| Goblet squat | 0.30 | Judgment | |
-| Deficit reverse lunge | 0.20 each hand | Judgment | |
-| Lateral lunge | 0.15 | Judgment | |
+| Bulgarian split squat | 0.225 each hand | Coach | Was 0.25. Studies: 0.50 to 0.70 with a bar ([low](https://pmc.ncbi.nlm.nih.gov/articles/PMC13070802), [high](https://pmc.ncbi.nlm.nih.gov/articles/PMC12597917)), split over two dumbbells |
+| Reverse lunge, walking lunge | 0.225 each hand | Coach | Was 0.25. Studies: lunges in general, about 0.52 to 0.71 ([Ebben 2008](https://pubmed.ncbi.nlm.nih.gov/18978614/), [Wong 2010](https://pubmed.ncbi.nlm.nih.gov/20838250/)) |
+| Step-up | 0.225 each hand | Coach | Was 0.25. Studies: 0.50 to 0.74 with a bar, the same two studies |
+| Goblet squat | 0.32 | Coach | Was 0.30, judgment |
+| Deficit reverse lunge | 0.195 each hand | Coach | Was 0.20, judgment |
+| Lateral lunge | 0.14 | Coach | Was 0.15, judgment |
 | Lateral step-up | 0.12 each hand | Judgment | |
 | **From trap bar deadlift** | | | |
-| Conventional deadlift | 0.87 | High | 0.87 with high handles ([Lockie 2018](https://pubmed.ncbi.nlm.nih.gov/28394830/)) to 1.00 ([Camara 2016](https://pubmed.ncbi.nlm.nih.gov/26840440/)) |
+| Conventional deadlift | 0.88 | Coach | Was 0.87. Studies: 0.87 with high handles ([Lockie 2018](https://pubmed.ncbi.nlm.nih.gov/28394830/)) to 1.00 ([Camara 2016](https://pubmed.ncbi.nlm.nih.gov/26840440/)) |
 | Hip thrust | 0.80 | Low | A study of untrained men works out near 1.1 ([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6914863)). Held well under it |
 | Romanian deadlift | 0.65 | Judgment | No study tested both |
 | Single-leg RDL | 0.18 | Low | [Ebben 2010](https://pubmed.ncbi.nlm.nih.gov/20072071/) works out near 0.34 in total. One dumbbell and balance limit it first |
 | Kickstand RDL | 0.17 each hand | Judgment | |
-| Single-leg deadlift | 0.12 each hand | Judgment | |
+| Single-leg deadlift | 0.115 each hand | Coach | Was 0.12, judgment |
 
 **What the evidence doesn't cover.** Nearly all of it is young trained men. In Ebben 2010 a squat max did not predict hamstring lifts for the 13 women at all, and only one study here tested teenagers. Studies disagree on whether single-leg lifts are predicted less well than two-leg ones (Ebben 2008 says yes, Wong 2010 no), so the 10% off for one-sided lifts is caution, not a finding.
+
+## The coach review
+
+The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, Train and Sharpen, for an athlete aged 18–35 with 2–5 years of training, a 275 lb squat, a 180 lb bench press and a 335 lb trap bar deadlift. The marks came without target weights. The new ratios are ours: the smallest step that satisfies the marks.
+
+| Lift | Build | Train | Sharpen |
+| --- | --- | --- | --- |
+| Dumbbell bench press | 50 → 55 | 50 → 55 | 60 → 65 |
+| Incline bench press | 90 → 95 | 95 → 100 | 105 → 110 |
+| Incline dumbbell press | 40 → 45 | 40 → 45 | 45 → 50 |
+| Single-arm dumbbell bench press | 40 → 45 | 45 → 50 | 45 → 55 |
+| Single-arm rotational bench press | 30 → 35 | 35 → 40 | 35 → 40 |
+| Goblet squat | 50 → 55 | 55 → 60 | 65 → 70 |
+| Bulgarian split squat, reverse lunge, walking lunge, step-up | 40 → 35 | 45 → 40 | 50 → 45 |
+| Deficit reverse lunge | 35 → 30 | 35 | 40 → 35 |
+| Lateral lunge | 25 → 20 | 25 | 30 → 25 |
+| Conventional deadlift | 185 → 190 | 200 → 205 | 215 → 220 |
+| Single-leg deadlift | 25 → 20 | 25 | 25 |
+
+**Six of the 66 marks are not met.** Each lift has one ratio for all three phases (rule 2), and no single ratio satisfies all three marks on these lifts:
+
+| Lift | Phase | The mark | Now |
+| --- | --- | --- | --- |
+| Hip thrust | Build | 170 is heavy | 170 |
+| Lateral step-up | Train | 20 is heavy | 20 |
+| Front squat | Sharpen | 145 is light | 145 |
+| Conventional deadlift | Build | 185 was right | 190 |
+| Deficit reverse lunge | Sharpen | 40 was right | 35 |
+| Lateral lunge | Sharpen | 30 was right | 25 |
 
 ## Checks
 
 - `convex/__tests__/relatedLoads.test.ts` runs 108 athlete profiles at eight strengths and names any odd weight: a harder variation heavier than the easier one, or a beginner starting above an experienced adult.
+- The same file pins all 66 reviewed weights, so a changed ratio or dose that moves one fails there.
 - **Beta goal:** 7 in 10 first suggestions within 5 lb of what the athlete lifted. An exercise that misses gets a new ratio or goes back to effort.
