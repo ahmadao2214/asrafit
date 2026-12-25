@@ -6,6 +6,7 @@ import {
   StreakPlay,
   moveOf,
   streakColors,
+  streakIsEmpty,
   streakLabel,
   streakLook,
   streakPicture,
@@ -27,9 +28,6 @@ const streak = (weeks: number, fire: Fire, trained = 0, toKeep = 2): Streak => (
 
 describe('what the streak says', () => {
   it.each([
-    [streak(0, 'unlit', 0, 1), 'One more lights it', undefined],
-    [streak(0, 'unlit', 1, 3), 'Two more light it', undefined],
-    [streak(0, 'unlit', 0, 4), 'Four more light it', undefined],
     [streak(1, 'burning'), '1 week', undefined],
     [streak(30, 'burning'), '30 weeks', undefined],
     [streak(6, 'low'), '6 weeks', 'Train or it goes out'],
@@ -37,9 +35,25 @@ describe('what the streak says', () => {
     [streak(6, 'low', 1), '6 weeks', 'One more keeps it'],
     [streak(6, 'low', 1, 3), '6 weeks', 'Two more keep it'],
     [streak(0, 'out'), 'Light it again', undefined],
-    [streak(0, 'out', 1), 'One more lights it', undefined],
   ])('%j', (given, count, risk) => {
     expect(streakWords(given)).toEqual(risk ? { count, risk } : { count })
+  })
+
+  it('says nothing beside the marks before the first week, or while lighting it again', () => {
+    expect(streakWords(streak(0, 'unlit', 0, 3))).toEqual({})
+    expect(streakWords(streak(0, 'unlit', 1, 3))).toEqual({})
+    expect(streakWords(streak(0, 'out', 1))).toEqual({})
+  })
+
+  it('is empty only with nothing kept and nothing trained this week', () => {
+    expect(streakIsEmpty(streak(0, 'unlit', 0))).toBe(true)
+    for (const some of [
+      streak(0, 'unlit', 1),
+      streak(0, 'out', 0),
+      streak(0, 'held', 0),
+      streak(6, 'burning', 0),
+    ])
+      expect(streakIsEmpty(some)).toBe(false)
   })
 
   it('says it is on hold, with the number when there is one', () => {
@@ -51,7 +65,8 @@ describe('what the streak says', () => {
 
   it('reads as one line', () => {
     expect(streakLabel(streak(6, 'low'))).toBe('Streak: 6 weeks. Train or it goes out')
-    expect(streakLabel(streak(0, 'unlit', 1))).toBe('One more lights it')
+    expect(streakLabel(streak(0, 'unlit', 1))).toBe('Streak: 1 day trained this week')
+    expect(streakLabel(streak(0, 'out', 2, 3))).toBe('Streak: 2 days trained this week')
   })
 })
 

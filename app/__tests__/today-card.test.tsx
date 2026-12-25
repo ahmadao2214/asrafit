@@ -433,12 +433,18 @@ describe('Today route', () => {
     expect(track).not.toHaveBeenCalled()
   })
 
-  describe("while today's session or unlocked phases are loading", () => {
-    it.each([
-      ['the session for the template', () => (mockSessionForTemplate = undefined)],
-      ['the calendar', () => (mockCalendarValue = undefined)],
-    ])('holds Start Workout until %s has loaded', async (_label, setLoading) => {
-      setLoading()
+  describe("while today's session or the calendar is loading", () => {
+    it('shows no board before the calendar says whether there is a streak on it', () => {
+      mockCalendarValue = undefined
+      const { getByTestId, queryByTestId } = render(<AthleteDashboard />, {
+        wrapper: AllTheProviders,
+      })
+      expect(getByTestId('today-loading')).toBeTruthy()
+      expect(queryByTestId('today-workout-card')).toBeNull()
+    })
+
+    it('holds Start Workout until the session for the template has loaded', async () => {
+      mockSessionForTemplate = undefined
       const { getByTestId } = render(<AthleteDashboard />, { wrapper: AllTheProviders })
       const primary = getByTestId('today-primary')
       expect(primary).toHaveTextContent('Start Workout')

@@ -85,14 +85,6 @@ export function blob(pen: Pen, points: readonly Point[], color: string) {
   pen.fill()
 }
 
-export function line(pen: Pen, points: readonly Point[], width: number, color: string) {
-  pen.strokeStyle = color
-  pen.lineWidth = width
-  pen.beginPath()
-  points.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)))
-  pen.stroke()
-}
-
 export function oval(pen: Pen, x: number, y: number, rx: number, ry: number, color: string) {
   pen.fillStyle = color
   pen.beginPath()

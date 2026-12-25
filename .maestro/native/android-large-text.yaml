@@ -27,7 +27,7 @@ appId: com.offseason.asrafit
     id: first-run-primary-cta
 # Basketball asks a position once the backend has the workouts for it (#499).
 - extendedWaitUntil:
-    visible: "What do you play most\\?|When is your first game\\?"
+    visible: "What do you play most\\?|What date are you training for\\?"
     timeout: 30000
 - runFlow:
     when:
@@ -39,7 +39,7 @@ appId: com.offseason.asrafit
       - tapOn:
           id: first-run-primary-cta
 - extendedWaitUntil:
-    visible: "When is your first game?"
+    visible: "What date are you training for?"
     timeout: 30000
 - scrollUntilVisible:
     element:
