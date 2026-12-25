@@ -398,6 +398,29 @@ describe('with a second phone', () => {
     expect((await doc(a, id)).exercises).toHaveLength((await doc(a, id)).rows!.length)
   })
 
+  it.each(['updateProgress', 'pauseSession', 'completeSession'] as const)(
+    'keeps an added exercise in its place when that phone sends its own order (%s)',
+    async (name) => {
+      const a = await athlete()
+      const id = await start(a, 0)
+      const [first, second, ...rest] = (await doc(a, id)).rows!.flatMap((row, i) =>
+        row.section === 'warmup' ? [] : [i]
+      )
+      await (await phone(a, id)).change({ type: 'ADD', slug: 'side_plank' })
+      const added = (await doc(a, id)).rows!.length - 1
+      await a.t.run((ctx) =>
+        ctx.db.patch(id, { exerciseOrder: [first, second, rest[0], added, ...rest.slice(1)] })
+      )
+      await a.me.mutation(api.gppWorkoutSessions[name], {
+        sessionId: id,
+        exercises: (await doc(a, id)).exercises,
+        exerciseOrder: [second, first, ...rest],
+      })
+      const now = (await doc(a, id)).exerciseOrder
+      expect(now).toEqual([second, first, rest[0], added, ...rest.slice(1)])
+    }
+  )
+
   it('says so when a set was logged there for an exercise that is gone', async () => {
     const a = await athlete()
     const id = await start(a, 0)

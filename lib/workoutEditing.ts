@@ -7,6 +7,7 @@ import {
   openingDraft,
   onServer,
   syncStep,
+  unsavedIn,
   type DraftSync,
   type Kept,
   type ServerDraft,
@@ -71,6 +72,8 @@ export interface ServerWorkout extends ServerDraft {
   first: Draft
   /** What they own. Null for nothing saved, undefined from an older backend. */
   homeWeights?: HomeWeights | null
+  /** It is finished: doing it again opens on the plan every time. */
+  isRepeat: boolean
 }
 
 export interface Editing {
@@ -83,6 +86,8 @@ export interface Editing {
   homeWeights?: HomeWeights | null
   screen: WorkoutScreenState
   sync: DraftSync
+  /** Changes to a repeat go with its start. They are neither saved nor kept for another visit. */
+  isRepeat: boolean
   /** Why the workout isn't as the athlete left it. Goes with their next change. */
   notice: string
 }
@@ -106,7 +111,8 @@ const noteOf = (why: keyof typeof NOTES | null) => (why ? NOTES[why] : '')
 export function openEditing(server: ServerWorkout, device: string, kept: Kept | null): Editing {
   const workout: Workout = { athlete: server.athlete, places: plansIn(server) }
   // Kept in a place the server didn't send: there is nothing to work its rows out from
-  const usable = kept && workout.places[placeKey(kept.draft.place)] ? kept : null
+  const usable =
+    !server.isRepeat && kept && workout.places[placeKey(kept.draft.place)] ? kept : null
   const { draft, sync, note } = openingDraft(workout, device, server, server.first, usable)
   return {
     workout,
@@ -116,6 +122,7 @@ export function openEditing(server: ServerWorkout, device: string, kept: Kept | 
     homeWeights: server.homeWeights,
     screen: openWorkout(draft),
     sync,
+    isRepeat: server.isRepeat,
     notice: noteOf(note),
   }
 }
@@ -159,6 +166,7 @@ function fromServer(editing: Editing, server: ServerWorkout, device: string): Ed
     old: old.filter((key) => !plans[key]),
     planKey: server.planKey,
     homeWeights: server.homeWeights,
+    isRepeat: server.isRepeat,
   }
   const news = onServer(
     next.workout,
@@ -186,11 +194,15 @@ export function editingStep(editing: Editing, event: EditingEvent): Editing {
     case 'DO':
       return onScreen(editing, event.event)
     case 'SYNC':
+      if (editing.isRepeat && event.event.type === 'SEND') return editing
       return { ...editing, sync: syncStep(editing.sync, event.event) }
     case 'SERVER':
       return fromServer(editing, event.server, event.device)
   }
 }
+
+/** The change to save, and to keep on the phone until it is. */
+export const toSave = ({ isRepeat, sync }: Editing) => (isRepeat ? null : unsavedIn(sync))
 
 /** What a start sends: the draft, and the rows the athlete is looking at. */
 export const startOf = ({ workout, planKey, sync, screen: { draft } }: Editing) => ({

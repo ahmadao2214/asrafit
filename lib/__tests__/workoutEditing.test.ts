@@ -53,6 +53,7 @@ const server = (over: Partial<ServerWorkout> = {}): ServerWorkout => ({
   planKey: 'plan',
   places: [placeOf(GYM)],
   first: planDraft(GYM),
+  isRepeat: false,
   saved: null,
   ...over,
 })

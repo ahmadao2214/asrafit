@@ -616,6 +616,46 @@ describe('where a draft goes', () => {
 const readDay = (a: Athlete, day = 1) =>
   a.t.query(internal.chatHands.readDay, { clerkId: 'clerk_load', slot: DAY(day) })
 
+describe('doing a finished workout again', () => {
+  it('opens on the plan each time, whatever a repeat changed', async () => {
+    const a = await athlete()
+    const plan = await open(a)
+    expect(plan.isRepeat).toBe(false)
+    await finish(a, (await startWith(a, plan, planDraft(GYM_SETUP))).sessionId, {
+      goblet_squat: [[40, 8]],
+    })
+    const page = await open(a)
+    expect(page).toMatchObject({ isRepeat: true, saved: null })
+    const draft = changed(page, planDraft(GYM_SETUP), { type: 'REMOVE', id: 'pull_up' })
+    const { sessionId } = await startWith(a, page, draft)
+    const { rows, redo } = await sessionOf(a, sessionId)
+    expect([redo, rows!.filter((row) => row.dropped).length]).toEqual([true, 1])
+    await a.me.mutation(api.gppWorkoutSessions.abandonSession, { sessionId })
+    // Changed and never started, or a save from before the finish that had no connection
+    expect(await save(a, page, draft)).toEqual({ saved: false, why: 'gone', version: 0 })
+    expect((await open(a)).saved).toBeNull()
+    expect(await drafts(a)).toEqual([])
+  })
+})
+
+describe('starting a workout another phone already started', () => {
+  it('says whether it runs with the changes sent', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, planDraft(GYM_SETUP), ...EDITS)
+    const { sessionId, isAsSent } = await startWith(a, page, draft)
+    expect(isAsSent).toBe(true)
+    expect(await startWith(a, page, draft)).toMatchObject({ sessionId, isAsSent: true })
+    for (const edit of [
+      { type: 'REMOVE', id: 'pull_up' },
+      { type: 'MOVE', id: 'reverse_lunge', by: 1 },
+    ] as const) {
+      const other = changed(page, draft, edit)
+      expect(await startWith(a, page, other)).toMatchObject({ sessionId, isAsSent: false })
+    }
+  })
+})
+
 describe('an app from before rows could be left out', () => {
   it('cannot bring a lift the athlete took out back into the review', async () => {
     const a = await athlete()

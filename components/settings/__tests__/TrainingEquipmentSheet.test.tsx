@@ -178,6 +178,16 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a tapped weight when they leave the rack without Done, for Save changes to send', async () => {
+    const view = render(<Profile />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, rack(25))
+    press(view, 'profile-weights-back')
+    expect(view.getByLabelText('Dumbbells, 25 lb pair')).toBeTruthy()
+    await saveIt(view)
+    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) } }]])
+  })
+
   it('fills a set under a sliding finger, and the click that ends it changes nothing', () => {
     jest.useFakeTimers()
     const view = render(<Profile />)
