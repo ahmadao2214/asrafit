@@ -59,13 +59,15 @@ export interface WorkoutSource {
   /** By id and by slug. */
   exercises: ReadonlyMap<string, Exercise>
   maxes: Readonly<Record<string, number>>
+  /** Where the athlete trains when they pick no place for this workout. */
+  usualPlace: EquipmentSetup | undefined
 }
 
 export const loadLibrary = (ctx: QueryCtx) => ctx.db.query('exercises').collect()
 
 export function sourceOf(
   from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library'> & {
-    program: Pick<Doc<'user_programs'>, 'skillLevel'>
+    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'equipmentSetup'>
     maxes?: WorkoutSource['maxes']
   }
 ): WorkoutSource {
@@ -76,7 +78,16 @@ export function sourceOf(
       [exercise.slug, exercise] as const,
     ])
   )
-  return { user, template, profile, library, exercises, maxes, skillLevel: program.skillLevel }
+  return {
+    user,
+    template,
+    profile,
+    library,
+    exercises,
+    maxes,
+    skillLevel: program.skillLevel,
+    usualPlace: program.equipmentSetup,
+  }
 }
 
 type DosedRow = ReturnType<typeof dosedRows>[number]
@@ -255,6 +266,8 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
   const result = [...planned, ...added]
   return {
     rows: result,
+    /** The draft's name for each row. */
+    ids: [...at.keys()],
     sourceIds: result.map((row, i) => source.template.exercises[i]?.exerciseId ?? row.exerciseId),
     order: mainRows(rows)
       .filter((row) => row.sets > 0)
@@ -293,10 +306,20 @@ export function requireEditedRows(source: WorkoutSource, edited: Edited) {
  * minutes the workout screen's clock shows. Null without a draft.
  */
 export function draftedWorkout(source: WorkoutSource, saved: Doc<'workout_drafts'> | null) {
-  if (!saved || isPlan(saved.draft)) return null
+  if (!saved) return null
+  const isUsualPlace =
+    placeKey(workoutEquipment(source.user, saved.draft.place).setup) ===
+    placeKey(workoutEquipment(source.user, source.usualPlace).setup)
+  if (isPlan(saved.draft) && isUsualPlace) return null
   const workout = workoutIn(source, [saved.draft.place])
   const draft = draftNow(workout, saved, planKeyOf(source))
-  return { ...editedRows(source, workout, draft), minutes: minutesShown(workout, draft) }
+  return {
+    ...editedRows(source, workout, draft),
+    minutes: minutesShown(workout, draft),
+    draft,
+    /** Every main row in the order shown, the ones left out too, for a new order. */
+    mainIds: mainRows(rowsOf(workout, draft)).map((row) => row.id),
+  }
 }
 
 // ── What the workout screen reads and saves ────────────────────────────────
@@ -425,7 +448,8 @@ export const forWorkout = query({
 /**
  * Saves a draft. `baseVersion` is the version it was made from, 0 for none.
  * Another device that saved since wins: this save changes nothing, and the
- * screen gets the newer draft from `forWorkout`.
+ * screen gets the newer draft from `forWorkout`. `gone`: the draft it was made
+ * from is no longer there, so its workout was finished or its block ended.
  */
 export const save = mutation({
   args: {
@@ -451,6 +475,9 @@ export const save = mutation({
 
     const stored = await draftIn(ctx, program, slot, template)
     const version = stored?.version ?? 0
+    // Finished, or gone at a check-in, since this one was made
+    if (!stored && args.baseVersion > 0)
+      return { saved: false as const, why: 'gone' as const, version }
     if (version !== args.baseVersion && stored?.savedBy !== args.device) {
       return { saved: false as const, why: 'newer draft' as const, version }
     }

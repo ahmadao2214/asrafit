@@ -819,6 +819,7 @@ export function isMainRecord(session: Doc<'gpp_workout_sessions'>, index: number
   const record = session.exercises[index]
   if (!record) return false
   if (record.sets.some(isLoggedSet)) return true
+  if (session.rows?.[index]?.dropped) return false
   if (session.exerciseOrder?.includes(index)) return true
   return !(record.completed && record.skipped)
 }
@@ -1397,8 +1398,12 @@ export async function writeExerciseOrder(
     throw new Error('Cannot update a completed or abandoned session')
   }
 
-  await ctx.db.patch(session._id, { exerciseOrder })
+  await ctx.db.patch(session._id, { exerciseOrder: orderToSave(session, exerciseOrder) })
 }
+
+/** An app from before rows could be left out puts them back in the order it sends. */
+const orderToSave = (session: Doc<'gpp_workout_sessions'>, order: number[]) =>
+  order.filter((index) => !session.rows?.[index]?.dropped)
 
 /**
  * Claim the start in the write that first saves a logged set. Only the
@@ -1661,7 +1666,7 @@ export const completeSession = mutation({
       status: 'completed',
       pausedAt: undefined,
       pauseReason: undefined,
-      ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
+      ...(args.exerciseOrder && { exerciseOrder: orderToSave(session, args.exerciseOrder) }),
     })
 
     const slot = session.scalingSnapshot?.slotKey
@@ -1728,7 +1733,7 @@ export const pauseSession = mutation({
       pausedAt,
       pauseReason: 'exit',
       lastActiveAt: now,
-      ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
+      ...(args.exerciseOrder && { exerciseOrder: orderToSave(session, args.exerciseOrder) }),
     })
     // The pause it wrote: a workout screen whose Exit timed out and landed
     // late claims this one to end, before its session query reads it
@@ -1868,7 +1873,7 @@ export const abandonSession = mutation({
     await ctx.db.patch(args.sessionId, {
       status: 'abandoned',
       ...(await setLogPatch(ctx, session, args)),
-      ...(args.exerciseOrder ? { exerciseOrder: args.exerciseOrder } : {}),
+      ...(args.exerciseOrder && { exerciseOrder: orderToSave(session, args.exerciseOrder) }),
     })
 
     return { success: true, message: 'Workout session abandoned' }

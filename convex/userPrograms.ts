@@ -272,7 +272,7 @@ export const getProgressSummary = query({
     const uniqueExerciseIds = new Set<string>()
     for (const session of completedSessions) {
       for (const exercise of session.exercises) {
-        if (exercise.completed) {
+        if (exercise.completed && !exercise.skipped) {
           uniqueExerciseIds.add(exercise.exerciseId)
         }
       }

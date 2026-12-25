@@ -3,9 +3,12 @@
  * saves, what Start makes of it, and where the draft goes when the schedule
  * moves. The rules themselves are in lib/__tests__/workoutDraft.test.ts.
  */
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
+import { followWorkouts } from '../draftStore'
+import { reviewedLifts } from '../gppWorkoutSessions'
+import { loadProgramCompletion } from '../programCompletion'
 import { applyWorkoutSwap } from '../scheduleOverrides'
 import { athlete, finish, type Athlete } from '../../jest/athleteFixture'
 import { startExecution, withWarmupRecords } from '../../lib/workoutExecution'
@@ -431,5 +434,121 @@ describe('where a draft goes', () => {
     const { sessionId } = await startWith(a, page, draft)
     await finish(a, sessionId, { goblet_squat: [[40, 8]] })
     expect(await drafts(a)).toEqual([])
+  })
+
+  it('shows a workout moved to another place on Today, Program and to the assistant', async () => {
+    const a = await athlete()
+    const page = await open(a, 1, HOME)
+    await save(a, page, planDraft(HOME))
+    const names = shownOf(page.workout, planDraft(HOME)).map((row) => row.slug)
+    const today = (await a.me.query(api.scheduleOverrides.getTodayWorkout, { namesSlot: true }))!
+    const calendar = (await a.me.query(api.workoutCalendar.getFullProgramCalendar, {}))!
+    const card = Object.values(calendar.calendarData)
+      .flatMap((day) => day.workouts)
+      .find((workout) => workout.day === 1)!
+    const day = await readDay(a)
+    expect(today.exercises.map((row) => row.exercise!.slug)).toEqual(names)
+    expect(today.equipmentSetup).toEqual(HOME)
+    const minutes = minutesShown(page.workout, planDraft(HOME))
+    expect([plannedMinutes(today), plannedMinutes(card), day.minutes]).toEqual([
+      minutes,
+      minutes,
+      minutes,
+    ])
+    expect(day.equipment).toEqual({ setup: 'home', gear: ['dumbbell'] })
+  })
+
+  it('follows its workout when the training days change, and goes when that leaves the plan', async () => {
+    const a = await athlete()
+    await saved(a)
+    const { draft } = await saved(a, 2)
+    // Day 2's workout is now in day 1's place, and day 1's is in no slot
+    await a.t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      const before = await loadProgramCompletion(ctx, program)
+      const pick = { ...DAY(1), templateId: a.ids.templates[1] }
+      const after = async () => ({
+        ...before,
+        slotHolding: (slot: { day: number }, id: string) =>
+          slot.day === 1 && id === pick.templateId ? pick : undefined,
+        slotsHolding: (id: string) => (id === pick.templateId ? [pick] : []),
+      })
+      await followWorkouts(ctx, program._id, before, after)
+    })
+    expect(await keys(a)).toEqual(['GPP-1-1 day 2'])
+    expect((await drafts(a))[0].draft).toEqual(draft)
+  })
+
+  it('says a draft is gone, not newer, once the workout is finished', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, planDraft(GYM_SETUP), { type: 'REMOVE', id: 'pull_up' })
+    await save(a, page, draft)
+    const { sessionId } = await startWith(a, page, draft)
+    await finish(a, sessionId, { goblet_squat: [[40, 8]] })
+    expect(await save(a, page, draft, 1)).toEqual({ saved: false, why: 'gone', version: 0 })
+  })
+})
+
+const readDay = (a: Athlete, day = 1) =>
+  a.t.query(internal.chatHands.readDay, { clerkId: 'clerk_load', slot: DAY(day) })
+
+describe('an app from before rows could be left out', () => {
+  it('cannot bring a lift the athlete took out back into the review', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, planDraft(GYM_SETUP), { type: 'REMOVE', id: 'bench_press' })
+    const { sessionId } = await startWith(a, page, draft)
+    const { exercises } = await sessionOf(a, sessionId)
+    // It lists every main row, the one left out last
+    await a.me.mutation(api.gppWorkoutSessions.completeSession, {
+      sessionId,
+      exercises,
+      exerciseOrder: [2, 3, 4, 5, 6, 7, 1],
+    })
+    expect((await sessionOf(a, sessionId)).exerciseOrder).toEqual([2, 3, 4, 5, 6, 7])
+    const review = await a.t.run(async (ctx) =>
+      reviewedLifts(ctx, (await ctx.db.get(sessionId))!, await ctx.db.get(a.ids.templates[0]))
+    )
+    expect(review.map((lift) => lift.exerciseId)).not.toContain(a.ids.exerciseIds.bench_press)
+  })
+})
+
+describe('the assistant', () => {
+  it('reads the workout as the athlete changed it, and reorders it with their changes', async () => {
+    const a = await athlete()
+    const page = await open(a)
+    const draft = changed(page, planDraft(GYM_SETUP), ...EDITS)
+    await save(a, page, draft)
+    const today = await a.t.query(internal.chatHands.readToday, { clerkId: 'clerk_load' })
+    const day = await readDay(a)
+    const slugs = shownOf(page.workout, draft).map((row) => row.slug)
+    const slugOf = new Map(Object.entries(a.ids.exerciseIds).map(([slug, id]) => [id, slug]))
+    const read = (rows: { exerciseId: Id<'exercises'> }[]) =>
+      rows.map((row) => slugOf.get(row.exerciseId))
+    expect(read([...today.warmup, ...today.main])).toEqual(slugs)
+    expect(read([...day.warmup, ...day.main])).toEqual(slugs)
+    expect([today.minutes, day.minutes]).toEqual(Array(2).fill(minutesShown(page.workout, draft)))
+    const schedule = await a.t.query(internal.chatPlan.readSchedule, { clerkId: 'clerk_load' })
+    expect(schedule.workouts.find((one) => one.slot?.day === 1)?.minutes).toBe(day.minutes)
+
+    const exerciseOrder = day.main.map((row) => row.index).reverse()
+    const ask = { clerkId: 'clerk_load', slot: DAY(1), exerciseOrder }
+    const { version } = await a.t.query(internal.chatHands.previewReorder, ask)
+    const done = await a.t.mutation(internal.chatHands.commitReorder, {
+      ...ask,
+      version: version!,
+      accepted: true,
+    })
+    expect(done.written).toBe(true)
+    expect(read((await readDay(a)).main)).toEqual(read(day.main).reverse())
+    const again = await open(a)
+    expect(again.saved).toMatchObject({ savedBy: 'assistant', planChanged: false })
+    expect(shownOf(again.workout, again.saved!.draft).map((row) => row.slug)).toEqual([
+      slugs[0],
+      ...slugs.slice(1).reverse(),
+    ])
+    // What they changed is still changed
+    expect(again.saved!.draft).toEqual({ ...draft, order: again.saved!.draft.order })
   })
 })

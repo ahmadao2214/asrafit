@@ -34,12 +34,13 @@ import {
   previewChange,
   refuse,
   resolvedRows,
+  slotRows,
   slotValidator,
   statusValidator,
   type Athlete,
 } from './chatHandsCore'
+import { putDraft } from './draftStore'
 import { openingOrder, writeExerciseOrder } from './gppWorkoutSessions'
-import { estimateSessionMinutes } from './intensityScaling'
 import { isPhaseUnlocked, unlockedPhasesFor } from './phaseUnlocks'
 import { loadProgramCompletion } from './programCompletion'
 import {
@@ -57,7 +58,7 @@ import { weeksOf } from './weekPlan'
 import { mainTemplateIndices, normalizeExerciseOrder } from '../lib/executionOrder'
 import { phaseWord } from '../lib/sportScreen'
 import { currentSportName } from '../lib/sportTokens'
-import { shownMinutes } from '../lib/workoutMinutes'
+import { plannedMinutes } from '../lib/workoutMinutes'
 
 export const readProgram = internalQuery({
   args: { ...athlete, ...athleteDayArgs },
@@ -163,19 +164,26 @@ export const readDay = internalQuery({
       hasSlot(found, completion, slot) &&
       workoutOn(completion, slot, await openSession(ctx, found.user))
     if (!workout) return empty
-    const { template, session, done, status } = workout
-    const rows = await resolvedRows(ctx, found, template, { session, week: slot.week })
+    const { template, done, status } = workout
+    const { rows, minutes, setup, drafted } = await slotRows(
+      ctx,
+      found,
+      completion,
+      slot,
+      workout,
+      { day: args }
+    )
     return {
       locked: false,
       date: slotDates(program, completion, args).shown(slot),
       templateId: template._id,
       name: template.name,
       status,
-      minutes: shownMinutes(estimateSessionMinutes(rows)),
-      equipment: setupShown(session ? session.equipmentSetup : program.equipmentSetup),
+      minutes,
+      equipment: setupShown(setup),
       ...dayExercises(
         rows,
-        await openingOrder(ctx, found.user._id, completion, slot, template._id)
+        drafted?.order ?? (await openingOrder(ctx, found.user._id, completion, slot, template._id))
       ),
       logged: done ? await loggedLifts(ctx, done) : null,
     }
@@ -205,7 +213,10 @@ export const readToday = internalQuery({
     const order =
       session || !today.slot
         ? session?.exerciseOrder
-        : await openingOrder(ctx, user._id, completion, today.slot, today._id)
+        : // The athlete's own changes, with the order they gave them
+          'draftMinutes' in today && today.draftMinutes !== undefined
+          ? today.plannedOrder
+          : await openingOrder(ctx, user._id, completion, today.slot, today._id)
     return {
       slot: today.slot,
       templateId: today._id,
@@ -215,7 +226,7 @@ export const readToday = internalQuery({
         : today.done
           ? ('finished' as const)
           : ('not_started' as const),
-      minutes: shownMinutes(today.estimatedDurationMinutes),
+      minutes: plannedMinutes(today),
       equipment: setupShown(today.equipmentSetup),
       ...dayExercises(today.exercises, order),
       sessionId: session?._id ?? null,
@@ -252,9 +263,7 @@ async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
     ? await startedWorkout(ctx, who, sessionId)
     : await unstartedWorkout(ctx, who, slot!)
   if (found.reason !== undefined) return refuse(found.reason)
-  const { template, session, week, order, save } = found
-
-  const rows = await resolvedRows(ctx, who, template, { session, week })
+  const { template, rows, order, state, save } = found
   const expectedIndexes = mainTemplateIndices(rows)
   if (!isOrderOf(exerciseOrder, expectedIndexes)) {
     return refuse('bad_order', { expectedIndexes })
@@ -266,7 +275,7 @@ async function planReorder(ctx: QueryCtx, who: Athlete, args: ReorderArgs) {
       ...dayExercises(rows, exerciseOrder),
       expectedIndexes,
     },
-    state: [template._id, session?.startedAt, normalizeExerciseOrder(order, rows)],
+    state: [template._id, state, normalizeExerciseOrder(order, rows)],
     write: (ctx: MutationCtx) => save(ctx, exerciseOrder),
   }
 }
@@ -285,15 +294,21 @@ async function startedWorkout(
   if (!isPhaseUnlocked(program, template.phase)) return { reason: 'locked' }
   return {
     template,
-    session,
-    week: template.week,
+    rows: await resolvedRows(ctx, { user, program }, template, {
+      session,
+      templateWeek: template.week,
+    }),
+    state: session.startedAt,
     order: session.exerciseOrder,
     // Same shape the workout screen saves: main exercises' template indices.
     save: (ctx: MutationCtx, order: number[]) => writeExerciseOrder(ctx, session, order),
   }
 }
 
-/** Its order waits on the slot; the app shows it and sends it at Start. */
+/**
+ * Its order waits on the slot; the app shows it and sends it at Start. In a
+ * workout the athlete changed, it goes with their other changes.
+ */
 async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRef) {
   const { user, program } = who
   if (!isPhaseUnlocked(program, slot.phase)) return { reason: 'locked' }
@@ -304,10 +319,29 @@ async function unstartedWorkout(ctx: QueryCtx, who: Athlete, slot: WorkoutSlotRe
   const { template, status } = workout
   if (status === 'finished') return { reason: 'completed' }
   if (status === 'in_progress') return { reason: 'in_progress' }
+  // The preview and the save have no clock: the server's day, as for older apps
+  const { rows, drafted } = await slotRows(ctx, who, completion, slot, workout, { day: {} })
+  if (drafted) {
+    const { ids, mainIds, draft, planKey, version } = drafted
+    return {
+      template,
+      rows,
+      state: version,
+      order: drafted.order,
+      save: (ctx: MutationCtx, exerciseOrder: number[]) => {
+        // The lifts left out keep their places
+        const next = exerciseOrder.map((index) => ids[index])
+        const moved = new Set(next)
+        const order = mainIds.map((id) => (moved.has(id) ? next.shift()! : id))
+        const change = { draft: { ...draft, order }, planKey, savedBy: 'assistant' }
+        return putDraft(ctx, program, slot, template, change)
+      },
+    }
+  }
   return {
     template,
-    session: null,
-    week: slot.week,
+    rows,
+    state: undefined,
     order: await openingOrder(ctx, user._id, completion, slot, template._id),
     save: (ctx: MutationCtx, exerciseOrder: number[]) => {
       const { phase, week, day } = slot

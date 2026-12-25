@@ -427,15 +427,14 @@ describe('chat hands', () => {
     expect(read?.sport).toBe('Running')
   })
 
-  it('reads the sets and status of the exact week when a phase repeats a workout', async () => {
-    const { t, sessionId, dayOne } = await fixture()
-    await t.run(async (ctx) => {
+  it('reads the status of the exact week, and the sets the app shows for it, when a phase repeats a workout', async () => {
+    const { t, asAthlete, sessionId, dayOne } = await fixture()
+    const lastWeek = await t.run(async (ctx) => {
       const program = (await ctx.db.query('user_programs').first())!
       // Eight weeks: weeks 2 and 3 hold the same workout, and week 8 is the easier one
       await ctx.db.patch(program._id, { weeksPerPhase: 8 })
       const { _id, _creationTime, ...template } = (await ctx.db.get(dayOne))!
       await ctx.db.patch(dayOne, { week: 2 })
-      await ctx.db.insert('program_templates', { ...template, week: 4 })
       await ctx.db.patch(sessionId, {
         scalingSnapshot: {
           categoryId: 2,
@@ -445,6 +444,7 @@ describe('chat hands', () => {
           slotKey: 'GPP-2-1',
         },
       })
+      return ctx.db.insert('program_templates', { ...template, week: 4 })
     })
     const read = (week: number) =>
       t.query(internal.chatHands.readDay, {
@@ -453,7 +453,12 @@ describe('chat hands', () => {
       })
     const [open, repeat, easier] = [await read(2), await read(3), await read(8)]
     expect([open.status, repeat.status]).toEqual(['in_progress', 'not_started'])
-    expect(easier.main[0].sets).toBeLessThan(repeat.main[0].sets)
+    // Started today, it gets today's sets: the workout page says so too
+    const page = await asAthlete.query(api.programTemplates.getWorkoutWithScaling, {
+      templateId: lastWeek,
+      slot: { phase: 'GPP', week: 8, day: 1 },
+    })
+    expect(easier.main[0].sets).toBe(page!.exercises[1].scaledSets)
   })
 
   describe('a restricted lift the app substitutes', () => {

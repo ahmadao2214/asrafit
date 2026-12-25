@@ -9,6 +9,7 @@
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import { slotKey, type SlotRef } from './blockCompletion'
+import type { ProgramCompletion } from './programCompletion'
 import type { Draft } from '../lib/workoutDraft'
 
 type SavedDraft = Doc<'workout_drafts'>
@@ -93,6 +94,42 @@ export async function moveDrafts(
     if (next) await ctx.db.patch(saved._id, { slotKey: next })
     else if (arriving.has(saved.slotKey)) await ctx.db.delete(saved._id)
   }
+}
+
+/**
+ * After a change of training days: each draft goes to the slot its workout is
+ * in now, the nearest week first, and one whose workout left the plan goes.
+ */
+export async function followWorkouts(
+  ctx: MutationCtx,
+  programId: Id<'user_programs'>,
+  before: ProgramCompletion,
+  loadAfter: () => Promise<ProgramCompletion>
+) {
+  const saved = await draftsOf(ctx, programId)
+  if (saved.length === 0) return
+  const after = await loadAfter()
+  const moves: { from: SlotRef; to: SlotRef }[] = []
+  for (const draft of saved) {
+    const from = slotOfKey(draft.slotKey)
+    const template = before.workoutAt(from)
+    const isHeld = template && isFor(draft, template) && before.slotHolding(from, template._id)
+    if (isHeld && after.slotHolding(from, template._id)) continue
+    const [to] = isHeld
+      ? after
+          .slotsHolding(template._id)
+          .filter((slot) => !before.slotHolding(slot, template._id) && !after.isSlotDone(slot))
+          .sort((a, b) => Math.abs(a.week - from.week) - Math.abs(b.week - from.week))
+      : []
+    if (to) moves.push({ from, to })
+    else await ctx.db.delete(draft._id)
+  }
+  await moveDrafts(ctx, programId, moves)
+}
+
+const slotOfKey = (key: string): SlotRef => {
+  const [phase, week, day] = key.split('-')
+  return { phase, week: Number(week), day: Number(day) }
 }
 
 /** Forgets the drafts of a program, or only the one in a slot. */
