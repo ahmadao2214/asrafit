@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
@@ -32,6 +32,7 @@ export function SofaPicture({
   small = false,
   grow = false,
   onGrow,
+  room,
   onFailed,
 }: StreakPictureProps & {
   /** The athletes can't be drawn at all. */
@@ -59,12 +60,21 @@ export function SofaPicture({
       ),
     [weeks, fire, trained, toKeep, athlete, width, height, small, moves, reduced]
   )
+  // An iPhone scrolls the page under a finger unless it is told not to
+  const hold = room?.hold
+  useEffect(() => () => hold?.(false), [hold])
   const drawRef = useRef<((paint: (pen: Pen) => void) => void) | null>(null)
   const draw = useCallback(() => {
     const colors = streakColors(scheme, ground)
     drawRef.current?.((pen) => play.draw(pen, colors))
-  }, [play, scheme, ground])
+    hold?.(play.held)
+  }, [play, scheme, ground, hold])
   const { live, wake, again } = usePlaying({ play, draw, ready, grow, onGrow, moves })
+
+  const touched = () => {
+    hold?.(play.held)
+    wake()
+  }
 
   const canvas = { width, height }
   const playable = !small && !reduced
@@ -73,7 +83,7 @@ export function SofaPicture({
     <View
       style={[canvas, { marginLeft: -play.spare }, playable && NO_SCROLL]}
       pointerEvents={playable ? 'box-only' : 'none'}
-      {...(playable ? pictureTouches(() => (again.current ? play : null), wake) : null)}
+      {...(playable ? pictureTouches(() => (again.current ? play : null), touched) : null)}
       testID="streak-sofa"
     >
       <PenCanvas {...canvas} drawRef={drawRef} />

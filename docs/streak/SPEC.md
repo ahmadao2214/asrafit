@@ -35,8 +35,8 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 
 - "Week 7" leaves Today's date row. Program keeps it.
 - It grows only once the workout is saved, and only once per workout. A check-in comes first. The rating request waits for the next visit.
-- Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, low says what is left instead ("One more keeps it"), and out shows the marks.
-- Before the first week: the marks, one for each day trained, and no words. Nothing burns. When the move after a workout ends, one small spark pops where it ends (one on each side where the marks come in pairs) and is gone in under half a second. It is struck flint, far smaller than the first week's fire, and it changes neither the number nor the rule. There is none on a picture that holds still, beside the words, or with Reduce Motion. Lighting a fire again after it went out has the same marks and the same spark. With no day trained this week there is no streak on Today at all.
+- Low: "Train or it goes out". Out: "Light it again". Once the athlete has trained that week, low says what is left instead ("One more keeps it"), and out looks as it does before the first week.
+- Before the first week: the athletes or the ball, and no words. Nothing burns, and nothing is drawn where the fire will be. When the move after a workout ends, one small spark pops where it ends (one on each side where both sides end the move) and is gone in under half a second. It is struck flint, far smaller than the first week's fire, and it changes neither the number nor the rule. There is none on a picture that holds still, beside the words, or with Reduce Motion. Lighting a fire again after it went out looks the same, with the same spark. With no day trained this week there is no streak on Today at all.
 
 ## Hurt or away
 
@@ -50,9 +50,9 @@ A week is kept once the athlete trains on at least half the days it planned. Cod
 1. **The count.** The rule above, and the dates of a hold.
 2. **Today.** The small and big pictures, for all 25 sports.
 3. **Hold.** The Profile row, the campfire and the one question.
-4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off. General Fitness has its own: the sofa.
+4. **The hidden toy.** Once the fire is still, the ball can be thrown and the athlete's move pulled with a finger. Nothing on screen says so, it never changes the streak, and Reduce Motion turns it off. General Fitness has its own: the sofa, with the same spark at the end of a play before the first week.
    - It works whenever the big picture shows, from the first workout on. Only on hold is there nothing to play with.
-   - No fire comes out of it before one burns: the first marks trail the ball in chalk, and what it hits throws chalk. Where a play ends (the ball back home, the kick, the landing) the same one small spark pops as after a workout. Under steady taps it waits until they stop, so they never make a stream.
+   - No fire comes out of it before one burns: nothing trails the ball or the athlete, and what it hits throws chalk. Where a play ends (the ball back home, the kick, the landing) the same one small spark pops as after a workout. Under quick taps it waits until they stop, so they never make a stream.
    - Only a touch that lands on the ball or the athlete plays. Everywhere else the page scrolls and its rows open.
 
 Before release, Greg checks the nine poses and Azhar tries it on his Android phone. Not in the first version: notifications, widgets, sharing and best-ever records.

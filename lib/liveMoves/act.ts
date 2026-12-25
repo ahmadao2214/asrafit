@@ -112,6 +112,10 @@ export abstract class Act {
   ash(): Vec3[] | null {
     return null
   }
+  /** Where a play ends and which way a spark flies from there, in metres. */
+  strikes(): { at: Vec3; way: Vec3 }[] {
+    return []
+  }
   /** How hard the muscles work, 0 to 1, and which. */
   abstract glow(): { amount: number; muscles: readonly string[] }
   /** A second athlete's pose. */
