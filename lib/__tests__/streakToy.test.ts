@@ -276,6 +276,26 @@ describe('an athlete in a finger’s hand', () => {
     expect(wrong).toEqual([])
   })
 
+  it('winds up as slowly after a tap as without one', () => {
+    const wrong = ATHLETES.filter((sport) => {
+      const pressed = (tapped: boolean) => {
+        const toy = make(sport, LOOKS.burning)
+        const { run, rest } = hand(toy)
+        if (tapped) {
+          toy.down(toy.reach.x, toy.reach.y, 0)
+          run(0.2)
+          toy.up(0.2)
+          rest()
+        }
+        toy.down(toy.reach.x, toy.reach.y, 20)
+        run(0.15)
+        return toy.moment!.frame
+      }
+      return pressed(true) !== pressed(false)
+    })
+    expect(wrong).toEqual([])
+  })
+
   it('winds up while it is held, and lets more go for longer', () => {
     const wrong = ATHLETES.filter((sport) => {
       const after = (seconds: number) => {

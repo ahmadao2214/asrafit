@@ -81,6 +81,7 @@ export class StrikeToy extends AthleteToy {
   protected grab(): void {
     const { finger, frame } = this
     if (!finger) return
+    this.heldFor = 0
     const at = Math.round(frame)
     const far = (path: readonly Point[]) =>
       Math.hypot(path[at][0] - finger.x, path[at][1] - finger.y)
