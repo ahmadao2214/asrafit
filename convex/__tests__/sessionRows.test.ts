@@ -278,6 +278,21 @@ describe('after a workout is over and its plan changed', () => {
     expect((await latest(a))!.exerciseOrder).toBeUndefined()
   })
 
+  it('is still read to the assistant in the order it was done', async () => {
+    const { a, sessionId } = await reordered()
+    await a.me.mutation(api.scheduleOverrides.setTodayFocus, { templateId: a.ids.templates[0] })
+    await finish(a, sessionId)
+    await changeEverything(a, sessionId)
+    const clerkId = 'clerk_load'
+    const slot = { phase: 'GPP' as const, week: 1, day: 1 }
+    const day = await a.t.query(internal.chatHands.readDay, { clerkId, slot })
+    const today = await a.t.query(internal.chatHands.readToday, { clerkId })
+    for (const read of [day, today]) {
+      expect(read.status).toBe('finished')
+      expect(read.main.map((row) => row.index)).toEqual(order)
+    }
+  })
+
   it('starts it again with an order made of the lifts it has now', async () => {
     const { a, sessionId } = await reordered()
     await finish(a, sessionId)

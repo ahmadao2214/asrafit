@@ -322,6 +322,9 @@ export async function openingOrder(
   slot: SlotRef,
   templateId: Id<'program_templates'>
 ) {
+  // One already done is read in the order it was done, over its own rows
+  const done = completion.lastSessionFor(slot)
+  if (done?.rows) return done.exerciseOrder
   const latest = await ctx.db
     .query('gpp_workout_sessions')
     .withIndex('by_user_template', (q) => q.eq('userId', userId).eq('templateId', templateId))
