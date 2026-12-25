@@ -77,9 +77,11 @@ export interface WorkoutEditorProps {
   editing: Editing
   act: (event: WorkoutEvent) => void
   /** Where they train. A place that isn't here yet loads first. */
-  setPlace: (place: EquipmentSetup) => void
+  setPlace: (place: EquipmentSetup, homeGear: string[]) => void
   /** The place being loaded. */
   heading: EquipmentSetup | null
+  /** What Home brings back when it is picked again. */
+  homeGear?: readonly string[]
   /** The Home gear this workout can use. */
   gear?: readonly string[]
   /** Start is on its way: nothing changes any more. */
@@ -106,6 +108,7 @@ export function WorkoutEditor({
   act,
   setPlace,
   heading,
+  homeGear,
   gear,
   isLocked,
   retry,
@@ -310,6 +313,7 @@ export function WorkoutEditor({
         scheme={scheme}
         open={sheet.is === 'place'}
         place={heading ?? screen.draft.place}
+        homeGear={homeGear}
         gear={gear}
         onChange={setPlace}
         onClose={() => act({ type: 'CLOSE' })}

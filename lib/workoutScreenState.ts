@@ -10,10 +10,10 @@ import {
   atTime,
   edit,
   isPlan,
-  isSame,
+  isSameWork,
   minutesShown,
   placeKey,
-  planDraft,
+  planAgain,
   TIME_RANGE,
   whyNotAt,
   type Draft,
@@ -105,11 +105,11 @@ export const openWorkout = (draft: Draft): WorkoutScreenState => ({
 
 /** A new draft as one Undo step. A run shares a step, and one that ends where it began leaves none. */
 function put(state: WorkoutScreenState, draft: Draft, run: Run): WorkoutScreenState {
-  if (isSame(draft, state.draft)) return { ...state, refused: null, missed: null }
+  if (isSameWork(draft, state.draft)) return { ...state, draft, refused: null, missed: null }
   const began = run !== 'none' && state.run === run ? state.past.at(-1) : undefined
-  if (began && isSame(began, draft)) {
+  if (began && isSameWork(began, draft)) {
     const past = state.past.slice(0, -1)
-    return { ...state, draft: began, past, before: null, run: 'none', refused: null, missed: null }
+    return { ...state, draft, past, before: null, run: 'none', refused: null, missed: null }
   }
   return {
     ...state,
@@ -247,7 +247,8 @@ export function workoutStep(
       return draft
         ? {
             ...still,
-            draft,
+            // The gear they have at home isn't part of what is undone
+            draft: keepingGear(draft, still.draft),
             past: still.past.slice(0, -1),
             before: null,
             run: 'none',
@@ -258,7 +259,7 @@ export function workoutStep(
     }
     case 'RESET': {
       const still = settle(workout, state)
-      return { ...put(still, planDraft(still.draft.place), 'none'), before: null, run: 'none' }
+      return { ...put(still, planAgain(still.draft), 'none'), before: null, run: 'none' }
     }
     case 'SETTLE':
       return settle(workout, state)
@@ -268,7 +269,11 @@ export function workoutStep(
       const run = runOf(event)
       const began = still.run === 'place' ? still.past.at(-1) : undefined
       if (event.type === 'PLACE' && began && isSamePlace(began.place, event.to)) {
-        return put(still, began, run)
+        return put(
+          still,
+          keepingGear(began, { homeGear: event.homeGear ?? still.draft.homeGear }),
+          run
+        )
       }
       const result = edit(workout, still.draft, event)
       return 'refused' in result
@@ -277,6 +282,11 @@ export function workoutStep(
     }
   }
 }
+
+const keepingGear = (draft: Draft, { homeGear }: Pick<Draft, 'homeGear'>): Draft => ({
+  ...draft,
+  ...(homeGear && { homeGear }),
+})
 
 const isSamePlace = (a: EquipmentSetup, b: EquipmentSetup) => placeKey(a) === placeKey(b)
 

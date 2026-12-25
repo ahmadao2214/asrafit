@@ -35,6 +35,12 @@ interface Phone {
   kept: Kept | null
 }
 
+interface Heading {
+  to: EquipmentSetup
+  /** What Home brings back from then on. */
+  homeGear: readonly string[]
+}
+
 const NOTHING_SENT = { visit: null, drafts: [] }
 
 interface Open {
@@ -72,7 +78,7 @@ export function useWorkoutEditing({
   const [state, setState] = useState<Open | null>(null)
   const editing = state && state.visit === visit ? state.editing : null
   /** A place asked for that the phone has no plan of yet. */
-  const [heading, setHeading] = useState<EquipmentSetup | null>(null)
+  const [heading, setHeading] = useState<Heading | null>(null)
 
   /** What was sent without an answer yet, kept with a newer change (`Kept`). */
   const sent = useRef<{ visit: string | null; drafts: Draft[] }>(NOTHING_SENT)
@@ -104,7 +110,7 @@ export function useWorkoutEditing({
   )
   const there = useQuery(
     api.workoutDrafts.forWorkout,
-    editing && heading && args ? { ...args, place: heading } : 'skip'
+    editing && heading && args ? { ...args, place: heading.to } : 'skip'
   )
 
   const dispatch = useCallback(
@@ -148,16 +154,16 @@ export function useWorkoutEditing({
   useEffect(() => {
     if (!there || !heading || !ready || isTyping) return
     dispatch({ type: 'SERVER', server: there, device: ready.device })
-    act({ type: 'PLACE', to: heading })
+    act({ type: 'PLACE', ...heading })
     setHeading(null)
   }, [there, heading, ready, isTyping, dispatch, act])
   const places = editing?.workout.places
   const setPlace = useCallback(
-    (to: EquipmentSetup) => {
+    (to: EquipmentSetup, homeGear: readonly string[]) => {
       if (places?.[placeKey(to)]) {
         setHeading(null)
-        act({ type: 'PLACE', to })
-      } else setHeading(to)
+        act({ type: 'PLACE', to, homeGear })
+      } else setHeading({ to, homeGear })
     },
     [places, act]
   )
@@ -320,7 +326,11 @@ export function useWorkoutEditing({
     editing,
     isGone: server === null,
     /** The place being loaded, which the place sheet shows as chosen. */
-    heading,
+    heading: heading?.to ?? null,
+    /** What Home brings back: the gear last ticked in this workout, else what they saved. */
+    homeGear: [heading?.homeGear, editing?.screen.draft.homeGear, server?.homeGear].find(
+      (gear) => gear?.length
+    ),
     act,
     setPlace,
     retry: () => sync({ type: 'SEND' }),

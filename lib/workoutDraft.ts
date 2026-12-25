@@ -98,6 +98,8 @@ export interface Draft {
   hand: Hand
   /** Row ids without the warm-up, or null while nothing was moved. */
   order: readonly string[] | null
+  /** What was last ticked at Home, for when they pick Home again. It changes no row. */
+  homeGear?: readonly string[]
 }
 
 export type DraftRow = FittedRow & { removed: boolean }
@@ -129,7 +131,18 @@ function textOf(value: unknown): string {
   )
 }
 export const isSame = (a: unknown, b: unknown) => a === b || textOf(a) === textOf(b)
-export const isPlan = (draft: Draft) => isSame(draft, planDraft(draft.place))
+/** Equal but for the Home gear they remember: the same workout, with nothing to undo between them. */
+export const isSameWork = (a: Draft, b: Draft) => {
+  const { homeGear: _a, ...one } = a
+  const { homeGear: _b, ...other } = b
+  return isSame(one, other)
+}
+export const isPlan = (draft: Draft) => isSameWork(draft, planDraft(draft.place))
+/** The plan again, in the same place. The Home gear isn't a change to it, so it stays. */
+export const planAgain = ({ place, homeGear }: Draft): Draft => ({
+  ...planDraft(place),
+  ...(homeGear && { homeGear }),
+})
 
 function planAt(workout: Workout, place: EquipmentSetup): PlacePlan {
   const plan = workout.places[placeKey(place)]
@@ -321,7 +334,8 @@ export type Edit =
   | { type: 'SWAP'; id: string; slug: string }
   /** `by`: places down the list, or up when negative. One drag is one move. */
   | { type: 'MOVE'; id: string; by: number }
-  | { type: 'PLACE'; to: EquipmentSetup }
+  /** `homeGear`: what Home brings back from now on. */
+  | { type: 'PLACE'; to: EquipmentSetup; homeGear?: readonly string[] }
 
 /** Why an edit did nothing. */
 export type Refusal =
@@ -542,7 +556,13 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
     case 'PLACE': {
       const next = workout.places[placeKey(change.to)]
       if (!next) return refuse('not loaded')
-      const moved = { ...draft, place: change.to, hand: handAt(draft.hand, plan, next) }
+      const { to, homeGear = draft.homeGear } = change
+      const moved: Draft = {
+        ...draft,
+        place: to,
+        hand: handAt(draft.hand, plan, next),
+        ...(homeGear && { homeGear }),
+      }
       return done(askAgain(workout, moved))
     }
   }
@@ -638,7 +658,7 @@ export function onNewPlan(workout: Workout, draft: Draft): Draft {
     const next = tidy(workout, askAgain(workout, { ...draft, hand }))
     if (!brokenRule(workout, next)) return next
   }
-  return planDraft(draft.place)
+  return planAgain(draft)
 }
 
 // ── The time ───────────────────────────────────────────────────────────────
@@ -717,6 +737,7 @@ export function brokenRule(workout: Workout, draft: Draft): Refusal | null {
   if (order && (order.length > MOST_ENTRIES || new Set(order).size < order.length)) {
     return 'not allowed'
   }
+  if (draft.homeGear && draft.homeGear.length > MOST_ENTRIES) return 'not allowed'
   const { least, most } = TIME_RANGE
   if (time.is === 'fit') {
     if (!Number.isInteger(time.asked) || time.asked < least || time.asked > most) {
