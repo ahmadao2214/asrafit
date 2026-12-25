@@ -94,6 +94,8 @@ export class StrikeToy extends AthleteToy {
       const back = 1 - frame / film.last
       this.phase = 'standing'
       if (back <= 0.12) {
+        // Only just too long for a tap
+        if (phase === 'wound') return this.tapped()
         if (Math.hypot(...this.pull) > 14) this.warm(0.7)
         return
       }
@@ -102,9 +104,13 @@ export class StrikeToy extends AthleteToy {
       this.setting.felt(charge > 0.5)
       return
     }
+    this.tapped()
+  }
+
+  private tapped(): void {
     this.warm(1)
     this.setting.felt(false)
-    if (phase === 'going') this.waiting = Math.min(MOST_WAITING, this.waiting + 1)
+    if (this.phase === 'going') this.waiting = Math.min(MOST_WAITING, this.waiting + 1)
     else this.again()
   }
 

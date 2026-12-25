@@ -275,6 +275,22 @@ describe('an athlete in a finger’s hand', () => {
     expect(wrong).toEqual([])
   })
 
+  it('takes a press just too long for a tap for one', () => {
+    const wrong = ATHLETES.flatMap((sport) =>
+      [0.2, 0.23, 0.25, 0.27, 0.3].flatMap((seconds) => {
+        const felt = jest.fn()
+        const toy = make(sport, LOOKS.burning, felt)
+        const { run } = hand(toy)
+        toy.down(toy.reach.x, toy.reach.y, 0)
+        run(seconds)
+        felt.mockClear()
+        toy.up(seconds)
+        return felt.mock.calls.length ? [] : [[sport, seconds]]
+      })
+    )
+    expect(wrong).toEqual([])
+  })
+
   it('winds up as slowly after a tap as without one', () => {
     const wrong = ATHLETES.filter((sport) => {
       const pressed = (tapped: boolean) => {
@@ -456,7 +472,12 @@ describe('an athlete in a finger’s hand', () => {
 
 describe('the spark before the first week', () => {
   /** The times it burns in one play: when each began and how long it was, in seconds. */
-  const sparks = (sport: SportSlug, look: StreakLook, play: 'taps' | 'hold' | 'taken away') => {
+  const sparks = (
+    sport: SportSlug,
+    look: StreakLook,
+    play: 'taps' | 'hold' | 'taken away',
+    gap = 0.1
+  ) => {
     const toy = make(sport, look)
     const { run, tap } = hand(toy)
     let burns = false
@@ -478,7 +499,7 @@ describe('the spark before the first week', () => {
     if (play === 'taps') {
       for (let i = 0; i < 6; i++) {
         tap()
-        run(0.1, each)
+        run(gap, each)
       }
     } else {
       toy.down(toy.reach.x, toy.reach.y, 0)
@@ -501,6 +522,17 @@ describe('the spark before the first week', () => {
       })
     )
     expect(wrong).toEqual([])
+  })
+
+  it('is no stream under steady taps, however short the move is', () => {
+    const many = ALL_SPORTS.flatMap((sport) =>
+      [0.15, 0.25, 0.35, 0.45].flatMap((gap) => {
+        // At most where the first one ends and where the last one does
+        const { length } = sparks(sport, LOOKS.first, 'taps', gap).starts
+        return length === 1 || length === 2 ? [] : [[sport, gap, length]]
+      })
+    )
+    expect(many).toEqual([])
   })
 
   it('is not there where a fire went out and nobody has trained', () => {

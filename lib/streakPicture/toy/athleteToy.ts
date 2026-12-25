@@ -19,6 +19,9 @@ const FULL = 3.2
 /** Each of these is felt on the way up. */
 const BEATS = [0.34, 0.67, 1]
 const GRAVITY = 620
+/** Taps closer behind a move than this are one play, whose spark waits until they stop coming. */
+const HURRY = 0.6
+const QUIET = 0.35
 /** Seconds the number takes to come down again. */
 const HOP = 0.46
 
@@ -83,6 +86,9 @@ export abstract class AthleteToy implements Toy {
   protected rested = 0
   /** Seconds since their last move ended, for the spark it strikes before the first week. */
   private ended: number | undefined
+  /** When it did, and whether this one came right behind it. */
+  private endedAt = -HURRY
+  private hurried = false
   private playing = false
   private room: Room
   private aura = 0
@@ -247,6 +253,7 @@ export abstract class AthleteToy implements Toy {
     this.finger = { x: px, y, from: [px, y], since: at, moved: 0 }
     this.rested = 0
     this.ended = undefined
+    this.hurried = this.time - this.endedAt < HURRY
     this.grab()
   }
 
@@ -295,7 +302,8 @@ export abstract class AthleteToy implements Toy {
 
   /** Their move is over. One that leads straight into the next, or into a hold, strikes nothing. */
   protected finish(more: boolean): void {
-    if (!more && !this.finger) this.ended = 0
+    this.endedAt = this.time
+    if (!more && !this.finger) this.ended = this.hurried && this.force < 0.3 ? -QUIET : 0
   }
 
   /** They came to rest: the fire dies down from here. */
