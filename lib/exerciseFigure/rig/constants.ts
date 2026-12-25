@@ -389,7 +389,28 @@ export const VENUE = {
   golf_tee: { x: -0.791, y: -0.054, top: 0.065 },
 } as const
 
-/** Analytic hex/trap bar parameters (metres, local origin at grip midpoint, X along hands). */
+/**
+ * The hexagonal trap bar the athlete stands in (metres, origin midway between the handles, X along
+ * the sleeves, -Y forward). The side handles run front to back at TRAPBAR_HALF_GRIP_X.
+ */
+export const TRAPBAR_HEX = {
+  /** Half length of the front and back rails, and how far each is from the middle. */
+  rail: 0.23,
+  depth: 0.34,
+  /** Where the two slanted tubes of each side meet, and the sleeve starts. */
+  corner: 0.47,
+  tubeR: 0.016,
+  gripR: 0.0175,
+  /** Half length of the dark grip on each handle. */
+  grip: 0.085,
+  sleeveR: 0.024,
+  sleeveTo: 0.72,
+  /** A full-size plate, so the bar rests on the floor with its handles this high. */
+  plateR: 0.22,
+  plate: [0.505, 0.575],
+} as const
+
+/** The earlier renderer's square trap bar (metres, local origin at grip midpoint, X along hands). */
 export const TRAPBAR_HALF_GRIP_X = 0.31
 export const TRAPBAR_HALF_LEN_Y = 0.26
 export const TRAPBAR_SLEEVE_TO = 0.72
