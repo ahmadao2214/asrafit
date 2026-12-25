@@ -1,6 +1,7 @@
 import { GYM, HOME, SAMPLE_NAMES, workoutFixture } from '../../jest/workoutFixture'
 import {
   atTime,
+  brokenRule,
   isSame,
   leastRestOf,
   mainRows,
@@ -155,6 +156,10 @@ function brokenBy(
     check('the draft waits for the wheel', after.draft === before.draft)
   }
 
+  check(
+    `the server takes it: ${brokenRule(workout, after.draft)}`,
+    !brokenRule(workout, after.draft)
+  )
   const training = main.filter((row) => isTraining(row) && row.sets > 0)
   check('one exercise stays', training.length > 0)
   check('no exercise twice', new Set(main.map((row) => row.slug)).size === main.length)

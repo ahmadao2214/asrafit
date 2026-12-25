@@ -105,6 +105,8 @@ export type DraftRow = FittedRow & { removed: boolean }
 const NOTHING: Hand = { rows: {}, added: [], never: [] }
 const PLAN_TIME: DraftTime = { is: 'plan' }
 
+/** The shortest and longest time an athlete can ask for. */
+export const TIME_RANGE = { least: 10, most: 120 } as const
 export const REST_SECONDS = { step: 15, least: 30, most: 300 } as const
 const MOST_ADDED_SETS = 3
 
@@ -220,13 +222,16 @@ export function rowsOf(workout: Workout, draft: Draft): DraftRow[] {
     const own = row.from === 'plan' && planned.get(row.id)
     return own ? [planRow(plan, draft, row, own)] : []
   })
-  const fromHand = addedRows(plan, hand).map((row): DraftRow => ({
-    ...row,
-    from: 'hand',
-    plannedSets: row.sets,
-    plannedRestSeconds: row.restSeconds,
-    removed: false,
-  }))
+  const fromHand = addedRows(plan, hand).map((row): DraftRow => {
+    const own = choiceAt(plan, row.slug)!
+    return {
+      ...row,
+      from: 'hand',
+      plannedSets: addedSets(workout, own),
+      plannedRestSeconds: own.restSeconds,
+      removed: false,
+    }
+  })
   // The athlete may have put one of the dial's exercises somewhere else since
   const taken = new Set([...mainRows(fromPlan), ...fromHand].map((row) => row.slug))
   const isTakenOver = (id: string) => hand.added.some((added) => added.id === id)
@@ -277,6 +282,10 @@ export function minutesShown(workout: Workout, draft: Draft): number {
     Math.abs(minutes - time.asked) <= 1
   return isAsTyped ? time.asked : shownMinutes(minutes)
 }
+
+/** The sets an added exercise starts with: the athlete's own dose, and never many. */
+const addedSets = (workout: Workout, choice: Choice) =>
+  Math.min(choice.sets, MOST_ADDED_SETS, mostSets(workout.athlete))
 
 // ── Limits ─────────────────────────────────────────────────────────────────
 
@@ -470,7 +479,7 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
         return done({ ...draft, hand: withHandRow(hand, back.id, { ...kept, sets: value }) })
       }
       const id = freshId(hand, change.slug)
-      const sets = Math.min(choice!.sets, MOST_ADDED_SETS, mostSets(workout.athlete), room)
+      const sets = Math.min(addedSets(workout, choice!), room)
       return done({
         ...draft,
         // It joins the end, also when it was somewhere else before
@@ -534,38 +543,92 @@ const setValue = (draft: Draft, id: string, value: Pick<HandRow, 'sets' | 'rest'
   hand: withHandRow(draft.hand, id, { ...draft.hand.rows[id], ...value }),
 })
 
-/** The athlete's edits, taken to another place. */
-function handAt(hand: Hand, from: PlacePlan, to: PlacePlan): Hand {
-  const slugBefore = new Map(from.rows.map((row) => [row.id, row.slug]))
-  const isInPlan = (slug: string, but?: string) =>
-    to.rows.some(
-      (row) =>
-        row.kind !== 'warmup' &&
-        row.id !== but &&
-        row.slug === slug &&
-        !hand.rows[row.id]?.removed &&
-        !hand.rows[row.id]?.swap
-    )
-  const rows = Object.entries(hand.rows).map(([id, row]): [string, HandRow] => {
-    const { swap, rest, ...kept } = row
-    const now = to.rows.find((own) => own.id === id)
-    // Another exercise in the row, like a swap: a rest set by hand was for the old one
-    const isSameExercise = !!swap || slugBefore.get(id) === now?.slug
-    return [
-      id,
-      {
-        ...kept,
-        // The new plan may already hold the exercise swapped in. The plan's row stays, once
-        ...(swap && !isInPlan(swap, id) && { swap }),
-        ...(rest && isSameExercise && { rest }),
-      },
-    ]
-  })
-  return {
-    ...hand,
-    rows: Object.fromEntries(rows),
-    added: hand.added.filter((row) => !isInPlan(row.slug)),
+/** Whether this exercise can take the row's place here. */
+const canSwapIn = (plan: PlacePlan, row: PlacedRow, slug: string) =>
+  isTraining(row) && (slug === row.own.slug || slug === row.slug || !!openChoice(plan, slug))
+
+/** The rows the athlete changed, by the exercises another plan has. Its own rows come first. */
+function rowsAt(rows: Hand['rows'], to: PlacePlan): Hand['rows'] {
+  const next = new Map(
+    to.rows.flatMap((own): [string, HandRow][] => {
+      const row = own.kind === 'warmup' ? undefined : rows[own.id]
+      if (!row) return []
+      const { swap, ...kept } = row
+      return [[own.id, swap && canSwapIn(to, own, swap) ? row : kept]]
+    })
+  )
+  // The new plan may already hold the exercise swapped in. The plan's row stays, once.
+  // Letting go of one swap brings a row back, which can be another swap's exercise
+  for (let isDone = false; !isDone;) {
+    const inPlan = to.rows.filter((row) => {
+      const mine = next.get(row.id)
+      return row.kind !== 'warmup' && !mine?.removed && !mine?.swap
+    })
+    isDone = true
+    for (const [id, { swap, ...kept }] of next) {
+      if (!swap || !inPlan.some((row) => row.slug === swap)) continue
+      next.set(id, kept)
+      isDone = false
+      break
+    }
   }
+  return Object.fromEntries(next)
+}
+
+/** The athlete's exercises that aren't in the plan here and can be done here. */
+function addedAt(hand: Pick<Hand, 'rows' | 'added'>, to: PlacePlan): readonly HandAdded[] {
+  const inPlan = new Set(
+    to.rows
+      .filter((row) => row.kind !== 'warmup' && !hand.rows[row.id]?.removed)
+      .map((row) => hand.rows[row.id]?.swap ?? row.slug)
+  )
+  return hand.added.filter((row) => !inPlan.has(row.slug) && !!openChoice(to, row.slug))
+}
+
+/** The athlete's edits, taken to another place. What can't be done there goes. */
+function handAt(hand: Hand, from: PlacePlan, to: PlacePlan): Hand {
+  const doneBefore = new Map(
+    from.rows.map((row) => [row.id, hand.rows[row.id]?.swap ?? row.slug] as const)
+  )
+  const rows = rowsAt(hand.rows, to)
+  // A rest set by hand was for the exercise that was there
+  const fitting = to.rows.flatMap((own): [string, HandRow][] => {
+    const row = rows[own.id]
+    if (!row) return []
+    const { rest, ...kept } = row
+    const isSameExercise = doneBefore.get(own.id) === (row.swap ?? own.slug)
+    return [[own.id, { ...kept, ...(rest && isSameExercise && { rest }) }]]
+  })
+  const next = { ...hand, rows: Object.fromEntries(fitting) }
+  return { ...next, added: addedAt(next, to) }
+}
+
+/**
+ * The draft after the plan under it changed. What the athlete swapped, took
+ * out and added stays that way, and so does the time they asked for. Sets,
+ * reps and rest come from the new plan. An edit that no longer fits goes.
+ */
+export function onNewPlan(workout: Workout, draft: Draft): Draft {
+  const plan = planAt(workout, draft.place)
+  const kept = Object.entries(draft.hand.rows).map(([id, { sets: _s, rest: _r, ...row }]) => [
+    id,
+    row,
+  ])
+  const rows = rowsAt(Object.fromEntries(kept), plan)
+  const added = addedAt({ rows, added: draft.hand.added }, plan).map((row) => {
+    const choice = choiceAt(plan, row.slug)!
+    return { ...row, sets: addedSets(workout, choice), restSeconds: choice.restSeconds }
+  })
+  const hands: Hand[] = [
+    { ...draft.hand, rows, added },
+    { ...draft.hand, rows, added: [] },
+    NOTHING,
+  ]
+  for (const hand of hands) {
+    const next = tidy(workout, askAgain(workout, { ...draft, hand }))
+    if (!brokenRule(workout, next)) return next
+  }
+  return planDraft(draft.place)
 }
 
 // ── The time ───────────────────────────────────────────────────────────────
@@ -604,6 +667,70 @@ function askAgain(workout: Workout, draft: Draft): Draft {
   return draft.time.asked === minutesShown(workout, plan)
     ? plan
     : { ...draft, time: { ...draft.time, around: hand }, hand }
+}
+
+// ── Checking a draft from somewhere else ───────────────────────────────────
+
+/** More of anything than this isn't a workout someone edited. */
+const MOST_ENTRIES = 200
+
+/** The first rule these edits break by themselves, whatever the numbers come to. */
+function brokenHand(plan: PlacePlan, hand: Hand): Refusal | null {
+  const isCount = (n: number, least: number) => Number.isInteger(n) && n >= least
+  const ids = new Set(plan.rows.map((row) => row.id))
+  if (hand.never.length > MOST_ENTRIES) return 'not allowed'
+  for (const [id, { swap, sets, rest }] of Object.entries(hand.rows)) {
+    const row = plan.rows.find((own) => own.id === id)
+    if (!row || row.kind === 'warmup') return 'not here'
+    if (swap !== undefined && !canSwapIn(plan, row, swap)) return 'not allowed'
+    if (sets && !isCount(sets.n, 1)) return 'last set'
+    if (rest && !isCount(rest.n, 0)) return 'least rest'
+  }
+  for (const { id, slug, sets, restSeconds } of hand.added) {
+    if (ids.has(id)) return 'already here'
+    ids.add(id)
+    if (!openChoice(plan, slug)) return 'not allowed'
+    if (!isCount(sets, 1)) return 'last set'
+    if (!isCount(restSeconds, 0)) return 'least rest'
+  }
+  return null
+}
+
+/**
+ * The first rule a draft breaks, or null. The server asks this about every
+ * draft it is sent; `edit` and `atTime` never make one that breaks a rule.
+ */
+export function brokenRule(workout: Workout, draft: Draft): Refusal | null {
+  const plan = workout.places[placeKey(draft.place)]
+  if (!plan) return 'not loaded'
+  const { time, hand, order } = draft
+  if (order && (order.length > MOST_ENTRIES || new Set(order).size < order.length)) {
+    return 'not allowed'
+  }
+  const { least, most } = TIME_RANGE
+  if (time.is === 'fit') {
+    if (!Number.isInteger(time.asked) || time.asked < least || time.asked > most) {
+      return 'not allowed'
+    }
+    const broken = brokenHand(plan, time.around)
+    if (broken) return broken
+  }
+  const broken = brokenHand(plan, hand)
+  if (broken) return broken
+
+  const rows = rowsOf(workout, draft)
+  const main = mainRows(rows)
+  if (new Set(main.map((row) => row.slug)).size < main.length) return 'already here'
+  if (!main.some((row) => isTraining(row) && row.sets > 0)) return 'last exercise'
+  if (main.some((row) => row.sets > mostSetsOf(workout, row))) return 'most sets'
+  if (roomLeft(workout, draft, rows) < 0) return 'day is full'
+  for (const row of main) {
+    const mine = row.from === 'hand' || hand.rows[row.id]?.rest
+    if (!mine || row.restSeconds === row.plannedRestSeconds) continue
+    if (row.restSeconds < leastRestOf(workout, row)) return 'least rest'
+    if (row.restSeconds > REST_SECONDS.most) return 'most rest'
+  }
+  return null
 }
 
 /** Whether a row carries the athlete's own numbers, for its outline. */

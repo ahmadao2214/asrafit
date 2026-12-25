@@ -14,6 +14,7 @@ import {
   minutesShown,
   placeKey,
   planDraft,
+  TIME_RANGE,
   type Draft,
   type Edit,
   type Refusal,
@@ -21,8 +22,6 @@ import {
 } from './workoutDraft'
 import type { EquipmentSetup } from './trainingEquipment'
 
-/** The shortest and longest time an athlete can ask for. */
-export const TIME_RANGE = { least: 10, most: 120 } as const
 /** From here the clock says overtime. */
 export const OVERTIME_MINUTES = 90
 
