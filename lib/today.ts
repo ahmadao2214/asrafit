@@ -2,6 +2,8 @@
  * Pure helpers for the Today tab.
  */
 
+import { mainTemplateIndices, type RowPlace } from './executionOrder'
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -11,13 +13,8 @@ export function todayHeading(date: Date): string {
 }
 
 /** Exercises outside the warmup: what the athlete reads as "7 exercises". */
-export function countMainExercises(
-  exercises: readonly { section?: string; notes?: string }[] | undefined
-): number {
-  if (!exercises) return 0
-  return exercises.filter(
-    (ex) => ex.section !== 'warmup' && !(!ex.section && ex.notes === 'Warmup')
-  ).length
+export function countMainExercises(exercises: readonly RowPlace[] | undefined): number {
+  return exercises ? mainTemplateIndices(exercises).length : 0
 }
 
 /** Milliseconds from `date` until the next local midnight. */

@@ -280,6 +280,7 @@ const ATHLETE_TABLES = [
   'gpp_workout_sessions',
   'user_progress',
   'user_schedule_overrides',
+  'workout_drafts',
   // Feedback the athlete sent from Profile. Tied to the account, so it goes too.
   'athlete_ratings',
   'bug_reports',

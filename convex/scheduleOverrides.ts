@@ -5,6 +5,8 @@ import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { SLOT_MOVED_MESSAGE, slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
 import { startDoseProfile } from './startPlan'
+import { draftIn, moveDrafts } from './draftStore'
+import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
 import { slotDates } from './slotDates'
 import { workoutCounts, type WorkoutSlot } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
@@ -256,18 +258,28 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       slot: day.namesSlot && slot ? held : undefined,
     })
     let exercises
+    let drafted: ReturnType<typeof draftedWorkout> = null
     try {
       const maxes = finished ? {} : await loadMaxes(ctx, user._id)
+      // What the athlete changed on the workout screen, if they did
+      const draft = held && !finished ? await draftIn(ctx, program, held, template) : null
+      if (draft) {
+        const library = await loadLibrary(ctx)
+        drafted = draftedWorkout(
+          sourceOf({ user, template, profile, library, program, maxes }),
+          draft
+        )
+      }
       // One already done counts the lifts it had, whatever the plan lists now
       exercises = finished
         ? sessionDosedRows(finished, template.exercises, exerciseMap)
         : await suggestLoads(
             ctx,
             user._id,
-            dosedRows(template, exerciseMap, profile, maxes, equipment),
+            drafted?.rows ?? dosedRows(template, exerciseMap, profile, maxes, equipment),
             profile,
             maxes,
-            equipment.setup,
+            drafted?.setup ?? equipment.setup,
             program.homeWeights
           )
     } catch (error) {
@@ -279,8 +291,10 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
       slot,
       done: slot ? completion.isSlotDone(slot) : completion.isWorkoutDone(template._id),
       exercises,
-      plannedOrder: plan.plannedOrder,
-      equipmentSetup: finished ? finished.equipmentSetup : equipment.setup,
+      plannedOrder: drafted?.order ?? plan.plannedOrder,
+      equipmentSetup: finished ? finished.equipmentSetup : (drafted?.setup ?? equipment.setup),
+      // The workout screen's clock, for a workout the athlete changed: a typed 57 stays 57
+      draftMinutes: drafted?.minutes,
       // The length of the dose the athlete will see
       estimatedDurationMinutes: estimateSessionMinutes(exercises),
       _isFocusOverride: flags.isFocusOverride ?? false,
@@ -785,6 +799,10 @@ export async function applyWorkoutSwap(
   }
 
   await writeOverride(ctx, program, existingOverride, { slotOverrides: newSlotOverrides })
+  await moveDrafts(ctx, program._id, [
+    { from: slotA, to: slotB },
+    { from: slotB, to: slotA },
+  ])
 
   return { success: true as const }
 }

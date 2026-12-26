@@ -16,6 +16,7 @@ const PURGED_TABLES = [
   'gpp_workout_sessions',
   'user_progress',
   'user_schedule_overrides',
+  'workout_drafts',
   'athlete_ratings',
   'bug_reports',
   'feature_requests',
@@ -121,6 +122,23 @@ async function seedAthlete(
     userProgramId,
     slotOverrides: [{ phase: 'GPP', week: 1, day: 1, templateId }],
     createdAt: now,
+    updatedAt: now,
+  })
+  await ctx.db.insert('workout_drafts', {
+    userId,
+    userProgramId,
+    slotKey: 'GPP-1-1',
+    phase: 'GPP',
+    day: 1,
+    planKey: 'x',
+    draft: {
+      place: { mode: 'gym', gear: [] },
+      time: { is: 'plan' },
+      hand: { rows: {}, added: [], never: [] },
+      order: null,
+    },
+    version: 1,
+    savedBy: 'phone',
     updatedAt: now,
   })
   await ctx.db.insert('athlete_ratings', {

@@ -2,7 +2,10 @@ import { getActiveIdentity, getContinuityUser } from './authHelpers'
 import { workoutEquipment } from './workoutEquipment'
 import { query, mutation, type MutationCtx, type QueryCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
-import { calendarStart, slotKey } from './blockCompletion'
+import { calendarStart, slotKey, type LayoutSlot } from './blockCompletion'
+import { draftsOf, isFor } from './draftStore'
+import { startWeekOf } from './startPlan'
+import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
 import {
   addDays,
   inProgram,
@@ -29,6 +32,7 @@ import { isPhaseUnlocked } from './phaseUnlocks'
 import { writeOverride } from './scheduleOverrides'
 import { athleteDoseProfile, dosedMinutes, loadTemplateExercises, sessionDosedRows } from './doses'
 import { estimateSessionMinutes, type DoseProfile } from './intensityScaling'
+import { ExerciseUnavailable } from './exerciseSelection'
 
 /**
  * Workout Calendar - Calendar View Queries and Mutations
@@ -390,6 +394,25 @@ export const getFullProgramCalendar = query({
       }
       return minutes
     }
+    // The athlete's own changes to workouts not started yet, by slot
+    const drafts = new Map((await draftsOf(ctx, program._id)).map((one) => [one.slotKey, one]))
+    const library = drafts.size > 0 ? await loadLibrary(ctx) : []
+    const draftedOf = (
+      slot: LayoutSlot,
+      template: (typeof templates)[0],
+      templateWeek: number | undefined
+    ) => {
+      const saved = drafts.get(slotKey(slot))
+      if (!saved || !isFor(saved, template)) return null
+      const profile = { ...profiles.get(template.phase)!, templateWeek }
+      try {
+        return draftedWorkout(sourceOf({ user, template, profile, library, program }), saved)
+      } catch (error) {
+        // As for the minutes: one unavailable workout must not hide the rest
+        if (error instanceof ExerciseUnavailable) return null
+        throw error
+      }
+    }
     // A workout already started or done keeps its own session's dose, the
     // dose Execute and the review show, for the slot that session fills
     const sessionMinutesCache = new Map<string, number>()
@@ -439,6 +462,8 @@ export const getFullProgramCalendar = query({
           day: number
           exerciseCount: number
           estimatedDurationMinutes: number
+          /** The workout screen's clock, for a workout the athlete changed. */
+          draftMinutes?: number
           isCompleted: boolean
           isToday: boolean
           isInProgress: boolean
@@ -496,16 +521,29 @@ export const getFullProgramCalendar = query({
         const openHere = isInProgress && inProgressSlotKey === slotKey(slot)
         const ownSession = doneBy ?? (openHere ? inProgressSession : null)
 
+        // The sets a start now would give, as Today and the workout screen show them
+        const held = { ...slot, templateId: template._id }
+        const startWeek =
+          ownSession || isLocked
+            ? templateWeekAt(program, slot)
+            : startWeekOf(program, completion, args, held)
+        const drafted = ownSession || isLocked ? null : draftedOf(held, template, startWeek)
+
         workoutsOn(effectiveDateISO).push({
           templateId: template._id.toString(),
           name: template.name,
           phase: slot.phase,
           week: slot.week,
           day: slot.day,
-          exerciseCount: countMainExercises(ownSession?.rows ?? template.exercises),
+          exerciseCount: countMainExercises(
+            ownSession?.rows ?? drafted?.rows ?? template.exercises
+          ),
+          draftMinutes: drafted?.minutes,
           estimatedDurationMinutes: ownSession
             ? sessionMinutesOf(ownSession, template)
-            : minutesOf(template, templateWeekAt(program, slot)),
+            : drafted
+              ? estimateSessionMinutes(drafted.rows)
+              : minutesOf(template, startWeek),
           isCompleted,
           // isToday follows the date, not the slot - gradient shows on today's workout
           isToday: isTodayDate && !isCompleted,

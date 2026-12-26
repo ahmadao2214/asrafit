@@ -7,6 +7,7 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { requireAssistantAccess } from './assistantAccess'
+import type { AthleteDay } from './athleteClock'
 import { slotKey } from './blockCompletion'
 import {
   athleteDoseProfile,
@@ -17,13 +18,19 @@ import {
 } from './doses'
 import { suggestLoads, type LoadFields } from './suggestedLoads'
 import { isLoggedSet, reviewedLifts } from './gppWorkoutSessions'
+import { draftIn } from './draftStore'
+import { estimateSessionMinutes } from './intensityScaling'
 import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
 import { fingerprintOf } from './trainingDaysChange'
+import { startWeekOf } from './startPlan'
 import { inProgram, parseDate } from './trainingDays'
 import { templateWeekAt } from './weekPlan'
+import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
 import { workoutEquipment } from './workoutEquipment'
-import { isWarmupExercise, normalizeExerciseOrder } from '../lib/executionOrder'
+import { normalizeExerciseOrder } from '../lib/executionOrder'
+import { warmupExercises } from '../lib/workoutExecution'
+import { plannedMinutes } from '../lib/workoutMinutes'
 import { normalizeEquipmentSetup, presetOf, type EquipmentSetup } from '../lib/trainingEquipment'
 
 export const phaseValidator = v.union(v.literal('GPP'), v.literal('SPP'), v.literal('SSP'))
@@ -194,9 +201,13 @@ export async function resolvedRows(
   template: Doc<'program_templates'>,
   {
     session,
-    week,
+    templateWeek,
     weights = true,
-  }: { session?: Doc<'gpp_workout_sessions'> | null; week: number; weights?: boolean }
+  }: {
+    session?: Doc<'gpp_workout_sessions'> | null
+    templateWeek: number | undefined
+    weights?: boolean
+  }
 ): Promise<DosedRow[]> {
   if (session) {
     const [exercises, maxes] = await Promise.all([
@@ -211,11 +222,82 @@ export async function resolvedRows(
     athleteDoseProfile(ctx, user._id, program, template.phase),
     loadMaxes(ctx, user._id),
   ])
-  const templateWeek = templateWeekAt(program, { phase: template.phase, week })
   const rows = dosedRows(template, exercises, { ...profile, templateWeek }, maxes, equipment)
   return weights
     ? suggestLoads(ctx, user._id, rows, profile, maxes, equipment.setup, program.homeWeights)
     : rows
+}
+
+/**
+ * A slot's workout as the app shows it. One not started yet has the sets a
+ * start now would give, and the changes the athlete made to it (`drafted`).
+ */
+export async function slotRows(
+  ctx: QueryCtx,
+  who: Athlete,
+  completion: ProgramCompletion,
+  slot: WorkoutSlotRef,
+  { template, session, status }: Omit<NonNullable<ReturnType<typeof workoutOn>>, 'done'>,
+  {
+    day,
+    weights = true,
+    library = () => loadLibrary(ctx),
+  }: {
+    day: AthleteDay
+    weights?: boolean
+    /** For a caller with many slots: loads it once. */
+    library?: () => ReturnType<typeof loadLibrary>
+  }
+) {
+  const { user, program } = who
+  const held = completion.slotHolding(slot, template._id)
+  const starts = status === 'not_started' && held
+  const templateWeek = starts
+    ? startWeekOf(program, completion, day, held)
+    : templateWeekAt(program, { phase: template.phase, week: slot.week })
+  const saved = starts ? await draftIn(ctx, program, held, template) : null
+  if (saved) {
+    const [profile, exercises, maxes] = await Promise.all([
+      athleteDoseProfile(ctx, user._id, program, template.phase),
+      library(),
+      loadMaxes(ctx, user._id),
+    ])
+    const source = sourceOf({
+      user,
+      template,
+      profile: { ...profile, templateWeek },
+      library: exercises,
+      program,
+      maxes,
+    })
+    const drafted = draftedWorkout(source, saved)
+    if (drafted) {
+      const { rows, minutes, setup } = drafted
+      return {
+        rows: weights
+          ? await suggestLoads(
+              ctx,
+              user._id,
+              rows,
+              source.profile,
+              maxes,
+              setup,
+              program.homeWeights
+            )
+          : rows,
+        minutes,
+        setup,
+        drafted: { ...drafted, saved },
+      }
+    }
+  }
+  const rows = await resolvedRows(ctx, who, template, { session, templateWeek, weights })
+  return {
+    rows,
+    minutes: plannedMinutes({ estimatedDurationMinutes: estimateSessionMinutes(rows) }),
+    setup: session ? session.equipmentSetup : program.equipmentSetup,
+    drafted: null,
+  }
 }
 
 /**
@@ -242,7 +324,7 @@ export function dayExercises(rows: readonly DosedRow[], savedOrder: number[] | u
       : null,
   })
   return {
-    warmup: rows.filter(isWarmupExercise).map(shown),
+    warmup: warmupExercises(rows).map(shown),
     main: normalizeExerciseOrder(savedOrder, rows).map((index) => ({
       index,
       ...shown(rows[index]),

@@ -91,6 +91,9 @@ export const sessionRowValidator = v.object({
   isBodyweight: v.boolean(),
   // Skipped at Start: the equipment for it isn't there
   equipmentSkipped: v.optional(v.literal(true)),
+  // Not in this workout: its time went, or the athlete took it out. It keeps
+  // its place in the list and the plan's sets, and no screen shows it
+  dropped: v.optional(v.literal(true)),
 })
 
 export type SessionRow = Infer<typeof sessionRowValidator>
@@ -101,7 +104,7 @@ type ShownRow = Pick<
   'exerciseId' | 'section' | 'warmupPhase' | 'notes' | 'orderIndex'
 > &
   PrescribedFields &
-  LoadFields
+  LoadFields & { dropped?: true }
 
 /** The rows Start showed, ready to save. */
 export function rowsToSave(
@@ -130,6 +133,7 @@ export function rowsToSave(
     hasOneRepMax: row.hasOneRepMax,
     isBodyweight: row.isBodyweight,
     ...(skipped.has(i) && { equipmentSkipped: true as const }),
+    ...(row.dropped && { dropped: true as const }),
   }))
 }
 
@@ -181,5 +185,7 @@ export function matchesPlan(
 
 /** The first saved main row for an exercise. */
 export function savedMainRow(session: Pick<SessionWithRows, 'rows'>, exerciseId: Id<'exercises'>) {
-  return session.rows?.find((row) => row.exerciseId === exerciseId && !isWarmupExercise(row))
+  return session.rows?.find(
+    (row) => row.exerciseId === exerciseId && !row.dropped && !isWarmupExercise(row)
+  )
 }

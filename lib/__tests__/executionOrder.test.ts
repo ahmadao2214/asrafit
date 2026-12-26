@@ -37,6 +37,12 @@ describe('mainTemplateIndices', () => {
   it('lists the template indices of the non-warmup exercises', () => {
     expect(mainTemplateIndices(template)).toEqual([1, 2, 3, 4, 5, 6])
   })
+
+  it('leaves out rows dropped from this workout, also when an order names them', () => {
+    const shorter = template.map((row, index) => (index === 3 ? { ...row, dropped: true } : row))
+    expect(mainTemplateIndices(shorter)).toEqual([1, 2, 4, 5, 6])
+    expect(normalizeExerciseOrder([3, 6, 1], shorter)).toEqual([6, 1, 2, 4, 5])
+  })
 })
 
 describe('normalizeExerciseOrder', () => {

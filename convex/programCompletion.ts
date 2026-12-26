@@ -323,6 +323,9 @@ export async function loadProgramCompletion(
       inProgram(program, intake, slot)
         ? layout.find((s) => slotKey(s) === slotKey(slot) && s.templateId === String(templateId))
         : undefined,
+    /** Every slot of the athlete's program that holds this workout now. */
+    slotsHolding: (templateId: string) =>
+      layout.filter((s) => s.templateId === String(templateId) && inProgram(program, intake, s)),
     /**
      * A slot as queries hand it out, for the client to name back. Null for a
      * workout no slot of the program holds: its Start names none.

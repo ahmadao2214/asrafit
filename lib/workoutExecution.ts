@@ -40,6 +40,8 @@ export interface WarmupRecords<TId extends string = string> {
   indices: Set<number>
   /** The saved warm-up records by template index. A warm-up never saved has none. */
   completions: Map<number, ExerciseCompletion<TId>>
+  /** The records of lifts dropped from this workout, by template index. Saved back as they are. */
+  dropped: Map<number, ExerciseCompletion<TId>>
   /**
    * The athlete finished or skipped the warm-up. Saves write the warm-up
    * records completed and skipped only from then on, so a session left during
@@ -111,6 +113,13 @@ export function startExecution<TId extends string>(
     if (saved) warmupCompletions.set(index, saved)
   }
 
+  const dropped = new Map<number, ExerciseCompletion<TId>>()
+  aligned.forEach((record, index) => {
+    if (record && templateExercises[index].dropped && !warmupIndices.has(index)) {
+      dropped.set(index, record)
+    }
+  })
+
   const mainIndices = mainTemplateIndices(templateExercises)
   const completions = mainIndices.map((index) => {
     const template = templateExercises[index]
@@ -146,6 +155,7 @@ export function startExecution<TId extends string>(
   const warmupSkipped = Array.from(warmupCompletions).some(
     ([index, row]) =>
       !templateExercises[index].equipmentSkipped &&
+      !templateExercises[index].dropped &&
       row.completed &&
       row.skipped &&
       row.sets.some((set) => set.skipped && !set.completed)
@@ -162,7 +172,12 @@ export function startExecution<TId extends string>(
     completions,
     order,
     position: firstIncomplete === -1 ? 0 : firstIncomplete,
-    warmup: { indices: warmupIndices, completions: warmupCompletions, done: warmupDone },
+    warmup: {
+      indices: warmupIndices,
+      completions: warmupCompletions,
+      dropped,
+      done: warmupDone,
+    },
     hasProgress: mainHasProgress,
     warmupDone,
   }
@@ -195,7 +210,8 @@ export function withWarmupRecords<TId extends string>(
   warmup: WarmupRecords<TId> | null,
   mainCompletions: readonly ExerciseCompletion<TId>[]
 ): ExerciseCompletion<TId>[] {
-  if (!warmup || warmup.indices.size === 0 || !templateExercises) return [...mainCompletions]
+  if (!warmup || !templateExercises) return [...mainCompletions]
+  if (warmup.indices.size + warmup.dropped.size === 0) return [...mainCompletions]
 
   const full: ExerciseCompletion<TId>[] = []
   let mainIndex = 0
@@ -220,6 +236,9 @@ export function withWarmupRecords<TId extends string>(
         skipped: done,
         sets,
       })
+    } else if (templateExercises[index].dropped) {
+      const record = warmup.dropped.get(index)
+      if (record) full.push(record)
     } else if (mainIndex < mainCompletions.length) {
       full.push(mainCompletions[mainIndex++])
     }
@@ -351,15 +370,17 @@ export function orderedMainExercises<E extends SectionedExercise>(
   templateExercises: readonly E[],
   order: readonly number[]
 ): E[] {
-  if (order.length === 0) return templateExercises.filter((exercise) => !isWarmupExercise(exercise))
+  if (order.length === 0) {
+    return mainTemplateIndices(templateExercises).map((index) => templateExercises[index])
+  }
   return order
     .map((index) => templateExercises[index])
     .filter((exercise): exercise is E => exercise != null && !isWarmupExercise(exercise))
 }
 
-/** The warm-up steps of a template, in template order. */
+/** The warm-up steps in the workout, in template order. */
 export function warmupExercises<E extends SectionedExercise>(templateExercises: readonly E[]): E[] {
-  return templateExercises.filter((exercise) => isWarmupExercise(exercise))
+  return templateExercises.filter((exercise) => isWarmupExercise(exercise) && !exercise.dropped)
 }
 
 /** Minutes the warm-up takes: the sum of the phases its steps belong to, rounded. */

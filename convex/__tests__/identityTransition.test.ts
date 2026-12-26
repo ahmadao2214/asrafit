@@ -755,6 +755,7 @@ const CONTINUITY_READS: Record<string, (a: Returning) => Record<string, unknown>
   'workoutCalendar:getFullProgramCalendar': () => ({}),
   'scheduleOverrides:getTodayWorkout': () => ({}),
   'programTemplates:getWorkoutWithScaling': (a) => ({ templateId: a.templateId }),
+  'workoutDrafts:forWorkout': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getCurrentSession': () => ({}),
   'gppWorkoutSessions:getSessionForTemplate': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getById': (a) => ({ sessionId: a.pausedId }),
@@ -898,6 +899,19 @@ const WRITES: Record<string, (a: Returning) => Record<string, unknown>> = {
   'onboarding:resetOnboardingForRevisit': () => ({}),
   'scheduleOverrides:setTodayFocus': (a) => ({ templateId: a.templateId }),
   'scheduleOverrides:clearTodayFocus': () => ({}),
+  'workoutDrafts:save': (a) => ({
+    templateId: a.templateId,
+    slot: { phase: 'GPP', week: 1, day: 1 },
+    draft: {
+      place: { mode: 'gym', gear: [] },
+      time: { is: 'plan' },
+      hand: { rows: {}, added: [], never: [] },
+      order: null,
+    },
+    planKey: 'x',
+    baseVersion: 0,
+    device: 'phone',
+  }),
   'trainingDaysChange:saveTrainingDays': () => ({ days: [1, 3, 5], fingerprint: 'x' }),
   'workoutCalendar:moveWorkoutToDate': () => ({
     sourcePhase: 'GPP',

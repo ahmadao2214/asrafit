@@ -11,22 +11,29 @@
  * that exercise's sets from the completion at the same template index.
  */
 
-export interface SectionedExercise {
-  exerciseId: string
+/** Where a row sits in its workout. */
+export interface RowPlace {
+  exerciseId?: string
   section?: string
   notes?: string
+  /** Not in this workout: its time went, or the athlete took it out. Its place is kept. */
+  dropped?: boolean
+}
+
+export interface SectionedExercise extends RowPlace {
+  exerciseId: string
 }
 
 /** Warmup by section, or by notes on older templates that have no section. */
-export function isWarmupExercise(ex: SectionedExercise): boolean {
+export function isWarmupExercise(ex: RowPlace): boolean {
   return ex.section === 'warmup' || (!ex.section && ex.notes === 'Warmup')
 }
 
-/** Template indices of the main (non-warmup) exercises, in template order. */
-export function mainTemplateIndices(exercises: readonly SectionedExercise[]): number[] {
+/** Template indices of the main (non-warmup) exercises in the workout, in template order. */
+export function mainTemplateIndices(exercises: readonly RowPlace[]): number[] {
   const indices: number[] = []
   exercises.forEach((ex, index) => {
-    if (!isWarmupExercise(ex)) indices.push(index)
+    if (!isWarmupExercise(ex) && !ex.dropped) indices.push(index)
   })
   return indices
 }
