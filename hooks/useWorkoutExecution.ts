@@ -270,7 +270,7 @@ export function useWorkoutExecution(
   const writeLog = useCallback(
     <
       T extends { exercises?: ExerciseCompletion<ExerciseId>[] },
-      R extends { success: boolean; notKept?: string[] },
+      R extends { success: boolean; notKept?: string[]; tooLate?: string[] },
     >(
       write: (args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[] }) => Promise<R>,
       args: T
@@ -307,9 +307,11 @@ export function useWorkoutExecution(
           // `notKept`: another phone finished the workout first, and it took what still fits
           if (sent && (result?.success || result?.notKept)) {
             baseExercisesRef.current = onRowsNow(sent, sentOn)
-            forgetKept(kept)
+            // The save before this one replaced it with a copy that knows what was out by then
+            const now = keptRef.current
+            forgetKept(now?.exercises === kept?.exercises ? now : kept)
           }
-          if (sessionId) tellNotKept(sessionId, result?.notKept)
+          if (sessionId) tellNotKept(sessionId, result)
           return result
         } catch (error) {
           // Refused, so it isn't there
@@ -395,7 +397,7 @@ export function useWorkoutExecution(
     if (kept && rows?.length === log.length) {
       const late = takeKept(log, kept, rows, session.status !== 'in_progress')
       log = late.exercises
-      tellNotKept(kept.sessionId, late.notKept)
+      tellNotKept(kept.sessionId, late)
     }
     const start = startExecution(
       rows,

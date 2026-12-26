@@ -42,7 +42,8 @@ Source of truth: `convex/gppWorkoutSessions.ts`, `lib/sessionTiming.ts`.
 | A confirmed set stays saved across stale requests | The same 70 two-device orders for old, updated and mixed clients and 37 retry orders per API |
 | Only one finish counts. Another only adds its sets, and the program, the finish time and the streak stay as they were | All orders above and 20 sampled rounds with concurrent finish requests |
 | After the finish a phone can fill an empty set at any time, and add sets up to the limit the app shows | 192 cases: 12 late writes, 4 times after the finish, every set-log API, and the kept log sent twice |
-| After the finish a phone can correct or un-log its own set for 24 hours, and never the other phone's | The same 192 cases, at 0, 23, 25 and 120 hours |
+| After the finish a phone can correct or un-log its own set for 14 days, and never the other phone's. Later the workout stands, and the phone is told | The same 192 cases, at 0 hours, an hour before and after 14 days, and 30 days |
+| At 14–17 the limit for the day is on what the app lets someone add. Sets that were done are kept, also when two phones without a connection pass it together | `convex/__tests__/lateSets.test.ts` |
 | Impossible weights and reps are refused, and the phone is told what wasn't kept | The same 192 cases |
 | A conflicting correction is rejected and a refreshed correction can be saved | Two independent clients, then a fresh client that opens History |
 | Two devices starting the same workout share one session | Same 20 sampled rounds |

@@ -84,11 +84,14 @@ export function takeLateSets<T extends string>({
 }): {
   exercises: ExerciseCompletion<T>[]
   changed: boolean
-  /** The logged sets that couldn't be kept, as `row.set` in the late log. */
+  /** The changes to logged sets that couldn't be kept, as `row.set` in the late log. */
   notKept: string[]
+  /** Those of `notKept` refused only because corrections are over (`mayCorrect`). */
+  tooLate: string[]
 } {
   const exercises = [...stored]
   const notKept: string[] = []
+  const tooLate: string[] = []
   let changed = false
   const places = alignCompletionsToTemplate(rows, log)
 
@@ -107,9 +110,14 @@ export function takeLateSets<T extends string>({
       (row.count + sets.slice(row.count).filter(isLogged).length >= row.most ||
         index >= MOST_PLACES)
     const put = (index: number, set: SetData, j: number) => {
-      const isRefused = isLogged(sets[index]) ? !mayCorrect : isFull(index)
-      if (isLogged(set) && (isRefused || !isPossible(set))) return void notKept.push(`${i}.${j}`)
-      if (isRefused) return
+      const isThere = isLogged(sets[index])
+      const isRefused = isThere ? !mayCorrect : isFull(index)
+      if (isRefused || (isLogged(set) && !isPossible(set))) {
+        // A set that stays though it was un-logged here is news too
+        if (isLogged(set) || isThere) notKept.push(`${i}.${j}`)
+        if (isThere && !mayCorrect) tooLate.push(`${i}.${j}`)
+        return
+      }
       while (sets.length < index) sets.push(EMPTY_SET)
       sets[index] = set
       touched = true
@@ -175,7 +183,7 @@ export function takeLateSets<T extends string>({
       completed: kept.slice(0, row.count).every((set) => set.completed || set.skipped),
     }
   })
-  return { exercises, changed, notKept }
+  return { exercises, changed, notKept, tooLate }
 }
 
 /**

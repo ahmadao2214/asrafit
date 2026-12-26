@@ -216,7 +216,11 @@ describe('late sets', () => {
     const base = [done(100), open]
     const late = take(base, [done(110), done(105)], base, { mayCorrect: false })
     expect(late).toMatchObject({ sets: [done(100), done(105)], notKept: ['0.0'] })
-    expect(take(base, [open, open], base, { mayCorrect: false }).changed).toBe(false)
+    // Un-logged here and still there is said as well
+    expect(take(base, [open, open], base, { mayCorrect: false })).toMatchObject({
+      changed: false,
+      notKept: ['0.0'],
+    })
   })
 
   it('takes an added set after one that was un-logged, and stops when the exercise is full', () => {

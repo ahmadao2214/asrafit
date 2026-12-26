@@ -76,8 +76,8 @@ const settle = (ms = 0) => act(async () => void (await jest.advanceTimersByTimeA
 const never = () => new Promise(() => {})
 const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
 
-async function openWorkout() {
-  const view = renderHook(() => useExecuteScreen('session_1', navigation))
+async function openWorkout(id = 'session_1') {
+  const view = renderHook(() => useExecuteScreen(id, navigation))
   await settle()
   const log = async (set: number, load: number) => {
     await act(async () => view.result.current.execute!.onEditSet(set))
@@ -141,6 +141,25 @@ it('says so once when the set can’t be kept', async () => {
   ])
 })
 
+it.each([
+  ['A change wasn’t saved', ['0.0'], 'This workout ended more than 14 days ago.'],
+  [
+    '2 changes weren’t saved',
+    ['0.0', '0.1'],
+    'Some came too late: this workout ended more than 14 days ago. Others were already logged, or the exercise was taken out or has no room for more sets.',
+  ],
+])('says once that a change came too long after the finish: %s', async (title, notKept, why) => {
+  const id = `session_late_${notKept.length}`
+  mockSession = { ...mockSession, _id: id }
+  mockUpdate.mockResolvedValue({ success: true, notKept, tooLate: ['0.0'] })
+  const { log } = await openWorkout(id)
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  await settle(AUTOSAVE_DELAY_MS)
+  expect(alert.mock.calls).toEqual([[title, why]])
+})
+
 it('keeps a set on the phone from the tap until the server has it', async () => {
   const { log } = await openWorkout()
   await log(1, 100)
@@ -197,6 +216,42 @@ it('keeps a correction with the save that went out after it, not only the one be
   await log(2, 60)
   const [next] = await keptSets.read('user_1')
   expect([next.base?.[0].sets[1].weight, next.sent]).toEqual([50, undefined])
+})
+
+it('lets go of the last of three saves in line once all are answered', async () => {
+  const answers: ((answer: object) => void)[] = []
+  mockSession = { ...mockSession, exercises: [squat([open, open, open])] }
+  mockSession.template.exercises[0].sets = 3
+  mockUpdate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const { log } = await openWorkout()
+  for (const set of [1, 2, 3]) {
+    await log(set, 100 + set)
+    await settle(AUTOSAVE_DELAY_MS)
+  }
+  for (const turn of [0, 1, 2]) {
+    expect(await keptSets.read('user_1')).toHaveLength(1)
+    await act(async () => answers[turn]({ success: true }))
+    await settle()
+  }
+  expect(sentSets(2)).toEqual([101, 102, 103])
+  // Kept, it would bring set 3 back after another phone took it out
+  expect(mockHeld.size).toBe(0)
+})
+
+it('keeps a correction changed back while the save before it waits', async () => {
+  const answers: ((answer: object) => void)[] = []
+  mockUpdate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const { log } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  await settle(AUTOSAVE_DELAY_MS)
+  // As the first save sent it, but the second one is still to land after that
+  await log(1, 100)
+  await act(async () => answers[0]({ success: true }))
+  expect(sentSets(1)[0]).toBe(105)
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[0].weight).toBe(100)
 })
 
 it('knows in a later visit what an earlier one has on its way', async () => {
