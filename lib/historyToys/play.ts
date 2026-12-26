@@ -49,7 +49,8 @@ const unmoved = (a: Drawing[], b: Drawing[]) =>
 export class ToyPlay {
   readonly stage: Stage
   private readonly toy: Toy
-  private clock = 0
+  /** Never 0, which a scene keeps for “hasn’t happened”: a tap can come before the first frame. */
+  private clock = 1
   private due: { at: number; run: () => void }[] = []
   private finger: number | null = null
   private stillFor = 0

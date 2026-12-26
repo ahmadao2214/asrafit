@@ -16,7 +16,7 @@ let mockPlan: Plan = {}
 let mockBlock: ((from: number, to: number) => Error | undefined) | undefined
 const mockAsked = new Set<string>()
 let mockOutlineAsked = 0
-let mockProgram: { sportName?: string | null } | null | undefined = null
+let mockProgram: { sportName?: string | null; position?: string | null } | null | undefined = null
 // The session Today offers to resume (`getCurrentSession`)
 let mockCurrent: { _id: string } | null | undefined = null
 let mockCrossedOff: string[] | 'unknown' = []
@@ -316,6 +316,34 @@ describe('History tab', () => {
       mockProgram = { sportName: 'Soccer' }
       const view = await renderPage()
       expect(view.getByText(TOY_WORDS.soccer.opening)).toBeTruthy()
+    })
+
+    it('shows the scene for the athlete’s style, and the new one when they change it', async () => {
+      mockProgram = { sportName: 'Martial Arts', position: 'striking' }
+      const view = await renderPage()
+      expect(view.getByText(TOY_WORDS['martial-arts/striking'].opening)).toBeTruthy()
+      mockProgram = { sportName: 'Martial Arts', position: 'grappling' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts/grappling'].opening)).toBeTruthy()
+      // “Not sure yet”
+      mockProgram = { sportName: 'Martial Arts', position: null }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts'].opening)).toBeTruthy()
+      // An id this version of the app doesn't know
+      mockProgram = { sportName: 'Martial Arts', position: 'fencing' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts'].opening)).toBeTruthy()
+    })
+
+    it('waits for the position, though it remembers the sport', async () => {
+      rememberAthleteSport('Martial Arts')
+      mockProgram = undefined
+      const view = await renderPage()
+      expect(view.getByTestId('history-loading')).toBeTruthy()
+      expect(view.queryByText(TOY_WORDS['martial-arts'].opening)).toBeNull()
+      mockProgram = { sportName: 'Martial Arts', position: 'mixed' }
+      view.rerender(<HistoryPage />)
+      expect(view.getByText(TOY_WORDS['martial-arts/mixed'].opening)).toBeTruthy()
     })
   })
 

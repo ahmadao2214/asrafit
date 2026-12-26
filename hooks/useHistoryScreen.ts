@@ -35,7 +35,7 @@ import { useScreenFocused } from './useScreenFocused'
 
 export type HistoryScreenState =
   | { kind: 'loading' }
-  | { kind: 'empty' }
+  | { kind: 'empty'; position: string | null }
   | {
       kind: 'progress'
       props: Omit<HistoryScreenProps, 'sport' | 'scheme' | 'hostTabBar' | 'onSelectTab' | 'testID'>
@@ -146,7 +146,7 @@ function useNowAt() {
  */
 export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek) {
   const { user, isLoading: authLoading } = useAuth()
-  const { sport, scheme, sportPending } = useAthleteTheme()
+  const { sport, scheme, program, sportPending } = useAthleteTheme()
   const focused = useScreenFocused()
   const inFront = useAppInForeground()
   // The athlete's local day, so weeks follow their calendar
@@ -343,7 +343,11 @@ export function useHistoryScreen(navigation: HistoryNavigation, asked: AskedWeek
   if (loading) {
     state = { kind: 'loading' }
   } else if (!progress) {
-    state = { kind: 'empty' }
+    // The scene follows the position, so it waits for it: another one would show first
+    state =
+      program === undefined
+        ? { kind: 'loading' }
+        : { kind: 'empty', position: program?.position ?? null }
   } else {
     state = {
       kind: 'progress',
