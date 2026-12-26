@@ -52,6 +52,7 @@ const placeOf = (setup: typeof GYM) => {
 const server = (over: Partial<ServerWorkout> = {}): ServerWorkout => ({
   athlete: whole.athlete,
   planKey: 'plan',
+  weightsKey: 'weights',
   places: [placeOf(GYM)],
   first: planDraft(GYM),
   isRepeat: false,
@@ -186,11 +187,10 @@ describe('a workout being changed', () => {
   it('can still undo to a place from before their weights changed (regression)', () => {
     const atHome = run(
       opened,
-      news({ places: [placeOf(HOME)], homeWeights: null }),
+      news({ places: [placeOf(HOME)] }),
       act({ type: 'PLACE', to: HOME, homeGear: HOME.gear })
     )
-    const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 as const }] } }
-    const lighter = run(atHome, news({ places: [placeOf(HOME)], homeWeights }))
+    const lighter = run(atHome, news({ places: [placeOf(HOME)], weightsKey: 'lighter' }))
     expect([GYM, HOME].map((place) => hasPlace(lighter, place))).toEqual([false, true])
     // The clock says what the change of place cost, which takes both plans
     expect(() => changeCost(lighter.workout, lighter.screen)).not.toThrow()

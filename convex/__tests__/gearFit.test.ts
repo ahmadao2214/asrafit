@@ -27,6 +27,7 @@ import {
 } from '../../lib/workoutDraft'
 import {
   editingStep,
+  hasPlace,
   openEditing,
   startOf,
   type EditingEvent,
@@ -473,6 +474,38 @@ describe('from the workout screen to a finished workout', () => {
       })
       await finish(a, sessionId)
     }
+  })
+
+  it('asks for home again after a new max or a workout, not when nothing changed (regression)', async () => {
+    const GYM: EquipmentSetup = { mode: 'gym', gear: [] }
+    const a = await athome(NEW, pair(5, 10, 15, 20, 25))
+    await a.t.run(async (ctx) => {
+      const program = (await ctx.db.query('user_programs').first())!
+      await ctx.db.patch(program._id, { equipmentSetup: GYM })
+    })
+    const { which } = await page(a)
+    const at = async (place: EquipmentSetup): Promise<EditingEvent> => {
+      const server = (await a.me.query(api.workoutDrafts.forWorkout, { ...which, place }))!
+      return { type: 'SERVER', server: server as ServerWorkout, device: 'phone' }
+    }
+    const opened = await at(HOME)
+    if (opened.type !== 'SERVER') throw new Error('No workout')
+    const both = editingStep(openEditing(opened.server, 'phone', null), await at(GYM))
+    expect(hasPlace(editingStep(both, await at(GYM)), HOME)).toBe(true)
+    await a.me.mutation(api.userMaxes.setMaxBySlug, {
+      exerciseSlug: 'back_squat',
+      oneRepMax: 275,
+      source: 'user_input',
+    })
+    const next = editingStep(both, await at(GYM))
+    expect(next.planKey).toBe(both.planKey)
+    expect(hasPlace(next, HOME)).toBe(false)
+    const again = editingStep(next, await at(HOME))
+    expect(hasPlace(again, HOME)).toBe(true)
+    // Another workout, finished on another phone
+    const sessionId = await start(a, 1)
+    await finish(a, sessionId, { goblet_squat: [[25, 12]] })
+    expect(hasPlace(editingStep(again, await at(GYM)), HOME)).toBe(false)
   })
 
   it('lets a phone from before this start, log and finish the same workout', async () => {

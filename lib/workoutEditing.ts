@@ -73,6 +73,8 @@ export interface ServerWorkout extends ServerDraft {
   first: Draft
   /** What they own. Null for nothing saved, undefined from an older backend. */
   homeWeights?: HomeWeights | null
+  /** What the weights come from, in every place. Undefined from an older backend. */
+  weightsKey?: string
   /** It is finished: doing it again opens on the plan every time. */
   isRepeat: boolean
 }
@@ -81,9 +83,10 @@ export interface Editing {
   workout: Workout
   /** By `placeKey`, like the workout's places. */
   details: Readonly<Record<string, PlaceDetails>>
-  /** Places from before the plan or the weights changed, by `placeKey`. Undo still needs them. */
+  /** Places from before the plan or its weights changed, by `placeKey`. Undo still needs them. */
   old: readonly string[]
   planKey: string
+  weightsKey?: string
   homeWeights?: HomeWeights | null
   screen: WorkoutScreenState
   sync: DraftSync
@@ -120,6 +123,7 @@ export function openEditing(server: ServerWorkout, device: string, kept: Kept | 
     details: detailsIn(server),
     old: [],
     planKey: server.planKey,
+    weightsKey: server.weightsKey,
     homeWeights: server.homeWeights,
     screen: openWorkout(draft),
     sync,
@@ -152,10 +156,8 @@ function onScreen(editing: Editing, event: WorkoutEvent): Editing {
 function fromServer(editing: Editing, server: ServerWorkout, device: string): Editing {
   const { screen, sync, planKey } = editing
   const plans = plansIn(server)
-  // Another plan, or other weights, make every place it didn't send an old one
-  const isCurrent =
-    server.planKey === planKey &&
-    JSON.stringify(server.homeWeights) === JSON.stringify(editing.homeWeights)
+  // Another plan, or anything else its weights come from, makes every place it didn't send an old one
+  const isCurrent = server.planKey === planKey && server.weightsKey === editing.weightsKey
   const old = isCurrent ? editing.old : Object.keys(editing.workout.places)
   const next: Editing = {
     ...editing,
@@ -166,6 +168,7 @@ function fromServer(editing: Editing, server: ServerWorkout, device: string): Ed
     details: { ...editing.details, ...detailsIn(server) },
     old: old.filter((key) => !plans[key]),
     planKey: server.planKey,
+    weightsKey: server.weightsKey,
     homeWeights: server.homeWeights,
     isRepeat: server.isRepeat,
   }
