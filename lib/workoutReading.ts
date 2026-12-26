@@ -22,7 +22,12 @@ export interface ReadingRow {
   isDone: boolean
 }
 
-type PlannedExercise = PrescribedExercise & { section?: string; notes?: string }
+type PlannedExercise = PrescribedExercise & {
+  section?: string
+  notes?: string
+  /** Taken out before Start. Its row keeps the plan's sets. */
+  dropped?: boolean
+}
 
 const setsOf = (row: PlannedExercise) => row.scaledSets ?? row.sets
 const repsOf = (row: PlannedExercise) => row.scaledReps ?? row.reps
@@ -94,7 +99,9 @@ export const warmupText = (rows: readonly TimedRow[]) => {
 }
 
 export const plannedWarmupText = (exercises: readonly PlannedExercise[]) =>
-  warmupText(exercises.map((row) => timedRow(row, row.equipmentSkipped ? 0 : setsOf(row))))
+  warmupText(
+    exercises.map((row) => timedRow(row, row.equipmentSkipped || row.dropped ? 0 : setsOf(row)))
+  )
 
 /** Why a workout in a phase that isn't open can only be read. */
 export function lockedLine(minutes: number | null, phase: string, isCheckInDue: boolean): string {

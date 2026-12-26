@@ -2,6 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
+import {
+  inTurn,
+  isSendingKept,
+  landedOf,
+  trackSending,
+  whenSent,
+  whenSentFromToday,
+  type KeptLog,
+} from '../lib/keptSets'
+import { keptSets } from '../lib/keptSetsStorage'
+import { hasUnsaved, takeKept } from '../lib/lateSets'
+import { tellNotKept } from '../lib/tellNotKept'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import type { LoadFields } from '../convex/suggestedLoads'
@@ -9,13 +21,20 @@ import { analytics, type WorkoutStartTrigger } from '../lib/analytics'
 import { pauseInBackground } from '../lib/backgroundPause'
 import { trackSessionEnding } from '../lib/endingSessions'
 import { activeSeconds } from '../lib/sessionTiming'
-import { normalizeExerciseOrder } from '../lib/executionOrder'
+import {
+  mainTemplateIndices,
+  mergeExerciseOrder,
+  normalizeExerciseOrder,
+} from '../lib/executionOrder'
+import { followRows, isSkippedAtStart, rowId, setMarks } from '../lib/sessionEdit'
+import type { Hand } from '../lib/workoutDraft'
 import type { BeforeFinish } from '../lib/finish/choose'
-import type { FinishSaveState } from '../lib/workoutScreens'
+import { skippedSet, type FinishSaveState } from '../lib/workoutScreens'
 import {
   completionSlotAt,
   previousSetsFor,
   sessionTotals,
+  setsLeftToday,
   startExecution,
   type ExerciseCompletion,
   type SetData,
@@ -29,6 +48,12 @@ import { useWarmupSequence } from './useWarmupSequence'
 
 /** The waits before each try at keeping the sets of a finish that failed. */
 const KEEP_SETS_WAITS_MS = [0, 2000, 5000, 15_000]
+
+/** The longest a workout waits to open for its kept sets to land. */
+const KEPT_SETS_WAIT_MS = 3000
+
+/** The longest a set waits for the exercises that were just changed to be on this screen. */
+const NEW_ROWS_WAIT_MS = 1000
 
 type ExerciseId = Id<'exercises'>
 type SetTap = { period: symbol | null; order: number }
@@ -46,7 +71,9 @@ export interface SessionExercise extends LoadFields {
   section?: string
   warmupPhase?: string
   equipmentSkipped?: boolean
+  dropped?: boolean
   scaledSets?: number
+  mostSets?: number
   scaledReps?: string
   scaledRestSeconds?: number
   percentOf1RM?: number
@@ -96,7 +123,17 @@ export function setCounts(completions: readonly ExerciseCompletion[]): {
  * clock, the warm-up sequence, the exercise queue, the set log with its
  * autosave, and pause, resume and finish. The route only draws and navigates.
  */
-export function useWorkoutExecution(sessionId: string | undefined) {
+export function useWorkoutExecution(
+  sessionId: string | undefined,
+  {
+    isTraining = () => true,
+  }: {
+    /** A lift is in front, and not the list or the edit screen: it isn't changed under the athlete. */
+    isTraining?: () => boolean
+  } = {}
+) {
+  const isTrainingRef = useRef(isTraining)
+  isTrainingRef.current = isTraining
   const [isInitialized, setIsInitialized] = useState(false)
   // Set once the session is completed or paused, to stop saves and resumes
   const endedRef = useRef(false)
@@ -126,10 +163,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   )
   const statusRef = useRef(session?.status)
   statusRef.current = session?.status
-  const isOver = useCallback(
-    () => statusRef.current !== undefined && statusRef.current !== 'in_progress',
-    []
-  )
+  const isOver = useCallback(() => statusRef.current === 'abandoned', [])
   // The last completed session of this workout, for comparison hints
   const lastCompletedSession = useQuery(
     api.gppWorkoutSessions.getLastCompletedSessionForTemplate,
@@ -143,7 +177,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   const markWorkoutStarted = useMutation(api.gppWorkoutSessions.markWorkoutStarted)
 
   const template = session?.template
-  const sessionExercises = template?.exercises as SessionExercise[] | undefined
+  const liveExercises = template?.exercises as SessionExercise[] | undefined
+  const rowsVersion = session?.rowsVersion ?? 0
+  // The rows the log on screen is for. Rows changed since, here or on another
+  // phone, wait until the log has moved onto them (`followRows`, below)
+  const [inUse, setInUse] = useState<{ version: number; rows: SessionExercise[] } | null>(null)
+  const rowsChanged = inUse !== null && inUse.version !== rowsVersion
+  const sessionExercises = rowsChanged ? inUse.rows : liveExercises
   const templateExercises = sessionExercises ?? NO_EXERCISES
 
   const elapsedSecondsNow = useCallback(
@@ -178,40 +218,125 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   )
 
   const baseExercisesRef = useRef<ExerciseCompletion<ExerciseId>[] | undefined>(undefined)
-  const writesRef = useRef<Promise<void> | null>(null)
+  // The version of the rows the baseline is on
+  const versionRef = useRef(0)
+  const baseRowsRef = useRef<SessionExercise[]>(NO_EXERCISES)
+  // The version at which a row last started over, by position
+  const startedOverRef = useRef(new Map<number, number>())
+  /** Lets the next write go: the log is on the rows this screen changed. */
+  const onNewRowsRef = useRef(() => {})
   const conflictsRef = useRef(0)
   const [setConflictCount, setSetConflictCount] = useState(0)
+  const enqueue = useCallback(
+    <R>(send: () => Promise<R>) => inTurn(String(sessionId), send),
+    [sessionId]
+  )
+  /** A log made on the rows of `version`, on the rows of now. A row that started over since keeps its own. */
+  const onRowsNow = useCallback(
+    (log: ExerciseCompletion<ExerciseId>[], version: number) =>
+      version === versionRef.current
+        ? log
+        : (baseExercisesRef.current?.map((record, i) =>
+            log[i] && (startedOverRef.current.get(i) ?? 0) <= version ? log[i] : record
+          ) ?? log),
+    []
+  )
+  // The sets the server may not have, kept on the phone in case the app is closed
+  const userId = session?.userId as string | undefined
+  const keptRef = useRef<KeptLog | null>(null)
+  /** Logs sent since the baseline without an answer. The server may have them. */
+  const sentRef = useRef<ExerciseCompletion[][]>([])
+  /** How many of the logs that landed from elsewhere are in this screen's baseline. */
+  const landedSeenRef = useRef(0)
+  const takeLanded = useCallback(() => {
+    const landed = landedOf(String(sessionId))
+    for (const log of landed.slice(landedSeenRef.current)) {
+      const base = baseExercisesRef.current
+      if (base?.length !== baseRowsRef.current.length) break
+      baseExercisesRef.current = takeKept(base, log, baseRowsRef.current).exercises
+    }
+    landedSeenRef.current = landed.length
+  }, [sessionId])
+  const forgetKept = useCallback(
+    (log: KeptLog | null) => {
+      if (!userId || !log) return
+      if (keptRef.current === log) keptRef.current = null
+      keptSets.forget(userId, log).catch(() => undefined)
+    },
+    [userId]
+  )
   // Submit each snapshot against the last one this screen successfully wrote.
   // Keep other devices' sets out of that baseline: this screen didn't edit them.
   const writeLog = useCallback(
-    <T extends { exercises?: ExerciseCompletion<ExerciseId>[] }, R extends { success: boolean }>(
+    <
+      T extends { exercises?: ExerciseCompletion<ExerciseId>[] },
+      R extends { success: boolean; notKept?: string[]; tooLate?: string[] },
+    >(
       write: (args: T & { baseExercises?: ExerciseCompletion<ExerciseId>[] }) => Promise<R>,
       args: T
     ): Promise<R> => {
-      const send = async () => {
+      const version = versionRef.current
+      const kept = keptRef.current
+      return enqueue(async () => {
+        const id = String(sessionId)
+        // With nothing ahead of it, it goes at once: the app may be about to close
+        const ahead = whenSent(id)
+        if (ahead) await ahead
+        takeLanded()
         try {
-          const result = await write({ ...args, baseExercises: baseExercisesRef.current })
-          if (result?.success && args.exercises) baseExercisesRef.current = args.exercises
+          // The rows can change while it waits its turn, and again while it is on its way
+          const sentOn = versionRef.current
+          const sent = args.exercises && onRowsNow(args.exercises, version)
+          const base = baseExercisesRef.current
+          const request = write({ ...args, ...(sent && { exercises: sent }), baseExercises: base })
+          if (sent) {
+            sentRef.current = [...sentRef.current, sent]
+            // Corrected while this one waited its turn: what is kept has to know that it is out now
+            const newer = keptRef.current
+            if (userId && newer && JSON.stringify(newer.exercises) !== JSON.stringify(sent)) {
+              keptRef.current = { ...newer, base, sent: sentRef.current }
+              keptSets.keep(userId, keptRef.current, newer).catch(() => undefined)
+            }
+          }
+          const result = await (sent
+            ? trackSending({ sessionId: id, exercises: sent, base }, request)
+            : request)
+          // This one is in the baseline as it is
+          landedSeenRef.current = landedOf(id).length
+          sentRef.current = []
+          // `notKept`: another phone finished the workout first, and it took what still fits
+          if (sent && (result?.success || result?.notKept)) {
+            baseExercisesRef.current = onRowsNow(sent, sentOn)
+            // The save before this one replaced it with a copy that knows what was out by then
+            const now = keptRef.current
+            forgetKept(now?.exercises === kept?.exercises ? now : kept)
+          }
+          if (sessionId) tellNotKept(sessionId, result)
           return result
         } catch (error) {
+          // Refused, so it isn't there
+          sentRef.current = sentRef.current.slice(0, -1)
           if (error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT) {
+            // What is kept stays: opened again, or from Today, the sets that fit are taken
             setSetConflictCount(++conflictsRef.current)
           }
           throw error
         }
-      }
-      const pending = writesRef.current ? writesRef.current.then(send) : send()
-      const settled = pending.then(
-        () => {},
-        () => {}
-      )
-      writesRef.current = settled
-      void settled.then(() => {
-        if (writesRef.current === settled) writesRef.current = null
       })
-      return pending
     },
-    []
+    [enqueue, onRowsNow, forgetKept, takeLanded, sessionId, userId]
+  )
+
+  // The session's saved order as last seen, to tell a new one saved elsewhere
+  const serverOrderKeyRef = useRef<string | null>(null)
+  /** A move made here that is saved now: the session has it, or a newer one. */
+  const orderSavedRef = useRef<readonly number[] | null>(null)
+  const { acknowledge } = queue
+  const onOrderSaved = useCallback(
+    (order: readonly number[]) => {
+      if (acknowledge(order)) orderSavedRef.current = order
+    },
+    [acknowledge]
   )
 
   const saveProgress = useCallback(
@@ -227,32 +352,66 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     [sessionId, updateProgress, trackStart, firstSetPeriod, writeLog]
   )
 
+  const setRoom = (session && 'setRoom' in session ? session.setRoom : null) ?? null
   const setLog = useSetLog<ExerciseId>({
     templateExercises: sessionExercises,
+    setRoom,
     order: queue.unsavedOrder,
     ready: isInitialized,
     endedRef,
     isOver,
     save: saveProgress,
-    onOrderSaved: queue.acknowledge,
+    onOrderSaved,
   })
-
-  // The session's saved order as last seen, to tell a new one saved elsewhere
-  const serverOrderKeyRef = useRef<string | null>(null)
 
   // Load the queue, the set log and the warm-up from the session, once
   const { load: loadQueue } = queue
   const { load: loadSetLog } = setLog
   const { load: loadWarmup } = warmup
+  // The sets an earlier visit left on this phone, before the server had them
+  const [kept, setKept] = useState<KeptLog | null>()
+  useEffect(() => {
+    if (!userId || !keptSets.has(userId)) return
+    let live = true
+    void (async () => {
+      // Already on its way from Today: what it brings belongs in the log this screen starts from
+      await whenSentFromToday(String(sessionId), KEPT_SETS_WAIT_MS)
+      const logs = await keptSets.read(userId)
+      if (live) setKept(logs.find((log) => log.sessionId === sessionId) ?? null)
+    })()
+    return () => {
+      live = false
+    }
+  }, [userId, sessionId])
   useEffect(() => {
     if (!session?.exercises || isInitialized) return
+    if (userId && kept === undefined && keptSets.has(userId)) return
+    const rows = session.template?.exercises as SessionExercise[] | undefined
+    let log = session.exercises as ExerciseCompletion<ExerciseId>[]
+    keptRef.current = kept ?? null
+    // One still on its way isn't in what this screen starts from
+    landedSeenRef.current = landedOf(String(sessionId)).length
+    // One of an earlier visit can still be on its way, and what is kept be the next in line
+    sentRef.current =
+      kept && isSendingKept(String(sessionId)) ? [...(kept.sent ?? []), kept.exercises] : []
+    if (kept && rows?.length === log.length) {
+      const late = takeKept(log, kept, rows, session.status !== 'in_progress')
+      log = late.exercises
+      tellNotKept(kept.sessionId, late)
+    }
     const start = startExecution(
-      session.template?.exercises as SessionExercise[] | undefined,
-      session.exercises as ExerciseCompletion<ExerciseId>[],
+      rows,
+      log,
       session.exerciseOrder as number[] | undefined,
       session.workoutStartedAt !== undefined
     )
     baseExercisesRef.current = session.exercises
+    versionRef.current = session.rowsVersion ?? 0
+    baseRowsRef.current = rows ?? NO_EXERCISES
+    setInUse({
+      version: session.rowsVersion ?? 0,
+      rows: rows ?? NO_EXERCISES,
+    })
     loadSetLog(
       start.completions,
       start.warmup,
@@ -275,7 +434,25 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     // Skip the warm-up when it was already done or skipped, or a lift has
     // something logged (a resume)
     loadWarmup(start.warmupDone)
-  }, [session, isInitialized, loadQueue, loadSetLog, loadWarmup])
+  }, [session, sessionId, userId, kept, isInitialized, loadQueue, loadSetLog, loadWarmup])
+
+  // From the first tap on, not from the save: the app can be closed in between
+  const { lookAtPayload } = setLog
+  const lookedAtRef = useRef('')
+  useEffect(() => {
+    if (!isInitialized || !userId || !sessionId) return
+    const exercises = lookAtPayload()
+    // The session changed and not this log. Kept again it could bring back a set taken out since
+    const text = JSON.stringify(exercises)
+    if (text === lookedAtRef.current) return
+    lookedAtRef.current = text
+    takeLanded()
+    const base = baseExercisesRef.current
+    const sent = sentRef.current
+    if (!hasUnsaved(exercises, base, sent)) return forgetKept(keptRef.current)
+    keptRef.current = { sessionId, exercises, base, ...(sent.length > 0 && { sent }) }
+    keptSets.keep(userId, keptRef.current).catch(() => undefined)
+  }, [isInitialized, userId, sessionId, lookAtPayload, forgetKept, takeLanded])
 
   // The phone doesn't lock mid-set or mid-rest: the screen stays on while the
   // workout screen is focused and the session runs. Not while it's paused (an
@@ -293,10 +470,13 @@ export function useWorkoutExecution(sessionId: string | undefined) {
 
   // Exit can save the first set before autosave runs. Observe the actual
   // write even when the pause times out locally and lands later.
+  // Not when another phone had finished the workout: leaving it then is no pause
+  const wasPausedRef = useRef(true)
   const savePause = useCallback(
     async (progress: Parameters<typeof pauseSession>[0]) => {
       const firstPeriod = firstSetPeriod(progress.exercises)
       const saved = await writeLog(pauseSession, progress)
+      wasPausedRef.current = saved?.success !== false
       if (saved?.success && saved.claimedStart) trackStart('first_set_logged', firstPeriod)
       return saved
     },
@@ -371,6 +551,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
    * a lift Partial. The lift in hand keeps its added set.
    */
   const { dropExtras } = setLog
+  /** The exercises are about to change: an added set nobody logged isn't one of a row's sets. */
+  const dropAddedSets = useCallback(() => dropExtras(), [dropExtras])
   const currentSlot = completionSlotAt(queue.order, templateExercises, queue.position)
   useEffect(() => {
     if (isInitialized) dropExtras(currentSlot)
@@ -391,15 +573,77 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     claimPause()
   }, [isInitialized, queueKey, claimPause])
 
+  // The rows changed, here or on another phone. The log, the baseline of its
+  // saves and the queue move onto the new rows together, in one step
+  const { currentPayload: payloadNow, reload: reloadSetLog } = setLog
+  const { replace: replaceQueue, unsavedOrder } = queue
+  useEffect(() => {
+    if (!isInitialized || !rowsChanged || !liveExercises || !session || endedRef.current) return
+    // Over: there is nothing left to do on the new rows, and the last save says what they can't take
+    if (session.status !== 'in_progress') return
+    const { log, base, fresh, reopened, lost } = followRows({
+      log: payloadNow(),
+      base: baseExercisesRef.current,
+      stored: session.exercises as ExerciseCompletion<ExerciseId>[],
+      was: inUse.rows,
+      now: liveExercises,
+    })
+    // The athlete is told, as when a save meets another phone's set
+    if (lost) setSetConflictCount(++conflictsRef.current)
+    baseExercisesRef.current = base
+    versionRef.current = rowsVersion
+    baseRowsRef.current = liveExercises
+    for (const position of fresh) startedOverRef.current.set(position, rowsVersion)
+    onNewRowsRef.current()
+    const start = startExecution(liveExercises, log, undefined)
+    reloadSetLog(
+      liveExercises,
+      start.completions,
+      start.warmup,
+      mainTemplateIndices(liveExercises).map((index) => log[index].sets.length)
+    )
+    const order = session.exerciseOrder as number[] | undefined
+    replaceQueue(
+      unsavedOrder
+        ? mergeExerciseOrder(unsavedOrder, order, liveExercises)
+        : normalizeExerciseOrder(order, liveExercises),
+      reopened,
+      isTrainingRef.current(),
+      liveExercises.flatMap((row, index) => (row.equipmentSkipped ? [index] : []))
+    )
+    serverOrderKeyRef.current = orderKey(session.exerciseOrder as number[] | undefined)
+    // Not a move by the athlete
+    queueKeyRef.current = null
+    setInUse({ version: rowsVersion, rows: liveExercises })
+  }, [
+    isInitialized,
+    rowsChanged,
+    liveExercises,
+    session,
+    inUse,
+    rowsVersion,
+    payloadNow,
+    reloadSetLog,
+    replaceQueue,
+    unsavedOrder,
+  ])
+
   // An order saved elsewhere while this screen is open (chat, another device)
   // is taken here, keeping the lift in hand and every logged set. Not a move
   // by the athlete here, so it neither ends a pause nor saves. A reorder made
-  // here and still waiting for its save wins: that save writes it.
+  // here and still waiting for its save wins: that save writes it, and once it
+  // has, this looks again (`unsavedOrder`).
   const serverOrder = session?.exerciseOrder as number[] | undefined
   const serverOrderKey = orderKey(serverOrder)
   const { adopt: adoptOrder } = queue
   useEffect(() => {
-    if (!isInitialized || endedRef.current || !sessionExercises) return
+    if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
+    // Compared with what this phone saved: moved back on another one, the order is the one from
+    // before, as if nothing changed
+    if (orderSavedRef.current) {
+      serverOrderKeyRef.current = orderKey(orderSavedRef.current)
+      orderSavedRef.current = null
+    }
     if (serverOrderKeyRef.current === serverOrderKey) return
     serverOrderKeyRef.current = serverOrderKey
     if (serverOrder === undefined) return
@@ -407,7 +651,16 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       // The adopted queue is the new baseline, not an athlete's move
       queueKeyRef.current = null
     }
-  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, adoptOrder])
+  }, [
+    isInitialized,
+    session,
+    serverOrder,
+    serverOrderKey,
+    sessionExercises,
+    rowsChanged,
+    adoptOrder,
+    unsavedOrder,
+  ])
 
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog
@@ -458,6 +711,68 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   }, [saveNow, stepForward, claimPause])
 
   const { completions } = setLog
+
+  // ── Changing the exercises ───────────────────────────────────────────────
+
+  /** How far each row is, by its position in the session. */
+  const marks = useMemo(() => {
+    const mains = mainTemplateIndices(templateExercises)
+    return Object.fromEntries(
+      completions.flatMap((completion, slot) => {
+        const index = mains[slot]
+        return index === undefined || isSkippedAtStart(templateExercises[index], completion)
+          ? []
+          : [[rowId(index), setMarks(completion.sets)] as const]
+      })
+    )
+  }, [completions, templateExercises])
+
+  const currentRow =
+    currentSlot === undefined ? undefined : mainTemplateIndices(templateExercises)[currentSlot]
+
+  /**
+   * Saves a change to the rows. What is logged here goes first, so the server
+   * checks the change against it. `false`: the rows or the log changed on
+   * another phone since. Rejects when it didn't get through.
+   */
+  const saveRows = useMutation(api.sessionEdits.save)
+  const changeRows = useCallback(
+    async (hand: Hand, version: number): Promise<boolean> => {
+      claimPause()
+      void saveNow()
+      return new Promise((resolve, reject) => {
+        void enqueue(async () => {
+          const { saved } = await saveRows({
+            sessionId: sessionId as SessionId,
+            rowsVersion: version,
+            hand: hand as Parameters<typeof saveRows>[0]['hand'],
+          })
+          resolve(saved)
+          if (!saved || versionRef.current > version) return
+          // A set logged meanwhile goes after the log is on the new rows, or it looks like a conflict
+          await new Promise<void>((go) => {
+            onNewRowsRef.current = go
+            setTimeout(go, NEW_ROWS_WAIT_MS)
+          })
+        }).catch(reject)
+      })
+    },
+    [claimPause, saveNow, enqueue, saveRows, sessionId]
+  )
+
+  /** "Skip remaining sets": every set of a row that is still open. What is logged stays. */
+  const skipRest = useCallback(
+    (id: string) => {
+      const slot = mainTemplateIndices(templateExercises).findIndex((index) => rowId(index) === id)
+      const open = completions[slot]?.sets ?? []
+      claimPause()
+      open.forEach((set, index) => {
+        if (!set.completed && !set.skipped) logSet(slot, index, skippedSet(set))
+      })
+    },
+    [templateExercises, completions, claimPause, logSet]
+  )
+
   const [localSave, setLocalSave] = useState<'saving' | 'saved' | 'failed'>('saving')
   const [savedCompletions, setSavedCompletions] = useState<ExerciseCompletion<ExerciseId>[]>()
   const runCompletion = useCallback(async (): Promise<CompleteOutcome> => {
@@ -548,8 +863,8 @@ export function useWorkoutExecution(sessionId: string | undefined) {
   // What the finish celebrates is asked for as the workout opens: it is about
   // the time before it, and the end may be quick or have no signal. Once, because
   // a live query would read the athlete's whole history again after every set,
-  // and again only if the workout moves to another week's slot, which a swap in
-  // the chat assistant can do. An answer that comes too late isn't waited for.
+  // and again only if its exercises change, or it moves to another week's slot,
+  // which a swap in the chat assistant can do. An answer that comes too late isn't waited for.
   const convex = useConvex()
   const [beforeFinish, setBeforeFinish] = useState<BeforeFinish | null>(null)
   const isOpen = isInitialized && session?.status === 'in_progress'
@@ -567,7 +882,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     return () => {
       live = false
     }
-  }, [convex, isOpen, sessionId, slotKey])
+  }, [convex, isOpen, sessionId, slotKey, rowsVersion])
 
   /** The session's status now, for when this screen and its subscription are gone. */
   const readStatus = useCallback(async () => {
@@ -634,6 +949,7 @@ export function useWorkoutExecution(sessionId: string | undefined) {
       })
       if (
         paused &&
+        wasPausedRef.current &&
         track &&
         template &&
         period !== null &&
@@ -696,6 +1012,18 @@ export function useWorkoutExecution(sessionId: string | undefined) {
     beforeFinish,
     updateSet,
     addSet,
+    /** Whether "+ Add set" has room: null for no limit of the day's own. */
+    setsLeftToday: setsLeftToday(setLog.completions, setLog.prescribed, setRoom),
+    /** Its exercises can be changed. Older sessions have no rows of their own. */
+    canChangeRows: !!session && 'canChangeRows' in session && session.canChangeRows === true,
+    marks,
+    dropAddedSets,
+    /** The rows the set log is for, in the session's order. */
+    rows: templateExercises,
+    /** The row in hand, by the same name. */
+    currentRowId: currentRow === undefined ? undefined : rowId(currentRow),
+    changeRows,
+    skipRest,
     next,
     complete,
     finishInBackground,

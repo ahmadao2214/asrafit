@@ -3,6 +3,7 @@ import { Alert } from 'react-native'
 import { render, renderHook, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { __resetSendsForTests } from '../../lib/keptSets'
 
 // The workout analytics events on Execute: workout_started (once per session,
 // on a finished warm-up or the first logged set, only when this call set the
@@ -55,6 +56,7 @@ jest.mock('convex/react', () => ({
 jest.mock('../../convex/_generated/api', () => ({
   api: {
     workoutFinish: { getBeforeFinish: 'getBeforeFinish' },
+    sessionEdits: { forSession: 'forSession', save: 'saveRows' },
     gppWorkoutSessions: {
       getById: 'getById',
       getLastCompletedSessionForTemplate: 'getLastCompleted',
@@ -185,6 +187,7 @@ describe('Workout execution telemetry', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
     jest.clearAllMocks()
+    __resetSendsForTests()
     mockCapturePeriod = Symbol()
     mockComplete.mockResolvedValue({ success: true })
     mockPause.mockResolvedValue({ success: true })

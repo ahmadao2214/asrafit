@@ -12,6 +12,7 @@ import {
   type Workout,
 } from './workoutDraft'
 import type { Movement, Side } from './workoutFit'
+import type { WorkoutEvent } from './workoutScreenState'
 import { minutesBetween } from './workoutScreenText'
 
 export const PICK_GROUPS: readonly { name: string; sides: readonly Side[] }[] = [
@@ -39,6 +40,18 @@ export function openChoices(workout: Workout, draft: Draft): Choice[] {
   )
   // On a first plan the beginner exercises lead
   return [...can.filter((choice) => choice.recommended), ...can.filter((c) => !c.recommended)]
+}
+
+/**
+ * What tapping Add does: the list, or on a day that is already full the refusal that says so,
+ * so nobody looks through a list for nothing.
+ */
+export function openAdd(workout: Workout, draft: Draft): WorkoutEvent {
+  const [first] = openChoices(workout, draft)
+  const change: Edit | undefined = first && { type: 'ADD', slug: first.slug }
+  return change && 'refused' in edit(workout, draft, change)
+    ? change
+    : { type: 'OPEN', sheet: { is: 'add' } }
 }
 
 const isLong = (choice: Movement) => choice.longRest || choice.kind === 'conditioning'

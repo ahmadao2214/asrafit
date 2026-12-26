@@ -11,6 +11,7 @@ import { ActionButton, Body, Supporting, SurfaceCard, TextAction, useSystemRoles
 import { analytics } from '../../lib/analytics'
 import { clearFirstRunGender } from '../../lib/firstRunGender'
 import { firstRunDraft } from '../../lib/firstRunStorage'
+import { keptSets } from '../../lib/keptSetsStorage'
 import { APP_NAME } from '../../lib/appName'
 import type { Scheme, Sport } from '../../lib/sportTokens'
 
@@ -32,6 +33,7 @@ function isTrainerDataError(err: unknown) {
 }
 
 export interface DeleteAccountSheetProps {
+  userId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   sport?: Sport | string
@@ -44,7 +46,13 @@ export interface DeleteAccountSheetProps {
  * record, clears this device's First Run draft, signs out and opens the First
  * Run.
  */
-export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: DeleteAccountSheetProps) {
+export function DeleteAccountSheet({
+  userId,
+  open,
+  onOpenChange,
+  sport,
+  scheme,
+}: DeleteAccountSheetProps) {
   const deleteMyAccount = useAction(api.users.deleteMyAccount)
   const { signOut, user } = useClerk()
   const router = useRouter()
@@ -94,6 +102,11 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
       await firstRunDraft.clear(accountId)
     } catch (err) {
       console.warn('First Run draft not cleared:', err)
+    }
+    try {
+      await keptSets.clear(userId)
+    } catch (err) {
+      console.warn('Unsent sets not cleared:', err)
     }
     try {
       await signOut()

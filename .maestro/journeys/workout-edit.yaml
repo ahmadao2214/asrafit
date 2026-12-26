@@ -246,6 +246,41 @@ url: ${VERIFY_URL}
       text: '(?i)Back Squat'
     timeout: 30000
 - takeScreenshot: 11-started
+
+# Changed again once it is under way: a set is logged, another exercise leaves
+- tapOn:
+    id: 'execute-primary|Log Set'
+- tapOn:
+    id: 'execute-queue-tab|Exercises, .+ of .+'
+- extendedWaitUntil:
+    visible:
+      id: 'execute-queue-edit|Edit exercises'
+    timeout: 10000
+- tapOn:
+    id: 'execute-queue-edit|Edit exercises'
+- extendedWaitUntil:
+    visible:
+      id: 'Side Plank Hip Dip\. .+'
+    timeout: 30000
+- tapOn:
+    id: 'Back Squat\. .+'
+- assertVisible: 'Skip remaining sets'
+- assertNotVisible: 'Remove'
+- tapOn:
+    id: 'Side Plank Hip Dip\. .+'
+- tapOn: 'Remove'
+- assertNotVisible:
+    id: 'Side Plank Hip Dip\. .+'
+- takeScreenshot: 12-changed-while-training
+- tapOn:
+    id: 'execute-edit-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'execute-queue-close|Close exercises'
+    timeout: 30000
+- assertNotVisible: 'Side Plank Hip Dip'
+- tapOn:
+    id: 'execute-queue-close|Close exercises'
 - repeat:
     times: 80
     while:
@@ -291,5 +326,6 @@ url: ${VERIFY_URL}
           duration: 400
 - assertVisible: 'Dead Bug'
 - assertNotVisible: 'Walking Lunge'
-- takeScreenshot: 12-review
+- assertNotVisible: 'Side Plank Hip Dip'
+- takeScreenshot: 13-review
 - runFlow: ../subflows/_evidence-stop.yaml

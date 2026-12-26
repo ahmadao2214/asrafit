@@ -129,6 +129,7 @@ export function WorkoutRow({
 }: WorkoutRowProps) {
   const roles = useSystemRoles()
   const isLarge = useFontScale() >= LARGE_TEXT
+  const isUnder = isLarge && !isDone
   const isLifted = isHeld || isOpen
   const [rest, ...others] = line.split(' · ')
   const end = isDone ? (
@@ -193,9 +194,9 @@ export function WorkoutRow({
                   )}
                 </Supporting>
               ) : null}
-              {isLarge && end ? <XStack>{end}</XStack> : null}
+              {isUnder && end ? <XStack>{end}</XStack> : null}
             </YStack>
-            {isLarge ? null : end}
+            {isUnder ? null : end}
           </XStack>
         </Pressable>
       </XStack>
@@ -329,8 +330,10 @@ export interface RowControlsProps {
   onRest: (by: 1 | -1) => void
   /** The cooldown has no swap. */
   onSwap?: () => void
-  onHowTo: () => void
-  onRemove: () => void
+  onHowTo?: () => void
+  onRemove?: () => void
+  /** Once a set is logged there is no taking it out, only skipping what is left. */
+  onSkipRest?: () => void
   testID: string
 }
 
@@ -345,6 +348,7 @@ export function RowControls({
   onSwap,
   onHowTo,
   onRemove,
+  onSkipRest,
   testID,
 }: RowControlsProps) {
   const roles = useSystemRoles()
@@ -373,18 +377,30 @@ export function RowControls({
             testID={`${testID}-swap`}
           />
         ) : null}
-        <TextAction
-          label="How to"
-          accessibilityLabel={`How to do ${name}`}
-          onPress={onHowTo}
-          testID={`${testID}-how-to`}
-        />
-        <TextAction
-          label="Remove"
-          accessibilityLabel={`Remove ${name}`}
-          onPress={onRemove}
-          testID={`${testID}-remove`}
-        />
+        {onHowTo ? (
+          <TextAction
+            label="How to"
+            accessibilityLabel={`How to do ${name}`}
+            onPress={onHowTo}
+            testID={`${testID}-how-to`}
+          />
+        ) : null}
+        {onRemove ? (
+          <TextAction
+            label="Remove"
+            accessibilityLabel={`Remove ${name}`}
+            onPress={onRemove}
+            testID={`${testID}-remove`}
+          />
+        ) : null}
+        {onSkipRest ? (
+          <TextAction
+            label="Skip remaining sets"
+            accessibilityLabel={`Skip the remaining sets of ${name}`}
+            onPress={onSkipRest}
+            testID={`${testID}-skip-rest`}
+          />
+        ) : null}
       </XStack>
     </YStack>
   )

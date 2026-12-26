@@ -39,9 +39,9 @@ const PRESETS = (['gym', 'home', 'bodyweight'] as const).map((value) => ({
 
 export interface TrainingEquipmentProps {
   value: EquipmentSetup
-  /** `homeGear`: what Home brings back from now on. */
-  onChange: (next: EquipmentSetup, homeGear: string[]) => void
-  /** What Home brings back when `value` has no gear, kept from before this was on screen. */
+  /** `homeGear`: what Home brings back from now on. Empty: they unticked everything. Undefined: never chosen. */
+  onChange: (next: EquipmentSetup, homeGear?: string[]) => void
+  /** The same, kept from before this was on screen, for when `value` has no gear. */
   remembered?: readonly string[]
   /** Limits the Home checkboxes to these options (a single workout's). Default: all. */
   gear?: readonly string[]
@@ -57,7 +57,7 @@ export interface TrainingEquipmentProps {
 export function TrainingEquipment({
   value,
   onChange,
-  remembered = [],
+  remembered,
   gear,
   disabled = false,
   testID,
@@ -67,7 +67,7 @@ export function TrainingEquipment({
   const scale = Math.min(fontScale, MAX_FONT_SCALE.running)
   const options = gear ? HOME_GEAR.filter((item) => gear.includes(item)) : HOME_GEAR
   const [homeGear, setHomeGear] = useState(
-    value.mode === 'home' && value.gear.length > 0 ? value.gear : [...remembered]
+    value.mode === 'home' && value.gear.length > 0 ? value.gear : remembered && [...remembered]
   )
   // Home picked with nothing ticked yet stays Home on screen while the athlete ticks
   const [choosingHome, setChoosingHome] = useState(false)
@@ -87,7 +87,7 @@ export function TrainingEquipment({
       onChange(next === 'gym' ? GYM_SETUP : BODYWEIGHT_SETUP, homeGear)
       return
     }
-    if (homeGear.length > 0) {
+    if (homeGear?.length) {
       onChange({ mode: 'home', gear: homeGear }, homeGear)
       return
     }

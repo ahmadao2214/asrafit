@@ -66,6 +66,7 @@ import type * as relatedLoads from "../relatedLoads.js";
 import type * as scheduleOverrides from "../scheduleOverrides.js";
 import type * as seed from "../seed.js";
 import type * as seedData from "../seedData.js";
+import type * as sessionEdits from "../sessionEdits.js";
 import type * as slotDates from "../slotDates.js";
 import type * as sports from "../sports.js";
 import type * as startPlan from "../startPlan.js";
@@ -152,6 +153,7 @@ declare const fullApi: ApiFromModules<{
   scheduleOverrides: typeof scheduleOverrides;
   seed: typeof seed;
   seedData: typeof seedData;
+  sessionEdits: typeof sessionEdits;
   slotDates: typeof slotDates;
   sports: typeof sports;
   startPlan: typeof startPlan;

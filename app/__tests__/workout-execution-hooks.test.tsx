@@ -117,6 +117,80 @@ describe('useExerciseQueue', () => {
   })
 })
 
+describe('useExerciseQueue when the exercises changed', () => {
+  // 3 is the cooldown, in hand
+  const replaced = (next: number[], position = 2, reopened: number[] = []) => {
+    const { result } = renderHook(() => useExerciseQueue(template))
+    act(() => result.current.load([1, 2, 3], position))
+    act(() => result.current.replace(next, reopened, false))
+    return result.current.order[result.current.position]
+  }
+
+  it('goes to one that joined before the cooldown in hand (regression)', () => {
+    expect(replaced([1, 2, 4, 3])).toBe(4)
+  })
+
+  it('goes back to a finished one that got another set (regression)', () => {
+    expect(replaced([1, 2, 3], 2, [1])).toBe(1)
+    // One still to come is reached anyway
+    expect(replaced([1, 2, 3], 0, [2])).toBe(1)
+  })
+
+  it('leaves the lift the athlete is on, and Next leads back before the end (regression)', () => {
+    const { result } = renderHook(() => useExerciseQueue(template))
+    const inHand = () => result.current.order[result.current.position]
+    act(() => result.current.load([1, 2, 3], 1))
+    act(() => result.current.replace([1, 2, 3], [1], true))
+    expect(inHand()).toBe(2)
+    act(() => void result.current.stepForward())
+    expect([inHand(), result.current.isLast]).toEqual([3, false])
+    act(() => void result.current.stepForward())
+    expect(inHand()).toBe(1)
+    // Been there: the last one is the last one again
+    act(() => result.current.goTo(2))
+    expect(result.current.isLast).toBe(true)
+  })
+
+  it.each([false, true])(
+    'goes to the first new one when the last exercise is taken out, training: %s (regression)',
+    (stays) => {
+      const after = (next: number[], reopened: number[] = []) => {
+        const { result } = renderHook(() => useExerciseQueue(template))
+        act(() => result.current.load([1, 2, 3], 2))
+        act(() => result.current.replace(next, reopened, stays))
+        return result.current.order[result.current.position]
+      }
+      expect(after([1, 2, 4, 5])).toBe(4)
+      expect(after([1, 2], [1])).toBe(1)
+      expect(after([1, 2])).toBe(2)
+    }
+  )
+
+  // The lift at `position` is taken out, and 3 is skipped for its equipment
+  it.each([
+    ['one that joined after it', [1, 2, 3], 1, [1, 3, 4], [], 4],
+    ['one that has open sets again', [1, 2, 3], 1, [1, 3], [1], 1],
+    ['the last one the athlete can do', [1, 3, 2], 2, [1, 3], [], 1],
+    ['a skipped one when that is all there is', [2, 3], 0, [3], [], 3],
+  ])(
+    'passes a skipped exercise by, for %s (regression)',
+    (_, was, position, next, reopened, to) => {
+      const landings = [true, false].map((stays) => {
+        const { result } = renderHook(() => useExerciseQueue(template))
+        act(() => result.current.load(was, position))
+        act(() => result.current.replace(next, reopened, stays, [3]))
+        return result.current.order[result.current.position]
+      })
+      expect(landings).toEqual([to, to])
+    }
+  )
+
+  it('stays with the lift in hand for one that joins later, or a new order', () => {
+    expect(replaced([1, 2, 4, 3], 1)).toBe(2)
+    expect(replaced([3, 1, 2])).toBe(3)
+  })
+})
+
 describe('useExerciseQueue with an order saved elsewhere', () => {
   function loaded(order: number[] = [1, 2, 3], position = 0) {
     const hook = renderHook(() => useExerciseQueue(template))
@@ -185,6 +259,7 @@ describe('useSetLog', () => {
     const hook = renderHook(
       ({ ready }: { ready: boolean }) =>
         useSetLog({
+          setRoom: null,
           templateExercises: template,
           order: overrides.order ?? start.order,
           ready,
@@ -437,6 +512,7 @@ describe('useSetLog and the order', () => {
     const hook = renderHook(
       ({ ready, pending }: { ready: boolean; pending: number[] | null }) =>
         useSetLog({
+          setRoom: null,
           templateExercises: template,
           order: pending,
           ready,

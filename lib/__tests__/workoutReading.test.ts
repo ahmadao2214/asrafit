@@ -53,6 +53,15 @@ describe('a workout that can only be read', () => {
     expect(plannedWarmupText([squat])).toBe('Skipped')
   })
 
+  it('leaves drills taken out before Start out of the warm-up’s time (regression)', () => {
+    const out = { ...warmup, dropped: true }
+    expect(plannedWarmupText([warmup, out, squat])).toBe(plannedWarmupText([warmup, squat]))
+    expect(plannedWarmupText([warmup, out, squat])).not.toBe(
+      plannedWarmupText([warmup, warmup, squat])
+    )
+    expect(plannedWarmupText([out, squat])).toBe('Skipped')
+  })
+
   it('says what unlocks a later phase', () => {
     expect(lockedLine(55, 'SPP', false)).toBe('55 min · Unlocks after your Build phase')
     expect(lockedLine(55, 'SPP', true)).toBe('55 min · Your check-in unlocks this workout')

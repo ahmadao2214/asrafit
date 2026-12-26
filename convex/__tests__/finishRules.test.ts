@@ -113,18 +113,18 @@ const logged = (session: Doc<'gpp_workout_sessions'>) =>
   session.exercises[0].sets.flatMap((set, index) => (set.completed ? [index] : []))
 
 describe('finishing a workout', () => {
-  it('refuses a second finish and a late save, and keeps the first one’s sets', async () => {
-    const { athlete, start } = await setup()
+  it('takes no second finish, and a late save without sets changes nothing', async () => {
+    const { athlete, start, program } = await setup()
     const { sessionId, exercises, read } = await start(0)
     const { completeSession, updateProgress } = api.gppWorkoutSessions
     await athlete.mutation(completeSession, { sessionId, exercises: withSets(exercises, [0, 1]) })
-    await expect(athlete.mutation(completeSession, { sessionId, exercises })).rejects.toThrow(
-      'Session is not in progress'
-    )
-    await expect(athlete.mutation(updateProgress, { sessionId, exercises })).rejects.toThrow(
-      'completed or abandoned'
-    )
-    expect(logged(await read())).toEqual([0, 1])
+    const [finished, advanced] = [await read(), await program()]
+    const again = await athlete.mutation(completeSession, { sessionId, exercises })
+    expect(again.success).toBe(false)
+    await athlete.mutation(updateProgress, { sessionId, exercises })
+    expect(await read()).toEqual(finished)
+    expect(await program()).toEqual(advanced)
+    expect(logged(finished)).toEqual([0, 1])
   })
 
   it('opens the check-in after the last workout when every advance arrives', async () => {

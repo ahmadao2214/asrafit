@@ -30,7 +30,7 @@ export function PlaceSheet({
   homeGear?: readonly string[]
   /** The Home gear this workout can use. All of it when unknown. */
   gear?: readonly string[]
-  onChange: (place: EquipmentSetup, homeGear: string[]) => void
+  onChange: (place: EquipmentSetup, homeGear?: string[]) => void
   onClose: () => void
 }) {
   return (

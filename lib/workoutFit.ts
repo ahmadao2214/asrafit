@@ -108,7 +108,10 @@ export function trainingSets(rows: readonly { kind: RowKind; sets: number }[]): 
 }
 
 /** Most sets in one day: a quarter more than the plan, or the plan's own in the easy week. */
-export function mostSetsInDay(plan: readonly PlanRow[], athlete: FitAthlete): number {
+export function mostSetsInDay(
+  plan: readonly { kind: RowKind; sets: number }[],
+  athlete: FitAthlete
+): number {
   return Math.ceil(trainingSets(plan) * (1 + (isEasy(athlete) ? 0 : EXTRA.shareOfDay)))
 }
 

@@ -31,6 +31,9 @@ export function trackSessionEnding(
   request.then(settled, settled)
 }
 
+/** Whether this phone's own Finish or Discard of it is still on its way. */
+export const isSessionEnding = (sessionId: string) => pending.has(sessionId)
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {

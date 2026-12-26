@@ -864,6 +864,46 @@ describe('A workout', () => {
         isAt(view, 'At home')
         expect(askedFor()).toEqual(HOME)
       })
+
+      it('brings nothing back once every box was unticked, whatever Profile has (regression)', async () => {
+        const [atHome, atGym] = home.places
+        const places = [HOME.gear, ['band'], []].map((gear) => ({
+          ...atHome,
+          place: { mode: 'home' as const, gear },
+        }))
+        mockQueries.forWorkout = { ...home, places: [...places, atGym], homeGear: HOME.gear }
+        mockQueries.home = mockQueries.forWorkout
+        const view = await renderRoute()
+        await press(view, 'workout-place-open')
+        await press(view, 'workout-equipment-gear-dumbbell')
+        await press(view, 'workout-equipment-gear-band')
+        await press(view, 'workout-place-close')
+        const bodyweight = { mode: 'home', gear: [] }
+        expect(askedFor()).toEqual(bodyweight)
+        await pick(view, 'home')
+        expect(askedFor()).toEqual(bodyweight)
+        await pick(view, 'gym')
+        expect(askedFor()).toEqual(gym)
+        await pick(view, 'home')
+        expect(askedFor()).toEqual(bodyweight)
+      })
+
+      it('still brings back what Profile gets later when no gear was ever ticked here (regression)', async () => {
+        const [atHome, atGym] = home.places
+        const bodyweight = { ...atHome, place: { mode: 'home' as const, gear: [] } }
+        const here = { ...server, places: [atGym, bodyweight, atHome], homeGear: [] as string[] }
+        mockQueries.forWorkout = here
+        mockQueries.home = here
+        const view = await renderRoute()
+        await pick(view, 'bodyweight')
+        await pick(view, 'gym')
+        // Saved in Profile since
+        mockQueries.forWorkout = { ...here, homeGear: [...HOME.gear] }
+        mockQueries.home = mockQueries.forWorkout
+        await act(async () => view.rerender(<WorkoutRoute />))
+        await pick(view, 'home')
+        expect(askedFor()).toEqual(HOME)
+      })
     })
 
     it('says why a start failed, in the line above the clock, until the next change', async () => {

@@ -49,6 +49,8 @@ export interface Workout {
   athlete: FitAthlete
   /** By `placeKey`. A place that hasn't loaded isn't here. */
   places: Readonly<Record<string, PlacePlan>>
+  /** Once started: by row, the sets that have to stay because they are logged or skipped. */
+  logged?: Readonly<Record<string, number>>
 }
 
 /** A number set by hand. Not `held` when it is the dial's own number put back. */
@@ -321,8 +323,17 @@ export function leastRestOf(workout: Workout, row: DraftRow): number {
   return workout.athlete.ageGroup === '14-17' ? Math.max(floor, row.plannedRestSeconds) : floor
 }
 
-const roomLeft = (workout: Workout, draft: Draft, rows: readonly DraftRow[]) =>
-  roomInDay(planAt(workout, draft.place).rows, rows, workout.athlete)
+/** Sets the day still takes. Sets logged past a row's own number count too. */
+export const roomLeft = (
+  workout: Workout,
+  draft: Draft,
+  rows: readonly DraftRow[] = rowsOf(workout, draft)
+) =>
+  roomInDay(
+    planAt(workout, draft.place).rows,
+    rows.map((row) => ({ ...row, sets: Math.max(row.sets, workout.logged?.[row.id] ?? 0) })),
+    workout.athlete
+  )
 
 // ── One change ─────────────────────────────────────────────────────────────
 
@@ -351,6 +362,8 @@ export type Refusal =
   | 'not allowed'
   | 'end of list'
   | 'not loaded'
+  | 'set is done'
+  | 'already begun'
 
 export type Edited = { draft: Draft } | { refused: Refusal }
 
@@ -445,11 +458,13 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
   const room = roomLeft(workout, draft, rows)
   const row = 'id' in change ? main.find((candidate) => candidate.id === change.id) : undefined
   const done = (next: Draft): Edited => ({ draft: tidy(workout, next) })
+  const logged = (row && workout.logged?.[row.id]) ?? 0
 
   switch (change.type) {
     case 'SETS': {
       if (!row) return refuse('not here')
       const n = row.sets + change.by
+      if (change.by < 0 && n < logged) return refuse('set is done')
       if (n < 1) return refuse('last set')
       if (change.by > 0 && n > mostSetsOf(workout, row)) return refuse('most sets')
       if (change.by > 0 && isTraining(row) && room < 1) return refuse('day is full')
@@ -478,6 +493,7 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
 
     case 'REMOVE': {
       if (!row) return refuse('not here')
+      if (logged > 0) return refuse('already begun')
       const others = main.some((other) => isTraining(other) && other.sets > 0 && other !== row)
       if (isTraining(row) && !others) return refuse('last exercise')
       if (row.from !== 'plan') {
@@ -517,6 +533,7 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
 
     case 'SWAP': {
       if (!row || !isTraining(row)) return refuse('not here')
+      if (logged > 0) return refuse('already begun')
       if (main.some((other) => other.slug === change.slug)) return refuse('already here')
       const planned = plan.rows.find((own) => own.id === row.id)
       const isPlans = planned?.slug === change.slug

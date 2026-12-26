@@ -81,6 +81,7 @@ const SLOW_BUN_FILES = {
   'lib/__tests__/exerciseFigureEffort.test.ts': 2,
   'lib/__tests__/exerciseFigureFemale.test.ts': 2,
   'lib/__tests__/exerciseFigureMotion.test.ts': 2,
+  'lib/__tests__/savesInLine.test.ts': 2,
   'lib/__tests__/timeWheel.test.ts': 2,
   'lib/__tests__/webKeyActivation.test.ts': 2,
   'scripts/ci/guidance-checks.test.mjs': 2,

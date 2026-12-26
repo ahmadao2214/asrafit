@@ -2,6 +2,7 @@ import {
   MAX_EXTRA_SETS,
   appendSet,
   canAddSet,
+  setsLeftToday,
   completionSlotAt,
   dropUnloggedExtras,
   withoutUnloggedExtras,
@@ -434,18 +435,25 @@ describe('previousSetsFor', () => {
 describe('extra sets ("+ Add set")', () => {
   it('appends an open set, and the lift is no longer completed', () => {
     const log = [record('goblet_squat', done(3), true)]
-    const added = appendSet(log, 0, { completed: false, skipped: false, weight: 45 }, 3)
+    const added = appendSet(log, 0, { completed: false, skipped: false, weight: 45 })
     expect(added[0].sets).toHaveLength(4)
     expect(added[0].sets[3]).toEqual({ completed: false, skipped: false, weight: 45 })
     expect(added[0].completed).toBe(false)
-    expect(appendSet(log, 1, { completed: false, skipped: false }, 3)).toBe(log)
+    expect(appendSet(log, 1, { completed: false, skipped: false })).toBe(log)
   })
 
-  it(`stops at ${MAX_EXTRA_SETS} extra sets`, () => {
-    expect(canAddSet(3 + MAX_EXTRA_SETS - 1, 3)).toBe(true)
-    expect(canAddSet(3 + MAX_EXTRA_SETS, 3)).toBe(false)
-    const full = [record('goblet_squat', fresh(3 + MAX_EXTRA_SETS))]
-    expect(appendSet(full, 0, { completed: false, skipped: false }, 3)).toBe(full)
+  it('stops at the athlete’s own limit, and at four more where the session does not say one', () => {
+    expect(canAddSet(4, { sets: 3, mostSets: 5 })).toBe(true)
+    expect(canAddSet(5, { sets: 3, mostSets: 5 })).toBe(false)
+    expect(canAddSet(3 + MAX_EXTRA_SETS - 1, { sets: 3 })).toBe(true)
+    expect(canAddSet(3 + MAX_EXTRA_SETS, { sets: 3 })).toBe(false)
+  })
+
+  it('counts the sets added to every lift against what the day still takes', () => {
+    const added = [record('goblet_squat', fresh(4)), record('pull_up', fresh(3))]
+    expect(setsLeftToday(added, [3, 3], 2)).toBe(1)
+    expect(setsLeftToday(added, [3, 3], null)).toBeNull()
+    expect(canAddSet(3, { sets: 3, mostSets: 5 }, setsLeftToday(added, [3, 3], 1))).toBe(false)
   })
 
   it('drops an added set left unlogged, and the lift reads completed again', () => {

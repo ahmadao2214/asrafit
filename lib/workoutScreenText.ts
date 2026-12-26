@@ -27,6 +27,7 @@ import {
 } from './workoutFit'
 import { workoutMinutes } from './workoutMinutes'
 import { countInWords, isTimedReps } from './workoutScreens'
+import type { rowProgress } from './sessionEdit'
 import type { WorkoutScreenState } from './workoutScreenState'
 
 const LEAST_COST_SECONDS = 5
@@ -42,6 +43,18 @@ export function rowDose(row: Pick<DraftRow, 'sets' | 'reps'>): string {
   return row.sets === 1 && isTimedReps(row.reps) ? reps : `${row.sets} × ${reps}`
 }
 
+/** Under a finished row: "Last 2 skipped", "1 skipped", or nothing when every set was done. */
+export function skippedText({
+  skipped,
+  isLastSkipped,
+  isAllSkipped,
+}: Pick<ReturnType<typeof rowProgress>, 'skipped' | 'isLastSkipped' | 'isAllSkipped'>): string {
+  if (skipped === 0) return ''
+  if (isAllSkipped) return 'Skipped'
+  if (!isLastSkipped) return `${skipped} skipped`
+  return skipped === 1 ? 'Last set skipped' : `Last ${skipped} skipped`
+}
+
 export const restText = (seconds: number) => `${formatClock(seconds)} rest`
 
 /** The line under a row's name. Open, the rest has its own control, so the reps stand there. */
@@ -55,15 +68,21 @@ export function rowLine(
   return [first, load].filter(Boolean).join(' · ')
 }
 
+/** Which of a row's numbers the athlete set, for its outline and its words. */
+export function whatIsMine(draft: Draft, row: DraftRow): { sets: boolean; rest: boolean } {
+  const { sets, rest } = setByHand(draft, row)
+  return { sets: sets || row.from === 'hand', rest }
+}
+
 /** The whole row read aloud. */
 export function spokenRow(
   draft: Draft,
   row: DraftRow,
-  extra: { load?: string | null; needs?: readonly string[] } = {}
+  extra: { load?: string | null; needs?: readonly string[] } = {},
+  mine = whatIsMine(draft, row)
 ): string {
   if (row.sets === 0) return `${row.name}. Skipped`
-  const mine = setByHand(draft, row)
-  const isMine = row.from === 'hand' || mine.sets || (mine.rest && row.sets > 1)
+  const isMine = mine.sets || (mine.rest && row.sets > 1)
   return [
     `${row.name}. ${row.sets} ${row.sets === 1 ? 'set' : 'sets'} of ${countInWords(row.reps)}`,
     row.sets > 1 && `${spokenTime(row.restSeconds)} rest`,
@@ -128,6 +147,8 @@ export function refusalText(workout: Workout, refused: Refusal, row?: DraftRow):
   switch (refused) {
     case 'last set':
       return 'To skip this one, tap Remove.'
+    case 'set is done':
+      return 'Sets you logged stay.'
     case 'most sets': {
       const most = row && mostSetsOf(workout, row)
       if (!most) return ''

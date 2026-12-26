@@ -4,7 +4,7 @@ export const WORKOUT_SET_CONFLICT = 'WORKOUT_SET_CONFLICT'
 
 const EMPTY_SET: SetData = { completed: false, skipped: false }
 
-function sameSet(left = EMPTY_SET, right = EMPTY_SET) {
+export function sameSet(left = EMPTY_SET, right = EMPTY_SET) {
   return (
     left.completed === right.completed &&
     left.skipped === right.skipped &&
@@ -77,7 +77,11 @@ export function mergeSessionLog<T extends string>(
       } else if (sameSet(next, baseline ? previous : undefined)) {
         sets.push(saved)
       } else if (baseline) {
-        if (!sameSet(saved, previous)) return null
+        // Logging a set that was opened again elsewhere since it was skipped loses nothing
+        const isOpenAgain = !!previous?.skipped && sameSet(saved)
+        if (!sameSet(saved, previous) && !(isOpenAgain && next?.completed && !next.skipped)) {
+          return null
+        }
         // Even a device opened before the first add must append past cleared extras.
         if (protectedSets.has(index) && (count === undefined || index >= count)) return null
         sets.push(next)

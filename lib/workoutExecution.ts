@@ -33,6 +33,8 @@ export interface ExecutionExercise<TId extends string = string> extends Sectione
   sets: number
   scaledSets?: number
   equipmentSkipped?: boolean
+  /** The most sets the athlete's age and experience allow here. Older sessions don't say. */
+  mostSets?: number
 }
 
 /** The warmup records set aside while the main exercises are logged. */
@@ -269,31 +271,56 @@ export function logSet<C extends ExerciseCompletion>(
 }
 
 /**
- * Sets the athlete can add past a lift's prescription ("+ Add set"). Extra
+ * Sets the athlete can add past a lift's prescription ("+ Add set") in a
+ * session that doesn't say what the athlete's own limit is. Extra
  * sets count in the log, the review and the totals; they don't change the
  * plan.
  */
 export const MAX_EXTRA_SETS = 4
 
-/** "+ Add set" is offered while the lift has room for another extra set. */
-export function canAddSet(setCount: number, prescribedSets: number): boolean {
-  return setCount < Math.max(1, prescribedSets) + MAX_EXTRA_SETS
+type SetLimit = Pick<ExecutionExercise, 'sets' | 'scaledSets' | 'mostSets'>
+
+const prescribedSetsOf = (row: SetLimit) => Math.max(1, row.scaledSets ?? row.sets ?? 1)
+
+/**
+ * "+ Add set" is offered while the lift has room for another set. `leftToday`:
+ * the sets the day can still take, null for no limit (`setsLeftToday`).
+ */
+export function canAddSet(
+  setCount: number,
+  exercise: SetLimit,
+  leftToday: number | null = null
+): boolean {
+  if (leftToday !== null && leftToday < 1) return false
+  return setCount < (exercise.mostSets ?? prescribedSetsOf(exercise) + MAX_EXTRA_SETS)
+}
+
+/** What the day still takes after the sets added to these lifts (template order). */
+export function setsLeftToday(
+  completions: readonly Pick<ExerciseCompletion, 'sets'>[],
+  prescribedSets: readonly number[],
+  room: number | null
+): number | null {
+  if (room === null) return null
+  return completions.reduce(
+    (left, { sets }, slot) =>
+      left - Math.max(0, sets.length - (prescribedSets[slot] ?? sets.length)),
+    room
+  )
 }
 
 /**
  * Append one open set to the exercise in `slot`. The exercise is no longer
  * completed: the new set is in hand. Returns the same array when the slot
- * doesn't exist or the lift is at the cap.
+ * doesn't exist.
  */
 export function appendSet<C extends ExerciseCompletion>(
   completions: readonly C[],
   slot: number | undefined,
-  set: SetData,
-  prescribedSets: number
+  set: SetData
 ): readonly C[] {
   if (slot === undefined || !completions[slot]) return completions
   const current = completions[slot]
-  if (!canAddSet(current.sets.length, prescribedSets)) return completions
   const updated = [...completions]
   updated[slot] = { ...current, sets: [...current.sets, set], completed: false }
   return updated
