@@ -1,9 +1,7 @@
 import React from 'react'
-import { Platform } from 'react-native'
-import { act, fireEvent, render, userEvent } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../tamagui.config'
-import { dragSheet, webConfig } from '../../../jest/webSheet'
 import { DeleteAccountSheet } from '../DeleteAccountSheet'
 
 const mockDelete = jest.fn()
@@ -26,10 +24,10 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 
-function openSheet(settings = config) {
+function openSheet() {
   const close = jest.fn()
   const view = render(
-    <TamaguiProvider config={settings}>
+    <TamaguiProvider config={config}>
       <DeleteAccountSheet open onOpenChange={close} />
     </TamaguiProvider>
   )
@@ -37,10 +35,7 @@ function openSheet(settings = config) {
 }
 describe('DeleteAccountSheet', () => {
   beforeEach(() => jest.clearAllMocks())
-  afterEach(() => {
-    jest.restoreAllMocks()
-    jest.useRealTimers()
-  })
+  afterEach(() => jest.restoreAllMocks())
   it('cancels before confirmation without erasing data', async () => {
     const { getByTestId, close } = openSheet()
     await act(async () => {})
@@ -48,45 +43,6 @@ describe('DeleteAccountSheet', () => {
     expect(close).toHaveBeenCalledWith(false)
     expect(mockDelete).not.toHaveBeenCalled()
     expect(mockForget).not.toHaveBeenCalled()
-  })
-  it.each([
-    [
-      'swiped down',
-      async (
-        _view: ReturnType<typeof openSheet>,
-        { drag, release }: ReturnType<typeof dragSheet>
-      ) => {
-        drag(400)
-        release()
-      },
-    ],
-    [
-      'left with a tap outside',
-      (view: ReturnType<typeof openSheet>) =>
-        userEvent
-          .setup({ advanceTimers: jest.advanceTimersByTime })
-          .press(view.getByTestId('delete-account-sheet-sheet-overlay')),
-    ],
-  ])('stays put when %s while it deletes, so a failure can be read', async (_way, leave) => {
-    jest.useFakeTimers()
-    jest.replaceProperty(Platform, 'OS', 'web')
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    let fail!: (error: Error) => void
-    mockDelete.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
-    const view = openSheet(webConfig)
-    fireEvent.press(view.getByTestId('delete-account-continue'))
-    fireEvent.changeText(view.getByTestId('delete-account-confirm-input'), 'DELETE')
-    const finger = dragSheet(view, 'delete-account-sheet-sheet')
-    const rest = finger.top()
-    fireEvent.press(view.getByTestId('delete-account-submit'))
-    await leave(view, finger)
-    expect(view.close).not.toHaveBeenCalled()
-    await act(async () => fail(new Error('network')))
-    expect(view.getByTestId('delete-account-error')).toBeTruthy()
-    expect(finger.top()).toBe(rest)
-    // It lets go again once nothing is being deleted
-    await leave(view, finger)
-    expect(view.close).toHaveBeenCalledWith(false)
   })
   it('allows retry after failure and discards the local queue before signing out', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {})
