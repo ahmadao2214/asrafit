@@ -1045,6 +1045,36 @@ describe('A workout', () => {
         expect(mockSetWeights.mock.calls).toEqual(sent)
       })
 
+      it('saves a weight still being typed as the screen is left, and Start comes back (regression)', async () => {
+        for (const [first, all] of [
+          ['30', [30, 45]],
+          // Off and on again: nothing to send until the typed weight is in
+          ['', [45]],
+        ] as const) {
+          mockFocused = true
+          mockSetWeights.mockClear()
+          mockStart.mockClear()
+          const view = await renderRoute()
+          await press(view, 'workout-place-open')
+          await press(view, 'workout-weights-dumbbell')
+          if (first) await press(view, `workout-weights-rack-${first}`)
+          else {
+            await press(view, 'workout-weights-rack-30')
+            await press(view, 'workout-weights-rack-30')
+          }
+          await press(view, 'workout-weights-rack-other')
+          fireEvent.changeText(view.getByTestId('workout-weights-rack-other-field', HIDDEN), '45')
+          mockFocused = false
+          await act(async () => view.rerender(<WorkoutRoute />))
+          expect(mockSetWeights.mock.lastCall![0].homeWeights).toEqual(pairs(10, 25, ...all))
+          mockFocused = true
+          await act(async () => view.rerender(<WorkoutRoute />))
+          await start(view)
+          expect(mockStart).toHaveBeenCalledTimes(1)
+          await act(async () => view.unmount())
+        }
+      })
+
       it('sends only its own change when another phone saves with the rack open (regression)', async () => {
         const view = await renderRoute()
         await press(view, 'workout-place-open')

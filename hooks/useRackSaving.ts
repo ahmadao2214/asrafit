@@ -3,7 +3,7 @@ import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { changeSince, type HomeWeights } from '../lib/homeRack'
-import { RACK_SAVED, rackStep } from '../lib/rackSaving'
+import { RACK_SAVED, rackStep, type RackEvent } from '../lib/rackSaving'
 import { TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
 
@@ -37,21 +37,26 @@ export function useRackSaving(
     saved: saved === undefined ? now.current.saved : saved,
     isOpen,
   }
+  // `send` can follow a change before the next render
+  const step = useCallback((event: RackEvent) => {
+    now.current.state = rackStep(now.current.state, event)
+    dispatch(event)
+  }, [])
   const send = useCallback(() => {
     const { state: at } = now.current
     if (at.is !== 'changing' && at.is !== 'failed') return
     const { draft } = at
     const change = changeSince(at.since, draft)
-    if (!change) return dispatch({ type: 'SAME' })
-    dispatch({ type: 'SEND' })
+    if (!change) return step({ type: 'SAME' })
+    step({ type: 'SEND' })
     save({ ...change, expectedUserId: now.current.userId }).then(
-      () => dispatch({ type: 'STORED', draft }),
+      () => step({ type: 'STORED', draft }),
       () => {
-        dispatch({ type: 'FAILED', draft })
+        step({ type: 'FAILED', draft })
         if (!now.current.isOpen) tellAthlete(notSavedTitle('Your weights'), TRY_FROM_PROFILE)
       }
     )
-  }, [save])
+  }, [save, step])
   const isLeft = state.is === 'changing' && !isOpen
   useEffect(() => {
     if (isLeft) send()
@@ -64,8 +69,8 @@ export function useRackSaving(
     [send]
   )
   const onChange = useCallback(
-    (draft: HomeWeights) => dispatch({ type: 'CHANGE', draft, saved: now.current.saved ?? {} }),
-    []
+    (draft: HomeWeights) => step({ type: 'CHANGE', draft, saved: now.current.saved ?? {} }),
+    [step]
   )
   if (saved === undefined) return undefined
   return {
