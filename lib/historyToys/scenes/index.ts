@@ -25,6 +25,7 @@ import { softball } from './softball'
 import { swimming } from './swimming'
 import { tennis } from './tennis'
 import { track } from './track'
+import { trackJumps } from './trackJumps'
 import { ultimate } from './ultimate'
 import { volleyball } from './volleyball'
 import { weightlifting } from './weightlifting'
@@ -38,6 +39,7 @@ export const TOYS: Record<ToyId, MakeToy> = {
   basketball,
   soccer,
   'track-sprints-jumps': track,
+  'track-sprints-jumps/jumps': trackJumps,
   football,
   baseball,
   softball,
