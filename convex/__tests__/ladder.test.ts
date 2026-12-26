@@ -587,4 +587,60 @@ describe('a missed set', () => {
     await did(a, PRESS, 12, 7)
     expect(await row(a, PRESS)).toBe('db_bench_press 5–7 @ 35 of 30, opens 7')
   })
+
+  it('leaves a harder exercise in its row when another row could use it (regression)', async () => {
+    const LUNGE = 6
+    const a = await athome({ maxes: [225, 145, 275], gear: ['box'] }, pair(20, 45))
+    /** Every set of both rows, but for the lunge's last one. */
+    const both = async (lastLunge?: number) => {
+      const now = await rows(a)
+      const sets = (at: number, last?: number): [number, number][] => {
+        const { targetWeight = 0, repsTo, scaledReps, scaledSets } = now[at]
+        const reps = repsTo ?? parseInt(scaledReps)
+        const first = Array.from({ length: scaledSets - 1 }, (): [number, number] => [
+          targetWeight,
+          reps,
+        ])
+        return [...first, [targetWeight, last ?? reps]]
+      }
+      await finish(a, await start(a, 0), {
+        [now[SQUAT].exercise!.slug]: sets(SQUAT),
+        [now[LUNGE].exercise!.slug]: sets(LUNGE, lastLunge),
+      })
+    }
+    await both()
+    await both()
+    expect(await row(a, LUNGE)).toMatch(/^deficit_reverse_lunge 8–20 @ 20/)
+    await both(7)
+    // The squat is at 20 reps too, and its next exercise is this lunge
+    expect(await row(a, LUNGE)).toBe('deficit_reverse_lunge 5–7 @ 20 of 15, opens 7')
+    expect(await row(a, SQUAT)).toMatch(/^goblet_squat/)
+  })
+
+  it('moves on from a slow exercise only after every set of it', async () => {
+    const a = await athome({ maxes: [225, 145, 275] }, pair(25))
+    const squat = async () => (await rows(a))[SQUAT]
+    const top = async () => (await squat()).repsTo ?? parseInt((await squat()).scaledReps)
+    for (let i = 0; i < 9 && !(await squat()).ladder?.slow; i++) await did(a, SQUAT, await top())
+    expect(await row(a, SQUAT)).toMatch(/^bulgarian_split_squat 8–20 @ 25/)
+    await did(a, SQUAT, 12)
+    // Now there is something harder
+    await goTo(a, { ...HOME, gear: [...HOME.gear, 'box'] })
+    expect(await row(a, SQUAT)).toMatch(/^bulgarian_split_squat 8–20 @ 25/)
+    await did(a, SQUAT, 20)
+    expect(await row(a, SQUAT)).toMatch(/^deficit_reverse_lunge/)
+  })
+
+  it('makes one step over the plan the plan, for the coach’s reps, after every set at them', async () => {
+    const a = await athome({ maxes: [275, 205, 335] }, pair(70))
+    expect(await row(a, PRESS)).toBe('db_bench_press 5–8 @ 70 of 65')
+    await did(a, PRESS, 8)
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 70 of 70')
+  })
+
+  it('keeps the lightest pair, though nothing is 5 lb under it', async () => {
+    const a = await athome({ maxes: [225, 20, 275] }, pair(5))
+    await did(a, PRESS, 8, 7)
+    expect(await row(a, PRESS)).toMatch(/^db_bench_press 5–7 @ 5 /)
+  })
 })

@@ -100,17 +100,15 @@ export function changeExercises<R extends FitRow>(
       exercises.get(equipmentChange?.sourceSlug ?? exercise?.slug ?? '')?._id
   )
   /**
-   * The exercises that could take a row's place. One they missed a set of stays
-   * in the row it was in: there it comes first, and no other row takes it.
+   * The exercises that could take a row's place. No row takes one they missed a
+   * set of from the row it was in.
    */
   const candidates = function* (index: number, slugs: readonly string[] = []) {
-    const found = slugs.flatMap((slug) => exercises.get(slug) ?? [])
-    const isMissedHere = ({ _id }: Exercise) => missedInPlaceOf(rack.loads, _id) === sources[index]
-    const ordered = [...found.filter(isMissedHere), ...found.filter((one) => !isMissedHere(one))]
-    for (const exercise of ordered) {
+    for (const slug of slugs) {
+      const exercise = exercises.get(slug)
+      if (!exercise || used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
       const missedIn = missedInPlaceOf(rack.loads, exercise._id)
       if (missedIn && missedIn !== sources[index] && sources.includes(missedIn)) continue
-      if (used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
       if (!isAdvancedAllowed && restricted(exercise)) continue
       yield candidateIn(index, exercise)
     }
