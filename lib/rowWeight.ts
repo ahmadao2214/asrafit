@@ -1,5 +1,5 @@
 /** What a row says about its weight: the words, and what there is to draw. */
-import { isEnough, planToReach } from '../convex/gearFit'
+import { fitsPlan, planToReach } from '../convex/gearFit'
 import { isFull, type HomeWeights, type OwnedWeights, type WeightKind } from './homeRack'
 import { LOAD_UNIT, rpeLabel, type PrescribedExercise } from './workoutScreens'
 
@@ -37,7 +37,8 @@ export function rowWeight(detail: WeightDetail | undefined): RowWeight | null {
     return { text, spoken: text, kind, isPair: false }
   }
   const isPair = !!detail.eachHand
-  const plan = ownedFit && !isEnough(ownedFit, lb) ? planToReach(ownedFit) : undefined
+  const wanted = ownedFit && planToReach(ownedFit)
+  const plan = wanted !== undefined && !fitsPlan(wanted, lb) ? wanted : undefined
   return {
     text: weightText(lb, isPair),
     spoken: [

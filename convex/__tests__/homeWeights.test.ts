@@ -31,7 +31,11 @@ const kickstand = (suggested: number, homeWeights?: HomeWeights, setup = both) =
 describe('a suggestion fitted to the weights an athlete owns', () => {
   it('rule 1: is the heaviest at or under it, never over, not even by 5 lb', () => {
     const owned = { dumbbell: pair(25, 40, 50) }
-    expect(benchPair(45, owned)).toEqual({ weight: 40, fit: { suggested: 45, gear: 'dumbbell' } })
+    expect(benchPair(45, owned)).toEqual({
+      weight: 40,
+      fit: { suggested: 45, gear: 'dumbbell' },
+      isHeaviest: false,
+    })
     expect(benchPair(40, owned)?.weight).toBe(40)
     expect(benchPair(49.5, owned)?.weight).toBe(40)
     for (let suggested = 5; suggested <= 100; suggested += 2.5) {
@@ -60,7 +64,11 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
 
   it('rule 3: looks at both kinds, and a tie goes to the dumbbell', () => {
     const heavier = { dumbbell: pair(25), kettlebell: one(35) }
-    expect(goblet(45, heavier)).toEqual({ weight: 35, fit: { suggested: 45, gear: 'kettlebell' } })
+    expect(goblet(45, heavier)).toEqual({
+      weight: 35,
+      fit: { suggested: 45, gear: 'kettlebell' },
+      isHeaviest: true,
+    })
     const tie = { dumbbell: pair(35), kettlebell: one(35) }
     expect(goblet(45, tie)?.fit.gear).toBe('dumbbell')
     // A kettlebell is no use to a dumbbell lift
@@ -71,7 +79,24 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(benchPair(45, { dumbbell: pair(10, 25) })).toEqual({
       weight: 25,
       fit: { suggested: 45, gear: 'dumbbell' },
+      isHeaviest: true,
     })
+  })
+
+  it('knows when they own nothing heavier that the lift can use', () => {
+    const half = { dumbbell: { fixed: [...pair(25).fixed, ...one(40).fixed] } }
+    expect(benchPair(25, half)?.isHeaviest).toBe(true)
+    expect(goblet(25, half)?.isHeaviest).toBe(false)
+    // Kettlebells are no use to a dumbbell lift, and unpicked ones to none
+    const kinds = { dumbbell: pair(25), kettlebell: pair(35) }
+    expect(benchPair(25, kinds)?.isHeaviest).toBe(true)
+    expect(goblet(25, kinds)?.isHeaviest).toBe(false)
+    expect(goblet(25, kinds, homeWith('dumbbell'))?.isHeaviest).toBe(true)
+    const adjustable = {
+      dumbbell: { fixed: [], adjustable: { from: 5, to: 50, count: 2 as const } },
+    }
+    expect(benchPair(45, adjustable)?.isHeaviest).toBe(false)
+    expect(benchPair(50, adjustable)?.isHeaviest).toBe(true)
   })
 
   it('rule 5: is no weight when all are heavier, or there is one and the lift needs two', () => {

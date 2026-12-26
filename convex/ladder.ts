@@ -37,24 +37,35 @@ export interface Rung {
 /** By exercise. */
 export type Rungs = ReadonlyMap<Id<'exercises'>, Rung>
 
-function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boolean) {
-  if (isWarmupRow(row) || row.dropped) return null
-  if (row.repsTo === undefined && row.repsFrom === undefined) return null
-  const weight = row.targetWeight ?? 0
-  // Another weight than the one shown says nothing about the reps with this one
-  const sets = record.sets.filter(
+type Done = Session['exercises'][number]['sets'][number]
+/** The sets with the weight a row showed. Another weight says nothing about the reps with this one. */
+const setsWith = (sets: readonly Done[], weight: number) =>
+  sets.filter(
     (set) =>
       set.completed &&
       !set.skipped &&
       set.repsCompleted !== undefined &&
       (set.weight ?? 0) === weight
   )
+
+/** Whether every set a row planned was done, with the weight it showed, for `reps` or more. */
+export function didEverySet(
+  row: Pick<SessionRow, 'sets' | 'targetWeight'>,
+  sets: readonly Done[],
+  reps: number
+) {
+  const done = setsWith(sets, row.targetWeight ?? 0)
+  return done.length >= row.sets && done.every(({ repsCompleted }) => repsCompleted! >= reps)
+}
+
+function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boolean) {
+  if (isWarmupRow(row) || row.dropped) return null
+  if (row.repsTo === undefined && row.repsFrom === undefined) return null
+  const weight = row.targetWeight ?? 0
+  const sets = setsWith(record.sets, weight)
   if (sets.length === 0) return null
   const { repsTo } = row
-  const isTopped =
-    repsTo !== undefined &&
-    sets.length >= row.sets &&
-    sets.every(({ repsCompleted }) => repsCompleted! >= repsTo)
+  const isTopped = repsTo !== undefined && didEverySet(row, record.sets, repsTo)
   return {
     weight,
     reps: sets[0].repsCompleted,

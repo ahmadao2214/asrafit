@@ -136,9 +136,15 @@ export function leastReps(reps: string): number {
 /** A planned weight, and the one their reps raised it to. */
 type Plan = Pick<OwnedFit, 'suggested' | 'raisedTo'>
 
-/** Whether a weight does for a plan. A raised one is reached with reps, so there close isn't enough. */
-export const isEnough = ({ suggested, raisedTo }: Plan, owned: number) =>
-  raisedTo === undefined ? fitsPlan(suggested, owned) : owned >= raisedTo
+/**
+ * Whether a weight does for a plan with the coach's reps. Within 10% it does,
+ * but close isn't enough where only more reps get them there: at the heaviest
+ * they own (`isHeaviest`), and once the plan is raised.
+ */
+const isEnough = ({ suggested, raisedTo }: Plan, owned: number, isHeaviest: boolean) =>
+  raisedTo === undefined && !isHeaviest
+    ? fitsPlan(suggested, owned)
+    : owned >= (raisedTo ?? suggested)
 
 /**
  * The most reps that are worth the plan. For a raised one they are all the proof
@@ -151,12 +157,12 @@ function repsToProve(dose: FitDose, { suggested, raisedTo }: Plan, owned: number
 }
 
 /** The reps to do with a weight that isn't the planned one. */
-export function repsRange(dose: FitDose, plan: Plan, owned: number): RepsRange {
+export function repsRange(dose: FitDose, plan: Plan, owned: number, isHeaviest = false): RepsRange {
   if (owned > plan.suggested) {
     const count = countOf(dose.reps)
     return count && count.n > LEAST_REPS ? { repsFrom: leastReps(dose.reps) } : {}
   }
-  const most = isEnough(plan, owned) ? null : repsToProve(dose, plan, owned)
+  const most = isEnough(plan, owned, isHeaviest) ? null : repsToProve(dose, plan, owned)
   return most === null ? {} : repsUpTo(dose.reps, most)
 }
 
@@ -165,10 +171,10 @@ export const bodyweightRange = (reps: string) => repsUpTo(reps, MOST_REPS)
 
 // ── When the weight can't grow (the ladder) ────────────────────────────────
 
-/** Whether the top of a range is as hard as the plan, so doing it proves the plan. */
-export function provesPlan(dose: FitDose, plan: Plan, owned: number, repsTo: number) {
+/** Whether the most reps a row asks for are as hard as the plan, so doing them proves the plan. */
+export function provesPlan(dose: FitDose, plan: Plan, owned: number, repsTo?: number) {
   const count = countOf(dose.reps)
-  return !!count && repsToProve(dose, plan, owned) === repsTo / count.per
+  return !!count && repsToProve(dose, plan, owned) === (repsTo ? repsTo / count.per : count.n)
 }
 
 /**

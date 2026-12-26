@@ -182,7 +182,9 @@ function lightestOver(owned: OwnedWeights, least: number, hands: 1 | 2): number 
  * A suggested weight as one the athlete owns: the heaviest at or under it. When
  * all they own is over it, the lightest, if `mayGoOver` allows that one. No
  * `weight` when it doesn't, or they have one and the lift needs two. Null
- * leaves the suggestion alone: at the gym, for a lift done without dumbbells or kettlebells, or where they haven't said what they own.
+ * leaves the suggestion alone: at the gym, for a lift done without dumbbells or
+ * kettlebells, or where they haven't said what they own. `isHeaviest`: they own
+ * nothing heavier that this lift can use.
  */
 export function fitToOwned(input: {
   slug: string
@@ -192,7 +194,7 @@ export function fitToOwned(input: {
   mayGoOver?: (weight: number) => boolean
   setup: EquipmentSetup
   homeWeights: HomeWeights | undefined
-}): { weight?: number; fit: OwnedFit } | null {
+}): { weight?: number; fit: OwnedFit; isHeaviest?: boolean } | null {
   const { slug, suggested, mayGoOver = () => false, setup, homeWeights } = input
   if (setup.mode !== 'home' || !homeWeights) return null
   const hands = input.eachHand ? 2 : 1
@@ -215,7 +217,17 @@ export function fitToOwned(input: {
     (owned) => heaviestUnder(owned, suggested, hands),
     (a, b) => a > b
   )
-  if (under) return { weight: under.weight, fit: { suggested, gear: under.gear } }
+  if (under) {
+    const heaviest = nearest(
+      (owned) => heaviestUnder(owned, Infinity, hands),
+      (a, b) => a > b
+    )
+    return {
+      weight: under.weight,
+      fit: { suggested, gear: under.gear },
+      isHeaviest: under.weight === heaviest?.weight,
+    }
+  }
   // One they picked and haven't filled in may be the right weight
   if (kinds.some((kind) => isEmpty(homeWeights[kind])) || kinds.length === 0) return null
   const over = nearest(

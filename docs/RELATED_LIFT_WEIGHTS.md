@@ -58,7 +58,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 | Their weight | Reps | Exercise |
 | --- | --- | --- |
-| Within 10% under, on a plan not raised by their reps (below) | The coach's | The same |
+| Within 10% under | The coach's. More where it is the heaviest they own, or their reps raised the plan (below) | The same |
 | Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19. Never over 20 | The same |
 | So light the same effort takes more than 20 reps | Up to 20 | The first harder one on the list (`HARDER`) that their weights fit. If none does, one that comes 10 points closer. If none does, the same |
 | One step over, adults, and they can still do the fewest reps with it | 5 up to the coach's. Sets of 5 or fewer keep their reps | The same |
@@ -76,7 +76,18 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 ## When the weight can't grow
 
-`convex/ladder.ts` moves an athlete on who has no heavier weight to pick up. It only acts where a row has a range going up, and one thing changes at a time:
+`convex/ladder.ts` moves an athlete on who has no heavier weight to pick up. It acts where a row has a range going up, and one thing changes at a time.
+
+**At the heaviest they own, a weight that fits starts it too.** Nothing heavier means nothing this lift can use: a single 50 is no use to a lift that needs a pair, and an adjustable one counts up to its top.
+
+- A plan within 10% over that weight opens its range at once: 45 of 50 is 8–12.
+- Where the weight is the plan, every planned set with it, for all the coach's reps, raises the plan 5 lb: 45 of 45 becomes 45 of 50, 8–13. A set that was skipped, short or lighter doesn't.
+- The weight they get stays the same, and so does everything else within 10%: no other exercise, and no mark that they need a heavier one.
+- Not in Sharpen, where the reps are low on purpose. A weight that fits the plan they have proven keeps the coach's reps there. A lighter one gets its range, as in every phase.
+
+**What it never touches:** exercises without a suggested weight (power, jumps, swings, carries, rows, shoulder presses), the three lifts with a max of their own, doses in seconds or distance, and sets given as a share of a max with no effort. The lighter weeks have fewer sets, not other reps, so they count like any week.
+
+The steps:
 
 1. **More reps.** The first set opens at what the first set reached last time, and Log Set asks how many the athlete did.
 2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there. It opens for any weight under the raised plan, also one within 10%: at 45 with a plan of 50 that is 8–13. A raised plan's top rounds up, because those reps are all the proof there is: where 50 lb takes 16.2 reps to equal it, the row asks for 17. Where it takes more than 20, doing 20 doesn't raise the plan again, and step 3 comes next.
