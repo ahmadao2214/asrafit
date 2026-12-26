@@ -82,7 +82,7 @@ export interface WorkoutEditorProps {
   editing: Editing
   act: (event: WorkoutEvent) => void
   /** Where they train. A place that isn't here yet loads first. */
-  setPlace: (place: EquipmentSetup, homeGear: string[]) => void
+  setPlace: (place: EquipmentSetup, homeGear?: string[]) => void
   /** The place being loaded. */
   heading: EquipmentSetup | null
   /** What Home brings back when it is picked again. */
