@@ -192,7 +192,7 @@ const MOVES: Readonly<Record<SportSlug, IconMove>> = {
   'martial-arts': {
     ms: 760,
     parts: [
-      { id: 'glove', layers: SPORT_MARKS['martial-arts'], pivot: [20, 52] },
+      { id: 'fist', layers: SPORT_MARKS['martial-arts'], pivot: [20, 52] },
       { id: 'air', layers: PUNCH_LINES, pivot: [92, 43], prop: true },
     ],
     pose: poses.martialArts,

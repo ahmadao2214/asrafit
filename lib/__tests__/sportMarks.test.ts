@@ -1,3 +1,4 @@
+import { distance, flattenPath } from '../boardInk'
 import { ALL_SPORTS } from '../sportTokens'
 import { SPORT_BALLS, SPORT_MARKS, SPORT_MARK_GRID, type SportMarkLayer } from '../sportMarks'
 
@@ -60,6 +61,19 @@ describe('sport marks', () => {
     const [ball] = SPORT_BALLS.cricket!
     // The full round ball a board, the streak and the broken kit scale by its radius.
     expect(ball.d).toBe(SPORT_BALLS.basketball![0].d)
+  })
+
+  it('ends every line of the martial arts fist on another line, so none stops short or pokes out', () => {
+    const [outline, ...seams] = SPORT_MARKS['martial-arts'].flatMap(({ d }) =>
+      flattenPath(d, 0.1).map(({ points }) => points)
+    )
+    const loose = seams.flatMap((seam) => {
+      const others = [outline, ...seams].filter((line) => line !== seam).flat()
+      return [seam[0], seam[seam.length - 1]].filter(
+        (end) => !others.some((point) => distance(end, point) < 0.2)
+      )
+    })
+    expect(loose).toEqual([])
   })
 
   it('draws a seam only on a body, so a solid mark never loses a line', () => {

@@ -42,7 +42,7 @@ const BAT: readonly MovePropLayer[] = [
 export const RUNNER: readonly MovePropLayer[] = [
   { kind: 'cut', d: 'M44 0A6 6 0 1 0 56 0A6 6 0 1 0 44 0Z' },
 ]
-/** The air a punch leaves in front of the glove. */
+/** The air a punch leaves in front of the fist. */
 export const PUNCH_LINES: readonly MovePropLayer[] = [
   { kind: 'spark', d: 'M100 26L112 18M104 43H119M100 61L112 69' },
 ]
