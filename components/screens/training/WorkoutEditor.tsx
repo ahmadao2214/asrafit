@@ -225,6 +225,7 @@ export function WorkoutEditor({
     rack,
     saved: editing.homeWeights,
     changes: screen.past.length,
+    endRun: () => act({ type: 'QUIET' }),
     isLocked,
   })
 

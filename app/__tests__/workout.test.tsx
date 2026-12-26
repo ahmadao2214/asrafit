@@ -1142,6 +1142,24 @@ describe('A workout', () => {
           expect(view.queryByTestId('workout-undo', HIDDEN)).toBeNull()
         })
 
+        it('comes between two taps on the same button (regression)', async () => {
+          const view = await renderRoute()
+          const sets = () => words(view)
+          await press(view, `${squat}-press`)
+          await press(view, `${squat}-sets-less`)
+          const one = sets()
+          await press(view, next)
+          await answer(view, own(10, 25, 30))
+          await press(view, `${squat}-sets-more`)
+          expect(sets()).not.toEqual(one)
+          await press(view, 'workout-undo')
+          expect(sets()).toEqual(one)
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(sets()).toEqual(one)
+          expect(mockSetWeights).toHaveBeenCalledTimes(2)
+        })
+
         it('waits for a later change, also where the plan was new in between (regression)', async () => {
           const view = await renderRoute()
           await press(view, `${squat}-press`)

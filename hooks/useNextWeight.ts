@@ -26,6 +26,8 @@ export function useNextWeight(at: {
   saved: HomeWeights | null | undefined
   /** How many changes to the workout Undo can take back. */
   changes: number
+  /** Ends a run of taps, so those after the weight are an Undo step of their own. */
+  endRun: () => void
   isLocked?: boolean
 }) {
   const { rack, changes } = at
@@ -44,8 +46,9 @@ export function useNextWeight(at: {
   }, [changes])
 
   const onNextWeight = useCallback((kind: WeightKind, lb: number, isPair: boolean) => {
-    const { rack, saved, changes, isLocked } = now.current
+    const { rack, saved, changes, endRun, isLocked } = now.current
     if (!rack || rack.step === 'saving' || isLocked) return
+    endRun()
     const before = saved ?? {}
     // One that failed to save is still here: this tries it again
     setAdded((all) => [
