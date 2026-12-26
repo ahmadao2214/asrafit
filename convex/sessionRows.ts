@@ -220,6 +220,23 @@ export function savedRowsByRecord(session: SessionWithRows) {
 }
 
 /**
+ * How many of a row's sets were the plan's: fewer when the athlete took some
+ * out, never more when they added some.
+ */
+export const plannedCount = ({ sets, plannedSets = sets }: SessionRow) =>
+  Math.min(sets, plannedSets)
+
+/**
+ * [Coach] The planned sets of a log, which are all that says what comes next: a
+ * set the athlete added is no reason for more or less. Added ones are at the
+ * end. Read a log through this before any rule about the next workout. History,
+ * records and the finish count every set. Without a saved row, from before rows
+ * were saved, it is the whole log.
+ */
+export const plannedSetsIn = <S>(row: SessionRow | undefined, sets: readonly S[]) =>
+  row ? sets.slice(0, plannedCount(row)) : sets
+
+/**
  * Whether the plan still lists what the session started from, place by place.
  * If not, the session's order means nothing for the plan's exercises.
  */
