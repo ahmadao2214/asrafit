@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   NO_WEIGHTS,
   WEIGHT_KINDS,
@@ -33,6 +33,15 @@ export function useNextWeight(at: {
   const last = added.at(-1)
   const now = useRef(at)
   now.current = at
+
+  // Fewer than when it was added: a new plan let the older ones go, and Undo starts from none
+  useEffect(() => {
+    setAdded((all) =>
+      all.some((one) => one.changes > changes)
+        ? all.map((one) => ({ ...one, changes: Math.min(one.changes, changes) }))
+        : all
+    )
+  }, [changes])
 
   const onNextWeight = useCallback((kind: WeightKind, lb: number, isPair: boolean) => {
     const { rack, saved, changes, isLocked } = now.current

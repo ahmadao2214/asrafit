@@ -1142,6 +1142,20 @@ describe('A workout', () => {
           expect(view.queryByTestId('workout-undo', HIDDEN)).toBeNull()
         })
 
+        it('waits for a later change, also where the plan was new in between (regression)', async () => {
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, `${squat}-sets-less`)
+          await press(view, next)
+          // A new plan: what was changed before it can't be taken back any more
+          await answer(view, { ...own(10, 25, 30), planKey: 'new' } as typeof due)
+          await press(view, `${squat}-sets-less`)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(2)
+        })
+
         it('brings back what they had gone back to, only with the same weights (regression)', async () => {
           const keep = ['goblet_squat']
           const kept = { ...due, homeWeights: { ...pairs(10, 25), keep } }
