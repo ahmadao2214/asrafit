@@ -39,7 +39,7 @@ export function useSendKeptSets(userId: string | undefined): void {
           continue
         }
         try {
-          const { notKept } = await trackSending(
+          const answer = await trackSending(
             kept,
             updateProgress({
               sessionId,
@@ -50,7 +50,7 @@ export function useSendKeptSets(userId: string | undefined): void {
             }),
             true
           )
-          tellNotKept(sessionId, notKept)
+          tellNotKept(sessionId, answer)
           await keptSets.forget(userId, kept).catch(() => undefined)
         } catch {
           failed = true

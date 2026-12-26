@@ -58,16 +58,22 @@ describe('a phone that comes back after the finish', () => {
   it('fills empty places at any time and corrects its own set for a while', () => {
     for (const hours of [0, CORRECTION_HOURS, CORRECTION_HOURS + 1, 1000]) {
       const result = after(hours)
-      expect(result['fills an empty set']).toEqual({ sets: [10, 11, 12], told: false })
+      expect(result['fills an empty set']).toEqual({
+        sets: [10, 11, 12],
+        told: false,
+        tooLate: false,
+      })
       expect(result['adds a set'].sets).toEqual([...was, 13])
       const canCorrect = hours <= CORRECTION_HOURS
       expect(result['corrects its own set']).toEqual({
         sets: canCorrect ? [20, 11, null] : was,
         told: !canCorrect,
+        tooLate: !canCorrect,
       })
       expect(result['un-logs its own set']).toEqual({
         sets: canCorrect ? [null, 11, null] : was,
         told: !canCorrect,
+        tooLate: !canCorrect,
       })
     }
   })

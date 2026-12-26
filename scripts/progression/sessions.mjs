@@ -320,6 +320,7 @@ pass('One workout is created, one finish counts, and the sets of both are stored
       assert.deepEqual([rest, program], [was, before.program], label)
       assert.deepEqual(repsOf(exercises[0]), expected.sets, label)
       assert.equal(answer.notKept.length > 0, expected.told, `${label}: what the phone is told`)
+      assert.equal(!!answer.tooLate, expected.tooLate, `${label}: the reason`)
     }
   })
   console.log(`\nA phone that comes back after the finish: all ${traces.length} cases`)

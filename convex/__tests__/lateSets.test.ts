@@ -107,7 +107,8 @@ describe('a set that comes after the finish', () => {
     const finishedHoursAgo = (hours: number) =>
       a.t.run((ctx) => ctx.db.patch(id, { completedAt: Date.now() - hours * 3_600_000 }))
     await finishedHoursAgo(14 * 24 + 1)
-    expect(await send(110, 105)).toEqual({ success: true, notKept: [`${at}.0`] })
+    const refused = { success: true, notKept: [`${at}.0`], tooLate: [`${at}.0`] }
+    expect(await send(110, 105)).toEqual(refused)
     expect((await read()).exercises[at].sets.slice(0, 2)).toEqual([set(100), set(105)])
     // A set un-logged that late stays, and the phone hears of it
     expect(
@@ -116,7 +117,7 @@ describe('a set that comes after the finish', () => {
         exercises: opened,
         baseExercises: base,
       })
-    ).toEqual({ success: true, notKept: [`${at}.0`] })
+    ).toEqual(refused)
     await finishedHoursAgo(14 * 24 - 1)
     expect(await send(110, 105)).toEqual({ success: true, notKept: [] })
     expect((await read()).exercises[at].sets.slice(0, 2)).toEqual([set(110), set(105)])
@@ -147,11 +148,14 @@ describe('a set that comes after the finish', () => {
     const rows = shown.template!.exercises as { mostSets: number; scaledSets: number }[]
     const roomIn = (at: number) => rows[at].mostSets - rows[at].scaledSets
     const free = rows.flatMap((_, at) => (at > 0 && roomIn(at) > 0 ? [at] : []))
-    const half = Math.ceil(free.length / 2)
-    const phones = [free.slice(0, half), free.slice(half)]
+    const room = 'setRoom' in shown ? shown.setRoom! : 0
     const added = (ats: number[]) => ats.reduce((sum, at) => sum + roomIn(at), 0)
-    // More than the app lets them add
-    expect(added(free)).toBeGreaterThan('setRoom' in shown ? shown.setRoom! : Infinity)
+    // Each adds as many as the app lets it
+    const phones: number[][] = [[], []]
+    for (const at of free) phones.find((ats) => added([...ats, at]) <= room)?.push(at)
+    const all = phones.flat()
+    expect(phones.map((ats) => ats.length > 0)).toEqual([true, true])
+    expect(added(all)).toBeGreaterThan(room)
     for (const ats of phones)
       await a.me.mutation(api.gppWorkoutSessions.completeSession, {
         sessionId: id,
@@ -163,7 +167,7 @@ describe('a set that comes after the finish', () => {
         baseExercises: opened,
       })
     const { exercises } = await read()
-    expect(free.map((at) => exercises[at].sets.length)).toEqual(free.map((at) => rows[at].mostSets))
+    expect(all.map((at) => exercises[at].sets.length)).toEqual(all.map((at) => rows[at].mostSets))
   })
 
   it('takes nothing into a discarded workout', async () => {

@@ -86,9 +86,12 @@ export function takeLateSets<T extends string>({
   changed: boolean
   /** The changes to logged sets that couldn't be kept, as `row.set` in the late log. */
   notKept: string[]
+  /** Those of `notKept` refused only because corrections are over (`mayCorrect`). */
+  tooLate: string[]
 } {
   const exercises = [...stored]
   const notKept: string[] = []
+  const tooLate: string[] = []
   let changed = false
   const places = alignCompletionsToTemplate(rows, log)
 
@@ -112,6 +115,7 @@ export function takeLateSets<T extends string>({
       if (isRefused || (isLogged(set) && !isPossible(set))) {
         // A set that stays though it was un-logged here is news too
         if (isLogged(set) || isThere) notKept.push(`${i}.${j}`)
+        if (isThere && !mayCorrect) tooLate.push(`${i}.${j}`)
         return
       }
       while (sets.length < index) sets.push(EMPTY_SET)
@@ -179,7 +183,7 @@ export function takeLateSets<T extends string>({
       completed: kept.slice(0, row.count).every((set) => set.completed || set.skipped),
     }
   })
-  return { exercises, changed, notKept }
+  return { exercises, changed, notKept, tooLate }
 }
 
 /**
