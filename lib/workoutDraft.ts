@@ -268,6 +268,15 @@ function inOrder(rows: readonly DraftRow[], order: readonly string[]): DraftRow[
 export const mainRows = (rows: readonly DraftRow[]) =>
   rows.filter((row) => row.kind !== 'warmup' && !row.removed)
 
+/** What Start says when its rows aren't the ones the athlete saw. The screen shows the new ones. */
+export const WORKOUT_CHANGED_MESSAGE = 'This workout changed. Check it and start again.'
+
+/** What Start sends, for the server to compare: every row still in the workout, the warm-up too. */
+export const shownRows = (rows: readonly DraftRow[]) =>
+  rows
+    .filter((row) => row.sets > 0)
+    .map(({ slug, sets, restSeconds }) => ({ slug, sets, restSeconds }))
+
 /**
  * The number on the clock. A typed 57 reads 57 while the rows are within a
  * minute of it and nothing changed since; anything else is the nearest 5.
@@ -310,7 +319,8 @@ export type Edit =
   | { type: 'REMOVE'; id: string }
   | { type: 'ADD'; slug: string }
   | { type: 'SWAP'; id: string; slug: string }
-  | { type: 'MOVE'; id: string; by: 1 | -1 }
+  /** `by`: places down the list, or up when negative. One drag is one move. */
+  | { type: 'MOVE'; id: string; by: number }
   | { type: 'PLACE'; to: EquipmentSetup }
 
 /** Why an edit did nothing. */
@@ -785,6 +795,21 @@ export function setByHand(draft: Draft, row: DraftRow): { sets: boolean; rest: b
 }
 
 export type TimeNote = 'needs at least' | 'cannot go under' | 'tops out at' | 'closest to'
+
+/**
+ * Why the clock can't rest at the time asked for, or null when it can. Also when
+ * asking changed nothing, as when 120 is asked of an easy week already at its most.
+ */
+export function whyNotAt(
+  workout: Workout,
+  draft: Draft,
+  asked: number,
+  typed: boolean
+): TimeNote | null {
+  if (asked === minutesShown(workout, draft)) return null
+  const hand = letGo(draft.hand)
+  return timeNote(workout, { ...draft, time: { is: 'fit', asked, typed, around: hand }, hand })
+}
 
 /** Why the dial rests on another number than the one asked for. */
 export function timeNote(workout: Workout, draft: Draft): TimeNote | null {

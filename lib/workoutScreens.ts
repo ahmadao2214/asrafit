@@ -312,7 +312,7 @@ function targetLoad(exercise: PrescribedExercise): string | null {
 }
 
 /** `targetLoad`, saying when it is the weight of each of two dumbbells: "About 55 lb each hand". */
-function targetLoadInFull(exercise: PrescribedExercise): string | null {
+export function targetLoadInFull(exercise: PrescribedExercise): string | null {
   const load = targetLoad(exercise)
   return load && exercise.eachHand ? `${load} each hand` : load
 }

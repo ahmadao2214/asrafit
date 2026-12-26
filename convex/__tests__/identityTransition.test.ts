@@ -20,6 +20,7 @@ import path from 'node:path'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { makeFunctionReference, type FunctionArgs } from 'convex/server'
 import { ASSISTANT_ACCESS_VERSION } from '../../lib/assistantAccess'
+import { GYM_SETUP } from '../../lib/trainingEquipment'
 
 const modules = convexModules()
 
@@ -756,6 +757,11 @@ const CONTINUITY_READS: Record<string, (a: Returning) => Record<string, unknown>
   'scheduleOverrides:getTodayWorkout': () => ({}),
   'programTemplates:getWorkoutWithScaling': (a) => ({ templateId: a.templateId }),
   'workoutDrafts:forWorkout': (a) => ({ templateId: a.templateId }),
+  'workoutDrafts:howTo': (a) => ({
+    templateId: a.templateId,
+    place: GYM_SETUP,
+    slug: 'back_squat',
+  }),
   'gppWorkoutSessions:getCurrentSession': () => ({}),
   'gppWorkoutSessions:getSessionForTemplate': (a) => ({ templateId: a.templateId }),
   'gppWorkoutSessions:getById': (a) => ({ sessionId: a.pausedId }),
