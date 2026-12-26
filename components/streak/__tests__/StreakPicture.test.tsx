@@ -195,9 +195,9 @@ describe('the sofa, in General Fitness', () => {
   const sofa = (props: Partial<React.ComponentProps<typeof StreakPicture>> = {}) =>
     picture({ sport: 'general-fitness', ...props })
   const carriers = () => mockCarriers.mock.lastCall![0]
-  const finger = (name: string, y: number, timestamp: number) =>
+  const finger = (name: string, y: number, timestamp: number, identifier = 1) =>
     fireEvent(screen.getByTestId('streak-sofa'), name, {
-      nativeEvent: { changedTouches: [{ identifier: 1, locationX: 195, locationY: y, timestamp }] },
+      nativeEvent: { changedTouches: [{ identifier, locationX: 195, locationY: y, timestamp }] },
     })
   beforeEach(() => {
     mockGpu.on = true
@@ -273,6 +273,24 @@ describe('the sofa, in General Fitness', () => {
     finger('responderGrant', 200, 8000)
     finger('responderStart', 200, 8000)
     finger('responderRelease', 200, 8060)
+    wait(1500)
+    expect(mockSpeaker.play).toHaveBeenCalled()
+  })
+
+  it('takes only the finger that holds it for the sound, not the tap of a second one', () => {
+    render(sofa())
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    finger('responderStart', 200, 0)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(1)
+    wait(500)
+    finger('responderStart', 220, 500, 2)
+    finger('responderEnd', 220, 560, 2)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(1)
+    wait(1500)
+    finger('responderEnd', 200, 2060)
+    finger('responderRelease', 200, 2060)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(2)
     wait(1500)
     expect(mockSpeaker.play).toHaveBeenCalled()
   })

@@ -68,6 +68,20 @@ it('sounds like its sport from a tap and from a long hold, and not before', () =
   expect(wrong).toEqual([])
 })
 
+it('is heard when a thrown ball bounces, after the finger has lifted', () => {
+  const silent = BALLS.filter((sport) => {
+    const heard = jest.fn()
+    const toy = make(sport, LOOKS.burning, () => {}, heard)
+    const { run, drag } = hand(toy)
+    drag(across(toy, -90, -60))
+    // Letting go is heard too, as air. What follows is only what the ball hits
+    heard.mockClear()
+    run(4)
+    return !heard.mock.calls.some(([sound]) => sound === STREAK_SOUNDS[sport][0])
+  })
+  expect(silent).toEqual([])
+})
+
 const FRAME = 1 / 60
 /** A finger, on the same clock as the toy. */
 function hand(toy: Toy) {

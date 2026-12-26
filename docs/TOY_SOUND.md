@@ -36,6 +36,8 @@ sound to `RECIPES` only when none of the 20 materials fits.
 - Reduce Motion changes nothing: the sound still answers a touch.
 - Nothing on screen says there is sound, and there is no switch. If one is ever wanted, it is one
   “Sounds” row in Settings on Profile, never something on the scene.
+- Chrome lets a page start its sound only once a finger has lifted on it. So when `/history` is opened
+  directly and the first touch is a drag, that drag is silent until the finger lifts.
 
 ## The phones
 

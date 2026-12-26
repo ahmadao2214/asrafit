@@ -88,15 +88,17 @@ export function SofaPicture({
   }
 
   const fingers: Fingers = {
+    // A touch is reported twice, and only the finger that holds the sofa counts for the sound
     down: (...touch) => {
-      // A touch is reported twice
-      if (!play.held) sound.touch()
+      const { held } = play
       play.down(...touch)
+      if (!held && play.held) sound.touch()
     },
     move: (...touch) => play.move(...touch),
     up: (id) => {
-      sound.lift()
+      const { held } = play
       play.up(id)
+      if (held && !play.held) sound.lift()
     },
     cancel: () => {
       sound.hush()
