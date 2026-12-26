@@ -1,10 +1,10 @@
 import { ToyPlay, toyFor } from '../historyToys'
 import { LAUNDRY_AT_REST } from '../historyToys/laundryAtRest'
-import { TOYS } from '../historyToys/scenes'
+import { TOYS, type MakeToy } from '../historyToys/scenes'
 import { makeLaundry } from '../historyToys/scenes/generalFitness'
 import { settledLaundry } from '../historyToys/settleLaundry'
 import { VERTEX_FLOATS } from '../historyToys/shape'
-import { apply } from '../historyToys/space'
+import { apply, lengthOf, sub, unit, type Mat4 } from '../historyToys/space'
 import { ALL_TOYS, TOY_WORDS, toyWords, type ToyId } from '../historyToys/words'
 import { POSITION_SPORTS, positionQuestion } from '../positions'
 import { ALL_SPORTS } from '../sportTokens'
@@ -50,9 +50,26 @@ const WAYS: Partial<Record<ToyId, readonly Way[]>> = {
   ],
 }
 
+/** Most of a long wait looks the same, so it draws one slow frame in this many. */
+const SELDOM = 5
+
 function playing(id: ToyId, calm: boolean) {
   const heard: string[] = []
-  const play = new ToyPlay(TOYS[id], SIZE, 'chalkboard', calm, {
+  /** Frames left to take without drawing, which costs far more than the steps in it. */
+  let unseen = 0
+  const make: MakeToy = (stage, host) => {
+    const toy = TOYS[id](stage, host)
+    let last = stage.drawings
+    return {
+      ...toy,
+      draw(now) {
+        if (unseen > 0) stage.drawings = last
+        else toy.draw(now)
+        last = stage.drawings
+      },
+    }
+  }
+  const play = new ToyPlay(make, SIZE, 'chalkboard', calm, {
     onPayoff: () => heard.push('payoff'),
     onRest: () => heard.push('rest'),
   })
@@ -72,6 +89,14 @@ function playing(id: ToyId, calm: boolean) {
     }
   }
   const wait = (seconds: number, until?: () => boolean) => run(seconds, until, SLOW_FRAME)
+  /** Until nothing moves: the same steps as `wait`, and only every few frames drawn. */
+  const settle = (seconds: number) => {
+    for (let left = seconds; left > 1e-9 && !play.still; left -= SLOW_FRAME) {
+      unseen = (unseen || SELDOM) - 1
+      wait(SLOW_FRAME)
+    }
+    unseen = 0
+  }
   const touch = (way: Way) => {
     const [[x, y], ...rest] = way
     play.down(1, x * SIZE.width, y * SIZE.height)
@@ -100,7 +125,7 @@ function playing(id: ToyId, calm: boolean) {
       run(1.4, () => heard.length > before)
     }
   }
-  return { play, heard, meshes, run, wait, touch, land }
+  return { play, heard, meshes, run, wait, settle, touch, land }
 }
 
 describe('the scenes on History empty', () => {
@@ -248,7 +273,7 @@ describe('the scenes on History empty', () => {
   it.each(ALL_TOYS)(
     '%s lands its joke once, puts itself back, rests after about a minute, and wakes',
     (id) => {
-      const { play, heard, meshes, run, wait, touch, land } = playing(id, false)
+      const { play, heard, meshes, run, wait, settle, touch, land } = playing(id, false)
       run(0.5)
       expect(heard).toEqual([])
       expect(play.pace).toBe('waiting')
@@ -259,7 +284,8 @@ describe('the scenes on History empty', () => {
       wait(4)
       const made = meshes.size
       land()
-      wait(75)
+      wait(40, () => heard.length > 3)
+      settle(75)
       // It didn't go off again by itself, and playing it again made no new mesh
       expect(heard).toEqual(['payoff', 'rest', 'payoff', 'rest'])
       expect(meshes.size).toBe(made)
@@ -277,7 +303,7 @@ describe('the scenes on History empty', () => {
     ])
   )('%s takes fast taps and wild drags %s, and still puts itself back', (id, _, calm) => {
     for (const seed of [1, 2, 3, 4]) {
-      const { play, heard, run, wait, land } = playing(id, calm)
+      const { play, heard, run, wait, settle, land } = playing(id, calm)
       const random = mulberry32(seed)
       // Past the edges too: a finger can leave the canvas while it is down
       const x = () => (random() * 1.6 - 0.3) * SIZE.width
@@ -333,17 +359,14 @@ describe('the scenes on History empty', () => {
         // Sometimes long enough for it to put itself back, or to be caught doing it
         if (random() < 0.4) wait(random() * 12)
       }
-      wait(150)
+      wait(12)
+      settle(140)
       // At rest again, however it went, and as good as new
       expect([id, seed, play.pace]).toEqual([id, seed, 'still'])
+      const before = heard.length
       land()
-      wait(150)
-      expect([id, seed, play.pace, heard.slice(-2)]).toEqual([
-        id,
-        seed,
-        'still',
-        ['payoff', 'rest'],
-      ])
+      wait(40, () => heard.length > before + 1)
+      expect([id, seed, heard.slice(before)]).toEqual([id, seed, ['payoff', 'rest']])
       // Never a second payoff before it has put itself back
       expect(heard).toEqual(heard.map((_, i) => (i % 2 ? 'rest' : 'payoff')))
     }
@@ -356,39 +379,99 @@ describe('the scenes on History empty', () => {
       play.down(1, x * SIZE.width, y * SIZE.height)
       play.up(1)
     }
-    wait(75)
-    // If they landed the joke it was played and put away, so its line isn't left on the screen
+    // If they landed the joke it is played and put away, so its line isn't left on the screen
+    wait(4)
+    if (heard.length) wait(40, () => heard.length > 1)
     expect([[], ['payoff', 'rest']]).toContainEqual(heard)
     heard.length = 0
     land()
-    wait(75)
+    wait(40, () => heard.length > 1)
     expect(heard).toEqual(['payoff', 'rest'])
   })
 
-  it('keeps the heavy bag on the canvas however fast it is hit', () => {
+  /** How far a scene is off the canvas, in points: past its sides, and its top and bottom too. */
+  const offCanvas = ({ stage, drawings }: ToyPlay, from: number, sidesOnly = false) => {
+    let furthest = -Infinity
+    for (const { mesh, move } of drawings.slice(from)) {
+      for (let k = 0; k < mesh.vertices.length; k += VERTEX_FLOATS * 5) {
+        const [x, y] = stage.toCanvas(
+          apply(move, [mesh.vertices[k], mesh.vertices[k + 1], mesh.vertices[k + 2]])
+        )
+        furthest = Math.max(furthest, -x, x - SIZE.width)
+        if (!sidesOnly) furthest = Math.max(furthest, -y, y - SIZE.height)
+      }
+    }
+    return furthest
+  }
+
+  // `from` leaves out what runs off the canvas on purpose: a floor, and the beam the bag hangs from
+  it.each([
+    {
+      id: 'martial-arts/striking',
+      from: 2,
+      places: [
+        [0.35, 0.5],
+        [0.65, 0.5],
+      ],
+    },
+    {
+      id: 'track-sprints-jumps/jumps',
+      from: 1,
+      places: [
+        [0.5, 0.2],
+        [0.35, 0.3],
+      ],
+    },
+    {
+      id: 'gymnastics',
+      from: 1,
+      places: [
+        [0.5, 0.55],
+        [0.5, 0.3],
+      ],
+    },
+  ] as const)('keeps $id on the canvas however fast it is hit', ({ id, from, places }) => {
     const past: [number, number, number][] = []
     for (const rate of [5, 12]) {
-      for (const x of [0.35, 0.65]) {
-        const { play, run } = playing('martial-arts/striking', false)
+      for (const [x, y] of places) {
+        const { play, run } = playing(id, false)
         let furthest = -Infinity
         for (let i = 0; i < rate * 4; i++) {
-          play.down(1, x * SIZE.width, 0.5 * SIZE.height)
+          play.down(1, x * SIZE.width, y * SIZE.height)
           play.up(1)
           run(1 / rate, () => {
-            // After the floor and the beam, which run off the canvas on purpose
-            for (const { mesh, move } of play.drawings.slice(2)) {
-              for (let k = 0; k < mesh.vertices.length; k += VERTEX_FLOATS * 5) {
-                const [px] = play.stage.toCanvas(
-                  apply(move, [mesh.vertices[k], mesh.vertices[k + 1], mesh.vertices[k + 2]])
-                )
-                furthest = Math.max(furthest, -px, px - SIZE.width)
-              }
-            }
+            // The bag's chain comes in at the top
+            furthest = Math.max(furthest, offCanvas(play, from, id === 'martial-arts/striking'))
             return false
           })
         }
         if (furthest > 0) past.push([rate, x, Math.round(furthest)])
       }
+    }
+    expect(past).toEqual([])
+  })
+
+  it('keeps a snail on the canvas however hard it is thrown off the high jump bar', () => {
+    const past: [number, number][] = []
+    for (const frames of [1, 3, 8]) {
+      const { play, run } = playing('track-sprints-jumps/jumps', false)
+      let furthest = -Infinity
+      const look = () => {
+        furthest = Math.max(furthest, offCanvas(play, 1))
+        return false
+      }
+      play.down(1, 0.42 * SIZE.width, 0.28 * SIZE.height)
+      for (let i = 1; i <= frames; i++) {
+        play.move(
+          1,
+          (0.42 + (0.7 * i) / frames) * SIZE.width,
+          (0.28 - (0.5 * i) / frames) * SIZE.height
+        )
+        run(FRAME, look)
+      }
+      play.up(1)
+      run(2, look)
+      if (furthest > 0) past.push([frames, Math.round(furthest)])
     }
     expect(past).toEqual([])
   })
@@ -417,9 +500,51 @@ describe('the scenes on History empty', () => {
     }
   })
 
-  it('stops the wheel soon after a tap under Reduce Motion', () => {
-    const { play, touch, wait } = playing('martial-arts/mixed', true)
+  /** The most a shape's turning speeds up or slows down from one frame to the next, in radians. */
+  const jolt = (moves: readonly Mat4[]) => {
+    const ups = moves.map((m) => unit([m[8], m[9], m[10]]))
+    const turns = ups.slice(1).map((up, i) => 2 * Math.asin(lengthOf(sub(up, ups[i])) / 2))
+    return Math.max(...turns.slice(1).map((turn, i) => Math.abs(turn - turns[i])))
+  }
+
+  it('takes the bat round the bar and out of its turn without a jump', () => {
+    const { play, run, touch } = playing('gymnastics', false)
     touch(TAP)
+    // From the end of its wind-up, which is quick on purpose
+    run(0.27)
+    const moves: Mat4[] = []
+    run(3, () => {
+      moves.push(play.drawings.at(-2)!.move)
+      return false
+    })
+    expect(jolt(moves)).toBeLessThan(0.02)
+  })
+
+  it('lets the snail settle on the mat and climb back up without a jump', () => {
+    const { play, heard, run, touch } = playing('track-sprints-jumps/jumps', false)
+    // Pulled off sideways, it lands on its shell well short of upright
+    touch([
+      [0.42, 0.28],
+      [0.56, 0.28],
+    ])
+    run(0.1)
+    const moves: Mat4[] = []
+    run(20, () => {
+      moves.push(play.drawings.at(-1)!.move)
+      return heard.length > 1
+    })
+    expect(heard).toEqual(['payoff', 'rest'])
+    expect(jolt(moves)).toBeLessThan(0.12)
+  })
+
+  it.each([
+    ['the wheel', 'martial-arts/mixed', TAP],
+    ['the snail', 'track-sprints-jumps/jumps', TAP],
+    ['the bat', 'gymnastics', TAP],
+    ['the bat, when only its bar is knocked,', 'gymnastics', [[0.4, 0.3]]],
+  ] as const)('stops %s soon after a tap under Reduce Motion', (_, id, way) => {
+    const { play, touch, wait } = playing(id, true)
+    touch(way)
     wait(30)
     expect(play.pace).toBe('still')
   })
@@ -441,12 +566,13 @@ describe('the scenes on History empty', () => {
   })
 
   it.each(ALL_TOYS)('%s stands still under Reduce Motion but for a touch', (id) => {
-    const { play, heard, wait, land } = playing(id, true)
-    wait(14)
+    const { play, heard, wait, settle, land } = playing(id, true)
+    settle(15)
     expect(play.pace).toBe('still')
     land()
     expect(heard).toEqual(['payoff'])
-    wait(60)
+    wait(40, () => heard.length > 1)
+    settle(40)
     expect(heard).toEqual(['payoff', 'rest'])
     expect(play.pace).toBe('still')
   })

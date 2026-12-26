@@ -32,6 +32,9 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
   const MAT = 0.24
   const FRONT = 0.16
   const LANE = 0.45
+  /** How hard a loose snail falls, and the highest it goes: any further and it leaves the canvas. */
+  const G = 7.5
+  const CEILING = 1.52
   const rig = new Shape()
   for (const s of [-1, 1]) {
     rig
@@ -58,6 +61,8 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
   const WEIGHT = 0.014
   bow.x = WEIGHT
   let bar: Mesh | undefined
+  /** The bend it was last made with. */
+  let barBow = NaN
   /** The mat gives too, when something lands on it. */
   const dent = spring()
 
@@ -81,12 +86,26 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
   let climb: { path: Vec3[]; ups: Vec3[]; since: number; ms: number } | null = null
   let facing: Vec3 = [1, 0, 0]
   let up: Vec3 = [0, 0, 1]
+  /** What those two are turning to, itself eased, so it goes round a corner without a jerk. */
+  let toFacing = facing
+  let toUp = up
+
+  /** An upward speed, but never more than takes it to the ceiling, however it is thrown or hit. */
+  const rise = (speed: number) =>
+    Math.min(speed, Math.sqrt(2 * G * Math.max(0, CEILING - snail[2])))
+  const turnTo = (way: Vec3, side: Vec3, dt: number) => {
+    const k = Math.min(1, dt * 16)
+    toFacing = lerp(toFacing, way, k)
+    toUp = lerp(toUp, side, k)
+    facing = unit(lerp(facing, toFacing, k))
+    up = unit(lerp(up, toUp, k))
+  }
 
   const go = (kick: Vec3, turning: number) => {
     off = true
     climb = null
     snail = add(snail, [0, 0, SHELL])
-    snailSpeed = kick
+    snailSpeed = [kick[0], kick[1], rise(kick[2])]
     spinSpeed = turning
     lyingFor = 0
   }
@@ -153,7 +172,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
       if (held) {
         held = false
         if (!off) fling()
-        else if (hand.tap) snailSpeed = [snailSpeed[0], snailSpeed[1], 2.2]
+        else if (hand.tap) snailSpeed = [snailSpeed[0], snailSpeed[1], rise(2.2)]
       }
     },
     step(dt: number, now: number) {
@@ -177,15 +196,15 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
         const ground = MAT * (1 - dent.x) + SHELL
         if (held) {
           const goal = stage.onWall(finger[0] + grip[0], finger[1] + grip[1], LANE)
-          const to: Vec3 = [clamp(goal[0], -0.36, 0.56), LANE, clamp(goal[2], MAT + SHELL, 1.6)]
+          const to: Vec3 = [clamp(goal[0], -0.36, 0.56), LANE, clamp(goal[2], MAT + SHELL, CEILING)]
           snailSpeed = mul(sub(to, snail), 13)
           snail = add(snail, mul(snailSpeed, h))
           spinSpeed = snailSpeed[0] * 5
           lyingFor = 0
           // Let go of, it can't be thrown out of the picture
-          snailSpeed = [snailSpeed[0], snailSpeed[1], Math.min(snailSpeed[2], 3)]
+          snailSpeed = [snailSpeed[0], snailSpeed[1], rise(snailSpeed[2])]
         } else {
-          snailSpeed = add(snailSpeed, [0, (LANE - snail[1]) * 14 * h, -7.5 * h])
+          snailSpeed = add(snailSpeed, [0, (LANE - snail[1]) * 14 * h, -G * h])
           snailSpeed[1] *= 1 - 5 * h
           snail = add(snail, mul(snailSpeed, h))
           // Knocked off the post it starts beside the mat, and lower
@@ -214,14 +233,15 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
         spin += spinSpeed * h
         if (lyingFor > 0) {
           const a = Math.round(spin / (PI * 2)) * PI * 2
-          spin += (a - spin) * Math.min(1, dt * 9)
+          // It starts to roll upright slowly, so it doesn't jerk as it settles
+          spin += (a - spin) * Math.min(1, dt * 9 * Math.min(1, lyingFor * 3))
         }
         if (lyingFor > 4.5 && !held) {
           // And off it goes again: down off the mat, over to the post, up, and along the bar
           off = false
           won = false
-          up = [0, 0, 1]
-          facing = [1, 0, 0]
+          up = toUp = [0, 0, 1]
+          facing = toFacing = [1, 0, 0]
           climbBack(now)
         }
       }
@@ -229,16 +249,14 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
         const share = clamp((now - climb.since) / climb.ms)
         const { at, way, leg } = alongPath(climb.path, share)
         snail = at
-        facing = unit(lerp(facing, way, Math.min(1, dt * 9)))
-        up = unit(lerp(up, climb.ups[leg], Math.min(1, dt * 9)))
+        turnTo(way, climb.ups[leg], dt)
         if (share >= 1) {
           climb = null
           creep = 0
           host.rest()
         }
       } else if (!off) {
-        facing = unit(lerp(facing, [1, 0, 0], Math.min(1, dt * 9)))
-        up = unit(lerp(up, [0, 0, 1], Math.min(1, dt * 9)))
+        turnTo([1, 0, 0], [0, 0, 1], dt)
         if (!host.calm && snail[0] < 0.3) creep += dt * 0.004 * host.idlePace()
         const x = HOME + creep
         snail = [x, 0, barAt(x)]
@@ -248,22 +266,25 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
       floor()
       stage.draw(Mat, scale(1, 1, 1 - dent.x))
       stage.draw(Rig)
-      const n = 20
-      const points = Array.from({ length: n + 1 }, (_, i): Vec3 => {
-        const x = (i / n - 0.5) * 2 * (POST - 0.025)
-        return [x, 0, barAt(x) - BAR]
-      })
-      // Its ends are closed
-      const ends = [points[0], points[n]]
-      bar = outlineByNormals(
-        stripedTube(
-          [ends[0], ...points, ends[1]],
-          [0.001, ...points.map(() => BAR), 0.001],
-          (i) =>
-            i === 3 || i === 4 || i === 10 || i === 11 || i === 17 || i === 18 ? NAVY : CREAM,
-          14
-        )
-      ).mesh(bar)
+      if (!bar || bow.x !== barBow) {
+        const n = 20
+        const points = Array.from({ length: n + 1 }, (_, i): Vec3 => {
+          const x = (i / n - 0.5) * 2 * (POST - 0.025)
+          return [x, 0, barAt(x) - BAR]
+        })
+        // Its ends are closed
+        const ends = [points[0], points[n]]
+        bar = outlineByNormals(
+          stripedTube(
+            [ends[0], ...points, ends[1]],
+            [0.001, ...points.map(() => BAR), 0.001],
+            (i) =>
+              i === 3 || i === 4 || i === 10 || i === 11 || i === 17 || i === 18 ? NAVY : CREAM,
+            14
+          )
+        ).mesh(bar)
+        barBow = bow.x
+      }
       stage.draw(bar)
       if (!off && !climb) {
         const along = Array.from({ length: 8 }, (_, i): Vec3 => {

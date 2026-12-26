@@ -19,6 +19,10 @@ import { floorLine, skin } from '../parts'
 import type { Toy, ToyHost } from '../toy'
 import type { Stage } from '../stage'
 
+/** From `a` to `b` as `u` goes from 0 to 1, setting off at the speed `from` and arriving at `to`. */
+const curve = (a: number, b: number, from: number, to: number, u: number) =>
+  a + (b - a) * u * u * (3 - 2 * u) + from * u * (1 - u) ** 2 - to * u * u * (1 - u)
+
 /**
  * Gymnastics: a bat sleeps on the bar. Let go of it at the top of a swing, or tap it, and it goes
  * all the way round, as a gymnast does.
@@ -109,12 +113,16 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
   const Bat = b.mesh()
   const hand = fingerTrack(host)
   let bar: Mesh | undefined
+  /** The bend it was last made with. */
+  let barBend = NaN
   let wings: Mesh | undefined
   let wingsOpen = 0
   /** How far the bat has swung, away from the viewer when it is more than 0. */
   const swing = spring()
   /** How far the middle of the bar is bent, by the bat's weight and more by a swing. */
   const REST = 0.012
+  /** How fast it still swings when it has gone round, radians a second. */
+  const AFTER = 1.7
   const bend = spring(REST)
   let open = 0
   let held = false
@@ -192,7 +200,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
       const h = Math.min(dt, 0.022)
       if (held) springTo(swing, swingTo, 120, 16, h)
       else {
-        springTo(swing, 0, 13, 0.7, h)
+        springTo(swing, 0, 13, host.calm ? 5 : 0.7, h)
         if (!host.calm) swing.v += Math.sin(host.idle() / 1300) * 0.05 * host.idlePace() * h
       }
       if (turnAt) {
@@ -210,15 +218,14 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
           const T0 = 0.18
           const T1 = 1.12
           const k = clamp((t - T0) / T1)
-          spin =
-            turnWay *
-            (-0.5 * Math.sin(PI * clamp(t / T0 / 2)) * (1 - k) +
-              PI * 2 * (k < 0.5 ? 2 * k * k * 0.92 : 1 - (1 - k) ** 2 * 2 * 1.08))
-          if (k > 0.5) spin = turnWay * PI * 2 * mix(0.46, 1, 1 - (1 - (k - 0.5) * 2) ** 2.1)
+          // Fastest upright on top of the bar, and it comes out of the turn still swinging
+          const windUp = -0.5 * Math.sin(PI * clamp(t / T0 / 2)) ** 2 * (1 - k)
+          const turned = k < 0.5 ? 2 * k * k : curve(0.5, 1, 1, (AFTER * T1) / (PI * 4), k * 2 - 1)
+          spin = turnWay * (windUp + PI * 2 * turned)
           flapping = t < T0 + T1 ? 1 : flapping * (1 - dt * 5)
           if (k >= 1 && !landedAt) {
             landedAt = now
-            swing.v += turnWay * 1.7
+            swing.v += turnWay * AFTER
             host.payoff()
           }
           if (k >= 1) spin = 0
@@ -237,16 +244,19 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
       floor()
       stage.draw(Mat)
       stage.draw(Rig)
-      bar = outlineByNormals(
-        new Shape().tube(
-          Array.from({ length: 21 }, (_, i): Vec3 => {
-            const x = (i / 20 - 0.5) * 2
-            return [x * POST, 0, HIGH - bend.x * (1 - x * x)]
-          }),
-          BAR,
-          STEEL
-        )
-      ).mesh(bar)
+      if (!bar || Math.abs(bend.x - barBend) > 1e-5) {
+        bar = outlineByNormals(
+          new Shape().tube(
+            Array.from({ length: 21 }, (_, i): Vec3 => {
+              const x = (i / 20 - 0.5) * 2
+              return [x * POST, 0, HIGH - bend.x * (1 - x * x)]
+            }),
+            BAR,
+            STEEL
+          )
+        ).mesh(bar)
+        barBend = bend.x
+      }
       stage.draw(bar)
       const sleep = turnAt ? 0 : Math.sin(host.idle() / 850) * 0.014
       const M = chain(hanging(), scale(1 + sleep, 1 + sleep, 1 - sleep * 0.4))
