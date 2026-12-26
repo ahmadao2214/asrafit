@@ -21,10 +21,10 @@ export type RackSaving =
 export type RackEvent =
   /** `saved`: what the server had as they made this change. */
   | { type: 'CHANGE'; draft: HomeWeights; saved: HomeWeights; keep?: string[] }
-  | { type: 'SEND' }
+  /** These name what was sent: a newer change can come before each, and isn't sent by it. */
+  | { type: 'SEND'; draft: HomeWeights }
   /** Nothing was different after all. */
-  | { type: 'SAME' }
-  /** The answers name what was sent: one that comes after a newer change says nothing about it. */
+  | { type: 'SAME'; draft: HomeWeights }
   | { type: 'STORED'; draft: HomeWeights }
   | { type: 'FAILED'; draft: HomeWeights }
 
@@ -40,11 +40,16 @@ export function rackStep(state: RackSaving, event: RackEvent): RackSaving {
         ...(event.keep && { keep: event.keep }),
       }
     case 'SEND':
-      return state.is === 'changing' || state.is === 'failed'
-        ? { ...state, is: 'saving', since: [...state.since, state.draft] }
-        : state
+      if (state.is !== 'changing' && state.is !== 'failed') return state
+      return {
+        ...state,
+        is: state.draft === event.draft ? 'saving' : state.is,
+        since: [...state.since, event.draft],
+      }
     case 'SAME':
-      return state.is === 'saving' ? state : RACK_SAVED
+      return state.is !== 'saving' && state.is !== 'saved' && state.draft === event.draft
+        ? RACK_SAVED
+        : state
     case 'STORED': {
       if (state.is === 'saved') return state
       if (state.is === 'saving' && state.draft === event.draft) return RACK_SAVED

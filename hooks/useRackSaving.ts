@@ -49,8 +49,8 @@ export function useRackSaving(
     if (at.is !== 'changing' && at.is !== 'failed') return
     const { draft, keep } = at
     const change = changeSince(at.since, draft)
-    if (!change) return step({ type: 'SAME' })
-    step({ type: 'SEND' })
+    if (!change) return step({ type: 'SAME', draft })
+    step({ type: 'SEND', draft })
     // What they had gone back to goes with all of their weights, so the server can tell
     const { dumbbell = NO_WEIGHTS, kettlebell = NO_WEIGHTS } = draft
     const all = { dumbbell, kettlebell }
@@ -63,10 +63,11 @@ export function useRackSaving(
       }
     )
   }, [save, step])
-  const isLeft = state.is === 'changing' && !isOpen
+  // Closing the sheet can still add a weight that was being typed, after the first send
+  const left = state.is === 'changing' && !isOpen ? state.draft : null
   useEffect(() => {
-    if (isLeft) send()
-  }, [isLeft, send])
+    if (left) send()
+  }, [left, send])
   useEffect(
     () => () => {
       now.current.isOpen = false

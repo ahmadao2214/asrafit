@@ -249,6 +249,19 @@ rollback keeps them in the schema: `homeWeights.keep` on `user_programs`, and on
 The same table has three more where the weight can't grow: `repsLast` and
 `ownedFit.raisedTo` in `rows`, and `ladder` in `scalingSnapshot.prescriptions`.
 
+The workout screen that comes with it needs these. Any rollback keeps:
+
+- In the schema: the table `workout_drafts`; on `gpp_workout_sessions` the
+  optional `rowsVersion`, and in `rows` the optional `dropped`, `joined`,
+  `plannedSets` and `plannedRestSeconds`.
+- The functions that app calls: `workoutDrafts.forWorkout`, `howTo` and `save`,
+  and `sessionEdits.forSession` and `save`.
+- The arguments it sends, which an older server refuses: `edited` on
+  `startSession` (no workout could start), `late` and `sentExercises` on
+  `updateProgress` (sets logged with no connection would stay on the phone), and
+  `expectedUserId` on `setHomeWeights` and `setEquipmentSetup` (neither could be
+  saved).
+
 **How a phone and an update are matched.** The runtime version is a
 fingerprint of the native code (`fingerprint.config.js`). An update only
 reaches builds with the same fingerprint, so it can't land on a build that
