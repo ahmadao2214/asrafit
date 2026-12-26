@@ -17,7 +17,13 @@ import {
   type RepsRange,
 } from './gearFit'
 import { MAX_OWNED_LB, type OwnedFit } from './homeWeights'
-import { savedRowsByRecord, type SessionRow, type ladderValidator } from './sessionRows'
+import {
+  plannedCount,
+  plannedSetsIn,
+  savedRowsByRecord,
+  type SessionRow,
+  type ladderValidator,
+} from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 export type Ladder = Infer<typeof ladderValidator>
@@ -48,14 +54,12 @@ const setsWith = (sets: readonly Done[], weight: number) =>
       (set.weight ?? 0) === weight
   )
 
-/** Whether every set a row planned was done, with the weight it showed, for `reps` or more. */
-export function didEverySet(
-  row: Pick<SessionRow, 'sets' | 'targetWeight'>,
-  sets: readonly Done[],
-  reps: number
-) {
+/** Whether every set the coach planned was done, with the weight it showed, for `reps` or more. */
+export function didEverySet(row: SessionRow, sets: readonly Done[], reps: number) {
   const done = setsWith(sets, row.targetWeight ?? 0)
-  return done.length >= row.sets && done.every(({ repsCompleted }) => repsCompleted! >= reps)
+  return (
+    done.length >= plannedCount(row) && done.every(({ repsCompleted }) => repsCompleted! >= reps)
+  )
 }
 
 function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boolean) {
@@ -64,12 +68,13 @@ function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boo
   // At the gym nothing changes about how far they got at home
   if (!isRanged && !row.ownedFit) return null
   const weight = row.targetWeight ?? 0
-  const sets = setsWith(record.sets, weight)
+  const planned = plannedSetsIn(row, record.sets)
+  const sets = setsWith(planned, weight)
   if (sets.length === 0) return null
   // They got a heavier weight since, so what they did all of before is over
   if (!isRanged) return { weight, slow: false, isTopped: false, isDone: false }
   const { repsTo } = row
-  const isTopped = repsTo !== undefined && didEverySet(row, record.sets, repsTo)
+  const isTopped = repsTo !== undefined && didEverySet(row, planned, repsTo)
   return {
     weight,
     reps: sets[0].repsCompleted,

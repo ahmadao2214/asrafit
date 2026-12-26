@@ -109,7 +109,8 @@ The steps:
 - Ages 14 to 17 follow the same rule: the same weight for one rep more than their last full workout, and a heavier one only when it is proven.
 
 - **Nothing is stored for the athlete.** How far they got is read back from their finished workouts, so a new weight that fits ends all of it.
-- **Every set has to be there**, with the weight the row showed. A skipped set, a lighter one or a missing one changes nothing.
+- **Every set of the coach's has to be there**, with the weight the row showed. A skipped set, a lighter one or a missing one changes nothing. A set they added doesn't count, for or against (rule 7), and doesn't stand in for one they left out.
+- **Home goes on from home.** With their own weights, a lift goes on from the last workout they did with them, so a gym day in between undoes nothing. A gym workout since counts only where it showed more, where they missed a set with that same weight, or where most sets failed with a lighter one.
 - **A raised plan isn't proven yet.** They did as much as the plan before it. So the raise sets the reps to reach and the words on the screen, never a weight. `ownedFit.suggested` stays the proven plan, and the raise is kept apart in `ownedFit.raisedTo`, read only through `planToReach`. A weight above the proven plan is given only the way any weight over a plan is: adults, one step, with 5 reps still there. At ages 14 to 17 it isn't given until they prove it.
 - **Only with their own weights.** At the gym, or once their weights are cleared, the row shows the proven plan and the raise ends. Someone with no weights saved gets only the first part: the first set opens at last time's reps.
 - **A heavier set that failed proves nothing**, also when the plan was raised.
@@ -117,7 +118,7 @@ The steps:
 - **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. It is at least 2.5 lb more, so kg weights don't bring a 1 lb step. A tap adds it to their weights. Undo takes it out again. It brings back the exercises they had gone back to when that leaves the same weights as before, and not when another phone changed them meanwhile.
 - **In History** a lift whose weight hasn't gone up shows its reps instead: `15 → 18`.
 
-**For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), also where they own the next weight; 5 as the fewest reps after a missed set (`LEAST_REPS`), and one rep more at a time on the way back; more than half of the sets as too heavy (`FAILED_SHARE`); 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.
+**For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), also where they own the next weight; 5 as the fewest reps after a missed set (`LEAST_REPS`), and one rep more at a time on the way back; more than half of the sets as too heavy (`FAILED_SHARE`); only the coach's own sets deciding what comes next (`plannedSetsIn`); what a gym workout says about home (`showsLess`); 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.
 
 ## The ratios
 

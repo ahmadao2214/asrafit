@@ -18,8 +18,10 @@ import {
   slowTempo,
 } from '../gearFit'
 import type { HomeWeights } from '../homeWeights'
+import type { Id } from '../_generated/dataModel'
+import { missedInPlaceOf, type LoadBook } from '../suggestedLoads'
 import { rowWeight } from '../../lib/rowWeight'
-import { athlete, finish, start, type Athlete } from '../../jest/athleteFixture'
+import { athlete, finish, start, type Athlete, type Log } from '../../jest/athleteFixture'
 
 const pair = (...weights: number[]): HomeWeights => ({
   dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) },
@@ -267,7 +269,14 @@ describe('a weight that can’t grow', () => {
           ]),
       ],
       ['a set left out', (a) => log(a, [[45, 8]])],
-      ['a heavier set they failed', (a) => did(a, PRESS, 8, 8, [[50, 3]])],
+      [
+        'a heavier set they failed',
+        async (a) => {
+          const { scaledSets } = (await rows(a))[PRESS]
+          const first = Array.from({ length: scaledSets - 1 }, (): [number, number] => [45, 8])
+          await log(a, [...first, [50, 3]])
+        },
+      ],
     ]
     const log = async (a: Athlete, sets: [number, number][]) =>
       finish(a, await start(a, 0), { db_bench_press: sets })
@@ -643,4 +652,163 @@ describe('a missed set', () => {
     await did(a, PRESS, 8, 7)
     expect(await row(a, PRESS)).toMatch(/^db_bench_press 5–7 @ 5 /)
   })
+})
+
+describe.each([
+  ['adults', { maxes: [275, 140, 335] }],
+  ['14 to 17', { age: '14-17', maxes: [275, 160, 335] }],
+] as [string, Who][])('what doesn’t count as a miss or a full workout: %s', (_, who) => {
+  type Sets = Log[string]
+
+  /** The press with the coach's sets done like the first ones here, all but its last, then what they added. */
+  const press = async (
+    a: Athlete,
+    reps: number,
+    last: Sets[number],
+    added: Sets,
+    byEdit = false
+  ) => {
+    const sessionId = await start(a, 0)
+    const { scaledSets, targetWeight = 0 } = (await rows(a))[PRESS]
+    const first = Array.from({ length: scaledSets - 1 }, (): Sets[number] => [targetWeight, reps])
+    const sets = [...first, last, ...added]
+    // The edit screen, and a longer clock, change the row's own number of sets
+    if (byEdit)
+      await a.t.run(async (ctx) => {
+        const { rows = [] } = (await ctx.db.get(sessionId))!
+        const { db_bench_press: id } = a.ids.exerciseIds
+        await ctx.db.patch(sessionId, {
+          rows: rows.map((one) =>
+            one.exerciseId === id ? { ...one, sets: sets.length, plannedSets: scaledSets } : one
+          ),
+        })
+      })
+    await finish(a, sessionId, { db_bench_press: sets })
+    return row(a, PRESS)
+  }
+
+  it('is the same with and without the sets they added (regression)', async () => {
+    const cases: [reps: number, last: Sets[number], next: string, added: Sets][] = [
+      [8, [45, 8], '8–13 @ 45 of 50', [[45, 5], [50, 8], [25, 8], null]],
+      [
+        8,
+        [45, 7],
+        '5–7 @ 45 of 40, opens 7',
+        [
+          [45, 8],
+          [50, 8],
+          [25, 8],
+        ],
+      ],
+      // One more doesn't stand in for one they skipped
+      [8, null, '8 @ 45 of 45', [[45, 8]]],
+    ]
+    const wrong: unknown[] = []
+    for (const [reps, last, next, added] of cases)
+      for (const [i, one] of [undefined, ...added].entries())
+        for (const byEdit of i === 1 ? [false, true] : [false]) {
+          const a = await athome(who, pair(45))
+          const now = await press(a, reps, last, one === undefined ? [] : [one], byEdit)
+          if (now !== `db_bench_press ${next}`)
+            wrong.push([reps, last, one, byEdit, now].join(' | '))
+        }
+    expect(wrong).toEqual([])
+    // On the way back up
+    const a = await athome(who, pair(45))
+    await press(a, 8, [45, 6], [])
+    expect(await press(a, 6, [45, 6], [[45, 4]])).toBe('db_bench_press 5–7 @ 45 of 40, opens 6')
+  })
+
+  it('stays slow after a short set they added (regression)', async () => {
+    const a = await athome(who, pair(25))
+    const press = async () => (await rows(a))[PRESS]
+    for (let i = 0; i < 9 && !(await press()).ladder?.slow; i++)
+      await did(a, PRESS, (await press()).repsTo ?? parseInt((await press()).scaledReps))
+    const slow = await row(a, PRESS)
+    expect(slow).toMatch(/8–20.*tempo/)
+    const { targetWeight = 0 } = await press()
+    await did(a, PRESS, 20, 20, [[targetWeight, 7]])
+    expect(await row(a, PRESS)).toBe(slow.replace(/, tempo/, ', opens 20, tempo'))
+  })
+
+  it('goes on at home from the last workout there, whatever the gym was (regression)', async () => {
+    const at = { home: HOME, gym: GYM }
+    /** One line for each workout: what it asked for, then the reps they did. */
+    const turns: [keyof typeof at, string, ...number[]][] = [
+      ['home', '8 @ 45 of 45', 8, 7],
+      ['gym', '8 @ 40', 8],
+      ['home', '5–7 @ 45 of 40, opens 7', 7],
+      ['gym', '8 @ 40', 8],
+      ['home', '8 @ 45 of 45', 8],
+      ['gym', '8 @ 45', 8],
+      ['home', '8–13 @ 45 of 50', 8],
+      // A missed set with that weight counts wherever it was
+      ['gym', '8 @ 45', 8, 6],
+      ['home', '5–6 @ 45 of 40, opens 6', 6],
+    ]
+    const a = await athome(who, pair(45))
+    for (const [place, asked, ...reps] of turns) {
+      await goTo(a, at[place])
+      expect([place, await row(a, PRESS)]).toEqual([place, `db_bench_press ${asked}`])
+      await did(a, PRESS, reps[0], reps[1])
+    }
+  })
+
+  it('raises the plan at home again and again with the gym in between (regression)', async () => {
+    const a = await athome(who, pair(45))
+    for (const [atHome, top, atGym] of [
+      ['8 @ 45 of 45', 8, 45],
+      ['8–13 @ 45 of 50', 13, 50],
+      ['8–18 @ 45 of 55, opens 13, next 50', 18, 55],
+      ['8–20 @ 45 of 60, opens 18, next 50', 20, 55],
+    ] as const) {
+      expect(await row(a, PRESS)).toBe(`db_bench_press ${atHome}`)
+      await did(a, PRESS, top)
+      await goTo(a, GYM)
+      expect(await row(a, PRESS)).toBe(`db_bench_press 8 @ ${atGym}`)
+      await did(a, PRESS, 8)
+      await goTo(a, HOME)
+    }
+  })
+
+  it('lets a gym workout show more, and that the weight is too heavy', async () => {
+    const after = async (home: [number, number?], ...gym: [number, number][]) => {
+      const a = await athome(who, pair(45))
+      await did(a, PRESS, ...home)
+      await goTo(a, GYM)
+      await finish(a, await start(a, 0), { db_bench_press: gym })
+      await goTo(a, HOME)
+      return row(a, PRESS)
+    }
+    const missed = 'db_bench_press 5–7 @ 45 of 40, opens 7'
+    expect(await after([8, 7], [45, 8], [45, 8])).toMatch(/^db_bench_press 8 @ 45 of 45/)
+    // One missed set with 40 says nothing about 45. Most of them do
+    expect(await after([8, 7], [40, 8], [40, 7])).toBe(missed)
+    expect(await after([8, 7], [40, 3], [40, 3])).not.toContain('db_bench_press')
+  })
+})
+
+it('keeps a harder exercise’s place in its row, also when the gym had it since (regression)', () => {
+  const id = 'lunge' as Id<'exercises'>
+  const sourceId = 'squat' as Id<'exercises'>
+  const dose = EIGHT
+  const missed = { weight: 20, dose, reps: 7, sourceId }
+  const atHome = new Map([[`${id}:2`, { weight: 15, dose, missed }]])
+  const logged = new Map([[`${id}:2`, { weight: 20, dose }]])
+  const book: LoadBook = { logged, atHome, core: new Map(), rungs: new Map() }
+  expect(missedInPlaceOf(book, id)).toBe(sourceId)
+})
+
+it('still recommends an exercise in Swap that they missed a set of (regression)', async () => {
+  const a = await athome({ maxes: [275, 140, 335] }, pair(45))
+  const isRecommended = async () => {
+    const read = await a.me.query(api.workoutDrafts.forWorkout, {
+      templateId: a.ids.templates[0],
+      slot: { phase: 'GPP', week: 1, day: 1 },
+    })
+    return read!.places[0].plan.choices.find(({ slug }) => slug === 'db_bench_press')!.recommended
+  }
+  await did(a, PRESS, 8, 7)
+  expect(await row(a, PRESS)).toContain('5–7 @ 45')
+  expect(await isRecommended()).toBe(true)
 })
