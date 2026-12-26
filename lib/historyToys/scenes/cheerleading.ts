@@ -152,6 +152,7 @@ export function cheerleading(stage: Stage, host: ToyHost): Toy {
       if (held >= 0) {
         from = p[held].slice() as Vec3
         goal = from
+        host.hit('paper', 1.2)
         return
       }
       const a = stage.toCanvas([0, 0, 0])
@@ -159,6 +160,7 @@ export function cheerleading(stage: Stage, host: ToyHost): Toy {
       onVase = Math.abs(x - a[0]) < 85 && y > b[1] - 20 && y < a[1] + 25
       if (onVase) {
         squashSpeed -= 1.4
+        host.hit('plastic', 1.4, 2)
       }
     },
     move(x: number, y: number) {
@@ -194,6 +196,9 @@ export function cheerleading(stage: Stage, host: ToyHost): Toy {
         if (cheerStep === 1 && t > 0.32) {
           cheerStep = 2
           squashSpeed = 4.6
+          host.hit('pop', 4, 1.8)
+          host.hit('paper', 4)
+          host.hit('plastic', 3, 2.2)
           p.forEach((_, i) => {
             speed[i] = [HOME[i][0] * 1.2, 0, 4.2 - i * 0.2]
             vt[i] += (i === 1 ? -1 : 1) * 16
@@ -211,6 +216,11 @@ export function cheerleading(stage: Stage, host: ToyHost): Toy {
             })
           }
         }
+      }
+      if (cheerStep === 2 && t > 1.05) {
+        // Back in the vase
+        cheerStep = 3
+        host.hit('paper', 2, 1.4)
       }
       if (yelledAt && t > 5.5 && held < 0) {
         yelledAt = 0

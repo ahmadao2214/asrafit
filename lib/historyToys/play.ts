@@ -1,4 +1,6 @@
 import type { Scheme } from '../sportTokens'
+import { Hearing } from '../toySound/hearing'
+import type { Voice } from '../toySound/sounds'
 import { lineColors } from './colors'
 import type { MakeToy } from './scenes'
 import { ease } from './space'
@@ -33,6 +35,8 @@ export interface ToyEvents {
   onPayoff: () => void
   /** The scene has put itself back. */
   onRest: () => void
+  /** Something a finger set going hit something, and this is what it sounds like. */
+  onSound?: (voices: Voice[]) => void
 }
 
 const unmoved = (a: Drawing[], b: Drawing[]) =>
@@ -61,6 +65,7 @@ export class ToyPlay {
   /** From 0, stopped, to 1. */
   private idling: number
   private landed = false
+  private readonly hearing = new Hearing()
 
   constructor(
     make: MakeToy,
@@ -77,6 +82,10 @@ export class ToyPlay {
       idle: () => this.idleClock,
       idlePace: () => ease(this.idling),
       after: (milliseconds, run) => this.due.push({ at: this.clock + milliseconds, run }),
+      hit: (sound, speed, size = 1) => {
+        const voices = this.hearing.hit(sound, speed, size, this.clock)
+        if (voices) events.onSound?.(voices)
+      },
       payoff: () => {
         if (this.landed) return
         this.landed = true
@@ -144,6 +153,7 @@ export class ToyPlay {
     this.finger = id
     this.touched = true
     this.wake()
+    this.hearing.touch(this.clock)
     this.toy.down(x, y)
   }
   move(id: number, x: number, y: number) {
@@ -153,14 +163,26 @@ export class ToyPlay {
     if (id !== this.finger) return
     this.finger = null
     this.wake()
+    this.hearing.lift(this.clock)
     this.toy.up()
   }
   /** Drawing goes on, whatever the scene does with the touch. */
   private wake() {
     this.stillFor = this.untouchedFor = 0
   }
-  /** The system took the finger away. The scene lets go of what it had, which can count as a tap. */
+  /**
+   * The system took the finger away. The scene lets go of what it had, which can count as a tap,
+   * but nobody meant it, so it isn't heard.
+   */
   cancel() {
-    if (this.finger !== null) this.up(this.finger)
+    if (this.finger === null) return
+    this.hush()
+    this.finger = null
+    this.wake()
+    this.toy.up()
+  }
+  /** It is out of sight: nothing is heard until the next touch. */
+  hush() {
+    this.hearing.hush()
   }
 }

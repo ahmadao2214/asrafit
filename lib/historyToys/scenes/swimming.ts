@@ -171,6 +171,7 @@ export function swimming(stage: Stage, host: ToyHost): Toy {
   let somersault = 0
   let stir = 0
   const burst = (n: number, f: number) => {
+    host.hit('water', n > 20 ? 4 : 1.2 + 2 * f)
     if (!host.calm) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * PI * 2
@@ -195,6 +196,7 @@ export function swimming(stage: Stage, host: ToyHost): Toy {
         const f = stage.onFloor(x, y)
         if (Math.abs(f[0]) < W && Math.abs(f[1]) < D) {
           poke(f[0], f[1], 0.13, -0.9)
+          host.hit('water', 0.9)
         }
       }
     },
@@ -215,6 +217,7 @@ export function swimming(stage: Stage, host: ToyHost): Toy {
       if (hand.tap) {
         duckSpeed[2] = -2.4
         deepest = 0.24
+        host.hit('water', 1.8, 1.3)
       }
     },
     step(dt: number, now: number) {
@@ -295,6 +298,7 @@ export function swimming(stage: Stage, host: ToyHost): Toy {
         if (d.p[2] < 0 && d.v[2] < 0) {
           if (Math.abs(d.p[0]) < W && Math.abs(d.p[1]) < D) {
             poke(d.p[0], d.p[1], 0.07, -0.25)
+            host.hit('water', 0.4, 0.5)
           }
           return false
         }

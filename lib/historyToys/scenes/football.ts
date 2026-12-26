@@ -244,7 +244,8 @@ export function football(stage: Stage, host: ToyHost): Toy {
   const pop = (now: number) => {
     outAt = now
     plant = [0, 0, REST + give.x]
-
+    host.hit('pop', 3, 1.4)
+    host.hit('grit', 3)
     host.payoff()
     if (!host.calm) {
       for (let i = 0; i < 16; i++) {
@@ -269,8 +270,10 @@ export function football(stage: Stage, host: ToyHost): Toy {
           sideways.v += (x < stage.toCanvas([0, 0, 0.8])[0] ? 1 : -1) * 1.6
           give.v += 1.5
         }
+        host.hit('grass', 1.2, 1.3)
       } else {
         rock.v += 2.2
+        host.hit('plastic', 2, 1.8)
       }
     },
     move(x: number, y: number) {
@@ -312,6 +315,8 @@ export function football(stage: Stage, host: ToyHost): Toy {
             if (plant[2] !== HOME[2]) {
               sideways.v += 2.4
               plant = HOME
+              host.hit('soft', 2.6)
+              host.hit('grit', 2)
             }
             springTo(sideways, 0, 120, 7, dt)
           }
@@ -319,6 +324,7 @@ export function football(stage: Stage, host: ToyHost): Toy {
           turned = clamp((t - 0.24) / 0.46)
           if (was < 1 && turned === 1) {
             rock.v = 3
+            host.hit('plastic', 3, 2.2)
           }
           if (turned === 1) springTo(rock, 0, 130, 6, dt)
         }

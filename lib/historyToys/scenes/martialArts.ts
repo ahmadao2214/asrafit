@@ -179,7 +179,7 @@ export function martialArts(stage: Stage, host: ToyHost): Toy {
   const Chip = new Shape().box([0, 0, 0], [0.022, 0.007, 0.006], PINE).mesh()
   const snap = () => {
     brokeAt = host.now()
-
+    host.hit('snap', 4)
     bendSpeed = 0
     host.payoff()
     if (host.calm) {
@@ -211,6 +211,7 @@ export function martialArts(stage: Stage, host: ToyHost): Toy {
       if (brokeAt || backSince) {
         if (brokeAt) {
           beltSpeed += 5
+          host.hit('cloth', 1.6)
         }
         return
       }
@@ -224,13 +225,16 @@ export function martialArts(stage: Stage, host: ToyHost): Toy {
       ) {
         held = true
         bendSpeed += 0.5
+        host.hit('wood', 0.8, 1.6)
       }
     },
     move(x: number, y: number) {
       const [dx, dy] = hand.move(x, y)
       if (!held || hand.tap) return
       pressing = true
+      const was = boardBend
       boardBend = clamp((dy + Math.abs(dx) * 0.25) / 1100, -0.01, 0.1)
+      if (Math.floor(boardBend * 60) > Math.floor(was * 60)) host.hit('creak', boardBend * 30)
       if (boardBend > 0.085) {
         held = pressing = false
         snap()
@@ -261,6 +265,9 @@ export function martialArts(stage: Stage, host: ToyHost): Toy {
           } else if (q.w) {
             q.w = 0
             q.a = 0
+            // The iron pot, or a cup
+            if (i) host.hit('china', 2)
+            else host.hit('metal', 2.4, 1.5)
             q.v = [0, 0, 0]
             q.p = q.land.slice() as Vec3
           }

@@ -165,6 +165,8 @@ export function baseball(stage: Stage, host: ToyHost): Toy {
   let backSince = 0
   /** Metres since the last puff of flour. */
   let sinceDust = 0
+  /** The bat is down again after its flip. */
+  let batDown = false
   let puffs: { p: Vec3; v: Vec3; s: number }[] = []
   const hops = plate1.map(() => ({ x: 0, v: 0 }))
   const flatness = () => clamp(rolled / NEED)
@@ -187,6 +189,7 @@ export function baseball(stage: Stage, host: ToyHost): Toy {
     sinceDust += Math.abs(d)
     if (sinceDust > 0.07) {
       sinceDust = 0
+      host.hit('grit', 1 + Math.abs(batSpeed) * 0.5, 1.3)
       if (rnd() < 0.5) dust(1, 0.5)
     }
   }
@@ -197,7 +200,9 @@ export function baseball(stage: Stage, host: ToyHost): Toy {
     rollTo = null
     batSpeed = 0
     dust(16, 1.3)
-    ;[392, 494, 587, 784].forEach((f, i) => undefined)
+    batDown = false
+    host.hit('grit', 3)
+    host.hit('air', 2.6)
     host.payoff()
     if (!host.calm) hops.forEach((h, i) => (h.v = 0.9 + i * 0.12))
   }
@@ -244,7 +249,10 @@ export function baseball(stage: Stage, host: ToyHost): Toy {
         if (h.x > 0 || h.v > 0) {
           h.v -= 7 * dt
           h.x = Math.max(0, h.x + h.v * dt)
-          if (!h.x) h.v = 0
+          if (!h.x) {
+            host.hit('wood', -h.v, 0.5)
+            h.v = 0
+          }
         }
       })
       for (const b of puffs) {
@@ -254,6 +262,10 @@ export function baseball(stage: Stage, host: ToyHost): Toy {
         if (b.p[2] < 0.01) b.v = [0, 0, 0]
       }
       puffs = puffs.filter((b) => b.s > 0.001)
+      if (wonAt && !batDown && now - wonAt > (host.calm ? 500 : 920)) {
+        batDown = true
+        host.hit('wood', host.calm ? 1 : 3, 1.4)
+      }
       if (wonAt && !backSince && now - wonAt > STAY) {
         backSince = now
         host.rest()

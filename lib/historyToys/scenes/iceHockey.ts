@@ -235,6 +235,8 @@ export function iceHockey(stage: Stage, host: ToyHost): Toy {
     brokeAt = now
     hits = 3
     cracks = []
+    host.hit('ice', 4, 1.6)
+    host.hit('snap', 3.4)
     puckAt = PUCK
     puckSpeed = [-0.2, -0.95, 0.5]
     stickFall = 0
@@ -265,12 +267,14 @@ export function iceHockey(stage: Stage, host: ToyHost): Toy {
     if (brokeAt || backSince) {
       if (brokeAt && stage.distanceFrom(puckAt, x, y) < 50) {
         puckSpeed = [-0.5, -0.1, 0.9]
+        host.hit('plastic', 1.2, 1.7)
       }
       return
     }
     hits++
     shake.v += (x < stage.toCanvas([0, 0, 0.3])[0] ? 1 : -1) * 1.5
     if (hits > 2) return smash(now)
+    host.hit('ice', 1 + hits)
     const w = stage.onWall(x, y, -D)
     const c: Vec3 = [clamp(w[0], -W + 0.08, W - 0.08), F, clamp(w[2], 0.08, H - 0.08)]
     const n = 5 + hits * 2
@@ -334,6 +338,7 @@ export function iceHockey(stage: Stage, host: ToyHost): Toy {
           if (s.p[2] < f) {
             s.p[2] = f
             if (s.v[2] < -1.2) {
+              host.hit('ice', -s.v[2] * 0.7, s.s[2] * 9)
               s.v = [s.v[0] * 0.55, s.v[1] * 0.55, -s.v[2] * 0.28]
               s.w = mul(s.w, 0.5)
             } else {
@@ -349,6 +354,7 @@ export function iceHockey(stage: Stage, host: ToyHost): Toy {
         if (puckAt[2] < 0.045) {
           puckAt[2] = 0.045
           if (puckSpeed[2] < -0.8) {
+            host.hit('plastic', -puckSpeed[2], 1.8)
             puckSpeed[2] *= -0.3
           } else {
             puckSpeed[2] = 0
@@ -365,6 +371,7 @@ export function iceHockey(stage: Stage, host: ToyHost): Toy {
           if (stickFall >= DOWN) {
             stickFall = DOWN
             if (stickFallSpeed > 0.7) {
+              host.hit('wood', stickFallSpeed, 1.2)
               stickFallSpeed *= -0.24
               stickFall -= 0.001
             } else {

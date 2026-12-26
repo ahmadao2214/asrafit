@@ -328,6 +328,8 @@ export function lacrosse(stage: Stage, host: ToyHost): Toy {
   let backSince = 0
   let ballAt: Vec3 = [0, 0, 0]
   let paid = false
+  /** The pasta has been heard landing in the pot, and the ball leaving it. */
+  let heard = 0
   const REST: Vec3 = [CX - 0.02, -0.01, 0.145] // where the stick is and how far it has rolled over, then the pasta and the ball
   const pose = (now: number) => {
     let z = raised.x
@@ -352,6 +354,8 @@ export function lacrosse(stage: Stage, host: ToyHost): Toy {
   const dumpPasta = (now: number) => {
     dumpedAt = now
     paid = false
+    heard = 0
+    host.hit('air', 2)
   }
   return {
     camera: { yaw: -0.36, pitch: 0.6, middle: [0.17, 0, 0.36] as Vec3, width: 1.8, height: 1.6 },
@@ -360,6 +364,7 @@ export function lacrosse(stage: Stage, host: ToyHost): Toy {
       liftTo = 0
       if (dumpedAt || backSince) return
       if (!host.calm) raised.v += 1.1
+      host.hit('net', 0.8)
       taps++
     },
     move(x: number, y: number) {
@@ -379,14 +384,26 @@ export function lacrosse(stage: Stage, host: ToyHost): Toy {
       springTo(raised, hold && !dumpedAt ? liftTo : 0, 170, 11, dt)
       if (raised.x < 0) {
         raised.x = 0
+        host.hit('china', -raised.v * 1.5, 1.8)
         raised.v = Math.abs(raised.v) * 0.25
       }
       springTo(yaw, hold && !dumpedAt ? yawTo : 0, 110, 9, dt)
       const o = pose(now)
       const t = dumpedAt ? (host.calm ? 9 : (now - dumpedAt) / 1000) : 0
       if (dumpedAt) {
+        if (heard < 1 && t > 0.74) {
+          heard = 1
+          host.hit('water', 2.6, 1.5)
+          host.hit('soft', 3)
+        }
+        if (heard < 2 && t > 0.95) {
+          heard = 2
+          host.hit('pop', 2)
+        }
         if (!paid && t > 1.7) {
           paid = true
+          host.hit('net', 2.6)
+          host.hit('leather', 2, 0.8)
           raised.v = -0.5
           host.payoff()
         }

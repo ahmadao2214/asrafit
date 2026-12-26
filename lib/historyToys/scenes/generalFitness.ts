@@ -170,6 +170,8 @@ export function generalFitness(stage: Stage, host: ToyHost): Toy {
   /** How far the belt is between two ribs. */
   let roll = 0
   const isOff = (cloth: Cloth) => cloth.height < 0.55
+  /** What hung or was held at the last step: it is heard once as it comes down. */
+  const up = new Set(laundry)
 
   return {
     camera: { yaw: -0.62, pitch: 0.3, middle: [-0.04, 0, 0.72], width: 2.05, height: 1.95 },
@@ -182,6 +184,7 @@ export function generalFitness(stage: Stage, host: ToyHost): Toy {
         nearest = distance
         held?.cloth.letGo()
         cloth.hold(index)
+        host.hit('cloth', 1)
         held = { cloth, from: cloth.pointAt(index), x, y }
       }
     },
@@ -207,6 +210,10 @@ export function generalFitness(stage: Stage, host: ToyHost): Toy {
       for (let half = 0; half < 2; half++)
         for (const cloth of laundry) cloth.step(Math.min(dt, 0.022) / 2, speed)
 
+      for (const cloth of laundry) {
+        if (cloth === held?.cloth || !isOff(cloth)) up.add(cloth)
+        else if (up.delete(cloth)) host.hit('cloth', 2.6, 1.5)
+      }
       const allOff = laundry.every((cloth) => cloth !== held?.cloth && isOff(cloth))
       if (allOff && !startedAt && !returnedAt) {
         startedAt = now
@@ -215,7 +222,11 @@ export function generalFitness(stage: Stage, host: ToyHost): Toy {
       const running = startedAt > 0 && now - startedAt < RUN_MS
       const goal = running && !host.calm ? BELT_SPEED : 0
       speed += (goal - speed) * Math.min(1, dt * (running ? 1.6 : 2.4))
-      roll = (roll + speed * dt) % RIB_GAP
+      roll += speed * dt
+      if (roll >= RIB_GAP) {
+        roll %= RIB_GAP
+        host.hit('soft', speed * 0.7, 0.7)
+      }
 
       if (startedAt && now - startedAt > BACK_MS && !held) {
         startedAt = 0

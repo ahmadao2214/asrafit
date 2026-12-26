@@ -200,7 +200,6 @@ export function soccer(stage: Stage, host: ToyHost): Toy {
   let wonAt = 0
   let growingSince = 0
   let shiver: Spring = { x: 0, v: 0 }
-  let said = 0
   const tip = (b: Blade, t: number): Vec3 =>
     add(b.p, [
       b.out[0] * t * t + b.bend.x * right[0] * t,
@@ -227,10 +226,7 @@ export function soccer(stage: Stage, host: ToyHost): Toy {
         age: 0,
         c: b.c,
       })
-    const n = host.now()
-    if (n - said > 45) {
-      said = n
-    }
+    host.hit('grass', 1.2 + Math.abs(dx) * 0.06)
   }
   const swipe = (x: number, y: number, dx: number, dy: number, reach: number) => {
     const L = Math.hypot(dx, dy) || 1
@@ -255,6 +251,7 @@ export function soccer(stage: Stage, host: ToyHost): Toy {
       if (wonAt) {
         if (stage.distanceFrom([0, 0, G + r + hop], x, y) < 70 && hop < 0.01) {
           hopSpeed = host.calm ? 0 : 2.4
+          host.hit('ball', 2.4)
         }
         return
       }
@@ -297,6 +294,7 @@ export function soccer(stage: Stage, host: ToyHost): Toy {
         if (hop <= 0) {
           hop = 0
           if (hopSpeed < -0.5) {
+            host.hit('ball', -hopSpeed)
             hopSpeed *= -0.52
           } else {
             hopSpeed = 0

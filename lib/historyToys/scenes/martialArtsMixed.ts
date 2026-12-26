@@ -309,6 +309,8 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
       far: Math.hypot(x - cx, y - cy) / stage.pointsPerMetre,
     }
   }
+  /** The wheel ticks four times a turn, so it is heard to speed up: where it last did. */
+  let ticked = 0
   const overdo = () => {
     going = 'round'
     since = host.now()
@@ -323,7 +325,10 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
       touchedAt = host.now()
       const { angle, far } = from(x, y)
       if (far < WHEEL + 0.16) held = { angle, at: host.now() }
-      else doorway.v += host.calm ? 1 : 3
+      else {
+        doorway.v += host.calm ? 1 : 3
+        host.hit('metal', 1.6, 1.4)
+      }
       flick = 0
     },
     move(x: number, y: number) {
@@ -360,6 +365,10 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
         const slows = going !== 'run' ? 0.85 : speed > TROT ? 0.22 : 1.2
         speed += (rest - speed) * (1 - Math.exp(-h * slows))
         turned += speed * h
+        if (turned - ticked > PI / 2) {
+          ticked = turned
+          host.hit('plastic', speed * 0.22, 0.6)
+        }
         if (going === 'run') {
           gait += speed * h * 2.6
           if (speed > TOO_FAST) overdo()
@@ -374,6 +383,7 @@ export function martialArtsMixed(stage: Stage, host: ToyHost): Toy {
           round -= roundSpeed * h
           if (t > 4.2 && Math.abs(Math.sin(round / 2)) < 0.06 && Math.abs(roundSpeed) < 0.5) {
             going = 'flat'
+            host.hit('soft', 1.8)
             // The turns it made don't count any more, only how far it still is from the bottom
             round -= Math.round(round / (PI * 2)) * PI * 2
           }

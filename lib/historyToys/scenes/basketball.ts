@@ -224,6 +224,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
     if (e.out) return
     e.out = true
     e.at = now + d
+    host.after(d, () => host.hit('shell', 1.8))
     cheep(i, d + 160)
   }
   const toss = (v: number) => {
@@ -241,6 +242,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
     camera: { yaw: -0.36, pitch: 0.4, middle: [-0.035, 0.1, 0.12], width: 1.18, height: 1.36 },
     down(x, y) {
       hand = { x, y, far: 0 }
+      host.hit('net', 0.8)
     },
     move(x, y) {
       if (!hand) return
@@ -257,6 +259,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
       const now = host.now()
       hand = null
       pull = [0, 0, 0]
+      host.hit('net', 1.2 + f * 9)
       if (f > 0.13) {
         toss(clamp(f * 9, 1, 1.9))
         eggs.forEach((_, i) => hatch(i, now, 120 + i * 170))
@@ -283,6 +286,7 @@ export function basketball(stage: Stage, host: ToyHost): Toy {
         nestHop.x += nestHop.v * h
         if (nestHop.x < 0) {
           if (nestHop.v < -0.5) {
+            host.hit('grit', -nestHop.v * 2)
             rimDip.v += 1.1
             net[2].v -= 0.7
           }

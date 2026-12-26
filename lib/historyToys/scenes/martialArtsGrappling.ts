@@ -255,6 +255,8 @@ export function martialArtsGrappling(stage: Stage, host: ToyHost): Toy {
     bowAt = freeAt + (host.calm ? 0 : HOP * 1000 + 180)
     held = null
     if (!host.calm) squash.v = 4
+    // Its suckers come off one pair of arms after another
+    ARMS.forEach((_, k) => host.after(k * 70, () => host.hit('pop', 2.6 - k * 0.3, 1 + k * 0.15)))
     host.payoff()
   }
   const tapped = () => {
@@ -267,6 +269,7 @@ export function martialArtsGrappling(stage: Stage, host: ToyHost): Toy {
     taps++
     eyes.v += 9
     if (taps > 2) return letGo()
+    host.hit('soft', 1.4 + taps * 0.5, 0.8)
     squeeze.v += host.calm ? 1.5 : 5
     squash.v += host.calm ? 0.6 : 2.4
     tails.v += host.calm ? 1 : 4
@@ -311,7 +314,10 @@ export function martialArtsGrappling(stage: Stage, host: ToyHost): Toy {
       const [dx, , dz] = stage.drag(x - held.x, y - held.y)
       // The further it is pulled the harder it holds on
       const give = (d: number, most: number) => most * Math.tanh(d / most / 1.5)
+      const was = Math.hypot(...to)
       to = [give(dx, 0.3), give(Math.max(0, dz), 0.26)]
+      const far = Math.hypot(...to)
+      if (Math.floor(far * 14) > Math.floor(was * 14)) host.hit('cloth', 0.8 + far * 5)
     },
     up() {
       if (!held) return
@@ -321,6 +327,7 @@ export function martialArtsGrappling(stage: Stage, host: ToyHost): Toy {
         if (!backSince) tapped()
       } else if (!freeAt && !backSince) {
         squeeze.v += host.calm ? 1 : 3 + Math.hypot(...to) * 12
+        host.hit('soft', 1 + Math.hypot(...to) * 6)
       }
       to = [0, 0]
     },
@@ -354,6 +361,7 @@ export function martialArtsGrappling(stage: Stage, host: ToyHost): Toy {
       if (free && !landed && now - freeAt > (calm ? 350 : HOP * 1000)) {
         landed = true
         if (!calm) squash.v += 5
+        host.hit('soft', 3, 1.3)
       }
       if (taps && !freeAt && now - touchedAt > 6000) taps = 0
       if (free && now - freeAt > 7000 && now - touchedAt > 5000) {

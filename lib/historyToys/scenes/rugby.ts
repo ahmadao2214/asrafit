@@ -147,6 +147,8 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
   const launch = (now: number) => {
     flewAt = now
     shoveWay = 0
+    host.hit('leather', 2.6)
+    host.hit('air', 3)
     ballAt = apply(swing(), [0, 0, SIT])
     flewFrom = ballAt
     way = -Math.sign(ballAt[1]) || 1
@@ -174,6 +176,7 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
     down(x: number, y: number) {
       if (flewAt || shoveWay) return
       hold = { x, a: swingAngle.x, far: 0 }
+      host.hit('creak', 0.7)
       swingTo = swingAngle.x
       void y
     },
@@ -214,6 +217,7 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
             now - creak > 300
           ) {
             creak = now
+            host.hit('creak', Math.abs(swingAngle.v) * 0.8)
           }
         }
         if (shoveWay && !flewAt) {
@@ -249,6 +253,7 @@ export function rugby(stage: Stage, host: ToyHost): Toy {
             bumps++
             const hit = -ballSpeed[2]
             if (hit > 0.7) {
+              host.hit('ball', hit, 1.3)
               ballSpeed = [
                 way * (bumps % 2 ? 1.15 : 0.5),
                 ballSpeed[1] * 0.45,

@@ -233,6 +233,7 @@ export function wrestling(stage: Stage, host: ToyHost): Toy {
     fellAt = host.now()
     angle = Math.abs(lean.x)
     angleSpeed = Math.max(1.6, Math.abs(lean.v))
+    host.hit('air', 2)
     hold = null
   }
   /** t: 0 standing, PI / 2 flat. On the way down it turns, so it lands on its back with both arms out. */
@@ -252,6 +253,7 @@ export function wrestling(stage: Stage, host: ToyHost): Toy {
       hold = { x, far: 0 }
       leanTo = 0
       pokes++
+      host.hit('soft', 1 + pokes * 0.4, 0.7)
       const s = x > stage.toCanvas([0, 0, 0.6])[0] ? -1 : 1
       if (pokes > 2) return drop(s)
       lean.v += s * (host.calm ? 0.5 : 2.1 + pokes)
@@ -294,7 +296,8 @@ export function wrestling(stage: Stage, host: ToyHost): Toy {
             angle = PI / 2
             if (!pinnedAt) {
               pinnedAt = now
-
+              host.hit('soft', 4, 1.8)
+              host.hit('leather', 3.4, 1.6)
               host.payoff()
               if (!host.calm) thump.v = -1.1
             }

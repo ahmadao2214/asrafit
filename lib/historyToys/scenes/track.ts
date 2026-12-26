@@ -71,6 +71,7 @@ export function track(stage: Stage, host: ToyHost): Toy {
   let won = false
   let creep = 0
   const go = (kick: Vec3, s: number) => {
+    if (kick[2]) host.hit('pop', kick[2] * 0.7)
     off = true
     climb = null
     snail = add(snail, [0, 0, BALL])
@@ -111,7 +112,10 @@ export function track(stage: Stage, host: ToyHost): Toy {
     up() {
       if (onRail) {
         onRail = false
-        if (hand.tap) tiltSpeed = 2.6
+        if (hand.tap) {
+          tiltSpeed = 2.6
+          host.hit('wood', 1.2)
+        }
         pull = 0
       }
       if (held) {
@@ -135,6 +139,8 @@ export function track(stage: Stage, host: ToyHost): Toy {
       if (tilt < 0) {
         tilt = 0
         if (tiltSpeed < -0.8) {
+          host.hit('metal', -tiltSpeed, 1.4)
+          host.hit('wood', -tiltSpeed)
           if (!off && !climb && tiltSpeed < -1.3) go([0.4, -0.5, 1.9], 11)
         }
         tiltSpeed = Math.abs(tiltSpeed) > 0.8 ? -tiltSpeed * 0.3 : 0
@@ -156,6 +162,7 @@ export function track(stage: Stage, host: ToyHost): Toy {
           if (snail[2] < low) {
             snail[2] = low
             if (snailSpeed[2] < -0.7) {
+              host.hit('shell', -snailSpeed[2] * 1.3, 1.3)
               snailSpeed[2] *= -0.52
             } else {
               snailSpeed[2] = 0

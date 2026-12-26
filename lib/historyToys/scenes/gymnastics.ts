@@ -136,6 +136,8 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
   /** When the first turn since it was asleep came round. */
   let landedAt = 0
   let flapping = 0
+  /** Beats of its wings heard in this turn. */
+  let beats = 0
   /** Where its feet are: on the bar, which bends. */
   const feet = (): Vec3 => [0, -0.004, HIGH - bend.x]
   const hanging = () => chain(translate(...feet()), rotateX(swing.x + spin))
@@ -143,6 +145,8 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
     turnAt = host.now()
     turnWay = dir
     round = false
+    beats = 0
+    host.hit('cloth', 2)
   }
   const wing = (g: Shape, s: number, o: number, now: number) => {
     const L = 0.46
@@ -188,6 +192,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
         // The bar, knocked: the bat rocks on it
         bend.v += 0.5
         swing.v += 0.9
+        host.hit('metal', 1.4, 1.5)
       }
     },
     move(x: number, y: number) {
@@ -226,9 +231,14 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
           const windUp = -0.5 * Math.sin(PI * clamp(t / T0 / 2)) ** 2 * (1 - k)
           const turned = k < 0.5 ? 2 * k * k : curve(0.5, 1, 1, (AFTER * T1) / (PI * 4), k * 2 - 1)
           spin = turnWay * (windUp + PI * 2 * turned)
+          if (k < 1 && t > T0 + beats * 0.26) {
+            beats++
+            host.hit('air', 1.6 + 2 * Math.sin(PI * k))
+          }
           flapping = t < T0 + T1 ? 1 : flapping * (1 - dt * 5)
           if (k >= 1 && !round) {
             round = true
+            host.hit('metal', 2.4, 1.6)
             swing.v += turnWay * AFTER
             // The turn ended partway into this frame, so it swings on for the rest of it
             swing.x += turnWay * AFTER * Math.min(t - T0 - T1, 0.05)
