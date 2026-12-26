@@ -119,6 +119,8 @@ export function DeleteAccountSheet({ open, onOpenChange, sport, scheme }: Delete
       scheme={scheme}
       defaultSnapPoint={72}
       keyboardSnapPoint={92}
+      // Swiped away now, it couldn't come back to say that the delete failed
+      dismissOnSnapToBottom={!isDeleting}
       testID="delete-account-sheet"
     >
       {step === 'explain' ? (
