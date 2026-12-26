@@ -39,7 +39,8 @@ sound to `RECIPES` only when none of the 20 materials fits.
 
 ## The phones
 
-`openAudio.ts` returns null on a phone, so nothing plays. To change that:
+`openAudio.ts` returns null on a phone, so nothing plays. Changing that costs a build of each app, so
+it waits for a build that is already due and for Azhar's yes on the cost. Then:
 
 **Library: `react-native-audio-api`** (Software Mansion). Compared in December 2026:
 
