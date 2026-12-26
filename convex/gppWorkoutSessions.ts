@@ -1454,10 +1454,11 @@ async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) 
 
 /**
  * How long after the finish a phone can still change a set that is logged. A
- * phone without a connection sends its correction hours later, maybe the next
- * morning. After that the workout stands. An empty set can be filled at any time.
+ * phone without a connection sends its correction when it has one again, maybe
+ * after a trip. After that the workout stands, and the phone is told. An empty
+ * set can be filled at any time.
  */
-const MAY_CORRECT_MS = 24 * 60 * 60 * 1000
+const MAY_CORRECT_MS = 14 * 24 * 60 * 60 * 1000
 
 /**
  * Take the sets a phone logged before it heard that the workout was finished on
@@ -1480,7 +1481,9 @@ async function keepLateSets(
   const dose = await loadDose(ctx, session)
   const placeOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, i]))
   const scaling = session.scalingSnapshot
-  // As many as "+ Add set" gives on the phone
+  // As many of one exercise as "+ Add set" gives on the phone. The limit for the day at 14–17 is
+  // not checked: it is on what the app lets someone add to a plan. Two phones without a connection
+  // can pass it together. Those sets were done, and the log says what was done
   const limits =
     scaling &&
     setLimits(

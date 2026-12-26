@@ -65,6 +65,10 @@ describe('a phone that comes back after the finish', () => {
         sets: canCorrect ? [20, 11, null] : was,
         told: !canCorrect,
       })
+      expect(result['un-logs its own set']).toEqual({
+        sets: canCorrect ? [null, 11, null] : was,
+        told: !canCorrect,
+      })
     }
   })
 

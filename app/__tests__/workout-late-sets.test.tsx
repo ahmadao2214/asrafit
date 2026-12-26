@@ -199,6 +199,26 @@ it('keeps a correction with the save that went out after it, not only the one be
   expect([next.base?.[0].sets[1].weight, next.sent]).toEqual([50, undefined])
 })
 
+it('lets go of the last of three saves in line once all are answered', async () => {
+  const answers: ((answer: object) => void)[] = []
+  mockSession = { ...mockSession, exercises: [squat([open, open, open])] }
+  mockSession.template.exercises[0].sets = 3
+  mockUpdate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const { log } = await openWorkout()
+  for (const set of [1, 2, 3]) {
+    await log(set, 100 + set)
+    await settle(AUTOSAVE_DELAY_MS)
+  }
+  for (const turn of [0, 1, 2]) {
+    expect(await keptSets.read('user_1')).toHaveLength(1)
+    await act(async () => answers[turn]({ success: true }))
+    await settle()
+  }
+  expect(sentSets(2)).toEqual([101, 102, 103])
+  // Kept, it would bring set 3 back after another phone took it out
+  expect(mockHeld.size).toBe(0)
+})
+
 it('knows in a later visit what an earlier one has on its way', async () => {
   mockUpdate.mockImplementation(never)
   const first = await openWorkout()

@@ -307,7 +307,13 @@ export function useWorkoutExecution(
           // `notKept`: another phone finished the workout first, and it took what still fits
           if (sent && (result?.success || result?.notKept)) {
             baseExercisesRef.current = onRowsNow(sent, sentOn)
-            forgetKept(kept)
+            // The save before this one replaced it with a copy that knows what was out by then
+            const now = keptRef.current
+            const isThisOne =
+              now &&
+              (now.exercises === kept?.exercises ||
+                JSON.stringify(now.exercises) === JSON.stringify(sent))
+            forgetKept(isThisOne ? now : kept)
           }
           if (sessionId) tellNotKept(sessionId, result?.notKept)
           return result

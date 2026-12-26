@@ -107,7 +107,7 @@ export const RULES = {
 }
 
 /** How long after the finish a logged set can still be corrected. */
-export const CORRECTION_HOURS = 24
+export const CORRECTION_HOURS = 14 * 24
 
 /**
  * What one phone can send after another finished the workout. `was` is the reps
@@ -145,14 +145,14 @@ export const lateWrites = (planned, mostSets) => [
   { name: 'sends reps nobody does', slot: 2, was: null, set: { reps: 1e9 } },
 ]
 
-/** What the finished workout then holds, and whether the phone is told that its set wasn't kept. */
+/** What the finished workout then holds, and whether the phone is told that its change wasn't kept. */
 export function lateWrite({ slot, was, set, more = 0 }, hours, planned, mostSets) {
   const sets = finished(planned)
   const now = sets[slot] ?? null
   const isPossible =
     !set || (set.reps <= 10_000 && (set.weight ?? 0) >= 0 && (set.weight ?? 0) <= 5000)
   const fits = now === null ? slot < 100 : now === was && hours <= CORRECTION_HOURS
-  if (!isPossible || !fits) return { sets, told: set !== null }
+  if (!isPossible || !fits) return { sets, told: true }
   while (sets.length < slot) sets.push(null)
   sets[slot] = set?.reps ?? null
   for (let next = 1; next <= more; next++) sets.push(set.reps + next)

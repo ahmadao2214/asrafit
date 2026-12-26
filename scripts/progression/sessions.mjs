@@ -238,7 +238,7 @@ pass('One workout is created, one finish counts, and the sets of both are stored
 
 // ── A phone that comes back after the finish ───────────────────────────────
 {
-  const HOURS = [0, CORRECTION_HOURS - 1, CORRECTION_HOURS + 1, 24 * 5]
+  const HOURS = [0, CORRECTION_HOURS - 1, CORRECTION_HOURS + 1, 24 * 30]
   const APIS = { updateProgress, completeSession, pauseSession }
   const repsOf = (row) =>
     row.sets.map((set) => (set.completed && !set.skipped ? set.repsCompleted : null))
