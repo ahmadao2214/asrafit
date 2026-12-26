@@ -74,6 +74,17 @@ describe('lanes', () => {
     expect(tips.some(([, y]) => y < 15) && tips.some(([, y]) => y > 25)).toBe(true)
   })
 
+  it('still gives a line when every point ends up too close to the shape', () => {
+    const dart = lineThrough([
+      [0, 0],
+      [10, 5],
+      [0, 10],
+      [3, 5],
+      [0, 0],
+    ])
+    expect(outset(dart, 6).points).toHaveLength(5)
+  })
+
   it('shrinks a square and keeps its corners sharp', () => {
     const inner = insetCorners(
       [
