@@ -115,11 +115,22 @@ describe('TrainingEquipment', () => {
     expect(view.getAllByRole('checkbox')).toHaveLength(8)
   })
 
+  it('brings nothing back when it was told they unticked everything (regression)', () => {
+    const onChange = jest.fn()
+    const view = render(
+      <TrainingEquipment value={GYM_SETUP} remembered={[]} onChange={onChange} testID="eq" />,
+      { wrapper: AllTheProviders }
+    )
+    fireEvent.press(view.getByTestId('eq-home'))
+    expect(onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, [])
+  })
+
   it('shows the gear list on Home when there is nothing to bring back', () => {
     const view = show(GYM_SETUP)
     expect(view.queryAllByRole('checkbox')).toHaveLength(0)
     fireEvent.press(view.getByTestId('eq-home'))
-    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, [])
+    // Looking at Home is no choice of no gear: what they save later still comes back
+    expect(view.onChange).toHaveBeenLastCalledWith(BODYWEIGHT_SETUP, undefined)
     view.rerender(
       <TrainingEquipment value={BODYWEIGHT_SETUP} onChange={view.onChange} testID="eq" />
     )
