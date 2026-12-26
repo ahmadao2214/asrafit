@@ -106,15 +106,56 @@ const SEARCH_ALIASES: Partial<Record<SportSlug, readonly string[]>> = {
     '5k',
     '10k',
   ],
+  // The arts its styles name (lib/positions.ts), and how people type them
+  'martial-arts': [
+    'boxing',
+    'boxer',
+    'kickboxing',
+    'kickboxer',
+    'kick boxing',
+    'kick-boxing',
+    'muay thai',
+    'muay-thai',
+    'muaythai',
+    'thai boxing',
+    'karate',
+    'taekwondo',
+    'tae kwon do',
+    'tae-kwon-do',
+    'jiu-jitsu',
+    'jiu jitsu',
+    'jiujitsu',
+    'jujitsu',
+    'ju-jitsu',
+    'ju jitsu',
+    'brazilian jiu-jitsu',
+    'brazilian jiu jitsu',
+    'bjj',
+    'judo',
+    'mma',
+    'mixed martial arts',
+    'martial artist',
+    'kung fu',
+    'kung-fu',
+    'kungfu',
+    'krav maga',
+    'fighter',
+    'fighting',
+  ],
 }
 
 /** `query` is trimmed and in lower case. */
-function matchesSearch(slug: SportSlug, query: string): boolean {
-  return (
-    SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) ||
-    slug.includes(query) ||
-    !!SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
-  )
+function matchesName(slug: SportSlug, query: string): boolean {
+  return SPORT_DISPLAY_NAMES[slug].toLowerCase().includes(query) || slug.includes(query)
+}
+
+/** The sports a search finds: those with it in their name first, then those also known by it. */
+function searchSports(sports: readonly SportSlug[], query: string): SportSlug[] {
+  const known = (slug: SportSlug) => SEARCH_ALIASES[slug]?.some((alias) => alias.startsWith(query))
+  return [
+    ...sports.filter((slug) => matchesName(slug, query)),
+    ...sports.filter((slug) => !matchesName(slug, query) && known(slug)),
+  ]
 }
 
 /** Clean display names for every seeded sport in `ALL_SPORTS`. */
@@ -471,7 +512,7 @@ export function FirstRunSportScreen({
       .filter((slug) => !PINNED.has(slug))
       .sort((a, b) => SPORT_DISPLAY_NAMES[a].localeCompare(SPORT_DISPLAY_NAMES[b]))
     if (!words) return rest
-    return [...pinnedSports, ...rest].filter((slug) => matchesSearch(slug, words))
+    return searchSports([...pinnedSports, ...rest], words)
   }, [availableSports, pinnedSports, searched])
 
   const results: readonly SportSlug[] = listedSports.length > 0 ? listedSports : [ANY_SPORT]

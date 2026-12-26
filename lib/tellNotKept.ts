@@ -26,3 +26,7 @@ export function tellNotKept(
   const why = late === news.length ? CHANGES_TOO_LATE : SOME_TOO_LATE
   tellAthlete(changesNotSavedTitle(news.length), why)
 }
+
+export function __resetToldForTests(): void {
+  told.clear()
+}
