@@ -117,19 +117,41 @@ export function isClosed(line: Line, gap = 1.5): boolean {
   return distance(line.points[0], line.points[line.points.length - 1]) < gap
 }
 
-/** A closed, smooth shape made `by` larger all round. */
+/** Whether a place is inside a closed line. */
+function isInside(points: readonly Point[], [x, y]: Point): boolean {
+  let inside = false
+  for (let i = 0; i < points.length; i++) {
+    const [fromX, fromY] = points[i]
+    const [toX, toY] = points[(i + 1) % points.length]
+    if (fromY > y !== toY > y && x < fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
+      inside = !inside
+  }
+  return inside
+}
+
+/** How much of its distance a larger line keeps from the shape. Rounded corners take a little of it. */
+const CLEAR = 0.9
+
+/**
+ * A closed shape made `by` larger all round. In a notch, such as the gap between
+ * two fingers, the larger line would loop back over itself, so it leaves out the
+ * points that end up too close to the shape or inside it.
+ */
 export function outset(line: Line, by: number): Line {
-  const { points } = line
+  // The last point is the first one again
+  const points = line.points.slice(0, -1)
   const side = turning(points) > 0 ? 1 : -1
-  const count = points.length - 1
-  return lineThrough(
-    points.map(([x, y], i) => {
-      const a = points[(i + count - 2) % count]
-      const b = points[(i + 2) % count]
-      const length = distance(a, b) || 1
-      return [x + ((b[1] - a[1]) / length) * by * side, y - ((b[0] - a[0]) / length) * by * side]
-    })
+  const count = points.length
+  const moved = points.map(([x, y], i): Point => {
+    const a = points[(i + count - 2) % count]
+    const b = points[(i + 2) % count]
+    const length = distance(a, b) || 1
+    return [x + ((b[1] - a[1]) / length) * by * side, y - ((b[0] - a[0]) / length) * by * side]
+  })
+  const kept = moved.filter(
+    (at) => points.every((point) => distance(at, point) > by * CLEAR) && !isInside(points, at)
   )
+  return lineThrough([...kept, kept[0]])
 }
 
 /** A closed shape with straight sides made `by` smaller all round, its corners kept sharp. */

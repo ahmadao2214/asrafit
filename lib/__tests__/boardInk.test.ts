@@ -56,7 +56,22 @@ describe('lanes', () => {
     const back = lineThrough([...circle.points].reverse())
     expect(width(outset(circle, 3).points)).toBeCloseTo(82, 0)
     expect(width(outset(back, 3).points)).toBeCloseTo(82, 0)
-    expect(isClosed(outset(circle, 3))).toBe(true)
+    const { points } = outset(circle, 3)
+    expect(points[points.length - 1]).toEqual(points[0])
+    expect(points).toHaveLength(circle.points.length)
+  })
+
+  it('stays outside a notch instead of looping back over itself', () => {
+    // Two round fingers side by side, with a slit that runs back between them
+    const [fingers] = flattenPath('M0 0H30A10 10 0 0 1 30 20H24H30A10 10 0 0 1 30 40H0Z', 1)
+    const near = outset(fingers, 6).points.map((at) =>
+      Math.min(...fingers.points.map(([x, y]) => Math.hypot(at[0] - x, at[1] - y)))
+    )
+    expect(Math.min(...near)).toBeGreaterThan(5)
+    // Nothing left in the slit, and still both fingertips
+    const tips = outset(fingers, 6).points.filter(([x, y]) => x > 5 && y > 5 && y < 35)
+    expect(tips.filter(([x]) => x < 38)).toEqual([])
+    expect(tips.some(([, y]) => y < 15) && tips.some(([, y]) => y > 25)).toBe(true)
   })
 
   it('shrinks a square and keeps its corners sharp', () => {
