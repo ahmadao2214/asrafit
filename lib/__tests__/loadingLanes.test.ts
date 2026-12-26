@@ -1,4 +1,4 @@
-import { flattenPath } from '../boardInk'
+import { distance, flattenPath } from '../boardInk'
 import {
   LANES_LOOP_MS,
   LANES_PASSES,
@@ -44,6 +44,17 @@ describe('lanesPlan', () => {
     const { strokes } = lanesPlan('basketball')
     expect(strokes.filter((s) => s.from === 0).map((s) => s.lane)).toEqual([0, 1, 2])
     expect(strokes.filter((s) => s.from > 0).map((s) => s.lane)).toEqual([0, 0, 0, 0])
+  })
+
+  it('keeps the lanes around the fist apart in the gaps between its fingers', () => {
+    const [own, ...lanes] = lanesPlan('martial-arts')
+      .strokes.filter((s) => s.from === 0)
+      .map((s) => flattenPath(s.d, 1)[0].points)
+    const nearest = lanes.map((lane) =>
+      Math.min(...lane.map((at) => Math.min(...own.map((point) => distance(at, point)))))
+    )
+    expect(nearest[0]).toBeGreaterThan(2.6)
+    expect(nearest[1]).toBeGreaterThan(5.4)
   })
 
   it('draws the big letters of the AF as three lanes', () => {

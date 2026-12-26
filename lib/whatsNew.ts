@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'martial-arts-fist',
+    date: '2026-12-25',
+    title: 'Martial Arts has a new icon',
+    line: 'A wrapped fist takes the place of the boxing glove.',
+  },
+  {
     id: 'steady-weights',
     date: '2026-12-25',
     title: 'Suggested weights hold steady',

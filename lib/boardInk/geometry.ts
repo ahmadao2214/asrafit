@@ -117,19 +117,88 @@ export function isClosed(line: Line, gap = 1.5): boolean {
   return distance(line.points[0], line.points[line.points.length - 1]) < gap
 }
 
-/** A closed, smooth shape made `by` larger all round. */
+/** Whether a place is inside a closed line. */
+function isInside(points: readonly Point[], [x, y]: Point): boolean {
+  let inside = false
+  for (let i = 0; i < points.length; i++) {
+    const [fromX, fromY] = points[i]
+    const [toX, toY] = points[(i + 1) % points.length]
+    if (fromY > y !== toY > y && x < fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
+      inside = !inside
+  }
+  return inside
+}
+
+/** Whether a closed line bends inwards or doubles back anywhere. `side` is the way round it runs. */
+function hasNotch(points: readonly Point[], side: number): boolean {
+  const count = points.length
+  return points.some(([x, y], i) => {
+    const [beforeX, beforeY] = points[(i + count - 1) % count]
+    const [afterX, afterY] = points[(i + 1) % count]
+    const bend = (x - beforeX) * (afterY - y) - (y - beforeY) * (afterX - x)
+    const onward = (x - beforeX) * (afterX - x) + (y - beforeY) * (afterY - y)
+    return bend * side < -1e-6 || onward < 0
+  })
+}
+
+/**
+ * Whether a place is closer than `by` to any of the points, which are at most
+ * `step` apart. A far point says how many of the next ones are too far as well.
+ */
+function isNear(points: readonly Point[], step: number, at: Point, by: number): boolean {
+  for (let i = 0; i < points.length;) {
+    const spare = distance(at, points[i]) - by
+    if (spare <= 0) return true
+    i += Math.max(1, Math.ceil(spare / step))
+  }
+  return false
+}
+
+/** How much of its distance a larger line keeps from the shape. Rounded corners take a little of it. */
+const CLEAR = 0.9
+
+/**
+ * A closed shape made `by` larger all round. In a notch, such as the gap between
+ * two fingers, the larger line would loop back over itself, so it leaves out the
+ * points that end up too close to the shape or inside it.
+ */
 export function outset(line: Line, by: number): Line {
-  const { points } = line
+  // The last point is the first one again
+  const points = line.points.slice(0, -1)
   const side = turning(points) > 0 ? 1 : -1
-  const count = points.length - 1
-  return lineThrough(
-    points.map(([x, y], i) => {
-      const a = points[(i + count - 2) % count]
-      const b = points[(i + 2) % count]
-      const length = distance(a, b) || 1
-      return [x + ((b[1] - a[1]) / length) * by * side, y - ((b[0] - a[0]) / length) * by * side]
-    })
+  const count = points.length
+  const moved = points.map(([x, y], i): Point => {
+    const a = points[(i + count - 2) % count]
+    const b = points[(i + 2) % count]
+    const length = distance(a, b) || 1
+    return [x + ((b[1] - a[1]) / length) * by * side, y - ((b[0] - a[0]) / length) * by * side]
+  })
+  const kept = hasNotch(points, side) ? outsideOf(points, moved, by) : moved
+  // A shape too small for its line keeps the loops
+  const ring = kept.length ? kept : moved
+  return lineThrough([...ring, ring[0]])
+}
+
+/** The moved points that are clear of the shape. */
+function outsideOf(points: readonly Point[], moved: readonly Point[], by: number): Point[] {
+  const step = points.reduce(
+    (most, point, i) => Math.max(most, distance(point, points[(i + 1) % points.length])),
+    0
   )
+  const kept: Point[] = []
+  let last: Point | null = null
+  let inside = false
+  for (const at of moved) {
+    if (isNear(points, step, at, by * CLEAR)) {
+      last = null
+      continue
+    }
+    // A short move between two clear places can't cross the shape, so only the first needs a look
+    if (!last || distance(last, at) > by) inside = isInside(points, at)
+    if (!inside) kept.push(at)
+    last = at
+  }
+  return kept
 }
 
 /** A closed shape with straight sides made `by` smaller all round, its corners kept sharp. */

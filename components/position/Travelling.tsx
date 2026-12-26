@@ -137,7 +137,7 @@ export function WordTraveller({ sport, trip, size, colors }: TravelProps) {
       testID="position-mark"
       style={[styles.corner, { width: size, height: size }, place]}
     >
-      {/* The glove faces the word it hits. */}
+      {/* The fist faces the word it hits. */}
       <View style={sport === 'martial-arts' ? styles.mirrored : null}>
         <MovingMark
           parts={parts}

@@ -345,7 +345,7 @@ export function cheerleading(t: number): IconPose {
 /** A jab: drawn back, thrown, and the air it leaves. */
 export function martialArts(t: number): IconPose {
   return {
-    glove: {
+    fist: {
       x: keyframes(t, [0, 0], [0.34, -20, 'out'], [0.48, 20, 'in'], [0.6, 18], [1, 0]),
       turn: keyframes(t, [0, 0], [0.34, -9, 'out'], [0.48, 4, 'in'], [1, 0]),
       scaleX: keyframes(t, [0, 1], [0.34, 0.93], [0.47, 1.12, 'in'], [0.54, 0.9], [0.7, 1]),

@@ -70,6 +70,13 @@ describe('position moves', () => {
     }
   })
 
+  it('never turns the fist far enough to stand up like a raised one', () => {
+    for (const { move } of every.filter(({ sport }) => sport === 'martial-arts')) {
+      const turns = Array.from({ length: 101 }, (_, i) => move.pose!(i / 100, TRIPS[0]).turn ?? 0)
+      expect(Math.max(...turns.map(Math.abs))).toBeLessThanOrEqual(20)
+    }
+  })
+
   it('leaves the ball where it lies until the bat or the stick gets there', () => {
     const struck = every.filter(({ move }) => move.tool)
     expect(new Set(struck.map(({ sport }) => sport))).toEqual(

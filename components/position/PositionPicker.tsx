@@ -846,9 +846,9 @@ function FieldName({
 const CAPITAL = 0.5
 const WORD_LINE = 0.94
 const WORD_GAP = 12
-/** The icon beside a word, and the glove, which is drawn small on its grid. */
+/** The icon beside a word, and the fist, which is drawn small on its grid. */
 const WORD_MARK = 52
-const GLOVE_MARK = 58
+const FIST_MARK = 58
 /** The room between a word and its icon, for the word's size. */
 const MARK_ROOM = 0.14
 
@@ -869,7 +869,7 @@ function WordChoices({
   const lines = rows.flat().length
   const coversLine = Math.round(19 * textScale)
   const covered = choices.filter(({ covers }) => covers).length * (coversLine + 4)
-  const mark = sport === 'martial-arts' ? GLOVE_MARK : WORD_MARK
+  const mark = sport === 'martial-arts' ? FIST_MARK : WORD_MARK
   const wide = (width - mark) / (longest * CAPITAL + MARK_ROOM)
   const tall = (room - covered - choices.length * WORD_GAP) / (lines * WORD_LINE)
   const size = Math.floor(Math.min(84, wide, Math.max(40, tall)))

@@ -692,13 +692,22 @@ function wrestling() {
   return [body('M10 10H90V90H10Z'), seam(ring(50, 50, 30)), seam(ring(50, 50, 11))]
 }
 
-/** A boxing glove from the side: the glove, its cuff, the thumb and the cuff's stitching. */
+/** A wrapped fist, thrown side-on: the thumb folds over the fingers, and three bands run round the hand. */
 function martialArts() {
   return [
-    body('M31 40Q28 13 48 11Q62 10 66 21Q93 20 95 46Q96 73 68 76Q47 79 31 71Z'),
-    body('M7 36Q6 33 10 33H25V74H10Q6 74 7 71Z'),
-    seam('M66 21Q68 37 54 43Q44 47 40 56'),
-    seam('M16 34V73'),
+    body(
+      'M5 38Q5 35 8 34.8L16 34.3Q23 33.8 28.5 29L36 22.2Q41 17.8 48 16.8L64 14.2Q72.5 13 75.5 20.5H80.5Q88 20.5 88 28.3Q88 36 81.5 36H88Q95.5 36 95.5 43.7Q95.5 51.3 88 51.3H85.5Q92.5 51.3 92.5 58.8Q92.5 66 85.5 66H80Q86.5 66 86.5 73Q86.5 80 79.5 80H54Q41 80 32.5 74.5L29 72.2Q23 68.5 16 68.2L8 67.8Q5 67.6 5 65Z'
+    ),
+    // The thumb, then the fingers it folds over.
+    seam(
+      'M75.5 20.5Q77.8 26 77.6 34L77.3 44.5Q76.8 53.5 68.5 53.2Q60.8 52.8 60.8 45Q60.8 40 58.5 36'
+    ),
+    seam(
+      'M81.5 36H77.5M58.5 36H54.5Q47 36 47 43.7Q47 51.3 54.5 51.3H63.2M88 51.3H74.7M85.5 66H55.5M54.5 51.3Q48 51.3 48 58.7Q48 66 55.5 66Q49.5 66 49.5 73Q49.5 77.5 52 80'
+    ),
+    seam('M42.5 18.2L36.1 76.5'),
+    seam('M29.9 27.7L24.5 69.9'),
+    seam('M17.5 34.1L12.5 68'),
   ]
 }
 

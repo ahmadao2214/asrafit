@@ -388,7 +388,7 @@ export function flip(t: number, { name }: Trip): TripPose {
     along: easeBoth(span(t, 0, 0.24)),
     x: keyframes(t, [0, 0], [0.24, 0], [0.36, under], [0.64, under], [0.86, 0]),
     y: keyframes(t, [0, 0], [0.24, 0], [0.36, 34, 'out'], [0.5, 14], [0.64, 30], [0.86, 0]),
-    turn: keyframes(t, [0, 0], [0.3, 0], [0.42, 60], [0.64, 60], [0.86, 0]),
+    turn: keyframes(t, [0, 0], [0.3, 0], [0.42, 20], [0.64, 20], [0.86, 0]),
   }
 }
 export function flippedName(t: number): NamePose {
@@ -429,8 +429,8 @@ export function punchThenFlip(t: number, { name }: Trip): TripPose {
       [0.28, 8],
       [0.34, -3, 'in'],
       [0.44, 0],
-      [0.56, 60],
-      [0.74, 60],
+      [0.56, 20],
+      [0.74, 20],
       [0.92, 0]
     ),
   }
