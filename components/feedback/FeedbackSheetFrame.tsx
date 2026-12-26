@@ -24,6 +24,7 @@ export interface FeedbackSheetFrameProps {
   keyboardSnapPoint?: number
   /** Keep the typed line and Send above the keyboard (#388, #440). Off for the Settings sheets. */
   revealFocusedInput?: boolean
+  dismissOnSnapToBottom?: boolean
   testID?: string
   children: ReactNode
 }
@@ -46,6 +47,7 @@ export function FeedbackSheetFrame({
   defaultSnapPoint = 72,
   keyboardSnapPoint = 92,
   revealFocusedInput = false,
+  dismissOnSnapToBottom,
   testID,
   children,
 }: FeedbackSheetFrameProps) {
@@ -67,6 +69,7 @@ export function FeedbackSheetFrame({
       snapPoints={[defaultSnapPoint]}
       keyboardSnapPoints={[keyboardSnapPoint]}
       revealFocusedInput={revealFocusedInput}
+      dismissOnSnapToBottom={dismissOnSnapToBottom}
       testID={testID ? `${testID}-sheet` : undefined}
       headerAction={
         <TextAction
