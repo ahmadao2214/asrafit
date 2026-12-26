@@ -4,7 +4,7 @@ import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanim
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
 import { hitFeedback } from '../../lib/haptics'
-import { toySport, toyWords } from '../../lib/historyToys/words'
+import { toyId, toySport, toyWords } from '../../lib/historyToys/words'
 import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme } from '../../lib/sportTokens'
 import { ExerciseFigure } from '../exercise-figure/ExerciseFigure'
@@ -46,6 +46,8 @@ export type ToyState = 'waiting' | 'landed' | 'still'
 
 export interface HistoryToyProps {
   sport: string
+  /** The athlete's position, event or style (an id in lib/positions). */
+  position?: string | null
   scheme: Scheme
   onState: (state: ToyState) => void
   /** A finger has hold of the scene, so the page must not scroll with it. */
@@ -58,9 +60,9 @@ interface Size {
   height: number
 }
 
-/** A sport's playable scene, as large as the room it is given. */
+/** The athlete's playable scene, as large as the room it is given. */
 export function HistoryToy(props: HistoryToyProps) {
-  const { sport, scheme, testID } = props
+  const { sport, position, scheme, testID } = props
   const [size, setSize] = useState<Size | null>(null)
   const measure = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     const width = Math.min(MAX_WIDTH, Math.round(layout.width))
@@ -72,7 +74,7 @@ export function HistoryToy(props: HistoryToyProps) {
     <View style={styles.room} onLayout={measure} testID={testID}>
       {size ? (
         <View style={size}>
-          <PlayedToy key={`${sport} ${scheme}`} {...props} size={size} />
+          <PlayedToy key={`${toyId(sport, position)} ${scheme}`} {...props} size={size} />
         </View>
       ) : null}
     </View>
@@ -81,6 +83,7 @@ export function HistoryToy(props: HistoryToyProps) {
 
 function PlayedToy({
   sport,
+  position,
   scheme,
   onState,
   onHeld,
@@ -115,7 +118,7 @@ function PlayedToy({
     if (!drawn) return null
     try {
       const { ToyPlay, toyFor } = loadToys()
-      return new ToyPlay(toyFor(sport), firstSize.current, scheme, calm, {
+      return new ToyPlay(toyFor(sport, position), firstSize.current, scheme, calm, {
         onPayoff: () => {
           hitFeedback()
           tell.current.onState('landed')
@@ -126,7 +129,7 @@ function PlayedToy({
       report(error)
       return null
     }
-  }, [drawn, sport, scheme, calm])
+  }, [drawn, sport, position, scheme, calm])
   // The offline line or a turned phone changes the room, and the scene goes on in it. Before the
   // canvas is set up again, which reads the new size
   useLayoutEffect(() => play?.resize(width, height), [play, width, height])
@@ -186,7 +189,7 @@ function PlayedToy({
       {...pictureTouches(() => fingers, touched)}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={toyWords(sport).picture}
+      accessibilityLabel={toyWords(sport, position).picture}
       testID={`${testID}-play`}
     >
       {how === 'webgpu' && createRenderer ? (

@@ -1,6 +1,7 @@
 import { TOYS, type MakeToy } from './scenes'
-import { toySport } from './words'
+import { toyId } from './words'
 
 export { ToyPlay, type ToyEvents } from './play'
 
-export const toyFor = (sport: string): MakeToy => TOYS[toySport(sport)]
+export const toyFor = (sport: string, position?: string | null): MakeToy =>
+  TOYS[toyId(sport, position)]
