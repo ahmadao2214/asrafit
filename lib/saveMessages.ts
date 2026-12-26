@@ -21,7 +21,8 @@ export const SETS_NOT_SAVED =
 /** Sets that reached a finished or changed workout too late to be kept. */
 export const setsNotKeptTitle = (count: number) =>
   count === 1 ? 'A set wasn’t saved' : `${count} sets weren’t saved`
-export const SETS_NOT_KEPT = 'Already logged on another phone, or the exercise was taken out.'
+export const SETS_NOT_KEPT =
+  'It was already logged, or the exercise was taken out or has no room for more sets.'
 
 export const STILL_FINISHING =
   'This is taking a while. You can leave this screen, but keep the app open until it’s saved.'

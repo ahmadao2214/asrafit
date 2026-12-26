@@ -582,7 +582,7 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
         hand: handAt(draft.hand, plan, next),
         ...(homeGear && { homeGear }),
       }
-      const asked = done(askAgain(workout, moved))
+      const asked = done(keepAdded(workout, draft.hand.added, askAgain(workout, moved)))
       // Nothing left for the dial to take out: the plan here, with what still fits
       return 'draft' in asked && brokenRule(workout, asked.draft)
         ? done(onNewPlan(workout, moved))
@@ -636,6 +636,23 @@ function addedAt(hand: Pick<Hand, 'rows' | 'added'>, to: PlacePlan): readonly Ha
       .map((row) => hand.rows[row.id]?.swap ?? row.slug)
   )
   return hand.added.filter((row) => !inPlan.has(row.slug) && !!openChoice(to, row.slug))
+}
+
+/**
+ * The plan of a new place can already have an exercise the athlete added, and a short time can take
+ * all its sets out. Then their sets stay on the plan's row.
+ */
+function keepAdded(workout: Workout, added: readonly HandAdded[], draft: Draft): Draft {
+  const emptied = rowsOf(workout, draft).flatMap((row): [string, HandRow][] => {
+    const mine = !row.removed && row.sets === 0 && added.find((one) => one.slug === row.slug)
+    const sets = mine && { n: mine.sets, held: true }
+    return sets ? [[row.id, { ...draft.hand.rows[row.id], sets }]] : []
+  })
+  if (emptied.length === 0) return draft
+  const rows = { ...draft.hand.rows, ...Object.fromEntries(emptied) }
+  const next = askAgain(workout, { ...draft, hand: { ...draft.hand, rows } })
+  // Room for one can come from another
+  return brokenRule(workout, next) ? draft : keepAdded(workout, added, next)
 }
 
 /** The athlete's edits, taken to another place. What can't be done there goes. */

@@ -93,6 +93,42 @@ describe('a set that comes after the finish', () => {
     expect(bench).toMatchObject({ loadSource: 'logged' })
   })
 
+  it('can be a correction for a day, and fills an empty set at any time', async () => {
+    const { a, id, read, at, withSets, opened } = await setup()
+    const base = withSets(opened, [set(100)])
+    await a.me.mutation(updateProgress, { sessionId: id, exercises: base, baseExercises: opened })
+    await finish(a, id)
+    const send = (first: number, second: number) =>
+      a.me.mutation(updateProgress, {
+        sessionId: id,
+        exercises: withSets(base, [set(first), set(second)]),
+        baseExercises: base,
+      })
+    const finishedHoursAgo = (hours: number) =>
+      a.t.run((ctx) => ctx.db.patch(id, { completedAt: Date.now() - hours * 3_600_000 }))
+    await finishedHoursAgo(24 * 5)
+    expect(await send(110, 105)).toEqual({ success: true, notKept: [`${at}.0`] })
+    expect((await read()).exercises[at].sets.slice(0, 2)).toEqual([set(100), set(105)])
+    await finishedHoursAgo(23)
+    expect(await send(110, 105)).toEqual({ success: true, notKept: [] })
+    expect((await read()).exercises[at].sets.slice(0, 2)).toEqual([set(110), set(105)])
+  })
+
+  it('can’t rewrite the workout with a made-up log', async () => {
+    const { a, id, read, at, opened } = await setup()
+    await finish(a, id)
+    const shown = await a.me.query(api.gppWorkoutSessions.getById, { sessionId: id })
+    const { mostSets } = shown!.template!.exercises[at] as { mostSets: number }
+    const stored = (await read()).exercises
+    const madeUp = stored.map((row, i) =>
+      i === at ? { ...row, sets: Array.from({ length: 1000 }, (_, j) => set(j)) } : row
+    )
+    await a.me.mutation(updateProgress, { sessionId: id, exercises: madeUp, baseExercises: stored })
+    expect((await read()).exercises[at].sets).toHaveLength(
+      Math.max(mostSets, opened[at].sets.length)
+    )
+  })
+
   it('takes nothing into a discarded workout', async () => {
     const { a, id, read, withSets, opened } = await setup()
     await a.me.mutation(api.gppWorkoutSessions.abandonSession, { sessionId: id })
@@ -140,6 +176,29 @@ describe('sets kept on the phone while the app was closed', () => {
     expect(once.exercises[at].sets.slice(0, 2)).toEqual([set(100), set(105)])
     await send()
     expect(await read()).toEqual(once)
+  })
+
+  it.each(['running', 'finished'])('correct what landed without an answer (%s)', async (is) => {
+    const { a, id, read, at, withSets, opened } = await setup()
+    const count = opened[at].sets.length
+    const mine = Array.from({ length: count }, (_, i) => set(100 + i))
+    const sent = withSets(opened, [...mine, set(200)])
+    await a.me.mutation(updateProgress, { sessionId: id, exercises: sent, baseExercises: opened })
+    if (is === 'finished') await finish(a, id)
+    // One corrected, one un-logged, and the added one corrected
+    const open = { completed: false, skipped: false }
+    const now = [set(105), open, ...mine.slice(2), set(205)]
+    const args = {
+      sessionId: id,
+      exercises: withSets(opened, now),
+      baseExercises: opened,
+      sentExercises: [sent],
+      late: true,
+    }
+    expect(await a.me.mutation(updateProgress, args)).toEqual({ success: true, notKept: [] })
+    expect((await read()).exercises[at].sets).toMatchObject(now)
+    await a.me.mutation(updateProgress, args)
+    expect((await read()).exercises[at].sets).toHaveLength(count + 1)
   })
 
   it.each(['running', 'finished'])('are corrected, not doubled, by the screen (%s)', async (is) => {

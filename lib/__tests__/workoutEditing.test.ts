@@ -7,6 +7,7 @@ import {
   missingFor,
   openEditing,
   startOf,
+  toSave,
   type Editing,
   type EditingEvent,
   type RowDetail,
@@ -77,6 +78,16 @@ describe('a workout being changed', () => {
     expect(turning.sync.is).toBe('saved')
     const rests = run(turning, act({ type: 'LIFT' }), act({ type: 'ARRIVE' }))
     expect(rests.sync.is).toBe('waiting')
+  })
+
+  it('never sends or keeps the changes to a repeat', () => {
+    const send: EditingEvent = { type: 'SYNC', event: { type: 'SEND' } }
+    expect(run(changed, send).sync.is).toBe('sending')
+    const repeat = run(openEditing(server({ isRepeat: true }), DEVICE, null), lessSquats, send)
+    expect(repeat.sync.is).toBe('waiting')
+    expect(toSave(repeat)).toBeNull()
+    // Its start still carries them
+    expect(startOf(repeat).draft).toEqual(changed.screen.draft)
   })
 
   it('opens with a change this phone kept, unless its place isn’t there', () => {

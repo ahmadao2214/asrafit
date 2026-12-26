@@ -9,8 +9,12 @@ import assert from 'node:assert/strict'
 import { ConvexHttpClient } from 'convex/browser'
 import { anyApi as api } from 'convex/server'
 import {
+  CORRECTION_HOURS,
   deviceSchedules,
+  finished,
   initial,
+  lateWrite,
+  lateWrites,
   retrySchedules,
   RULES,
   SET_OF,
@@ -91,14 +95,11 @@ async function replay(schedule, baselineDevices = []) {
         finish: () => client.mutation(completeSession, log),
         advance: () => client.mutation(advanceToNextDay, { programId, sessionId }),
       }[op]
-      try {
+      {
         const result = await send()
-        seen = 'ok'
+        seen = result?.success === false ? 'late' : 'ok'
         if (op === 'open') sessionId = result.sessionId
         if (op === 'save') baselines[name] = exercises
-      } catch (error) {
-        assert.match(String(error), /in progress|completed or abandoned/, schedule.join(' → '))
-        seen = 'rejected'
       }
     }
     const { program, sessions } = await read()
@@ -176,13 +177,14 @@ for (let round = 0; round < ROUNDS; round++) {
       client.mutation(completeSession, { sessionId, exercises: withSets(exercises, [index]) })
     )
   )
-  assert.equal(ends.filter(({ status }) => status === 'fulfilled').length, 1)
-  const { sessions } = await read()
+  assert.deepEqual(ends.map(({ value }) => value?.success).sort(), [false, true])
+  const { program, sessions } = await read()
   assert.equal(sessions.length, 1)
-  assert.deepEqual(logged(sessions[0]), [ends.findIndex(({ status }) => status === 'fulfilled')])
+  assert.deepEqual(logged(sessions[0]), [0, 1])
+  assert.equal(cursor(program), 'GPP W1D2')
 }
 console.log(`\nTwo starts, then two finishes, sent together: ${ROUNDS} sampled rounds`)
-pass('One workout is created, one finish wins, and its sets are the ones stored')
+pass('One workout is created, one finish counts, and the sets of both are stored')
 
 // A stale correction conflicts with another device's confirmed edit. A client
 // that reconnects from the saved log can intentionally correct it or un-log it.
@@ -232,6 +234,98 @@ pass('One workout is created, one finish wins, and its sets are the ones stored'
   pass(
     'The conflict keeps the workout open; a fresh correction survives stale Finish and appears in History'
   )
+}
+
+// ── A phone that comes back after the finish ───────────────────────────────
+{
+  const HOURS = [0, CORRECTION_HOURS - 1, CORRECTION_HOURS + 1, 24 * 5]
+  const APIS = { updateProgress, completeSession, pauseSession }
+  const repsOf = (row) =>
+    row.sets.map((set) => (set.completed && !set.skipped ? set.repsCompleted : null))
+  const setOf = (set) =>
+    set === null
+      ? { completed: false, skipped: false }
+      : {
+          completed: true,
+          skipped: false,
+          repsCompleted: set.reps,
+          ...(set.weight !== undefined && { weight: set.weight }),
+        }
+  const write = (log, slot, set) =>
+    log.map((row) => {
+      const sets = [...row.sets]
+      while (sets.length < slot) sets.push(setOf(null))
+      sets[slot] = setOf(set)
+      return { ...row, sets }
+    })
+  // The limit the app itself shows
+  const { templates, device } = await athlete()
+  const client = device()
+  const { sessionId: shown } = await client.mutation(startSession, { templateId: templates.W1D1 })
+  const [{ mostSets, scaledSets: planned }] = (
+    await client.query(api.gppWorkoutSessions.getById, { sessionId: shown })
+  ).template.exercises
+  assert.ok(planned > 2 && mostSets > planned, `${mostSets} sets leave no room for an added one`)
+  const [mine, theirs] = finished(planned)
+
+  const traces = lateWrites(planned, mostSets).flatMap((late) =>
+    HOURS.flatMap((hours) =>
+      Object.keys(APIS).flatMap((name) =>
+        (name === 'updateProgress' ? [false, true] : [false]).map((kept) => ({
+          late,
+          hours,
+          name,
+          kept,
+        }))
+      )
+    )
+  )
+  await mapLimit(traces, async ({ late, hours, name, kept }) => {
+    const label = `${name}${kept ? ' (kept)' : ''}, ${hours} h after the finish: ${late.name}`
+    const user = await athlete()
+    const [a, b] = [user.device(), user.device()]
+    const { sessionId } = await a.mutation(startSession, { templateId: user.templates.W1D1 })
+    const blank = (await user.read()).sessions[0].exercises
+    const base = write(blank, 0, { reps: mine })
+    await a.mutation(updateProgress, { sessionId, exercises: base, baseExercises: blank })
+    await b.mutation(completeSession, {
+      sessionId,
+      exercises: write(base, 1, { reps: theirs }),
+      baseExercises: base,
+    })
+    await admin.mutation(fixture.age, { sessionId, minutes: hours * 60 })
+    const before = await user.read()
+    assert.equal(cursor(before.program), 'GPP W1D2', label)
+    const args = {
+      sessionId,
+      exercises: Array.from({ length: late.more ?? 0 }).reduce(
+        (log, _, next) =>
+          write(log, late.slot + next + 1, { ...late.set, reps: late.set.reps + next + 1 }),
+        write(base, late.slot, late.set)
+      ),
+      baseExercises: base,
+      ...(kept && { late: true }),
+    }
+    const expected = lateWrite(late, hours, planned, mostSets)
+    // Twice: the answer to the first may never have come. Only a kept log is sent again as it was
+    for (let turn = 0; turn < (kept ? 2 : 1); turn++) {
+      const answer = await a.mutation(APIS[name], args)
+      assert.equal(answer.success, name === 'updateProgress', `${label}: a second finish`)
+      assert.equal(answer.triggerReassessment, undefined, label)
+      const { program, sessions } = await user.read()
+      const { exercises, ...rest } = sessions[0]
+      const { exercises: _, ...was } = before.sessions[0]
+      // The finish, its time and length, and the program are what they were
+      assert.equal(sessions.length, 1, label)
+      assert.deepEqual([rest, program], [was, before.program], label)
+      assert.deepEqual(repsOf(exercises[0]), expected.sets, label)
+      assert.equal(answer.notKept.length > 0, expected.told, `${label}: what the phone is told`)
+    }
+  })
+  console.log(`\nA phone that comes back after the finish: all ${traces.length} cases`)
+  pass('Its sets fill empty places at any time, up to the most the app allows')
+  pass(`It corrects its own sets for ${CORRECTION_HOURS} hours, and never the other phone’s`)
+  pass('Impossible values are refused, and nothing finishes or moves on twice')
 }
 
 // ── 4. Pause, resume and a lost heartbeat ──────────────────────────────────

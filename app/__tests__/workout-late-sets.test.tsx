@@ -5,6 +5,8 @@ import { ConvexError } from 'convex/values'
 import { useExecuteScreen } from '../../hooks/useExecuteScreen'
 import { SEND_KEPT_RETRY_MS, useSendKeptSets } from '../../hooks/useSendKeptSets'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
+import { trackSessionEnding } from '../../lib/endingSessions'
+import { __resetSendsForTests } from '../../lib/keptSets'
 import { keptSets } from '../../lib/keptSetsStorage'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 
@@ -90,6 +92,7 @@ const sentSets = (call = 0) =>
 beforeEach(() => {
   jest.useFakeTimers()
   jest.clearAllMocks()
+  __resetSendsForTests()
   mockHeld.clear()
   mockPath = '/workout/execute/session_1'
   mockUpdate.mockResolvedValue({ success: true })
@@ -131,7 +134,10 @@ it('says so once when the set can’t be kept', async () => {
   await log(2, 105)
   await settle(AUTOSAVE_DELAY_MS)
   expect(alert.mock.calls).toEqual([
-    ['A set wasn’t saved', 'Already logged on another phone, or the exercise was taken out.'],
+    [
+      'A set wasn’t saved',
+      'It was already logged, or the exercise was taken out or has no room for more sets.',
+    ],
   ])
 })
 
@@ -159,6 +165,180 @@ it('keeps a later visit’s set when an earlier visit’s save lands', async () 
   expect(kept.exercises[0].sets.map((set) => set.weight)).toEqual([100, 105])
 })
 
+it('keeps what is on its way beside a correction, also when the correction came first', async () => {
+  mockUpdate.mockImplementation(never)
+  const { log } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[0].weight).toBe(105)
+  expect(kept.sent?.map((sent) => sent[0].sets[0].weight)).toEqual([100])
+})
+
+it('keeps a correction with the save that went out after it, not only the one before', async () => {
+  const land: ((answer: object) => void)[] = []
+  mockUpdate.mockImplementation(() => new Promise((resolve) => land.push(resolve)))
+  const { log } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(2, 50)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(2, 55)
+  expect(mockUpdate).toHaveBeenCalledTimes(1)
+  await act(async () => land[0]({ success: true }))
+  expect(sentSets(1)).toEqual([100, 50])
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[1].weight).toBe(55)
+  expect(kept.base?.[0].sets[0].weight).toBe(100)
+  expect(kept.sent?.map((sent) => sent[0].sets[1].weight)).toEqual([50])
+  // Answered: from here on it is what the next log is changed from
+  await act(async () => land[1]({ success: true }))
+  await log(2, 60)
+  const [next] = await keptSets.read('user_1')
+  expect([next.base?.[0].sets[1].weight, next.sent]).toEqual([50, undefined])
+})
+
+it('knows in a later visit what an earlier one has on its way', async () => {
+  mockUpdate.mockImplementation(never)
+  const first = await openWorkout()
+  await first.log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  first.unmount()
+  const second = await openWorkout()
+  await second.log(1, 105)
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[0].weight).toBe(105)
+  expect(kept.sent?.map((sent) => sent[0].sets[0].weight)).toEqual([100])
+})
+
+it('sends what an earlier visit left in line before a later visit’s correction', async () => {
+  const land: ((answer: object) => void)[] = []
+  mockUpdate.mockImplementation(() => new Promise((resolve) => land.push(resolve)))
+  const first = await openWorkout()
+  await first.log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await first.log(1, 105)
+  await settle(AUTOSAVE_DELAY_MS)
+  first.unmount()
+  const second = await openWorkout()
+  await second.log(1, 110)
+  await settle(AUTOSAVE_DELAY_MS)
+  for (let turn = 0; turn < 3; turn++) await act(async () => land[turn]({ success: true }))
+  expect(mockUpdate.mock.calls.map((_, call) => sentSets(call)[0])).toEqual([100, 105, 110])
+  expect(mockUpdate.mock.calls[2][0].baseExercises[0].sets[0].weight).toBe(105)
+})
+
+it('sends from Today what may have landed before the app was closed', async () => {
+  mockUpdate.mockImplementation(never)
+  const { log, unmount } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  unmount()
+  await settle()
+  __resetSendsForTests()
+  mockUpdate.mockReset().mockResolvedValue({ success: true, notKept: [] })
+  mockPath = '/'
+  renderHook(() => useSendKeptSets('user_1'))
+  await settle()
+  const [args] = mockUpdate.mock.calls[0]
+  expect(args).toMatchObject({ late: true })
+  expect(args.exercises[0].sets[0].weight).toBe(105)
+  expect(args.sentExercises.map((sent: any) => sent[0].sets[0].weight)).toEqual([100])
+})
+
+it('lets go of a set the server refused: it isn’t there to correct', async () => {
+  const { log } = await openWorkout()
+  mockUpdate.mockRejectedValueOnce(new ConvexError({ code: WORKOUT_SET_CONFLICT }))
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  const [kept] = await keptSets.read('user_1')
+  expect(kept.exercises[0].sets[0].weight).toBe(105)
+  expect(kept.sent).toBeUndefined()
+})
+
+it('forgets a set of an exercise that was taken out and put back while it was on its way', async () => {
+  const [row] = mockSession.template.exercises
+  const change = (rowsVersion: number, dropped: boolean) => {
+    mockSession = {
+      ...mockSession,
+      rowsVersion,
+      exercises: [squat([open, open]), { ...squat([open]), exerciseId: 'press' }],
+      template: {
+        ...mockSession.template,
+        exercises: [
+          { ...row, dropped },
+          { ...row, exerciseId: 'press', sets: 1, orderIndex: 1 },
+        ],
+      },
+    }
+  }
+  let land!: (answer: object) => void
+  mockUpdate.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+  change(1, false)
+  const { log, rerender } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  for (const [version, dropped] of [
+    [2, true],
+    [3, false],
+  ] as const) {
+    change(version, dropped)
+    rerender({})
+    await settle()
+  }
+  await act(async () => land({ success: true }))
+  mockUpdate.mockClear()
+  await log(1, 105)
+  await settle(AUTOSAVE_DELAY_MS)
+  const [args] = mockUpdate.mock.calls.at(-1)!
+  expect(args.exercises[0].sets[0]).toEqual(open)
+  expect(args.baseExercises[0].sets[0]).toEqual(open)
+})
+
+it('leaves a workout to its own save, then sends the correction knowing what went before', async () => {
+  let land!: (answer: object) => void
+  mockUpdate.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))
+  const { log, unmount } = await openWorkout()
+  await log(1, 100)
+  await settle(AUTOSAVE_DELAY_MS)
+  await log(1, 105)
+  unmount()
+  mockPath = '/'
+  renderHook(() => useSendKeptSets('user_1'))
+  await settle()
+  expect(mockUpdate).toHaveBeenCalledTimes(1)
+  await act(async () => land({ success: true, notKept: [] }))
+  await settle(SEND_KEPT_RETRY_MS)
+  expect(sentSets(1)[0]).toBe(105)
+  const { sentExercises, baseExercises } = mockUpdate.mock.calls[1][0]
+  expect((sentExercises?.[0] ?? baseExercises)[0].sets[0].weight).toBe(100)
+  expect(mockHeld.size).toBe(0)
+})
+
+it('doesn’t move a workout that is over onto rows changed on another phone', async () => {
+  mockUpdate.mockResolvedValue({ success: true, notKept: ['0.0'] })
+  const { log, rerender } = await openWorkout()
+  await log(1, 100)
+  mockSession = {
+    ...mockSession,
+    status: 'completed',
+    rowsVersion: 1,
+    exercises: [{ ...squat([open, open]), exerciseId: 'press' }],
+    template: {
+      ...mockSession.template,
+      exercises: [{ ...mockSession.template.exercises[0], exerciseId: 'press' }],
+    },
+  }
+  rerender({})
+  await settle(AUTOSAVE_DELAY_MS)
+  // As it was logged, so the server can say what it couldn't take
+  expect(sentSets()[0]).toBe(100)
+  expect(mockUpdate.mock.calls[0][0].exercises[0].exerciseId).toBe('squat')
+})
+
 describe('after the app was closed before it reconnected', () => {
   beforeEach(async () => {
     mockUpdate.mockImplementation(never)
@@ -166,6 +346,7 @@ describe('after the app was closed before it reconnected', () => {
     await log(1, 100)
     unmount()
     await settle()
+    __resetSendsForTests()
     mockUpdate.mockReset().mockResolvedValue({ success: true, notKept: [] })
   })
 
@@ -190,6 +371,21 @@ describe('after the app was closed before it reconnected', () => {
     expect(sentSets()[0]).toBe(100)
     expect(mockHeld.size).toBe(0)
   })
+
+  it.each(['finishing', 'discarding'] as const)(
+    'sends nothing from Today while %s',
+    async (step) => {
+      let end!: () => void
+      const ending = new Promise<void>((resolve) => (end = resolve))
+      void trackSessionEnding('session_1' as never, step, ending)
+      mockPath = '/'
+      renderHook(() => useSendKeptSets('user_1'))
+      await settle()
+      expect(mockUpdate).not.toHaveBeenCalled()
+      await act(async () => end())
+      await settle()
+    }
+  )
 
   it('tries again when the server fails, and lets go once it says the workout is gone', async () => {
     mockUpdate.mockRejectedValueOnce(new Error('Server Error'))

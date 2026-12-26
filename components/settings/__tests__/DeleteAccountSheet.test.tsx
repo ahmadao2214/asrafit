@@ -8,6 +8,7 @@ const mockDelete = jest.fn()
 const mockSignOut = jest.fn()
 const mockForget = jest.fn()
 const mockClear = jest.fn()
+const mockClearSets = jest.fn()
 const mockReplace = jest.fn()
 jest.mock('convex/react', () => ({ useAction: () => mockDelete }))
 jest.mock('@clerk/clerk-expo', () => ({
@@ -20,6 +21,9 @@ jest.mock('../../../lib/analytics', () => ({
 jest.mock('../../../lib/firstRunStorage', () => ({
   firstRunDraft: { clear: (id?: string) => mockClear(id) },
 }))
+jest.mock('../../../lib/keptSetsStorage', () => ({
+  keptSets: { clear: (id: string) => mockClearSets(id) },
+}))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
@@ -28,7 +32,7 @@ function openSheet() {
   const close = jest.fn()
   const view = render(
     <TamaguiProvider config={config}>
-      <DeleteAccountSheet open onOpenChange={close} />
+      <DeleteAccountSheet userId="athlete_1" open onOpenChange={close} />
     </TamaguiProvider>
   )
   return { ...view, close }
@@ -65,6 +69,7 @@ describe('DeleteAccountSheet', () => {
     expect(mockDelete).toHaveBeenCalledTimes(2)
     expect(mockForget).toHaveBeenCalledTimes(1)
     expect(mockClear.mock.calls).toEqual([['user_1']])
+    expect(mockClearSets.mock.calls).toEqual([['athlete_1']])
     expect(mockForget.mock.invocationCallOrder[0]).toBeLessThan(
       mockSignOut.mock.invocationCallOrder[0]
     )

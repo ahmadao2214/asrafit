@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useMutation, useQuery } from 'convex/react'
 import { ConvexError } from 'convex/values'
 import { WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
-import { isSendingKept, landedOf, whenSent, type KeptLog } from '../lib/keptSets'
+import {
+  inTurn,
+  isSendingKept,
+  landedOf,
+  trackSending,
+  whenSent,
+  whenSentFromToday,
+  type KeptLog,
+} from '../lib/keptSets'
 import { keptSets } from '../lib/keptSetsStorage'
 import { hasUnsaved, takeKept } from '../lib/lateSets'
 import { tellNotKept } from '../lib/tellNotKept'
@@ -217,22 +225,12 @@ export function useWorkoutExecution(
   const startedOverRef = useRef(new Map<number, number>())
   /** Lets the next write go: the log is on the rows this screen changed. */
   const onNewRowsRef = useRef(() => {})
-  const writesRef = useRef<Promise<void> | null>(null)
   const conflictsRef = useRef(0)
   const [setConflictCount, setSetConflictCount] = useState(0)
-  /** One write at a time, in the order they were made. */
-  const enqueue = useCallback(<R>(send: () => Promise<R>): Promise<R> => {
-    const pending = writesRef.current ? writesRef.current.then(send) : send()
-    const settled = pending.then(
-      () => {},
-      () => {}
-    )
-    writesRef.current = settled
-    void settled.then(() => {
-      if (writesRef.current === settled) writesRef.current = null
-    })
-    return pending
-  }, [])
+  const enqueue = useCallback(
+    <R>(send: () => Promise<R>) => inTurn(String(sessionId), send),
+    [sessionId]
+  )
   /** A log made on the rows of `version`, on the rows of now. A row that started over since keeps its own. */
   const onRowsNow = useCallback(
     (log: ExerciseCompletion<ExerciseId>[], version: number) =>
@@ -246,7 +244,9 @@ export function useWorkoutExecution(
   // The sets the server may not have, kept on the phone in case the app is closed
   const userId = session?.userId as string | undefined
   const keptRef = useRef<KeptLog | null>(null)
-  /** How many of the kept logs that landed from Today are in this screen's baseline. */
+  /** Logs sent since the baseline without an answer. The server may have them. */
+  const sentRef = useRef<ExerciseCompletion[][]>([])
+  /** How many of the logs that landed from elsewhere are in this screen's baseline. */
   const landedSeenRef = useRef(0)
   const takeLanded = useCallback(() => {
     const landed = landedOf(String(sessionId))
@@ -279,17 +279,31 @@ export function useWorkoutExecution(
       const kept = keptRef.current
       return enqueue(async () => {
         const id = String(sessionId)
-        if (isSendingKept(id)) await whenSent(id)
+        // With nothing ahead of it, it goes at once: the app may be about to close
+        const ahead = whenSent(id)
+        if (ahead) await ahead
         takeLanded()
         try {
           // The rows can change while it waits its turn, and again while it is on its way
           const sentOn = versionRef.current
           const sent = args.exercises && onRowsNow(args.exercises, version)
-          const result = await write({
-            ...args,
-            ...(sent && { exercises: sent }),
-            baseExercises: baseExercisesRef.current,
-          })
+          const base = baseExercisesRef.current
+          const request = write({ ...args, ...(sent && { exercises: sent }), baseExercises: base })
+          if (sent) {
+            sentRef.current = [...sentRef.current, sent]
+            // Corrected while this one waited its turn: what is kept has to know that it is out now
+            const newer = keptRef.current
+            if (userId && newer && JSON.stringify(newer.exercises) !== JSON.stringify(sent)) {
+              keptRef.current = { ...newer, base, sent: sentRef.current }
+              keptSets.keep(userId, keptRef.current, newer).catch(() => undefined)
+            }
+          }
+          const result = await (sent
+            ? trackSending({ sessionId: id, exercises: sent, base }, request)
+            : request)
+          // This one is in the baseline as it is
+          landedSeenRef.current = landedOf(id).length
+          sentRef.current = []
           // `notKept`: another phone finished the workout first, and it took what still fits
           if (sent && (result?.success || result?.notKept)) {
             baseExercisesRef.current = onRowsNow(sent, sentOn)
@@ -298,6 +312,8 @@ export function useWorkoutExecution(
           if (sessionId) tellNotKept(sessionId, result?.notKept)
           return result
         } catch (error) {
+          // Refused, so it isn't there
+          sentRef.current = sentRef.current.slice(0, -1)
           if (error instanceof ConvexError && error.data?.code === WORKOUT_SET_CONFLICT) {
             // What is kept stays: opened again, or from Today, the sets that fit are taken
             setSetConflictCount(++conflictsRef.current)
@@ -306,7 +322,19 @@ export function useWorkoutExecution(
         }
       })
     },
-    [enqueue, onRowsNow, forgetKept, takeLanded, sessionId]
+    [enqueue, onRowsNow, forgetKept, takeLanded, sessionId, userId]
+  )
+
+  // The session's saved order as last seen, to tell a new one saved elsewhere
+  const serverOrderKeyRef = useRef<string | null>(null)
+  /** A move made here that is saved now: the session has it, or a newer one. */
+  const orderSavedRef = useRef<readonly number[] | null>(null)
+  const { acknowledge } = queue
+  const onOrderSaved = useCallback(
+    (order: readonly number[]) => {
+      if (acknowledge(order)) orderSavedRef.current = order
+    },
+    [acknowledge]
   )
 
   const saveProgress = useCallback(
@@ -331,11 +359,8 @@ export function useWorkoutExecution(
     endedRef,
     isOver,
     save: saveProgress,
-    onOrderSaved: queue.acknowledge,
+    onOrderSaved,
   })
-
-  // The session's saved order as last seen, to tell a new one saved elsewhere
-  const serverOrderKeyRef = useRef<string | null>(null)
 
   // Load the queue, the set log and the warm-up from the session, once
   const { load: loadQueue } = queue
@@ -348,7 +373,7 @@ export function useWorkoutExecution(
     let live = true
     void (async () => {
       // Already on its way from Today: what it brings belongs in the log this screen starts from
-      await whenSent(String(sessionId), KEPT_SETS_WAIT_MS)
+      await whenSentFromToday(String(sessionId), KEPT_SETS_WAIT_MS)
       const logs = await keptSets.read(userId)
       if (live) setKept(logs.find((log) => log.sessionId === sessionId) ?? null)
     })()
@@ -364,6 +389,9 @@ export function useWorkoutExecution(
     keptRef.current = kept ?? null
     // One still on its way isn't in what this screen starts from
     landedSeenRef.current = landedOf(String(sessionId)).length
+    // One of an earlier visit can still be on its way, and what is kept be the next in line
+    sentRef.current =
+      kept && isSendingKept(String(sessionId)) ? [...(kept.sent ?? []), kept.exercises] : []
     if (kept && rows?.length === log.length) {
       const late = takeKept(log, kept, rows, session.status !== 'in_progress')
       log = late.exercises
@@ -418,8 +446,9 @@ export function useWorkoutExecution(
     lookedAtRef.current = text
     takeLanded()
     const base = baseExercisesRef.current
-    if (!hasUnsaved(exercises, base)) return forgetKept(keptRef.current)
-    keptRef.current = { sessionId, exercises, base }
+    const sent = sentRef.current
+    if (!hasUnsaved(exercises, base, sent)) return forgetKept(keptRef.current)
+    keptRef.current = { sessionId, exercises, base, ...(sent.length > 0 && { sent }) }
     keptSets.keep(userId, keptRef.current).catch(() => undefined)
   }, [isInitialized, userId, sessionId, lookAtPayload, forgetKept, takeLanded])
 
@@ -600,12 +629,19 @@ export function useWorkoutExecution(
   // An order saved elsewhere while this screen is open (chat, another device)
   // is taken here, keeping the lift in hand and every logged set. Not a move
   // by the athlete here, so it neither ends a pause nor saves. A reorder made
-  // here and still waiting for its save wins: that save writes it.
+  // here and still waiting for its save wins: that save writes it, and once it
+  // has, this looks again (`unsavedOrder`).
   const serverOrder = session?.exerciseOrder as number[] | undefined
   const serverOrderKey = orderKey(serverOrder)
   const { adopt: adoptOrder } = queue
   useEffect(() => {
     if (!isInitialized || endedRef.current || !sessionExercises || rowsChanged) return
+    // Compared with what this phone saved: moved back on another one, the order is the one from
+    // before, as if nothing changed
+    if (orderSavedRef.current) {
+      serverOrderKeyRef.current = orderKey(orderSavedRef.current)
+      orderSavedRef.current = null
+    }
     if (serverOrderKeyRef.current === serverOrderKey) return
     serverOrderKeyRef.current = serverOrderKey
     if (serverOrder === undefined) return
@@ -613,7 +649,16 @@ export function useWorkoutExecution(
       // The adopted queue is the new baseline, not an athlete's move
       queueKeyRef.current = null
     }
-  }, [isInitialized, serverOrder, serverOrderKey, sessionExercises, rowsChanged, adoptOrder])
+  }, [
+    isInitialized,
+    session,
+    serverOrder,
+    serverOrderKey,
+    sessionExercises,
+    rowsChanged,
+    adoptOrder,
+    unsavedOrder,
+  ])
 
   /** "+ Add set": one more open set on the exercise in hand. */
   const { addSet: appendSetTo } = setLog
