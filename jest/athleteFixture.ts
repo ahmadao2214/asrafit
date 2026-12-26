@@ -108,9 +108,10 @@ export async function ownAndKeep(a: Athlete, homeWeights: HomeWeights, keep: str
   return saved
 }
 
-type Log = Record<string, [number, number][]>
+/** Each named lift's sets, as [weight, reps]. Null is a skipped one. */
+export type Log = Record<string, ([number, number] | null)[]>
 
-/** Start a day, log each named lift's sets as [weight, reps], and finish. */
+/** Start a day, log each named lift's sets, and finish. */
 export async function train(a: Athlete, day: number, log: Log) {
   const sessionId = await start(a, day)
   await finish(a, sessionId, log)
@@ -136,12 +137,11 @@ export async function finish(a: Athlete, sessionId: Id<'gpp_workout_sessions'>, 
         ? {
             ...record,
             completed: true,
-            sets: sets.map(([weight, repsCompleted]) => ({
-              weight,
-              repsCompleted,
-              completed: true,
-              skipped: false,
-            })),
+            sets: sets.map((set) =>
+              set
+                ? { weight: set[0], repsCompleted: set[1], completed: true, skipped: false }
+                : { completed: false, skipped: true }
+            ),
           }
         : record
     }),

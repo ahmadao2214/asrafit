@@ -31,7 +31,12 @@ import {
 import { lacksBarbell, loadIsOptional } from './equipmentCatalog'
 import { bodyweightRange, leastReps, mayGoOver, repsRange, type RepsRange } from './gearFit'
 import { fitToOwned, hasWeightsAt, type HomeWeights, type OwnedFit } from './homeWeights'
-import { savedMainRow, type unfittedLoadValidator } from './sessionRows'
+import {
+  plannedSetsIn,
+  savedMainRow,
+  savedRowsByRecord,
+  type unfittedLoadValidator,
+} from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Exercise = Doc<'exercises'>
@@ -130,9 +135,12 @@ function lastIn(session: Session, exercise: Exercise, eachHand: boolean): LastLo
   // Only a home workout saved its warm-up's exercises
   const atHome = snapshot.warmupPrescriptions !== undefined
   if (saved?.eachHand === undefined && atHome && canSwapBarForPair(exercise.slug)) return null
-  const sets: LoggedSet[] = session.exercises
-    .filter((record) => record.exerciseId === exercise._id)
-    .flatMap((record) => record.sets)
+  const records = session.exercises.filter((record) => record.exerciseId === exercise._id)
+  if (records.length === 0) return null
+  const rowOf = savedRowsByRecord(session)
+  const sets: LoggedSet[] = records.flatMap((record) =>
+    plannedSetsIn(rowOf.get(record), record.sets)
+  )
   const row = savedMainRow(session, exercise._id)
   const dose = doseOf(
     row
