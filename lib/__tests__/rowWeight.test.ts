@@ -102,9 +102,9 @@ describe('saving the weights changed from a workout', () => {
     events.reduce<RackSaving>(rackStep, RACK_SAVED)
 
   it('goes out once, and is saved when the answer names what was sent', () => {
-    const sent = after(change(a), { type: 'SEND' })
+    const sent = after(change(a), { type: 'SEND', draft: a })
     expect(sent).toEqual({ is: 'saving', draft: a, since: [saved, a] })
-    expect(rackStep(sent, { type: 'SEND' })).toBe(sent)
+    expect(rackStep(sent, { type: 'SEND', draft: a })).toBe(sent)
     expect(rackStep(sent, { type: 'STORED', draft: a })).toBe(RACK_SAVED)
   })
 
@@ -114,7 +114,7 @@ describe('saving the weights changed from a workout', () => {
   })
 
   it('keeps a change made while an older one was on its way', () => {
-    const changed = after(change(a), { type: 'SEND' }, change(b))
+    const changed = after(change(a), { type: 'SEND', draft: a }, change(b))
     expect(rackStep(changed, { type: 'FAILED', draft: a })).toBe(changed)
     expect(changed).toEqual({ is: 'changing', draft: b, since: [saved, a] })
     // That one arrived: what they change now, they change from it
@@ -125,10 +125,20 @@ describe('saving the weights changed from a workout', () => {
     })
   })
 
+  it('sends what it says, not a change that came just before (regression)', () => {
+    const typed = after(change(a), change(b), { type: 'SEND', draft: a })
+    expect(typed).toEqual({ is: 'changing', draft: b, since: [saved, a] })
+    expect(rackStep(typed, { type: 'SAME', draft: a })).toBe(typed)
+    const both = after(change(a), change(b), { type: 'SEND', draft: a }, { type: 'SEND', draft: b })
+    const heard = rackStep(both, { type: 'STORED', draft: a })
+    expect(heard).toMatchObject({ is: 'saving', draft: b, since: [a, b] })
+    expect(rackStep(heard, { type: 'STORED', draft: b })).toBe(RACK_SAVED)
+  })
+
   it('keeps what failed, to send again', () => {
-    const failed = after(change(a), { type: 'SEND' }, { type: 'FAILED', draft: a })
+    const failed = after(change(a), { type: 'SEND', draft: a }, { type: 'FAILED', draft: a })
     expect(failed).toMatchObject({ is: 'failed', draft: a })
-    expect(rackStep(failed, { type: 'SEND' })).toMatchObject({ is: 'saving', draft: a })
-    expect(after({ type: 'SEND' })).toBe(RACK_SAVED)
+    expect(rackStep(failed, { type: 'SEND', draft: a })).toMatchObject({ is: 'saving', draft: a })
+    expect(after({ type: 'SEND', draft: a })).toBe(RACK_SAVED)
   })
 })
