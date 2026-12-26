@@ -25,12 +25,13 @@ function anyRack(): HomeWeights {
   }
 }
 
-/** Athletes of each age, five workouts each. */
-const ATHLETES = 20
+/** Athletes in each group, five workouts each. Small groups: CI stops a test after 5 s. */
+const ATHLETES = 10
 const LEAST_MAX = { back_squat: 95, bench_press: 65, trap_bar_deadlift: 135 }
 const HOME = { mode: 'home' as const, gear: ['dumbbell', 'kettlebell', 'bench', 'box'] }
 
 const ages = ['14-17', '18-35'] as const
+const groups = ages.flatMap((age) => [1, 2].map((group) => [age, group] as const))
 
 async function anyAthlete(ageGroup: (typeof ages)[number]) {
   const a = await athlete(3)
@@ -73,9 +74,11 @@ async function anyAthlete(ageGroup: (typeof ages)[number]) {
   return { a, rows }
 }
 
-it.each(ages)(
-  'always asks for more after a full workout, and forgives a missed rep: %s',
-  async (age) => {
+it.each(groups)(
+  'always asks for more after a full workout, and forgives a missed rep: %s, group %i',
+  async (age, group) => {
+    // The same athletes in whatever order the tests run
+    seed = group + 100 * ages.indexOf(age)
     const wrong: string[] = []
     const seen = { full: 0, short: 0, missed: 0 }
     for (let i = 0; i < ATHLETES; i++) {
@@ -89,7 +92,8 @@ it.each(ages)(
         for (const { slug, sets, reps, to, lb, plan, max } of now) {
           if (!lb && to === reps) continue
           log[slug] = Array.from({ length: sets }, () => [lb, to])
-          if (random() < 0.25) {
+          // Few rows ask for the coach's reps or fewer, so miss those more often
+          if (random() < (to <= reps ? 0.7 : 0.25)) {
             log[slug][0] = [lb, to - 1]
             short.add(slug)
           }
