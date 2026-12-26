@@ -98,6 +98,7 @@ export const FLOW_DURATION_SECONDS = {
   'whats-new': 30,
   profile: 30,
   'training-days': 40,
+  'home-weights': 45,
   'profile-experience': 30,
   'profile-position': 30,
   'sign-in': 28,
@@ -166,6 +167,7 @@ const EXECUTE_FLOWS = [
 const PROFILE_FLOWS = [
   'app-settings',
   'app-tour',
+  'home-weights',
   'profile',
   'profile-experience',
   'profile-position',
@@ -222,6 +224,7 @@ const ROUTE_FLOW_RULES = [
     flows: [
       'app-settings',
       'app-tour',
+      'home-weights',
       'settings-telemetry',
       'settings-legal',
       'sign-in',
@@ -241,6 +244,11 @@ const ROUTE_FLOW_RULES = [
   {
     match: /^components\/screens\/record\/MaxSheet\.tsx$/,
     flows: ['profile'],
+  },
+  {
+    // Profile's rack of dumbbells and kettlebells.
+    match: /^(components\/equipment\/|lib\/homeRack\.ts$|assets\/images\/equipment\/weights)/,
+    flows: ['home-weights'],
   },
   {
     match:

@@ -1,0 +1,145 @@
+url: ${VERIFY_URL}
+---
+# The dumbbells and kettlebells an athlete owns, from Profile > Training
+# equipment. Home with both picked has a row for each. A slide fills a set of
+# dumbbells, taps pick kettlebells in kilograms, and one Save keeps them all.
+# Reopened, they are still there and can be changed. Gym has neither row.
+# An id with both a testID and a label matches either, so where the words matter
+# the id is the label alone. The sheet grows or shrinks to each page, so a tap
+# waits for it to stand still.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible:
+      id: 'Training equipment, Gym'
+    timeout: 30000
+- tapOn:
+    id: 'profile-equipment|Training equipment, Gym'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-equipment-home|Home'
+    timeout: 15000
+- assertNotVisible:
+    id: 'Dumbbells, .*'
+- tapOn:
+    id: 'profile-equipment-home|Home'
+- tapOn:
+    id: 'profile-equipment-gear-dumbbell|Dumbbells'
+- tapOn:
+    id: 'profile-equipment-gear-kettlebell|Kettlebells'
+- extendedWaitUntil:
+    visible:
+      id: 'Dumbbells, Add weights'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 01-rows
+# Dumbbells: a finger across the first shelf takes 5 to 25, all in pairs.
+- tapOn:
+    id: 'profile-weights-dumbbell|Dumbbells, Add weights'
+- extendedWaitUntil:
+    visible:
+      id: '5 pounds'
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: 33%, 43%
+    end: 67%, 43%
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: profile-weights-rack-touched
+      text: '5–25 lb'
+    timeout: 5000
+- assertVisible:
+    id: '25 pounds, pair'
+- takeScreenshot: 02-dumbbells
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'Kettlebells, Add weights'
+    timeout: 15000
+- waitForAnimationToEnd
+# Kettlebells in kilograms: 16 and 24, one of each.
+- tapOn:
+    id: 'profile-weights-kettlebell|Kettlebells, Add weights'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-weights-unit-kg|kg'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-weights-rack-35|16 kilograms, 35 pounds'
+- tapOn:
+    id: 'profile-weights-rack-53|24 kilograms, 53 pounds'
+- assertVisible:
+    id: '24 kilograms, 53 pounds, one'
+- takeScreenshot: 03-kettlebells
+# Up and down on the rack scrolls the sheet and picks nothing.
+- repeat:
+    while:
+      notVisible:
+        id: 'profile-weights-done|Done'
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 45%
+          duration: 500
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'Kettlebells, 35, 53 lb'
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-equipment-save|Save changes'
+- extendedWaitUntil:
+    notVisible:
+      id: 'profile-equipment-save|Save changes'
+    timeout: 30000
+- assertVisible:
+    id: 'Training equipment, Home'
+# Reopened, both are there. The 5s go, and only that changes.
+- tapOn:
+    id: 'profile-equipment|Training equipment, Home'
+- extendedWaitUntil:
+    visible:
+      id: 'Dumbbells, 5–25 lb'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 04-reopened
+- tapOn:
+    id: 'profile-weights-dumbbell|Dumbbells, 5–25 lb'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-weights-rack-5|5 pounds, pair'
+- tapOn:
+    id: 'profile-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'Dumbbells, 10–25 lb'
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'profile-equipment-save|Save changes'
+- extendedWaitUntil:
+    notVisible:
+      id: 'profile-equipment-save|Save changes'
+    timeout: 30000
+- tapOn:
+    id: 'profile-equipment|Training equipment, Home'
+- extendedWaitUntil:
+    visible:
+      id: 'Dumbbells, 10–25 lb'
+    timeout: 30000
+- assertVisible:
+    id: 'Kettlebells, 35, 53 lb'
+- takeScreenshot: 05-changed
+- runFlow: ../subflows/_evidence-stop.yaml

@@ -197,12 +197,15 @@ export function FeedbackField({
         scrollEnabled={growsOnIOS ? false : undefined}
         textAlignVertical={multiline ? 'top' : 'center'}
         onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         onSelectionChange={
           tracksCaret ? (event) => setCaret(event.nativeEvent.selection.end) : undefined
         }
         maxFontSizeMultiplier={MAX_FONT_SCALE.running}
         {...inputProps}
+        onBlur={(event) => {
+          setFocused(false)
+          inputProps?.onBlur?.(event)
+        }}
         style={{
           minHeight: multiline ? 104 : 48,
           // The stroke grows on focus; the padding gives the point back so text doesn't shift

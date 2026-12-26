@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { type Href, useRouter } from 'expo-router'
-import { useMutation } from 'convex/react'
-import { api } from '../../convex/_generated/api'
 import { ReplayExcludedSurface } from '../../components/ReplayExcludedSurface'
 import { ExperienceSheet } from '../../components/screens/record/ExperienceSheet'
 import { GenderSheet } from '../../components/screens/record/GenderSheet'
@@ -11,7 +9,7 @@ import { PositionSheet } from '../../components/screens/record/PositionSheet'
 import { ProfileScreen } from '../../components/screens/record/ProfileScreen'
 import { ProfileSkeleton } from '../../components/screens/record/ProfileSkeleton'
 import { TrainingDaysSheet } from '../../components/screens/record/TrainingDaysSheet'
-import { TrainingEquipmentSheet } from '../../components/settings/TrainingEquipmentSheet'
+import { ProfileEquipmentSheet } from '../../components/settings/ProfileEquipmentSheet'
 import { useAthleteTheme } from '../../hooks/useAthleteTheme'
 import { useAuth } from '../../hooks/useAuth'
 import { useProfileScreen } from '../../hooks/useProfileScreen'
@@ -26,7 +24,6 @@ export default function ProfilePage() {
   const { user } = useAuth()
   const { program } = useAthleteTheme()
   const equipment = user && program?.equipmentSetup
-  const saveEquipment = useMutation(api.userPrograms.setEquipmentSetup)
   // Whose sheet is open, so a change of account closes it
   const [equipmentFor, setEquipmentFor] = useState<string | null>(null)
 
@@ -106,14 +103,14 @@ export default function ProfilePage() {
               />
             ) : null}
             {user && equipment ? (
-              <TrainingEquipmentSheet
+              <ProfileEquipmentSheet
                 key={user._id}
+                userId={user._id}
                 open={equipmentFor === user._id}
-                value={equipment}
+                equipment={equipment}
                 onClose={() =>
                   setEquipmentFor((current) => (current === user._id ? null : current))
                 }
-                onSave={(next) => saveEquipment({ equipmentSetup: next })}
                 sport={screen.sport}
                 scheme={screen.scheme}
               />

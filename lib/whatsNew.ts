@@ -15,6 +15,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    id: 'home-weights',
+    date: '2026-12-25',
+    title: 'Your own dumbbells and kettlebells',
+    line: 'Train at home? Pick the weights you have in Profile, under Training equipment. Your workouts suggest those.',
+  },
+  {
     id: 'change-a-started-workout',
     date: '2026-12-25',
     title: 'Change a workout as you go',

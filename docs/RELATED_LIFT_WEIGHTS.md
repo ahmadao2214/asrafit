@@ -28,7 +28,7 @@ Two limits: only the last 60 finished workouts are searched for a logged weight,
 
 ## Weights the athlete owns
 
-A home athlete can save the dumbbells and kettlebells they have. Each suggestion, whether an estimate or their own last weight, then becomes one of them. No screen offers this yet, so nobody has any saved.
+A home athlete can save the dumbbells and kettlebells they have, on Profile under Training equipment. Each suggestion, whether an estimate or their own last weight, then becomes one of them.
 
 1. It is the heaviest weight they own at or under the suggestion. Never over it, not even by 5 lb.
 2. A lift with one in each hand needs a pair. A lift held as one weight can use half of a pair.
