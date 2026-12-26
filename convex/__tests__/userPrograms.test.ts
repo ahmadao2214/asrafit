@@ -175,6 +175,46 @@ describe('training equipment', () => {
       (await athlete.query(api.userPrograms.getCurrentProgramState, {}))?.equipmentSetup
     ).toEqual(home)
   })
+
+  it('refuses equipment and weights sent for another account, and takes them without one', async () => {
+    const t = newTest()
+    const { sportId, userId } = await setup(t)
+    const otherId = await t.run((ctx) =>
+      ctx.db.insert('users', {
+        clerkId: 'other',
+        email: 'other@example.com',
+        name: 'Other',
+        createdAt: Date.now(),
+      })
+    )
+    const other = t.withIdentity({ subject: 'other' })
+    await other.mutation(api.userPrograms.completeIntake, {
+      ...intake(sportId),
+      equipmentSetup: home,
+    })
+    const saved = async () => {
+      const program = await other.query(api.userPrograms.getCurrentUserProgram, {})
+      return [program?.equipmentSetup, program?.homeWeights]
+    }
+    const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 as const }] } }
+    const saves = [
+      (expectedUserId?: Id<'users'>) =>
+        other.mutation(api.userPrograms.setEquipmentSetup, {
+          equipmentSetup: gym,
+          expectedUserId,
+        }),
+      (expectedUserId?: Id<'users'>) =>
+        other.mutation(api.userPrograms.setHomeWeights, { homeWeights, expectedUserId }),
+    ]
+
+    // Queued offline by the first athlete, and sent once the other one is signed in
+    for (const save of saves)
+      await expect(save(userId)).rejects.toThrow('This change was for another account.')
+    expect(await saved()).toEqual([home, undefined])
+    // Older builds send no account
+    for (const save of saves) for (const id of [otherId, undefined]) await save(id)
+    expect(await saved()).toEqual([gym, homeWeights])
+  })
 })
 
 describe('season date after intake is redone', () => {

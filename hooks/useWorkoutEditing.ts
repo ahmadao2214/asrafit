@@ -39,8 +39,8 @@ interface Phone {
 
 interface Heading {
   to: EquipmentSetup
-  /** What Home brings back from then on. */
-  homeGear: readonly string[]
+  /** What Home brings back from then on, when they ever chose it. */
+  homeGear?: readonly string[]
 }
 
 const NOTHING_SENT = { visit: null, drafts: [] }
@@ -160,7 +160,7 @@ export function useWorkoutEditing({
     setHeading(null)
   }, [there, heading, ready, isTyping, dispatch, act])
   const setPlace = useCallback(
-    (to: EquipmentSetup, homeGear: readonly string[]) => {
+    (to: EquipmentSetup, homeGear?: readonly string[]) => {
       if (editing && hasPlace(editing, to)) {
         setHeading(null)
         act({ type: 'PLACE', to, homeGear })
@@ -328,10 +328,14 @@ export function useWorkoutEditing({
     isGone: server === null,
     /** The place being loaded, which the place sheet shows as chosen. */
     heading: heading?.to ?? null,
-    /** What Home brings back: the gear last ticked in this workout, else what they saved. */
-    homeGear: [heading?.homeGear, editing?.screen.draft.homeGear, server?.homeGear].find(
-      (gear) => gear?.length
-    ),
+    /**
+     * What Home brings back: the gear last ticked in this workout, also when that is
+     * none, else what they saved. The server says none when nothing is saved.
+     */
+    homeGear:
+      heading?.homeGear ??
+      editing?.screen.draft.homeGear ??
+      (server?.homeGear?.length ? server.homeGear : undefined),
     act,
     setPlace,
     retry: () => sync({ type: 'SEND' }),
