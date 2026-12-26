@@ -137,6 +137,7 @@ export function running(stage: Stage, host: ToyHost): Toy {
   const comeOut = () => {
     outSince = host.now()
     rustle.v += 7
+    host.hit('paper', 3.4)
     shoes.forEach((shoe, i) => {
       if (i !== held) shoe.speed = [0, 0, 2.9 + i * 0.25]
     })
@@ -169,6 +170,9 @@ export function running(stage: Stage, host: ToyHost): Toy {
     let z = shoe.at[2] + shoe.speed[2] * seconds
     if (z < home[2]) {
       z = home[2]
+      // Out of the box, its sole on the floor. In it, only the tissue
+      if (outSince) host.hit('ball', -shoe.speed[2] * 1.2, 1.4)
+      else host.hit('paper', -shoe.speed[2])
       shoe.speed[2] = shoe.speed[2] < -0.7 ? shoe.speed[2] * -0.28 : 0
     }
     shoe.at = [mix(shoe.at[0], home[0], settle), mix(shoe.at[1], home[1], settle), z]
@@ -236,6 +240,7 @@ export function running(stage: Stage, host: ToyHost): Toy {
       grabbedAt = shoes[held].at
       goal = grabbedAt
       rustle.v += 1.5
+      host.hit('paper', outSince ? 0.5 : 1.4)
     },
     move(x, y) {
       const [dx, dy] = finger.move(x, y)
@@ -254,6 +259,7 @@ export function running(stage: Stage, host: ToyHost): Toy {
       if (outSince || !hopped) {
         shoe.speed = [0, 0, 1.5]
         rustle.v += 4
+        if (!outSince) host.hit('paper', 2.2)
         hopped = true
       } else comeOut()
     },

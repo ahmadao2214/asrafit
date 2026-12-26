@@ -101,7 +101,7 @@ export class LapToy extends AthleteToy {
   }
 
   protected step(dt: number): void {
-    const { finger } = this
+    const { finger, strides: before } = this
     const want: [number, number] = [0, 0]
     if (finger && this.phase === 'winding') {
       this.heldFor += dt
@@ -117,6 +117,13 @@ export class LapToy extends AthleteToy {
     const share = 1 - Math.exp(-dt * (this.phase === 'going' ? 26 : 16))
     this.pull = [lerp(this.pull[0], want[0], share), lerp(this.pull[1], want[1], share)]
     if (this.phase === 'going') this.travel(dt)
+    // Each step or stroke, on the spot or on the way
+    if (this.strides > before) this.sounds(0.8 + 0.8 * this.speed)
+  }
+
+  /** How many steps or strokes they have taken: two to a cycle. */
+  private get strides(): number {
+    return Math.floor((2 * this.distance) / this.film.metres)
   }
 
   private travel(dt: number): void {

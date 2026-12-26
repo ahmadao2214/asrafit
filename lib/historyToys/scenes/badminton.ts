@@ -204,10 +204,13 @@ export function badminton(stage: Stage, host: ToyHost): Toy {
   const click = () => {
     lit = !lit
     swing.v += 2.4
+    host.hit('click', 1.6)
   }
   const serve = (q: Vec3) => {
     state = 'air'
     shadeSpeed = q
+    host.hit('pop', 2, 0.8)
+    host.hit('air', lengthOf(q))
     wonAt = host.now()
     host.payoff()
   }
@@ -218,6 +221,7 @@ export function badminton(stage: Stage, host: ToyHost): Toy {
       const mid = apply(chain(translate(...shade), rotateY(lean.x)), [0, 0, -0.2])
       if (state === 'on' && stage.distanceFrom(mid, x, y) < 92) {
         state = 'held'
+        host.hit('paper', 0.5)
         lastFinger = stage.onWall(x, y)
         backFrom = sub(shade, lastFinger)
         goal = shade
@@ -292,6 +296,7 @@ export function badminton(stage: Stage, host: ToyHost): Toy {
         if (shade[2] < 0.155) {
           state = 'down'
           lean.v += 2
+          host.hit('wood', -shadeSpeed[2] * 1.5, 0.6)
         }
       }
       if (state === 'down') {

@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo, Platform } from 'react-native'
+import { AccessibilityInfo, AppState, Platform } from 'react-native'
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import { resetReducedMotionCache } from '../../../hooks/useReducedMotion'
@@ -8,6 +8,7 @@ import { ToyPlay } from '../../../lib/historyToys'
 import { TOYS } from '../../../lib/historyToys/scenes'
 import { STILL_LINE, TOY_WORDS, toyWords } from '../../../lib/historyToys/words'
 import { captureBoundaryError } from '../../../lib/sentry'
+import { speaker } from '../../../lib/toySound'
 import config from '../../../tamagui.config'
 import { HistoryEmptyScreen } from '../../screens/record/HistoryEmptyScreen'
 import { HistoryToy } from '../HistoryToy'
@@ -19,6 +20,9 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 jest.mock('../../../lib/haptics', () => ({ hitFeedback: jest.fn() }))
+jest.mock('../../../lib/toySound', () => ({
+  speaker: { touch: jest.fn(), play: jest.fn(), stop: jest.fn() },
+}))
 jest.mock('../../../lib/sentry', () => ({ captureBoundaryError: jest.fn() }))
 
 // A stand-in for react-native-webgpu, with animation frames the test runs by hand
@@ -131,6 +135,7 @@ const tapTwice = async () => {
 }
 
 let reduceMotion: (on: boolean) => void
+const appState = Object.getOwnPropertyDescriptor(AppState, 'currentState')!
 beforeEach(() => {
   jest.clearAllMocks()
   resetReducedMotionCache()
@@ -155,7 +160,10 @@ beforeEach(() => {
     },
   })
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => {
+  jest.restoreAllMocks()
+  Object.defineProperty(AppState, 'currentState', appState)
+})
 
 it('is one picture to a screen reader, named for the scene', async () => {
   await open()
@@ -197,6 +205,53 @@ it('buzzes once and says so when the joke lands, and holds the page only under a
   expect(told.onState.mock.calls).toEqual([['landed'], ['waiting']])
   expect(hitFeedback).toHaveBeenCalledTimes(1)
 })
+
+it('opens in silence, and is heard only from a touch on', async () => {
+  await open()
+  await run(2)
+  expect(speaker.touch).not.toHaveBeenCalled()
+  expect(speaker.play).not.toHaveBeenCalled()
+  touch('responderGrant')
+  expect(speaker.touch).toHaveBeenCalledTimes(1)
+  touch('responderRelease')
+  // A browser lets a page start its sound only once the finger lifts
+  expect(speaker.touch).toHaveBeenCalledTimes(2)
+  await tapTwice()
+  expect(speaker.play).toHaveBeenCalled()
+})
+
+it.each(['another screen', 'the background', 'leaving'])(
+  'goes silent at once for %s, with a finger still on it',
+  async (where) => {
+    let change = () => {}
+    const listening = jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+      _event: string,
+      listener: () => void
+    ) => {
+      change = listener
+      return { remove: () => {} }
+    }) as never)
+    const view = await open()
+    expect(listening).toHaveBeenCalled()
+    await run(0.2)
+    touch('responderGrant')
+    await run(0.1)
+    jest.mocked(speaker.stop).mockClear()
+    jest.mocked(speaker.play).mockClear()
+    if (where === 'leaving') view.unmount()
+    else if (where === 'another screen') {
+      mockFocus.value = false
+      view.rerender(toy())
+    } else {
+      Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true })
+      await act(async () => change())
+    }
+    await flush()
+    expect(speaker.stop).toHaveBeenCalled()
+    await run(3)
+    expect(speaker.play).not.toHaveBeenCalled()
+  }
+)
 
 it('changes the line on History empty while the joke stands', async () => {
   const { opening, payoff } = TOY_WORDS.running

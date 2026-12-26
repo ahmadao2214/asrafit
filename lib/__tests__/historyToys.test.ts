@@ -59,6 +59,8 @@ const FEW = 5
 
 function playing(id: ToyId, calm: boolean, drawOneIn = 1, size = SIZE) {
   const heard: string[] = []
+  /** How many of its hits have made a sound. */
+  const sounds = { count: 0 }
   let oneIn = drawOneIn
   let frames = 0
   /** The last frame was drawn, not skipped. */
@@ -79,6 +81,7 @@ function playing(id: ToyId, calm: boolean, drawOneIn = 1, size = SIZE) {
   const play = new ToyPlay(make, size, 'chalkboard', calm, {
     onPayoff: () => heard.push('payoff'),
     onRest: () => heard.push('rest'),
+    onSound: () => sounds.count++,
   })
   /** Something is nowhere, or its shape changed again after it was drawn, so both would look alike. */
   const broken = () =>
@@ -130,7 +133,7 @@ function playing(id: ToyId, calm: boolean, drawOneIn = 1, size = SIZE) {
       run(1.4, () => heard.length > before)
     }
   }
-  return { play, heard, meshes, run, wait, settle, touch, land, seen: () => drawn }
+  return { play, heard, sounds, meshes, run, wait, settle, touch, land, seen: () => drawn }
 }
 
 describe('the scenes on History empty', () => {
@@ -276,21 +279,27 @@ describe('the scenes on History empty', () => {
   })
 
   it.each(ALL_TOYS)(
-    '%s lands its joke once, puts itself back, rests after about a minute, and wakes',
+    '%s lands its joke once, with sound, puts itself back, rests after about a minute, and wakes',
     (id) => {
-      const { play, heard, meshes, run, wait, settle, touch, land } = playing(id, false)
+      const { play, heard, sounds, meshes, run, wait, settle, touch, land } = playing(id, false)
       run(0.5)
       expect(heard).toEqual([])
+      expect(sounds.count).toBe(0)
       expect(play.pace).toBe('waiting')
       land()
       expect(heard).toEqual(['payoff'])
+      expect(sounds.count).toBeGreaterThan(0)
       expect(play.pace).toBe('playing')
       wait(40, () => heard.length > 1)
       wait(4)
       const made = meshes.size
       land()
       wait(40, () => heard.length > 3)
+      // What moves by itself after that is silent
+      wait(6)
+      const { count } = sounds
       settle(75)
+      expect(sounds.count).toBe(count)
       // It didn't go off again by itself, and playing it again made no new mesh
       expect(heard).toEqual(['payoff', 'rest', 'payoff', 'rest'])
       expect(meshes.size).toBe(made)
@@ -649,6 +658,19 @@ describe('the scenes on History empty', () => {
     expect(play.held).toBe(true)
     play.up(1)
     expect(play.held).toBe(false)
+  })
+
+  it('makes no sound when the system takes the finger away, until the next touch', () => {
+    const { play, sounds, run, touch } = playing('martial-arts/striking', false)
+    play.down(1, SIZE.width / 2, SIZE.height * 0.45)
+    run(0.05)
+    const { count } = sounds
+    play.cancel()
+    run(3)
+    expect(sounds.count).toBe(count)
+    touch([[0.5, 0.45]])
+    run(1)
+    expect(sounds.count).toBeGreaterThan(count)
   })
 
   it('has laundry that hangs the way the cloth settles', () => {

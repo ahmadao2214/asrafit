@@ -7,12 +7,15 @@ import { hitFeedback, selectionFeedback } from '../../lib/haptics'
 import { SofaPlay } from '../../lib/liveMoves/sofaPlay'
 import { streakColors } from '../../lib/streakPicture'
 import { LiveAthlete } from '../exercise-figure/LiveAthlete'
-import { NO_SCROLL, pictureTouches } from '../pictureTouches'
+import { NO_SCROLL, pictureTouches, type Fingers } from '../pictureTouches'
 import { PenCanvas } from './PenCanvas'
 import type { StreakPictureProps } from './StreakPicture'
 import { useAthleteReady, usePlaying } from './usePlaying'
+import { useToySound } from './useToySound'
 
 const SMALL_OVERSIZE = 2
+/** How fast its cushions seem to land, in metres a second, and how big it is, for the sound. */
+const THUD = { light: 1.6, strong: 4, size: 1.6 }
 
 /**
  * The General Fitness streak: two athletes carry a sofa with a seat for every week, up to ten.
@@ -45,6 +48,8 @@ export function SofaPicture({
   // Goes up when the play broke: then there is a new one, at rest
   const [broken, onBroken] = useReducer((times: number) => times + 1, 0)
   const moves = grow && !reduced && !broken
+  // Before `usePlaying`: a finger taken off on leaving must find it silent
+  const sound = useToySound()
   const {
     weeks,
     fire,
@@ -58,9 +63,13 @@ export function SofaPicture({
         athlete,
         { width, height, small },
         moves,
-        (strong) => (strong ? hitFeedback() : selectionFeedback())
+        (strong) => {
+          if (strong) hitFeedback()
+          else selectionFeedback()
+          sound.hit('soft', strong ? THUD.strong : THUD.light, THUD.size)
+        }
       ),
-    [weeks, fire, trained, toKeep, athlete, width, height, small, moves, reduced, broken]
+    [weeks, fire, trained, toKeep, athlete, width, height, small, moves, sound, reduced, broken]
   )
   // An iPhone scrolls the page under a finger unless it is told not to
   const hold = room?.hold
@@ -78,6 +87,25 @@ export function SofaPicture({
     wake()
   }
 
+  const fingers: Fingers = {
+    // A touch is reported twice, and only the finger that holds the sofa counts for the sound
+    down: (...touch) => {
+      const { held } = play
+      play.down(...touch)
+      if (!held && play.held) sound.touch()
+    },
+    move: (...touch) => play.move(...touch),
+    up: (id) => {
+      const { held } = play
+      play.up(id)
+      if (held && !play.held) sound.lift()
+    },
+    cancel: () => {
+      sound.hush()
+      play.cancel()
+    },
+  }
+
   const canvas = { width, height }
   const playable = !small && !reduced
   return (
@@ -85,7 +113,7 @@ export function SofaPicture({
     <View
       style={[canvas, { marginLeft: -play.spare }, playable && NO_SCROLL]}
       pointerEvents={playable ? 'box-only' : 'none'}
-      {...(playable ? pictureTouches(() => (again.current ? play : null), touched) : null)}
+      {...(playable ? pictureTouches(() => (again.current ? fingers : null), touched) : null)}
       testID="streak-sofa"
     >
       <PenCanvas {...canvas} drawRef={drawRef} />

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { useReducedMotion as useStartupReducedMotion } from 'react-native-reanimated'
+import { useOutOfSight } from '../../hooks/useOutOfSight'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import { useScreenFocused } from '../../hooks/useScreenFocused'
 import { hitFeedback } from '../../lib/haptics'
 import { toyId, toySport, toyWords } from '../../lib/historyToys/words'
 import { captureBoundaryError } from '../../lib/sentry'
 import type { Scheme } from '../../lib/sportTokens'
+import { speaker } from '../../lib/toySound'
 import { ExerciseFigure } from '../exercise-figure/ExerciseFigure'
 import { loadWebGPU } from '../exercise-figure/loadWebGPU'
 import { LanesMark } from '../loading/LanesMark'
@@ -124,6 +126,7 @@ function PlayedToy({
           tell.current.onState('landed')
         },
         onRest: () => tell.current.onState('waiting'),
+        onSound: speaker.play,
       })
     } catch (error) {
       report(error)
@@ -144,6 +147,13 @@ function PlayedToy({
     play?.cancel()
     tell.current.onHeld(false)
   }, [focused, play])
+  // Heard only while it is seen: not from another screen, and not from the background
+  useOutOfSight(
+    useCallback(() => {
+      play?.hush()
+      speaker.stop()
+    }, [play])
+  )
 
   /** Moves the scene on to `seconds` on the host's clock, which starts again after each rest. */
   const hostTime = useRef(0)
@@ -173,9 +183,16 @@ function PlayedToy({
     }
   }
   const fingers: Fingers = {
-    down: (id, x, y) => safely(() => play.down(id, x, y)),
+    down: (id, x, y) => {
+      speaker.touch()
+      safely(() => play.down(id, x, y))
+    },
     move: (id, x, y) => safely(() => play.move(id, x, y)),
-    up: (id) => safely(() => play.up(id)),
+    up: (id) => {
+      // A browser counts a touch only once it lifts
+      speaker.touch()
+      safely(() => play.up(id))
+    },
     cancel: () => safely(() => play.cancel()),
   }
   const touched = () => {

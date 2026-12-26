@@ -170,6 +170,8 @@ export function volleyball(stage: Stage, host: ToyHost): Toy {
   let pulledSideways = 0
   let wonAt = 0
   let rising = false
+  /** The ball lies in the net. */
+  let inNet = true
   let taps = 0
   let capOffAt = -1
   let capBackAt = -1
@@ -192,6 +194,7 @@ export function volleyball(stage: Stage, host: ToyHost): Toy {
     camera: { yaw: -0.3, pitch: 0.3, middle: [0, 0, 0.72], width: 1.66, height: 1.75 },
     down(x, y) {
       hand = { x, y }
+      host.hit('net', 0.7)
     },
     move(x, y) {
       if (!hand) return
@@ -202,6 +205,7 @@ export function volleyball(stage: Stage, host: ToyHost): Toy {
     up() {
       if (!hand) return
       hand = null
+      host.hit('net', 1.2 + pulled * 9)
       if (pulled < 0.02 && !wonAt) taps++
       if (pulled > 0.11 || taps > 2) {
         taps = 0
@@ -223,6 +227,11 @@ export function volleyball(stage: Stage, host: ToyHost): Toy {
       for (let n = 0; n < 2; n++) {
         const floorZ = TOP - REST + r
         const touching = ballHeight.x <= TOP - sag.x + r + 0.004
+        if (touching && !inNet) {
+          host.hit('ball', -ballHeight.v)
+          host.hit('net', -ballHeight.v)
+        }
+        inNet = touching
         if (hand) {
           springTo(ballHeight, floorZ - pulled, 260, 28, h)
           sag.x = TOP + r - ballHeight.x

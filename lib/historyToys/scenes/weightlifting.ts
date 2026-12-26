@@ -189,6 +189,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       if (Math.abs(y - by) < 30 || plucked < 0) {
         if (Math.abs(y - by) < 90) {
           plucked = -1
+          host.hit('metal', 0.8, 1.6)
           const w = stage.onWall(x, y)
           held = { x: clamp(w[0], -0.9, 0.9), z0: barHeight, y0: y, goal: barHeight }
         } else {
@@ -226,6 +227,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       tilt = clamp(tilt + tiltSpeed * h, -0.12, 0.12)
       if (barHeight < HOOK) {
         if (barSpeed < -0.5) {
+          host.hit('metal', -barSpeed * 1.2, 2)
           tiltSpeed += barSpeed * 0.35
           if (scaredAt === 0) scaredAt = now
         }
@@ -269,6 +271,7 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
             const l = lengthOf(d) || 1e-6
             if (l > s.d * 2.1 + 0.02) {
               s.on = false
+              host.hit('grass', 0.8, 0.6)
               continue
             }
             if (l < s.d) continue
@@ -284,7 +287,10 @@ export function weightlifting(stage: Stage, host: ToyHost): Toy {
       if (barHeight > HOOK + 0.22 && !cleared) tearing = true
       if (tearing) {
         for (const s of strands) {
-          if (s.on && Math.random() < 0.1) s.on = false
+          if (s.on && Math.random() < 0.1) {
+            s.on = false
+            host.hit('grass', 0.8, 0.6)
+          }
         }
       }
       // A loose strand is gone once it has fallen past the floor

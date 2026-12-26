@@ -12,6 +12,7 @@ import type { StreakLook } from '../look'
 import { REST, SETTLE } from '../play'
 import { HEAT, drawBursts, drawRays, hotColors, leap, older, type Burst } from './effects'
 import { flingOf, turnTo, type Sample } from './fling'
+import { STREAK_SOUNDS, type HitHeard } from './sounds'
 import { NO_BODY, NO_NUDGE, STEP, Shake, TAP_POINTS, TAP_SECONDS } from './toy'
 import type { Nudge, Reach, Room, Toy } from './toy'
 
@@ -55,6 +56,8 @@ const FEEL: Partial<Record<SportSlug, Partial<Feel>>> = {
 }
 
 const GRAVITY = 1750
+/** Only for how hard a hit sounds. */
+const POINTS_PER_METRE = 225
 /** It goes back by itself after lying still this long, or this long after the last touch. */
 const LIES = 0.55
 const LONGEST = 7
@@ -178,7 +181,8 @@ export class BallToy implements Toy {
     private readonly box: PictureBox,
     private readonly colors: StreakColors,
     /** Something hit something. */
-    private readonly felt: (strong: boolean) => void
+    private readonly felt: (strong: boolean) => void,
+    private readonly heard: HitHeard
   ) {
     this.feel = { ...USUAL, ...FEEL[sport] }
     const { floor, radius, rest, dropped } = placeOf(box, look)
@@ -264,13 +268,23 @@ export class BallToy implements Toy {
     this.letGo()
     this.warm(1)
     this.felt(false)
-    if (held.moved < TAP_POINTS && at - held.since < TAP_SECONDS) return this.bat(held.from[0])
+    if (held.moved < TAP_POINTS && at - held.since < TAP_SECONDS) {
+      this.heard(...this.sound(2.4))
+      return this.bat(held.from[0])
+    }
     const [vx, vy] = flingOf(held.path, at)
     const speed = Math.hypot(vx, vy)
     const share = Math.min(1, (this.box.width * 16) / (speed || 1))
     this.vx = vx * share
     this.vy = vy * share
     this.spin = this.vx / 42
+    this.heard('air', speed / POINTS_PER_METRE)
+  }
+
+  /** Its own sound, at so many metres a second. */
+  private sound(speed: number): Parameters<HitHeard> {
+    const [sound, size] = STREAK_SOUNDS[this.sport]
+    return [sound, speed, size]
   }
 
   cancel(): void {
@@ -533,6 +547,7 @@ export class BallToy implements Toy {
     this.squash = Math.max(this.squash, this.feel.give * (0.5 + share * 1.1))
     this.squashAngle = angle
     this.felt(share > 0.75)
+    this.heard(...this.sound(speed / POINTS_PER_METRE))
     const random = seeded(Math.round(this.time * 1000))
     for (let i = 0; i < Math.round(4 + share * 12); i++) {
       const way = angle + (random() - 0.5) * 2.6

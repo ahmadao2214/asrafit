@@ -262,6 +262,7 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
     wonAt = now
 
     host.payoff()
+    host.hit('wood', 2 + power)
     boardHeight.v = 2.4
     const B = board()
     for (const b of snacks) {
@@ -295,6 +296,7 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
     up() {
       if (!hand) return
       const far = liftTo
+      host.hit('wood', 0.8, 0.8)
       const now = host.now()
       const tap = hand.m < 8
       hand = null
@@ -302,6 +304,7 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
       leanTo = 0
       if (wonAt) {
         if (bounce) bounce.v = Math.max(bounce.v, 1.5)
+        host.hit('plastic', 1.5)
         boardHeight.v += 0.4
         return
       }
@@ -321,6 +324,7 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
       springTo(tipForward, liftTo * 0.35, 160, c, h)
       if (boardHeight.x < TH + 0.01) {
         boardHeight.x = TH + 0.01
+        host.hit('wood', -boardHeight.v * 1.5)
         boardHeight.v = Math.abs(boardHeight.v) * 0.2
       }
       for (const b of snacks) {
@@ -328,10 +332,12 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
         b.hop.x += b.hop.v * h
         if (b.hop.x < 0) {
           b.hop.x = 0
+          host.hit('wood', -b.hop.v, 0.45)
           b.hop.v = 0
         }
         if (b.loose && !backSince) {
           b.loose.step(h, 6, 0.6)
+          host.hit('soft', b.loose.thud, 0.6)
           b.a += b.spin * h
           if (b.loose.p[2] <= 0.005) b.spin *= 1 - 8 * h
           // what lands on the paddle slides off it
@@ -369,7 +375,7 @@ export function pickleball(stage: Stage, host: ToyHost): Toy {
           const s = -bounce.v
           if (s > 0.35) {
             boardHeight.v -= s * 0.12
-
+            host.hit('plastic', s * 1.3)
             bounce.v = s * (host.calm ? 0.4 : 0.8)
           } else {
             bounce.v = 0

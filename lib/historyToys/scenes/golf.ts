@@ -221,8 +221,11 @@ export function golf(stage: Stage, host: ToyHost): Toy {
     if (power > 0.75) {
       shotAt = now
       shotFrom = top()
+      host.hit('wood', 4, 0.45)
+      host.hit('air', 3)
     } else {
       hopSpeed = 1.1 + power * 1.8
+      host.hit('pop', hopSpeed)
     }
   }
   return {
@@ -230,6 +233,7 @@ export function golf(stage: Stage, host: ToyHost): Toy {
     down(_x: number, y: number) {
       heldY = y
       pressed = 0.16
+      host.hit('soft', 0.8)
     },
     move(_x: number, y: number) {
       if (heldY !== null) pressed = clamp(0.16 + (y - heldY) / 200, 0.1, 0.5)
@@ -258,6 +262,7 @@ export function golf(stage: Stage, host: ToyHost): Toy {
             hop = 0
             if (hopSpeed < -0.9) {
               squash.v += -hopSpeed * 1.7
+              host.hit('soft', -hopSpeed * 1.4, 0.7)
               hopSpeed *= -0.42
             } else {
               hopSpeed = 0
@@ -275,6 +280,10 @@ export function golf(stage: Stage, host: ToyHost): Toy {
           hop = 0
           hopSpeed = 0
           flagWave.v = host.calm ? 0 : 9
+          // Into the cup, against its side, and to the bottom
+          host.hit('plastic', 3)
+          host.after(95, () => host.hit('plastic', 1.6, 1.3))
+          host.after(170, () => host.hit('plastic', 0.8, 1.5))
           host.payoff()
         }
       }

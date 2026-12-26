@@ -304,6 +304,8 @@ export function softball(stage: Stage, host: ToyHost): Toy {
   const burst = (now: number, power: number) => {
     wonAt = now
     lid.v = 9
+    host.hit('metal', 2.6, 1.8)
+    host.hit('pop', 3, 1.4)
     if (!host.calm) flap.v = -1.3
     host.payoff()
     balls.forEach((b, i) => {
@@ -326,6 +328,7 @@ export function softball(stage: Stage, host: ToyHost): Toy {
     down(x, y) {
       if (backSince) return
       hand = { y, t: host.now() }
+      host.hit('soft', 1.4)
       pressTo = 0.55
       const p = stage.onFloor(x, y, H0 + 0.1)
       const q = Math.hypot(p[0], p[1])
@@ -368,6 +371,7 @@ export function softball(stage: Stage, host: ToyHost): Toy {
         lid.x += lid.v * h
         if (lid.x < 0) {
           if (lid.v < -1) {
+            host.hit('metal', -lid.v * 0.6, 1.8)
             press.v += 2.5
           }
           lid.x = 0
@@ -386,6 +390,7 @@ export function softball(stage: Stage, host: ToyHost): Toy {
         }
         if (backSince || now < b.due) return
         b.step(h, 6, 0.6)
+        host.hit('leather', b.thud, 0.7)
         const p = b.p
         const q = Math.hypot(p[0], p[1])
         const min = RT + r

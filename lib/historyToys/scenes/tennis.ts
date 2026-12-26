@@ -184,6 +184,7 @@ export function tennis(stage: Stage, host: ToyHost): Toy {
     b.on = false
     b.v = v
     z.v += 0.25
+    host.hit('pop', 1.6)
   }
   return {
     camera: {
@@ -212,6 +213,7 @@ export function tennis(stage: Stage, host: ToyHost): Toy {
       }
       z.v += 1.3
       jump.v += 1.2
+      host.hit('wood', 1)
       roll.v += hops % 2 ? 1.2 : -1.2
       hops++
       const i = [1, 0, 2, 3].find((k) => balls[k].on)
@@ -248,6 +250,7 @@ export function tennis(stage: Stage, host: ToyHost): Toy {
       jump.x += jump.v * h
       if (jump.x < 0) {
         jump.x = 0
+        host.hit('wood', -jump.v * 1.6, 1.6)
         jump.v = jump.v < -0.6 ? -jump.v * 0.3 : 0
       }
       // no leg goes through the floor
@@ -269,6 +272,7 @@ export function tennis(stage: Stage, host: ToyHost): Toy {
           return
         }
         b.step(h, 6.4, 0.56)
+        host.hit('ball', b.thud, 0.7)
         b.p[1] = clamp(b.p[1], -0.28, 0.62)
       })
       // loose balls keep out of each other

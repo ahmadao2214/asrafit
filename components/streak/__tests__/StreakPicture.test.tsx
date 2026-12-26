@@ -40,6 +40,14 @@ jest.mock('../../../lib/haptics', () => ({
   selectionFeedback: () => mockTick(),
 }))
 
+const mockSpeaker = { touch: jest.fn(), play: jest.fn(), stop: jest.fn() }
+jest.mock('../../../lib/toySound', () => ({
+  ...jest.requireActual<typeof import('../../../lib/toySound')>('../../../lib/toySound'),
+  get speaker() {
+    return mockSpeaker
+  },
+}))
+
 import { StreakPicture } from '../StreakPicture'
 import type { ToyRoom } from '../useToy'
 
@@ -187,9 +195,9 @@ describe('the sofa, in General Fitness', () => {
   const sofa = (props: Partial<React.ComponentProps<typeof StreakPicture>> = {}) =>
     picture({ sport: 'general-fitness', ...props })
   const carriers = () => mockCarriers.mock.lastCall![0]
-  const finger = (name: string, y: number, timestamp: number) =>
+  const finger = (name: string, y: number, timestamp: number, identifier = 1) =>
     fireEvent(screen.getByTestId('streak-sofa'), name, {
-      nativeEvent: { changedTouches: [{ identifier: 1, locationX: 195, locationY: y, timestamp }] },
+      nativeEvent: { changedTouches: [{ identifier, locationX: 195, locationY: y, timestamp }] },
     })
   beforeEach(() => {
     mockGpu.on = true
@@ -257,6 +265,36 @@ describe('the sofa, in General Fitness', () => {
     expect(carriers().live).toBe(false)
   })
 
+  it('is heard from a finger and not from its own move', () => {
+    render(sofa({ grow: true }))
+    act(() => carriers().onShown())
+    wait(8000)
+    expect(mockSpeaker.play).not.toHaveBeenCalled()
+    finger('responderGrant', 200, 8000)
+    finger('responderStart', 200, 8000)
+    finger('responderRelease', 200, 8060)
+    wait(1500)
+    expect(mockSpeaker.play).toHaveBeenCalled()
+  })
+
+  it('takes only the finger that holds it for the sound, not the tap of a second one', () => {
+    render(sofa())
+    act(() => carriers().onShown())
+    finger('responderGrant', 200, 0)
+    finger('responderStart', 200, 0)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(1)
+    wait(500)
+    finger('responderStart', 220, 500, 2)
+    finger('responderEnd', 220, 560, 2)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(1)
+    wait(1500)
+    finger('responderEnd', 200, 2060)
+    finger('responderRelease', 200, 2060)
+    expect(mockSpeaker.touch).toHaveBeenCalledTimes(2)
+    wait(1500)
+    expect(mockSpeaker.play).toHaveBeenCalled()
+  })
+
   it('is not felt when its screen is left in the middle of a long press', () => {
     const { rerender } = render(sofa())
     act(() => carriers().onShown())
@@ -265,8 +303,10 @@ describe('the sofa, in General Fitness', () => {
     mockHit.mockClear()
     mockTick.mockClear()
     mockFocused.value = false
+    mockSpeaker.play.mockClear()
     rerender(sofa())
     expect([mockHit.mock.calls.length, mockTick.mock.calls.length]).toEqual([0, 0])
+    expect(mockSpeaker.play).not.toHaveBeenCalled()
   })
 
   it('is at rest once Reduce Motion is turned on with a finger on it', () => {
@@ -336,6 +376,31 @@ describe('playing with it', () => {
     rest()
     expect(draws()).toBe(false)
   })
+
+  it.each(['basketball', 'wrestling'] as const)(
+    'is heard only from a finger, and not from another screen: %s',
+    (sport) => {
+      const { rerender } = render(picture({ sport, grow: true }))
+      wait(6000)
+      expect(mockSpeaker.touch).not.toHaveBeenCalled()
+      expect(mockSpeaker.play).not.toHaveBeenCalled()
+      finger('responderGrant', 6000)
+      finger('responderRelease', 6060)
+      wait(1500)
+      expect(mockSpeaker.touch).toHaveBeenCalledTimes(2)
+      expect(mockSpeaker.play).toHaveBeenCalled()
+      rest()
+      finger('responderGrant', 30_000)
+      wait(1000)
+      mockSpeaker.play.mockClear()
+      mockSpeaker.stop.mockClear()
+      mockFocused.value = false
+      rerender(picture({ sport, grow: true }))
+      expect(mockSpeaker.stop).toHaveBeenCalled()
+      wait(3000)
+      expect(mockSpeaker.play).not.toHaveBeenCalled()
+    }
+  )
 
   it('answers a finger on an athlete too', () => {
     render(picture({ sport: 'wrestling', streak: FIRST }))

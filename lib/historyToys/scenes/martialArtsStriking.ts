@@ -269,6 +269,9 @@ export function martialArtsStriking(stage: Stage, host: ToyHost): Toy {
     s.leftAt = host.now() + wait
     s.from = from
     s.v = add(mul(sub(s.land, from), 1 / s.flight), [0, 0, (G * s.flight) / 2])
+    host.after(wait + s.flight * 1000, () =>
+      s === party ? host.hit('paper', 1.6) : host.hit('plastic', G * s.flight * 0.35, 0.5)
+    )
   }
   /** Lets some out. They leave one after another, from wherever the bag has swung to by then. */
   const drop = (count: number, gap: number) => {
@@ -288,6 +291,8 @@ export function martialArtsStriking(stage: Stage, host: ToyHost): Toy {
     if (backSince) return
     touchedAt = host.now()
     const strength = host.calm ? 0.25 : force
+    host.hit('leather', 4 * strength, 1.5)
+    host.hit('metal', 1.1 * strength)
     push(swing, side * 3 * strength, PULL, 2.2)
     push(trail, -side * 4 * strength, TRAIL_PULL, 4)
     push(twist, side * 2.2 * strength, TWIST_PULL, 2.2)
@@ -298,6 +303,7 @@ export function martialArtsStriking(stage: Stage, host: ToyHost): Toy {
     lid.v += 5 * strength
     if (hits < 3) return drop(hits === 1 ? 1 : 2, 60)
     burstAt = host.now()
+    host.hit('paper', 3.5)
     host.payoff()
     throwIt(party, apply(onHead(onBag()), [0, 0, 0]))
     drop(sweets.length - LATE - next, 34)

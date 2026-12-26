@@ -236,6 +236,9 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
   const hit = (now: number) => {
     mode = 'out'
     wonAt = now
+    host.hit('leather', 3)
+    host.hit('wood', 4)
+    host.after(60, () => host.hit('wood', 2.4, 0.45))
     host.payoff()
     const c = host.calm
     stump.v = c ? [0.5, 0.5, 0.9] : [0.45, 0.42, 2.7]
@@ -262,6 +265,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
     down(x, y) {
       if (mode === 'out') {
         lift.v = 0.7
+        host.hit('china', 0.8)
         tilt.v += 1.2
         slosh.v += 2
         return
@@ -279,6 +283,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
         grabbedY = y
         liftTo = 0
         slosh.v += 1.5
+        host.hit('china', 0.7)
         tilt.v += 0.8
         return
       }
@@ -316,6 +321,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
         lift.x += lift.v * h
         if (lift.x < 0) {
           if (lift.v < -0.5) {
+            host.hit('china', -lift.v * 1.3)
             tilt.v += lift.v * 0.7
             slosh.v += 1.6
           }
@@ -335,6 +341,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
       }
       if (mode === 'out') {
         ball.step(h, 6, 0.7)
+        host.hit('leather', ball.thud, 0.7)
         ball.p[1] = Math.max(-0.45, ball.p[1])
         const rest = -0.4 + rs + 0.4 * Math.abs(Math.cos(stump.a))
         stump.yaw += (1.15 - stump.yaw) * Math.min(1, h * 5)
@@ -343,6 +350,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
           stump.p = add(stump.p, mul(stump.v, h))
           stump.a += stump.w * h
           if (stump.p[2] < rest && stump.v[2] < 0) {
+            host.hit('wood', -stump.v[2], 1.3)
             stump.v = [0, 0, 0]
             stump.w = 0
             landedAngle = stump.a
@@ -358,6 +366,7 @@ export function cricket(stage: Stage, host: ToyHost): Toy {
           b.a += b.w * h
           if (b.p[2] < 0.02) {
             b.p[2] = 0.02
+            host.hit('wood', -b.v[2] * 0.6, 0.45)
             b.v = [0, 0, 0]
             b.a = Math.round(b.a / PI) * PI + b.s * 0.4
           }

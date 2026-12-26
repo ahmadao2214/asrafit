@@ -252,6 +252,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
     looseSince = 0
     joy = 1
     way = from[0] >= 0 ? 1 : -1
+    host.hit('air', 3.4)
   }
   const flight = (now: number) => clamp((now - thrownAt) / 1000 / T1)
   // it turns to watch, jumps, catches, and comes back round
@@ -288,6 +289,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
       dragged = [0, 0, 0]
       joy = 1
       hop.v += host.calm ? 0 : 0.9
+      host.hit('plastic', 0.7, 1.3)
       earFlop.v += 3
     },
     move(x: number, y: number) {
@@ -305,6 +307,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
         throwFrom = sub(p, m)
         looseDisc = p
         throwFrom[1] -= 0.1
+        host.hit('pop', 1.8)
         hop.v += 1.6
       }
     },
@@ -341,6 +344,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
         const t = flight(now)
         if (!caught && (t > 0.57 || host.calm)) {
           caught = true
+          host.hit('plastic', 3, 1.3)
           host.payoff()
           wonAt = now
           earFlop.v += 5
@@ -348,6 +352,7 @@ export function ultimate(stage: Stage, host: ToyHost): Toy {
         if (t >= 1) {
           thrownAt = 0
           hop.v = 0.5
+          host.hit('soft', 1.6)
           earFlop.v += 4
         }
       }

@@ -2,6 +2,7 @@ import type { Pen } from '../boardInk'
 import { hasBall } from '../streakPicture/ball'
 import { boundsOf } from '../streakPicture/bounds'
 import { flingOf, type Sample } from '../streakPicture/toy/fling'
+import { STREAK_SOUNDS, type HitHeard } from '../streakPicture/toy/sounds'
 import { ALL_SPORTS, type SportSlug } from '../sportTokens'
 import { createMoveFigure } from '../streakPicture/figure'
 import {
@@ -25,9 +26,14 @@ const LOOKS: Readonly<Record<string, StreakLook>> = {
 }
 const BALLS = ALL_SPORTS.filter(hasBall)
 
-const make = (sport: SportSlug, look: StreakLook, felt: (strong: boolean) => void = () => {}) => {
+const make = (
+  sport: SportSlug,
+  look: StreakLook,
+  felt: (strong: boolean) => void = () => {},
+  heard?: HitHeard
+) => {
   const figure = moveOf(sport) && createMoveFigure(sport, 'standard')
-  const toy = streakToy({ sport, look, box: BOX, colors: COLORS, figure, felt })
+  const toy = streakToy({ sport, look, box: BOX, colors: COLORS, figure, felt, heard })
   if (!toy) throw new Error(`nothing to play with in ${sport}`)
   toy.enter(ROOM)
   return toy
@@ -39,6 +45,41 @@ it('is in the middle before the first week, with no fire beside it to make room 
     expect([sport, off < 35]).toEqual([sport, true])
     expect(make(sport, LOOKS.burning).reach.x - BOX.width / 2).toBeGreaterThan(50)
   }
+})
+
+it('sounds like its sport from a tap and from a long hold, and not before', () => {
+  const wrong = ALL_SPORTS.filter((sport) => {
+    const heard = jest.fn()
+    const toy = make(sport, LOOKS.burning, () => {}, heard)
+    const { run, tap } = hand(toy)
+    run(0.5)
+    const before = heard.mock.calls.length
+    tap()
+    run(3)
+    const speeds = heard.mock.calls.map(([, speed]) => speed)
+    const own = heard.mock.calls.some(([sound]) => sound === STREAK_SOUNDS[sport][0])
+    heard.mockClear()
+    toy.down(toy.reach.x, toy.reach.y, 10)
+    run(3)
+    toy.up(13)
+    run(3)
+    return before || !own || !speeds.every((speed) => speed >= 0) || !heard.mock.calls.length
+  })
+  expect(wrong).toEqual([])
+})
+
+it('is heard when a thrown ball bounces, after the finger has lifted', () => {
+  const silent = BALLS.filter((sport) => {
+    const heard = jest.fn()
+    const toy = make(sport, LOOKS.burning, () => {}, heard)
+    const { run, drag } = hand(toy)
+    drag(across(toy, -90, -60))
+    // Letting go is heard too, as air. What follows is only what the ball hits
+    heard.mockClear()
+    run(4)
+    return !heard.mock.calls.some(([sound]) => sound === STREAK_SOUNDS[sport][0])
+  })
+  expect(silent).toEqual([])
 })
 
 const FRAME = 1 / 60

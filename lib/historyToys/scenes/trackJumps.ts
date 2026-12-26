@@ -102,6 +102,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
   }
 
   const go = (kick: Vec3, turning: number) => {
+    if (kick[2]) host.hit('wood', kick[2], 1.4)
     off = true
     climb = null
     snail = add(snail, [0, 0, SHELL])
@@ -167,6 +168,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
       if (onBar) {
         onBar = false
         if (hand.tap) bow.v += 1.9
+        host.hit('wood', 1.2 + pull * 12, 1.8)
         pull = 0
       }
       if (held) {
@@ -213,6 +215,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
             snail[2] = ground
             if (snailSpeed[2] < -0.7) {
               dent.v += -snailSpeed[2] * 0.9
+              host.hit('soft', -snailSpeed[2] * 1.2, 1.3)
               snailSpeed[2] = rise(snailSpeed[2] * -0.4)
             } else {
               snailSpeed[2] = 0

@@ -1,3 +1,4 @@
+import type { Sound } from '../toySound/sounds'
 import type { Camera } from './stage'
 
 /** What a scene may ask of the screen it is on. */
@@ -15,6 +16,12 @@ export interface ToyHost {
   idlePace(): number
   /** Runs something later, on the scene's clock. */
   after(milliseconds: number, run: () => void): void
+  /**
+   * Two things met. `sound` is what they are made of, `speed` how fast they met in metres a second,
+   * and `size` how big the thing is next to a usual one. A scene says so whenever its physics does,
+   * even for a speed of 0: whether it is heard is decided in one place, lib/toySound/hearing.ts.
+   */
+  hit(sound: Sound, speed: number, size?: number): void
   /** The joke has landed: one buzz, and its own line. */
   payoff(): void
   /** The scene has put itself back, so its opening line is right again. */

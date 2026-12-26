@@ -208,6 +208,8 @@ export function fieldHockey(stage: Stage, host: ToyHost): Toy {
   let outSince = 0
   let dropped = 0
   let winding = false
+  /** Metres since the paper last rustled. */
+  let sinceRustle = 0
 
   const radius = () =>
     Math.sqrt(CORE ** 2 + (FULL ** 2 - CORE ** 2) * clamp(1 - (pulled - HANGING) / PAPER))
@@ -216,8 +218,14 @@ export function fieldHockey(stage: Stage, host: ToyHost): Toy {
     const more = Math.min(metres, PAPER + HANGING - pulled)
     pulled += more
     turned += more / radius()
+    sinceRustle += more
+    if (sinceRustle > 0.09) {
+      sinceRustle = 0
+      host.hit('paper', 0.8 + Math.max(speed, more * 60) * 0.35)
+    }
     if (pulled < PAPER + HANGING - 0.001) return
     outSince = host.now()
+    host.hit('wood', 2.4, 0.7)
     ballHop.v += host.calm ? 0 : 2.2
     host.payoff()
   }
@@ -295,7 +303,9 @@ export function fieldHockey(stage: Stage, host: ToyHost): Toy {
       if (outSince && !winding) {
         // The end leaves the tube and drops onto the pile
         const since = (now - outSince) / 1000
+        const was = dropped
         dropped = Math.min(ROLL[2] - 0.3, 3.2 * since * since)
+        if (was < dropped && dropped === ROLL[2] - 0.3) host.hit('cloth', 2.2)
         turned += dt * 9 * Math.max(0, 1 - since)
         if (now - outSince > STAY && !held) winding = true
       }
