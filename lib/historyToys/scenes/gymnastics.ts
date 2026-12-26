@@ -131,6 +131,9 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
 
   let spin = 0
   let turnWay = 0
+  /** This turn has come round. */
+  let round = false
+  /** When the first turn since it was asleep came round. */
   let landedAt = 0
   let flapping = 0
   /** Where its feet are: on the bar, which bends. */
@@ -139,6 +142,7 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
   const flip = (dir: number) => {
     turnAt = host.now()
     turnWay = dir
+    round = false
   }
   const wing = (g: Shape, s: number, o: number, now: number) => {
     const L = 0.46
@@ -223,10 +227,15 @@ export function gymnastics(stage: Stage, host: ToyHost): Toy {
           const turned = k < 0.5 ? 2 * k * k : curve(0.5, 1, 1, (AFTER * T1) / (PI * 4), k * 2 - 1)
           spin = turnWay * (windUp + PI * 2 * turned)
           flapping = t < T0 + T1 ? 1 : flapping * (1 - dt * 5)
-          if (k >= 1 && !landedAt) {
-            landedAt = now
+          if (k >= 1 && !round) {
+            round = true
             swing.v += turnWay * AFTER
-            host.payoff()
+            // The turn ended partway into this frame, so it swings on for the rest of it
+            swing.x += turnWay * AFTER * Math.min(t - T0 - T1, 0.05)
+            if (!landedAt) {
+              landedAt = now
+              host.payoff()
+            }
           }
           if (k >= 1) spin = 0
           if (t > 4.3) turnAt = 0

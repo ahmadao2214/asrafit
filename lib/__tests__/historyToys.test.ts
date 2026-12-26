@@ -57,7 +57,7 @@ const WAYS: Partial<Record<ToyId, readonly Way[]>> = {
 const SOME = 3
 const FEW = 5
 
-function playing(id: ToyId, calm: boolean, drawOneIn = 1) {
+function playing(id: ToyId, calm: boolean, drawOneIn = 1, size = SIZE) {
   const heard: string[] = []
   let oneIn = drawOneIn
   let frames = 0
@@ -76,7 +76,7 @@ function playing(id: ToyId, calm: boolean, drawOneIn = 1) {
       },
     }
   }
-  const play = new ToyPlay(make, SIZE, 'chalkboard', calm, {
+  const play = new ToyPlay(make, size, 'chalkboard', calm, {
     onPayoff: () => heard.push('payoff'),
     onRest: () => heard.push('rest'),
   })
@@ -395,15 +395,20 @@ describe('the scenes on History empty', () => {
   })
 
   /** How far a scene is off the canvas, in points: past its sides, and its top and bottom too. */
-  const offCanvas = ({ stage, drawings }: ToyPlay, from: number, sidesOnly = false) => {
+  const offCanvas = (
+    { stage, drawings }: ToyPlay,
+    from: number,
+    sidesOnly = false,
+    size = SIZE
+  ) => {
     let furthest = -Infinity
     for (const { mesh, move } of drawings.slice(from)) {
       for (let k = 0; k < mesh.vertices.length; k += VERTEX_FLOATS * 5) {
         const [x, y] = stage.toCanvas(
           apply(move, [mesh.vertices[k], mesh.vertices[k + 1], mesh.vertices[k + 2]])
         )
-        furthest = Math.max(furthest, -x, x - SIZE.width)
-        if (!sidesOnly) furthest = Math.max(furthest, -y, y - SIZE.height)
+        furthest = Math.max(furthest, -x, x - size.width)
+        if (!sidesOnly) furthest = Math.max(furthest, -y, y - size.height)
       }
     }
     return furthest
@@ -457,30 +462,50 @@ describe('the scenes on History empty', () => {
     expect(past).toEqual([])
   })
 
-  it('keeps a snail on the canvas however hard it is thrown off the high jump bar', () => {
-    const past: [number, number][] = []
-    for (const frames of [1, 3, 8]) {
-      const { play, run } = playing('track-sprints-jumps/jumps', false)
-      let furthest = -Infinity
-      const look = () => {
-        furthest = Math.max(furthest, offCanvas(play, 1))
-        return false
-      }
-      play.down(1, 0.42 * SIZE.width, 0.28 * SIZE.height)
-      for (let i = 1; i <= frames; i++) {
-        play.move(
-          1,
-          (0.42 + (0.7 * i) / frames) * SIZE.width,
-          (0.28 - (0.5 * i) / frames) * SIZE.height
-        )
-        run(FRAME, look)
-      }
-      play.up(1)
-      run(2, look)
-      if (furthest > 0) past.push([frames, Math.round(furthest)])
+  /** How far the snail goes off a canvas this big, thrown this way: the finger's places, frame by frame. */
+  const thrown = (size: typeof SIZE, calm: boolean, way: (from: Way[number]) => Way) => {
+    const { play, run } = playing('track-sprints-jumps/jumps', calm, SOME, size)
+    let furthest = -Infinity
+    const look = () => {
+      furthest = Math.max(furthest, offCanvas(play, 1, false, size))
+      return false
     }
-    expect(past).toEqual([])
-  })
+    const { move } = play.drawings.at(-1)!
+    const [x, y] = play.stage.toCanvas([move[12], move[13], move[14]])
+    play.down(1, x, y)
+    for (const [toX, toY] of way([x / size.width, y / size.height])) {
+      play.move(1, toX * size.width, toY * size.height)
+      run(FRAME, look)
+    }
+    play.up(1)
+    run(1.5, look)
+    return Math.round(furthest)
+  }
+
+  it.each([SIZE, { width: 480, height: 500 }, { width: 280, height: 260 }])(
+    'keeps a snail on a $width x $height canvas however hard it is thrown',
+    (size) => {
+      const past: [string, number][] = []
+      for (const frames of [1, 3, 8]) {
+        const off = thrown(size, false, ([x, y]) =>
+          Array.from({ length: frames }, (_, i) => {
+            const t = (i + 1) / frames
+            return [x + 0.7 * t, y - 0.5 * t]
+          })
+        )
+        past.push([`up in ${frames}`, off])
+      }
+      for (const calm of [false, true]) {
+        // Lifted for half a second, then down to the mat in one frame
+        const off = thrown(size, calm, ([x, y]) => [
+          ...Array.from({ length: 30 }, (): Way[number] => [x, y - 0.2]),
+          [x, 0.9],
+        ])
+        past.push([calm ? 'down, calm' : 'down', off])
+      }
+      expect(past.filter(([, off]) => off > 0)).toEqual([])
+    }
+  )
 
   it('lets the hamster settle without a jump', () => {
     for (const taps of [3, 4, 5, 6]) {
@@ -514,16 +539,36 @@ describe('the scenes on History empty', () => {
   }
 
   it('takes the bat round the bar and out of its turn without a jump', () => {
-    const { play, run, touch } = playing('gymnastics', false)
-    touch(TAP)
-    // From the end of its wind-up, which is quick on purpose
-    run(0.27)
-    const moves: Mat4[] = []
-    run(3, () => {
-      moves.push(play.drawings.at(-2)!.move)
-      return false
-    })
-    expect(jolt(moves)).toBeLessThan(0.02)
+    // Its turn ends on a frame when it is tapped at once, and between two frames when it isn't
+    for (const open of [0, 1.5]) {
+      const { play, run, touch } = playing('gymnastics', false)
+      run(open)
+      touch(TAP)
+      // From the end of its wind-up, which is quick on purpose
+      run(0.27)
+      const moves: Mat4[] = []
+      run(3, () => {
+        moves.push(play.drawings.at(-2)!.move)
+        return false
+      })
+      expect([open, jolt(moves) < 0.02]).toEqual([open, true])
+    }
+  })
+
+  it('takes the bat out of a second turn without a jump either, and its joke lands once', () => {
+    for (const after of [5, 6, 7]) {
+      const { play, heard, run, wait, touch } = playing('gymnastics', false)
+      touch(TAP)
+      wait(after)
+      touch(TAP)
+      run(0.27)
+      const moves: Mat4[] = []
+      run(1.6, () => {
+        moves.push(play.drawings.at(-2)!.move)
+        return false
+      })
+      expect([after, jolt(moves) < 0.02, heard]).toEqual([after, true, ['payoff']])
+    }
   })
 
   it('lets the snail settle on the mat and climb back up without a jump', () => {

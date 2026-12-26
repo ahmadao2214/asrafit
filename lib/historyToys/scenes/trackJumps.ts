@@ -34,7 +34,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
   const LANE = 0.45
   /** How hard a loose snail falls, and the highest it goes: any further and it leaves the canvas. */
   const G = 7.5
-  const CEILING = 1.52
+  const CEILING = 1.42
   const rig = new Shape()
   for (const s of [-1, 1]) {
     rig
@@ -213,7 +213,7 @@ export function trackJumps(stage: Stage, host: ToyHost): Toy {
             snail[2] = ground
             if (snailSpeed[2] < -0.7) {
               dent.v += -snailSpeed[2] * 0.9
-              snailSpeed[2] *= -0.4
+              snailSpeed[2] = rise(snailSpeed[2] * -0.4)
             } else {
               snailSpeed[2] = 0
             }
