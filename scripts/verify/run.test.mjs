@@ -173,13 +173,15 @@ describe('verify run', () => {
       git('add', '.')
       git('commit', '-qm', file)
     }
-    // The two-commit checkout CI has of a PR's merge into its base
-    const checkout = (base, head) => {
-      git('checkout', '-q', '--detach', base)
-      git('merge', '-q', '--no-ff', '-m', 'merge', head)
-      git('branch', '-f', `${head}-merge`)
-      const to = path.join(dir, head)
-      const args = ['clone', '-q', '--depth=2', '-b', `${head}-merge`, `file://${origin}`, to]
+    // The two-commit checkout CI has. In a stack GitHub merges each pull request, from the lowest
+    // up, onto main, and calls main the base of them all.
+    const checkout = (...stack) => {
+      git('checkout', '-q', '--detach', 'main')
+      for (const head of stack) git('merge', '-q', '--no-ff', '-m', 'merge', head)
+      const name = `${stack.join('-on-')}-merge`
+      git('branch', name)
+      const to = path.join(dir, name)
+      const args = ['clone', '-q', '--depth=2', '-b', name, `file://${origin}`, to]
       expect(spawnSync('git', args).status).toBe(0)
       return to
     }
@@ -202,15 +204,15 @@ describe('verify run', () => {
       git('checkout', '-q', 'main')
       commit('convex/later.ts')
 
-      const mode = (base, head) =>
-        plan(checkout(base, head), {
+      const mode = (...stack) =>
+        plan(checkout(...stack), {
           GITHUB_EVENT_NAME: 'pull_request',
-          GITHUB_BASE_REF: base,
+          GITHUB_BASE_REF: 'main',
         }).match(/^mode=(.*)$/m)[1]
       expect(mode('backend', 'stacked')).toBe('preview')
       expect(mode('ui', 'stacked-ui')).toBe('shared')
-      expect(mode('main', 'ui')).toBe('shared')
-      expect(mode('main', 'backend')).toBe('preview')
+      expect(mode('ui')).toBe('shared')
+      expect(mode('backend')).toBe('preview')
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

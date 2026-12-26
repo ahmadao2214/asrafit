@@ -1883,10 +1883,10 @@ function prChangedFiles() {
 }
 
 // wander-fit-e2e runs main's functions. A PR stacked on another branch also carries that branch's
-// functions, so its backend is compared with where the whole stack left main.
+// functions, so its backend is compared with where the whole stack left main. Git says whether it
+// is stacked: in a GitHub stack GITHUB_BASE_REF is `main` for every pull request.
 function backendChangedFiles(changedFiles) {
-  const base = process.env.GITHUB_BASE_REF || 'main'
-  if (base === 'main') return changedFiles
+  if (!changedFiles) return null
   const git = (...args) => {
     const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
     return result.status === 0 ? result.stdout.trim() : null
@@ -1896,9 +1896,12 @@ function backendChangedFiles(changedFiles) {
   const main = 'refs/remotes/origin/main'
   const fetchArgs = ['--quiet', '--no-tags', '--filter=blob:none', ...depth]
   const fetched = git('fetch', ...fetchArgs, 'origin', `+refs/heads/main:${main}`)
+  if (fetched !== null && git('merge-base', '--is-ancestor', 'HEAD^1', main) !== null) {
+    return changedFiles
+  }
   const start = fetched === null ? null : git('merge-base', main, 'HEAD')
   const diff = start ? git('diff', '--no-renames', '--name-only', start, 'HEAD') : null
-  console.log(`stacked on ${base}: backend compared with main at ${start ?? 'an unknown commit'}`)
+  console.log(`not based on main: backend compared with main at ${start ?? 'an unknown commit'}`)
   return diff === null ? null : diff.split('\n').filter(Boolean)
 }
 
