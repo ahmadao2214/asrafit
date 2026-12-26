@@ -34,7 +34,6 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(benchPair(45, owned)).toEqual({
       weight: 40,
       fit: { suggested: 45, gear: 'dumbbell' },
-      isHeaviest: false,
     })
     expect(benchPair(40, owned)?.weight).toBe(40)
     expect(benchPair(49.5, owned)?.weight).toBe(40)
@@ -67,7 +66,6 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(goblet(45, heavier)).toEqual({
       weight: 35,
       fit: { suggested: 45, gear: 'kettlebell' },
-      isHeaviest: true,
     })
     const tie = { dumbbell: pair(35), kettlebell: one(35) }
     expect(goblet(45, tie)?.fit.gear).toBe('dumbbell')
@@ -79,24 +77,7 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(benchPair(45, { dumbbell: pair(10, 25) })).toEqual({
       weight: 25,
       fit: { suggested: 45, gear: 'dumbbell' },
-      isHeaviest: true,
     })
-  })
-
-  it('knows when they own nothing heavier that the lift can use', () => {
-    const half = { dumbbell: { fixed: [...pair(25).fixed, ...one(40).fixed] } }
-    expect(benchPair(25, half)?.isHeaviest).toBe(true)
-    expect(goblet(25, half)?.isHeaviest).toBe(false)
-    // Kettlebells are no use to a dumbbell lift, and unpicked ones to none
-    const kinds = { dumbbell: pair(25), kettlebell: pair(35) }
-    expect(benchPair(25, kinds)?.isHeaviest).toBe(true)
-    expect(goblet(25, kinds)?.isHeaviest).toBe(false)
-    expect(goblet(25, kinds, homeWith('dumbbell'))?.isHeaviest).toBe(true)
-    const adjustable = {
-      dumbbell: { fixed: [], adjustable: { from: 5, to: 50, count: 2 as const } },
-    }
-    expect(benchPair(45, adjustable)?.isHeaviest).toBe(false)
-    expect(benchPair(50, adjustable)?.isHeaviest).toBe(true)
   })
 
   it('rule 5: is no weight when all are heavier, or there is one and the lift needs two', () => {
@@ -585,8 +566,8 @@ describe('rule 8: a fitted weight, over the phases of a plan', () => {
     const { a, next, lift, follow } = await overPhases({ dumbbell: pair(10, 25, 40) })
     expect((await next('GPP')).targetWeight).toBe(40)
     await lift([
-      [40, REACHED],
-      [40, MISSED],
+      [40, 1],
+      [40, 1],
     ])
     // 5 lb under the miss, fitted
     expect(await next('GPP')).toMatchObject({ targetWeight: 25, ownedFit: { suggested: 35 } })
@@ -949,8 +930,8 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
       [25, REACHED],
       [25, 7],
     ])
-    // 25 is too much over the new plan for 5 reps with some left
-    expect(seen(await missed.next('GPP'))).toEqual([undefined, 20])
+    // Nothing lighter to give, so it stays, for the reps they did with it (ladder.test.ts)
+    expect(seen(await missed.next('GPP'))).toEqual([25, 20])
     const lighter = await with25s()
     await lighter.next('GPP')
     await lighter.lift([[20, REACHED]])

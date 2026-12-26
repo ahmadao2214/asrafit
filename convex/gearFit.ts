@@ -16,8 +16,13 @@ const FITS_FROM = 0.9
 export const MOST_REPS = 20
 /** [Coach] How far over the planned weight an adult may go: this many pounds, or this share if more. */
 const TOO_HEAVY_BY = { lb: 5, share: 0.1 }
-/** [Coach] How far the reps may drop with a weight that is one step too heavy. */
+/**
+ * [Coach] How far the reps may drop with a weight that is one step too heavy, or
+ * that they missed a set with.
+ */
 const LEAST_REPS = 5
+/** [Coach] A weight is too heavy when more than this share of the sets fell under those reps. */
+const FAILED_SHARE = 0.5
 /** A harder exercise that is still too light has to come this much closer to be worth the change. */
 export const CLOSER_BY = 0.1
 /** [Coach] Push-ups beat a dumbbell press only when the heaviest they can use is under this. */
@@ -137,16 +142,6 @@ export function leastReps(reps: string): number {
 type Plan = Pick<OwnedFit, 'suggested' | 'raisedTo'>
 
 /**
- * Whether a weight does for a plan with the coach's reps. Within 10% it does,
- * but close isn't enough where only more reps get them there: at the heaviest
- * they own (`isHeaviest`), and once the plan is raised.
- */
-const isEnough = ({ suggested, raisedTo }: Plan, owned: number, isHeaviest: boolean) =>
-  raisedTo === undefined && !isHeaviest
-    ? fitsPlan(suggested, owned)
-    : owned >= (raisedTo ?? suggested)
-
-/**
  * The most reps that are worth the plan. For a raised one they are all the proof
  * there is, so a part of a rep counts as a whole one.
  */
@@ -157,14 +152,52 @@ function repsToProve(dose: FitDose, { suggested, raisedTo }: Plan, owned: number
 }
 
 /** The reps to do with a weight that isn't the planned one. */
-export function repsRange(dose: FitDose, plan: Plan, owned: number, isHeaviest = false): RepsRange {
+export function repsRange(dose: FitDose, plan: Plan, owned: number): RepsRange {
   if (owned > plan.suggested) {
     const count = countOf(dose.reps)
     return count && count.n > LEAST_REPS ? { repsFrom: leastReps(dose.reps) } : {}
   }
-  const most = isEnough(plan, owned, isHeaviest) ? null : repsToProve(dose, plan, owned)
+  const most = repsToProve(dose, plan, owned)
   return most === null ? {} : repsUpTo(dose.reps, most)
 }
+
+/** The fewest reps to go on with after a missed set. One rep short is never too heavy, also in a set of 5 or fewer. */
+const fewestAfterMiss = (n: number) => Math.max(1, Math.min(LEAST_REPS, n - 1))
+
+/**
+ * The reps the sets with one weight showed they can do: what every set reached.
+ * One bad set doesn't make a weight too heavy: with no more than half of them
+ * (`FAILED_SHARE`) under the fewest worth doing, it is that number.
+ */
+export function repsShown(reps: string, did: readonly number[]): number {
+  const count = countOf(reps)
+  const fewest = Math.min(...did)
+  if (!count) return fewest
+  const worthDoing = fewestAfterMiss(count.n) * count.per
+  const under = did.filter((one) => one < worthDoing).length
+  return under > did.length * FAILED_SHARE ? fewest : Math.max(fewest, worthDoing)
+}
+
+/**
+ * After a missed set, the reps with the same weight: from the fewest worth
+ * doing up to `shown` (`repsShown`, in the unit of `reps`), never over the
+ * coach's. Null where that is fewer, so it really is too heavy, or where the
+ * reps don't say it. `from` is the dose they did it at: one that leaves more in
+ * reserve now takes as many reps off.
+ */
+export function repsAfterMiss(dose: FitDose, from: FitDose, shown: number): RepsRange | null {
+  const count = countOf(dose.reps)
+  const before = countOf(from.reps)
+  if (!count || !before || !dose.rpe || !from.rpe) return null
+  const easier = Math.max(0, from.rpe.min - dose.rpe.min)
+  const top = Math.min(count.n, Math.floor(shown / before.per - easier))
+  const least = fewestAfterMiss(count.n)
+  if (top < least) return null
+  return top === count.n ? {} : { repsFrom: least * count.per, repsTo: top * count.per }
+}
+
+/** One rep more, in the unit `reps` is in: a step with each leg. */
+export const oneRepMore = (reps: string, than: number) => than + (countOf(reps)?.per ?? 1)
 
 /** The reps of a bodyweight exercise that stands in for a weighted one. */
 export const bodyweightRange = (reps: string) => repsUpTo(reps, MOST_REPS)
@@ -216,8 +249,8 @@ export function nextWeightUp(dose: FitDose, planned: number, owned: number): num
 /** The reps of a row as a range, in the unit they are in: "8" up to 20 is "8–20", "20 steps" up to 40 "20–40 steps". */
 export function rangedReps(reps: string, { repsFrom, repsTo }: RepsRange): string {
   if (repsFrom === undefined && repsTo === undefined) return reps
-  return reps.replace(
-    /^\s*(\d+)(?:\s*[-–]\s*\d+)?/,
-    (_, n: string) => `${repsFrom ?? n}–${repsTo ?? n}`
-  )
+  return reps.replace(/^\s*(\d+)(?:\s*[-–]\s*\d+)?/, (_, n: string) => {
+    const [from, to] = [`${repsFrom ?? n}`, `${repsTo ?? n}`]
+    return from === to ? to : `${from}–${to}`
+  })
 }

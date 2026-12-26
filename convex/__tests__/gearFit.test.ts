@@ -56,8 +56,11 @@ describe('the reps with a weight that is not the planned one', () => {
     expect(isFarTooLight(EIGHT, 45, 25)).toBe(true)
   })
 
-  it('stays the coach’s within 10%, and for time, distance or no effort', () => {
-    expect(repsRange(EIGHT, { suggested: 50 }, 45)).toEqual({})
+  it('opens for any weight under the plan with a whole rep to add, not for time, distance or no effort', () => {
+    expect(repsRange(EIGHT, { suggested: 50 }, 45)).toEqual({ repsTo: 12 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 45)).toEqual({})
+    // 20 kg
+    expect(repsRange(EIGHT, { suggested: 45 }, 44)).toEqual({})
     expect(repsRange({ reps: '30s', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
     expect(repsRange({ reps: '20 m', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
     expect(repsRange({ reps: '8' }, { suggested: 50 }, 20)).toEqual({})

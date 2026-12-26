@@ -58,8 +58,8 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 | Their weight | Reps | Exercise |
 | --- | --- | --- |
-| Within 10% under | The coach's. More where it is the heaviest they own, or their reps raised the plan (below) | The same |
-| Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19. Never over 20 | The same |
+| The plan | The coach's | The same |
+| Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19, and with 45 of 50 it is 8–12. Never over 20 | The same |
 | So light the same effort takes more than 20 reps | Up to 20 | The first harder one on the list (`HARDER`) that their weights fit. If none does, one that comes 10 points closer. If none does, the same |
 | One step over, adults, and they can still do the fewest reps with it | 5 up to the coach's. Sets of 5 or fewer keep their reps | The same |
 | Further over, or over at all at ages 14 to 17, or one where it needs two | The coach's | The first home swap they can do. A lunge stays, without weight |
@@ -69,30 +69,43 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 - Push-ups replace a dumbbell press only where the heaviest they can use is under 35 lb.
 - A changed exercise keeps its row's sets and rest. No exercise joins a workout twice.
 - **Going back.** Swap offers the replaced exercise first. The app remembers that choice (`homeWeights.keep`) until their weights change. It doesn't bring back an exercise whose gear they no longer have.
-- **After one step over.** Every set at the coach's reps makes that weight the plan. Five reps or more leaves the plan as it was. Under five, that weight isn't given over a plan again.
+- **After one step over.** Every set at the coach's reps makes that weight the plan. Fewer is a missed set (below), and the plan stays as it was.
 - `reps` always stays the coach's number. The other end is in `repsTo` or `repsFrom`, so an app that doesn't know them shows a normal set.
 
 **For the coach to confirm.** Each is marked `[Coach]` in `gearFit.ts`: 20 as the most reps, also in Sharpen (6–20); the `HARDER` lists and their order; 35 lb for push-ups; 5 lb or 10% as one step, first-year adults included, and only where 5 reps are still there; only beginner's exercises as the harder ones on a first plan; no going over when the next one down is far off; a dumbbell row, not a reverse plank, for a pull-up; a changed exercise keeping its row's sets and rest.
 
 ## When the weight can't grow
 
-`convex/ladder.ts` moves an athlete on who has no heavier weight to pick up. It acts where a row has a range going up, and one thing changes at a time.
+At home with weights saved, an athlete who does every planned set always gets something harder the next time: more reps, a heavier weight, a harder exercise or a slower way down, up to the last rung. `convex/ladder.ts` reads how far they got.
 
-**At the heaviest they own, a weight that fits starts it too.** Nothing heavier means nothing this lift can use: a single 50 is no use to a lift that needs a pair, and an adjustable one counts up to its top.
+**More reps first, then the next weight they own.** It doesn't matter what else they own. With 45s and 50s and a plan of 45, it is 8 with the 45s, then 8–13 with the 45s, then the 50s for 8.
 
-- A plan within 10% over that weight opens its range at once: 45 of 50 is 8–12.
-- Where the weight is the plan, every planned set with it, for all the coach's reps, raises the plan 5 lb: 45 of 45 becomes 45 of 50, 8–13. A set that was skipped, short or lighter doesn't.
-- The weight they get stays the same, and so does everything else within 10%: no other exercise, and no mark that they need a heavier one.
+- Every planned set with the weight the app gave, for all the coach's reps, raises the plan 5 lb. That weight can be a little under the plan: a 20 kg pair is 44 lb, and does for 45. A set that was skipped, short or lighter doesn't raise it.
+- A plan over the weight they get opens its range at once: 45 of 50 is 8–12. A first workout shows the coach's reps wherever they own the plan.
+- A heavier weight comes only once their reps prove it, and for the coach's reps, with no range yet.
+- Within 10% nothing else changes: no other exercise, and no mark that they need a heavier one.
 - Not in Sharpen, where the reps are low on purpose. A weight that fits the plan they have proven keeps the coach's reps there. A lighter one gets its range, as in every phase.
+
+**To wait for a heavier weight instead.** The rule once asked for more reps only where they owned no pair 5 lb up, and left the others at the coach's reps until they picked it up themselves. To go back to that, `fitToOwned` says whether they own the plan plus 5 lb, and `withLoad` in `suggestedLoads.ts` doesn't raise the plan (`isDue`) there.
 
 **What it never touches:** exercises without a suggested weight (power, jumps, swings, carries, rows, shoulder presses), the three lifts with a max of their own, doses in seconds or distance, and sets given as a share of a max with no effort. The lighter weeks have fewer sets, not other reps, so they count like any week.
 
 The steps:
 
 1. **More reps.** The first set opens at what the first set reached last time, and Log Set asks how many the athlete did.
-2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there. It opens for any weight under the raised plan, also one within 10%: at 45 with a plan of 50 that is 8–13. A raised plan's top rounds up, because those reps are all the proof there is: where 50 lb takes 16.2 reps to equal it, the row asks for 17. Where it takes more than 20, doing 20 doesn't raise the plan again, and step 3 comes next.
+2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there, unless a heavier weight they own is proven now. A raised plan's top rounds up, because those reps are all the proof there is: where 50 lb takes 16.2 reps to equal it, the row asks for 17. Where it takes more than 20, doing 20 doesn't raise the plan again, and step 3 comes next.
 3. **A harder exercise.** Every set at the most reps worth doing (20) brings the next harder one from the same list as above, or the next harder push-up. Any harder one will do here, however little.
-4. **A slower way down.** With no harder one left, 3 seconds to lower, and the reps start again. An exercise the athlete went back to does this too, and stays.
+4. **A slower way down.** With no harder one left, 3 seconds to lower, and the reps start again. An exercise the athlete went back to does this too, and stays. A slow workout counts as done like any other: every set, at the most reps.
+
+**After a missed set.** One set short of the coach's reps doesn't take the exercise away, on any rung.
+
+- The plan comes down to 5 lb under that weight, as after any miss. A lighter weight that fits it (within 10%) is the next one, for the coach's reps.
+- With no such weight, it is the same weight again, for the fewest reps they did: 8, 8 and 7 with only 45s becomes 45 for 5–7. The first set opens at 7.
+- Every set at that top brings one rep more, up to the coach's: after 6s it is 5–7, then 8. Then the plan is that weight again.
+- It is never under 5 reps, or one fewer than the coach's in a set of 5 or less. After 8, 8 and 4 it is 5.
+- The exercise changes only when more than half of the sets they logged with that weight are under those fewest reps, as in 8, 4 and 4.
+- An exercise that took another's place stays in that row after a miss. No other row takes it.
+- Ages 14 to 17 follow the same rule: the same weight for one rep more than their last full workout, and a heavier one only when it is proven.
 
 - **Nothing is stored for the athlete.** How far they got is read back from their finished workouts, so a new weight that fits ends all of it.
 - **Every set has to be there**, with the weight the row showed. A skipped set, a lighter one or a missing one changes nothing.
@@ -103,7 +116,7 @@ The steps:
 - **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. It is at least 2.5 lb more, so kg weights don't bring a 1 lb step. A tap adds it to their weights. Undo takes it out again. It brings back the exercises they had gone back to when that leaves the same weights as before, and not when another phone changed them meanwhile.
 - **In History** a lift whose weight hasn't gone up shows its reps instead: `15 → 18`.
 
-**For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.
+**For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), also where they own the next weight; 5 as the fewest reps after a missed set (`LEAST_REPS`), and one rep more at a time on the way back; more than half of the sets as too heavy (`FAILED_SHARE`); 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.
 
 ## The ratios
 

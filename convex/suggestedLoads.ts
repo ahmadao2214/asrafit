@@ -36,9 +36,12 @@ import {
   fitsPlan,
   leastReps,
   mayGoOver,
+  oneRepMore,
   planToReach,
   provesPlan,
+  repsAfterMiss,
   repsRange,
+  repsShown,
   type RepsRange,
 } from './gearFit'
 import { fitToOwned, hasWeightsAt, type HomeWeights, type OwnedFit } from './homeWeights'
@@ -50,7 +53,7 @@ import {
   type Rung,
   type Rungs,
 } from './ladder'
-import { savedMainRow, type unfittedLoadValidator } from './sessionRows'
+import { savedMainRow, type SessionRow, type unfittedLoadValidator } from './sessionRows'
 
 type Session = Doc<'gpp_workout_sessions'>
 type Exercise = Doc<'exercises'>
@@ -122,11 +125,15 @@ interface Load {
   weight: number
   dose: LoadDose
 }
+/** `sourceId`: the plan's exercise, where the app had this one in its place. */
+type Missed = Load & { reps: number; sourceId?: Id<'exercises'> }
 
 /** What they lifted, and the suggestion behind it where they did what was shown. */
 interface LastLogged extends Load {
   /** A weight that was too heavy for them (`failedWeight`). */
   failed?: number
+  /** The weight they missed a set with, and the reps they showed with it. */
+  missed?: Missed
   /**
    * `estimatedFrom` is set while it is still an estimate: they have not lifted
    * it. `suggested` is what it came to in that workout, before fitting. All of
@@ -183,9 +190,19 @@ function lastIn(
   const fitted = planned !== undefined && shown < planned ? { shown, planned } : undefined
   const floor = loadFloor(exercise.slug, eachHand)
   const failed = failedWeight(sets, dose.reps)
+  const missed = missedWith(row, sets, dose)
+  const isAsAsked = !!row && didEverySet(row, sets, parseDose(row.reps)?.value ?? Infinity)
   if (saved?.unfitted && planned !== undefined && shown > planned) {
-    const last = afterHeavier(sets, dose, saved.unfitted, { planned, isRaised, failed, floor })
-    return last && { ...last, failed }
+    const isMet = row?.repsFrom === undefined && isAsAsked
+    const at = { planned, isRaised, isMet, failed, floor }
+    const last = afterHeavier(sets, dose, saved.unfitted, at)
+    // Kept after a missed set: all of what it asked for is worth a rep more, up
+    // to the coach's
+    if (missed && row?.repsTo && rung?.isTopped) {
+      const reps = oneRepMore(row.reps, missed.reps)
+      return last && { ...last, failed, missed: { ...missed, reps } }
+    }
+    return last && { ...last, failed, missed }
   }
   const weight = carriedWeight(sets, dose.reps, floor, fitted)
   if (weight === null) return null
@@ -195,7 +212,7 @@ function lastIn(
     goal === undefined ||
     !keepsPlan(sets, dose.reps, shown, planned)
   )
-    return { weight, dose, failed }
+    return { weight, dose, failed, missed }
   const { weight: unfitted, from, ...unfittedDose } = saved.unfitted
   if (
     rung?.isTopped &&
@@ -210,7 +227,7 @@ function lastIn(
     !!row?.ownedFit &&
     !isRaised &&
     row.repsTo === undefined &&
-    didEverySet(row, sets, parseDose(row.reps)?.value ?? Infinity) &&
+    isAsAsked &&
     provesPlan(dose, row.ownedFit, shown)
   const plan = { weight: unfitted, dose: unfittedDose, suggested: planned, isRaised, isMet }
   return { weight, dose, plan: goal > weight ? { ...plan, estimatedFrom: from } : plan }
@@ -224,13 +241,20 @@ function afterHeavier(
   sets: readonly LoggedSet[],
   dose: LoadDose,
   { weight: unfitted, from, ...unfittedDose }: Infer<typeof unfittedLoadValidator>,
-  at: { planned: number; isRaised: boolean; failed: number | undefined; floor: number }
+  at: {
+    planned: number
+    isRaised: boolean
+    isMet: boolean
+    failed: number | undefined
+    floor: number
+  }
 ): LastLogged | null {
-  const { planned, isRaised, failed, floor } = at
+  const { planned, isRaised, isMet, failed, floor } = at
   const weight = carriedWeight(sets, dose.reps, floor)
   if (weight === null) return null
   // A weight they did all the reps with says what they can lift
-  if (keepsReps(sets, dose.reps, weight)) return { weight, dose }
+  if (keepsReps(sets, dose.reps, weight))
+    return { weight, dose, ...(isMet && { plan: { weight, dose, suggested: weight, isMet } }) }
   // A set they didn't make can't raise the plan
   if (failed !== undefined) return { weight: Math.min(weight, planned), dose }
   const plan = {
@@ -254,6 +278,22 @@ function failedWeight(sets: readonly LoggedSet[], reps: string): number | undefi
   return failed.length > 0 ? Math.min(...failed) : undefined
 }
 
+/** The weight a row showed, where a set with it fell short, with the reps its sets showed. */
+function missedWith(
+  row: SessionRow | undefined,
+  sets: readonly LoggedSet[],
+  dose: LoadDose
+): Missed | undefined {
+  const shown = row?.targetWeight ?? 0
+  const asked = parseDose(dose.reps)?.value ?? 0
+  const did = sets.flatMap(({ completed, skipped, weight, repsCompleted }) =>
+    completed && !skipped && weight === shown ? [repsCompleted ?? asked] : []
+  )
+  return shown > 0 && did.some((reps) => reps < asked)
+    ? { weight: shown, dose, reps: repsShown(dose.reps, did), sourceId: row?.sourceId }
+    : undefined
+}
+
 /** What the athlete last lifted, and the maxes: all a weight is worked out from. */
 export interface LoadBook {
   /** By `bookKey`. Null: looked for, and not found. */
@@ -264,6 +304,10 @@ export interface LoadBook {
 }
 /** The same lift with a bar and with a dumbbell in each hand are two weights. */
 const bookKey = (id: Id<'exercises'>, eachHand: boolean) => `${id}:${eachHand ? 2 : 1}`
+
+/** The plan's exercise this one was in place of when they last did it, if they missed a set. */
+export const missedInPlaceOf = ({ logged }: LoadBook, id: Id<'exercises'>) =>
+  (logged.get(bookKey(id, false)) ?? logged.get(bookKey(id, true)))?.missed?.sourceId
 
 /** The weights an athlete owns, with what it takes to give any exercise one of them. */
 export interface Rack {
@@ -379,11 +423,20 @@ interface Suggestion {
   from?: LoadFields['estimatedFrom']
   /** How much more their reps are working up to. */
   raise?: number
-  /** They did the plan as asked, so more reps can start here if they own nothing heavier. */
+  /** They did the plan as asked, so more reps can start here. */
   isMet?: boolean
+  /** The weight they last lifted. A heavier one starts again from the coach's reps. */
+  lifted?: number
   /** The plan it comes from, which the next workout starts from. */
   plan: Load
   failed: number | undefined
+  missed?: Missed
+}
+
+/** A plan as a workout saves it, for the next one to start from. */
+const unfittedOf = ({ weight, dose }: Load, from?: LoadFields['estimatedFrom']) => {
+  const { reps, rpe, percent } = dose
+  return { weight, reps, rpe: rpe && { min: rpe.min, max: rpe.max }, percent, from }
 }
 
 type Who = Pick<DoseProfile, 'ageGroup' | 'yearsOfExperience' | 'phase'>
@@ -440,9 +493,35 @@ export function withLoads<R extends Row>(
   const isPeaking = profile.phase === 'SSP'
   const eachHand = (row: R) => weightIsEachHand(row.exercise?.slug, noBarbell)
 
+  /**
+   * One missed set doesn't take the exercise away: the row with the weight they
+   * missed it with again, for the reps they showed. Null where that is too few,
+   * and where they have no such weight here.
+   */
+  const sameAgain = (row: R & LoadFields, { weight: proven, plan, missed }: Suggestion) => {
+    const reps = missed && repsAfterMiss(asReps(row), missed.dose, missed.reps)
+    if (!reps) return null
+    const { weight } = missed
+    const eachHand = !!row.eachHand
+    const { slug } = row.exercise!
+    const owned = fitToOwned({ slug, suggested: weight, eachHand, setup, homeWeights })
+    if (owned?.weight !== weight) return null
+    // Back at the coach's reps, that weight is the plan again
+    const isBack = reps.repsTo === undefined
+    return {
+      ...row,
+      ...reps,
+      ...(reps.repsTo && { repsLast: reps.repsTo }),
+      targetWeight: weight,
+      loadSource: 'logged' as const,
+      ownedFit: { ...owned.fit, suggested: isBack ? weight : proven },
+      unfitted: unfittedOf(isBack ? { weight, dose: doseOf(row) } : plan),
+    }
+  }
+
   /** The row with its suggestion, as a weight they own where they saved some. */
   const withLoad = (row: R & LoadFields, suggestion: Suggestion): R & LoadFields => {
-    const { weight: proven, from, isMet, plan, failed } = suggestion
+    const { weight: proven, from, isMet, plan, failed, lifted = Infinity } = suggestion
     const fitted = fitToOwned({
       slug: row.exercise!.slug,
       suggested: proven,
@@ -456,28 +535,26 @@ export function withLoads<R extends Row>(
       setup,
       homeWeights,
     })
-    const { reps, rpe, percent } = plan.dose
-    const unfitted = {
-      weight: plan.weight,
-      reps,
-      rpe: rpe && { min: rpe.min, max: rpe.max },
-      percent,
-      from,
-    }
+    const unfitted = unfittedOf(plan, from)
     const load = (isEstimate: boolean) => ({
       targetWeight: proven,
       ...(isEstimate
         ? { loadSource: 'estimate' as const, estimatedFrom: from }
         : { loadSource: 'logged' as const }),
     })
+    const { weight } = fitted ?? {}
+    // Not where a lighter one fits, or one over the plan that isn't the one they missed
+    const isOther = !!weight && (weight > proven || fitsPlan(proven, weight))
+    const again = sameAgain(row, suggestion)
+    if (again && (!isOther || weight === again.targetWeight)) return again
     // Only reps with their own weights work up to a raised plan
     if (!fitted) return { ...row, ...load(!!from), unfitted }
-    const { weight } = fitted
-    const isLast = !!fitted.isHeaviest && !isPeaking
-    const isDue = !!isMet && isLast && provesPlan(asReps(row), fitted.fit, weight!)
     // In Sharpen the reps are low on purpose, so a weight that fits keeps them
-    const isAsAsked = isPeaking && fitsPlan(proven, weight ?? 0)
-    const raise = isAsAsked ? 0 : suggestion.raise || (isDue ? PLAN_RAISE : 0)
+    const isAsAsked =
+      isPeaking && weight !== undefined && weight <= proven && fitsPlan(proven, weight)
+    const isDue = !!isMet && !!weight && provesPlan(asReps(row), fitted.fit, weight)
+    const isSame = !isAsAsked && (weight ?? 0) <= lifted
+    const raise = isSame ? suggestion.raise || (isDue ? PLAN_RAISE : 0) : 0
     const ownedFit = { ...fitted.fit, ...(raise > 0 && { raisedTo: proven + raise }) }
     // Nothing they own can be used: back to effort, and the plan is kept. A lunge goes on without
     if (weight === undefined) {
@@ -492,7 +569,7 @@ export function withLoads<R extends Row>(
     return {
       ...row,
       ...load(!!from && !raise),
-      ...repsRange(asReps(row), ownedFit, weight, isLast),
+      ...(!isAsAsked && repsRange(asReps(row), ownedFit, weight)),
       targetWeight: weight,
       ownedFit,
       unfitted,
@@ -537,18 +614,18 @@ export function withLoads<R extends Row>(
     if (last && !(stillEstimate && estimate && estimate >= weight + raise)) {
       // Nothing lighter to offer after a miss: back to effort, never to an
       // estimate, which could be heavier than what they missed
-      if (weight <= 0) return { ...row, ...hand }
-      return withLoad(
-        { ...row, ...hand },
-        {
-          weight,
-          from: plan?.estimatedFrom,
-          raise,
-          isMet: before?.isMet,
-          plan: plan ?? last,
-          failed: last.failed,
-        }
-      )
+      const suggestion: Suggestion = {
+        weight,
+        from: plan?.estimatedFrom,
+        raise,
+        isMet: before?.isMet,
+        lifted: last.weight,
+        plan: plan ?? last,
+        failed: last.failed,
+        missed: last.missed,
+      }
+      const open = { ...row, ...hand }
+      return weight > 0 ? withLoad(open, suggestion) : (sameAgain(open, suggestion) ?? open)
     }
     if (!parent || !max) return { ...row, ...hand }
     if (!max.oneRepMax) return { ...row, ...hand, maxNeeded: { slug: parent, name: max.name } }
@@ -560,8 +637,10 @@ export function withLoads<R extends Row>(
         from: { slug: parent, name: max.name, oneRepMax: max.oneRepMax },
         // A max that gives more than they did starts from that
         isMet: before?.isMet && estimate <= before.suggested,
+        lifted: last?.weight,
         plan: { weight: estimate, dose: asked },
         failed: last?.failed,
+        missed: last?.missed,
       }
     )
   }

@@ -321,7 +321,7 @@ function repsRangeOf({ scaledReps, repsTo, repsFrom }: DosedRow) {
 /** What the row works up to, as the screen says it. */
 const plannedWeightOf = ({ ownedFit, targetWeight, isBodyweight }: DosedRow) => {
   const plan = ownedFit && !isBodyweight ? planToReach(ownedFit) : undefined
-  return plan === targetWeight ? null : (plan ?? null)
+  return plan === targetWeight ? null : plan || null
 }
 
 /**

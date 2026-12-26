@@ -60,10 +60,14 @@ export function didEverySet(
 
 function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boolean) {
   if (isWarmupRow(row) || row.dropped) return null
-  if (row.repsTo === undefined && row.repsFrom === undefined) return null
+  const isRanged = hasRange(row)
+  // At the gym nothing changes about how far they got at home
+  if (!isRanged && !row.ownedFit) return null
   const weight = row.targetWeight ?? 0
   const sets = setsWith(record.sets, weight)
   if (sets.length === 0) return null
+  // They got a heavier weight since, so what they did all of before is over
+  if (!isRanged) return { weight, slow: false, isTopped: false, isDone: false }
   const { repsTo } = row
   const isTopped = repsTo !== undefined && didEverySet(row, record.sets, repsTo)
   return {
@@ -71,7 +75,7 @@ function rungOf(row: SessionRow, record: Session['exercises'][number], slow: boo
     reps: sets[0].repsCompleted,
     slow,
     isTopped,
-    isDone: slow || (isTopped && isMostReps(row.reps, repsTo)),
+    isDone: isTopped && isMostReps(row.reps, repsTo),
   }
 }
 
@@ -112,9 +116,10 @@ interface Row extends RepsRange, LadderFields {
 
 const hasRange = ({ repsTo, repsFrom }: RepsRange) => repsTo !== undefined || repsFrom !== undefined
 
-/** Whether they did all there is to do of this exercise with the weight it has now. */
+/** Whether they did all there is to do of this exercise with the weight it has now. Never after a missed set, which asks for fewer reps. */
 export function isDone(row: Row, rungs: Rungs): boolean {
-  const rung = row.repsTo === undefined ? undefined : rungs.get(row.exerciseId)
+  const isGoingUp = row.repsTo !== undefined && row.repsFrom === undefined
+  const rung = isGoingUp ? rungs.get(row.exerciseId) : undefined
   return !!rung?.isDone && (row.targetWeight ?? 0) <= rung.weight
 }
 
@@ -128,11 +133,13 @@ export function onLadder<R extends Row>(row: R, rungs: Rungs, hasRack: boolean):
   const weight = targetWeight ?? 0
   const last = rungs.get(exerciseId)
   const same = last?.weight === weight ? last : undefined
-  const slow = hasRack && isDone(row, rungs) ? slowTempo(row.tempo) : undefined
+  // Slow until something harder comes up, or a missed set takes the reps down
+  const isSlow = isDone(row, rungs) || (!!same?.slow && row.repsFrom === undefined)
+  const slow = hasRack && isSlow ? slowTempo(row.tempo) : undefined
   // A slower way down starts again from the coach's reps
   const isAsLast = !!same && (slow === undefined || same.slow)
   const repsLast =
-    isAsLast && same.reps !== undefined ? repsToOpen(reps, row, same.reps) : undefined
+    isAsLast && same.reps !== undefined ? repsToOpen(reps, row, same.reps) : row.repsLast
   // They reached the top last time: of this one, or of the one it takes over from
   const before = ladder?.done?.at(-1)
   const isDue = !!same?.isTopped || !!(before && rungs.get(before.exerciseId)?.isTopped)
@@ -144,7 +151,7 @@ export function onLadder<R extends Row>(row: R, rungs: Rungs, hasRack: boolean):
   return {
     ...row,
     ...(slow !== undefined && { tempo: slow, ladder: { ...ladder, slow: true as const } }),
-    ...(repsLast !== undefined && { repsLast }),
+    repsLast,
     ...(next !== undefined && next <= MAX_OWNED_LB && { nextWeight: next }),
   }
 }

@@ -21,7 +21,7 @@ import {
   type RepsRange,
 } from './gearFit'
 import { isDone, type Ladder } from './ladder'
-import { withLoads, type LoadFields, type Rack } from './suggestedLoads'
+import { missedInPlaceOf, withLoads, type LoadFields, type Rack } from './suggestedLoads'
 import type { EquipmentChange, WorkoutEquipment } from './workoutEquipment'
 import type { SkillLevel } from './programShape'
 
@@ -55,6 +55,10 @@ function misfitOf(row: FitRow & LoadFields): Misfit | null {
   const dose = { reps: row.scaledReps, rpe: row.rpeTarget }
   return isFarTooLight(dose, ownedFit.suggested, targetWeight) ? 'light' : null
 }
+
+/** Whether a weight is over the plan, other than one they lifted already and got fewer reps for. */
+const isOverPlan = ({ ownedFit, targetWeight, repsTo }: LoadFields) =>
+  !!ownedFit && targetWeight! > ownedFit.suggested && repsTo === undefined
 
 /**
  * The rows with the exercises that do their job with these weights, and for
@@ -91,10 +95,22 @@ export function changeExercises<R extends FitRow>(
     const row = doseOf(index, exercise)
     return loaded({ ...row, ...(row.isBodyweight && bodyweightRange(row.scaledReps)) })
   }
+  const sources = rows.map(
+    ({ exercise, equipmentChange }) =>
+      exercises.get(equipmentChange?.sourceSlug ?? exercise?.slug ?? '')?._id
+  )
+  /**
+   * The exercises that could take a row's place. One they missed a set of stays
+   * in the row it was in: there it comes first, and no other row takes it.
+   */
   const candidates = function* (index: number, slugs: readonly string[] = []) {
-    for (const slug of slugs) {
-      const exercise = exercises.get(slug)
-      if (!exercise || used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
+    const found = slugs.flatMap((slug) => exercises.get(slug) ?? [])
+    const isMissedHere = ({ _id }: Exercise) => missedInPlaceOf(rack.loads, _id) === sources[index]
+    const ordered = [...found.filter(isMissedHere), ...found.filter((one) => !isMissedHere(one))]
+    for (const exercise of ordered) {
+      const missedIn = missedInPlaceOf(rack.loads, exercise._id)
+      if (missedIn && missedIn !== sources[index] && sources.includes(missedIn)) continue
+      if (used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
       if (!isAdvancedAllowed && restricted(exercise)) continue
       yield candidateIn(index, exercise)
     }
@@ -117,7 +133,7 @@ export function changeExercises<R extends FitRow>(
         continue
       }
       const { suggested } = row.ownedFit
-      if (row.targetWeight === undefined || row.targetWeight > suggested) continue
+      if (row.targetWeight === undefined || isOverPlan(row)) continue
       if (!misfitOf(row)) return row
       const share = row.targetWeight / suggested
       if (share > least) {
@@ -132,9 +148,8 @@ export function changeExercises<R extends FitRow>(
   const usable = (index: number, now: R & LoadFields) => {
     for (const row of candidates(index, swaps[now.exercise!.slug])) {
       if (!isRecommended(row.exercise!, level)) continue
-      const isOver = !!row.ownedFit && row.targetWeight! > row.ownedFit.suggested
       const misfit = misfitOf(row)
-      if (!isOver && misfit !== 'heavy' && misfit !== 'pair') return row
+      if (!isOverPlan(row) && misfit !== 'heavy' && misfit !== 'pair') return row
     }
   }
 

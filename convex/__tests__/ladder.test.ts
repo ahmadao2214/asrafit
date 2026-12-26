@@ -11,7 +11,9 @@ import {
   planToReach,
   provesPlan,
   rangedReps,
+  repsAfterMiss,
   repsRange,
+  repsShown,
   repsToOpen,
   slowTempo,
 } from '../gearFit'
@@ -161,16 +163,18 @@ describe('a weight that can’t grow', () => {
     expect(await row(a, PRESS)).not.toContain('of 45')
   })
 
-  it('drops the reps once they own the next one', async () => {
+  it('goes back to the coach’s reps with the next weight they own', async () => {
     const a = await athome(PRESSER, pair(5, 15, 25, 35))
     await did(a, PRESS, 14)
     await own(a, pair(5, 15, 25, 35, 40))
-    expect(await row(a, PRESS)).toBe('db_bench_press 8–14 @ 40 of 45')
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40 of 40')
     await own(a, pair(5, 15, 25, 35, 40, 45))
     // 14 reps with 35 proved 40, not 45 yet: that would be 8 reps where about 5 are there
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 40 of 40')
+    await did(a, PRESS, 8)
     expect(await row(a, PRESS)).toBe('db_bench_press 8–14 @ 40 of 45')
     await did(a, PRESS, 14)
-    expect(await row(a, PRESS)).toMatch(/ @ 45 of 50$/)
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 45 of 45')
   })
 
   it('never gives ages 14 to 17 more than their reps prove (regression)', async () => {
@@ -181,7 +185,7 @@ describe('a weight that can’t grow', () => {
     await did(a, PRESS, 20)
     // 20 with 50 is worth 64
     await own(a, pair(50, 55, 60, 65))
-    expect(await row(a, PRESS)).toBe('db_bench_press 8–12 @ 60 of 65')
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 60 of 60')
   })
 
   it('has reps to add at their heaviest weight once the plan is raised (regression)', async () => {
@@ -190,8 +194,9 @@ describe('a weight that can’t grow', () => {
     await did(a, PRESS, 13)
     await own(a, pair(40, 45))
     const [press] = (await rows(a)).slice(PRESS)
-    expect(words(press)).toBe('db_bench_press 8–13 @ 45 of 50')
+    expect(words(press)).toBe('db_bench_press 8 @ 45 of 45')
     expect(rowWeight({ ...press, isBodyweight: false })).toMatchObject({ lb: 45, plan: undefined })
+    await did(a, PRESS, 8)
     await did(a, PRESS, 13)
     expect(await row(a, PRESS)).toBe('db_bench_press 8–18 @ 45 of 55, opens 13, next 50')
   })
@@ -208,7 +213,7 @@ describe('a weight that can’t grow', () => {
     await did(a, PRESS, 14)
     expect(await told()).toEqual([35, 45, { least: 8, most: 20 }])
     await own(a, pair(5, 15, 25, 35, 40))
-    expect(await told()).toEqual([40, 45, { least: 8, most: 14 }])
+    expect(await told()).toEqual([40, null, null])
   })
 
   /** Bench max 140 plans 45, and 160 plans 50. */
@@ -274,17 +279,37 @@ describe('a weight that can’t grow', () => {
     }
   })
 
-  it('leaves it at the coach’s reps with a heavier pair to go to, at the gym and with no weights', async () => {
-    const eight = 'db_bench_press 8 @ 45'
-    const more = await heaviest45(45, { homeWeights: pair(45, 50) })
-    await did(more, PRESS, 8)
-    expect(await row(more, PRESS)).toBe(`${eight} of 45`)
-    // One 50 is no use to a lift with one in each hand
-    const single = {
-      dumbbell: { fixed: [...pair(45).dumbbell!.fixed, { lb: 50, count: 1 as const }] },
+  const dial = (to: number): HomeWeights => ({
+    dumbbell: { fixed: [], adjustable: { from: 5, to, count: 2 } },
+  })
+  // One 50 is no use to a lift with one in each hand, and 80 is nowhere near
+  const far: HomeWeights = {
+    dumbbell: { fixed: [...pair(45, 80).dumbbell!.fixed, { lb: 50, count: 1 }] },
+  }
+  it.each([
+    ['the next pair up', pair(45, 50), '8 @ 50 of 50'],
+    ['a dial that ends just over it', dial(47.5), '8–10 @ 47.5 of 50'],
+    ['nothing near', far, '8–18 @ 45 of 55, opens 13, next 50'],
+  ])('asks for more reps, then a heavier weight if they own one: %s', async (_, owned, then) => {
+    for (const teen of [false, true]) {
+      const a = await heaviest45(45, { teen, homeWeights: owned })
+      expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 45 of 45')
+      await did(a, PRESS, 8)
+      expect(await row(a, PRESS)).toBe('db_bench_press 8–13 @ 45 of 50')
+      await did(a, PRESS, 13)
+      expect(await row(a, PRESS)).toBe(`db_bench_press ${then}`)
     }
-    await own(more, single)
-    expect(await row(more, PRESS)).toBe('db_bench_press 8–13 @ 45 of 50')
+  })
+
+  it('counts a 20 kg pair (44 lb) as the 45 planned, with no whole rep to add (regression)', async () => {
+    const a = await heaviest45(45, { homeWeights: pair(44) })
+    expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 44 of 45')
+    await did(a, PRESS, 8)
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–14 @ 44 of 50')
+  })
+
+  it('leaves it at the coach’s reps at the gym and with no weights', async () => {
+    const eight = 'db_bench_press 8 @ 45'
     for (const place of ['gym', 'none'] as const) {
       const a = await heaviest45(45)
       await did(a, PRESS, 8)
@@ -458,5 +483,108 @@ describe('a weight that can’t grow', () => {
       await did(a, at, 20)
       expect(await row(a, at)).toBe(`${words(before[at])}, opens 20`)
     }
+  })
+})
+
+describe('a missed set', () => {
+  const ADULT: Who = { maxes: [275, 140, 335] }
+  const TEEN: Who = { age: '14-17', maxes: [275, 160, 335] }
+
+  it('asks for the reps they did, down to 5, or one fewer in a short set', () => {
+    expect(repsAfterMiss(EIGHT, EIGHT, 7)).toEqual({ repsFrom: 5, repsTo: 7 })
+    expect(rangedReps('8', repsAfterMiss(EIGHT, EIGHT, 5)!)).toBe('5')
+    expect(repsAfterMiss(EIGHT, EIGHT, 4)).toBeNull()
+    const five = { ...EIGHT, reps: '5' }
+    expect(rangedReps('5', repsAfterMiss(five, five, 4)!)).toBe('4')
+    expect(repsAfterMiss(five, five, 3)).toBeNull()
+    const steps = { ...EIGHT, reps: '20 steps' }
+    expect(repsAfterMiss(steps, steps, 19)).toEqual({ repsFrom: 10, repsTo: 18 })
+    // For another dose: never over the coach's, and fewer where more stay in reserve
+    expect(repsAfterMiss(five, EIGHT, 7)).toEqual({})
+    const easy = { reps: '12', rpe: { min: 6, max: 6 } }
+    expect(repsAfterMiss(easy, EIGHT, 7)).toEqual({ repsFrom: 5, repsTo: 6 })
+    expect(repsAfterMiss({ reps: '30s' }, EIGHT, 7)).toBeNull()
+  })
+
+  it.each([
+    ['adults', ADULT],
+    ['14 to 17', TEEN],
+  ])(
+    'keeps the press and its weight, for the reps they did, then goes back up (regression): %s',
+    async (_, who) => {
+      for (const homeWeights of [pair(45), pair(20, 45)]) {
+        const a = await athome(who, homeWeights)
+        await did(a, PRESS, 8, 7)
+        expect(await row(a, PRESS)).toBe('db_bench_press 5–7 @ 45 of 40, opens 7')
+        await did(a, PRESS, 7, 6)
+        expect(await row(a, PRESS)).toMatch(/^db_bench_press 5–6 @ 45 of 40/)
+        // A rep more at a time, up to the coach's
+        await did(a, PRESS, 6)
+        expect(await row(a, PRESS)).toBe('db_bench_press 5–7 @ 45 of 40, opens 6')
+        await did(a, PRESS, 7)
+        expect(await row(a, PRESS)).toBe('db_bench_press 8 @ 45 of 45')
+        await did(a, PRESS, 8)
+        expect(await row(a, PRESS)).toBe('db_bench_press 8–13 @ 45 of 50')
+      }
+    }
+  )
+
+  it('changes the exercise when most sets are under 5, and takes a lighter weight that will do', async () => {
+    const heavy = await athome(ADULT, pair(45))
+    await did(heavy, PRESS, 4)
+    expect(await row(heavy, PRESS)).not.toContain('db_bench_press')
+    const lighter = await athome(ADULT, pair(40, 45))
+    await did(lighter, PRESS, 8, 7)
+    expect(await row(lighter, PRESS)).toBe('db_bench_press 8 @ 40 of 40')
+    const bought = await athome(ADULT, pair(45))
+    await did(bought, PRESS, 8, 7)
+    await own(bought, pair(40, 45))
+    expect(await row(bought, PRESS)).toBe('db_bench_press 8 @ 40 of 40')
+  })
+
+  it('takes one bad set for 5 reps', async () => {
+    expect(repsShown('8', [8, 8, 4])).toBe(5)
+    expect(repsShown('8', [8, 4, 4])).toBe(4)
+    expect(repsShown('20 steps', [20, 6])).toBe(10)
+    const a = await athome(TEEN, pair(45))
+    await did(a, PRESS, 8, 2)
+    expect(await row(a, PRESS)).toBe('db_bench_press 5 @ 45 of 40, opens 5')
+    await did(a, PRESS, 5)
+    expect(await row(a, PRESS)).toBe('db_bench_press 5–6 @ 45 of 40')
+  })
+
+  it('stays on a harder exercise the ladder brought them to (regression)', async () => {
+    for (const age of ['14-17', undefined] as const) {
+      const a = await athome({ age, maxes: [225, 145, 275] }, pair(25, 45))
+      const RDL = 3
+      const slug = async () => (await rows(a))[RDL].exercise!.slug
+      const top = async () => {
+        const { repsTo, scaledReps } = (await rows(a))[RDL]
+        return repsTo ?? parseInt(scaledReps)
+      }
+      const first = await slug()
+      for (let i = 0; i < 9 && (await slug()) === first; i++) await did(a, RDL, await top())
+      const harder = await slug()
+      expect(harder).not.toBe(first)
+      const reps = parseInt((await rows(a))[RDL].scaledReps)
+      await did(a, RDL, reps, reps - 1)
+      expect(await slug()).toBe(harder)
+      // Also once it is back at the coach's reps
+      await did(a, RDL, await top())
+      expect([await slug(), await top()]).toEqual([harder, reps])
+    }
+  })
+
+  it('stays on a slow press after a missed set (regression)', async () => {
+    const a = await athome({ age: '14-17', maxes: [225, 165, 275] }, pair(25, 35))
+    const press = async () => (await rows(a))[PRESS]
+    for (let i = 0; i < 9 && !(await press()).ladder?.slow; i++)
+      await did(a, PRESS, (await press()).repsTo ?? 8)
+    expect(await row(a, PRESS)).toMatch(/^db_bench_press 8–20 @ 35 of \d+, tempo 3/)
+    // Fewer than all of it is no miss, and stays slow
+    await did(a, PRESS, 12)
+    expect(await row(a, PRESS)).toMatch(/^db_bench_press 8–20 @ 35 of \d+, opens 12, tempo 3/)
+    await did(a, PRESS, 12, 7)
+    expect(await row(a, PRESS)).toBe('db_bench_press 5–7 @ 35 of 30, opens 7')
   })
 })
