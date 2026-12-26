@@ -231,6 +231,10 @@ export function planKeyOf(source: WorkoutSource): string {
   return hashOf(JSON.stringify([rows, profile.templateWeek ?? null, skillLevel]))
 }
 
+/** Names what the weights come from: their own weights, their maxes and what they lifted last. */
+const weightsKeyOf = ({ rack, maxes }: WorkoutSource) =>
+  hashOf(JSON.stringify([maxes, rack && [rack.homeWeights, [...rack.loads.logged]]]))
+
 /** A saved draft as it counts now: on the plan it was made on, or carried over to a new one. */
 export function draftNow(
   workout: Workout,
@@ -611,6 +615,7 @@ export const forWorkout = query({
       /** It is done already. A repeat opens on the plan each time, so its changes aren't saved. */
       isRepeat: plan.redo,
       planKey,
+      weightsKey: weightsKeyOf(source),
       athlete: workout.athlete,
       place,
       /** What they own, to draw and to change. Null for nothing saved. */
