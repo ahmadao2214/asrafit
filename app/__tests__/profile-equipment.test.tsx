@@ -6,6 +6,8 @@ import type { EquipmentSetup } from '../../lib/trainingEquipment'
 
 let mockProgram: any
 let mockHomeWeights: any
+let mockFailed: Error | undefined
+let mockAsking = false
 const mockSaveEquipment = jest.fn()
 const mockSaveWeights = jest.fn()
 jest.mock('convex/react', () => ({
@@ -16,8 +18,16 @@ jest.mock('convex/react', () => ({
     if (name === 'getCoreLiftExercises') return []
     return undefined
   },
-  useQueries: (queries: Record<string, { query: string }>) =>
-    queries.answer?.query === 'getCurrentUserProgram' ? { answer: mockHomeWeights } : {},
+  // Like Convex, a query that failed gives the same error until nobody asks for it any more
+  useQueries: (queries: Record<string, { query: string }>) => {
+    mockAsking = queries.answer?.query === 'getCurrentUserProgram'
+    if (!mockAsking) {
+      mockFailed = undefined
+      return {}
+    }
+    if (mockHomeWeights instanceof Error) mockFailed = mockHomeWeights
+    return { answer: mockFailed ?? mockHomeWeights }
+  },
   useMutation: (name: string) =>
     name === 'setEquipmentSetup'
       ? mockSaveEquipment
@@ -29,6 +39,10 @@ jest.mock('convex/server', () => ({ getFunctionName: (query: string) => query })
 const mockReport = jest.fn()
 jest.mock('../../lib/sentry', () => ({
   captureBoundaryError: (...args: unknown[]) => mockReport(...args),
+}))
+const mockTell = jest.fn()
+jest.mock('../../lib/tellAthlete', () => ({
+  tellAthlete: (...words: string[]) => mockTell(...words),
 }))
 jest.mock('../../convex/_generated/api', () => ({
   api: {
@@ -77,6 +91,8 @@ describe('Profile: Training equipment', () => {
   beforeEach(() => {
     mockProgram = PROGRAM
     mockHomeWeights = {}
+    mockFailed = undefined
+    mockTell.mockReset()
     mockSaveEquipment.mockReset()
     mockSaveWeights.mockReset()
     mockReport.mockReset()
@@ -98,7 +114,10 @@ describe('Profile: Training equipment', () => {
     fireEvent.press(getByTestId('profile-equipment-gear-kettlebell'))
     const next: EquipmentSetup = { mode: 'home', gear: ['kettlebell'] }
     await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
-    expect(mockSaveEquipment).toHaveBeenCalledWith({ equipmentSetup: next })
+    expect(mockSaveEquipment).toHaveBeenCalledWith({
+      equipmentSetup: next,
+      expectedUserId: 'user_1',
+    })
     expect(queryByTestId('profile-equipment-selector')).toBeNull()
     mockProgram = { ...PROGRAM, equipmentSetup: next }
     rerender(<ProfilePage />)
@@ -133,6 +152,7 @@ describe('Profile: Training equipment', () => {
     expect(mockSaveEquipment).toHaveBeenCalledTimes(2)
     expect(mockSaveEquipment).toHaveBeenLastCalledWith({
       equipmentSetup: { mode: 'home', gear: [] },
+      expectedUserId: 'user_1',
     })
     expect(queryByTestId('profile-equipment-error')).toBeNull()
   })
@@ -164,7 +184,7 @@ describe('Profile: Training equipment', () => {
     await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
     const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 }] } }
     expect(mockSaveWeights.mock.calls).toEqual([
-      [{ homeWeights, from: { dumbbell: { fixed: [] } } }],
+      [{ homeWeights, from: { dumbbell: { fixed: [] } }, expectedUserId: 'user_1' }],
     ])
     expect(getByTestId('profile-equipment-error')).toBeTruthy()
 
@@ -176,20 +196,81 @@ describe('Profile: Training equipment', () => {
     expect(mockSaveWeights).toHaveBeenCalledTimes(1)
     expect(mockSaveEquipment).toHaveBeenLastCalledWith({
       equipmentSetup: { mode: 'home', gear: ['dumbbell'] },
+      expectedUserId: 'user_1',
     })
     expect(queryByTestId('profile-equipment-save')).toBeNull()
+  })
+
+  it('says nothing about a save refused after another account signed in, and starts theirs fresh', async () => {
+    mockProgram = { ...PROGRAM, equipmentSetup: { mode: 'home', gear: ['dumbbell'] } }
+    let refuse!: (reason: Error) => void
+    mockSaveWeights.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+    const { getByTestId, getByLabelText, queryByTestId, rerender } = render(<ProfilePage />, {
+      wrapper,
+    })
+    fireEvent.press(getByTestId('profile-equipment'))
+    fireEvent.press(getByTestId('profile-equipment-gear-bench'))
+    fireEvent.press(getByTestId('profile-weights-dumbbell'))
+    fireEvent.press(getByTestId('profile-weights-rack-25'))
+    fireEvent.press(getByTestId('profile-weights-done'))
+    fireEvent.press(getByTestId('profile-equipment-save'))
+    fireEvent.press(getByTestId('profile-equipment-cancel'))
+
+    mockUser = { ...mockUser, _id: 'user_2' }
+    mockHomeWeights = { homeWeights: { dumbbell: { fixed: [{ lb: 40, count: 2 }] } } }
+    rerender(<ProfilePage />)
+    await act(async () => refuse(new Error('This change was for another account.')))
+    expect(mockTell).not.toHaveBeenCalled()
+    expect(mockSaveEquipment).not.toHaveBeenCalled()
+    expect(queryByTestId('profile-equipment-selector')).toBeNull()
+
+    fireEvent.press(getByTestId('profile-equipment'))
+    expect(getByLabelText('Dumbbells, 40 lb pair')).toBeTruthy()
+    expect(getByTestId('profile-equipment-gear-bench')).not.toBeChecked()
+    expect(queryByTestId('profile-equipment-error')).toBeNull()
+    expect(getByTestId('profile-equipment-save')).toBeDisabled()
+    fireEvent.press(getByTestId('profile-equipment-gear-bench'))
+    await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
+    expect(mockSaveEquipment.mock.calls).toEqual([
+      [
+        {
+          equipmentSetup: { mode: 'home', gear: ['dumbbell', 'bench'] },
+          expectedUserId: 'user_2',
+        },
+      ],
+    ])
   })
 
   it('keeps Profile and its equipment working when the weights can’t be read', async () => {
     mockProgram = { ...PROGRAM, equipmentSetup: { mode: 'home', gear: ['dumbbell'] } }
     mockHomeWeights = new Error('Server Error')
     const { getByTestId, getByLabelText } = render(<ProfilePage />, { wrapper })
-    expect(mockReport).toHaveBeenCalledTimes(1)
     fireEvent.press(getByTestId('profile-equipment'))
+    expect(mockReport).toHaveBeenCalledTimes(1)
     expect(getByLabelText('Dumbbells, Loading…')).toBeDisabled()
     fireEvent.press(getByTestId('profile-equipment-gear-bench'))
     await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
     expect(mockSaveWeights).not.toHaveBeenCalled()
     expect(mockSaveEquipment).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for the weights again when it is opened again after a failed read', () => {
+    mockProgram = { ...PROGRAM, equipmentSetup: { mode: 'home', gear: ['dumbbell'] } }
+    mockHomeWeights = new Error('Server Error')
+    const { getByTestId, getByLabelText, rerender } = render(<ProfilePage />, { wrapper })
+    fireEvent.press(getByTestId('profile-equipment'))
+    expect(getByLabelText('Dumbbells, Loading…')).toBeDisabled()
+    mockHomeWeights = { homeWeights: { dumbbell: { fixed: [{ lb: 25, count: 2 }] } } }
+    fireEvent.press(getByTestId('profile-equipment-cancel'))
+    fireEvent.press(getByTestId('profile-equipment'))
+    expect(getByLabelText('Dumbbells, 25 lb pair')).toBeEnabled()
+
+    // Closed with an answer it keeps listening, so it opens on what another phone saved meanwhile
+    fireEvent.press(getByTestId('profile-equipment-cancel'))
+    mockHomeWeights = { homeWeights: { dumbbell: { fixed: [{ lb: 30, count: 2 }] } } }
+    rerender(<ProfilePage />)
+    expect(mockAsking).toBe(true)
+    fireEvent.press(getByTestId('profile-equipment'))
+    expect(getByLabelText('Dumbbells, 30 lb pair')).toBeEnabled()
   })
 })

@@ -46,7 +46,7 @@ export function PlaceSheet({
   gear?: readonly string[]
   /** Their weights. Undefined where the server doesn't send them. */
   rack?: RackView
-  onChange: (place: EquipmentSetup, homeGear: string[]) => void
+  onChange: (place: EquipmentSetup, homeGear?: string[]) => void
   onClose: () => void
 }) {
   const pages = useRackPages({

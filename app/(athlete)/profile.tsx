@@ -105,6 +105,7 @@ export default function ProfilePage() {
             {user && equipment ? (
               <ProfileEquipmentSheet
                 key={user._id}
+                userId={user._id}
                 open={equipmentFor === user._id}
                 equipment={equipment}
                 onClose={() =>

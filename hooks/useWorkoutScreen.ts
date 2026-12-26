@@ -159,7 +159,8 @@ export function useWorkoutScreen(
     [isStarting, workout.act] // eslint-disable-line react-hooks/exhaustive-deps
   )
   // The rows of other weights are on their way: a start now would send the ones before them
-  const rack = useRackSaving(editing?.homeWeights, editing?.screen.sheet.is === 'place')
+  const isPlaceOpen = editing?.screen.sheet.is === 'place'
+  const rack = useRackSaving(user?._id, editing?.homeWeights, isPlaceOpen)
   const isRackSaving = !!editing && (rack?.step === 'changing' || rack?.step === 'saving')
   const howTo = useHowTo(editing, id, slot, now)
 

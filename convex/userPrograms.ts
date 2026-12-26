@@ -92,9 +92,16 @@ export const getCurrentUserProgram = query({
 
 /** The default for future workouts. A started session keeps its own. */
 export const setEquipmentSetup = mutation({
-  args: { equipmentSetup: equipmentSetupValidator },
+  args: {
+    equipmentSetup: equipmentSetupValidator,
+    // The account the change is for. Builds from before the check don't send it.
+    expectedUserId: v.optional(v.id('users')),
+  },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    if (args.expectedUserId && user._id !== args.expectedUserId) {
+      throw new ConvexError('This change was for another account.')
+    }
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
@@ -113,9 +120,14 @@ export const setHomeWeights = mutation({
     homeWeights: ownedWeightsArg,
     from: v.optional(ownedWeightsArg),
     keep: v.optional(v.array(v.string())),
+    // The account the change is for. Builds from before the check don't send it.
+    expectedUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
     const user = await requireCurrentUser(ctx)
+    if (args.expectedUserId && user._id !== args.expectedUserId) {
+      throw new ConvexError('This change was for another account.')
+    }
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
