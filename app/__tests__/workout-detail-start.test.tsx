@@ -2,6 +2,7 @@ import React from 'react'
 import { render, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { pictureLayers } from '../../jest/pictureLayers'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { analytics } from '../../lib/analytics'
 import { trackSessionEnding } from '../../lib/endingSessions'
@@ -19,6 +20,7 @@ const exercise = (id: string, name: string, extra: Record<string, unknown> = {})
   section: 'main',
   exercise: {
     _id: id,
+    slug: id,
     name,
     instructions: 'Brace first. Sit back.',
     equipment: ['dumbbell'],
@@ -119,8 +121,12 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
+let mockGender: string | undefined
 jest.mock('../../hooks/useAuth', () => ({
-  useAuth: () => ({ user: { _id: 'user_1', name: 'Test Athlete' }, isLoading: false }),
+  useAuth: () => ({
+    user: { _id: 'user_1', name: 'Test Athlete', gender: mockGender },
+    isLoading: false,
+  }),
 }))
 jest.mock('react-native-reanimated', () => jest.requireActual('../../jest/reanimatedMock'))
 jest.mock('../../hooks/useReducedMotion', () => ({ useReducedMotion: () => false }))
@@ -643,6 +649,19 @@ describe('Workout detail', () => {
     expect(getByText('Dumbbell')).toBeTruthy()
     // The warm-up step is not a lift
     expect(queryByText('Cat-Cow')).toBeNull()
+  })
+
+  it('draws each lift’s picture on the figure the athlete has everywhere else', () => {
+    mockGender = 'female'
+    try {
+      const { getByTestId } = renderRoute()
+      const tile = getByTestId('workout-detail-lift-goblet_squat-picture', {
+        includeHiddenElements: true,
+      })
+      expect(pictureLayers(tile)[1].slice(0, 2)).toEqual(['goblet-squat.webp', 'female'])
+    } finally {
+      mockGender = undefined
+    }
   })
 
   it('starts the workout and opens Execute on the new session', async () => {

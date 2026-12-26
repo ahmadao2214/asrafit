@@ -6,7 +6,8 @@ import type { ExerciseDetailData, LiftRow } from '../../../lib/workoutScreens'
 import { Body, Divider, SectionTitle, Supporting, SystemSheet, TextAction } from '../../system'
 import { ExerciseDemoCard } from './ExerciseDemoCard'
 import { ExerciseDetailCards } from './ExerciseDetailScreen'
-import { ListCard } from './TrainingParts'
+import { ExercisePicture } from './ExercisePicture'
+import { ListCard, WordsAndValue } from './TrainingParts'
 
 /** The warm-up as the sheet reads it. */
 export interface WarmupSheetData {
@@ -95,9 +96,13 @@ export function WarmupSheet({
   scheme,
   open,
   data,
+  athlete,
   onClose,
   testID,
-}: DetailSheetProps<WarmupSheetData>) {
+}: DetailSheetProps<WarmupSheetData> & {
+  /** Which athlete the pictures draw (`athleteForGender`). Default `standard`. */
+  athlete?: Athlete
+}) {
   return (
     <SystemSheet
       open={open && data !== null}
@@ -136,13 +141,23 @@ export function WarmupSheet({
                     .join(', ')}
                   testID={`${testID}-step-${step.id}`}
                 >
-                  <YStack flex={1} minW={0} gap="$0.5">
+                  <ExercisePicture
+                    slug={step.slug}
+                    athlete={athlete}
+                    scheme={scheme}
+                    testID={`${testID}-step-${step.id}-picture`}
+                  />
+                  <WordsAndValue
+                    testID={`${testID}-step-${step.id}-words`}
+                    value={
+                      <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={1}>
+                        {step.prescription}
+                      </SectionTitle>
+                    }
+                  >
                     <Body fontWeight="600">{step.name}</Body>
                     {step.note ? <Supporting numeric>{step.note}</Supporting> : null}
-                  </YStack>
-                  <SectionTitle numeric accessibilityRole="text" fontWeight="700" shrink={0}>
-                    {step.prescription}
-                  </SectionTitle>
+                  </WordsAndValue>
                 </XStack>
               </YStack>
             ))}

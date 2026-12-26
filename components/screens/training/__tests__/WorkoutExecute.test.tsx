@@ -169,7 +169,7 @@ describe('WorkoutReviewScreen', () => {
     expect(rendered.getByText('135 lb × 6, 6, 6, 6 · RPE 7')).toBeTruthy()
     expect(rendered.queryByTestId('workout-review-primary')).toBeNull()
 
-    // One list, no Review | Preview tabs: each lift sits beside its plan
+    // One list, no Review | Preview tabs: each lift sits over its plan
     expect(rendered.queryByTestId('workout-review-tabs')).toBeNull()
     expect(rendered.queryByText('Preview')).toBeNull()
     expect(rendered.getByTestId('workout-review-lift-back-squat-plan')).toHaveTextContent(
@@ -536,7 +536,7 @@ describe('Workout screens with real-shaped data', () => {
     expect(rendered.queryByTestId('workout-detail-warmup')).toBeNull()
   })
 
-  it('reviews a workout with a partial and a skipped lift, each beside its plan', () => {
+  it('reviews a workout with a partial and a skipped lift, each over its plan', () => {
     const rendered = renderIn(<WorkoutReviewScreen data={workout.WORKOUT_REVIEW_PARTIAL} />)
     expect(rendered.getByText('45 lb × 10, 50 lb × 8, 50 lb × 8 · RPE 9')).toBeTruthy()
     expect(rendered.getByText('Skipped')).toBeTruthy()

@@ -46,9 +46,10 @@ function wordsBasis(rendered: ReturnType<typeof renderRow>) {
 
 /*
  * Jest draws no layout, so these widths (points, at 1×) come from the app's font.
- * On a 360 pt phone the words and the amount share 264 pt, 262 while reordering.
+ * On a 360 pt phone the words and the amount share 206 pt beside the picture and
+ * its gap, 204 while reordering.
  */
-const ROOM = 262
+const ROOM = 204
 const GAP = 12
 const LONGEST_WORD = 109 // "Conventional", in the title's 16 pt SemiBold
 const fitsBeside = (basis: number, amount: number, scale: number) =>
@@ -65,10 +66,10 @@ describe('SessionRow (#447)', () => {
     expect(flat(rendered.getByTestId('row-words')).flexWrap).toBe('wrap')
     const basis = wordsBasis(rendered)
     expect(basis).toBeGreaterThanOrEqual(LONGEST_WORD * scale)
-    // "1 × 30s each side" goes under; "2 × 12" and "2 × 30s" stay beside
+    // "1 × 30s each side" goes under; "2 × 12" and "2 × 30s" stay beside until the text is large
     expect(fitsBeside(basis, 142, scale)).toBe(false)
-    expect(fitsBeside(basis, 47, scale)).toBe(true)
-    expect(fitsBeside(basis, 62, scale)).toBe(true)
+    expect(fitsBeside(basis, 47, scale)).toBe(scale === 1)
+    expect(fitsBeside(basis, 62, scale)).toBe(scale === 1)
     // Nothing is cut short to fit
     for (const text of [LONG.title, LONG.supporting, LONG.value]) {
       expect(rendered.getByText(text).props.numberOfLines).toBeUndefined()
@@ -79,6 +80,15 @@ describe('SessionRow (#447)', () => {
     expect(wordsBasis(renderRow({ scale: 3 }))).toBe(
       wordsBasis(renderRow({ scale: MAX_FONT_SCALE.running }))
     )
+  })
+
+  it('keeps "Needs" with its first word, except in large text, where a word would split', () => {
+    const note = (scale: number) =>
+      renderRow({ scale, supporting: '30 lb · Needs dumbbells or kettlebell' }).getByTestId(
+        'row-supporting'
+      ).props.children
+    expect(note(1)).toBe('30 lb · Needs\u00a0dumbbells or kettlebell')
+    expect(note(1.5)).toBe('30 lb · Needs dumbbells or kettlebell')
   })
 
   it('stays one button that reads the name, the amount in words, then the note', () => {

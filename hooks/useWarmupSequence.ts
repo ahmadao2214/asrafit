@@ -14,11 +14,13 @@ export interface WarmupSource<TId extends string = string> extends SectionedExer
   restSeconds: number
   orderIndex: number
   warmupPhase?: string
-  exercise?: { name?: string } | null
+  exercise?: { name?: string; slug?: string } | null
 }
 
 export interface WarmupStep<TId extends string = string> {
   exerciseId: TId
+  /** Names the exercise's picture. */
+  slug?: string
   name: string
   sets: number
   reps: string
@@ -80,6 +82,7 @@ export function warmupStepsOf<TId extends string>(
     .filter((row) => !row.equipmentSkipped)
     .map((exercise): WarmupStep<TId> => ({
       exerciseId: exercise.exerciseId,
+      slug: exercise.exercise?.slug,
       name: exercise.exercise?.name ?? 'Exercise',
       sets: exercise.sets,
       reps: exercise.reps,
@@ -141,6 +144,7 @@ function warmupSheetRows(steps: readonly WarmupStep[]): LiftRow[] {
     seen.set(id, count)
     return {
       id: count === 1 ? id : `${id}-${count}`,
+      slug: step.slug,
       name: step.name,
       prescription: warmupStepPrescription(step),
       note: '',

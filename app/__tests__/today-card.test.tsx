@@ -5,6 +5,7 @@ import { TamaguiProvider } from 'tamagui'
 import { FeedbackOpener } from '../../components/feedback/opener'
 import { TourContext } from '../../components/tour/targets'
 import config from '../../tamagui.config'
+import { pictureLayers } from '../../jest/pictureLayers'
 import { analytics } from '../../lib/analytics'
 import { OfflineLineContext } from '../../hooks/useOffline'
 import { SLOW_SAVE_MS } from '../../hooks/useSlow'
@@ -41,7 +42,7 @@ const todayWorkout = {
       reps: '60s',
       orderIndex: 0,
       section: 'warmup',
-      exercise: { name: 'Foam Roll' },
+      exercise: { slug: 'foam_roll_quads', name: 'Foam Roll' },
     },
     {
       exerciseId: 'bench',
@@ -200,9 +201,11 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, bottom: 34, left: 0, right: 0 }),
 }))
 let mockAccount: 'loading' | 'failed' | 'ready' = 'ready'
+let mockGender: string | undefined
 jest.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({
-    user: mockAccount === 'ready' ? { _id: 'user_1', name: 'Test Athlete' } : null,
+    user:
+      mockAccount === 'ready' ? { _id: 'user_1', name: 'Test Athlete', gender: mockGender } : null,
     isLoading: mockAccount === 'loading',
   }),
 }))
@@ -755,6 +758,7 @@ describe('Today route', () => {
 
   it('opens the warm-up sheet over Today from the warm-up row, without navigating', () => {
     jest.useFakeTimers({ now: new Date(2026, 10, 14, 9, 0, 0) })
+    mockGender = 'female'
     try {
       const { getByTestId, getByText, queryByText } = render(<AthleteDashboard />, {
         wrapper: AllTheProviders,
@@ -767,9 +771,15 @@ describe('Today route', () => {
       expect(getByText('Foam Roll')).toBeTruthy()
       // As the warm-up screen reads it: a one-set timed step is its time
       expect(getByText('60s')).toBeTruthy()
+      // On the figure the athlete has everywhere else
+      const tile = getByTestId('today-warmup-sheet-step-warm-picture', {
+        includeHiddenElements: true,
+      })
+      expect(pictureLayers(tile)[1].slice(0, 2)).toEqual(['foam-roll-quads.webp', 'female'])
       fireEvent.press(getByTestId('today-warmup-sheet-close'))
       expect(mockPush).not.toHaveBeenCalled()
     } finally {
+      mockGender = undefined
       jest.useRealTimers()
     }
   })

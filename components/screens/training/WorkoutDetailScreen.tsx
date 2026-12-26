@@ -11,7 +11,6 @@ import {
   ActionButton,
   Body,
   Display,
-  MAX_FONT_SCALE,
   Overline,
   SectionTitle,
   StatusNote,
@@ -27,10 +26,18 @@ import {
   WorkoutEquipment,
   type WorkoutEquipmentProps,
 } from './WorkoutEquipment'
+import { ExercisePicture, ROW_PICTURE } from './ExercisePicture'
 import { ReorderableList } from './ReorderableList'
 import { LiftSheet, WarmupSheet, type WarmupSheetData } from './WorkoutDetailSheets'
 import { MaxSheet, type MaxSheetProps } from '../record/MaxSheet'
-import { DetailTopBar, ListCard, MIN_TOUCH, TrainingScreen, ROW_PRESS } from './TrainingParts'
+import {
+  DetailTopBar,
+  ListCard,
+  MIN_TOUCH,
+  TrainingScreen,
+  ROW_PRESS,
+  WordsAndValue,
+} from './TrainingParts'
 import type { ExerciseDetailData, LiftRow, WorkoutDetailData } from '../../../lib/workoutScreens'
 
 /** A sheet over Workout detail. `data` stays set while it closes. */
@@ -45,7 +52,7 @@ export { DetailTopBar } from './TrainingParts'
 /** The reorder grip at the start of a lift row. */
 const GRIP_WIDTH = 40
 /**
- * The grip, the card's border, and the title's $2 inset. A drag can start only
+ * The grip, the card's border, and the row's $2 inset. A drag can start only
  * here, so the rest of the row scrolls the page. It must stay wider than the
  * grip and border: a grip press outside it would pick a row up and never drop it.
  */
@@ -59,13 +66,6 @@ const ROW_WORDS = {
 } as const
 
 /**
- * The least width a row's title and note keep beside the value, at 1× text. It
- * holds the longest word of an exercise name ("Conventional");
- * with less, the value goes under them, since a narrower column splits words.
- */
-const WORDS_MIN_WIDTH = 112
-
-/**
  * One row of a session: a title, a line under it, and a tabular value on the
  * right, or under them when it is too long to leave the words their width.
  */
@@ -74,6 +74,7 @@ export function SessionRow({
   supporting,
   value,
   valueLabel,
+  picture,
   grip,
   children,
   selected = false,
@@ -86,6 +87,8 @@ export function SessionRow({
   value?: string
   /** Read aloud in place of `value`: "4 sets of 6 reps" for "4 × 6". */
   valueLabel?: string
+  /** The exercise's picture, before the words. */
+  picture?: React.ReactNode
   children?: React.ReactNode
   /** The row is being put in order: it shows its grip and opens nothing. */
   grip: boolean
@@ -95,42 +98,37 @@ export function SessionRow({
   testID: string
 }) {
   const roles = useSystemRoles()
-  // The words stop growing at their cap, so the width they need does too
-  const wordsWidth = WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  const fontScale = useFontScale()
   const label = [title, valueLabel ?? value, supporting].filter(Boolean).join(', ')
   const words = (
     <XStack pl={grip ? '$2' : '$4'} pr="$4" py="$2" gap="$3" items="center" pointerEvents="none">
-      <XStack
-        flex={1}
-        minW={0}
-        flexWrap="wrap"
-        items="center"
-        columnGap="$3"
-        rowGap="$1"
+      {picture}
+      <WordsAndValue
         testID={`${testID}-words`}
+        value={
+          value ? (
+            <SectionTitle
+              numeric
+              accessibilityRole="text"
+              fontWeight="700"
+              // Shrinks only on its own line, where a value wider than the row wraps
+              shrink={1}
+              testID={`${testID}-value`}
+            >
+              {value}
+            </SectionTitle>
+          ) : null
+        }
       >
-        <YStack grow={1} shrink={1} minW={0} gap="$0.5" style={{ flexBasis: wordsWidth }}>
-          <Body fontWeight="600">{title}</Body>
-          {supporting ? (
-            <Supporting numeric testID={`${testID}-supporting`}>
-              {/* A long weight pushes the needs to a second line: break before "Needs", not after */}
-              {supporting.replace(' · Needs ', ' · Needs\u00a0')}
-            </Supporting>
-          ) : null}
-        </YStack>
-        {value ? (
-          <SectionTitle
-            numeric
-            accessibilityRole="text"
-            fontWeight="700"
-            // Shrinks only on its own line, where a value wider than the row wraps
-            shrink={1}
-            testID={`${testID}-value`}
-          >
-            {value}
-          </SectionTitle>
+        <Body fontWeight="600">{title}</Body>
+        {supporting ? (
+          <Supporting numeric testID={`${testID}-supporting`}>
+            {/* A long weight pushes the needs to a second line: break before "Needs", not after.
+                In large text the line is too narrow for that, and a word would split. */}
+            {fontScale > 1 ? supporting : supporting.replace(' · Needs ', ' · Needs\u00a0')}
+          </Supporting>
         ) : null}
-      </XStack>
+      </WordsAndValue>
       {grip ? null : (
         <YStack aria-hidden>
           <ChevronRight size={18} color={roles.words} />
@@ -219,7 +217,7 @@ export interface WorkoutDetailScreenProps {
         onAddMax?: () => void
       })
     | null
-  /** Which athlete the lift sheet's form demo draws (`athleteForGender`). Default `standard`. */
+  /** Which athlete the pictures and the lift sheet's form demo draw (`athleteForGender`). Default `standard`. */
   athlete?: Athlete
   /** The warm-up opened from its row. */
   warmupSheet?: WorkoutDetailSheet<WarmupSheetData> | null
@@ -249,12 +247,13 @@ function WorkoutDetailInner({
   onStartWorkout,
   onNoticeAction,
   feedback,
+  athlete,
   hiddenFromAccessibility = false,
   testID,
 }: Required<Pick<WorkoutDetailScreenProps, 'sport' | 'scheme' | 'testID'>> &
   Omit<
     WorkoutDetailScreenProps,
-    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'maxSheet' | 'athlete'
+    'sport' | 'scheme' | 'testID' | 'liftSheet' | 'warmupSheet' | 'maxSheet'
   > & { hiddenFromAccessibility?: boolean }) {
   // A drag that starts on a grip can't scroll the page, and a quick flick there
   // swapped two lifts. So the grips show only while the athlete is reordering.
@@ -377,6 +376,14 @@ function WorkoutDetailInner({
                 supporting={change?.skipped ? 'Skipped' : lift.note}
                 value={lift.prescription}
                 valueLabel={lift.prescriptionLabel}
+                picture={
+                  <ExercisePicture
+                    slug={lift.slug}
+                    athlete={athlete}
+                    scheme={scheme}
+                    testID={`${testID}-lift-${lift.id}-picture`}
+                  />
+                }
                 grip={reordering}
                 selected={isDragging || isDropTarget}
                 dragHandleProps={dragHandleProps}
@@ -387,8 +394,8 @@ function WorkoutDetailInner({
                   <EquipmentNote
                     change={change}
                     disabled={starting}
-                    // Lines up with the title
-                    indent={reordering ? DRAG_STRIP_WIDTH : 16}
+                    // Lines up with the title, past the picture and the gap after it
+                    indent={(reordering ? DRAG_STRIP_WIDTH : 16) + ROW_PICTURE + 12}
                   />
                 ) : null}
               </SessionRow>
@@ -423,6 +430,7 @@ export function WorkoutDetailScreen({
           sport={sport}
           scheme={scheme}
           testID={testID}
+          athlete={athlete}
           hiddenFromAccessibility={sheetOpen}
           {...rest}
         />
@@ -445,6 +453,7 @@ export function WorkoutDetailScreen({
             scheme={scheme}
             open={warmupSheet.open}
             data={warmupSheet.data}
+            athlete={athlete}
             onClose={warmupSheet.onClose}
             testID={`${testID}-warmup-sheet`}
           />

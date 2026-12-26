@@ -56,6 +56,7 @@ const squat: PrescribedExercise = {
   percentOf1RM: 75,
   exercise: {
     name: 'Back Squat',
+    slug: 'back_squat',
     tags: ['lower_body', 'bilateral', 'strength'],
     equipment: ['barbell', 'bodyweight'],
     instructions: '1. Brace your core\n2. Knees track over toes\n\n- Drive through mid-foot',
@@ -66,7 +67,7 @@ const plank: PrescribedExercise = {
   sets: 3,
   reps: '30s',
   isBodyweight: true,
-  exercise: { name: 'Plank', equipment: ['bodyweight'] },
+  exercise: { name: 'Plank', slug: 'plank', equipment: ['bodyweight'] },
 }
 const lunge: PrescribedExercise = {
   exerciseId: 'lunge',
@@ -403,6 +404,7 @@ describe('workoutDetailData', () => {
     expect(data.lifts).toEqual([
       {
         id: 'back_squat',
+        slug: 'back_squat',
         name: 'Back Squat',
         prescription: '4 × 6',
         prescriptionLabel: '4 sets of 6 reps',
@@ -410,6 +412,7 @@ describe('workoutDetailData', () => {
       },
       {
         id: 'plank',
+        slug: 'plank',
         name: 'Plank',
         prescription: '3 × 30s',
         prescriptionLabel: '3 sets of 30 seconds',
@@ -483,6 +486,7 @@ describe('workoutReviewData', () => {
       {
         exerciseId: 'back_squat',
         exerciseName: 'Back Squat',
+        exerciseSlug: 'back_squat',
         prescribedSets: 3,
         prescribedReps: '8',
         sets: [logged(6, 135), logged(6, 135), logged(6, 135), logged(6, 135)],
@@ -512,7 +516,11 @@ describe('workoutReviewData', () => {
     ])
   })
 
-  it('puts each lift beside its plan, with the load when it has one', () => {
+  it('names the exercise its picture shows, or none when the record has no slug', () => {
+    expect(review.lifts.map((lift) => lift.slug)).toEqual(['back_squat', undefined, undefined])
+  })
+
+  it('gives each lift its plan, with the load when it has one', () => {
     expect(review.lifts.map((lift) => lift.plan)).toEqual([
       'Plan 4 × 6 · 135 lb',
       'Plan 3 × 30s',

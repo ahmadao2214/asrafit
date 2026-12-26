@@ -24,6 +24,7 @@ import { FeedbackFlag, type FeedbackOrigin } from '../../feedback'
 import {
   Body,
   DIVIDER_OPACITY,
+  MAX_FONT_SCALE,
   MUTED_OPACITY,
   SCRIM_OPACITY,
   Supporting,
@@ -31,6 +32,7 @@ import {
   TextAction,
   hexWithAlpha,
   spaceActivates,
+  useFontScale,
   useSystemRoles,
   type SystemTabId,
 } from '../../system'
@@ -38,6 +40,49 @@ import { useHiddenLayer } from './useHiddenLayer'
 
 /** Minimum touch target, in points (DESIGN.md: a control is at least 44pt tall). */
 export const MIN_TOUCH = 44
+
+/**
+ * The least width a row's name keeps beside its value, at 1× text. It holds
+ * the longest word of an exercise name ("Conventional"); a narrower column
+ * splits words.
+ */
+const WORDS_MIN_WIDTH = 112
+
+/**
+ * A row's words with its value on the right, or under them when there is too
+ * little room to leave the words their width.
+ */
+export function WordsAndValue({
+  children,
+  value,
+  align = 'center',
+  testID,
+}: {
+  children: ReactNode
+  value?: ReactNode
+  /** `flex-start` keeps the value level with the first line. */
+  align?: 'center' | 'flex-start'
+  testID?: string
+}) {
+  // The words stop growing at their cap, so the width they need does too
+  const wordsWidth = WORDS_MIN_WIDTH * Math.min(useFontScale(), MAX_FONT_SCALE.running)
+  return (
+    <XStack
+      flex={1}
+      minW={0}
+      flexWrap="wrap"
+      items={align}
+      columnGap="$3"
+      rowGap="$1"
+      testID={testID}
+    >
+      <YStack grow={1} shrink={1} minW={0} gap="$0.5" style={{ flexBasis: wordsWidth }}>
+        {children}
+      </YStack>
+      {value}
+    </XStack>
+  )
+}
 
 /**
  * Style for a pressable row. On web a `button` role renders a <button>, whose
