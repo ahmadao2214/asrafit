@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { TamaguiProvider } from 'tamagui'
 import config from '../../../../tamagui.config'
 import * as webKeyboard from '../../../../hooks/useWebKeyboardInset'
+import { positionQuestion } from '../../../../lib/positions'
 import { ALL_SPORTS } from '../../../../lib/sportTokens'
 import { FirstRunAboutScreen } from '../FirstRunAboutScreen'
 import { FirstRunDaysScreen, TRAINING_WEEKDAYS } from '../FirstRunDaysScreen'
@@ -204,6 +205,15 @@ describe('Step 1, the sport', () => {
     expect(picked).toEqual([['Soccer'], ['Soccer']])
   })
 
+  /** What a search lists, in order, under the popular tiles. */
+  const found = (words: string) => {
+    search(words)
+    return screen
+      .getAllByRole('radio')
+      .slice(PINNED_SPORTS.length)
+      .map((tile) => tile.props.accessibilityLabel)
+  }
+
   it.each([
     'distance',
     'distance runner',
@@ -219,12 +229,52 @@ describe('Step 1, the sport', () => {
     'marathon',
   ])('finds Running, and only Running, for "%s"', (words) => {
     render(<FirstRunSportScreen {...base} />, { wrapper })
-    search(` ${words} `)
-    const below = screen
-      .getAllByRole('radio')
-      .slice(PINNED_SPORTS.length)
-      .map((tile) => tile.props.accessibilityLabel)
-    expect(below).toEqual(['Running'])
+    expect(found(` ${words} `)).toEqual(['Running'])
+  })
+
+  it('finds Martial Arts, and only it, for every art its styles name', () => {
+    const arts = positionQuestion('martial-arts')!.choices.flatMap(({ covers }) =>
+      covers!.split(/,\s*/)
+    )
+    expect(arts).toEqual(expect.arrayContaining(['Boxing', 'Muay Thai', 'Jiu-jitsu', 'MMA']))
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    expect(arts.filter((art) => found(art).join() !== 'Martial Arts')).toEqual([])
+  })
+
+  it.each([
+    'box',
+    'Boxer',
+    'kick boxing',
+    'Kick-Boxing',
+    'thai boxing',
+    'tae kwon do',
+    'Tae-Kwon-Do',
+    'jiu jitsu',
+    'jiujitsu',
+    'jujitsu',
+    'BJJ',
+    'Brazilian Jiu-Jitsu',
+    'brazilian jiu jitsu',
+    'mma',
+    'Mixed Martial Arts',
+    'muaythai',
+    'kung fu',
+    'krav maga',
+    'fighter',
+    'ka',
+  ])('finds Martial Arts, and only Martial Arts, for "%s"', (words) => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    expect(found(` ${words} `)).toEqual(['Martial Arts'])
+  })
+
+  it('lists a sport with the search in its name before one also known by it', () => {
+    render(<FirstRunSportScreen {...base} />, { wrapper })
+    expect(found('wrestling')).toEqual(['Wrestling'])
+    // Track is also "sprints, jumps"
+    expect(found('ju')).toEqual(['Track', 'Martial Arts'])
+    const b = found('b')
+    expect(b).toEqual(expect.arrayContaining(['Basketball', 'Rugby', 'Softball']))
+    expect(b.at(-1)).toBe('Martial Arts')
   })
 
   it('shows Running next to Track for "track", so a distance runner sees both', () => {
