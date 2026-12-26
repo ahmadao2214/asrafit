@@ -19,7 +19,7 @@ url: ${VERIFY_URL}
 # Figure skin tone (#250): choose Dark, not the default, before the workout. The
 # row's value is checked by its label alone, since its testID is the same for
 # every tone.
-- tapOn: "Profile"
+- tapOn: 'Profile'
 - extendedWaitUntil:
     visible:
       id: profile-title
@@ -28,7 +28,7 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: "Figure skin tone, Medium light"
+        id: 'Figure skin tone, Medium light'
     times: 3
     commands:
       - swipe:
@@ -36,22 +36,22 @@ url: ${VERIFY_URL}
           end: 50%, 50%
           duration: 500
 - tapOn:
-    id: "settings-skin-tone|Figure skin tone, Medium light"
+    id: 'settings-skin-tone|Figure skin tone, Medium light'
 - extendedWaitUntil:
     visible:
-      id: "settings-skin-tone-e|Dark skin tone"
+      id: 'settings-skin-tone-e|Dark skin tone'
     timeout: 15000
 - tapOn:
-    id: "settings-skin-tone-e|Dark skin tone"
+    id: 'settings-skin-tone-e|Dark skin tone'
 - tapOn:
-    id: "settings-skin-tone-done|Done"
+    id: 'settings-skin-tone-done|Done'
 - extendedWaitUntil:
     notVisible:
-      id: "settings-skin-tone-e|Dark skin tone"
+      id: 'settings-skin-tone-e|Dark skin tone'
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      id: "Figure skin tone, Dark"
+      id: 'Figure skin tone, Dark'
     timeout: 15000
 - takeScreenshot: 00-skin-tone-dark
 # Reload: opening the URL loads the app again, as a relaunch would, so Settings
@@ -67,7 +67,7 @@ url: ${VERIFY_URL}
 - repeat:
     while:
       notVisible:
-        id: "Figure skin tone, Dark"
+        id: 'Figure skin tone, Dark'
     times: 3
     commands:
       - swipe:
@@ -75,9 +75,9 @@ url: ${VERIFY_URL}
           end: 50%, 50%
           duration: 500
 - assertVisible:
-    id: "Figure skin tone, Dark"
+    id: 'Figure skin tone, Dark'
 - assertNotVisible:
-    id: "Figure skin tone, Medium light"
+    id: 'Figure skin tone, Medium light'
 - takeScreenshot: 00b-skin-tone-after-reload
 # Back to Today through the home URL.
 - evalScript: ${var base = VERIFY_URL; if (base.endsWith('/')) base = base.slice(0, -1); if (base.endsWith('/sign-in')) base = base.slice(0, -8); output.todayUrl = base + '/'}
@@ -91,13 +91,13 @@ url: ${VERIFY_URL}
 - tapOn:
     id: "today-open-workout|.*Open workout\\."
 
-# Workout detail: the session's lifts and one Start Workout
+# The workout: its exercises, its time and one Start Workout
 - extendedWaitUntil:
     visible:
       id: workout-detail-title
     timeout: 30000
 - assertVisible:
-    id: workout-detail-session
+    id: "workout-clock-open|\\d+ minutes\\. Open the clock"
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 01-workout-detail
@@ -105,10 +105,10 @@ url: ${VERIFY_URL}
 # dismisses it and leaves the detail as it was. Web reports a labelled
 # control's accessibility label as its id, so each tap takes either.
 - tapOn:
-    id: "send-feedback|Send feedback"
+    id: 'send-feedback|Send feedback'
 - extendedWaitUntil:
     visible:
-      id: "bug-title-input|Short summary"
+      id: 'bug-title-input|Short summary'
     timeout: 15000
 - repeat:
     while:
@@ -116,26 +116,29 @@ url: ${VERIFY_URL}
     times: 4
     commands:
       - swipe:
-          start: "50%, 85%"
-          end: "50%, 45%"
+          start: '50%, 85%'
+          end: '50%, 45%'
           duration: 400
 - assertVisible: "Sent with your account, app version and .+\\. Leave out health and personal details\\."
 - takeScreenshot: 01b-detail-report-open
 - tapOn:
-    id: "feedback-close|Close"
+    id: 'feedback-close|Close'
 - extendedWaitUntil:
     notVisible:
-      id: "bug-title-input|Short summary"
+      id: 'bug-title-input|Short summary'
     timeout: 15000
 - assertVisible:
     id: workout-detail-title
-# A lift row opens its sheet (#343): the prescription in words, never "4 × 6". Web
-# reports the row's label ("Goblet Squat, 4 sets of 8 reps, 35 lb") as its id, and the
-# value's label ("4 sets of 8 reps at 35 lb") as the value's. The form demo needs WebGPU,
-# which a headless browser lacks, so the flow does not wait for the figure.
+# A row opens in place, and "How to" in it opens the exercise's sheet (#343): the
+# prescription in words, never "4 × 6". Web reports the row's label ("Goblet Squat. 4 sets
+# of 8 reps. 1 minute rest. 35 lb") as its id, and the value's label ("4 sets of 8 reps at
+# 35 lb") as the value's. The form demo needs WebGPU, which a headless browser lacks, so
+# the flow does not wait for the figure.
 - tapOn:
-    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|.+, \\d+ sets? of .+"
+    id: "workout-lift-[a-z0-9_]+-press|.+\\. \\d+ sets? of .+"
     index: 0
+- tapOn:
+    id: 'workout-lift-[a-z0-9_]+-how-to|How to do .+'
 - extendedWaitUntil:
     visible:
       id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
@@ -144,58 +147,57 @@ url: ${VERIFY_URL}
     text: "\\d+ sets? of .+"
 # The tempo says what it means when tapped. The persona's first lift always has one.
 - tapOn:
-    id: "workout-detail-lift-sheet-tempo-term|Tempo .+ What tempo means"
+    id: 'workout-detail-lift-sheet-tempo-term|Tempo .+ What tempo means'
 - assertVisible: "Lower for \\d+ seconds?.+"
 - takeScreenshot: 01c-lift-sheet
 # A suggested weight (docs/RELATED_LIFT_WEIGHTS.md). The persona has no maxes, so the lift
 # shows its effort and asks for the max that would give it a weight. Adding it here opens
-# the max sheet in the lift sheet's place, and the lift's row then says "About".
+# the max sheet in the lift sheet's place, and the row, still open, then says "About".
 - assertVisible:
-    id: "workout-detail-lift-sheet-rpe-term|RPE .+ What RPE means"
+    id: 'workout-detail-lift-sheet-rpe-term|RPE .+ What RPE means'
 - tapOn:
-    id: "workout-detail-lift-sheet-add-max|Add your .+ max"
+    id: 'workout-detail-lift-sheet-add-max|Add your .+ max'
 - extendedWaitUntil:
     visible:
-      id: "max-sheet-weight|Weight lifted in pounds"
+      id: 'max-sheet-weight|Weight lifted in pounds'
     timeout: 15000
 - tapOn:
-    id: "max-sheet-weight|Weight lifted in pounds"
-- inputText: "300"
+    id: 'max-sheet-weight|Weight lifted in pounds'
+- inputText: '300'
 - tapOn:
-    id: "max-sheet-reps|Reps, 1 to 10"
-- inputText: "1"
+    id: 'max-sheet-reps|Reps, 1 to 10'
+- inputText: '1'
 - takeScreenshot: 01e-add-max
 - tapOn:
-    id: "max-sheet-save|Save max"
+    id: 'max-sheet-save|Save max'
 - extendedWaitUntil:
     visible:
-      text: "About \\d+ lb.*"
+      text: ".*About \\d+ lb.*"
     timeout: 20000
 - takeScreenshot: 01f-suggested-weight
 - tapOn:
-    id: "workout-detail-lift-(?!sheet)[a-z0-9_]+|.+, \\d+ sets? of .+"
-    index: 0
+    id: 'workout-lift-[a-z0-9_]+-how-to|How to do .+'
 - extendedWaitUntil:
     visible:
-      id: "workout-detail-lift-sheet-load-term|About .+ Where this weight comes from"
+      id: 'workout-detail-lift-sheet-load-term|About .+ Where this weight comes from'
     timeout: 15000
 - tapOn:
-    id: "workout-detail-lift-sheet-load-term|About .+ Where this weight comes from"
+    id: 'workout-detail-lift-sheet-load-term|About .+ Where this weight comes from'
 - assertVisible: "Estimated from your 300 lb .+\\. Adjust to what feels right\\."
 - assertNotVisible:
-    id: "workout-detail-lift-sheet-add-max|Add your .+ max"
+    id: 'workout-detail-lift-sheet-add-max|Add your .+ max'
 - takeScreenshot: 01g-estimate-explained
 # A swipe up inside the sheet must not leave it lifted, with a pale strip showing below it
 # at the left of a wide window (#464). Compare the two screenshots: the sheet's top edge
 # stays where it was.
 - swipe:
-    start: "50%, 85%"
-    end: "50%, 45%"
+    start: '50%, 85%'
+    end: '50%, 45%'
     duration: 400
 - waitForAnimationToEnd
 - takeScreenshot: 01d-lift-sheet-after-swipe
 - tapOn:
-    id: "workout-detail-lift-sheet-close|Close .+"
+    id: 'workout-detail-lift-sheet-close|Close .+'
 - extendedWaitUntil:
     notVisible:
       id: "workout-detail-lift-sheet-prescription-value|\\d+ sets? of .+"
@@ -203,36 +205,36 @@ url: ${VERIFY_URL}
 - assertVisible:
     id: workout-detail-title
 - tapOn:
-    id: "workout-detail-primary|Start Workout"
+    id: 'workout-detail-primary|Start Workout'
 # Web gives the control's accessibility label precedence over its testID
 - extendedWaitUntil:
     visible:
-      id: "warmup-skip|Skip warm-up"
+      id: 'warmup-skip|Skip warm-up'
     timeout: 30000
     optional: true
 - runFlow:
     when:
       visible:
-        id: "warmup-skip|Skip warm-up"
+        id: 'warmup-skip|Skip warm-up'
     commands:
       - assertVisible:
-          id: "send-feedback|Send feedback"
+          id: 'send-feedback|Send feedback'
       - tapOn:
-          id: "warmup-skip|Skip warm-up"
+          id: 'warmup-skip|Skip warm-up'
 
 # Execute: Log Set logs set 1, and its row reads Done
 - extendedWaitUntil:
     visible:
       id: execute-title
     timeout: 30000
-- assertVisible: "Log Set"
+- assertVisible: 'Log Set'
 # Capture the teaching pose before logging moves the active row, drawn in the
 # Dark skin tone chosen above. GPU availability varies.
 - takeScreenshot: 01c-execute-demo
 # The set in hand says the weight is an estimate, until one set is logged at it
 - assertVisible: "About \\d+ lb"
 - tapOn:
-    id: "execute-primary|Log Set"
+    id: 'execute-primary|Log Set'
 - assertVisible:
     id: execute-set-1-done
 - assertNotVisible: "About \\d+ lb"
@@ -246,10 +248,10 @@ url: ${VERIFY_URL}
 # On Execute it names the lift and the set in hand; Close dismisses it
 # without touching the log: set 1 stays Done, set 2 stays in hand
 - tapOn:
-    id: "send-feedback|Send feedback"
+    id: 'send-feedback|Send feedback'
 - extendedWaitUntil:
     visible:
-      id: "bug-title-input|Short summary"
+      id: 'bug-title-input|Short summary'
     timeout: 15000
 - repeat:
     while:
@@ -257,18 +259,18 @@ url: ${VERIFY_URL}
     times: 4
     commands:
       - swipe:
-          start: "50%, 85%"
-          end: "50%, 45%"
+          start: '50%, 85%'
+          end: '50%, 45%'
           duration: 400
 - assertVisible: "Sent with your account, app version, .+ and set 2\\. Leave out health and personal details\\."
 - assertNotVisible:
     id: paywall-screen
 - takeScreenshot: 02a-execute-report-open
 - tapOn:
-    id: "feedback-close|Close"
+    id: 'feedback-close|Close'
 - extendedWaitUntil:
     notVisible:
-      id: "bug-title-input|Short summary"
+      id: 'bug-title-input|Short summary'
     timeout: 15000
 - assertVisible:
     id: execute-set-1-done
@@ -291,10 +293,10 @@ url: ${VERIFY_URL}
       - assertNotVisible:
           id: execute-exercise-info-prescription
       - assertNotVisible:
-          id: "report-bug|Report a bug|send-feedback|Send feedback"
+          id: 'report-bug|Report a bug|send-feedback|Send feedback'
       - takeScreenshot: 02b-coaching-cues
       - tapOn:
-          id: "execute-exercise-info-back|Back"
+          id: 'execute-exercise-info-back|Back'
       - extendedWaitUntil:
           visible:
             id: execute-title
@@ -303,24 +305,24 @@ url: ${VERIFY_URL}
 # Edit set 1: its row opens the Set edit sheet. One more rep and a load typed
 # with a decimal comma, which used to save 625 lb, then Save.
 - tapOn:
-    id: "execute-set-1-edit|Set 1, .*Edit set."
+    id: 'execute-set-1-edit|Set 1, .*Edit set.'
 - extendedWaitUntil:
     visible:
       id: execute-set-edit-reps-value
     timeout: 10000
 - takeScreenshot: 03-set-edit
 - tapOn:
-    id: "execute-set-edit-reps-increment|More reps"
+    id: 'execute-set-edit-reps-increment|More reps'
 - tapOn:
-    id: "execute-set-edit-load-value|load in lb.*"
-- inputText: "62,5"
+    id: 'execute-set-edit-load-value|load in lb.*'
+- inputText: '62,5'
 - takeScreenshot: 03a-comma-load
 - swipe:
     start: 50%, 90%
     end: 50%, 57%
     duration: 500
 - tapOn:
-    id: "execute-set-edit-primary|Save"
+    id: 'execute-set-edit-primary|Save'
 - extendedWaitUntil:
     notVisible:
       id: execute-set-edit-reps-value
@@ -336,7 +338,7 @@ url: ${VERIFY_URL}
 # Set 2 is the set in hand. Its sheet's quiet "Save without logging" keeps
 # what was entered as the plan: nothing is logged, set 2 stays in hand
 - tapOn:
-    id: "execute-set-2-edit|Set 2, .*Edit set."
+    id: 'execute-set-2-edit|Set 2, .*Edit set.'
 - extendedWaitUntil:
     visible:
       id: execute-set-edit-reps-value
@@ -346,7 +348,7 @@ url: ${VERIFY_URL}
     end: 50%, 57%
     duration: 500
 - tapOn:
-    id: "execute-set-edit-save-without-logging|Save without logging"
+    id: 'execute-set-edit-save-without-logging|Save without logging'
 - extendedWaitUntil:
     notVisible:
       id: execute-set-edit-reps-value
@@ -359,20 +361,20 @@ url: ${VERIFY_URL}
 # The sheet's Log Set logs the set in hand as entered (one rep fewer), so a
 # set typed in is never left "Not logged"
 - tapOn:
-    id: "execute-set-2-edit|Set 2, .*Edit set."
+    id: 'execute-set-2-edit|Set 2, .*Edit set.'
 - extendedWaitUntil:
     visible:
       id: execute-set-edit-reps-value
     timeout: 10000
 - tapOn:
-    id: "execute-set-edit-reps-decrement|Fewer reps"
+    id: 'execute-set-edit-reps-decrement|Fewer reps'
 - swipe:
     start: 50%, 90%
     end: 50%, 57%
     duration: 500
 # The sheet announces the edited reps. The pinned button behind it says only Log Set.
 - tapOn:
-    id: "execute-set-edit-primary|Log Set, 11 reps"
+    id: 'execute-set-edit-primary|Log Set, 11 reps'
 - extendedWaitUntil:
     notVisible:
       id: execute-set-edit-reps-value
@@ -387,15 +389,15 @@ url: ${VERIFY_URL}
 - runFlow:
     when:
       notVisible:
-        id: "execute-add-set|Add set .*"
+        id: 'execute-add-set|Add set .*'
     commands:
       - swipe:
           start: 50%, 77%
           end: 50%, 37%
           duration: 500
 - tapOn:
-    id: "execute-add-set|Add set .*"
-- assertVisible: "Log Set"
+    id: 'execute-add-set|Add set .*'
+- assertVisible: 'Log Set'
 - takeScreenshot: 03b-set-added
 
 # The Next row already says "Finish workout" before the final set is logged.
@@ -404,42 +406,42 @@ url: ${VERIFY_URL}
     times: 80
     while:
       notVisible:
-        id: "Finish Workout"
+        id: 'Finish Workout'
     commands:
       - tapOn:
-          id: "execute-primary|Log Set|Next Exercise"
+          id: 'execute-primary|Log Set|Next Exercise'
 - tapOn:
-    id: "Finish Workout"
+    id: 'Finish Workout'
 
 # The finish: two fists bump across the whole screen, then the workout's name,
 # one line and Done. The picture is an image named "Workout complete"; web
 # matches it by that label before its testID, so the id takes either.
 - extendedWaitUntil:
     visible:
-      id: "finish-picture|Workout complete"
+      id: 'finish-picture|Workout complete'
     timeout: 30000
 - assertNotVisible:
-    id: "report-bug|Report a bug|send-feedback|Send feedback"
+    id: 'report-bug|Report a bug|send-feedback|Send feedback'
 # Confirmation of our own save keeps the picture and the normal Done action.
-- assertNotVisible: "Workout already complete"
+- assertNotVisible: 'Workout already complete'
 - assertVisible:
-    id: "finish-primary|Done"
+    id: 'finish-primary|Done'
 - extendedWaitUntil:
     visible: "\\d+ min · \\d+ sets.*"
     timeout: 10000
 - assertVisible:
-    id: "finish-title"
+    id: 'finish-title'
 # No how-to copy
-- assertNotVisible: ".*([Tt]ap to|[Dd]rag to|[Ss]wipe to|[Ww]ipe).*"
+- assertNotVisible: '.*([Tt]ap to|[Dd]rag to|[Ss]wipe to|[Ww]ipe).*'
 - takeScreenshot: 03c-finish-bump
 # A tap bumps again: the words and Done stay put
 - tapOn:
-    id: "finish-picture|Workout complete"
+    id: 'finish-picture|Workout complete'
 - assertVisible:
-    id: "finish-title"
+    id: 'finish-title'
 - assertVisible: "\\d+ min · \\d+ sets.*"
 - assertVisible:
-    id: "finish-primary|Done"
+    id: 'finish-primary|Done'
 - takeScreenshot: 04-finish-after-tap
 # Leave the summary without Done: open the app again, as closing it or a
 # reload does (#373, #408). The finish write saved the session and advanced
@@ -451,16 +453,16 @@ url: ${VERIFY_URL}
       id: "today-heading|[A-Z][a-z]+day, [A-Z][a-z]{2} \\d+"
     timeout: 30000
 - assertNotVisible:
-    id: "finish-picture|Workout complete"
+    id: 'finish-picture|Workout complete'
 # The finished workout stays on Today for the rest of the day, under the streak
 - assertVisible:
     id: "today-open-workout|.*, Done\\. Open workout\\."
 - assertVisible:
-    id: "today-streak|Streak: .*"
-- assertNotVisible: "Start Workout"
-- assertNotVisible: "Resume Workout"
+    id: 'today-streak|Streak: .*'
+- assertNotVisible: 'Start Workout'
+- assertNotVisible: 'Resume Workout'
 - takeScreenshot: 05-back-on-today
-- tapOn: "History"
+- tapOn: 'History'
 - extendedWaitUntil:
     visible:
       id: history-heading
@@ -469,7 +471,7 @@ url: ${VERIFY_URL}
     visible:
       id: "history-session-[^-]+|.*\\. Done\\. Open review\\."
     timeout: 30000
-- assertNotVisible: "Not finished.*"
+- assertNotVisible: 'Not finished.*'
 - assertVisible: "1 of \\d this week"
 - takeScreenshot: 06-history
 - tapOn:
@@ -479,16 +481,16 @@ url: ${VERIFY_URL}
     visible:
       id: workout-review-title
     timeout: 30000
-- assertVisible: ".* · Done"
-- assertVisible: ".*sets? logged"
+- assertVisible: '.* · Done'
+- assertVisible: '.*sets? logged'
 - assertVisible:
-    id: "workout-review-lift-.*-done|.*, Done, Plan .*"
+    id: 'workout-review-lift-.*-done|.*, Done, Plan .*'
 # No set was given an RPE. Correcting the reps of set 1 used to save the 7 the
 # sheet shows by default, and the first lift then read "· RPE 7" here.
 - assertVisible:
-    id: "workout-review-lift-.*-logged"
+    id: 'workout-review-lift-.*-logged'
 - assertNotVisible:
-    id: "workout-review-lift-.*-logged"
-    text: ".*RPE.*"
+    id: 'workout-review-lift-.*-logged'
+    text: '.*RPE.*'
 - takeScreenshot: 07-saved-log
 - runFlow: ../subflows/_evidence-stop.yaml

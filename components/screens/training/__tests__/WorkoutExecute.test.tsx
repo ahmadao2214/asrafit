@@ -23,7 +23,6 @@ import { ExecuteScreen } from '../ExecuteScreen'
 import { ExerciseDetailScreen } from '../ExerciseDetailScreen'
 import { SetEditScreen } from '../SetEditScreen'
 import { SystemSheet } from '../../../system'
-import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from './fixtures/workout'
 
@@ -82,62 +81,6 @@ const LIFT_IDS = [
 
 beforeEach(() => {
   mockReduced.value = false
-})
-
-describe('WorkoutDetailScreen', () => {
-  it.each(SCHEMES)(
-    'lists the five lifts with tabular prescriptions and one Start Workout on %s',
-    (scheme) => {
-      const theme = sportTheme('basketball', scheme)
-      const onOpenLift = jest.fn()
-      const onStartWorkout = jest.fn()
-      const rendered = render(
-        <WorkoutDetailScreen
-          sport="basketball"
-          scheme={scheme}
-          data={workout.WORKOUT_DETAIL}
-          reorderable
-          onOpenLift={onOpenLift}
-          onStartWorkout={onStartWorkout}
-        />,
-        { wrapper: AllTheProviders }
-      )
-
-      expect(flatStyle(rendered.getByTestId('workout-detail')).backgroundColor).toBe(
-        theme.instrumentBackground.hex
-      )
-      const expected: Record<string, string> = {
-        'back-squat': '4 × 6',
-        'trap-bar-deadlift': '3 × 5',
-        'single-leg-rdl': '3 × 8',
-        'walking-lunge': '3 × 10',
-        plank: '3 × 30s',
-      }
-      for (const id of LIFT_IDS) {
-        const value = rendered.getByTestId(`workout-detail-lift-${id}-value`)
-        expect(value).toHaveTextContent(expected[id])
-        expect(flatStyle(value).fontVariant).toEqual(['tabular-nums'])
-      }
-      for (const load of [
-        '135 lb',
-        '185 lb',
-        '30 lb · each side',
-        '25 lb · each side',
-        'Bodyweight',
-      ]) {
-        expect(rendered.getByText(load)).toBeTruthy()
-      }
-
-      fireEvent.press(rendered.getByTestId('workout-detail-lift-back-squat'))
-      expect(onOpenLift).toHaveBeenCalledWith(expect.objectContaining({ id: 'back-squat' }))
-
-      expect(rendered.getAllByRole('button', { name: 'Start Workout' })).toHaveLength(1)
-      expectNeutralButton(rendered.getByTestId('workout-detail-primary'), scheme)
-      fireEvent.press(rendered.getByTestId('workout-detail-primary'))
-      expect(onStartWorkout).toHaveBeenCalledTimes(1)
-      expectNoForbiddenCopy(rendered)
-    }
-  )
 })
 
 describe('WorkoutReviewScreen', () => {
@@ -513,28 +456,6 @@ describe('SetEditScreen', () => {
 // The contract with the worst cases in fixtures/workout.ts, and the callbacks only the app wires.
 describe('Workout screens with real-shaped data', () => {
   const renderIn = (ui: React.ReactElement) => render(ui, { wrapper: AllTheProviders })
-
-  it('shows a locked workout with its notice and no filled button', () => {
-    const onNoticeAction = jest.fn()
-    const rendered = renderIn(
-      <WorkoutDetailScreen data={workout.WORKOUT_DETAIL_LOCKED} onNoticeAction={onNoticeAction} />
-    )
-    expect(rendered.getByText('Complete your check-in to unlock Sharpen workouts.')).toBeTruthy()
-    expect(rendered.queryByTestId('workout-detail-primary')).toBeNull()
-    expect(rendered.getByText(workout.LONGEST_NAME)).toBeTruthy()
-    // No grips and no reorder hint unless the lifts can be dragged
-    expect(rendered.getByTestId('workout-detail-meta')).toHaveTextContent('35 min · 3 exercises')
-    fireEvent.press(rendered.getByTestId('workout-detail-notice-action'))
-    expect(onNoticeAction).toHaveBeenCalledTimes(1)
-    expectNoForbiddenCopy(rendered)
-  })
-
-  it('offers Resume for a paused workout', () => {
-    const rendered = renderIn(<WorkoutDetailScreen data={workout.WORKOUT_DETAIL_PAUSED} />)
-    expect(rendered.getAllByRole('button', { name: 'Resume Workout' })).toHaveLength(1)
-    // No warm-up row for a workout without one
-    expect(rendered.queryByTestId('workout-detail-warmup')).toBeNull()
-  })
 
   it('reviews a workout with a partial and a skipped lift, each over its plan', () => {
     const rendered = renderIn(<WorkoutReviewScreen data={workout.WORKOUT_REVIEW_PARTIAL} />)

@@ -508,7 +508,9 @@ function readNativeWorkoutSources() {
     'app/(athlete)/workout/execute/[id].tsx',
     'components/screens/training/TodayScreen.tsx',
     'components/screens/training/TodayPausedScreen.tsx',
-    'components/screens/training/WorkoutDetailScreen.tsx',
+    'components/screens/training/WorkoutScreen.tsx',
+    'components/screens/training/WorkoutEditor.tsx',
+    'components/screens/training/WorkoutTimeClock.tsx',
     'components/screens/training/WarmupScreen.tsx',
     'components/screens/training/ExecuteView.tsx',
     'components/screens/training/ExecutePauseScreen.tsx',
@@ -604,23 +606,22 @@ describe('native Workout detail scroll flow (#407)', () => {
   it('starts its first drag on a lift row and checks the page moved', () => {
     const steps = parse(flowText.split(/^---$/m)[1])
     const drag = steps.findIndex((s) => s.swipe)
-    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: 'Reorder exercises' })
+    expect(steps.slice(0, drag)).toContainEqual({ assertVisible: 'Move .+' })
     expect(steps[drag].swipe).toEqual({ from: { text: '${FIRST_LIFT}' }, direction: 'UP' })
     expect(steps.slice(0, drag)).toContainEqual({ assertNotVisible: '${LAST_LIFT}' })
     const moved = {
       when: { notVisible: '${LAST_LIFT}' },
-      commands: [{ assertNotVisible: { id: 'workout-detail-title' } }],
+      commands: [{ assertNotVisible: { id: 'workout-detail-warmup' } }],
     }
     expect(steps[drag + 1].runFlow).toEqual(moved)
-    // And again with the grips showing, before any other swipe can hide a failure
-    const reorder = steps.findIndex((s) => s.tapOn === 'Reorder exercises')
-    const second = steps.findIndex((s, i) => i > reorder && s.swipe)
-    expect(steps[second].swipe).toEqual(steps[drag].swipe)
-    expect(steps[second + 1].runFlow).toEqual(moved)
     expect(steps.slice(drag + 1)).toContainEqual({ assertVisible: '${LAST_LIFT}' })
-    const down = steps.findIndex((s) => s.swipe?.direction === 'DOWN')
-    expect(steps[down + 1].repeat.while).toEqual({ visible: '${LAST_LIFT}' })
-    expect(steps[down + 2]).toEqual({ assertNotVisible: '${LAST_LIFT}' })
+    // A flick on a grip is a scroll too: the order after it is the order before
+    const flick = steps.findIndex((s) => s.swipe?.from?.text === 'Move .+')
+    const order = {
+      assertVisible: { text: '${SECOND_LIFT}', below: { text: '${FIRST_LIFT}' } },
+    }
+    expect(steps[flick - 1]).toEqual(order)
+    expect(steps.slice(flick + 1)).toContainEqual(order)
   })
 })
 
@@ -979,7 +980,7 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['workout-equipment', 'workout-exit-resume', 'workout-log-finish'],
+        flows: ['workout-edit', 'workout-equipment', 'workout-exit-resume', 'workout-log-finish'],
       })
     }
     // History review: History opens a finished session's review.

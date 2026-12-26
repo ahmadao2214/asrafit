@@ -12,7 +12,7 @@ import { SystemThemeProvider } from '../../../system'
 import { ExercisePicture } from '../ExercisePicture'
 import { WarmupScreen } from '../WarmupScreen'
 import { WarmupSheet } from '../WorkoutDetailSheets'
-import { WorkoutDetailScreen } from '../WorkoutDetailScreen'
+import { WorkoutScreen } from '../WorkoutScreen'
 import { WorkoutReviewScreen } from '../WorkoutReviewScreen'
 import * as workout from './fixtures/workout'
 
@@ -99,12 +99,27 @@ describe('Pictures on a workout', () => {
 
   it('puts each lift’s own beside it before the workout, for this athlete', () => {
     render(
-      <WorkoutDetailScreen
+      <WorkoutScreen
         sport="basketball"
         scheme="whiteboard"
         athlete="female"
-        data={workout.WORKOUT_DETAIL}
-        reorderable
+        name="Lower Body Foundation"
+        primary={null}
+        reading={{
+          line: null,
+          warmup: null,
+          isWarmupDone: false,
+          onOpenRow: () => {},
+          rows: slugs.map((id) => ({
+            id,
+            slug: id.replace(/-/g, '_'),
+            name: id,
+            line: '',
+            dose: '3 × 8',
+            isDone: false,
+            spoken: id,
+          })),
+        }}
       />,
       { wrapper }
     )

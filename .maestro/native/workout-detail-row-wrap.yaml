@@ -1,46 +1,40 @@
 # Regression for #447: on a 360 dp phone, a long amount ("1 × 30s each side")
-# squeezed the lift's name on Workout details until words split ("Bodyweig/ht").
-# A long amount goes under the words now; a short one stays beside them.
+# squeezed the exercise's name until words split ("Bodyweig/ht"). The amount
+# stands beside the name at ordinary text sizes, and under it at large ones.
 #
-# Starts at Workout detail for an unlocked, uncompleted workout, scrolled so both
-# lifts below and Reorder show. Android at 360 dp wide, seeded E2E account only.
-# Run it at 1.0 and at 1.3 text. See
+# Starts on the workout screen of an unlocked, uncompleted workout, scrolled so
+# ROW shows. Android at 360 dp wide, seeded E2E account only. Run it at 1.0, and
+# at 1.5 text with LARGE_TEXT=1. See
 # .claude/skills/verify-wander-fit/features/workout-detail-scroll.md.
 #
-# LONG_ROW and SHORT_ROW are the testIDs of a lift with an amount for each side
-# and one with an amount like "2 × 12" (`maestro hierarchy` prints them:
-# workout-detail-lift-<exercise id>). Both need a note under the name.
+# ROW is the testID of an exercise with a long name and an amount for each side
+# (`maestro hierarchy` prints them: workout-lift-<exercise>).
 appId: com.offseason.asrafit
 ---
-- assertVisible: 'Reorder exercises'
 - assertVisible:
-    id: '${LONG_ROW}-value'
-    below:
-      id: '${LONG_ROW}-supporting'
-- assertVisible:
-    id: '${SHORT_ROW}-value'
-- assertNotVisible:
-    id: '${SHORT_ROW}-value'
-    below:
-      id: '${SHORT_ROW}-supporting'
-# Maestro can't see a split word: check each name and note in the screenshots
+    id: '${ROW}-name'
+- runFlow:
+    when:
+      true: ${typeof LARGE_TEXT !== 'undefined' && LARGE_TEXT === '1'}
+    commands:
+      - assertVisible:
+          id: '${ROW}-dose'
+          below:
+            id: '${ROW}-line'
+- runFlow:
+    when:
+      true: ${typeof LARGE_TEXT === 'undefined' || LARGE_TEXT !== '1'}
+    commands:
+      - assertVisible:
+          id: '${ROW}-dose'
+          rightOf:
+            id: '${ROW}-name'
+# Maestro can't see a split word: check each name and line in the screenshots
 - takeScreenshot: native-detail-row-wrap
 
-# The grip takes the chevron's room, so the same holds while reordering
-- tapOn: 'Reorder exercises'
-- assertVisible:
-    id: '${LONG_ROW}-value'
-    below:
-      id: '${LONG_ROW}-supporting'
-- assertNotVisible:
-    id: '${SHORT_ROW}-value'
-    below:
-      id: '${SHORT_ROW}-supporting'
-- takeScreenshot: native-detail-row-wrap-reorder
-- tapOn: 'Done reordering'
-
-# The whole row still opens the lift, the amount on its own line included
+# The whole row opens, the amount included
 - tapOn:
-    id: '${LONG_ROW}-value'
+    id: '${ROW}-dose'
 - assertVisible:
-    id: workout-detail-lift-sheet
+    id: '${ROW}-how-to'
+- takeScreenshot: native-detail-row-wrap-open

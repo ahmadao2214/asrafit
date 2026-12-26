@@ -14,7 +14,6 @@ import {
   sessionTotals,
   startExecution,
   warmupExercises,
-  warmupMinutes,
   withWarmupRecords,
   type ExerciseCompletion,
 } from '../workoutExecution'
@@ -376,32 +375,6 @@ describe('orderedMainExercises and warmupExercises', () => {
 
   it('lists the warm-up steps', () => {
     expect(warmupExercises(template).map((e) => e.exerciseId)).toEqual(['cat_cow'])
-  })
-})
-
-describe('warmupMinutes', () => {
-  const phases = [
-    { phase: 'mobility', durationMin: 2.5 },
-    { phase: 'movement_prep', durationMin: 2 },
-    { phase: 'power_primer', durationMin: 3 },
-  ]
-
-  it('adds each phase once, however many steps share it', () => {
-    expect(
-      warmupMinutes(
-        [
-          { warmupPhase: 'mobility' },
-          { warmupPhase: 'mobility' },
-          { warmupPhase: 'movement_prep' },
-        ],
-        phases
-      )
-    ).toBe(5)
-  })
-
-  it('is zero with no steps, and for steps that carry no phase', () => {
-    expect(warmupMinutes([], phases)).toBe(0)
-    expect(warmupMinutes([{}], phases)).toBe(0)
   })
 })
 

@@ -35,6 +35,10 @@ export const FINISH_FAILED_SETS_UNSAVED =
 /** It was discarded on another device meanwhile, so there is nothing to resume. */
 export const FINISH_FAILED_DISCARDED = 'It was discarded on another device.'
 
+/** Start opened the workout as another phone had already started it. */
+export const STARTED_ELSEWHERE_TITLE = 'Your changes aren’t in this workout'
+export const STARTED_ELSEWHERE = 'It was already started on another phone.'
+
 /** In a Profile sheet. */
 export const STILL_SAVING_SHEET = 'Still saving. You can close this, but keep the app open.'
 export const STILL_SAVING_SHEET_OFFLINE =

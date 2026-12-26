@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { unsavedIn, withSent, type Kept, type SyncEvent, type Unsaved } from '../lib/draftSync'
+import { withSent, type Kept, type SyncEvent, type Unsaved } from '../lib/draftSync'
 import { draftOf } from '../lib/keptDrafts'
 import { keptDrafts } from '../lib/keptDraftsStorage'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
@@ -12,6 +12,7 @@ import {
   editingStep,
   openEditing,
   startOf,
+  toSave,
   type Editing,
   type EditingEvent,
 } from '../lib/workoutEditing'
@@ -35,6 +36,12 @@ interface Phone {
   kept: Kept | null
 }
 
+interface Heading {
+  to: EquipmentSetup
+  /** What Home brings back from then on. */
+  homeGear: readonly string[]
+}
+
 const NOTHING_SENT = { visit: null, drafts: [] }
 
 interface Open {
@@ -54,22 +61,25 @@ export function useWorkoutEditing({
   userId,
   templateId,
   slot,
+  heldBy = slot,
   now,
   enabled,
 }: {
   userId: string | undefined
   templateId: Id<'program_templates'> | undefined
   slot: WorkoutSlot | undefined
+  /** The copy it turned out to be, when none was asked for: the phone keeps the changes under it. */
+  heldBy?: WorkoutSlot
   now: Date
   /** Before a start. Turned off, the changes on screen are let go. */
   enabled: boolean
 }) {
-  const visit = enabled && userId && templateId ? draftOf(userId, templateId, slot) : null
+  const visit = enabled && userId && templateId ? draftOf(userId, templateId, heldBy) : null
   const [phone, setPhone] = useState<Phone | null>(null)
   const [state, setState] = useState<Open | null>(null)
   const editing = state && state.visit === visit ? state.editing : null
   /** A place asked for that the phone has no plan of yet. */
-  const [heading, setHeading] = useState<EquipmentSetup | null>(null)
+  const [heading, setHeading] = useState<Heading | null>(null)
 
   /** What was sent without an answer yet, kept with a newer change (`Kept`). */
   const sent = useRef<{ visit: string | null; drafts: Draft[] }>(NOTHING_SENT)
@@ -101,7 +111,7 @@ export function useWorkoutEditing({
   )
   const there = useQuery(
     api.workoutDrafts.forWorkout,
-    editing && heading && args ? { ...args, place: heading } : 'skip'
+    editing && heading && args ? { ...args, place: heading.to } : 'skip'
   )
 
   const dispatch = useCallback(
@@ -145,16 +155,16 @@ export function useWorkoutEditing({
   useEffect(() => {
     if (!there || !heading || !ready || isTyping) return
     dispatch({ type: 'SERVER', server: there, device: ready.device })
-    act({ type: 'PLACE', to: heading })
+    act({ type: 'PLACE', ...heading })
     setHeading(null)
   }, [there, heading, ready, isTyping, dispatch, act])
   const places = editing?.workout.places
   const setPlace = useCallback(
-    (to: EquipmentSetup) => {
+    (to: EquipmentSetup, homeGear: readonly string[]) => {
       if (places?.[placeKey(to)]) {
         setHeading(null)
-        act({ type: 'PLACE', to })
-      } else setHeading(to)
+        act({ type: 'PLACE', to, homeGear })
+      } else setHeading({ to, homeGear })
     },
     [places, act]
   )
@@ -181,7 +191,7 @@ export function useWorkoutEditing({
     [templateId, savedSlot, ready, saveDraft]
   )
 
-  const waiting = status?.is === 'waiting' ? status.mine : null
+  const waiting = status?.is === 'waiting' && !editing?.isRepeat ? status.mine : null
   useEffect(() => {
     if (!waiting || !savedSlot) return
     const timer = setTimeout(() => sync({ type: 'SEND' }), SAVE_AFTER_MS)
@@ -193,6 +203,8 @@ export function useWorkoutEditing({
   base.current = status?.version ?? 0
   const latestSend = useRef(send)
   latestSend.current = send
+  /** The save on its way. Resolves to the version it made, null when it didn't get through. */
+  const onItsWay = useRef<Promise<number | null>>(Promise.resolve(null))
   useEffect(() => {
     if (!sending) return
     sent.current = { visit, drafts: withSent(sent.current.drafts, sending.draft) }
@@ -202,8 +214,12 @@ export function useWorkoutEditing({
         if (!was || was.visit !== visit) return was
         return { ...was, editing: editingStep(was.editing, { type: 'SYNC', event }) }
       })
-    latestSend
-      .current(sending, base.current)
+    const answering = latestSend.current(sending, base.current)
+    onItsWay.current = answering.then(
+      (answer) => (answer?.saved ? answer.version : null),
+      () => null
+    )
+    answering
       .then((answer) => {
         if (!answer) return
         const { current } = sent
@@ -225,7 +241,7 @@ export function useWorkoutEditing({
   }, [isLate, sending, sync])
 
   // On the phone from the moment it is made, so closing the app loses nothing
-  const unsaved = status ? unsavedIn(status) : null
+  const unsaved = editing ? toSave(editing) : null
   const version = status?.version ?? 0
   const isOpen = editing !== null
   useEffect(() => {
@@ -251,12 +267,38 @@ export function useWorkoutEditing({
     act({ type: 'CLOSE' })
     sync({ type: 'SEND' })
   }, [focused, act, sync])
-  const last = useRef({ waiting, send })
-  last.current = { waiting, send }
+  const queued = status?.is === 'sending' ? status.next : null
+  // As the visit was last on screen: another workout can already be there when it ends
+  const last = useRef({ visit, waiting, sending, queued, version, send })
+  if (isOpen) last.current = { visit, waiting, sending, queued, version, send }
+  const onScreen = useRef(visit)
+  onScreen.current = visit
   useEffect(
     () => () => {
-      const { waiting: mine, send: go } = last.current
-      if (mine && !isTaken.current) void go(mine, base.current).catch(() => undefined)
+      const { current: left } = last
+      // The same workout can open here again (a redo), with nothing of this visit
+      last.current = { ...left, visit: null }
+      // Turned off, the changes are let go
+      if (isTaken.current || !visit || left.visit !== visit || !onScreen.current) return
+      const isOf = (change: Unsaved) => (kept: Unsaved) => isSame(kept.draft, change.draft)
+      const sendLast = async (change: Unsaved, base: number) => {
+        const answer = await left.send(change, base)
+        // The server has it, so Today doesn't have to ask
+        if (answer?.saved) await keptDrafts.forget(visit, isOf(change))
+      }
+      const { waiting: mine, sending: sent, queued: next } = left
+      if (mine) void sendLast(mine, left.version).catch(() => undefined)
+      if (!sent) return
+      void onItsWay.current
+        .then(async (stored) => {
+          // The phone keeps it for the next visit
+          if (stored === null) return
+          if (!next) return keptDrafts.forget(visit, isOf(sent))
+          // Changed during that save, so it goes after it, unless a later visit changed it again
+          const kept = await keptDrafts.read(visit)
+          if (kept && isOf(next)(kept)) await sendLast(next, stored)
+        })
+        .catch(() => undefined)
     },
     [visit]
   )
@@ -285,7 +327,11 @@ export function useWorkoutEditing({
     editing,
     isGone: server === null,
     /** The place being loaded, which the place sheet shows as chosen. */
-    heading,
+    heading: heading?.to ?? null,
+    /** What Home brings back: the gear last ticked in this workout, else what they saved. */
+    homeGear: [heading?.homeGear, editing?.screen.draft.homeGear, server?.homeGear].find(
+      (gear) => gear?.length
+    ),
     act,
     setPlace,
     retry: () => sync({ type: 'SEND' }),

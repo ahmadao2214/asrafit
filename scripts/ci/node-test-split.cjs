@@ -116,7 +116,7 @@ const SLOW_JEST_FILES = {
   'app/__tests__/settings-telemetry.test.tsx': 8,
   'app/__tests__/settings-assistant.test.tsx': 8,
   'components/screens/training/__tests__/TodayProgram.test.tsx': 8,
-  'app/__tests__/workout-detail-start.test.tsx': 7,
+  'app/__tests__/workout.test.tsx': 7,
   'app/__tests__/workout-execution-order.test.tsx': 7,
   'components/calendar/__tests__/MonthCalendar.test.tsx': 7,
   'components/position/__tests__/PositionPicker.test.tsx': 7,

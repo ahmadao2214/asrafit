@@ -2,50 +2,48 @@ import { useCallback, useMemo } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { FeedbackOrigin } from '../../../components/feedback'
 import { ReplayExcludedSurface } from '../../../components/ReplayExcludedSurface'
-import { WorkoutDetailScreen } from '../../../components/screens/training/WorkoutDetailScreen'
 import { WorkoutReviewScreen } from '../../../components/screens/training/WorkoutReviewScreen'
+import { WorkoutScreen } from '../../../components/screens/training/WorkoutScreen'
 import { WorkoutStatusScreen } from '../../../components/screens/training/WorkoutStatusScreen'
 import { useAndroidBack } from '../../../hooks/useAndroidBack'
 import { useAthleteTheme } from '../../../hooks/useAthleteTheme'
-import { useWorkoutDetailScreen } from '../../../hooks/useWorkoutDetailScreen'
+import { useWorkoutScreen } from '../../../hooks/useWorkoutScreen'
 import { ATHLETE_TAB_ROUTES, workoutOriginTab } from '../../../lib/athleteTabs'
 import { endProgramTrip } from '../../../lib/programReturn'
 import { slotFromParam, type WorkoutSlot } from '../../../lib/workoutSlot'
 import { slotKey } from '../../../convex/blockCompletion'
 
 /**
- * Workout detail.
+ * A workout.
  *
- * An instrument screen: the session's lifts, and one filled button to start
- * or resume. A lift or the warm-up opens in a sheet over the detail; a
- * completed workout opens as its review. Any workout in an unlocked phase can be started; a locked one
- * can be read but not started.
+ * Before Start its exercises and its time can be changed here. Started, locked
+ * or moved, it is only read; a finished one opens as its review. Any workout
+ * in an unlocked phase can be started.
  *
- * The data comes from `useWorkoutDetailScreen`; this file reads the route,
- * draws the screen, and navigates.
+ * The data comes from `useWorkoutScreen`; this file reads the route, draws
+ * the screen, and navigates.
  */
-export default function WorkoutDetailRoute() {
+export default function WorkoutRoute() {
   // Never in a session replay, in any state: a completed workout opens as its
   // review, which shows the athlete's logged sets
   return (
     <ReplayExcludedSurface>
-      <WorkoutDetailContent />
+      <WorkoutContent />
     </ReplayExcludedSurface>
   )
 }
 
-function WorkoutDetailContent() {
+function WorkoutContent() {
   const router = useRouter()
   // The athlete's sport, live; while it is unknown the route stays on its loading screen (#264)
-  // `athlete` follows the gender on Profile: the pictures and the lift sheet's form demo draw the same figure as Execute
+  // `athlete` follows the gender on Profile: the pictures and the exercise page's form demo draw the same figure as Execute
   const { sport, scheme, athlete, sportPending } = useAthleteTheme()
   // `slot` (GPP-3-1): which week's copy was opened, for a workout the phase repeats
   const {
     id,
     from,
-    sheet,
     slot: slotParam,
-  } = useLocalSearchParams<{ id: string; from?: string; sheet?: string; slot?: string }>()
+  } = useLocalSearchParams<{ id: string; from?: string; slot?: string }>()
   const slot = useMemo(() => slotFromParam(slotParam), [slotParam])
   // The tab the workout was opened from: Program passes `from=program`
   const origin = workoutOriginTab(from)
@@ -77,7 +75,7 @@ function WorkoutDetailContent() {
     }),
     [router, origin, slotParam]
   )
-  const screen = useWorkoutDetailScreen(id, navigation, { openWarmup: sheet === 'warmup', slot })
+  const screen = useWorkoutScreen(id, navigation, { slot })
 
   if (screen.status === 'signed-out') {
     return (
@@ -124,14 +122,14 @@ function WorkoutDetailContent() {
         feedback={feedback}
         {...screen.review}
       />
-    ) : screen.detail ? (
-      <WorkoutDetailScreen
+    ) : screen.status === 'workout' && screen.screen ? (
+      <WorkoutScreen
         sport={sport}
         scheme={scheme}
         athlete={athlete}
         onBack={handleBack}
         feedback={feedback}
-        {...screen.detail}
+        {...screen.screen}
       />
     ) : null
 

@@ -1,21 +1,21 @@
 # Regression for logging after a reorder (PR #107): sets were logged against
 # the wrong exercise, and a resumed session showed them under another one.
 #
-# Starts on the workout detail screen of an unlocked, uncompleted workout whose
+# Starts on the workout screen of an unlocked, uncompleted workout whose
 # rows were already reordered so FIRST_EXERCISE is no longer the template's
-# first main exercise. Maestro can't make that drag: the grip needs a 150 ms
+# first main exercise. Maestro can't make that drag: the grip needs a 160 ms
 # long press before moving, and Maestro's swipe moves at once. Drag with
-# agent-device (tap Reorder, then `gesture pan` slow enough to hold first); see
+# agent-device (`gesture pan` from a row's grip, slow enough to hold first); see
 # .claude/skills/verify-wander-fit/features/workout-reorder.md.
 #
 # FIRST_EXERCISE and SECOND_EXERCISE are the first two rows after the reorder,
-# as regexes (e.g. "Goblet Squat.*"); the detail rows add the prescription.
+# as regexes (e.g. "Goblet Squat.*"); the rows add the prescription.
 appId: com.offseason.asrafit
 ---
 - assertVisible:
-    text: "${SECOND_EXERCISE}"
+    text: '${SECOND_EXERCISE}'
     below:
-      text: "${FIRST_EXERCISE}"
+      text: '${FIRST_EXERCISE}'
 - takeScreenshot: native-workout-reordered
 
 # Start: the reordered first exercise comes first. Log its first set.
@@ -30,7 +30,7 @@ appId: com.offseason.asrafit
           id: warmup-skip
 - assertVisible:
     id: execute-title
-    text: "(?i)${FIRST_EXERCISE}"
+    text: '(?i)${FIRST_EXERCISE}'
 - tapOn:
     id: execute-primary
 - assertVisible:
@@ -41,7 +41,7 @@ appId: com.offseason.asrafit
     id: execute-next
 - assertVisible:
     id: execute-title
-    text: "(?i)${SECOND_EXERCISE}"
+    text: '(?i)${SECOND_EXERCISE}'
 - assertNotVisible:
     id: execute-set-1-done
 - takeScreenshot: native-reorder-second-clean
@@ -59,12 +59,12 @@ appId: com.offseason.asrafit
 # A Debug dev client opens its developer menu on launch; Release builds don't.
 - runFlow:
     when:
-      visible: "This is the developer menu.*"
+      visible: 'This is the developer menu.*'
     commands:
-      - tapOn: "Close"
+      - tapOn: 'Close'
 - assertVisible:
     id: today-heading
-- tapOn: "Resume Workout"
+- tapOn: 'Resume Workout'
 - assertVisible:
     id: execute-title
 # Resume opens the first exercise not finished in the athlete's order. If it
@@ -74,16 +74,16 @@ appId: com.offseason.asrafit
     when:
       visible:
         id: execute-title
-        text: "(?i)${SECOND_EXERCISE}"
+        text: '(?i)${SECOND_EXERCISE}'
     commands:
       - assertNotVisible:
           id: execute-set-1-done
       - tapOn:
           id: execute-queue-tab
-      - tapOn: "(?i)${FIRST_EXERCISE}"
+      - tapOn: '(?i)${FIRST_EXERCISE}'
 - assertVisible:
     id: execute-title
-    text: "(?i)${FIRST_EXERCISE}"
+    text: '(?i)${FIRST_EXERCISE}'
 - assertVisible:
     id: execute-set-1-done
 - takeScreenshot: native-reorder-resumed

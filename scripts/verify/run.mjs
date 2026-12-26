@@ -914,6 +914,7 @@ export function assertWorkoutEquipment(output, email) {
     prescriptions,
     loggedIndices,
     skippedIndices,
+    droppedIndices,
   } = session
   if (
     ![
@@ -923,6 +924,7 @@ export function assertWorkoutEquipment(output, email) {
       prescriptions,
       loggedIndices,
       skippedIndices,
+      droppedIndices,
     ].every(Array.isArray) ||
     templateExerciseIds.length !== exerciseIds.length ||
     mainIndices.length < 2 ||
@@ -947,16 +949,16 @@ export function assertWorkoutEquipment(output, email) {
   if (
     templateExerciseIds[deadlift] !== ids.trap_bar_deadlift ||
     exerciseIds[deadlift] !== ids.trap_bar_deadlift ||
-    prescriptions[1].equipmentSkipped !== true ||
+    !droppedIndices.includes(deadlift) ||
     !skippedIndices.includes(deadlift)
   ) {
-    throw new Error('Expected the original Trap Bar Deadlift with every set skipped.')
+    throw new Error('Expected Trap Bar Deadlift taken out of the workout.')
   }
   return {
     equipmentSetup: parsed.equipmentSetup,
     sessionSetup: session.equipmentSetup,
     swap: prescriptions[0],
-    skipped: prescriptions[1],
+    removed: prescriptions[1],
   }
 }
 

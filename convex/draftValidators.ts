@@ -38,4 +38,5 @@ export const workoutDraftValidator = v.object({
   ),
   hand: handValidator,
   order: v.union(v.null(), v.array(v.string())),
+  homeGear: v.optional(v.array(v.string())),
 })

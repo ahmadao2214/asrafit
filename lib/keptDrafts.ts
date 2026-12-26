@@ -19,7 +19,8 @@ export interface KeptDrafts {
   device(): Promise<string>
   read(workout: string): Promise<Kept | null>
   keep(workout: string, draft: Kept): Promise<void>
-  forget(workout: string): Promise<void>
+  /** `only`: just while what is kept is still this. */
+  forget(workout: string, only?: (kept: Kept) => boolean): Promise<void>
 }
 
 /** What a kept change belongs to: one athlete's copy of one workout. */
@@ -56,7 +57,30 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
     while (parts > 0) await storage.removeItem(partKey(workout, side, --parts))
   }
 
+  /** What storage didn't take, kept for as long as the app is open. */
+  const unwritten = new Map<string, Kept>()
+
+  const read = async (workout: string) => {
+    const here = unwritten.get(workout)
+    if (here) return here
+    try {
+      const mark = await marked(workout)
+      if (!mark) return null
+      const text = await Promise.all(
+        Array.from({ length: mark.parts }, (_, i) =>
+          storage.getItem(partKey(workout, mark.side, i))
+        )
+      )
+      // The rest can still read as a draft, only not as the athlete's
+      if (text.includes(null)) return null
+      return JSON.parse(text.join('')) as Kept
+    } catch {
+      return null
+    }
+  }
+
   const forget = async (workout: string) => {
+    unwritten.delete(workout)
     await storage.removeItem(draftKey(workout))
     await clear(workout, 'a')
     await clear(workout, 'b')
@@ -71,25 +95,10 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
         await storage.setItem(DEVICE_KEY, made).catch(() => undefined)
         return made
       })()),
-    read: (workout) =>
-      inTurn(async () => {
-        try {
-          const mark = await marked(workout)
-          if (!mark) return null
-          const text = await Promise.all(
-            Array.from({ length: mark.parts }, (_, i) =>
-              storage.getItem(partKey(workout, mark.side, i))
-            )
-          )
-          // The rest can still read as a draft, only not as the athlete's
-          if (text.includes(null)) return null
-          return JSON.parse(text.join('')) as Kept
-        } catch {
-          return null
-        }
-      }),
+    read: (workout) => inTurn(() => read(workout)),
     keep: (workout, draft) =>
       inTurn(async () => {
+        unwritten.set(workout, draft)
         const old = (await marked(workout))?.side ?? 'b'
         const side = old === 'a' ? 'b' : 'a'
         await clear(workout, side)
@@ -104,8 +113,14 @@ export function createKeptDrafts(storage: TextStorage, newId: () => string): Kep
         }
         // Only a whole draft takes over from the old one
         await storage.setItem(draftKey(workout), `${side}${parts}`)
+        unwritten.delete(workout)
         await clear(workout, old)
       }),
-    forget: (workout) => inTurn(() => forget(workout)),
+    // Looked at and let go in one turn, so a change kept in between stays
+    forget: (workout, only) =>
+      inTurn(async () => {
+        const kept = only ? await read(workout) : null
+        if (!only || (kept && only(kept))) await forget(workout)
+      }),
   }
 }

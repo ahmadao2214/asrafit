@@ -70,6 +70,7 @@ const flowPersonaModes = {
   'profile-position': 'with-history',
   reassessment: 'phase-end',
   'repeated-week': 'repeated-week',
+  'workout-edit': 'equipment',
   'workout-equipment': 'equipment',
   // #352: an account with no program yet, signed in on the First Run opener.
   'signed-in-no-plan': 'new',
@@ -87,6 +88,7 @@ export const FLOW_DURATION_SECONDS = {
   'app-tour': 48,
   'workout-log-finish': 60,
   'workout-exit-resume': 42,
+  'workout-edit': 90,
   'workout-equipment': 48,
   'today-program': 40,
   reassessment: 36,
@@ -155,7 +157,12 @@ const IGNORED_E2E_PATTERNS = [
 // Files strictly scoped to specific journeys (never shared across other routes
 // or Convex backend modules). Any non-ignored file that is in `runtimeFiles` or
 // does NOT match one of these narrow rules forces the full PR flow set.
-const EXECUTE_FLOWS = ['workout-equipment', 'workout-exit-resume', 'workout-log-finish']
+const EXECUTE_FLOWS = [
+  'workout-edit',
+  'workout-equipment',
+  'workout-exit-resume',
+  'workout-log-finish',
+]
 const PROFILE_FLOWS = [
   'app-settings',
   'app-tour',
@@ -254,10 +261,10 @@ const ROUTE_FLOW_RULES = [
     flows: ['first-run', 'profile-position'],
   },
   {
-    // Workout detail and Execute: the journeys that start, log, leave and
+    // The workout screen and Execute: the journeys that start, log, leave and
     // finish a workout. workout-loop is nightly only.
     match:
-      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen)\.tsx$|components\/finish\/|lib\/finish\/)/,
+      /^(app\/\(athlete\)\/workout\/(\[id\]\.tsx$|execute\/)|components\/screens\/training\/(Execute(Screen|View|QueueScreen|PauseScreen)|SetEditScreen|FinishScreen|Workout(Screen|Editor|Row|TimeClock)|MovableRows|ExercisePicker|PlaceSheet)\.tsx$|components\/finish\/|lib\/finish\/)/,
     flows: EXECUTE_FLOWS,
   },
   {
