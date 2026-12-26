@@ -86,6 +86,39 @@ export function changeHomeWeights(
   return { ...next, ...(isSame && saved?.keep && { keep: saved.keep }) }
 }
 
+/** Far more exercises than anyone goes back to. */
+const MOST_KEPT = 50
+
+/**
+ * The weights with the exercises a phone says they had gone back to, those that
+ * exist. The phone sends them with every kind of weight they go with. Where
+ * another phone changed those meanwhile, they don't come back.
+ */
+export async function withKept(
+  ctx: MutationCtx,
+  homeWeights: HomeWeights,
+  { homeWeights: sent, keep: slugs = [] }: { homeWeights: HomeWeights; keep?: readonly string[] }
+): Promise<HomeWeights> {
+  if (slugs.length > MOST_KEPT) {
+    throw new ConvexError(`You can go back to up to ${MOST_KEPT} exercises.`)
+  }
+  if (homeWeights.keep || slugs.length === 0) return homeWeights
+  const isAsSent = (['dumbbell', 'kettlebell'] as const).every((kind) =>
+    isSameRack(homeWeights[kind] ?? NONE, checked(sent[kind] ?? NONE))
+  )
+  if (!isAsSent) return homeWeights
+  const found = await Promise.all(
+    [...new Set(slugs)].map((slug) =>
+      ctx.db
+        .query('exercises')
+        .withIndex('by_slug', (q) => q.eq('slug', slug))
+        .first()
+    )
+  )
+  const keep = found.flatMap((exercise) => (exercise ? [exercise.slug] : []))
+  return { ...homeWeights, ...(keep.length > 0 && { keep }) }
+}
+
 /**
  * Saves which exercises the athlete went back to after the app changed them for
  * their weights, and which of those they left again.
@@ -149,7 +182,8 @@ function lightestOver(owned: OwnedWeights, least: number, hands: 1 | 2): number 
  * A suggested weight as one the athlete owns: the heaviest at or under it. When
  * all they own is over it, the lightest, if `mayGoOver` allows that one. No
  * `weight` when it doesn't, or they have one and the lift needs two. Null
- * leaves the suggestion alone: at the gym, for a lift done without dumbbells or kettlebells, or where they haven't said what they own.
+ * leaves the suggestion alone: at the gym, for a lift done without dumbbells or
+ * kettlebells, or where they haven't said what they own.
  */
 export function fitToOwned(input: {
   slug: string

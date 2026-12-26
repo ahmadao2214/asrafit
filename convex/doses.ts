@@ -34,6 +34,7 @@ import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './e
 import { changeExercises } from './fitRows'
 import { bodyweightRange, type RepsRange } from './gearFit'
 import { hasWeightsAt, type HomeWeights } from './homeWeights'
+import type { Ladder } from './ladder'
 import { movementPatternOf } from './movementPatterns'
 import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
@@ -147,7 +148,7 @@ function prescribedRow(
 
 /** A row as dosed for one athlete in one place, before it has a weight. */
 export type DosedRow = ReturnType<typeof prescribedRow> &
-  RepsRange & { equipmentChange?: EquipmentChange }
+  RepsRange & { equipmentChange?: EquipmentChange; ladder?: Ladder }
 
 /**
  * Choose once before dosing so IDs, coaching cues, units and set counts agree.

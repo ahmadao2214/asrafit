@@ -1088,6 +1088,137 @@ describe('A workout', () => {
         expect(mockSetWeights.mock.calls).toEqual([[thirty]])
       })
 
+      describe('the next weight up', () => {
+        const [at30] = fitted.places
+        const due = {
+          ...fitted,
+          places: [
+            {
+              ...at30,
+              details: {
+                ...at30.details,
+                rows: at(at30.details.rows, { ...light(35), nextWeight: 30, eachHand: true }),
+              },
+            },
+          ],
+        }
+        const next = `${squat}-shelf-next`
+        const own = (...weights: number[]) => ({ ...due, homeWeights: pairs(...weights) })
+        const answer = async (view: View, server: typeof due) => {
+          mockQueries.forWorkout = mockQueries.home = server
+          await act(async () => view.rerender(<WorkoutRoute />))
+        }
+        beforeEach(() => {
+          mockQueries.forWorkout = mockQueries.home = due
+        })
+
+        it('takes the plan’s place on the shelf, and a tap adds it to their weights', async () => {
+          const view = await renderRoute()
+          expect(view.queryByTestId(next, HIDDEN)).toBeNull()
+          await press(view, `${squat}-press`)
+          expect(view.getByTestId(`${squat}-shelf`, HIDDEN)).toHaveTextContent(
+            /25 lb × 2.*Next 30 lb$/
+          )
+          expect(view.getByRole('button', { name: /^Next, 30 pounds/ })).toBeTruthy()
+          await press(view, next)
+          expect(mockSetWeights.mock.calls).toEqual([[thirty]])
+        })
+
+        it('is taken back by Undo, after the changes made since', async () => {
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, next)
+          await answer(view, own(10, 25, 30))
+          await press(view, `${squat}-sets-less`)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights.mock.lastCall![0]).toEqual({
+            expectedUserId: 'user_1',
+            homeWeights: pairs(10, 25),
+            from: pairs(10, 25, 30),
+          })
+          await answer(view, own(10, 25))
+          expect(view.queryByTestId('workout-undo', HIDDEN)).toBeNull()
+        })
+
+        it('comes between two taps on the same button (regression)', async () => {
+          const view = await renderRoute()
+          const sets = () => words(view)
+          await press(view, `${squat}-press`)
+          await press(view, `${squat}-sets-less`)
+          const one = sets()
+          await press(view, next)
+          await answer(view, own(10, 25, 30))
+          await press(view, `${squat}-sets-more`)
+          expect(sets()).not.toEqual(one)
+          await press(view, 'workout-undo')
+          expect(sets()).toEqual(one)
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(sets()).toEqual(one)
+          expect(mockSetWeights).toHaveBeenCalledTimes(2)
+        })
+
+        it('waits for a later change, also where the plan was new in between (regression)', async () => {
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, `${squat}-sets-less`)
+          await press(view, next)
+          // A new plan: what was changed before it can't be taken back any more
+          await answer(view, { ...own(10, 25, 30), planKey: 'new' } as typeof due)
+          await press(view, `${squat}-sets-less`)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          expect(mockSetWeights).toHaveBeenCalledTimes(2)
+        })
+
+        it('brings back what they had gone back to, only with the same weights (regression)', async () => {
+          const keep = ['goblet_squat']
+          const kept = { ...due, homeWeights: { ...pairs(10, 25), keep } }
+          for (const [meanwhile, sent] of [
+            [own(10, 25, 30), keep],
+            [own(10, 25, 30, 50), undefined],
+          ] as const) {
+            mockQueries.forWorkout = mockQueries.home = kept
+            const view = await renderRoute()
+            await press(view, `${squat}-press`)
+            await press(view, next)
+            expect(mockSetWeights.mock.lastCall![0]).toEqual(thirty)
+            await answer(view, meanwhile as typeof due)
+            await press(view, 'workout-undo')
+            const { homeWeights, from, keep: sentKeep } = mockSetWeights.mock.lastCall![0]
+            expect(sentKeep).toEqual(sent)
+            // With all their weights, so the server can tell whether they are still the same
+            const none = { fixed: [] }
+            if (sent) expect(homeWeights).toEqual({ ...pairs(10, 25), kettlebell: none })
+            if (sent) expect(from).toEqual({ ...pairs(10, 25, 30), kettlebell: none })
+            await act(async () => view.unmount())
+          }
+        })
+
+        it('is really gone when Undo comes before the first save lands', async () => {
+          let stored = (_: unknown) => {}
+          mockSetWeights.mockReturnValueOnce(new Promise((resolve) => (stored = resolve)))
+          const view = await renderRoute()
+          await press(view, `${squat}-press`)
+          await press(view, next)
+          await press(view, next)
+          expect(mockSetWeights).toHaveBeenCalledTimes(1)
+          await press(view, 'workout-undo')
+          // `from` has the 30s, so they go if they arrived, and nothing else does
+          expect(mockSetWeights.mock.lastCall![0]).toEqual({
+            expectedUserId: 'user_1',
+            homeWeights: pairs(10, 25),
+            from: pairs(10, 25, 30),
+          })
+          await act(async () => stored(null))
+          await start(view)
+          expect(mockStart).toHaveBeenCalledTimes(1)
+        })
+      })
+
       it('keeps them when the save fails, and tries again when asked', async () => {
         mockSetWeights.mockRejectedValueOnce(new Error('offline'))
         const view = await renderRoute()

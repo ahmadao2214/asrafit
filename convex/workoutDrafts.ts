@@ -160,7 +160,10 @@ const planIn = (source: WorkoutSource, placed: Placed): PlacePlan => ({
   ),
 })
 
-/** The exercises all of their own weights are too heavy for, or that need two of one they have once. */
+/**
+ * The exercises all of their own weights are too heavy for, or that need two of one they have once.
+ * Not one they do already, for the reps they did last.
+ */
 export function cantLoad(
   source: Pick<WorkoutSource, 'library' | 'exercises' | 'profile' | 'maxes' | 'rack'>,
   setup: EquipmentSetup
@@ -175,8 +178,11 @@ export function cantLoad(
     rack.loads
   )
   return new Set(
-    rows.flatMap(({ exercise, ownedFit, targetWeight, isBodyweight }) =>
-      ownedFit && !isBodyweight && (targetWeight === undefined || targetWeight > ownedFit.suggested)
+    rows.flatMap(({ exercise, ownedFit, targetWeight, isBodyweight, repsLast }) =>
+      ownedFit &&
+      !isBodyweight &&
+      !repsLast &&
+      (targetWeight === undefined || targetWeight > ownedFit.suggested)
         ? [exercise.slug]
         : []
     )
@@ -232,8 +238,11 @@ export function planKeyOf(source: WorkoutSource): string {
 }
 
 /** Names what the weights come from: their own weights, their maxes and what they lifted last. */
-const weightsKeyOf = ({ rack, maxes }: WorkoutSource) =>
-  hashOf(JSON.stringify([maxes, rack && [rack.homeWeights, [...rack.loads.logged]]]))
+function weightsKeyOf({ rack, maxes }: WorkoutSource): string {
+  const { logged, atHome, rungs } = rack?.loads ?? {}
+  const lifted = [logged, atHome, rungs].map((map) => [...(map ?? [])])
+  return hashOf(JSON.stringify([maxes, rack?.homeWeights, lifted]))
+}
 
 /** A saved draft as it counts now: on the plan it was made on, or carried over to a new one. */
 export function draftNow(
@@ -484,6 +493,7 @@ export const detailIn =
     loadSource: row.loadSource,
     estimatedFrom: row.estimatedFrom,
     ownedFit: row.ownedFit,
+    nextWeight: row.nextWeight,
     eachHand: row.eachHand,
     maxNeeded: row.maxNeeded,
   })

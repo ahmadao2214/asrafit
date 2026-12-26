@@ -48,6 +48,18 @@ describe('what a row says about its weight', () => {
     expect(shelfFor(weight, { kettlebell: pairs(25) })).toBeNull()
     expect(shelfFor(weight, null)).toBeNull()
   })
+
+  it('has the next weight up on that shelf, while there is room for one', () => {
+    const weight = rowWeight({
+      targetWeight: 25,
+      nextWeight: 30,
+      weightKind: 'dumbbell',
+      isBodyweight: false,
+    })
+    expect(shelfFor(weight, { dumbbell: pairs(25) })).toMatchObject({ lb: 25, next: 30 })
+    const full = pairs(...Array.from({ length: 40 }, (_, i) => i + 1))
+    expect(shelfFor(weight, { dumbbell: full })?.next).toBeUndefined()
+  })
 })
 
 describe('the shelf of an open row', () => {

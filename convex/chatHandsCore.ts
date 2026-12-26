@@ -23,6 +23,7 @@ import { draftIn } from './draftStore'
 import { estimateSessionMinutes } from './intensityScaling'
 import type { ProgramCompletion } from './programCompletion'
 import type { WorkoutSlotRef } from './scheduleOverrides'
+import { planToReach } from './gearFit'
 import { fingerprintOf } from './trainingDaysChange'
 import { startWeekOf } from './startPlan'
 import type { EquipmentChange } from './workoutEquipment'
@@ -317,8 +318,11 @@ function repsRangeOf({ scaledReps, repsTo, repsFrom }: DosedRow) {
   const reps = parseInt(scaledReps, 10)
   return repsTo || repsFrom ? { least: repsFrom ?? reps, most: repsTo ?? reps } : null
 }
-const plannedWeightOf = ({ ownedFit, targetWeight, isBodyweight }: DosedRow) =>
-  ownedFit && !isBodyweight && ownedFit.suggested !== targetWeight ? ownedFit.suggested : null
+/** What the row works up to, as the screen says it. */
+const plannedWeightOf = ({ ownedFit, targetWeight, isBodyweight }: DosedRow) => {
+  const plan = ownedFit && !isBodyweight ? planToReach(ownedFit) : undefined
+  return plan === targetWeight ? null : plan || null
+}
 
 /**
  * A day as the workout screen runs it: warm-up first, in template order and

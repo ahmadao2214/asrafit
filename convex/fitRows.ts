@@ -1,6 +1,7 @@
 /**
  * Changes an exercise the athlete's own weights can't do justice to: far too
- * light, too heavy, or one where it needs two. Runs after the swaps for missing
+ * light, too heavy, one where it needs two, or one they did the most reps of
+ * (ladder.ts). Runs after the swaps for missing
  * gear, wherever a workout is built (`fittedRows` in doses.ts), and only when
  * they saved weights for this place. The numbers and lists: gearFit.ts.
  */
@@ -14,11 +15,13 @@ import {
   HARDER,
   PUSH_UPS_UNDER,
   bodyweightRange,
+  harderPushUps,
   isFarTooLight,
   isPushUp,
   type RepsRange,
 } from './gearFit'
-import { withLoads, type LoadFields, type Rack } from './suggestedLoads'
+import { isDone, type Ladder } from './ladder'
+import { missedInPlaceOf, withLoads, type LoadFields, type Rack } from './suggestedLoads'
 import type { EquipmentChange, WorkoutEquipment } from './workoutEquipment'
 import type { SkillLevel } from './programShape'
 
@@ -39,6 +42,8 @@ interface FitRow extends RepsRange {
   percentOf1RM?: number
   targetWeight?: number
   isBodyweight: boolean
+  tempo?: string
+  ladder?: Ladder
   equipmentChange?: EquipmentChange
 }
 
@@ -50,6 +55,10 @@ function misfitOf(row: FitRow & LoadFields): Misfit | null {
   const dose = { reps: row.scaledReps, rpe: row.rpeTarget }
   return isFarTooLight(dose, ownedFit.suggested, targetWeight) ? 'light' : null
 }
+
+/** Whether a weight is over the plan, other than one they lifted already and got fewer reps for. */
+const isOverPlan = ({ ownedFit, targetWeight, repsTo }: LoadFields) =>
+  !!ownedFit && targetWeight! > ownedFit.suggested && repsTo === undefined
 
 /**
  * The rows with the exercises that do their job with these weights, and for
@@ -81,28 +90,48 @@ export function changeExercises<R extends FitRow>(
   const used = new Set(rows.flatMap((row) => (isWarmupRow(row) ? [] : [row.exerciseId])))
   const loaded = (row: R) => withLoads([row], profile, { setup, rack }, rack.loads)[0]
 
+  /** In place of a weighted one, an exercise without weights is worth more reps. */
+  const candidateIn = (index: number, exercise: Exercise) => {
+    const row = doseOf(index, exercise)
+    return loaded({ ...row, ...(row.isBodyweight && bodyweightRange(row.scaledReps)) })
+  }
+  const sources = rows.map(
+    ({ exercise, equipmentChange }) =>
+      exercises.get(equipmentChange?.sourceSlug ?? exercise?.slug ?? '')?._id
+  )
+  /**
+   * The exercises that could take a row's place. No row takes one they missed a
+   * set of from the row it was in.
+   */
   const candidates = function* (index: number, slugs: readonly string[] = []) {
     for (const slug of slugs) {
       const exercise = exercises.get(slug)
       if (!exercise || used.has(exercise._id) || missingGear(exercise, setup).length > 0) continue
+      const missedIn = missedInPlaceOf(rack.loads, exercise._id)
+      if (missedIn && missedIn !== sources[index] && sources.includes(missedIn)) continue
       if (!isAdvancedAllowed && restricted(exercise)) continue
-      yield loaded(doseOf(index, exercise))
+      yield candidateIn(index, exercise)
     }
   }
 
-  /** The first one hard enough, else the one that comes clearly closer. */
-  const harder = (index: number, now: R & LoadFields) => {
+  /** The first one hard enough, else the one that comes closest, and by more than `closerBy`. */
+  const harder = (
+    index: number,
+    now: R & LoadFields,
+    slugs = HARDER[now.exercise!.slug],
+    closerBy = CLOSER_BY
+  ) => {
     const weight = now.targetWeight!
     let best: { row: R & LoadFields; share: number } | undefined
-    let least = weight / now.ownedFit!.suggested + CLOSER_BY
-    for (const row of candidates(index, HARDER[now.exercise!.slug])) {
+    let least = weight / now.ownedFit!.suggested + closerBy
+    for (const row of candidates(index, slugs)) {
       if (!isRecommended(row.exercise!, level)) continue
       if (row.isBodyweight || !row.ownedFit) {
         if (isPushUp(row.exercise!.slug) && weight < PUSH_UPS_UNDER) return row
         continue
       }
       const { suggested } = row.ownedFit
-      if (row.targetWeight === undefined || row.targetWeight > suggested) continue
+      if (row.targetWeight === undefined || isOverPlan(row)) continue
       if (!misfitOf(row)) return row
       const share = row.targetWeight / suggested
       if (share > least) {
@@ -116,10 +145,36 @@ export function changeExercises<R extends FitRow>(
   /** The first one they can do with what they own. */
   const usable = (index: number, now: R & LoadFields) => {
     for (const row of candidates(index, swaps[now.exercise!.slug])) {
-      const isOver = !!row.ownedFit && row.targetWeight! > row.ownedFit.suggested
+      if (!isRecommended(row.exercise!, level)) continue
       const misfit = misfitOf(row)
-      if (!isOver && misfit !== 'heavy' && misfit !== 'pair') return row
+      if (!isOverPlan(row) && misfit !== 'heavy' && misfit !== 'pair') return row
     }
+  }
+
+  /**
+   * Up the ladder: past every exercise they did the most reps of with this
+   * weight. Any harder one will do then, however little. The last one stays
+   * where there is none.
+   */
+  const climb = (index: number, from: R & LoadFields) => {
+    let row = from
+    const passed = new Set<string>()
+    const done: NonNullable<Ladder['done']> = []
+    while (isDone(row, rack.loads.rungs)) {
+      const { slug } = row.exercise!
+      passed.add(slug)
+      const listed = isPushUp(slug) ? harderPushUps(slug) : (HARDER[slug] ?? [])
+      const slugs = listed.filter((one) => !passed.has(one))
+      const next: (R & LoadFields) | undefined = row.isBodyweight
+        ? [...candidates(index, slugs)].find(
+            (one) => one.isBodyweight && isRecommended(one.exercise!, level)
+          )
+        : harder(index, row, slugs, 0)
+      if (!next) break
+      done.push({ exerciseId: row.exerciseId, weight: row.targetWeight ?? 0 })
+      row = next
+    }
+    return { row, done }
   }
 
   const was: (R | undefined)[] = []
@@ -129,15 +184,17 @@ export function changeExercises<R extends FitRow>(
     if (!exercise || isWarmupRow(row) || keep.has(exercise.slug) || swapped?.restored) return row
     const now = loaded(row)
     const why = misfitOf(now)
-    const better = why && (why === 'light' ? harder(index, now) : usable(index, now))?.exercise
-    if (!better) return row
+    const fits = why && (why === 'light' ? harder(index, now) : usable(index, now))
+    const { row: top, done } = climb(index, fits ?? now)
+    const better = top.exercise!
+    if (better._id === exercise._id) return row
     const change: EquipmentChange = {
       // Where gear was missing first, that stays the reason, with the plan's own exercise
       ...(swapped ?? {
         sourceSlug: exercise.slug,
         sourceName: exercise.name,
         missing: [],
-        why,
+        why: why ?? 'light',
       }),
       replacementName: better.name,
       restored: restored.has(index),
@@ -152,6 +209,7 @@ export function changeExercises<R extends FitRow>(
       scaledSets: row.scaledSets,
       scaledRestSeconds: row.scaledRestSeconds,
       ...(next.isBodyweight && bodyweightRange(next.scaledReps)),
+      ...(done.length > 0 && { ladder: { done } }),
       equipmentChange: change,
     }
   })

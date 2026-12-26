@@ -47,25 +47,28 @@ const EIGHT = { reps: '8', rpe: { min: 7, max: 7 } }
 describe('the reps with a weight that is not the planned one', () => {
   it('is the same effort: 45 lb for 8 is 35 lb for 19', () => {
     expect(sameEffortReps(EIGHT, 45, 35)).toBe(19)
-    expect(repsRange(EIGHT, 45, 35)).toEqual({ repsTo: 19 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 35)).toEqual({ repsTo: 19 })
     expect(isFarTooLight(EIGHT, 45, 35)).toBe(false)
   })
 
   it('stops at 20, and calls the weight far too light from there', () => {
     expect(sameEffortReps(EIGHT, 45, 25)).toBeGreaterThan(20)
-    expect(repsRange(EIGHT, 45, 25)).toEqual({ repsTo: 20 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 25)).toEqual({ repsTo: 20 })
     expect(isFarTooLight(EIGHT, 45, 25)).toBe(true)
   })
 
-  it('stays the coach’s within 10%, and for time, distance or no effort', () => {
-    expect(repsRange(EIGHT, 50, 45)).toEqual({})
-    expect(repsRange({ reps: '30s', rpe: EIGHT.rpe }, 50, 20)).toEqual({})
-    expect(repsRange({ reps: '20 m', rpe: EIGHT.rpe }, 50, 20)).toEqual({})
-    expect(repsRange({ reps: '8' }, 50, 20)).toEqual({})
+  it('opens for any weight under the plan with a whole rep to add, not for time, distance or no effort', () => {
+    expect(repsRange(EIGHT, { suggested: 50 }, 45)).toEqual({ repsTo: 12 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 45)).toEqual({})
+    // 20 kg
+    expect(repsRange(EIGHT, { suggested: 45 }, 44)).toEqual({})
+    expect(repsRange({ reps: '30s', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
+    expect(repsRange({ reps: '20 m', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
+    expect(repsRange({ reps: '8' }, { suggested: 50 }, 20)).toEqual({})
   })
 
   it('goes down to 5 with one step too much, never up', () => {
-    expect(repsRange(EIGHT, 65, 70)).toEqual({ repsFrom: 5 })
+    expect(repsRange(EIGHT, { suggested: 65 }, 70)).toEqual({ repsFrom: 5 })
   })
 
   it('goes over the plan only where 5 reps are still there at the same effort', () => {
@@ -213,6 +216,17 @@ describe('a workout with weights that don’t match', () => {
       'db_row 8',
       'reverse_lunge 8–20 @ bodyweight',
     ])
+  })
+
+  it('swaps in only a beginner’s exercise on a first plan, however the weight is wrong (regression)', async () => {
+    const level = 'Novice'
+    // A single-leg deadlift is the first swap for one that needs two. It is for later
+    expect((await shown(await athome({ ...TRAINED, level }, one(25))))[3]).toBe(
+      'single_leg_glute_bridge 8–20 @ bodyweight'
+    )
+    expect((await shown(await athome({ ...NEW, level }, one(60))))[3]).toBe(
+      'single_leg_glute_bridge 8–20 @ bodyweight'
+    )
   })
 
   it('too heavy: fewer reps where an adult still has 5 in them, else another exercise', async () => {

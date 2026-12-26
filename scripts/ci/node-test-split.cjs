@@ -68,6 +68,8 @@ const SLOW_BUN_FILES = {
   'scripts/ci/ci.test.mjs': 4,
   'scripts/codemods/vitest-to-jest.test.mjs': 4,
   'convex/__tests__/homeSwapsSweep.test.ts': 3,
+  'convex/__tests__/ladder.test.ts': 3,
+  'convex/__tests__/ladderRule.test.ts': 3,
   'convex/__tests__/phaseWeights.test.ts': 3,
   'convex/__tests__/weeklySets.test.ts': 3,
   'lib/__tests__/drawingWorklets.test.ts': 3,

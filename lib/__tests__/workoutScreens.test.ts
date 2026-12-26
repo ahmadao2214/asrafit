@@ -19,6 +19,7 @@ import {
   plannedLoad,
   plannedSets,
   prescriptionWithLoad,
+  asksReps,
   quickLog,
   rpeLabel,
   setEditData,
@@ -711,6 +712,41 @@ describe('plannedLoad and quickLog', () => {
     })
     // A planned load of 0 is no load, whatever was prescribed
     expect(quickLog([{ ...open, weight: 0 }], squat)?.data.weight).toBeUndefined()
+  })
+})
+
+describe('the reps on a range', () => {
+  const light: PrescribedExercise = { ...squat, targetWeight: 25, repsTo: 20 }
+  const count = (sets: readonly SetData[], exercise = light) =>
+    executeData({ exercises: [exercise], position: 0, sets, rest: null }).sets.map(
+      ({ reps }) => reps
+    )
+
+  it('asks for the first set only, and copies the answer to the ones after it', () => {
+    expect(asksReps([open, open, open], light)).toBe(true)
+    expect(count([open, open])).toEqual(['6–20 reps', '6–20 reps'])
+
+    const first = [logged(17, 25), open, open]
+    expect(asksReps(first, light)).toBe(false)
+    expect(quickLog(first, light)?.data.repsCompleted).toBe(17)
+    expect(setEditData({ exercise: light, sets: first, setIndex: 1 }).reps).toBe(17)
+    expect(count(first)).toEqual(['17 reps', '17 reps', '17 reps'])
+    // The last one logged, not the first
+    expect(quickLog([logged(17, 25), logged(15, 25), open], light)?.data.repsCompleted).toBe(15)
+  })
+
+  it('opens at last time’s number', () => {
+    const at = (exercise: PrescribedExercise) =>
+      setEditData({ exercise, sets: [open], setIndex: 0 }).reps
+    expect(at({ ...light, repsLast: 15 })).toBe(15)
+    expect(at(light)).toBe(6)
+  })
+
+  it('never asks with the planned weight, a heavier one, or a set planned by hand', () => {
+    expect(asksReps([open], squat)).toBe(false)
+    expect(asksReps([open], { ...squat, repsFrom: 5 })).toBe(false)
+    expect(asksReps([{ ...open, repsCompleted: 12 }], light)).toBe(false)
+    expect(asksReps([logged(17, 25)], light)).toBe(false)
   })
 })
 

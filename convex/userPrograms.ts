@@ -44,7 +44,7 @@ import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
 import { equipmentSetupValidator, ownedWeightsArg } from './equipmentValidators'
-import { changeHomeWeights } from './homeWeights'
+import { changeHomeWeights, withKept } from './homeWeights'
 import { placeAthlete, positionWorkoutsLoaded, questionForSport } from './positionCategories'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
 import {
@@ -112,11 +112,14 @@ export const setEquipmentSetup = mutation({
 /**
  * The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared.
  * `from` is what the phone changed them from. Without it, a kind that is sent replaces the saved one.
+ * `keep`: only Undo sends it, with the exercises they had gone back to, and then every kind of
+ * weight they go with.
  */
 export const setHomeWeights = mutation({
   args: {
     homeWeights: ownedWeightsArg,
     from: v.optional(ownedWeightsArg),
+    keep: v.optional(v.array(v.string())),
     // The account the change is for. Builds from before the check don't send it.
     expectedUserId: v.optional(v.id('users')),
   },
@@ -128,7 +131,8 @@ export const setHomeWeights = mutation({
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
-    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights, args.from)
+    const changed = changeHomeWeights(program.homeWeights, args.homeWeights, args.from)
+    const homeWeights = changed && (await withKept(ctx, changed, args))
     await ctx.db.patch(program._id, { homeWeights, updatedAt: Date.now() })
     return homeWeights ?? null
   },

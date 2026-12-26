@@ -15,6 +15,7 @@ import {
   WARMUP_QUEUE_ID,
   addedSet,
   editedSet,
+  asksReps,
   executeData,
   executeQueueData,
   exerciseDetailData,
@@ -242,11 +243,23 @@ export function useExecuteScreen(
     next()
   }, [endRest, queue.isLast, showSummary, next, send])
 
+  const editSet = useCallback(
+    (setIndex: number) => {
+      lastEditedSetRef.current = setIndex
+      setOpened({ lift: liftInHand, set: setIndex })
+    },
+    [liftInHand]
+  )
+
   /** The filled button: log the set in hand, or move on once every set is logged. */
   const lastLoggedAt = useRef(0)
   const onPrimary = useCallback(() => {
     if (!exercise || stageRef.current === 'leaving') return
     const entry = quickLog(sets, exercise)
+    if (entry && asksReps(sets, exercise)) {
+      editSet(entry.setIndex)
+      return
+    }
     if (!entry) {
       if (queue.isLast && Date.now() - lastLoggedAt.current < FINISH_GUARD_MS) return
       goNext()
@@ -259,7 +272,7 @@ export function useExecuteScreen(
       entry.setIndex,
       sets.map((set, index) => (index === entry.setIndex ? entry.data : set))
     )
-  }, [exercise, sets, queue.isLast, goNext, updateSet, restAfter])
+  }, [exercise, sets, queue.isLast, goNext, updateSet, restAfter, editSet])
 
   /** "+ Add set": one more set like the last, which becomes the set in hand. */
   const { addSet } = execution
@@ -268,14 +281,6 @@ export function useExecuteScreen(
     tap()
     addSet(addedSet(sets, exercise))
   }, [exercise, sets, addSet])
-
-  const editSet = useCallback(
-    (setIndex: number) => {
-      lastEditedSetRef.current = setIndex
-      setOpened({ lift: liftInHand, set: setIndex })
-    },
-    [liftInHand]
-  )
 
   /**
    * Plan a set not logged yet: its reps, load and RPE (and the sets after it

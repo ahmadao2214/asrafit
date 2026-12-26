@@ -146,7 +146,7 @@ const LiftRow = memo(function LiftRow({
   testID: string
 }) {
   const ref = useRef<HostInstance>(null)
-  const { latest, up } = liftInView(lift, progress, phase)
+  const { latest, up, repsFrom } = liftInView(lift, progress, phase)
   const yOf = useMemo(() => {
     const weights = lift.points.map(({ weight }) => weight)
     const low = Math.min(...weights)
@@ -162,7 +162,13 @@ const LiftRow = memo(function LiftRow({
     transform: [{ translateX: GUTTER - offset.get() }],
   }))
   const said = latest
-    ? `${latest.weight} pounds${up === null ? '' : `, up ${up}`}`
+    ? [
+        `${latest.weight} pounds`,
+        up !== null && `up ${up}`,
+        repsFrom !== null && `${repsFrom} to ${latest.reps} reps`,
+      ]
+        .filter(Boolean)
+        .join(', ')
     : 'none in this phase'
 
   return (
@@ -186,6 +192,9 @@ const LiftRow = memo(function LiftRow({
             <XStack items="baseline" gap="$1">
               <Body numeric fontWeight="600">{`${latest.weight} lb`}</Body>
               {up === null ? null : <Supporting numeric>{`up ${up}`}</Supporting>}
+              {repsFrom === null ? null : (
+                <Supporting numeric>{`${repsFrom} → ${latest.reps}`}</Supporting>
+              )}
             </XStack>
           ) : (
             <Supporting>None in this phase</Supporting>

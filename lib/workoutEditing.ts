@@ -44,6 +44,7 @@ export type RowDetail = Pick<
   | 'loadSource'
   | 'estimatedFrom'
   | 'ownedFit'
+  | 'nextWeight'
   | 'eachHand'
   | 'maxNeeded'
   | 'equipmentNeeds'

@@ -1,9 +1,9 @@
 import { memo, useState } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { Pressable, View, useWindowDimensions } from 'react-native'
 import { XStack, YStack } from 'tamagui'
 import Svg, { G, Path } from 'react-native-svg'
-import type { OwnedWeights, WeightKind } from '../../lib/homeRack'
-import { weightText } from '../../lib/rowWeight'
+import type { WeightKind } from '../../lib/homeRack'
+import { weightText, type Shelf } from '../../lib/rowWeight'
 import type { Scheme } from '../../lib/sportTokens'
 import {
   PAIR_STEP,
@@ -15,7 +15,7 @@ import {
   shelfOf,
   widthOf,
 } from '../../lib/weightShelf'
-import { Body, Supporting, hexWithAlpha, useSystemRoles } from '../system'
+import { Body, MUTED_OPACITY, Supporting, hexWithAlpha, useSystemRoles } from '../system'
 
 /** The parts of a weight, in `WEIGHT_BOX`. Flat, so it reads at 12 points beside a line of text. */
 const DUMBBELL = {
@@ -205,21 +205,21 @@ const FIRST_WIDTH = { inset: 32, most: 430 }
 
 /**
  * Their weights in order, the one to take in colour with its number under it. Where
- * none is heavy enough, the one the lift wants stands beside them as an outline.
+ * none is heavy enough, the one the lift wants stands beside them as an outline. The
+ * next one up takes its place when it is due, and a tap adds that to their weights.
  */
 export function WeightShelf({
   kind,
   lb,
   isPair,
   plan,
+  next,
   rack,
+  onNext,
   testID,
-}: {
-  kind: WeightKind
-  lb: number
-  isPair: boolean
-  plan?: number
-  rack: OwnedWeights
+}: Shelf & {
+  /** Left out where their weights can't be changed: the plan stands there then. */
+  onNext?: (lb: number) => void
   testID: string
 }) {
   const roles = useSystemRoles()
@@ -227,10 +227,12 @@ export function WeightShelf({
   const [measured, setMeasured] = useState<number | null>(null)
   const width = measured ?? Math.min(FIRST_WIDTH.most, windowWidth - FIRST_WIDTH.inset)
   const ground = roles.boardSurface as string
-  const planned = plan === undefined ? 0 : groupWidth(kind, plan, isPair)
-  const planText = plan === undefined ? '' : `Plan ${weightText(plan, isPair)}`
+  const add = next !== undefined && onNext ? () => onNext(next) : undefined
+  const wanted = add ? next : plan
+  const wantedWidth = wanted === undefined ? 0 : groupWidth(kind, wanted, isPair)
+  const wantedText = !wanted ? '' : add ? `Next ${wanted} lb` : `Plan ${weightText(wanted, isPair)}`
   // The words under the outline can be wider than it
-  const beside = plan === undefined ? 0 : Math.max(planned, planText.length * 7.5) + GAP
+  const beside = wanted === undefined ? 0 : Math.max(wantedWidth, wantedText.length * 7.5) + GAP
   const { weights, takenX, width: used } = shelfOf(kind, rack, { lb, isPair }, width - beside)
   const line = {
     borderTopWidth: 1.5,
@@ -246,6 +248,25 @@ export function WeightShelf({
       height,
     }))
   }
+  const beyond =
+    wanted === undefined ? null : (
+      <YStack pointerEvents="none">
+        <Svg
+          width={wantedWidth + 2}
+          height={SHELF_HEIGHT + 1}
+          viewBox={`-1 0 ${wantedWidth + 2} ${SHELF_HEIGHT + 1}`}
+        >
+          {ends(0, wanted).map((at) => (
+            <Outline key={at.x} {...at} ground={ground} isDashed />
+          ))}
+        </Svg>
+        <YStack {...line}>
+          <Supporting numeric lineHeight={20} whiteSpace="nowrap" text="left">
+            {wantedText}
+          </Supporting>
+        </YStack>
+      </YStack>
+    )
   return (
     <XStack
       mx={GUTTER}
@@ -254,11 +275,10 @@ export function WeightShelf({
       gap={GAP}
       items="flex-end"
       onLayout={({ nativeEvent }) => setMeasured(nativeEvent.layout.width)}
-      // The row above says all of it
-      {...HIDDEN}
       testID={testID}
     >
-      <YStack flex={1} minW={0}>
+      {/* The row above says all of it */}
+      <YStack flex={1} minW={0} {...HIDDEN}>
         <Svg width={Math.min(used, width)} height={SHELF_HEIGHT}>
           {weights.map(({ lb: one, x, height, isTaken }) =>
             isTaken ? (
@@ -274,22 +294,19 @@ export function WeightShelf({
           </Body>
         </YStack>
       </YStack>
-      {plan === undefined ? null : (
-        <YStack testID={`${testID}-plan`}>
-          <Svg
-            width={planned + 2}
-            height={SHELF_HEIGHT + 1}
-            viewBox={`-1 0 ${planned + 2} ${SHELF_HEIGHT + 1}`}
-          >
-            {ends(0, plan).map((at) => (
-              <Outline key={at.x} {...at} ground={ground} isDashed />
-            ))}
-          </Svg>
-          <YStack {...line}>
-            <Supporting numeric lineHeight={20} whiteSpace="nowrap">
-              {planText}
-            </Supporting>
-          </YStack>
+      {wanted === undefined ? null : add ? (
+        <Pressable
+          onPress={add}
+          accessibilityRole="button"
+          accessibilityLabel={`Next, ${wanted} pounds. Add it to your weights`}
+          style={({ pressed }) => ({ opacity: pressed ? MUTED_OPACITY : 1 })}
+          testID={`${testID}-next`}
+        >
+          {beyond}
+        </Pressable>
+      ) : (
+        <YStack {...HIDDEN} testID={`${testID}-plan`}>
+          {beyond}
         </YStack>
       )}
     </XStack>

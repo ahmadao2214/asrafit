@@ -25,6 +25,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { XStack, YStack } from 'tamagui'
+import { useNextWeight } from '../../../hooks/useNextWeight'
 import type { RackView } from '../../../hooks/useRackSaving'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
@@ -65,7 +66,7 @@ import {
 import { Body, MUTED_OPACITY, StatusNote, TextAction, useSystemRoles } from '../../system'
 import { ExercisePicker } from './ExercisePicker'
 import { MovableRows } from './MovableRows'
-import { OpenRow, useShowsControls } from './OpenRow'
+import { OpenRow, useShowsControls, type OpenRowProps } from './OpenRow'
 import { PlaceSheet, placeText } from './PlaceSheet'
 import { MIN_TOUCH, type TrainingScreenProps } from './TrainingParts'
 import { useTimeWheel } from './useTimeWheel'
@@ -220,6 +221,14 @@ export function WorkoutEditor({
     act({ type: 'CLOSE' })
   }
 
+  const { onNextWeight, takeBack } = useNextWeight({
+    rack,
+    saved: editing.homeWeights,
+    changes: screen.past.length,
+    endRun: () => act({ type: 'QUIET' }),
+    isLocked,
+  })
+
   const list = (onOpenWarmup?: () => void) => (
     <YStack flex={1}>
       <WarmupRow
@@ -237,6 +246,7 @@ export function WorkoutEditor({
           onOpenRow={onOpenRow}
           onControls={onControls}
           onHold={onHold}
+          onNextWeight={onNextWeight}
           act={act}
           scroll={scrollTo}
           athlete={athlete}
@@ -258,7 +268,7 @@ export function WorkoutEditor({
         text={status ?? line.text}
         onRetry={!status && line.isRetry ? retry : undefined}
         onReset={canReset(screen) ? () => act({ type: 'RESET' }) : undefined}
-        onUndo={canUndo(screen) ? () => act({ type: 'UNDO' }) : undefined}
+        onUndo={takeBack ?? (canUndo(screen) ? () => act({ type: 'UNDO' }) : undefined)}
       />
       <Animated.View style={clockRoom}>
         <WorkoutTimeClock
@@ -323,6 +333,7 @@ interface RowsProps {
   /** The open row's controls, once they are there: they scroll into view. */
   onControls: (controls: HostInstance | null) => void
   onHold: (isHeld: boolean) => void
+  onNextWeight: OpenRowProps['onNextWeight']
   act: (event: WorkoutEvent) => void
   scroll: React.ComponentProps<typeof MovableRows>['scroll']
   athlete?: Athlete
@@ -339,6 +350,7 @@ const Rows = memo(
     onOpenRow,
     onControls,
     onHold,
+    onNextWeight,
     act,
     scroll,
     athlete,
@@ -386,6 +398,7 @@ const Rows = memo(
                   workout={workout}
                   draft={draft}
                   shelf={shelf}
+                  onNextWeight={onNextWeight}
                   act={act}
                   onControls={onControls}
                   onHowTo={() => act({ type: 'OPEN', sheet: { is: 'howTo', id: row.id } })}
@@ -411,6 +424,7 @@ const Rows = memo(
     was.draft === now.draft &&
     was.athlete === now.athlete &&
     was.scheme === now.scheme &&
+    was.onNextWeight === now.onNextWeight &&
     was.act === now.act &&
     was.onControls === now.onControls
 )

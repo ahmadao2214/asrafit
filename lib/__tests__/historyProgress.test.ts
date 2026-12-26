@@ -651,6 +651,35 @@ describe('a lift in view', () => {
   })
 })
 
+describe('more reps at the same weight', () => {
+  const rows = (...sets: [string, number, number][]) =>
+    progressOf(
+      sets.map(([date, weight, reps]) => done(date, { lifts: [lift('back_squat', weight, reps)] }))
+    )
+  const see = (progress: HistoryProgress) => {
+    const view = liftInView(progress.lifts[0], progress, null)
+    return [view.repsFrom, view.up, pointLine(view.latest!, view, null, false, progress.thisWeek)]
+  }
+
+  it('says where the reps came from, in place of a gain in weight', () => {
+    expect(
+      see(rows(['2026-11-10', 25, 15], ['2026-11-17', 25, 17], ['2026-12-08', 25, 18]))
+    ).toEqual([15, null, '15 → 18 reps'])
+    // After a lighter weight than before, from the first time with this one
+    expect(
+      see(rows(['2026-11-10', 30, 8], ['2026-11-17', 25, 12], ['2026-12-08', 25, 14]))
+    ).toEqual([12, null, '12 → 14 reps'])
+  })
+
+  it('says nothing when they stayed, went down, or the weight went up', () => {
+    expect(see(rows(['2026-11-10', 25, 15], ['2026-12-08', 25, 15]))[0]).toBeNull()
+    expect(see(rows(['2026-11-10', 25, 15], ['2026-12-08', 25, 12]))[0]).toBeNull()
+    expect(
+      see(rows(['2026-11-10', 20, 15], ['2026-11-17', 25, 8], ['2026-12-08', 25, 12])).slice(0, 2)
+    ).toEqual([null, 5])
+  })
+})
+
 describe('a point in words', () => {
   const day = dayOf(at('2026-12-07'))
   const point = { sessionId: 's', day, weight: 190, reps: 3 }

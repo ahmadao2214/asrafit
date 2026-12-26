@@ -2,8 +2,8 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
-import { changeSince, type HomeWeights } from '../lib/homeRack'
-import { RACK_SAVED, rackStep } from '../lib/rackSaving'
+import { NO_WEIGHTS, changeSince, type HomeWeights } from '../lib/homeRack'
+import { RACK_SAVED, rackStep, type RackEvent } from '../lib/rackSaving'
 import { TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
 
@@ -13,6 +13,8 @@ export interface RackView {
   onChange: (next: HomeWeights) => void
   /** Saves what changed. Called when the rack closes, and to try again. */
   send: () => void
+  /** Changes them and saves at once. `keep`: the exercises they had gone back to, for Undo. */
+  save: (next: HomeWeights, keep?: string[]) => void
 }
 
 /**
@@ -37,21 +39,30 @@ export function useRackSaving(
     saved: saved === undefined ? now.current.saved : saved,
     isOpen,
   }
+  // `send` can follow a change before the next render
+  const step = useCallback((event: RackEvent) => {
+    now.current.state = rackStep(now.current.state, event)
+    dispatch(event)
+  }, [])
   const send = useCallback(() => {
     const { state: at } = now.current
     if (at.is !== 'changing' && at.is !== 'failed') return
-    const { draft } = at
+    const { draft, keep } = at
     const change = changeSince(at.since, draft)
-    if (!change) return dispatch({ type: 'SAME', draft })
-    dispatch({ type: 'SEND', draft })
-    save({ ...change, expectedUserId: now.current.userId }).then(
-      () => dispatch({ type: 'STORED', draft }),
+    if (!change) return step({ type: 'SAME', draft })
+    step({ type: 'SEND', draft })
+    // What they had gone back to goes with all of their weights, so the server can tell
+    const { dumbbell = NO_WEIGHTS, kettlebell = NO_WEIGHTS } = draft
+    const all = { dumbbell, kettlebell }
+    const sent = keep ? { homeWeights: all, from: { ...all, ...change.from }, keep } : change
+    save({ ...sent, expectedUserId: now.current.userId }).then(
+      () => step({ type: 'STORED', draft }),
       () => {
-        dispatch({ type: 'FAILED', draft })
+        step({ type: 'FAILED', draft })
         if (!now.current.isOpen) tellAthlete(notSavedTitle('Your weights'), TRY_FROM_PROFILE)
       }
     )
-  }, [save])
+  }, [save, step])
   // Closing the sheet can still add a weight that was being typed, after the first send
   const left = state.is === 'changing' && !isOpen ? state.draft : null
   useEffect(() => {
@@ -65,8 +76,16 @@ export function useRackSaving(
     [send]
   )
   const onChange = useCallback(
-    (draft: HomeWeights) => dispatch({ type: 'CHANGE', draft, saved: now.current.saved ?? {} }),
-    []
+    (draft: HomeWeights, keep?: string[]) =>
+      step({ type: 'CHANGE', draft, saved: now.current.saved ?? {}, keep }),
+    [step]
+  )
+  const saveNow = useCallback(
+    (draft: HomeWeights, keep?: string[]) => {
+      onChange(draft, keep)
+      send()
+    },
+    [onChange, send]
   )
   if (saved === undefined) return undefined
   return {
@@ -74,5 +93,6 @@ export function useRackSaving(
     step: state.is,
     onChange,
     send,
+    save: saveNow,
   }
 }
