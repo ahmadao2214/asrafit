@@ -14,6 +14,10 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
 jest.mock('../../../hooks/useReducedMotion', () => ({ useReducedMotion: () => true }))
+const mockFocusOn = jest.fn()
+jest.mock('../../system/focusOn', () => ({
+  focusOn: (node: { props: { testID?: string } } | null) => mockFocusOn(node?.props.testID),
+}))
 jest.setTimeout(20000)
 
 const onClose = jest.fn()
@@ -124,6 +128,24 @@ describe('leaving a rack page', () => {
       for (const name of ['contains', 'querySelectorAll']) Reflect.deleteProperty(prototype, name)
       jest.restoreAllMocks()
       jest.useRealTimers()
+    })
+
+    it('leaves the keyboard on Other weight after Add, and where it is after a wrong weight', () => {
+      const view = openSheet(webConfig)
+      view.openRack()
+      const type = (text: string) => {
+        view.press('profile-weights-rack-other')
+        fireEvent.changeText(view.getByTestId('profile-weights-rack-other-field'), text)
+        mockFocusOn.mockReset()
+        view.press('profile-weights-rack-other-add')
+      }
+      type('12')
+      expect(mockFocusOn.mock.calls).toEqual([['profile-weights-rack-other']])
+      type('22.3')
+      fireEvent.changeText(view.getByTestId('profile-weights-rack-other-field'), '')
+      view.press('profile-weights-rack-25')
+      expect(view.getByTestId('profile-weights-rack-other')).toBeTruthy()
+      expect(mockFocusOn).not.toHaveBeenCalled()
     })
 
     it.each([

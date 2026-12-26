@@ -21,7 +21,15 @@ export const SETS_NOT_SAVED =
 /** Sets that reached a finished or changed workout too late to be kept. */
 export const setsNotKeptTitle = (count: number) =>
   count === 1 ? 'A set wasn’t saved' : `${count} sets weren’t saved`
-export const SETS_NOT_KEPT = 'Already logged on another phone, or the exercise was taken out.'
+export const SETS_NOT_KEPT =
+  'It was already logged, or the exercise was taken out or has no room for more sets.'
+/** Corrections to a finished workout that came after `MAY_CORRECT_MS` (convex/gppWorkoutSessions.ts). */
+export const changesNotSavedTitle = (count: number) =>
+  count === 1 ? 'A change wasn’t saved' : `${count} changes weren’t saved`
+export const CHANGES_TOO_LATE = 'This workout ended more than 14 days ago.'
+/** Some for that reason, some for those of `SETS_NOT_KEPT`. */
+export const SOME_TOO_LATE =
+  'Some came too late: this workout ended more than 14 days ago. Others were already logged, or the exercise was taken out or has no room for more sets.'
 
 export const STILL_FINISHING =
   'This is taking a while. You can leave this screen, but keep the app open until it’s saved.'

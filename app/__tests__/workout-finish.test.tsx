@@ -5,6 +5,7 @@ import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 import { render, renderHook, fireEvent, act } from '@testing-library/react-native'
 import { TamaguiProvider } from 'tamagui'
 import config from '../../tamagui.config'
+import { __resetSendsForTests } from '../../lib/keptSets'
 import { mockAndroidBack } from '../../jest/androidBack'
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 import { OfflineLineContext } from '../../hooks/useOffline'
@@ -153,6 +154,7 @@ function renderLastLift(overrides: Record<string, unknown> = {}) {
 describe('Finishing a workout', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    __resetSendsForTests()
     mockComplete.mockResolvedValue({ success: true })
     mockAdvance.mockResolvedValue({})
     mockBeforeFinish.mockResolvedValue(null)
@@ -705,28 +707,52 @@ describe('Finishing a workout', () => {
     expect(getByText('Loading workout…', { includeHiddenElements: true })).toBeTruthy() // hidden from screen readers until the 450 ms delay
   })
 
-  it('moves to the next lift without waiting for a save that hangs or fails', async () => {
+  it.each([
+    ['hangs', () => new Promise(() => {})],
+    ['fails', () => Promise.reject(new Error('server'))],
+  ])('moves to the next lift without waiting for a save that %s', async (_, answer) => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const save = jest.fn(answer)
+    mockUpdateProgress.mockImplementationOnce(save)
     try {
-      for (const save of [() => new Promise(() => {}), () => Promise.reject(new Error('server'))]) {
-        mockUpdateProgress.mockImplementationOnce(save)
-        const { getByTestId, unmount } = renderLastLift({
-          exercises: [
-            { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [logged, open] },
-            { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open] },
-          ],
-        })
-        expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
-        await act(async () => {
-          fireEvent.press(getByTestId('execute-primary'))
-        })
-        await act(async () => {
-          fireEvent.press(getByTestId('execute-primary'))
-        })
-        expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
-        unmount()
-      }
+      const { getByTestId, unmount } = renderLastLift({
+        exercises: [
+          { exerciseId: 'goblet_squat', completed: false, skipped: false, sets: [logged, open] },
+          { exerciseId: 'romanian_deadlift', completed: false, skipped: false, sets: [open] },
+        ],
+      })
+      expect(getByTestId('execute-title')).toHaveTextContent('Goblet Squat')
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-primary'))
+      })
+      await act(async () => {
+        fireEvent.press(getByTestId('execute-primary'))
+      })
+      expect(getByTestId('execute-title')).toHaveTextContent('Romanian Deadlift')
+      unmount()
+      expect(save).toHaveBeenCalledTimes(1)
     } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('finishes with the whole log once the save before it is refused, as after a sign-out', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    jest.useFakeTimers()
+    try {
+      let refuse!: (error: Error) => void
+      mockUpdateProgress.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      const { getByTestId } = renderLastLift()
+      fireEvent.press(getByTestId('execute-primary'))
+      act(() => jest.advanceTimersByTime(AUTOSAVE_DELAY_MS))
+      fireEvent.press(getByTestId('execute-primary'))
+      expect(mockComplete).not.toHaveBeenCalled()
+      await act(async () => refuse(new Error('Not authenticated')))
+      expect(mockComplete).toHaveBeenCalledTimes(1)
+      const sent = mockComplete.mock.calls[0][0].exercises
+      expect(sent.every((row: any) => row.sets.every((set: any) => set.completed))).toBe(true)
+    } finally {
+      jest.useRealTimers()
       error.mockRestore()
     }
   })

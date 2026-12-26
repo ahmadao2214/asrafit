@@ -1,4 +1,4 @@
-import { createKeptSets, type KeptLog } from '../keptSets'
+import { createKeptSets, trackSending, whenSentFromToday, type KeptLog } from '../keptSets'
 
 const log = (weight: number, sessionId = 'session'): KeptLog => ({
   sessionId,
@@ -75,4 +75,39 @@ it('lets go of nothing, and writes over nothing, while the phone can’t read', 
   expect(await sets.read('user')).toEqual([log(1, 'one'), log(3, 'three')])
   await sets.keep('user', log(4, 'four'))
   expect(await sets.read('user')).toEqual([log(1, 'one'), log(3, 'three'), log(4, 'four')])
+})
+
+it('writes over a log only while it is still the one it was made from, and clears them all', async () => {
+  const held = new Map<string, string>()
+  const sets = createKeptSets(
+    {
+      getItem: async (key) => held.get(key) ?? null,
+      setItem: async (key, value) => void held.set(key, value),
+      removeItem: async (key) => void held.delete(key),
+    },
+    (key) => held.get(key) ?? null
+  )
+  await sets.keep('user', log(100))
+  await sets.keep('user', { ...log(100), sent: [] }, log(90))
+  expect(await sets.read('user')).toEqual([log(100)])
+  await sets.keep('user', { ...log(100), sent: [] }, log(100))
+  expect(await sets.read('user')).toEqual([{ ...log(100), sent: [] }])
+  await sets.keep('user', log(60, 'next'))
+  await sets.keep('other', log(1))
+  await sets.clear('user')
+  expect([sets.has('user'), sets.has('other')]).toEqual([false, true])
+})
+
+it('waits for what Today sent, not for a workout’s own save', async () => {
+  let waited = 0
+  const wait = (id: string) => whenSentFromToday(id, 20).then(() => waited++)
+  const never = new Promise(() => {})
+  void trackSending(log(1, 'own'), never)
+  void trackSending(log(1, 'today'), never, true)
+  void wait('own')
+  void wait('today')
+  await new Promise((go) => setImmediate(go))
+  expect(waited).toBe(1)
+  await new Promise((go) => setTimeout(go, 40))
+  expect(waited).toBe(2)
 })

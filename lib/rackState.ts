@@ -144,8 +144,10 @@ export function rackNext(
     case 'lift':
       return step.is === 'sliding' ? at(step.after) : same
     case 'count':
+      // The slide would write over it at its next weight
+      if (step.is === 'sliding') return same
       return {
-        rack: step.is === 'sliding' ? rack : { ...rack, step: withoutBlank(step) },
+        rack: { ...rack, step: withoutBlank(step) },
         owned: setCount(owned, rack.touched, action.count),
       }
     case 'other':
