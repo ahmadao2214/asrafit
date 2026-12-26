@@ -50,21 +50,28 @@ const WAYS: Partial<Record<ToyId, readonly Way[]>> = {
   ],
 }
 
-/** Most of a long wait looks the same, so it draws one slow frame in this many. */
-const SELDOM = 5
+/**
+ * Drawing costs far more than moving the scene on, so where no test looks at each frame only one
+ * in this many is drawn: while it is played, and while it waits a minute to come to rest.
+ */
+const SOME = 3
+const FEW = 5
 
-function playing(id: ToyId, calm: boolean) {
+function playing(id: ToyId, calm: boolean, drawOneIn = 1) {
   const heard: string[] = []
-  /** Frames left to take without drawing, which costs far more than the steps in it. */
-  let unseen = 0
+  let oneIn = drawOneIn
+  let frames = 0
+  /** The last frame was drawn, not skipped. */
+  let drawn = true
   const make: MakeToy = (stage, host) => {
     const toy = TOYS[id](stage, host)
     let last = stage.drawings
     return {
       ...toy,
       draw(now) {
-        if (unseen > 0) stage.drawings = last
-        else toy.draw(now)
+        drawn = frames++ % oneIn === 0
+        if (drawn) toy.draw(now)
+        else stage.drawings = last
         last = stage.drawings
       },
     }
@@ -89,13 +96,11 @@ function playing(id: ToyId, calm: boolean) {
     }
   }
   const wait = (seconds: number, until?: () => boolean) => run(seconds, until, SLOW_FRAME)
-  /** Until nothing moves: the same steps as `wait`, and only every few frames drawn. */
+  /** Until nothing moves: the same steps as `wait`, with few of its frames drawn. */
   const settle = (seconds: number) => {
-    for (let left = seconds; left > 1e-9 && !play.still; left -= SLOW_FRAME) {
-      unseen = (unseen || SELDOM) - 1
-      wait(SLOW_FRAME)
-    }
-    unseen = 0
+    oneIn = FEW
+    wait(seconds)
+    oneIn = drawOneIn
   }
   const touch = (way: Way) => {
     const [[x, y], ...rest] = way
@@ -125,7 +130,7 @@ function playing(id: ToyId, calm: boolean) {
       run(1.4, () => heard.length > before)
     }
   }
-  return { play, heard, meshes, run, wait, settle, touch, land }
+  return { play, heard, meshes, run, wait, settle, touch, land, seen: () => drawn }
 }
 
 describe('the scenes on History empty', () => {
@@ -303,7 +308,7 @@ describe('the scenes on History empty', () => {
     ])
   )('%s takes fast taps and wild drags %s, and still puts itself back', (id, _, calm) => {
     for (const seed of [1, 2, 3, 4]) {
-      const { play, heard, run, wait, settle, land } = playing(id, calm)
+      const { play, heard, run, wait, settle, land } = playing(id, calm, SOME)
       const random = mulberry32(seed)
       // Past the edges too: a finger can leave the canvas while it is down
       const x = () => (random() * 1.6 - 0.3) * SIZE.width
@@ -374,7 +379,7 @@ describe('the scenes on History empty', () => {
 
   it.each(ALL_TOYS)('%s takes three taps before its first frame', (id) => {
     const [[x, y]] = WAYS[id]?.[0] ?? TAP
-    const { play, heard, wait, land } = playing(id, false)
+    const { play, heard, wait, land } = playing(id, false, SOME)
     for (let i = 0; i < 3; i++) {
       play.down(1, x * SIZE.width, y * SIZE.height)
       play.up(1)
@@ -434,12 +439,13 @@ describe('the scenes on History empty', () => {
     const past: [number, number, number][] = []
     for (const rate of [5, 12]) {
       for (const [x, y] of places) {
-        const { play, run } = playing(id, false)
+        const { play, run, seen } = playing(id, false, SOME)
         let furthest = -Infinity
         for (let i = 0; i < rate * 4; i++) {
           play.down(1, x * SIZE.width, y * SIZE.height)
           play.up(1)
           run(1 / rate, () => {
+            if (!seen()) return false
             // The bag's chain comes in at the top
             furthest = Math.max(furthest, offCanvas(play, from, id === 'martial-arts/striking'))
             return false
@@ -566,7 +572,7 @@ describe('the scenes on History empty', () => {
   })
 
   it.each(ALL_TOYS)('%s stands still under Reduce Motion but for a touch', (id) => {
-    const { play, heard, wait, settle, land } = playing(id, true)
+    const { play, heard, wait, settle, land } = playing(id, true, SOME)
     settle(15)
     expect(play.pace).toBe('still')
     land()
