@@ -7,6 +7,7 @@ import { SEND_KEPT_RETRY_MS, useSendKeptSets } from '../../hooks/useSendKeptSets
 import { AUTOSAVE_DELAY_MS } from '../../hooks/useSetLog'
 import { trackSessionEnding } from '../../lib/endingSessions'
 import { __resetSendsForTests } from '../../lib/keptSets'
+import { __resetToldForTests } from '../../lib/tellNotKept'
 import { keptSets } from '../../lib/keptSetsStorage'
 import { WORKOUT_SET_CONFLICT } from '../../lib/sessionSetWrites'
 
@@ -76,8 +77,8 @@ const settle = (ms = 0) => act(async () => void (await jest.advanceTimersByTimeA
 const never = () => new Promise(() => {})
 const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
 
-async function openWorkout(id = 'session_1') {
-  const view = renderHook(() => useExecuteScreen(id, navigation))
+async function openWorkout() {
+  const view = renderHook(() => useExecuteScreen('session_1', navigation))
   await settle()
   const log = async (set: number, load: number) => {
     await act(async () => view.result.current.execute!.onEditSet(set))
@@ -93,6 +94,7 @@ beforeEach(() => {
   jest.useFakeTimers()
   jest.clearAllMocks()
   __resetSendsForTests()
+  __resetToldForTests()
   mockHeld.clear()
   mockPath = '/workout/execute/session_1'
   mockUpdate.mockResolvedValue({ success: true })
@@ -149,10 +151,8 @@ it.each([
     'Some came too late: this workout ended more than 14 days ago. Others were already logged, or the exercise was taken out or has no room for more sets.',
   ],
 ])('says once that a change came too long after the finish: %s', async (title, notKept, why) => {
-  const id = `session_late_${notKept.length}`
-  mockSession = { ...mockSession, _id: id }
   mockUpdate.mockResolvedValue({ success: true, notKept, tooLate: ['0.0'] })
-  const { log } = await openWorkout(id)
+  const { log } = await openWorkout()
   await log(1, 100)
   await settle(AUTOSAVE_DELAY_MS)
   await log(1, 105)
