@@ -1,7 +1,9 @@
 /**
  * Saves of one workout go out one after another (`inTurn`), so one without an
  * answer holds back the next. This runs the real Convex client on a made-up
- * connection: every save gets its answer once there is a connection again.
+ * connection: every save gets its answer once there is a connection
+ * again. Only a request for a new login that never ends stops it, and then
+ * nothing in the app reaches Convex, line or no line.
  */
 import { BaseConvexClient } from 'convex/browser'
 import { __resetSendsForTests, inTurn } from '../keptSets'
