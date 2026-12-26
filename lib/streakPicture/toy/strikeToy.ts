@@ -102,6 +102,7 @@ export class StrikeToy extends AthleteToy {
       this.strike(1.1 + 0.8 * charge, back * 0.4 + 3 * charge, charge)
       this.warm(1 + 8 * charge)
       this.setting.felt(charge > 0.5)
+      this.setting.hit('air', 1 + 3 * charge)
       return
     }
     this.tapped()

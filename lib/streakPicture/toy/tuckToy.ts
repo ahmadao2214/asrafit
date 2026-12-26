@@ -94,6 +94,7 @@ export class TuckToy extends AthleteToy {
     this.force = this.shape = force
     this.warm(8 * force)
     this.setting.felt(force > 0.5)
+    this.setting.hit('air', 1 + 3 * force)
   }
 
   protected step(dt: number): void {

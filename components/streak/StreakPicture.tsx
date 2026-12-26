@@ -31,6 +31,7 @@ import { loadWebGPU } from '../exercise-figure/loadWebGPU'
 import { PenCanvas } from './PenCanvas'
 import { report, useAthleteReady, usePlaying } from './usePlaying'
 import { createFelt, useToy, type ToyRoom } from './useToy'
+import { useToySound } from './useToySound'
 
 type Paint = ((paint: (pen: Pen) => void) => void) | null
 
@@ -154,6 +155,8 @@ function Drawing({
     () => new StreakPlay(held ? null : moveOf(sport), moves),
     [sport, held, moves, broken]
   )
+  // Before `usePlaying`: a finger taken off on leaving must find it silent
+  const sound = useToySound()
   const toy = useMemo(
     () =>
       reduced
@@ -165,11 +168,12 @@ function Drawing({
             colors: streakColors(scheme, ground),
             figure,
             felt: createFelt(),
+            heard: sound.hit,
           }),
-    [reduced, sport, fire, size, marks, width, height, small, scheme, ground, figure, broken]
+    [reduced, sport, fire, size, marks, width, height, small, scheme, ground, figure, sound, broken]
   )
   const play = useMemo(() => new Playable(move, toy), [move, toy])
-  const { root, shaken, moved, canvas: stage, touches, drawToy } = useToy(play, width, room)
+  const { root, shaken, moved, canvas: stage, touches, drawToy } = useToy(play, width, room, sound)
   const moment = useRef(play.moment)
   // The athlete may draw themselves once before anything else is drawn
   useLayoutEffect(() => {

@@ -40,6 +40,14 @@ jest.mock('../../../lib/haptics', () => ({
   selectionFeedback: () => mockTick(),
 }))
 
+const mockSpeaker = { touch: jest.fn(), play: jest.fn(), stop: jest.fn() }
+jest.mock('../../../lib/toySound', () => ({
+  ...jest.requireActual<typeof import('../../../lib/toySound')>('../../../lib/toySound'),
+  get speaker() {
+    return mockSpeaker
+  },
+}))
+
 import { StreakPicture } from '../StreakPicture'
 import type { ToyRoom } from '../useToy'
 
@@ -257,6 +265,18 @@ describe('the sofa, in General Fitness', () => {
     expect(carriers().live).toBe(false)
   })
 
+  it('is heard from a finger and not from its own move', () => {
+    render(sofa({ grow: true }))
+    act(() => carriers().onShown())
+    wait(8000)
+    expect(mockSpeaker.play).not.toHaveBeenCalled()
+    finger('responderGrant', 200, 8000)
+    finger('responderStart', 200, 8000)
+    finger('responderRelease', 200, 8060)
+    wait(1500)
+    expect(mockSpeaker.play).toHaveBeenCalled()
+  })
+
   it('is not felt when its screen is left in the middle of a long press', () => {
     const { rerender } = render(sofa())
     act(() => carriers().onShown())
@@ -265,8 +285,10 @@ describe('the sofa, in General Fitness', () => {
     mockHit.mockClear()
     mockTick.mockClear()
     mockFocused.value = false
+    mockSpeaker.play.mockClear()
     rerender(sofa())
     expect([mockHit.mock.calls.length, mockTick.mock.calls.length]).toEqual([0, 0])
+    expect(mockSpeaker.play).not.toHaveBeenCalled()
   })
 
   it('is at rest once Reduce Motion is turned on with a finger on it', () => {
@@ -336,6 +358,31 @@ describe('playing with it', () => {
     rest()
     expect(draws()).toBe(false)
   })
+
+  it.each(['basketball', 'wrestling'] as const)(
+    'is heard only from a finger, and not from another screen: %s',
+    (sport) => {
+      const { rerender } = render(picture({ sport, grow: true }))
+      wait(6000)
+      expect(mockSpeaker.touch).not.toHaveBeenCalled()
+      expect(mockSpeaker.play).not.toHaveBeenCalled()
+      finger('responderGrant', 6000)
+      finger('responderRelease', 6060)
+      wait(1500)
+      expect(mockSpeaker.touch).toHaveBeenCalledTimes(2)
+      expect(mockSpeaker.play).toHaveBeenCalled()
+      rest()
+      finger('responderGrant', 30_000)
+      wait(1000)
+      mockSpeaker.play.mockClear()
+      mockSpeaker.stop.mockClear()
+      mockFocused.value = false
+      rerender(picture({ sport, grow: true }))
+      expect(mockSpeaker.stop).toHaveBeenCalled()
+      wait(3000)
+      expect(mockSpeaker.play).not.toHaveBeenCalled()
+    }
+  )
 
   it('answers a finger on an athlete too', () => {
     render(picture({ sport: 'wrestling', streak: FIRST }))

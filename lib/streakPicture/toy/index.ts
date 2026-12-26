@@ -10,6 +10,7 @@ import type { Moment, StreakPlay } from '../play'
 import { BallToy } from './ballToy'
 import { LapToy } from './lapToy'
 import { StrikeToy } from './strikeToy'
+import { STREAK_SOUNDS, type HitHeard } from './sounds'
 import type { Toy } from './toy'
 import { TuckToy } from './tuckToy'
 
@@ -24,6 +25,7 @@ export function streakToy({
   colors,
   figure,
   felt,
+  heard = () => {},
 }: {
   sport: SportSlug
   look: StreakLook
@@ -33,17 +35,23 @@ export function streakToy({
   figure: Pick<MoveFigure, 'pose'> | null
   /** Something hit something. */
   felt: (strong: boolean) => void
+  /** How it sounds. */
+  heard?: HitHeard
 }): Toy | null {
   if (box.small || look.fire === 'held') return null
-  if (hasBall(sport)) return new BallToy(sport, look, box, colors, felt)
+  if (hasBall(sport)) return new BallToy(sport, look, box, colors, felt, heard)
   const move = moveOf(sport)
   if (!move || !figure) return null
+  const [sound, size] = STREAK_SOUNDS[sport]
   const setting = {
     picture: athletePicture({ move, figure, look, box, colors }),
     look,
     box,
     colors,
     felt,
+    hit: heard,
+    sound,
+    size,
   }
   if (move.kind === 'strike') return new StrikeToy(setting, move)
   return move.kind === 'cycle' ? new LapToy(setting, move) : new TuckToy(setting)

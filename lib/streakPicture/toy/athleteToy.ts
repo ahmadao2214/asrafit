@@ -5,6 +5,7 @@
  */
 import { TAU, clamp, lerp, rgba, smooth, type InkColor, type Pen, type Point } from '../../boardInk'
 import { seeded } from '../../finish/shapes'
+import type { Sound } from '../../toySound'
 import type { PlayedPicture } from '../athlete'
 import type { PictureBox } from '../fire'
 import { Flint } from '../flint'
@@ -13,6 +14,7 @@ import type { StreakLook } from '../look'
 import { REST, SETTLE, type Moment } from '../play'
 import { HEAT, drawBursts, drawRays, hotColors, leap, older, type Burst } from './effects'
 import { NO_NUDGE, STEP, Shake, TAP_POINTS, TAP_SECONDS } from './toy'
+import type { HitHeard } from './sounds'
 import type { Body, Nudge, Reach, Room, Toy } from './toy'
 
 /** Seconds to wind up all the way. */
@@ -44,6 +46,10 @@ export interface AthleteSetting {
   colors: StreakColors
   /** Something hit something. */
   felt: (strong: boolean) => void
+  /** And can be heard. `sound` and `size` are their own, for whatever they land on or push off. */
+  hit: HitHeard
+  sound: Sound
+  size: number
 }
 
 interface Finger {
@@ -291,6 +297,13 @@ export abstract class AthleteToy implements Toy {
     this.stop = hold
     this.settle()
     this.setting.felt(this.force > 0.3)
+    this.sounds(1.6 + 0.8 * strength)
+  }
+
+  /** What they do is heard, at so many metres a second. */
+  protected sounds(speed: number): void {
+    const { hit, sound, size } = this.setting
+    hit(sound, speed, size)
   }
 
   /** Their move is over. One that leads straight into the next, or into a hold, strikes nothing. */

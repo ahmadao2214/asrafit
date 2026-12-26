@@ -1,6 +1,7 @@
 # Sound in the toys
 
-The scenes on History empty make sound when they are played with. The code is in `lib/toySound/`.
+The scenes on History empty, and the streak on Today, make sound when they are played with. The code
+is in `lib/toySound/`.
 
 **Where it can be heard today:** in a browser. The iPhone and Android apps are silent until they are
 built with an audio module (below).
@@ -17,6 +18,10 @@ built with an audio module (below).
 3. `sounds.ts` turns it into short bursts of filtered noise and tones, as plain numbers. There are
    no recordings.
 4. `playVoices.ts` puts those on a Web Audio graph, and `speaker.ts` owns the one audio context.
+
+The streak's toy on Today goes through the same three files. Its ball, or what its athlete lands on,
+has one sound per sport in `lib/streakPicture/toy/sounds.ts`; the General Fitness sofa has one thud.
+The pictures at the end of a workout are silent.
 
 To give a new scene sound, call `host.hit` where its physics already knows about a contact. Add a
 sound to `RECIPES` only when none of the 20 materials fits.

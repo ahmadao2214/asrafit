@@ -25,6 +25,7 @@ import {
   type Toy,
 } from '../../lib/streakPicture'
 import { PenCanvas } from './PenCanvas'
+import type { ToySound } from './useToySound'
 
 type Paint = ((paint: (pen: Pen) => void) => void) | null
 
@@ -84,6 +85,7 @@ function touchesOf(
   finger: RefObject<Finger | null>,
   take: () => Toy | null,
   hold: ToyRoom['hold'] | undefined,
+  sound: ToySound,
   touched: () => void
 ): ViewProps {
   const mine = ({ nativeEvent }: GestureResponderEvent): NativeTouchEvent | undefined =>
@@ -92,6 +94,7 @@ function touchesOf(
     const touch = mine(event)
     if (!touch) return
     finger.current = null
+    sound.lift()
     toy.up(touch.timestamp / 1000)
     hold?.(toy.held)
     touched()
@@ -105,6 +108,7 @@ function touchesOf(
       const at = [x - halfWidth + touch.locationX, y - halfHeight + touch.locationY] as const
       // What is touched moves, so the rest of the way is measured on the page
       finger.current = { id: touch.identifier, x: touch.pageX - at[0], y: touch.pageY - at[1] }
+      sound.touch()
       toy.down(...at, touch.timestamp / 1000)
       hold?.(true)
       touched()
@@ -122,6 +126,7 @@ function touchesOf(
     onResponderRelease: release,
     onResponderTerminate: () => {
       finger.current = null
+      sound.hush()
       toy.cancel()
       hold?.(false)
       touched()
@@ -133,7 +138,7 @@ function touchesOf(
  * The toy's side of the picture: where a finger takes hold, and a canvas over the whole room
  * while somebody plays. Nothing on screen says it is there.
  */
-export function useToy(play: Playable, width: number, room: ToyRoom | undefined) {
+export function useToy(play: Playable, width: number, room: ToyRoom | undefined, sound: ToySound) {
   const { toy } = play
   const root = useRef<HostInstance>(null)
   const stage = useRef<Paint>(null)
@@ -274,11 +279,11 @@ export function useToy(play: Playable, width: number, room: ToyRoom | undefined)
             NO_SCROLL,
             catcher,
           ]}
-          {...touchesOf(toy, finger, take, hold, wake)}
+          {...touchesOf(toy, finger, take, hold, sound, wake)}
         />
       )
     },
-    [toy, play, ready, measure, hold, catcher]
+    [toy, play, ready, measure, hold, sound, catcher]
   )
 
   // As large as the room, and that is also why the ball can be caught outside the picture: a
