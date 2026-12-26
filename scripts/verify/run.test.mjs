@@ -129,33 +129,98 @@ describe('verify run', () => {
     }
   })
 
+  // What the e2e-plan CI job has: these files and no node_modules
+  function writePlanFiles(dir) {
+    const write = (file, text) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+      fs.writeFileSync(path.join(dir, file), text)
+    }
+    for (const name of [
+      ...['run.mjs', 'flows.mjs', 'targets.mjs', 'persona.mjs'].map((file) => `verify/${file}`),
+      'ci/main-repeat.mjs',
+    ]) {
+      write(`scripts/${name}`, fs.readFileSync(path.join(root, 'scripts', name)))
+    }
+    write('.maestro/web/sign-in.yaml', 'url: ${VERIFY_URL}\n---\n- launchApp\n')
+  }
+
+  function plan(dir, env) {
+    const output = path.join(dir, 'gh-output')
+    fs.writeFileSync(output, '')
+    const planned = spawnSync(process.execPath, ['scripts/verify/run.mjs', 'plan'], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 8000,
+      env: { ...process.env, GITHUB_OUTPUT: output, ...env },
+    })
+    expect(planned.status).toBe(0)
+    return fs.readFileSync(output, 'utf8')
+  }
+
+  it('gives a stacked PR its own backend when the branch under it changed convex/', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-plan-stacked-'))
+    const origin = path.join(dir, 'origin')
+    const git = (...args) => {
+      const user = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
+      const { status, stderr } = spawnSync('git', ['-C', origin, ...user, ...args], {
+        encoding: 'utf8',
+      })
+      if (status !== 0) throw new Error(stderr)
+    }
+    const commit = (file) => {
+      fs.mkdirSync(path.dirname(path.join(origin, file)), { recursive: true })
+      fs.writeFileSync(path.join(origin, file), '')
+      git('add', '.')
+      git('commit', '-qm', file)
+    }
+    // The two-commit checkout CI has of a PR's merge into its base
+    const checkout = (base, head) => {
+      git('checkout', '-q', '--detach', base)
+      git('merge', '-q', '--no-ff', '-m', 'merge', head)
+      git('branch', '-f', `${head}-merge`)
+      const to = path.join(dir, head)
+      const args = ['clone', '-q', '--depth=2', '-b', `${head}-merge`, `file://${origin}`, to]
+      expect(spawnSync('git', args).status).toBe(0)
+      return to
+    }
+    try {
+      fs.mkdirSync(origin)
+      git('init', '-qb', 'main')
+      writePlanFiles(origin)
+      commit('README.md')
+      git('checkout', '-qb', 'ui')
+      commit('app/(auth)/sign-in.tsx')
+      git('checkout', '-qb', 'backend', 'main')
+      commit('convex/drafts.ts')
+      commit('docs/drafts.md')
+      git('checkout', '-qb', 'stacked')
+      commit('app/(auth)/sign-in.tsx')
+      git('checkout', '-qb', 'stacked-ui', 'ui')
+      commit('docs/sign-in.md')
+      commit('app/(auth)/sign-in.web.tsx')
+      // Main moves on after the branches left it. That is not theirs.
+      git('checkout', '-q', 'main')
+      commit('convex/later.ts')
+
+      const mode = (base, head) =>
+        plan(checkout(base, head), {
+          GITHUB_EVENT_NAME: 'pull_request',
+          GITHUB_BASE_REF: base,
+        }).match(/^mode=(.*)$/m)[1]
+      expect(mode('backend', 'stacked')).toBe('preview')
+      expect(mode('ui', 'stacked-ui')).toBe('shared')
+      expect(mode('main', 'ui')).toBe('shared')
+      expect(mode('main', 'backend')).toBe('preview')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20_000)
+
   it('runs `run.mjs plan` with no node_modules installed (e2e-plan CI job)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-plan-no-deps-'))
     try {
-      const verifyDir = path.join(dir, 'scripts/verify')
-      const webDir = path.join(dir, '.maestro/web')
-      fs.mkdirSync(verifyDir, { recursive: true })
-      fs.mkdirSync(webDir, { recursive: true })
-      for (const name of ['run.mjs', 'flows.mjs', 'targets.mjs', 'persona.mjs']) {
-        fs.copyFileSync(path.join(root, 'scripts/verify', name), path.join(verifyDir, name))
-      }
-      fs.mkdirSync(path.join(dir, 'scripts/ci'))
-      fs.copyFileSync(
-        path.join(root, 'scripts/ci/main-repeat.mjs'),
-        path.join(dir, 'scripts/ci/main-repeat.mjs')
-      )
-      fs.writeFileSync(path.join(webDir, 'sign-in.yaml'), 'url: ${VERIFY_URL}\n---\n- launchApp\n')
-      const output = path.join(dir, 'gh-output')
-      fs.writeFileSync(output, '')
-
-      const planned = spawnSync(process.execPath, [path.join(verifyDir, 'run.mjs'), 'plan'], {
-        cwd: dir,
-        encoding: 'utf8',
-        timeout: 8000,
-        env: { ...process.env, GITHUB_EVENT_NAME: 'push', GITHUB_OUTPUT: output },
-      })
-      expect(planned.status).toBe(0)
-      const gh = fs.readFileSync(output, 'utf8')
+      writePlanFiles(dir)
+      const gh = plan(dir, { GITHUB_EVENT_NAME: 'push' })
       expect(gh).toContain('run_e2e=true')
       expect(gh).toContain('shards=')
     } finally {

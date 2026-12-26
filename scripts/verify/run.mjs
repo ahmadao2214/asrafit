@@ -1882,9 +1882,29 @@ function prChangedFiles() {
     .filter(Boolean)
 }
 
+// wander-fit-e2e runs main's functions. A PR stacked on another branch also carries that branch's
+// functions, so its backend is compared with where the whole stack left main.
+function backendChangedFiles(changedFiles) {
+  const base = process.env.GITHUB_BASE_REF || 'main'
+  if (base === 'main') return changedFiles
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+    return result.status === 0 ? result.stdout.trim() : null
+  }
+  // CI checks out two commits, which don't reach back to main
+  const depth = git('rev-parse', '--is-shallow-repository') === 'true' ? ['--unshallow'] : []
+  const main = 'refs/remotes/origin/main'
+  const fetchArgs = ['--quiet', '--no-tags', '--filter=blob:none', ...depth]
+  const fetched = git('fetch', ...fetchArgs, 'origin', `+refs/heads/main:${main}`)
+  const start = fetched === null ? null : git('merge-base', main, 'HEAD')
+  const diff = start ? git('diff', '--no-renames', '--name-only', start, 'HEAD') : null
+  console.log(`stacked on ${base}: backend compared with main at ${start ?? 'an unknown commit'}`)
+  return diff === null ? null : diff.split('\n').filter(Boolean)
+}
+
 function backendMode() {
   const eventName = process.env.GITHUB_EVENT_NAME || ''
-  const changedFiles = eventName === 'pull_request' ? prChangedFiles() : []
+  const changedFiles = eventName === 'pull_request' ? backendChangedFiles(prChangedFiles()) : []
   const mode = selectBackendMode({ eventName, changedFiles })
   console.log(`backend mode: ${mode} (event=${eventName || 'local'})`)
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `mode=${mode}\n`)
@@ -1893,6 +1913,7 @@ function backendMode() {
 export function buildE2EPlan({
   eventName,
   changedFiles,
+  backendFiles = changedFiles,
   available = listWebFlows(),
   maxShards = 4,
   runtimeFiles,
@@ -1900,7 +1921,11 @@ export function buildE2EPlan({
   repeat = null,
 } = {}) {
   const resolvedRuntimeFiles = runtimeFiles ?? convexRuntimeFiles()
-  const mode = selectBackendMode({ eventName, changedFiles, runtimeFiles: resolvedRuntimeFiles })
+  const mode = selectBackendMode({
+    eventName,
+    changedFiles: backendFiles,
+    runtimeFiles: resolvedRuntimeFiles,
+  })
   const affected = selectAffectedFlows(changedFiles, {
     available,
     eventName,
@@ -1931,11 +1956,13 @@ export function buildE2EPlan({
 async function planE2E() {
   const eventName = process.env.GITHUB_EVENT_NAME || ''
   const changedFiles = eventName === 'pull_request' ? prChangedFiles() : []
+  const backendFiles =
+    eventName === 'pull_request' ? backendChangedFiles(changedFiles) : changedFiles
   const maxShards = Number(process.env.VERIFY_MAX_SHARDS || 4)
   const draft = process.env.VERIFY_PR_DRAFT === 'true'
   const repeat = eventName === 'push' ? await mainRepeat({ cwd: root }) : null
   if (repeat) console.log(`repeats its pull request: ${repeat.repeat} (${repeat.reason})`)
-  const plan = buildE2EPlan({ eventName, changedFiles, maxShards, draft, repeat })
+  const plan = buildE2EPlan({ eventName, changedFiles, backendFiles, maxShards, draft, repeat })
   console.log(
     `e2e plan: mode=${plan.mode}, run_e2e=${plan.runE2E}, flows=${plan.flows.length}, shards=${plan.shards.length} (${plan.reason})`
   )
