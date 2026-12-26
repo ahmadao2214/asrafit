@@ -89,16 +89,24 @@ export function changeHomeWeights(
 /** Far more exercises than anyone goes back to. */
 const MOST_KEPT = 50
 
-/** The weights with the exercises a phone says they had gone back to, those that exist. */
+/**
+ * The weights with the exercises a phone says they had gone back to, those that
+ * exist. The phone sends them with every kind of weight they go with. Where
+ * another phone changed those meanwhile, they don't come back.
+ */
 export async function withKept(
   ctx: MutationCtx,
   homeWeights: HomeWeights,
-  slugs: readonly string[] = []
+  { homeWeights: sent, keep: slugs = [] }: { homeWeights: HomeWeights; keep?: readonly string[] }
 ): Promise<HomeWeights> {
   if (slugs.length > MOST_KEPT) {
     throw new ConvexError(`You can go back to up to ${MOST_KEPT} exercises.`)
   }
   if (homeWeights.keep || slugs.length === 0) return homeWeights
+  const isAsSent = (['dumbbell', 'kettlebell'] as const).every((kind) =>
+    isSameRack(homeWeights[kind] ?? NONE, checked(sent[kind] ?? NONE))
+  )
+  if (!isAsSent) return homeWeights
   const found = await Promise.all(
     [...new Set(slugs)].map((slug) =>
       ctx.db

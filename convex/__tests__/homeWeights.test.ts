@@ -417,6 +417,15 @@ describe('weights an athlete owns, in their workouts', () => {
     expect((await program(a)).homeWeights).toEqual(after)
     await change(before, after, ['goblet_squat', 'goblet_squat', 'nothing_like_it'])
     expect((await program(a)).homeWeights).toEqual({ ...before, keep: ['goblet_squat'] })
+    // Another phone added weights of either kind meanwhile: they went with other weights
+    for (const other of [{ dumbbell: pair(25, 30, 50, 60) }, { kettlebell: one(35) }]) {
+      await ownAndKeep(a, before, ['goblet_squat'])
+      await change(after, before)
+      await own(a, other)
+      await change(before, after, ['goblet_squat'])
+      expect((await program(a)).homeWeights?.keep).toBeUndefined()
+      await own(a, { dumbbell: pair(), kettlebell: one() })
+    }
     const many = Array.from({ length: 51 }, (_, i) => `slug_${i}`)
     await expect(change(after, before, many)).rejects.toThrow('up to 50')
   })

@@ -7,6 +7,7 @@
  * are all in this file, so changing one is one line. docs/RELATED_LIFT_WEIGHTS.md.
  */
 import { parseDose } from './doseUnits'
+import type { OwnedFit } from './homeWeights'
 import type { ParameterRange } from './intensityScaling'
 
 /** A weight this close under the one a lift wants is that weight. */
@@ -75,16 +76,19 @@ function countOf(reps: string): { n: number; per: 1 | 2 } | null {
   return dose?.unit === 'reps' ? { n: dose.value, per: 1 } : null
 }
 
-/**
- * The reps at `owned` that take the same effort as the dose does at `planned`:
- * 45 lb for 8 at RPE 7 is 35 lb for 19 (Epley, as every estimated max here).
- */
-export function sameEffortReps(dose: FitDose, planned: number, owned: number): number | null {
+/** The reps at `owned` that take the same effort as the dose does at `planned`, with its fraction. */
+function sameEffort(dose: FitDose, planned: number, owned: number): number | null {
   const count = countOf(dose.reps)
   if (!count || !dose.rpe) return null
   const inReserve = 10 - dose.rpe.min
   const share = 1 + (count.n + inReserve) / 30
-  return Math.floor(((share * planned) / owned - 1) * 30 - inReserve + 1e-9)
+  return ((share * planned) / owned - 1) * 30 - inReserve
+}
+
+/** In whole reps: 45 lb for 8 at RPE 7 is 35 lb for 19 (Epley, as every estimated max here). */
+export function sameEffortReps(dose: FitDose, planned: number, owned: number): number | null {
+  const reps = sameEffort(dose, planned, owned)
+  return reps && Math.floor(reps + 1e-9)
 }
 
 export const fitsPlan = (planned: number, owned: number) => owned >= planned * FITS_FROM - 1e-9
@@ -129,14 +133,31 @@ export function leastReps(reps: string): number {
   return count ? Math.min(LEAST_REPS, count.n) * count.per : 0
 }
 
+/** A planned weight, and the one their reps raised it to. */
+type Plan = Pick<OwnedFit, 'suggested' | 'raisedTo'>
+
+/** Whether a weight does for a plan. A raised one is reached with reps, so there close isn't enough. */
+export const isEnough = ({ suggested, raisedTo }: Plan, owned: number) =>
+  raisedTo === undefined ? fitsPlan(suggested, owned) : owned >= raisedTo
+
+/**
+ * The most reps that are worth the plan. For a raised one they are all the proof
+ * there is, so a part of a rep counts as a whole one.
+ */
+function repsToProve(dose: FitDose, { suggested, raisedTo }: Plan, owned: number): number | null {
+  if (raisedTo === undefined) return sameEffortReps(dose, suggested, owned)
+  const reps = sameEffort(dose, raisedTo, owned)
+  return reps && Math.ceil(reps - 1e-9)
+}
+
 /** The reps to do with a weight that isn't the planned one. */
-export function repsRange(dose: FitDose, planned: number, owned: number): RepsRange {
-  if (owned > planned) {
+export function repsRange(dose: FitDose, plan: Plan, owned: number): RepsRange {
+  if (owned > plan.suggested) {
     const count = countOf(dose.reps)
     return count && count.n > LEAST_REPS ? { repsFrom: leastReps(dose.reps) } : {}
   }
-  const same = fitsPlan(planned, owned) ? null : sameEffortReps(dose, planned, owned)
-  return same === null ? {} : repsUpTo(dose.reps, same)
+  const most = isEnough(plan, owned) ? null : repsToProve(dose, plan, owned)
+  return most === null ? {} : repsUpTo(dose.reps, most)
 }
 
 /** The reps of a bodyweight exercise that stands in for a weighted one. */
@@ -145,9 +166,9 @@ export const bodyweightRange = (reps: string) => repsUpTo(reps, MOST_REPS)
 // ── When the weight can't grow (the ladder) ────────────────────────────────
 
 /** Whether the top of a range is as hard as the plan, so doing it proves the plan. */
-export function provesPlan(dose: FitDose, planned: number, owned: number, repsTo: number) {
+export function provesPlan(dose: FitDose, plan: Plan, owned: number, repsTo: number) {
   const count = countOf(dose.reps)
-  return !!count && sameEffortReps(dose, planned, owned) === repsTo / count.per
+  return !!count && repsToProve(dose, plan, owned) === repsTo / count.per
 }
 
 /**
@@ -155,8 +176,7 @@ export function provesPlan(dose: FitDose, planned: number, owned: number, repsTo
  * the reps to do and for words on a screen, never for choosing a weight. They did
  * as much as the plan before it (`suggested`), and not yet this one.
  */
-export const planToReach = (fit: { suggested: number; raisedTo?: number }) =>
-  fit.raisedTo ?? fit.suggested
+export const planToReach = ({ suggested, raisedTo }: Plan) => raisedTo ?? suggested
 
 /** Whether a range goes to the most reps worth doing, so there are no more to add. */
 export const isMostReps = (reps: string, repsTo: number | undefined) =>

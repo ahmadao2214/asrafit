@@ -186,7 +186,12 @@ function lastIn(
   )
     return { weight, dose, failed }
   const { weight: unfitted, from, ...unfittedDose } = saved.unfitted
-  if (rung?.isTopped && row?.repsTo && provesPlan(dose, goal, shown, row.repsTo)) {
+  if (
+    rung?.isTopped &&
+    row?.ownedFit &&
+    row.repsTo &&
+    provesPlan(dose, row.ownedFit, shown, row.repsTo)
+  ) {
     const plan = { weight: goal, dose, suggested: goal, estimatedFrom: from, isRaised: true }
     return { weight, dose, plan }
   }
@@ -462,7 +467,7 @@ export function withLoads<R extends Row>(
     return {
       ...row,
       ...load(!!from && !raise),
-      ...repsRange(asReps(row), weight > proven ? proven : planToReach(ownedFit), weight),
+      ...repsRange(asReps(row), ownedFit, weight),
       targetWeight: weight,
       ownedFit,
       unfitted,

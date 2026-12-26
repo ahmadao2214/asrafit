@@ -58,7 +58,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 | Their weight | Reps | Exercise |
 | --- | --- | --- |
-| Within 10% under | The coach's | The same |
+| Within 10% under, on a plan not raised by their reps (below) | The coach's | The same |
 | Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19. Never over 20 | The same |
 | So light the same effort takes more than 20 reps | Up to 20 | The first harder one on the list (`HARDER`) that their weights fit. If none does, one that comes 10 points closer. If none does, the same |
 | One step over, adults, and they can still do the fewest reps with it | 5 up to the coach's. Sets of 5 or fewer keep their reps | The same |
@@ -79,7 +79,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 `convex/ladder.ts` moves an athlete on who has no heavier weight to pick up. It only acts where a row has a range going up, and one thing changes at a time:
 
 1. **More reps.** The first set opens at what the first set reached last time, and Log Set asks how many the athlete did.
-2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there.
+2. **A raised plan.** Every set at the top of the range, where that top is the plan's own effort, is worth the plan. The plan goes up 5 lb, and the range starts again from there. It opens for any weight under the raised plan, also one within 10%: at 45 with a plan of 50 that is 8–13. A raised plan's top rounds up, because those reps are all the proof there is: where 50 lb takes 16.2 reps to equal it, the row asks for 17. Where it takes more than 20, doing 20 doesn't raise the plan again, and step 3 comes next.
 3. **A harder exercise.** Every set at the most reps worth doing (20) brings the next harder one from the same list as above, or the next harder push-up. Any harder one will do here, however little.
 4. **A slower way down.** With no harder one left, 3 seconds to lower, and the reps start again. An exercise the athlete went back to does this too, and stays.
 
@@ -89,7 +89,7 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 - **Only with their own weights.** At the gym, or once their weights are cleared, the row shows the proven plan and the raise ends. Someone with no weights saved gets only the first part: the first set opens at last time's reps.
 - **A heavier set that failed proves nothing**, also when the plan was raised.
 - **On a first plan** the harder exercise is a beginner's one here too. With none left, it is the slower way down.
-- **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. It is at least 2.5 lb more, so kg weights don't bring a 1 lb step. A tap adds it to their weights. Undo takes it out again, and brings back the exercises they had gone back to.
+- **The next weight up.** The open row names it (`Next 30 lb`) once every set reached the top, if one step up would do. It is at least 2.5 lb more, so kg weights don't bring a 1 lb step. A tap adds it to their weights. Undo takes it out again. It brings back the exercises they had gone back to when that leaves the same weights as before, and not when another phone changed them meanwhile.
 - **In History** a lift whose weight hasn't gone up shows its reps instead: `15 → 18`.
 
 **For the coach to confirm:** 5 lb as the raise (`PLAN_RAISE`), 3 seconds as the slower way down (`SLOW_SECONDS`), and the push-ups' order: regular, diamond, feet up.

@@ -1081,7 +1081,12 @@ describe('A workout', () => {
             expect(mockSetWeights.mock.lastCall![0]).toEqual(thirty)
             await answer(view, meanwhile as typeof due)
             await press(view, 'workout-undo')
-            expect(mockSetWeights.mock.lastCall![0].keep).toEqual(sent)
+            const { homeWeights, from, keep: sentKeep } = mockSetWeights.mock.lastCall![0]
+            expect(sentKeep).toEqual(sent)
+            // With all their weights, so the server can tell whether they are still the same
+            const none = { fixed: [] }
+            if (sent) expect(homeWeights).toEqual({ ...pairs(10, 25), kettlebell: none })
+            if (sent) expect(from).toEqual({ ...pairs(10, 25, 30), kettlebell: none })
             await act(async () => view.unmount())
           }
         })

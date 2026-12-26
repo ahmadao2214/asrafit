@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { useMutation } from 'convex/react'
 import { api } from '../convex/_generated/api'
-import { changeSince, type HomeWeights } from '../lib/homeRack'
+import { NO_WEIGHTS, changeSince, type HomeWeights } from '../lib/homeRack'
 import { RACK_SAVED, rackStep, type RackEvent } from '../lib/rackSaving'
 import { TRY_FROM_PROFILE, notSavedTitle } from '../lib/saveMessages'
 import { tellAthlete } from '../lib/tellAthlete'
@@ -43,7 +43,11 @@ export function useRackSaving(
     const change = changeSince(at.since, draft)
     if (!change) return step({ type: 'SAME' })
     step({ type: 'SEND' })
-    save({ ...change, ...(keep && { keep }) }).then(
+    // What they had gone back to goes with all of their weights, so the server can tell
+    const { dumbbell = NO_WEIGHTS, kettlebell = NO_WEIGHTS } = draft
+    const all = { dumbbell, kettlebell }
+    const sent = keep ? { homeWeights: all, from: { ...all, ...change.from }, keep } : change
+    save(sent).then(
       () => step({ type: 'STORED', draft }),
       () => {
         step({ type: 'FAILED', draft })

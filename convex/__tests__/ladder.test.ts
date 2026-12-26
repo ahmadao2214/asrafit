@@ -4,16 +4,19 @@
  * workouts, since that is where it is read back from. The rule in words:
  * docs/RELATED_LIFT_WEIGHTS.md.
  */
-import { api } from '../_generated/api'
+import { api, internal } from '../_generated/api'
 import {
   harderPushUps,
   nextWeightUp,
   planToReach,
+  provesPlan,
   rangedReps,
+  repsRange,
   repsToOpen,
   slowTempo,
 } from '../gearFit'
 import type { HomeWeights } from '../homeWeights'
+import { rowWeight } from '../../lib/rowWeight'
 import { athlete, finish, start, type Athlete } from '../../jest/athleteFixture'
 
 const pair = (...weights: number[]): HomeWeights => ({
@@ -44,6 +47,18 @@ describe('the numbers', () => {
     expect(nextWeightUp(EIGHT, 25, 25)).toBeUndefined()
     // A 20 kg kettlebell is 44 lb, and 45 is the same one
     expect(nextWeightUp(EIGHT, 55, 44)).toBe(50)
+  })
+
+  it('asks a raised plan in full: part of a rep more is one rep more (regression)', () => {
+    // 60 for 8 is 50 for 16.2, and 65 for 8 is 50 for 20.3
+    expect(repsRange(EIGHT, { suggested: 60 }, 50)).toEqual({ repsTo: 16 })
+    const raised = { suggested: 55, raisedTo: 60 }
+    expect(repsRange(EIGHT, raised, 50)).toEqual({ repsTo: 17 })
+    expect(provesPlan(EIGHT, raised, 50, 16)).toBe(false)
+    expect(provesPlan(EIGHT, raised, 50, 17)).toBe(true)
+    const further = { suggested: 60, raisedTo: 65 }
+    expect(repsRange(EIGHT, further, 50)).toEqual({ repsTo: 20 })
+    expect(provesPlan(EIGHT, further, 50, 20)).toBe(false)
   })
 
   it('goes up the push-ups one at a time', () => {
@@ -150,12 +165,50 @@ describe('a weight that can’t grow', () => {
     const a = await athome(PRESSER, pair(5, 15, 25, 35))
     await did(a, PRESS, 14)
     await own(a, pair(5, 15, 25, 35, 40))
-    expect(await row(a, PRESS)).toBe('db_bench_press 8–13 @ 40 of 45')
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–14 @ 40 of 45')
     await own(a, pair(5, 15, 25, 35, 40, 45))
     // 14 reps with 35 proved 40, not 45 yet: that would be 8 reps where about 5 are there
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–14 @ 40 of 45')
+    await did(a, PRESS, 14)
+    expect(await row(a, PRESS)).toMatch(/ @ 45 of 50$/)
+  })
+
+  it('never gives ages 14 to 17 more than their reps prove (regression)', async () => {
+    const a = await athome({ age: '14-17', maxes: [275, 215, 335] }, pair(50))
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–16 @ 50 of 60')
+    await did(a, PRESS, 16)
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–20 @ 50 of 65, opens 16, next 55')
+    await did(a, PRESS, 20)
+    // 20 with 50 is worth 64
+    await own(a, pair(50, 55, 60, 65))
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–12 @ 60 of 65')
+  })
+
+  it('has reps to add at their heaviest weight once the plan is raised (regression)', async () => {
+    const a = await athome({ maxes: [275, 145, 335] }, pair(40))
     expect(await row(a, PRESS)).toBe('db_bench_press 8–13 @ 40 of 45')
     await did(a, PRESS, 13)
-    expect(await row(a, PRESS)).toMatch(/ @ 45 of 50$/)
+    await own(a, pair(40, 45))
+    const [press] = (await rows(a)).slice(PRESS)
+    expect(words(press)).toBe('db_bench_press 8–13 @ 45 of 50')
+    expect(rowWeight({ ...press, isBodyweight: false })).toMatchObject({ lb: 45, plan: 50 })
+    await did(a, PRESS, 13)
+    expect(await row(a, PRESS)).toBe('db_bench_press 8–18 @ 45 of 55, opens 13, next 50')
+  })
+
+  it('names the plan on the screen to an assistant too, after a raise (regression)', async () => {
+    const a = await athome(PRESSER, pair(5, 15, 25, 35))
+    const told = async () => {
+      const slot = { phase: 'GPP' as const, week: 1, day: 2 }
+      const { main } = await a.t.query(internal.chatHands.readDay, { clerkId: 'clerk_load', slot })
+      const { targetWeightLb, plannedWeightLb, repsRange: reps } = main[PRESS]
+      return [targetWeightLb, plannedWeightLb, reps]
+    }
+    expect(await told()).toEqual([35, 40, { least: 8, most: 14 }])
+    await did(a, PRESS, 14)
+    expect(await told()).toEqual([35, 45, { least: 8, most: 20 }])
+    await own(a, pair(5, 15, 25, 35, 40))
+    expect(await told()).toEqual([40, 45, { least: 8, most: 14 }])
   })
 
   it('goes to the harder exercise at 20, and doesn’t come back', async () => {

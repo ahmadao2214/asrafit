@@ -105,7 +105,8 @@ export const setEquipmentSetup = mutation({
 /**
  * The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared.
  * `from` is what the phone changed them from. Without it, a kind that is sent replaces the saved one.
- * `keep`: only Undo sends it, with the exercises they had gone back to with these weights.
+ * `keep`: only Undo sends it, with the exercises they had gone back to, and then every kind of
+ * weight they go with.
  */
 export const setHomeWeights = mutation({
   args: {
@@ -119,7 +120,7 @@ export const setHomeWeights = mutation({
     if (!program) throw new Error('Program not found')
 
     const changed = changeHomeWeights(program.homeWeights, args.homeWeights, args.from)
-    const homeWeights = changed && (await withKept(ctx, changed, args.keep))
+    const homeWeights = changed && (await withKept(ctx, changed, args))
     await ctx.db.patch(program._id, { homeWeights, updatedAt: Date.now() })
     return homeWeights ?? null
   },

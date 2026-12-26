@@ -46,25 +46,25 @@ const EIGHT = { reps: '8', rpe: { min: 7, max: 7 } }
 describe('the reps with a weight that is not the planned one', () => {
   it('is the same effort: 45 lb for 8 is 35 lb for 19', () => {
     expect(sameEffortReps(EIGHT, 45, 35)).toBe(19)
-    expect(repsRange(EIGHT, 45, 35)).toEqual({ repsTo: 19 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 35)).toEqual({ repsTo: 19 })
     expect(isFarTooLight(EIGHT, 45, 35)).toBe(false)
   })
 
   it('stops at 20, and calls the weight far too light from there', () => {
     expect(sameEffortReps(EIGHT, 45, 25)).toBeGreaterThan(20)
-    expect(repsRange(EIGHT, 45, 25)).toEqual({ repsTo: 20 })
+    expect(repsRange(EIGHT, { suggested: 45 }, 25)).toEqual({ repsTo: 20 })
     expect(isFarTooLight(EIGHT, 45, 25)).toBe(true)
   })
 
   it('stays the coach’s within 10%, and for time, distance or no effort', () => {
-    expect(repsRange(EIGHT, 50, 45)).toEqual({})
-    expect(repsRange({ reps: '30s', rpe: EIGHT.rpe }, 50, 20)).toEqual({})
-    expect(repsRange({ reps: '20 m', rpe: EIGHT.rpe }, 50, 20)).toEqual({})
-    expect(repsRange({ reps: '8' }, 50, 20)).toEqual({})
+    expect(repsRange(EIGHT, { suggested: 50 }, 45)).toEqual({})
+    expect(repsRange({ reps: '30s', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
+    expect(repsRange({ reps: '20 m', rpe: EIGHT.rpe }, { suggested: 50 }, 20)).toEqual({})
+    expect(repsRange({ reps: '8' }, { suggested: 50 }, 20)).toEqual({})
   })
 
   it('goes down to 5 with one step too much, never up', () => {
-    expect(repsRange(EIGHT, 65, 70)).toEqual({ repsFrom: 5 })
+    expect(repsRange(EIGHT, { suggested: 65 }, 70)).toEqual({ repsFrom: 5 })
   })
 
   it('goes over the plan only where 5 reps are still there at the same effort', () => {
