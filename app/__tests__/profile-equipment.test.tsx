@@ -183,7 +183,9 @@ describe('Profile: Training equipment', () => {
     mockSaveEquipment.mockRejectedValueOnce(new Error('no'))
     await act(async () => fireEvent.press(getByTestId('profile-equipment-save')))
     const homeWeights = { dumbbell: { fixed: [{ lb: 25, count: 2 }] } }
-    expect(mockSaveWeights.mock.calls).toEqual([[{ homeWeights, expectedUserId: 'user_1' }]])
+    expect(mockSaveWeights.mock.calls).toEqual([
+      [{ homeWeights, from: { dumbbell: { fixed: [] } }, expectedUserId: 'user_1' }],
+    ])
     expect(getByTestId('profile-equipment-error')).toBeTruthy()
 
     // The saved weights arrive

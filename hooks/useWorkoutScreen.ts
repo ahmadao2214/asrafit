@@ -34,6 +34,7 @@ import type { WorkoutSlot } from '../lib/workoutSlot'
 import { useAuth } from './useAuth'
 import { useCurrentDate } from './useCurrentDate'
 import { useMaxSheet } from './useMaxSheet'
+import { useRackSaving } from './useRackSaving'
 import { useScaledWorkout } from './useScaledWorkout'
 import { useScreenFocused } from './useScreenFocused'
 import { useStartWorkout } from './useStartWorkout'
@@ -157,6 +158,10 @@ export function useWorkoutScreen(
     },
     [isStarting, workout.act] // eslint-disable-line react-hooks/exhaustive-deps
   )
+  // The rows of other weights are on their way: a start now would send the ones before them
+  const isPlaceOpen = editing?.screen.sheet.is === 'place'
+  const rack = useRackSaving(user?._id, editing?.homeWeights, isPlaceOpen)
+  const isRackSaving = !!editing && (rack?.step === 'changing' || rack?.step === 'saving')
   const howTo = useHowTo(editing, id, slot, now)
 
   // ── Started, locked or moved: the same rows, to read ─────────────────────
@@ -208,7 +213,7 @@ export function useWorkoutScreen(
 
   const start = async () => {
     // The rows of the place just picked aren't here yet: this would start the ones before it
-    if (!template || ending || workout.heading) return
+    if (!template || ending || workout.heading || isRackSaving) return
     setStartError(null)
     const mine = editing && settled ? settled() : null
     await startWorkout({
@@ -280,6 +285,7 @@ export function useWorkoutScreen(
           homeGear: workout.homeGear,
           // An older backend sends no list: offer every option
           gear: 'equipmentGear' in template ? template.equipmentGear : undefined,
+          rack,
           isLocked: isStarting,
           retry: workout.retry,
         },
@@ -297,8 +303,8 @@ export function useWorkoutScreen(
               editing ? act({ type: 'OPEN', sheet: { is: 'warmup' } }) : setSheet({ is: 'warmup' })
           : undefined,
         primary,
-        // Waits too while the place just picked loads
-        starting: isStarting || !!(editing && workout.heading),
+        // Waits too while the place just picked loads, or the weights just changed are saved
+        starting: isStarting || isRackSaving || !!(editing && workout.heading),
         startSlow,
         startError,
         ending,

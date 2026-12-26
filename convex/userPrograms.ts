@@ -43,7 +43,7 @@ import { isHeld, localDayOf, programStreak } from './streak'
 import { seasonSource, seasonStartsAt } from '../lib/sportScreen'
 import { yearsChoiceFor, yearsForChoice } from '../lib/firstRun'
 import { normalizeEquipmentSetup, type EquipmentSetup } from '../lib/trainingEquipment'
-import { equipmentSetupValidator, homeWeightsValidator } from './equipmentValidators'
+import { equipmentSetupValidator, ownedWeightsArg } from './equipmentValidators'
 import { changeHomeWeights } from './homeWeights'
 import { placeAthlete, positionWorkoutsLoaded, questionForSport } from './positionCategories'
 import { strengthTrainingExperienceValidator } from './intakeValidators'
@@ -109,10 +109,14 @@ export const setEquipmentSetup = mutation({
   },
 })
 
-/** The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared. */
+/**
+ * The weights the athlete owns. A kind left out keeps what it had; an empty one is cleared.
+ * `from` is what the phone changed them from. Without it, a kind that is sent replaces the saved one.
+ */
 export const setHomeWeights = mutation({
   args: {
-    homeWeights: homeWeightsValidator,
+    homeWeights: ownedWeightsArg,
+    from: v.optional(ownedWeightsArg),
     // The account the change is for. Builds from before the check don't send it.
     expectedUserId: v.optional(v.id('users')),
   },
@@ -124,7 +128,7 @@ export const setHomeWeights = mutation({
     const program = await programForUser(ctx, user._id)
     if (!program) throw new Error('Program not found')
 
-    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights)
+    const homeWeights = changeHomeWeights(program.homeWeights, args.homeWeights, args.from)
     await ctx.db.patch(program._id, { homeWeights, updatedAt: Date.now() })
     return homeWeights ?? null
   },

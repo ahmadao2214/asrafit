@@ -36,6 +36,11 @@ export interface Choice extends Movement {
 export interface PlacedRow extends PlanRow {
   /** The plan's own exercise. Always allowed in this row, also without its equipment. */
   own: Movement
+  /**
+   * What the app changed for the athlete's own weights, where that wasn't `own`. A barbell
+   * squat done at home was a goblet squat before their light dumbbells made it a split squat.
+   */
+  was?: Movement
 }
 
 /** The plan in one place, and what else can be done there. */
@@ -158,7 +163,7 @@ const choiceAt = (plan: PlacePlan, slug: string) =>
 /** The plan's row with another exercise in it. It keeps its place and sets. */
 function swapped(plan: PlacePlan, row: PlacedRow, slug: string | undefined): PlanRow {
   if (slug === undefined) return row
-  const movement = slug === row.own.slug ? row.own : choiceAt(plan, slug)
+  const movement = [row.own, row.was].find((one) => one?.slug === slug) ?? choiceAt(plan, slug)
   return movement ? { ...row, ...movement, sets: row.sets } : row
 }
 
@@ -538,7 +543,8 @@ export function edit(workout: Workout, draft: Draft, change: Edit): Edited {
       const planned = plan.rows.find((own) => own.id === row.id)
       const isPlans = planned?.slug === change.slug
       const choice = openChoice(plan, change.slug)
-      if (!choice && !isPlans && planned?.own.slug !== change.slug) return refuse('not allowed')
+      if (!choice && !(planned && canSwapIn(plan, planned, change.slug)))
+        return refuse('not allowed')
       // A row the dial had emptied comes back with the plan's sets, if the day has room
       if (!row.sets && room < 1) return refuse('day is full')
       const cap = mostSetsOf(workout, row)
@@ -598,7 +604,8 @@ const setValue = (draft: Draft, id: string, value: Pick<HandRow, 'sets' | 'rest'
 
 /** Whether this exercise can take the row's place here. */
 const canSwapIn = (plan: PlacePlan, row: PlacedRow, slug: string) =>
-  isTraining(row) && (slug === row.own.slug || slug === row.slug || !!openChoice(plan, slug))
+  isTraining(row) &&
+  ([row.own, row.was, row].some((one) => one?.slug === slug) || !!openChoice(plan, slug))
 
 /** The rows the athlete changed, by the exercises another plan has. Its own rows come first. */
 function rowsAt(rows: Hand['rows'], to: PlacePlan): Hand['rows'] {

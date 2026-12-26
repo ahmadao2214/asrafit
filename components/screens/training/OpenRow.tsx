@@ -5,8 +5,10 @@ import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { edit, type Draft, type DraftRow, type Workout } from '../../../lib/workoutDraft'
 import { formatClock } from '../../../lib/workoutExecution'
 import { isTraining } from '../../../lib/workoutFit'
+import type { shelfFor } from '../../../lib/rowWeight'
 import type { WorkoutEvent } from '../../../lib/workoutScreenState'
 import { spokenTime } from '../../../lib/workoutScreenText'
+import { WeightShelf } from '../../equipment/FlatWeight'
 import { RowControls, type RowControlsProps } from './WorkoutRow'
 
 /** Space kept under a row that was opened near the end of the screen. */
@@ -43,6 +45,8 @@ export interface OpenRowProps extends Pick<
   row: DraftRow
   workout: Workout
   draft: Draft
+  /** Their weights, with the one to take. */
+  shelf?: ReturnType<typeof shelfFor>
   act: (event: WorkoutEvent) => void
   onControls: (controls: HostInstance | null) => void
   /** It has a set logged, so it stays the exercise it is. */
@@ -56,6 +60,7 @@ export function OpenRow({
   row,
   workout,
   draft,
+  shelf,
   act,
   onControls,
   isBegun = false,
@@ -68,6 +73,7 @@ export function OpenRow({
     'draft' in edit(workout, draft, { type, id, by })
   return (
     <YStack ref={onControls as never}>
+      {shelf ? <WeightShelf {...shelf} testID={`${testID}-shelf`} /> : null}
       <RowControls
         name={name}
         isExtra={row.from === 'dial'}

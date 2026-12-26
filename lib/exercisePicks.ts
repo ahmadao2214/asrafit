@@ -75,18 +75,24 @@ function picksToAdd(workout: Workout, draft: Draft, can: readonly Choice[]): Cho
   return [...new Set(picks)]
 }
 
-/** For Swap: the plan's own exercise if it was swapped away, then the same movement. */
+/**
+ * For Swap: what the row had before the app or the athlete changed it, then the same movement.
+ * A row changed twice, for the gear and then for the weights, had one they have the gear for.
+ */
 function picksToSwap(
   workout: Workout,
   draft: Draft,
   can: readonly Choice[],
   row: DraftRow
 ): Movement[] {
-  const own = planAt(workout, draft)?.rows.find((planned) => planned.id === row.id)?.own
-  const isToday = own && mainRows(rowsOf(workout, draft)).some((other) => other.slug === own.slug)
-  const like = can.filter((choice) => groupOf(choice) === groupOf(row) && choice.slug !== own?.slug)
+  const planned = planAt(workout, draft)?.rows.find((one) => one.id === row.id)
+  const today = new Set(mainRows(rowsOf(workout, draft)).map((other) => other.slug))
+  const before = planned?.was ?? planned?.own
+  const like = can.filter(
+    (choice) => groupOf(choice) === groupOf(row) && choice.slug !== before?.slug
+  )
   return [
-    ...(own && !isToday ? [own] : []),
+    ...(before && !today.has(before.slug) ? [before] : []),
     ...like.filter((choice) => choice.side === row.side),
     ...like.filter((choice) => choice.side !== row.side),
   ].slice(0, MOST_PICKS)

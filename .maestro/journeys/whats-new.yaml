@@ -35,11 +35,12 @@ url: ${VERIFY_URL}
       id: whats-new-title
     timeout: 30000
 # An entry that stays in the list. Newer ones go above it and push it off the
-# screen, so scroll to it.
+# screen, so scroll to it. The limit is far above today's list: about four
+# entries go by with each swipe.
 - repeat:
     while:
       notVisible: 'Pick the days that suit you. Your workouts move to fit.'
-    times: 8
+    times: 40
     commands:
       - swipe:
           start: 50%, 75%
@@ -54,7 +55,7 @@ url: ${VERIFY_URL}
     while:
       notVisible:
         id: whats-new-title
-    times: 8
+    times: 40
     commands:
       - swipe:
           start: 50%, 45%

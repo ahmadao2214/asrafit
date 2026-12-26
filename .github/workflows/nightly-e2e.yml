@@ -261,6 +261,14 @@ jobs:
           path: e2e-artifacts/home-weights/web/
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload workout-own-weights evidence
+        if: always() && hashFiles('e2e-artifacts/workout-own-weights/web/.scrubbed') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-web-workout-own-weights
+          path: e2e-artifacts/workout-own-weights/web/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload training-days evidence
         if: always() && hashFiles('e2e-artifacts/training-days/web/.scrubbed') != ''
         uses: actions/upload-artifact@v7

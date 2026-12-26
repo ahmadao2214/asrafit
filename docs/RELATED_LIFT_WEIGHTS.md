@@ -2,11 +2,12 @@
 
 An athlete can enter a max for three lifts: back squat, bench press and trap bar deadlift. This gives the exercises close to those three a starting weight. Decided on 2026-12-23. A coach has since reviewed the weights, and 14 of the 22 ratios changed.
 
-The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies them to a workout. At home, `convex/homeWeights.ts` then turns the weight into one the athlete owns.
+The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies them to a workout. At home, `convex/homeWeights.ts` then turns the weight into one the athlete owns, and `convex/fitRows.ts` changes the exercise where that weight can't do the job.
 
 ## What the athlete sees
 
-- **An estimate:** "About 55 lb each hand". A tap says "Estimated from your 180 lb bench press. Adjust to what feels right." The effort (RPE) stays beside it. "About" goes once they log a set.
+- **On the workout's rows:** the weight alone, "55 lb × 2" for one in each hand. At home, with their weights saved, it is drawn beside its words.
+- **An estimate:** the How to page says "About 55 lb each hand", and a tap says "Estimated from your 180 lb bench press. Adjust to what feels right." The effort (RPE) stays beside it. During the workout the set in hand says "About" until they log one.
 - **Their own last weight,** once they have logged the lift: "55 lb each hand", from any workout.
 - **No weight:** the effort, and "Add your bench press max" where that max would give one. This also fixes nine barbell lifts that showed no weight, no % and no effort.
 
@@ -19,6 +20,7 @@ The rules are in `convex/relatedLoads.ts`. `convex/suggestedLoads.ts` applies th
 5. A barbell estimate under 45 lb or a dumbbell under 5 lb shows effort instead. A dumbbell estimate stops at 100 lb, since few gyms have heavier.
 6. A dumbbell weight is one dumbbell. At home without a bar, a Romanian deadlift is a dumbbell in each hand, so its ratio is halved.
 7. The next workout uses the heaviest weight where every set got its reps. If none did, it uses 5 lb under the lightest tried. If that is under rule 5's floor, it shows effort. Nothing goes up by itself.
+   Only the coach's number of sets counts **[Coach]**. The next workout is the same with and without the sets added on top, by "+ Add set", by Edit or by a longer clock, and one of those never stands in for a skipped set. History, records and the finish count them all. With fewer sets than the coach's, all that are left count. (`plannedSetsIn`)
 8. When a new phase changes the reps or effort, the weight is converted with the same math and goes up by 10% at most, or 5 lb if that is more. Rule 5's floor applies here too. While they lift what is shown, every phase converts from the same first weight, not from the last converted one, so rounding doesn't add up: eight plans done as shown end on the weights they started with. The 10% counts from the last workout. Lifting more, lifting less or missing starts again from rule 7's weight.
 9. An estimate is never saved as a max, never counts as a new best and never feeds another estimate.
 10. A started workout keeps the weights it showed (`scalingSnapshot.prescriptions`).
@@ -30,11 +32,11 @@ Two limits: only the last 60 finished workouts are searched for a logged weight,
 
 A home athlete can save the dumbbells and kettlebells they have, on Profile under Training equipment. Each suggestion, whether an estimate or their own last weight, then becomes one of them.
 
-1. It is the heaviest weight they own at or under the suggestion. Never over it, not even by 5 lb.
+1. It is the heaviest weight they own at or under the suggestion.
 2. A lift with one in each hand needs a pair. A lift held as one weight can use half of a pair.
 3. A lift done with a dumbbell or a kettlebell looks at both. A tie goes to the dumbbell.
 4. If everything they own is lighter, it is their heaviest.
-5. If everything they own is heavier, or they have one and the lift needs two, there is no weight and the effort shows instead.
+5. If everything they own is heavier, an adult gets the lightest one when it is one step over at most (5 lb, or 10% where that is more) and they can still do its fewest reps with it at the effort planned, by the same formula as every estimated max here. For 8 reps at RPE 7, 70 lb where 65 was planned leaves 5. 25 lb where 20 was planned leaves 2, so it isn't given. Ages 14 to 17 never get a weight over the suggestion. Further over, or with one where the lift needs two, there is no weight, and the exercise changes (below).
 6. If the weight they last lifted is gone, the same rule starts from that weight. If it was itself a fitted weight, it starts from the suggestion behind it (rule 8).
 7. With nothing saved, the suggestion stays as it was.
 8. Lifting a fitted weight as asked doesn't change the suggestion behind it, up or down. The next workout starts from that same suggestion and fits it again. If they buy heavier weights, the suggestion is there for them.
@@ -45,11 +47,33 @@ A home athlete can save the dumbbells and kettlebells they have, on Profile unde
 
 **When it applies.** Only at home, a single workout switched to Home included, and only to the kinds picked in their equipment. Dumbbells they unpick stay saved and are ignored. If a kind is picked but not filled in, and nothing filled in can be used, the suggestion stays, because the right weight may be there.
 
-**What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
+**What is saved.** `homeWeights` on `user_programs`, in pounds: each weight as a pair or one, and one adjustable range a kind. Any suggestion inside the range counts as owned. `userPrograms.setHomeWeights` changes only the kinds it is sent, and an empty kind is removed. With `from`, what the phone changed them from, it makes only the difference, so weights another phone saved meanwhile stay. The racks in the workout and in Profile send it. The server allows 1 to 200 lb in halves, 40 weights a kind. It is apart from `equipmentSetup` because installed apps save that whole and would erase it.
 
-**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. `gear` and `targetWeight` are both missing when nothing they own can be used. Nothing here decides how much lighter is too light. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
+**What a caller gets.** `ownedFit.suggested` is the weight before it was fitted, and `ownedFit.gear` is what to pick up. The row's `targetWeight` is lighter than `ownedFit.suggested` when they don't own the suggestion. It is heavier only by rule 5's one step. `gear` and `targetWeight` are both missing when nothing they own can be used, with `needsTwo` where one more of the same would do. A fitted weight is never "About" on a screen, and not an estimate to the assistant connector.
 
 **What a started workout keeps.** The fitted weight and `ownedFit` on its row, and `unfitted` in `scalingSnapshot.prescriptions`: the suggestion rules 8 to 10 start from, with its dose and the max it came from. It is there also when nothing they own could be used. Every athlete's workout saves `unfitted`, with or without weights they own. A workout from before that was saved carries on from the weight lifted.
+
+## When their weights don't match
+
+`convex/gearFit.ts` has every number and list, `convex/fitRows.ts` changes the exercise. It runs wherever a workout is built, after the swaps for missing gear, and only at home with weights saved. One part is for everyone who trains at home without some gear: a bodyweight exercise in place of a weighted one gets a range, such as push-ups for 8–20, also with no weights saved.
+
+| Their weight | Reps | Exercise |
+| --- | --- | --- |
+| Within 10% under | The coach's | The same |
+| Lighter | From the coach's up to the same effort: 8 with 35 lb where 45 was planned is 8–19. Never over 20 | The same |
+| So light the same effort takes more than 20 reps | Up to 20 | The first harder one on the list (`HARDER`) that their weights fit. If none does, one that comes 10 points closer. If none does, the same |
+| One step over, adults, and they can still do the fewest reps with it | 5 up to the coach's. Sets of 5 or fewer keep their reps | The same |
+| Further over, or over at all at ages 14 to 17, or one where it needs two | The coach's | The first home swap they can do. A lunge stays, without weight |
+
+- A bodyweight exercise in place of a weighted one goes up to 20 reps.
+- On a first plan (Novice), the harder exercise is a beginner's one, as Swap recommends. If the list has none, it is more reps.
+- Push-ups replace a dumbbell press only where the heaviest they can use is under 35 lb.
+- A changed exercise keeps its row's sets and rest. No exercise joins a workout twice.
+- **Going back.** Swap offers the replaced exercise first. The app remembers that choice (`homeWeights.keep`) until their weights change. It doesn't bring back an exercise whose gear they no longer have.
+- **After one step over.** Every set at the coach's reps makes that weight the plan. Five reps or more leaves the plan as it was. Under five, that weight isn't given over a plan again.
+- `reps` always stays the coach's number. The other end is in `repsTo` or `repsFrom`, so an app that doesn't know them shows a normal set.
+
+**For the coach to confirm.** Each is marked `[Coach]` in `gearFit.ts`: 20 as the most reps, also in Sharpen (6–20); the `HARDER` lists and their order; 35 lb for push-ups; 5 lb or 10% as one step, first-year adults included, and only where 5 reps are still there; only beginner's exercises as the harder ones on a first plan; no going over when the next one down is far off; a dumbbell row, not a reverse plank, for a pull-up; a changed exercise keeping its row's sets and rest.
 
 ## The ratios
 
@@ -125,6 +149,7 @@ The coach marked 66 suggestions heavy, light or right: these 22 lifts in Build, 
 
 - `convex/__tests__/phaseWeights.test.ts` does eight plans as shown, through the real start and finish functions, and fails if any of the 22 lifts gets lighter.
 - `convex/__tests__/homeWeights.test.ts` covers each rule for the weights an athlete owns, and reads them back on every screen's query.
+- `convex/__tests__/gearFit.test.ts` covers the reps, the changed exercises and the way back, from the workout screen through Start and Finish, with a check that ages 14 to 17 never get more than a lift wants.
 - `convex/__tests__/relatedLoads.test.ts` runs 108 athlete profiles at eight strengths and names any odd weight: a harder variation heavier than the easier one, or a beginner starting above an experienced adult.
 - The same file pins all 66 reviewed weights, so a changed ratio or dose that moves one fails there.
 - **Beta goal:** 7 in 10 first suggestions within 5 lb of what the athlete lifted. An exercise that misses gets a new ratio or goes back to effort.

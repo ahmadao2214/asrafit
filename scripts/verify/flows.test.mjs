@@ -980,7 +980,13 @@ describe('sharding and affected-flow selection', () => {
     ]) {
       expect({ file, flows: selectAffectedFlows([file], { available }).flows }).toEqual({
         file,
-        flows: ['workout-edit', 'workout-equipment', 'workout-exit-resume', 'workout-log-finish'],
+        flows: [
+          'workout-edit',
+          'workout-equipment',
+          'workout-exit-resume',
+          'workout-log-finish',
+          'workout-own-weights',
+        ],
       })
     }
     // History review: History opens a finished session's review.
@@ -1061,7 +1067,7 @@ describe('sharding and affected-flow selection', () => {
     expect(
       selectAffectedFlows(['components/equipment/WeightRack.tsx', 'lib/homeRack.ts'], { available })
         .flows
-    ).toEqual(['home-weights'])
+    ).toEqual(['home-weights', 'workout-own-weights'])
     expect(
       selectAffectedFlows(
         ['components/screens/record/TrainingDaysSheet.tsx', 'hooks/useTrainingDays.ts'],

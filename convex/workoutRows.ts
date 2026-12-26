@@ -5,18 +5,18 @@
  */
 import type { Doc } from './_generated/dataModel'
 import { byUse, familyOf } from './exerciseFamilies'
+import { exerciseDose } from './doses'
 import { missingGear } from './equipmentCatalog'
-import { restricted } from './exerciseSelection'
+import { allowsAdvanced, isRecommended, restricted } from './exerciseSelection'
 import {
   COOLDOWN_NOTE,
   isWarmupRow,
   needsFullRest,
-  prescribeTemplateExercise,
   type DoseProfile,
   type PrescribedFields,
 } from './intensityScaling'
 import { movementPatternOf } from './movementPatterns'
-import { ADVANCED_MIN_TRAINING_YEARS, type SkillLevel } from './programShape'
+import type { SkillLevel } from './programShape'
 import type { EquipmentSetup } from '../lib/trainingEquipment'
 import type { Choice, PlacedRow } from '../lib/workoutDraft'
 import {
@@ -87,14 +87,24 @@ export const planRowId = (sourceSlug: string, place: RowPlace) =>
 
 type DosedRow = RowPlace & Dose & { exercise?: Exercise }
 
-/** `own`: the same row as the plan has it, before anything was swapped for equipment. */
-export function placedRowOf(row: DosedRow, own: DosedRow, sourceSlug: string): PlacedRow {
+/**
+ * `own`: the same row as the plan has it, before anything was swapped for equipment.
+ * `was`: what stood here before the athlete's own weights changed it.
+ */
+export function placedRowOf(
+  row: DosedRow,
+  own: DosedRow,
+  sourceSlug: string,
+  was?: DosedRow
+): PlacedRow {
   if (!row.exercise || !own.exercise) throw new Error('This workout is missing an exercise')
   return {
     ...movementOf(row.exercise, row, row),
     id: planRowId(sourceSlug, row),
     drill: row.warmupPhase,
     own: movementOf(own.exercise, own, own),
+    ...(was?.exercise &&
+      was.exercise.slug !== own.exercise.slug && { was: movementOf(was.exercise, was, was) }),
   }
 }
 
@@ -104,7 +114,7 @@ export const choiceDose = (
   profile: DoseProfile,
   oneRepMax?: number
 ): PrescribedFields =>
-  prescribeTemplateExercise({
+  exerciseDose({
     row: { sets: 3, reps: '8', restSeconds: 60, section: 'main' },
     exercise,
     profile,
@@ -118,16 +128,18 @@ function isAllowed(
 ): boolean {
   const pattern = movementPatternOf(exercise.slug)
   if (!pattern || pattern === 'mobility') return false
-  const allowAdvanced =
-    who.skillLevel === 'Advanced' && who.yearsOfExperience >= ADVANCED_MIN_TRAINING_YEARS
-  return allowAdvanced || !restricted(exercise)
+  return allowsAdvanced(who, who.skillLevel) || !restricted(exercise)
 }
 
-/** Every exercise the athlete's level allows, at their own dose, most used first. */
+/**
+ * Every exercise the athlete's level allows, at their own dose, most used first.
+ * `cantLoad`: those with no weight they own light enough. They can be picked by hand.
+ */
 export function choicesFor(
   library: readonly Doc<'exercises'>[],
   profile: DoseProfile & { skillLevel: SkillLevel },
-  setup: EquipmentSetup
+  setup: EquipmentSetup,
+  cantLoad: ReadonlySet<string> = new Set()
 ): Choice[] {
   return library
     .filter((exercise) => isAllowed(exercise, profile))
@@ -135,8 +147,7 @@ export function choicesFor(
     .map((exercise) => ({
       ...movementOf(exercise, choiceDose(exercise, profile)),
       needs: missingGear(exercise, setup),
-      // A first plan is given beginner exercises only
-      recommended: profile.skillLevel !== 'Novice' || exercise.difficulty === 'beginner',
+      recommended: !cantLoad.has(exercise.slug) && isRecommended(exercise, profile.skillLevel),
     }))
 }
 

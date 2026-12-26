@@ -1,7 +1,7 @@
 import { setLimits } from './workoutRows'
 import type { FitAthlete } from '../lib/workoutFit'
 import { workoutEquipmentArgs } from './equipmentValidators'
-import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
+import { equipmentNeeds } from './workoutEquipment'
 import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { slotKey, workoutSlotArgs, type LayoutSlot, type SlotRef } from './blockCompletion'
 import { calendarWeeks } from './trainingDays'
@@ -55,15 +55,18 @@ import {
   dosedRows,
   legacyIntensityConfig,
   legacyIntensityRows,
+  loadPlace,
   loadTemplateExercises,
   loadMaxes,
   sessionDosedRows,
   sessionIntensity,
 } from './doses'
-import { suggestLoads } from './suggestedLoads'
+import { rememberKept } from './homeWeights'
+import { rackAt, suggestLoads } from './suggestedLoads'
 import { clearDrafts, draftIn, moveDrafts, putDraft } from './draftStore'
 import {
   editedArg,
+  libraryRack,
   isStartedAs,
   loadLibrary,
   requireEditedRows,
@@ -1261,12 +1264,9 @@ export const startSession = mutation({
     // the slot it lands in, after the cascade, pins its sets: a later
     // schedule change leaves them alone.
     const { edited } = args
-    const equipment = workoutEquipment(
-      user,
-      edited?.draft.place ?? args.equipmentSetup ?? userProgram.equipmentSetup,
-      edited ? [] : args.restoreIndices
-    )
     const maxes = await loadMaxes(ctx, user._id)
+    const { homeWeights } = userProgram
+    const library = edited ? await loadLibrary(ctx) : []
     const athletes = edited
       ? requireEditedRows(
           sourceOf({
@@ -1274,28 +1274,41 @@ export const startSession = mutation({
             template,
             profile,
             maxes,
-            library: await loadLibrary(ctx),
+            library,
             program: userProgram,
+            rack: await libraryRack(ctx, { user, program: userProgram, library, maxes }),
           }),
           edited
         )
       : null
+    const plans = athletes
+      ? null
+      : await loadPlace(ctx, {
+          user,
+          homeWeights,
+          templates: [template],
+          setup: args.equipmentSetup ?? userProgram.equipmentSetup,
+          restoreIndices: args.restoreIndices,
+          maxes,
+        })
+    const equipment = athletes ?? plans!.equipment
     const rows = await suggestLoads<StartRow>(
       ctx,
       user._id,
-      athletes?.rows ??
-        dosedRows(
-          template,
-          await loadTemplateExercises(ctx, [template], [], equipment),
-          profile,
-          maxes,
-          equipment
-        ),
+      athletes?.rows ?? dosedRows(template, plans!.exercises, profile, maxes, plans!.equipment),
       profile,
       maxes,
-      equipment.setup,
-      userProgram.homeWeights
+      equipment
     )
+    // An exercise they went back to stays, until their weights change
+    const swappedBack =
+      athletes?.swappedBack ??
+      rows.flatMap(({ equipmentChange }) =>
+        equipmentChange?.restored ? [equipmentChange.sourceSlug] : []
+      )
+    if (rackAt(equipment) && homeWeights) {
+      await rememberKept(ctx, userProgram, { add: swappedBack })
+    }
     const sourceIds = athletes?.sourceIds ?? template.exercises.map((row) => row.exerciseId)
     const preview = edited ? undefined : args.previewExerciseIds
     const skipped = new Set(edited ? [] : args.skipEquipmentIndices)

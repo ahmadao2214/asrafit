@@ -1,12 +1,11 @@
 import { getActiveIdentity, getContinuityUser } from './authHelpers'
-import { workoutEquipment } from './workoutEquipment'
 import { query, mutation } from './_generated/server'
 import type { MutationCtx, QueryCtx } from './_generated/server'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { SLOT_MOVED_MESSAGE, slotKey, workoutSlotArgs, type LayoutSlot } from './blockCompletion'
 import { startDoseProfile } from './startPlan'
 import { draftIn, moveDrafts } from './draftStore'
-import { draftedWorkout, loadLibrary, sourceOf } from './workoutDrafts'
+import { draftedWorkout, libraryRack, loadLibrary, sourceOf } from './workoutDrafts'
 import { slotDates } from './slotDates'
 import { workoutCounts, type WorkoutSlot } from './trainingDays'
 import { athleteDate, athleteDayArgs, athleteToday, isoDate, type AthleteDay } from './athleteClock'
@@ -16,7 +15,7 @@ import { templateWeekAt, weeksOf } from './weekPlan'
 import { isPhaseUnlocked, PHASE_LOCKED_MESSAGE } from './phaseUnlocks'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel } from './programShape'
 import { suggestLoads } from './suggestedLoads'
-import { dosedRows, loadMaxes, loadTemplateExercises, sessionDosedRows } from './doses'
+import { dosedRows, loadMaxes, loadPlace, loadTemplateExercises, sessionDosedRows } from './doses'
 import { ExerciseUnavailable } from './exerciseSelection'
 import { estimateSessionMinutes } from './intensityScaling'
 
@@ -243,16 +242,18 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     held: LayoutSlot | undefined,
     flags: { isFocusOverride?: boolean; isSlotOverride?: boolean }
   ) => {
-    const equipment = workoutEquipment(user, program.equipmentSetup)
     const slot = completion.slotForClient(held)
     const last = held && completion.isSlotDone(held) ? completion.lastSessionFor(held) : undefined
     const finished = last?.rows && last
-    const exerciseMap = await loadTemplateExercises(
-      ctx,
-      [template],
-      finished ? [finished] : [],
-      equipment
-    )
+    const maxes = finished ? {} : await loadMaxes(ctx, user._id)
+    const { equipment, exercises: exerciseMap } = await loadPlace(ctx, {
+      user,
+      homeWeights: finished ? undefined : program.homeWeights,
+      templates: [template],
+      sessions: finished ? [finished] : [],
+      setup: program.equipmentSetup,
+      maxes,
+    })
     // The week of the slot the workout fills, as startSession will save it
     const { plan, profile } = await startDoseProfile(ctx, user._id, program, template, day, {
       completion,
@@ -261,13 +262,13 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
     let exercises
     let drafted: ReturnType<typeof draftedWorkout> = null
     try {
-      const maxes = finished ? {} : await loadMaxes(ctx, user._id)
       // What the athlete changed on the workout screen, if they did
       const draft = held && !finished ? await draftIn(ctx, program, held, template) : null
       if (draft) {
         const library = await loadLibrary(ctx)
+        const rack = await libraryRack(ctx, { user, program, library, maxes })
         drafted = draftedWorkout(
-          sourceOf({ user, template, profile, library, program, maxes }),
+          sourceOf({ user, template, profile, library, program, maxes, rack }),
           draft
         )
       }
@@ -280,8 +281,7 @@ export async function todayWorkoutFor(ctx: QueryCtx, clerkId: string, day: Today
             drafted?.rows ?? dosedRows(template, exerciseMap, profile, maxes, equipment),
             profile,
             maxes,
-            drafted?.setup ?? equipment.setup,
-            program.homeWeights
+            drafted ?? equipment
           )
     } catch (error) {
       if (error instanceof ExerciseUnavailable) return null

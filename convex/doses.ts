@@ -14,6 +14,7 @@ import {
   CURRENT_DOSE_VERSION,
   INTENSITY_CONFIG,
   estimateSessionMinutes,
+  getDoseKind,
   isBodyweightExercise,
   normalizeAgeGroup,
   isWarmupRow,
@@ -23,12 +24,22 @@ import {
   type Intensity,
 } from './intensityScaling'
 import { swapsForTemplate, unloadedAtHome } from './equipmentCatalog'
-import { equipmentChoices, type WorkoutEquipment } from './workoutEquipment'
-import { selectExercises, ExerciseUnavailable } from './exerciseSelection'
+import {
+  equipmentChoices,
+  workoutEquipment,
+  type EquipmentChange,
+  type WorkoutEquipment,
+} from './workoutEquipment'
+import { ExerciseUnavailable, loadTemplateExercises, selectExercises } from './exerciseSelection'
+import { changeExercises } from './fitRows'
+import { bodyweightRange, type RepsRange } from './gearFit'
+import { hasWeightsAt, type HomeWeights } from './homeWeights'
+import { movementPatternOf } from './movementPatterns'
 import { isAboveLevel } from './programShape'
 import { userTrainingYears } from './userPrograms'
-import type { LoadFields } from './suggestedLoads'
+import { loadRack, rackAt, type LoadFields } from './suggestedLoads'
 import { shownRows } from './sessionRows'
+import type { EquipmentSetup } from '../lib/trainingEquipment'
 export { loadTemplateExercises } from './exerciseSelection'
 
 type TemplateRow = Doc<'program_templates'>['exercises'][number]
@@ -63,6 +74,58 @@ export async function athleteDoseProfile(
 type Snapshot = NonNullable<Doc<'gpp_workout_sessions'>['scalingSnapshot']>
 type Template = Pick<Doc<'program_templates'>, 'exercises' | 'skillLevel'>
 
+const WEIGHTS = ['barbell', 'trap_bar', 'dumbbell', 'kettlebell', 'cable_machine']
+const PUSHES: readonly (string | undefined)[] = ['horizontal_push', 'vertical_push']
+const STRENGTH = [...PUSHES, 'knee', 'hip', 'horizontal_pull', 'vertical_pull']
+const isStrength = (exercise: Doc<'exercises'>) =>
+  STRENGTH.includes(movementPatternOf(exercise.slug)) && getDoseKind(exercise) !== 'explosive'
+
+/** Something to put hands or feet on. */
+const SUPPORTS = ['bodyweight', 'bench', 'wall']
+/** A push-up with its feet on a bench is dosed as a press, and has no weight to pick. */
+const hasNoWeight = (exercise: Doc<'exercises'>) =>
+  PUSHES.includes(movementPatternOf(exercise.slug)) &&
+  getDoseKind(exercise) !== 'explosive' &&
+  !!exercise.equipment?.includes('bodyweight') &&
+  exercise.equipment.every((item) => SUPPORTS.includes(item))
+
+type DoseInput = Parameters<typeof prescribeTemplateExercise>[0]
+
+/** An exercise's dose for one athlete, in one row. */
+export function exerciseDose(input: DoseInput & { exercise: Doc<'exercises'> | undefined }) {
+  const dose = prescribeTemplateExercise(input)
+  const { exercise, row } = input
+  return exercise && !isWarmupRow(row) && hasNoWeight(exercise)
+    ? { ...dose, isBodyweight: true }
+    : dose
+}
+
+/** A lunge with no dumbbells here is done unloaded: there is no load to pick, and more reps. */
+export const unloadedHere = <
+  R extends { exercise?: Doc<'exercises'>; scaledReps: string; section?: string; notes?: string },
+>(
+  row: R,
+  setup: EquipmentSetup
+): R & RepsRange =>
+  row.exercise && !isWarmupRow(row) && unloadedAtHome(row.exercise.slug, setup)
+    ? { ...row, isBodyweight: true, ...bodyweightRange(row.scaledReps) }
+    : row
+
+/** More reps for a bodyweight exercise done in place of a weighted one. */
+function standInRange(
+  row: { exercise?: Doc<'exercises'>; isBodyweight: boolean; scaledReps: string },
+  source: Doc<'exercises'>
+) {
+  const { exercise, isBodyweight, scaledReps } = row
+  const isStandIn =
+    isBodyweight &&
+    !!exercise &&
+    isStrength(exercise) &&
+    isStrength(source) &&
+    !!source.equipment?.some((item) => WEIGHTS.includes(item))
+  return isStandIn ? bodyweightRange(scaledReps) : {}
+}
+
 function prescribedRow(
   row: TemplateRow,
   exercise: Doc<'exercises'> | undefined,
@@ -75,21 +138,28 @@ function prescribedRow(
     ...row,
     exerciseId,
     exercise,
-    ...prescribeTemplateExercise({ row, exercise, profile, oneRepMax }),
+    ...exerciseDose({ row, exercise, profile, oneRepMax }),
     // The selected exercise may have progressions of its own. Stop at one hop.
     isSubstituted,
     substitutedExerciseSlug: isSubstituted ? exercise?.slug : undefined,
   }
 }
 
-/** Choose once before dosing so IDs, coaching cues, units and set counts agree. */
-export function dosedRows(
+/** A row as dosed for one athlete in one place, before it has a weight. */
+export type DosedRow = ReturnType<typeof prescribedRow> &
+  RepsRange & { equipmentChange?: EquipmentChange }
+
+/**
+ * Choose once before dosing so IDs, coaching cues, units and set counts agree.
+ * `was`: by row, what stood there before the athlete's own weights changed it.
+ */
+export function fittedRows(
   template: Template,
   exercises: ReadonlyMap<string, Doc<'exercises'>>,
   profile: DoseProfile,
   maxes: Readonly<Record<string, number>> = {},
   equipment?: WorkoutEquipment
-) {
+): { rows: DosedRow[]; was: readonly (DosedRow | undefined)[] } {
   const level =
     profile.skillLevel && isAboveLevel({ skillLevel: profile.skillLevel }, template)
       ? profile.skillLevel
@@ -100,14 +170,65 @@ export function dosedRows(
     ...equipment,
     swaps: swapsForTemplate(template.exercises, equipment.swaps),
   }
-  return equipmentChoices(selected, exercises, plan, warmup).map(
-    ({ exercise, equipmentChange }, i) => ({
-      ...prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id]),
-      ...(equipmentChange && { equipmentChange }),
-      // No dumbbells at Home: the lunge is done unloaded, so there is no load to pick
-      ...(equipment && unloadedAtHome(exercise.slug, equipment.setup) && { isBodyweight: true }),
-    })
+  const doseOf = (i: number, exercise: Doc<'exercises'>): DosedRow => {
+    const row = prescribedRow(template.exercises[i], exercise, profile, maxes[exercise._id])
+    return equipment ? unloadedHere(row, equipment.setup) : row
+  }
+  const rows = equipmentChoices(selected, exercises, plan, warmup).map(
+    ({ exercise, equipmentChange }, i): DosedRow => {
+      const row = doseOf(i, exercise)
+      return {
+        ...row,
+        ...(plan?.setup.mode === 'home' && !warmup[i] && standInRange(row, selected[i])),
+        ...(equipmentChange && { equipmentChange }),
+      }
+    }
   )
+  const rack = plan && rackAt(plan)
+  if (!rack) return { rows, was: [] }
+  return changeExercises(rows, {
+    rack,
+    equipment: plan,
+    exercises,
+    profile,
+    level,
+    doseOf,
+  })
+}
+
+export const dosedRows = (...from: Parameters<typeof fittedRows>) => fittedRows(...from).rows
+
+/**
+ * Where these workouts are done, and the catalogue entries their rows can need
+ * there. Every caller that builds rows from a template loads both here, so none
+ * can leave out the athlete's own weights.
+ */
+export async function loadPlace(
+  ctx: QueryCtx,
+  {
+    user,
+    homeWeights,
+    templates,
+    sessions,
+    setup,
+    restoreIndices,
+    maxes,
+  }: {
+    user: Doc<'users'>
+    homeWeights: HomeWeights | undefined
+    templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[]
+    /** Sessions whose saved exercises are needed too. */
+    sessions?: Parameters<typeof loadTemplateExercises>[2]
+    setup: EquipmentSetup | undefined
+    restoreIndices?: readonly number[]
+    maxes: Readonly<Record<string, number>>
+  }
+) {
+  const place = workoutEquipment(user, setup, restoreIndices)
+  const owned = hasWeightsAt(place.setup, homeWeights) ? homeWeights : undefined
+  const exercises = await loadTemplateExercises(ctx, templates, sessions, place, !!owned)
+  const rack = await loadRack(ctx, user._id, owned, new Set(exercises.values()), maxes)
+  return { equipment: { ...place, rack }, exercises }
 }
 
 /** Match repeated main lifts in occurrence order. A warm-up never consumes a main lift. */

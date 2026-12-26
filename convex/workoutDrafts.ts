@@ -13,18 +13,25 @@ import type { Doc, Id } from './_generated/dataModel'
 import { athleteDayArgs } from './athleteClock'
 import { getContinuityUser, requireCurrentUser } from './authHelpers'
 import { workoutSlotArgs, workoutSlotValidator } from './blockCompletion'
-import { dosedRows, loadMaxes } from './doses'
+import { dosedRows, fittedRows, loadMaxes, unloadedHere, type DosedRow } from './doses'
 import { draftIn, putDraft } from './draftStore'
 import { workoutDraftValidator } from './draftValidators'
-import { unloadedAtHome } from './equipmentCatalog'
 import { equipmentSetupValidator } from './equipmentValidators'
-import type { HomeWeights } from './homeWeights'
-import type { DoseProfile } from './intensityScaling'
+import { weightKindsFor, type WeightKind } from './equipmentCatalog'
+import type { DoseProfile, ParameterRange } from './intensityScaling'
 import { loadProgramCompletion } from './programCompletion'
 import { ABOVE_LEVEL_MESSAGE, isAboveLevel, type SkillLevel } from './programShape'
 import type { RowOrigin } from './sessionRows'
 import { requireSlot, startDoseProfile } from './startPlan'
-import { suggestLoads, type LoadFields } from './suggestedLoads'
+import {
+  loadRack,
+  rackAt,
+  suggestLoads,
+  withLoads,
+  type LoadFields,
+  type LoadPlace,
+  type Rack,
+} from './suggestedLoads'
 import { equipmentNeeds, workoutEquipment } from './workoutEquipment'
 import { choiceDose, choicesFor, placedRowOf, planRowId } from './workoutRows'
 import {
@@ -67,19 +74,32 @@ export interface WorkoutSource {
   /** By id and by slug. */
   exercises: ReadonlyMap<string, Exercise>
   maxes: Readonly<Record<string, number>>
-  /** The weights they own at home, for the suggestions. */
-  homeWeights: HomeWeights | undefined
+  /** The weights they own at home, which can change an exercise. Undefined: none saved. */
+  rack: Rack | undefined
 }
 
 export const loadLibrary = (ctx: QueryCtx) => ctx.db.query('exercises').collect()
 
+/** The athlete's rack for any workout, from the whole library. */
+export const libraryRack = (
+  ctx: QueryCtx,
+  {
+    user,
+    program,
+    library,
+    maxes,
+  }: Pick<WorkoutSource, 'user' | 'library' | 'maxes'> & {
+    program: Pick<Doc<'user_programs'>, 'homeWeights'>
+  }
+) => loadRack(ctx, user._id, program.homeWeights, library, maxes)
+
 export function sourceOf(
-  from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library'> & {
-    program: Pick<Doc<'user_programs'>, 'skillLevel' | 'homeWeights'>
+  from: Pick<WorkoutSource, 'user' | 'template' | 'profile' | 'library' | 'rack'> & {
+    program: Pick<Doc<'user_programs'>, 'skillLevel'>
     maxes?: WorkoutSource['maxes']
   }
 ): WorkoutSource {
-  const { user, template, profile, library, program, maxes = {} } = from
+  const { user, template, profile, library, rack, program, maxes = {} } = from
   const exercises = new Map(
     library.flatMap((exercise) => [
       [exercise._id as string, exercise] as const,
@@ -94,51 +114,74 @@ export function sourceOf(
     exercises,
     maxes,
     skillLevel: program.skillLevel,
-    homeWeights: program.homeWeights,
+    rack,
   }
 }
-
-export type DosedRow = ReturnType<typeof dosedRows>[number]
 
 /** The plan's rows as dosed for one place, and as they are without looking at equipment. */
 interface Placed {
   setup: EquipmentSetup
   rows: DosedRow[]
+  /** By row, what the athlete's own weights changed. */
+  was: readonly (DosedRow | undefined)[]
   own: DosedRow[]
   ids: string[]
 }
 
 export function placeRows(source: WorkoutSource, place: EquipmentSetup | undefined): Placed {
-  const { user, template, exercises, profile, maxes } = source
-  const equipment = workoutEquipment(user, place)
-  const rows = dosedRows(template, exercises, profile, maxes, equipment)
+  const { user, template, exercises, profile, maxes, rack } = source
+  const equipment = workoutEquipment(user, place, [], rack)
+  const { rows, was } = fittedRows(template, exercises, profile, maxes, equipment)
   const own = dosedRows(template, exercises, profile, maxes).map((row) =>
-    row.exercise && unloadedAtHome(row.exercise.slug, equipment.setup)
-      ? { ...row, isBodyweight: true }
-      : row
+    unloadedHere(row, equipment.setup)
   )
   const ids = template.exercises.map((row) => {
     const exercise = exercises.get(row.exerciseId)
     // `dosedRows` refuses a plan with an exercise that is gone
     return planRowId(exercise!.slug, row)
   })
-  return { setup: equipment.setup, rows, own, ids }
+  return { setup: equipment.setup, rows, was, own, ids }
 }
 
 const planIn = (source: WorkoutSource, placed: Placed): PlacePlan => ({
-  rows: placed.rows.map((row, i) => ({
-    ...placedRowOf(
+  rows: placed.rows.map((row, i) =>
+    placedRowOf(
       row,
       placed.own[i],
-      source.exercises.get(source.template.exercises[i].exerciseId)!.slug
-    ),
-  })),
+      source.exercises.get(source.template.exercises[i].exerciseId)!.slug,
+      placed.was[i]
+    )
+  ),
   choices: choicesFor(
     source.library,
     { ...source.profile, skillLevel: source.skillLevel },
-    placed.setup
+    placed.setup,
+    cantLoad(source, placed.setup)
   ),
 })
+
+/** The exercises all of their own weights are too heavy for, or that need two of one they have once. */
+export function cantLoad(
+  source: Pick<WorkoutSource, 'library' | 'exercises' | 'profile' | 'maxes' | 'rack'>,
+  setup: EquipmentSetup
+): ReadonlySet<string> {
+  const place: LoadPlace = { setup, rack: source.rack }
+  const rack = rackAt(place)
+  if (!rack) return new Set()
+  const rows = withLoads(
+    choiceRows(source.library, source, setup),
+    source.profile,
+    place,
+    rack.loads
+  )
+  return new Set(
+    rows.flatMap(({ exercise, ownedFit, targetWeight, isBodyweight }) =>
+      ownedFit && !isBodyweight && (targetWeight === undefined || targetWeight > ownedFit.suggested)
+        ? [exercise.slug]
+        : []
+    )
+  )
+}
 
 /** The workout `rowsOf` works on, with the places asked for. */
 export function workoutIn(
@@ -187,6 +230,10 @@ export function planKeyOf(source: WorkoutSource): string {
   ])
   return hashOf(JSON.stringify([rows, profile.templateWeek ?? null, skillLevel]))
 }
+
+/** Names what the weights come from: their own weights, their maxes and what they lifted last. */
+const weightsKeyOf = ({ rack, maxes }: WorkoutSource) =>
+  hashOf(JSON.stringify([maxes, rack && [rack.homeWeights, [...rack.loads.logged]]]))
 
 /** A saved draft as it counts now: on the plan it was made on, or carried over to a new one. */
 export function draftNow(
@@ -274,30 +321,29 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
   const rows = rowsOf(workout, draft)
   const byId = new Map(rows.map((row) => [row.id, row]))
 
-  const withExercise = (row: DraftRow, exercise: Exercise, at: DosedRow | undefined): StartRow => ({
-    exerciseId: exercise._id,
-    exercise,
-    section: at?.section ?? 'main',
-    notes: at?.notes,
-    orderIndex: at?.orderIndex ?? 0,
-    sets: row.sets,
-    reps: row.reps,
-    restSeconds: row.restSeconds,
-    ...choiceDose(exercise, profile, maxes[exercise._id]),
-    substitutedExerciseSlug: undefined,
-    ...(unloadedAtHome(exercise.slug, placed.setup) && { isBodyweight: true }),
-  })
+  const withExercise = (row: DraftRow, exercise: Exercise, at: DosedRow | undefined): StartRow =>
+    unloadedHere(
+      {
+        exerciseId: exercise._id,
+        exercise,
+        section: at?.section ?? 'main',
+        notes: at?.notes,
+        orderIndex: at?.orderIndex ?? 0,
+        sets: row.sets,
+        reps: row.reps,
+        restSeconds: row.restSeconds,
+        ...choiceDose(exercise, profile, maxes[exercise._id]),
+        substitutedExerciseSlug: undefined,
+      },
+      placed.setup
+    )
 
   const planned = placed.ids.map((id, i): StartRow => {
     const row = byId.get(id)!
     const here = placed.rows[i]
-    const own = placed.own[i]
     const done =
-      row.slug === here.exercise?.slug
-        ? here
-        : row.slug === own.exercise?.slug
-          ? own
-          : withExercise(row, exercises.get(row.slug)!, here)
+      [here, placed.was[i], placed.own[i]].find((one) => one?.exercise?.slug === row.slug) ??
+      withExercise(row, exercises.get(row.slug)!, here)
     if (row.sets === 0) return { ...done, scaledSets: here.scaledSets, dropped: true }
     return {
       ...done,
@@ -316,6 +362,13 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
     joined: true,
   }))
 
+  // Back to what stood there before the app changed it. Not a pick of any other exercise
+  const swappedBack = placed.ids.flatMap((id, i) => {
+    const { slug } = byId.get(id)!
+    const isBack = [placed.was[i], placed.own[i]].some((one) => one?.exercise?.slug === slug)
+    return isBack && slug !== placed.rows[i].exercise?.slug ? [slug] : []
+  })
+
   const at = new Map([...placed.ids, ...joined.map((row) => row.id)].map((id, i) => [id, i]))
   const result = [...planned, ...added]
   return {
@@ -326,7 +379,10 @@ export function editedRows(source: WorkoutSource, workout: Workout, draft: Draft
     order: mainRows(rows)
       .filter((row) => row.sets > 0)
       .map((row) => at.get(row.id)!),
+    // The place its weights are for (`LoadPlace`)
     setup: placed.setup,
+    rack: source.rack,
+    swappedBack,
   }
 }
 
@@ -402,28 +458,41 @@ type Detail = LoadFields & {
   exerciseId: Id<'exercises'>
   equipmentNeeds: string[]
   isBodyweight: boolean
+  rpeTarget?: ParameterRange
+  /** The weight they pick up for it at home. */
+  weightKind?: WeightKind
 }
 
-export const detailOf = ({
-  exerciseId,
-  exercise,
-  isBodyweight,
-  ...row
-}: LoadFields & {
+type DetailInput = LoadFields & {
   exerciseId: Id<'exercises'>
   exercise?: Exercise
   isBodyweight: boolean
-}): Detail => ({
-  exerciseId,
-  equipmentNeeds: equipmentNeeds(exercise),
-  isBodyweight,
-  targetWeight: row.targetWeight,
-  loadSource: row.loadSource,
-  estimatedFrom: row.estimatedFrom,
-  ownedFit: row.ownedFit,
-  eachHand: row.eachHand,
-  maxNeeded: row.maxNeeded,
-})
+  rpeTarget?: ParameterRange
+}
+
+export const detailIn =
+  (place: EquipmentSetup) =>
+  ({ exerciseId, exercise, isBodyweight, ...row }: DetailInput): Detail => ({
+    exerciseId,
+    equipmentNeeds: equipmentNeeds(exercise),
+    isBodyweight,
+    rpeTarget: row.rpeTarget,
+    weightKind: row.ownedFit?.gear ?? weightKindAt(place, exercise),
+    repsTo: row.repsTo,
+    repsFrom: row.repsFrom,
+    targetWeight: row.targetWeight,
+    loadSource: row.loadSource,
+    estimatedFrom: row.estimatedFrom,
+    ownedFit: row.ownedFit,
+    eachHand: row.eachHand,
+    maxNeeded: row.maxNeeded,
+  })
+
+/** What they would pick up for it at home. None at the gym, where any weight is there. */
+const weightKindAt = (place: EquipmentSetup, exercise: Exercise | undefined) =>
+  place.mode === 'home' && exercise
+    ? weightKindsFor(exercise.slug).find((kind) => place.gear.includes(kind))
+    : undefined
 
 /** The choices as rows, for their weights. */
 export const choiceRows = (
@@ -433,13 +502,13 @@ export const choiceRows = (
 ) =>
   choices.map(({ slug }) => {
     const exercise = exercises.get(slug)!
-    return {
+    const row = {
       exerciseId: exercise._id,
       exercise,
       section: 'main' as const,
       ...choiceDose(exercise, profile, maxes[exercise._id]),
-      ...(unloadedAtHome(slug, setup) && { isBodyweight: true }),
     }
+    return unloadedHere(row, setup)
   })
 
 async function detailsIn(
@@ -451,19 +520,25 @@ async function detailsIn(
   const { profile, maxes, user } = source
   const placed = placeRows(source, place)
   const choices = choiceRows(plan.choices, source, placed.setup)
+  const was = placed.own.map((own, i) => placed.was[i] ?? own)
   // One call: each looks back through the athlete's finished workouts
   const all = await suggestLoads(
     ctx,
     user._id,
-    [...placed.rows, ...placed.own, ...choices],
+    [...placed.rows, ...placed.own, ...was, ...choices],
     profile,
     maxes,
-    placed.setup,
-    source.homeWeights
+    { setup: placed.setup, rack: source.rack }
   )
-  const details = all.map(detailOf)
+  const details = all.map(detailIn(placed.setup))
   const n = placed.rows.length
-  return { rows: details.slice(0, n), own: details.slice(n, 2 * n), choices: details.slice(2 * n) }
+  return {
+    rows: details.slice(0, n),
+    own: details.slice(n, 2 * n),
+    /** By row, what stood there before their own weights changed it. */
+    was: details.slice(2 * n, 3 * n),
+    choices: details.slice(3 * n),
+  }
 }
 
 const openArgs = {
@@ -501,7 +576,15 @@ async function openedWorkout(ctx: QueryCtx, args: OpenArgs) {
     plan,
     // The copy on screen, before Start moves it to today
     slot: opened ?? plan.from,
-    source: sourceOf({ user, template, profile, library, program, maxes }),
+    source: sourceOf({
+      user,
+      template,
+      profile,
+      library,
+      program,
+      maxes,
+      rack: await libraryRack(ctx, { user, program, library, maxes }),
+    }),
   }
 }
 
@@ -525,14 +608,18 @@ export const forWorkout = query({
       [place, stored?.draft.place ?? usual].map((p) => [placeKey(p), p] as const)
     )
     const workout = workoutIn(source, [...places.values()])
+    const savedDraft = stored && draftNow(workout, stored, planKey)
 
     return {
       slot: completion.slotForClient(slot),
       /** It is done already. A repeat opens on the plan each time, so its changes aren't saved. */
       isRepeat: plan.redo,
       planKey,
+      weightsKey: weightsKeyOf(source),
       athlete: workout.athlete,
       place,
+      /** What they own, to draw and to change. Null for nothing saved. */
+      homeWeights: program.homeWeights ?? null,
       places: await Promise.all(
         [...places].map(async ([key, setup]) => ({
           place: setup,
@@ -545,11 +632,11 @@ export const forWorkout = query({
       /** What it opens with while nothing is saved. */
       first: firstDraft(source, usual, plan.plannedOrder),
       saved: stored && {
-        draft: draftNow(workout, stored, planKey),
+        draft: savedDraft!,
         version: stored.version,
         savedBy: stored.savedBy,
         /** The plan changed since: the draft above is the athlete's, carried over to it. */
-        planChanged: stored.planKey !== planKey && !isPlan(stored.draft),
+        planChanged: savedDraft !== stored.draft && !isPlan(stored.draft),
       },
     }
   },
@@ -574,28 +661,27 @@ export const howTo = query({
     const { source, user } = opened
     const placed = placeRows(source, args.place)
     const at = args.row === undefined ? -1 : placed.ids.indexOf(args.row)
-    const planned = [placed.rows[at], placed.own[at]].find(
+    const planned = [placed.rows[at], placed.was[at], placed.own[at]].find(
       (row) => row?.exercise?.slug === exercise.slug
     )
-    const row = planned ?? {
-      exerciseId: exercise._id,
-      exercise,
-      section: 'main' as const,
-      sets: 1,
-      reps: '',
-      restSeconds: 0,
-      ...choiceDose(exercise, source.profile, source.maxes[exercise._id]),
-      ...(unloadedAtHome(exercise.slug, placed.setup) && { isBodyweight: true }),
-    }
-    const [dosed] = await suggestLoads(
-      ctx,
-      user._id,
-      [row],
-      source.profile,
-      source.maxes,
-      placed.setup,
-      source.homeWeights
-    )
+    const row =
+      planned ??
+      unloadedHere(
+        {
+          exerciseId: exercise._id,
+          exercise,
+          section: 'main' as const,
+          sets: 1,
+          reps: '',
+          restSeconds: 0,
+          ...choiceDose(exercise, source.profile, source.maxes[exercise._id]),
+        },
+        placed.setup
+      )
+    const [dosed] = await suggestLoads(ctx, user._id, [row], source.profile, source.maxes, {
+      setup: placed.setup,
+      rack: source.rack,
+    })
     return { ...dosed, equipmentNeeds: equipmentNeeds(exercise) }
   },
 })
@@ -642,8 +728,9 @@ export const save = mutation({
       completion,
       slot,
     })
-    const library = await loadLibrary(ctx)
-    const source = sourceOf({ user, template, profile, library, program })
+    const [library, maxes] = await Promise.all([loadLibrary(ctx), loadMaxes(ctx, user._id)])
+    const rack = await libraryRack(ctx, { user, program, library, maxes })
+    const source = sourceOf({ user, template, profile, library, program, maxes, rack })
     if (args.planKey !== planKeyOf(source)) {
       return { saved: false as const, why: 'new plan' as const, version }
     }

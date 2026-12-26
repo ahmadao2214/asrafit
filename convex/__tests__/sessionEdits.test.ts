@@ -6,7 +6,7 @@
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { CONDITIONING_NOTE } from '../intensityScaling'
-import { athlete, finish, start, type Athlete } from '../../jest/athleteFixture'
+import { athlete, finish, ownAndKeep, start, type Athlete } from '../../jest/athleteFixture'
 import { edit, type Draft, type Edit } from '../../lib/workoutDraft'
 import type { ExerciseCompletion } from '../../lib/workoutExecution'
 
@@ -289,9 +289,11 @@ describe('with a second phone', () => {
       equipmentSetup: { mode: 'home', gear: ['dumbbell', 'bench'] },
     })
     const own = (...weights: number[]) =>
-      a.me.mutation(api.userPrograms.setHomeWeights, {
-        homeWeights: { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } },
-      })
+      ownAndKeep(a, { dumbbell: { fixed: weights.map((lb) => ({ lb, count: 2 as const })) } }, [
+        'db_bench_press',
+        'goblet_squat',
+        'romanian_deadlift',
+      ])
     await own(20)
     const id = await start(a, 0)
     const before = await doc(a, id)

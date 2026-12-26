@@ -8,7 +8,8 @@ import { isWarmupExercise } from './executionOrder'
 import { phaseWord } from './sportScreen'
 import { shownMinutes, workoutMinutes, type TimedRow } from './workoutMinutes'
 import { restText, rowDose } from './workoutScreenText'
-import { liftRows, targetLoadInFull, type PrescribedExercise } from './workoutScreens'
+import { rowWeight, type RowWeight } from './rowWeight'
+import { liftRows, type PrescribedExercise } from './workoutScreens'
 
 export interface ReadingRow {
   id: string
@@ -16,6 +17,8 @@ export interface ReadingRow {
   name: string
   /** "2:00 rest · 185 lb". */
   line: string
+  /** After the line, with its drawing: a weight they own. */
+  drawn?: RowWeight
   /** "4 × 8". */
   dose: string
   spoken: string
@@ -59,17 +62,20 @@ export function readingRows(
   return exercises.map((row, i) => {
     const sets = row.equipmentSkipped ? 0 : setsOf(row)
     const isDone = !!progress[i]?.isOver
-    const load = targetLoadInFull(row)
+    const weight = sets > 0 ? rowWeight(row) : null
     return {
       id: spoken[i].id,
       slug: spoken[i].slug,
       name: spoken[i].name,
-      line: [sets > 1 && restText(restOf(row)), sets > 0 && load].filter(Boolean).join(' · '),
-      dose: sets > 0 ? rowDose({ sets, reps: repsOf(row) }) : 'Skipped',
+      line: [sets > 1 && restText(restOf(row)), !weight?.kind && weight?.text]
+        .filter(Boolean)
+        .join(' · '),
+      ...(weight?.kind && { drawn: weight }),
+      dose: sets > 0 ? rowDose({ sets, reps: repsOf(row) }, row) : 'Skipped',
       spoken: [
         spoken[i].name,
         isDone ? 'Done' : sets > 0 ? spoken[i].prescriptionLabel : 'Skipped',
-        load,
+        weight?.spoken,
       ]
         .filter(Boolean)
         .join('. '),

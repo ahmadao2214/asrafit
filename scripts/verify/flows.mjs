@@ -90,6 +90,7 @@ export const FLOW_DURATION_SECONDS = {
   'workout-exit-resume': 42,
   'workout-edit': 90,
   'workout-equipment': 48,
+  'workout-own-weights': 50,
   'today-program': 40,
   reassessment: 36,
   'app-settings': 75,
@@ -163,6 +164,7 @@ const EXECUTE_FLOWS = [
   'workout-equipment',
   'workout-exit-resume',
   'workout-log-finish',
+  'workout-own-weights',
 ]
 const PROFILE_FLOWS = [
   'app-settings',
@@ -246,9 +248,9 @@ const ROUTE_FLOW_RULES = [
     flows: ['profile'],
   },
   {
-    // Profile's rack of dumbbells and kettlebells.
+    // The rack of dumbbells and kettlebells, in Profile and in a workout's place sheet.
     match: /^(components\/equipment\/|lib\/homeRack\.ts$|assets\/images\/equipment\/weights)/,
-    flows: ['home-weights'],
+    flows: ['home-weights', 'workout-own-weights'],
   },
   {
     match:

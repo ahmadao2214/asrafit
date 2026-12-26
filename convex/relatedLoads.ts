@@ -262,6 +262,12 @@ function weightedSets(sets: readonly LoggedSet[], prescribedReps: string) {
   )
 }
 
+/** Whether `weight` was lifted, and every set with it reached its reps. */
+export function keepsReps(sets: readonly LoggedSet[], prescribedReps: string, weight: number) {
+  const done = weightedSets(sets, prescribedReps).filter((set) => set.weight === weight)
+  return done.length > 0 && done.every(({ reached }) => reached)
+}
+
 /** Under this share of the plan, a weight says what was in the room, not what they can lift. */
 export const FAR_UNDER_PLAN = 0.75
 

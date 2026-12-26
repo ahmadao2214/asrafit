@@ -8,7 +8,7 @@ import { getExerciseDose } from '../intensityScaling'
 import { convertLoad, type LoadDose } from '../relatedLoads'
 import { EXERCISES } from '../seedData'
 import * as suggestedLoads from '../suggestedLoads'
-import { athlete, train, type Athlete } from '../../jest/athleteFixture'
+import { athlete, train, type Athlete, type Log } from '../../jest/athleteFixture'
 
 const setMax = ({ me }: Athlete, exerciseSlug: string, oneRepMax: number) =>
   me.mutation(api.userMaxes.setMaxBySlug, { exerciseSlug, oneRepMax, source: 'user_input' })
@@ -16,6 +16,7 @@ const setMax = ({ me }: Athlete, exerciseSlug: string, oneRepMax: number) =>
 type Row = {
   exercise?: { slug: string }
   scaledReps?: string
+  scaledSets?: number
   targetWeight?: number
   loadSource?: string
   estimatedFrom?: { slug: string; oneRepMax: number }
@@ -148,6 +149,35 @@ describe('a suggested weight', () => {
     })
     expect((await preview(a, 1)).goblet_squat.targetWeight).toBe(45)
   })
+
+  it.each(['18-35', '14-17'] as const)(
+    'is the same with and without the sets they added (regression): %s',
+    async (ageGroup) => {
+      const after = async (sets: Log[string]) => {
+        const a = await athlete()
+        await a.t.run(async (ctx) => {
+          const { _id } = (await ctx.db.query('user_programs').first())!
+          await ctx.db.patch(_id, { ageGroup })
+        })
+        await train(a, 0, { goblet_squat: sets })
+        const { targetWeight, loadSource } = (await preview(a, 1)).goblet_squat
+        return { targetWeight, loadSource }
+      }
+      const { scaledReps, scaledSets } = (await preview(await athlete())).goblet_squat
+      const reps = Number(scaledReps)
+      const first = Array.from({ length: scaledSets! - 1 }, (): [number, number] => [45, reps])
+      const wrong: unknown[] = []
+      for (const last of [[45, reps], [45, reps - 1], null] as Log[string]) {
+        const plain = await after([...first, last])
+        expect(plain.targetWeight).toBe(last && last[1] < reps ? 40 : 45)
+        for (const added of [[25, reps], [45, 3], [50, reps], [60, 1], null] as Log[string]) {
+          const now = await after([...first, last, added])
+          if (now.targetWeight !== plain.targetWeight) wrong.push({ last, added, now })
+        }
+      }
+      expect(wrong).toEqual([])
+    }
+  )
 
   it('converts a weight from the phase it was lifted in to this one', async () => {
     const a = await athlete()

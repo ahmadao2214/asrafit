@@ -1,4 +1,5 @@
 import { swapsForTemplate } from './equipmentCatalog'
+import { HARDER } from './gearFit'
 import type { WorkoutEquipment } from './workoutEquipment'
 import { ConvexError } from 'convex/values'
 import type { QueryCtx } from './_generated/server'
@@ -41,6 +42,12 @@ export function restricted(exercise: Pick<Exercise, 'slug' | 'difficulty'>) {
   return exercise.difficulty === 'advanced' || advanced.has(exercise.slug)
 }
 
+/** What the app picks or puts first for them. A first plan is given beginner exercises only. */
+export const isRecommended = (
+  exercise: Pick<Exercise, 'difficulty'>,
+  level: SkillLevel | undefined
+) => level !== 'Novice' || exercise.difficulty === 'beginner'
+
 function candidateSlugs(exercise: Exercise) {
   const { easier, harder } = exercise.progressions ?? {}
   return [...(alternatives[exercise.slug] ?? []), easier, harder]
@@ -51,7 +58,9 @@ export async function loadTemplateExercises(
   ctx: QueryCtx,
   templates: readonly Pick<Doc<'program_templates'>, 'exercises'>[],
   sessions: readonly Pick<Doc<'gpp_workout_sessions'>, 'scalingSnapshot' | 'rows'>[] = [],
-  equipment?: WorkoutEquipment
+  equipment?: WorkoutEquipment,
+  /** Their own weights can change an exercise once more, also one that already replaced another. */
+  hasOwnWeights = false
 ): Promise<Map<string, Doc<'exercises'>>> {
   const ids = new Set(
     templates.flatMap((template) => template.exercises.map((row) => row.exerciseId))
@@ -78,12 +87,14 @@ export async function loadTemplateExercises(
   const missing = new Set<string>()
   for (const doc of docs) {
     if (!doc) continue
+    const swapsOf = (slug: string) => [...swapTables].flatMap((swaps) => swaps[slug] ?? [])
     for (const slug of [doc.slug, ...candidateSlugs(doc)]) {
       if (!slug) continue
-      if (!map.has(slug)) missing.add(slug)
-      for (const swaps of swapTables) {
-        for (const target of swaps[slug] ?? []) if (!map.has(target)) missing.add(target)
-      }
+      const here = [slug, ...swapsOf(slug)]
+      const more = hasOwnWeights
+        ? here.flatMap((one) => ['db_row', ...(HARDER[one] ?? []), ...swapsOf(one)])
+        : []
+      for (const target of [...here, ...more]) if (!map.has(target)) missing.add(target)
     }
   }
   const variants = await Promise.all(
@@ -100,14 +111,19 @@ export async function loadTemplateExercises(
 
 export class ExerciseUnavailable extends ConvexError<string> {}
 
+/** Whether this athlete may be given an advanced exercise. */
+export const allowsAdvanced = (
+  { yearsOfExperience }: Pick<DoseProfile, 'yearsOfExperience'>,
+  level: SkillLevel
+) => level === 'Advanced' && yearsOfExperience >= ADVANCED_MIN_TRAINING_YEARS
+
 export function selectExercises(
   rows: readonly Row[],
   exercises: ReadonlyMap<string, Exercise>,
   profile: Pick<DoseProfile, 'phase' | 'yearsOfExperience'>,
   level: SkillLevel
 ) {
-  const allowAdvanced =
-    level === 'Advanced' && profile.yearsOfExperience >= ADVANCED_MIN_TRAINING_YEARS
+  const allowAdvanced = allowsAdvanced(profile, level)
   const used = new Set(rows.filter((row) => !isWarmupRow(row)).map((row) => row.exerciseId))
   const replacementsBySource = new Map<string, Exercise>()
   return rows.map((row) => {

@@ -226,6 +226,42 @@ export function changedWeights(
   return Object.fromEntries(changed.map((kind) => [kind, draft[kind] ?? NO_WEIGHTS]))
 }
 
+/** What `setHomeWeights` is sent: the kinds that changed, and what this phone changed them from. */
+export interface WeightsChange {
+  homeWeights: HomeWeights
+  from: HomeWeights
+}
+
+/**
+ * The kinds that changed and what they changed from, for `setHomeWeights` to make only that change.
+ * `versions`: what was saved when it began, then every draft sent since. Whether those arrived isn't
+ * known, so each weight counts as changed from the first version that has it otherwise.
+ */
+export function changeSince(
+  versions: readonly HomeWeights[],
+  draft: HomeWeights
+): WeightsChange | null {
+  const from = Object.fromEntries(
+    WEIGHT_KINDS.map((kind): [WeightKind, OwnedWeights] => {
+      const to = draft[kind] ?? NO_WEIGHTS
+      const before = versions.map((version) => version[kind] ?? NO_WEIGHTS)
+      const all = new Set([...before, to].flatMap(({ fixed }) => fixed.map(({ lb }) => lb)))
+      const fixed = [...all].flatMap((lb) => {
+        const other = before.find((owned) => countOf(owned, lb) !== countOf(to, lb)) ?? to
+        const count = countOf(other, lb)
+        return count ? [{ lb, count }] : []
+      })
+      const range = ({ adjustable }: OwnedWeights) => setAdjustable(NO_WEIGHTS, adjustable)
+      const other = before.find((owned) => !sameWeights(range(owned), range(to))) ?? to
+      return [kind, setAdjustable({ fixed: light(fixed) }, other.adjustable)]
+    })
+  ) as Record<WeightKind, OwnedWeights>
+  const homeWeights = changedWeights(from, draft, WEIGHT_KINDS)
+  if (!homeWeights) return null
+  const changed = WEIGHT_KINDS.filter((kind) => homeWeights[kind])
+  return { homeWeights, from: Object.fromEntries(changed.map((kind) => [kind, from[kind]])) }
+}
+
 /** The adjustable dumbbell's two ends, in pounds. */
 export const RANGE = { min: 2.5, max: 100, step: 2.5, gap: 5 } as const
 export const USUAL_RANGE: AdjustableRange = { from: 5, to: 50, count: 2 }

@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { YStack } from 'tamagui'
 import { useStillSaving } from '../../hooks/useStillSaving'
 import {
+  NO_WEIGHTS,
   WEIGHT_KINDS,
-  changedWeights,
+  changeSince,
   ownedWords,
+  sameWeights,
   type HomeWeights,
   type WeightKind,
+  type WeightsChange,
 } from '../../lib/homeRack'
 import { TRY_FROM_PROFILE, notSavedTitle } from '../../lib/saveMessages'
 import { SPACE } from '../../lib/spaceScale'
@@ -36,7 +39,7 @@ interface TrainingEquipmentSheetProps {
   weights: HomeWeights | undefined
   onClose: () => void
   /** Save changes calls these in turn, each only when it has something that differs. */
-  onSaveWeights: (changed: HomeWeights) => Promise<unknown>
+  onSaveWeights: (change: WeightsChange) => Promise<unknown>
   onSaveSetup: (setup: EquipmentSetup) => Promise<unknown>
   sport: Sport | string
   scheme: Scheme
@@ -44,6 +47,22 @@ interface TrainingEquipmentSheetProps {
 
 /** Home with a row for each kind of weight. The sheet keeps this height, so a tick moves no other. */
 const TALLEST = 422
+
+/** The kinds they changed here, each with what was saved when they began on it. */
+interface WeightsEdit {
+  draft: HomeWeights
+  from: HomeWeights
+}
+/** The edit with the weights as they are now. Another phone may be saving a kind they left alone. */
+function editWeights(edit: WeightsEdit | null, saved: HomeWeights, next: HomeWeights): WeightsEdit {
+  const { draft, from } = { draft: { ...edit?.draft }, from: { ...edit?.from } }
+  for (const kind of WEIGHT_KINDS) {
+    if (!draft[kind] && sameWeights(saved[kind], next[kind])) continue
+    draft[kind] = next[kind] ?? NO_WEIGHTS
+    from[kind] ??= saved[kind] ?? NO_WEIGHTS
+  }
+  return { draft, from }
+}
 
 /**
  * Where the athlete trains and with what, and the weights they own. Each kind's rack is a page of
@@ -62,20 +81,19 @@ export function TrainingEquipmentSheet({
 }: TrainingEquipmentSheetProps) {
   const fontScale = Math.min(useFontScale(), MAX_FONT_SCALE.running)
   const [setupDraft, setSetupDraft] = useState<EquipmentSetup | null>(null)
-  // Only the kinds they changed here: another phone may be saving the other one
-  const [weightsDraft, setWeightsDraft] = useState<HomeWeights | null>(null)
+  const [weightsEdit, setWeightsEdit] = useState<WeightsEdit | null>(null)
   // `setupFailed`: the weights went through, the place and its gear didn't
   const [step, setStep] = useState<'editing' | 'saving' | 'failed' | 'setupFailed'>('editing')
   const saving = step === 'saving'
   const stillSaving = useStillSaving(saving)
 
   const setup = setupDraft ?? value
-  const owned = { ...weights, ...weightsDraft }
+  const owned = { ...weights, ...weightsEdit?.draft }
   const pages = useRackPages({
     value: owned,
     onChange: (next) => {
       setStep('editing')
-      setWeightsDraft(changedWeights(weights ?? {}, next, WEIGHT_KINDS))
+      setWeightsEdit((edit) => editWeights(edit, weights ?? {}, next))
     },
     testID: 'profile-weights',
   })
@@ -86,8 +104,10 @@ export function TrainingEquipmentSheet({
     setup.gear.length !== value.gear.length ||
     setup.gear.some((item) => !value.gear.includes(item))
   // Weights of a kind they no longer tick stay as they were saved
-  const homeWeights = weights && changedWeights(weights, owned, kinds)
-  const changed = setupChanged || !!homeWeights
+  const ticked = (all: HomeWeights | undefined): HomeWeights =>
+    Object.fromEntries(kinds.map((kind) => [kind, all?.[kind]]))
+  const weightsChange = changeSince([ticked(weightsEdit?.from)], ticked(weightsEdit?.draft))
+  const changed = setupChanged || !!weightsChange
 
   const showing = useRef(open)
   showing.current = open
@@ -103,7 +123,7 @@ export function TrainingEquipmentSheet({
 
   const forget = () => {
     setSetupDraft(null)
-    setWeightsDraft(null)
+    setWeightsEdit(null)
     setStep('editing')
   }
   const close = () => {
@@ -118,10 +138,11 @@ export function TrainingEquipmentSheet({
     let areWeightsSaved = step === 'setupFailed'
     setStep('saving')
     try {
-      if (homeWeights) {
+      if (weightsChange) {
         areWeightsSaved = false
-        await onSaveWeights(homeWeights)
+        await onSaveWeights(weightsChange)
         areWeightsSaved = true
+        setWeightsEdit(null)
       }
       // If this fails, only the setup still differs, and Save changes sends that again
       if (setupChanged) await onSaveSetup(setup)

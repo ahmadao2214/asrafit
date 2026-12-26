@@ -7,7 +7,7 @@ import { weightKindsFor } from '../equipmentCatalog'
 import { changeHomeWeights, fitToOwned, type HomeWeights } from '../homeWeights'
 import { RELATED_LIFTS, keepsPlan } from '../relatedLoads'
 import type { EquipmentSetup } from '../../lib/trainingEquipment'
-import { athlete, finish, start, train, type Athlete } from '../../jest/athleteFixture'
+import { athlete, finish, ownAndKeep, start, train, type Athlete } from '../../jest/athleteFixture'
 
 const pair = (...weights: number[]) => ({
   fixed: weights.map((lb) => ({ lb, count: 2 as const })),
@@ -54,7 +54,7 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
 
   it('rule 2: never makes a pair of one dumbbell and one kettlebell', () => {
     expect(kickstand(45, { dumbbell: one(35), kettlebell: one(35) })).toEqual({
-      fit: { suggested: 45 },
+      fit: { suggested: 45, needsTwo: true },
     })
   })
 
@@ -76,9 +76,18 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
 
   it('rule 5: is no weight when all are heavier, or there is one and the lift needs two', () => {
     expect(benchPair(30, { dumbbell: pair(50) })).toEqual({ fit: { suggested: 30 } })
-    expect(benchPair(45, { dumbbell: one(25) })).toEqual({ fit: { suggested: 45 } })
-    expect(goblet(30, { dumbbell: pair(50), kettlebell: one(35) })).toEqual({
-      fit: { suggested: 30 },
+    expect(benchPair(45, { dumbbell: one(25) })).toEqual({
+      fit: { suggested: 45, needsTwo: true },
+    })
+    expect(goblet(25, { dumbbell: pair(50), kettlebell: one(35) })).toEqual({
+      fit: { suggested: 25 },
+    })
+    // Unless the caller says the lightest may be used
+    const row = { slug: 'goblet_squat', suggested: 65, eachHand: false }
+    const owned = { setup: homeWith('dumbbell'), homeWeights: { dumbbell: pair(70, 90) } }
+    expect(fitToOwned({ ...row, ...owned, mayGoOver: (lb) => lb === 70 })).toEqual({
+      weight: 70,
+      fit: { suggested: 65, gear: 'dumbbell' },
     })
   })
 
@@ -119,7 +128,7 @@ describe('a suggestion fitted to the weights an athlete owns', () => {
     expect(benchPair(10, range(2))?.weight).toBe(10)
     expect(benchPair(60, range(2))?.weight).toBe(52.5)
     expect(benchPair(5, range(2))).toEqual({ fit: { suggested: 5 } })
-    expect(benchPair(45, range(1))).toEqual({ fit: { suggested: 45 } })
+    expect(benchPair(45, range(1))?.weight).toBeUndefined()
     expect(goblet(45, range(1))?.weight).toBe(45)
     const withFixed = { dumbbell: { ...range(2).dumbbell, ...pair(55) } }
     expect(benchPair(60, withFixed)?.weight).toBe(55)
@@ -209,8 +218,12 @@ const setMax = ({ me }: Athlete, exerciseSlug: string, oneRepMax: number) =>
   me.mutation(api.userMaxes.setMaxBySlug, { exerciseSlug, oneRepMax, source: 'user_input' })
 const pick = ({ me }: Athlete, equipmentSetup: EquipmentSetup) =>
   me.mutation(api.userPrograms.setEquipmentSetup, { equipmentSetup })
-const own = ({ me }: Athlete, homeWeights: HomeWeights) =>
-  me.mutation(api.userPrograms.setHomeWeights, { homeWeights })
+/** Athletes who swap back to the bench press whatever their weights: to follow its weight. */
+const pressers = new WeakSet<Athlete['t']>()
+const own = (a: Athlete, homeWeights: HomeWeights) =>
+  pressers.has(a.t)
+    ? ownAndKeep(a, homeWeights, ['db_bench_press'])
+    : a.me.mutation(api.userPrograms.setHomeWeights, { homeWeights })
 const program = async ({ me }: Athlete) =>
   (await me.query(api.userPrograms.getCurrentUserProgram, {}))!
 
@@ -253,6 +266,7 @@ describe('weights an athlete owns, in their workouts', () => {
     expect(rows.db_bench_press).toEqual({
       ...before.db_bench_press,
       targetWeight: 50,
+      repsTo: 20,
       ownedFit: { suggested: before.db_bench_press.targetWeight, gear: 'dumbbell' },
       unfitted: {
         weight: before.db_bench_press.targetWeight,
@@ -300,12 +314,13 @@ describe('weights an athlete owns, in their workouts', () => {
     expect(await isEstimate()).toBe(false)
   })
 
-  it('goes back to effort when nothing they own can be used', async () => {
+  it('goes back to effort when nothing they own can be used and they want that lift', async () => {
     const a = await atHome()
+    pressers.add(a.t)
     const before = (await preview(a)).db_bench_press
     await own(a, { dumbbell: one(25) })
     const row = (await preview(a)).db_bench_press
-    expect(row.ownedFit).toEqual({ suggested: before.targetWeight })
+    expect(row.ownedFit).toEqual({ suggested: before.targetWeight, needsTwo: true })
     for (const gone of ['targetWeight', 'loadSource', 'estimatedFrom', 'maxNeeded'])
       expect(row).not.toHaveProperty(gone)
     // The dose stays as the coach wrote it
@@ -343,21 +358,21 @@ describe('weights an athlete owns, in their workouts', () => {
     const a = await atHome()
     await pick(a, { mode: 'gym', gear: [] })
     const gym = await preview(a)
-    await own(a, { dumbbell: pair(25) })
+    await own(a, { dumbbell: pair(40) })
     expect(await preview(a)).toEqual(gym)
-    expect((await preview(a, 0, both)).db_bench_press.targetWeight).toBe(25)
+    expect((await preview(a, 0, both)).db_bench_press.targetWeight).toBe(40)
   })
 
   it('outlives an older app saving its equipment, a switch to the gym and a new intake', async () => {
     const a = await atHome()
-    const owned = { dumbbell: pair(25), kettlebell: one(35) }
+    const owned = { dumbbell: pair(40), kettlebell: one(35) }
     expect(await own(a, owned)).toEqual(owned)
     // Installed apps save the whole of `equipmentSetup`, and know no `homeWeights`
     for (const setup of [homeWith('band'), { mode: 'gym' as const, gear: [] }, both]) {
       await pick(a, setup)
       expect((await program(a)).homeWeights).toEqual(owned)
     }
-    expect((await preview(a)).db_bench_press.targetWeight).toBe(25)
+    expect((await preview(a)).db_bench_press.targetWeight).toBe(40)
     const sportId = (await a.t.run((ctx) => ctx.db.query('sports').first()))!._id
     await a.me.mutation(api.userPrograms.completeIntake, {
       sportId,
@@ -368,6 +383,28 @@ describe('weights an athlete owns, in their workouts', () => {
       equipmentSetup: both,
     })
     expect((await program(a)).homeWeights).toEqual(owned)
+  })
+
+  it('keeps what another phone saved while this one changed them (regression)', async () => {
+    const a = await atHome()
+    await own(a, { dumbbell: pair(15) })
+    await own(a, { dumbbell: pair(15, 35), kettlebell: one(35) })
+    const fromPhone = { homeWeights: { dumbbell: pair(15, 40) }, from: { dumbbell: pair(15) } }
+    await a.me.mutation(api.userPrograms.setHomeWeights, fromPhone)
+    const both = { dumbbell: pair(15, 35, 40), kettlebell: one(35) }
+    expect((await program(a)).homeWeights).toEqual(both)
+    // The limits hold for the two together, and nothing is lost when they are passed
+    const many = Array.from({ length: 38 }, (_, i) => 100 + i)
+    await expect(
+      a.me.mutation(api.userPrograms.setHomeWeights, {
+        homeWeights: { dumbbell: pair(15, ...many) },
+        from: { dumbbell: pair(15) },
+      })
+    ).rejects.toThrow('up to 40')
+    expect((await program(a)).homeWeights).toEqual(both)
+    // Without `from`, a kind that is sent replaces the saved one
+    await own(a, { dumbbell: pair(25) })
+    expect((await program(a)).homeWeights).toEqual({ dumbbell: pair(25), kettlebell: one(35) })
   })
 
   it('checks the limits on the server and keeps what was saved', async () => {
@@ -394,6 +431,7 @@ const MISSED = 1
  */
 async function overPhases(homeWeights?: HomeWeights, benchMax = 225) {
   const a = await athlete()
+  pressers.add(a.t)
   if (benchMax) await setMax(a, 'bench_press', benchMax)
   await pick(a, both)
   if (homeWeights) await own(a, homeWeights)
@@ -863,6 +901,7 @@ describe('rules 9 and 10: 180 lb bench max, one pair of 25s', () => {
       [25, REACHED],
       [25, 7],
     ])
+    // 25 is too much over the new plan for 5 reps with some left
     expect(seen(await missed.next('GPP'))).toEqual([undefined, 20])
     const lighter = await with25s()
     await lighter.next('GPP')

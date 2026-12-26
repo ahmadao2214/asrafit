@@ -36,7 +36,7 @@ export function ProfileEquipmentSheet({ userId, equipment, ...sheet }: ProfileEq
       {...sheet}
       value={equipment}
       weights={program === undefined ? undefined : (program?.homeWeights ?? {})}
-      onSaveWeights={(homeWeights) => saveWeights({ homeWeights, expectedUserId: userId })}
+      onSaveWeights={(change) => saveWeights({ ...change, expectedUserId: userId })}
       onSaveSetup={(equipmentSetup) => saveSetup({ equipmentSetup, expectedUserId: userId })}
     />
   )

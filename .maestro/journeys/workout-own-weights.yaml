@@ -1,0 +1,138 @@
+url: ${VERIFY_URL}
+---
+# A workout changed to the weights an athlete owns. A back squat max gives Goblet
+# Squat 55 lb. At home with one pair of 25s that is far too light, so the row
+# becomes Reverse Lunge with a range of reps. Swap has Goblet Squat first,
+# it takes the 25s too, and starting with it is remembered in the next workout's
+# sheet. The gym is as it was.
+# An id with both a testID and a label matches either, so where the words matter
+# the id is the label alone.
+- runFlow: ../subflows/_evidence-start.yaml
+- runFlow: ../subflows/_open-sign-in.yaml
+- runFlow: ../subflows/_sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: today-workout-card
+    timeout: 90000
+- tapOn:
+    id: "today-open-workout|.*Open workout\\."
+- extendedWaitUntil:
+    visible:
+      id: workout-detail-title
+    timeout: 30000
+# The max that gives the row a weight
+- tapOn:
+    id: 'workout-lift-goblet_squat-press|Goblet Squat\. .+'
+- tapOn:
+    id: 'workout-lift-goblet_squat-how-to|How to do Goblet Squat'
+- tapOn:
+    id: 'workout-detail-lift-sheet-add-max|Add your .+ max'
+- extendedWaitUntil:
+    visible:
+      id: 'max-sheet-weight|Weight lifted in pounds'
+    timeout: 15000
+- tapOn:
+    id: 'max-sheet-weight|Weight lifted in pounds'
+- inputText: '300'
+- tapOn:
+    id: 'max-sheet-reps|Reps, 1 to 10'
+- inputText: '1'
+- tapOn:
+    id: 'max-sheet-save|Save max'
+- extendedWaitUntil:
+    visible:
+      text: '12 reps.* · 55 lb'
+    timeout: 20000
+- tapOn:
+    id: 'workout-lift-goblet_squat-press|Goblet Squat\. .+'
+- extendedWaitUntil:
+    visible:
+      id: 'Goblet Squat\. 2 sets of 12 reps\. .+\. 55 pounds'
+    timeout: 10000
+- takeScreenshot: 01-gym
+# At home with dumbbells and a bench. Their weights sit under the gear.
+- tapOn:
+    id: 'workout-place-open|Training: At the gym\. Change'
+- tapOn:
+    id: 'workout-equipment-home|Home'
+- tapOn:
+    id: 'workout-equipment-gear-dumbbell|Dumbbells'
+- tapOn:
+    id: 'workout-equipment-gear-bench|Bench.*'
+- extendedWaitUntil:
+    visible:
+      id: 'Your dumbbells, Add weights'
+    timeout: 15000
+- takeScreenshot: 02-place
+- tapOn:
+    id: 'workout-weights-dumbbell|Your dumbbells, Add weights'
+# The rack slides in
+- waitForAnimationToEnd
+- tapOn:
+    id: 'workout-weights-rack-25|25 pounds'
+- assertVisible:
+    id: '25 pounds, pair'
+- takeScreenshot: 03-rack
+- tapOn:
+    id: 'workout-weights-done|Done'
+- extendedWaitUntil:
+    visible:
+      id: 'Your dumbbells, 25 lb pair'
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'workout-place-close|Close where you train'
+# Far too light: another exercise, with a range
+- extendedWaitUntil:
+    visible:
+      id: 'Reverse Lunge\. 2 sets of 8 to 20 reps\. .+\. 25 pounds, two of them, the plan wants \d+'
+    timeout: 30000
+- assertNotVisible:
+    id: 'workout-lift-goblet_squat-press|Goblet Squat\. .+'
+- takeScreenshot: 04-changed
+- tapOn:
+    id: 'workout-lift-reverse_lunge-press|Reverse Lunge\. .+'
+- assertVisible: '8–20 reps'
+- assertVisible: 'Plan \d+ lb × 2'
+- takeScreenshot: 05-shelf
+# Swap has the exercise it replaced first, never the barbell one
+- tapOn:
+    id: 'workout-lift-reverse_lunge-swap|Swap Reverse Lunge'
+- extendedWaitUntil:
+    visible:
+      id: 'workout-pick-goblet_squat|Goblet Squat.*'
+    timeout: 15000
+- assertNotVisible:
+    id: 'workout-pick-back_squat|Back Squat.*'
+- takeScreenshot: 06-swap
+- tapOn:
+    id: 'workout-pick-goblet_squat|Goblet Squat.*'
+- extendedWaitUntil:
+    visible:
+      id: 'Goblet Squat\. 2 sets of 12 to 20 reps\. .+\. 25 pounds, the plan wants 55.*'
+    timeout: 15000
+- takeScreenshot: 07-swapped-back
+- tapOn:
+    id: 'workout-detail-primary|Start Workout'
+- extendedWaitUntil:
+    visible:
+      id: 'warmup-skip|Skip warm-up'
+    timeout: 30000
+- tapOn:
+    id: 'warmup-skip|Skip warm-up'
+- extendedWaitUntil:
+    visible:
+      id: execute-title
+      text: '(?i)Goblet Squat'
+    timeout: 30000
+# The set in hand starts at the plan's reps and their weight
+- assertVisible: '.*25 lb.*'
+- takeScreenshot: 08-started
+- tapOn:
+    id: 'execute-primary|Log Set'
+- extendedWaitUntil:
+    visible:
+      id: 'execute-primary|Log Set.*|Skip Rest.*|Start .+'
+    timeout: 15000
+- takeScreenshot: 09-logged
+- runFlow: ../subflows/_evidence-stop.yaml

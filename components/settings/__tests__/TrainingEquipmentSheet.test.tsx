@@ -5,6 +5,7 @@ import config from '../../../tamagui.config'
 import { changeHomeWeights, type HomeWeights } from '../../../convex/homeWeights'
 import { SLOW_SAVE_MS } from '../../../hooks/useSlow'
 import { STILL_SAVING_SHEET, STILL_SAVING_SHEET_OFFLINE } from '../../../lib/saveMessages'
+import type { WeightsChange } from '../../../lib/homeRack'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
 import type { SlideOptions } from '../../equipment/slide'
 import { TrainingEquipmentSheet } from '../TrainingEquipmentSheet'
@@ -35,13 +36,11 @@ const HOME: EquipmentSetup = { mode: 'home', gear: ['dumbbell', 'kettlebell'] }
 const PAIRS = (...weights: number[]) => ({
   fixed: weights.map((lb) => ({ lb, count: 2 as const })),
 })
+const NONE = { dumbbell: PAIRS() }
 
-const save = jest.fn<
-  Promise<void>,
-  [{ equipmentSetup: EquipmentSetup } | { homeWeights: HomeWeights }]
->()
+const save = jest.fn<Promise<void>, [{ equipmentSetup: EquipmentSetup } | WeightsChange]>()
 /** Weights saved from anywhere arrive here. */
-let otherPhone: (homeWeights: HomeWeights) => void
+let otherPhone: (homeWeights: HomeWeights, from?: HomeWeights) => void
 /** Profile, with a server that keeps what it is sent. */
 function Profile({
   setup = HOME,
@@ -53,12 +52,13 @@ function Profile({
   const [open, setOpen] = useState(true)
   const [saved, setSaved] = useState({ setup, weights })
   useEffect(() => {
-    otherPhone = (homeWeights) =>
+    otherPhone = (homeWeights, from) =>
       setSaved((now) => ({
         ...now,
         weights: changeHomeWeights(
           now.weights === 'loading' ? undefined : now.weights,
-          homeWeights
+          homeWeights,
+          from
         ),
       }))
   }, [])
@@ -73,9 +73,9 @@ function Profile({
           await save({ equipmentSetup })
           setSaved((now) => ({ ...now, setup: equipmentSetup }))
         }}
-        onSaveWeights={async (homeWeights) => {
-          await save({ homeWeights })
-          otherPhone(homeWeights)
+        onSaveWeights={async (change) => {
+          await save(change)
+          otherPhone(change.homeWeights, change.from)
         }}
         sport="basketball"
         scheme="chalkboard"
@@ -147,7 +147,7 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     expect(view.getByTestId('profile-weights-dumbbell')).toBeDisabled()
     await act(async () => answer())
     expect(save.mock.calls).toEqual([
-      [{ homeWeights: { dumbbell: { fixed: [{ lb: 25, count: 1 }] } } }],
+      [{ homeWeights: { dumbbell: { fixed: [{ lb: 25, count: 1 }] } }, from: NONE }],
     ])
     expect(view.queryByTestId('profile-equipment-save')).toBeNull()
 
@@ -159,7 +159,10 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     expect(view.getByTestId('profile-weights-rack-hint')).toBeTruthy()
     press(view, 'profile-weights-done')
     await saveIt(view)
-    expect(save).toHaveBeenLastCalledWith({ homeWeights: { dumbbell: { fixed: [] } } })
+    expect(save).toHaveBeenLastCalledWith({
+      homeWeights: NONE,
+      from: { dumbbell: { fixed: [{ lb: 25, count: 1 }] } },
+    })
   })
 
   it('leaves the weights alone when their kind is no longer picked, or Cancel is', async () => {
@@ -186,7 +189,7 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     press(view, 'profile-weights-back')
     expect(view.getByLabelText('Dumbbells, 25 lb pair')).toBeTruthy()
     await saveIt(view)
-    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) } }]])
+    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) }, from: NONE }]])
   })
 
   it('fills a set under a sliding finger, and the click that ends it changes nothing', () => {
@@ -237,6 +240,7 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
           ],
         },
       },
+      from: { kettlebell: PAIRS() },
     })
   })
 
@@ -289,7 +293,12 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     press(view, 'profile-weights-done')
     await saveIt(view)
     expect(save.mock.calls).toEqual([
-      [{ homeWeights: { kettlebell: { fixed: [{ lb: 35, count: 1 }] } } }],
+      [
+        {
+          homeWeights: { kettlebell: { fixed: [{ lb: 35, count: 1 }] } },
+          from: { kettlebell: PAIRS() },
+        },
+      ],
     ])
   })
 
@@ -363,7 +372,24 @@ describe('TrainingEquipmentSheet: the weights they own', () => {
     act(() => otherPhone({ kettlebell: PAIRS(35, 53) }))
     expect(view.getByLabelText('Kettlebells, 35, 53 lb')).toBeTruthy()
     await saveIt(view)
-    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) } }]])
+    expect(save.mock.calls).toEqual([[{ homeWeights: { dumbbell: PAIRS(25) }, from: NONE }]])
+  })
+
+  it('keeps the dumbbells another phone saved while these were changed (regression)', async () => {
+    const view = render(<Profile weights={{ dumbbell: PAIRS(10, 15) }} />)
+    press(view, 'profile-weights-dumbbell')
+    press(view, rack(40))
+    act(() => otherPhone({ dumbbell: PAIRS(10, 15, 35) }))
+    press(view, rack(10))
+    press(view, 'profile-weights-done')
+    await saveIt(view)
+    expect(save.mock.calls).toEqual([
+      [{ homeWeights: { dumbbell: PAIRS(15, 40) }, from: { dumbbell: PAIRS(10, 15) } }],
+    ])
+    press(view, 'reopen')
+    // Both added theirs, and only the 10s taken off here are gone
+    expect(view.getByLabelText('Dumbbells, 15, 35, 40 lb')).toBeTruthy()
+    expect(view.getByTestId('profile-equipment-save')).toBeDisabled()
   })
 
   it('says the weights are saved when only the equipment failed', async () => {

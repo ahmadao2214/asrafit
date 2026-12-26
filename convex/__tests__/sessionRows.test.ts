@@ -398,7 +398,10 @@ describe('a session from before rows were saved', () => {
       execute: comparable(screens.execute[0]),
       today: comparable(screens.today[0]),
       minutes: [screens.execute[1], screens.page[1], screens.today[1], screens.program],
-      assistant: screens.assistant,
+      // Nor did a session keep a range of reps then
+      assistant: JSON.parse(JSON.stringify(screens.assistant), (key, value) =>
+        key === 'repsRange' ? undefined : value
+      ) as unknown,
     })
     expect(compared(again)).toEqual(compared(saved))
 
@@ -407,9 +410,19 @@ describe('a session from before rows were saved', () => {
   })
 })
 
-/** The fields a screen shows: the template's own numbers are never shown beside the dose. */
+/**
+ * The fields a screen shows: the template's own numbers are never shown beside the dose. Apps
+ * from before rows were saved asked for one number of reps.
+ */
 function comparable(rows: unknown) {
   return (rows as Record<string, unknown>[]).map(
-    ({ sets: _sets, reps: _reps, restSeconds: _rest, exerciseFocus: _focus, ...row }) => row
+    ({
+      sets: _sets,
+      reps: _reps,
+      repsTo: _repsTo,
+      restSeconds: _rest,
+      exerciseFocus: _focus,
+      ...row
+    }) => row
   )
 }

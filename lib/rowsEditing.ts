@@ -11,6 +11,7 @@ import {
   type WorkoutEvent,
   type WorkoutScreenState,
 } from './workoutScreenState'
+import type { HomeWeights } from './homeRack'
 import { NEWER_DRAFT_NOTE } from './workoutScreenText'
 
 /** The started workout as `sessionEdits.forSession` sends it. */
@@ -19,6 +20,8 @@ export interface RowsPage {
   workout: Workout
   draft: Draft
   details: PlaceDetails
+  /** What they own. Undefined from an older backend. */
+  homeWeights?: HomeWeights | null
 }
 
 interface Shown {

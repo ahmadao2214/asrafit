@@ -3,6 +3,7 @@ import { convexTest } from 'convex-test'
 import schema from '../convex/schema'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
+import type { HomeWeights } from '../convex/homeWeights'
 import { EXERCISES } from '../convex/seedData'
 import { ALLOWED } from './chatHandsFixture'
 import { convexModules } from './convexModules'
@@ -31,6 +32,7 @@ export async function athlete(years = 3) {
         slug: e.slug,
         tags: e.tags,
         equipment: e.equipment,
+        difficulty: e.difficulty,
       })
     }
     const template = (day: number) =>
@@ -93,9 +95,23 @@ export async function athlete(years = 3) {
 }
 export type Athlete = Awaited<ReturnType<typeof athlete>>
 
-type Log = Record<string, [number, number][]>
+/**
+ * Saves the weights they own, for someone who went back to these exercises
+ * whatever the app put in their place for those weights.
+ */
+export async function ownAndKeep(a: Athlete, homeWeights: HomeWeights, keep: string[]) {
+  const saved = await a.me.mutation(api.userPrograms.setHomeWeights, { homeWeights })
+  await a.t.run(async (ctx) => {
+    const { _id } = (await ctx.db.query('user_programs').first())!
+    await ctx.db.patch(_id, { homeWeights: saved ? { ...saved, keep } : undefined })
+  })
+  return saved
+}
 
-/** Start a day, log each named lift's sets as [weight, reps], and finish. */
+/** Each named lift's sets, as [weight, reps]. Null is a skipped one. */
+export type Log = Record<string, ([number, number] | null)[]>
+
+/** Start a day, log each named lift's sets, and finish. */
 export async function train(a: Athlete, day: number, log: Log) {
   const sessionId = await start(a, day)
   await finish(a, sessionId, log)
@@ -121,12 +137,11 @@ export async function finish(a: Athlete, sessionId: Id<'gpp_workout_sessions'>, 
         ? {
             ...record,
             completed: true,
-            sets: sets.map(([weight, repsCompleted]) => ({
-              weight,
-              repsCompleted,
-              completed: true,
-              skipped: false,
-            })),
+            sets: sets.map((set) =>
+              set
+                ? { weight: set[0], repsCompleted: set[1], completed: true, skipped: false }
+                : { completed: false, skipped: true }
+            ),
           }
         : record
     }),

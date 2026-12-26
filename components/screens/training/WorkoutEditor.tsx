@@ -25,9 +25,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { XStack, YStack } from 'tamagui'
+import type { RackView } from '../../../hooks/useRackSaving'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import type { Athlete } from '../../../lib/exerciseFigure/athlete'
 import { openAdd, pickEdit } from '../../../lib/exercisePicks'
+import { rowWeight, shelfFor } from '../../../lib/rowWeight'
 import type { Scheme, Sport } from '../../../lib/sportTokens'
 import { steppedTime } from '../../../lib/timeWheel'
 import type { EquipmentSetup } from '../../../lib/trainingEquipment'
@@ -45,7 +47,6 @@ import { detailOf, lineOf, missingFor, type Editing } from '../../../lib/workout
 import { formatClock } from '../../../lib/workoutExecution'
 import { isTraining } from '../../../lib/workoutFit'
 import { warmupText } from '../../../lib/workoutReading'
-import { targetLoadInFull } from '../../../lib/workoutScreens'
 import {
   canReset,
   canUndo,
@@ -89,6 +90,8 @@ export interface WorkoutEditorProps {
   homeGear?: readonly string[]
   /** The Home gear this workout can use. */
   gear?: readonly string[]
+  /** The weights they own, to change where they train. */
+  rack?: RackView
   /** Start is on its way: nothing changes any more. */
   isLocked?: boolean
   /** Try a save that failed again. */
@@ -115,6 +118,7 @@ export function WorkoutEditor({
   heading,
   homeGear,
   gear,
+  rack,
   isLocked,
   retry,
   children,
@@ -290,6 +294,7 @@ export function WorkoutEditor({
         open={sheet.is === 'add' || swapping !== undefined}
         workout={workout}
         draft={screen.draft}
+        details={editing.details}
         row={swapping}
         onPick={onPick}
         onClose={() => act({ type: 'CLOSE' })}
@@ -301,6 +306,7 @@ export function WorkoutEditor({
         place={heading ?? screen.draft.place}
         homeGear={homeGear}
         gear={gear}
+        rack={rack}
         onChange={setPlace}
         onClose={() => act({ type: 'CLOSE' })}
       />
@@ -349,7 +355,8 @@ const Rows = memo(
         scroll={scroll}
         renderRow={(row, grip, isHeld) => {
           const detail = detailOf(editing, draft, row)
-          const load = detail && targetLoadInFull(detail)
+          const weight = rowWeight(detail)
+          const shelf = shelfFor(weight, editing.homeWeights)
           const needs = missingFor(workout, draft, row)
           const mine = whatIsMine(draft, row)
           const isOpen = openId === row.id && !isHeld
@@ -359,12 +366,12 @@ const Rows = memo(
             <WorkoutRow
               slug={row.slug}
               name={row.name}
-              line={rowLine(row, { load, needs, isOpen })}
+              {...rowLine(row, { weight, needs, range: detail, isOpen, hasShelf: !!shelf })}
               isRestMine={mine.rest && row.sets > 1 && needs.length === 0 && !isOpen}
-              dose={isOff ? 'Skipped' : rowDose(row)}
+              dose={isOff ? 'Skipped' : rowDose(row, detail)}
               look={mine.sets ? 'mine' : row.from === 'dial' ? 'extra' : 'planned'}
               isOff={isOff}
-              spoken={spokenRow(draft, row, { load, needs })}
+              spoken={spokenRow(draft, row, { weight, needs, range: detail })}
               athlete={athlete}
               scheme={scheme}
               grip={grip}
@@ -378,6 +385,7 @@ const Rows = memo(
                   row={row}
                   workout={workout}
                   draft={draft}
+                  shelf={shelf}
                   act={act}
                   onControls={onControls}
                   onHowTo={() => act({ type: 'OPEN', sheet: { is: 'howTo', id: row.id } })}
@@ -399,6 +407,7 @@ const Rows = memo(
     was.openId === now.openId &&
     was.editing.workout === now.editing.workout &&
     was.editing.details === now.editing.details &&
+    was.editing.homeWeights === now.editing.homeWeights &&
     was.draft === now.draft &&
     was.athlete === now.athlete &&
     was.scheme === now.scheme &&
