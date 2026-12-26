@@ -18,6 +18,7 @@ function after(actions: (RackAction | RackUnit)[], start = NO_WEIGHTS) {
   }
   return {
     pounds: at.owned.fixed.map(({ lb }) => lb),
+    counts: at.owned.fixed.map(({ count }) => count),
     step: at.rack.step.is,
     text: typingOn(at.rack)?.text,
     rule: rackRule(at.rack, at.owned, unit),
@@ -85,6 +86,13 @@ describe('a slide', () => {
     const lifted = [...across, { do: 'lift' } as const]
     expect(after(lifted)).toMatchObject({ step: 'typing', text: '12' })
     expect(after([...lifted, { do: 'leave', by: 'done' }]).pounds).toEqual([5, 10, 12, 15])
+  })
+
+  it('takes no Pair or One from a second finger, and does once it is over', () => {
+    const across = slide(5, 15)
+    const pair: RackAction = { do: 'count', count: 2 }
+    expect(after([...across, pair]).counts).toEqual([1, 1, 1])
+    expect(after([...across, { do: 'lift' }, pair]).counts).toEqual([2, 2, 2])
   })
 
   it('is over only if it began: a finger that lifts elsewhere changes nothing', () => {

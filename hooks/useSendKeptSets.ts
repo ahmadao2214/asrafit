@@ -4,7 +4,7 @@ import { usePathname } from 'expo-router'
 import { api } from '../convex/_generated/api'
 import type { Id } from '../convex/_generated/dataModel'
 import { isSessionEnding } from '../lib/endingSessions'
-import { trackSending } from '../lib/keptSets'
+import { isSendingKept, trackSending } from '../lib/keptSets'
 import { keptSets } from '../lib/keptSetsStorage'
 import { tellNotKept } from '../lib/tellNotKept'
 import type { ExerciseCompletion } from '../lib/workoutExecution'
@@ -33,22 +33,24 @@ export function useSendKeptSets(userId: string | undefined): void {
       for (const kept of keptSets.has(userId) ? await keptSets.read(userId) : []) {
         if (!live) return
         const sessionId = kept.sessionId as Id<'gpp_workout_sessions'>
-        // Its finish carries the same sets
-        if (isSessionEnding(sessionId)) {
+        // Its finish carries the same sets, and so does a save of its own that is still on its way
+        if (isSessionEnding(sessionId) || isSendingKept(sessionId)) {
           failed = true
           continue
         }
         try {
-          const { notKept } = await trackSending(
+          const answer = await trackSending(
             kept,
             updateProgress({
               sessionId,
               exercises: kept.exercises as Log,
               baseExercises: kept.base as Log | undefined,
+              ...(kept.sent && { sentExercises: kept.sent as Log[] }),
               late: true,
-            })
+            }),
+            true
           )
-          tellNotKept(sessionId, notKept)
+          tellNotKept(sessionId, answer)
           await keptSets.forget(userId, kept).catch(() => undefined)
         } catch {
           failed = true

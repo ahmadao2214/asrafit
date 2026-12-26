@@ -136,11 +136,15 @@ export function useExerciseQueue<E extends SectionedExercise & { equipmentSkippe
     []
   )
 
-  /** A save that sent `savedOrder` succeeded: the server has it, unless the athlete moved on. */
-  const acknowledge = useCallback((savedOrder: readonly number[]) => {
-    if (!unsavedRef.current || !sameOrder(unsavedRef.current, savedOrder)) return
+  /**
+   * A save that sent `savedOrder` succeeded: the server has it, unless the athlete moved on.
+   * True when a move was waiting for it.
+   */
+  const acknowledge = useCallback((savedOrder: readonly number[]): boolean => {
+    if (!unsavedRef.current || !sameOrder(unsavedRef.current, savedOrder)) return false
     unsavedRef.current = null
     setUnsavedOrder(null)
+    return true
   }, [])
 
   return {

@@ -12,6 +12,7 @@ import { HISTORY_BLOCK_MS } from '../lib/historyScreen'
 import { toLocalDayNumber, weeklyTarget, weekOf, weekStart } from '../lib/weeksOnPlan'
 import { ontoRows } from '../lib/sessionEdit'
 import { takeLateSets } from '../lib/lateSets'
+import { MAX_EXTRA_SETS } from '../lib/workoutExecution'
 import { mergeSessionLog, WORKOUT_SET_CONFLICT } from '../lib/sessionSetWrites'
 import { loadProgramCompletion, type ProgramCompletion } from './programCompletion'
 import { writeOverride } from './scheduleOverrides'
@@ -1465,6 +1466,14 @@ async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) 
 }
 
 /**
+ * How long after the finish a phone can still change a set that is logged. A
+ * phone without a connection sends its correction when it has one again, maybe
+ * after a trip. After that the workout stands, and the phone is told. An empty
+ * set can be filled at any time. `CHANGES_TOO_LATE` names the days.
+ */
+const MAY_CORRECT_MS = 14 * 24 * 60 * 60 * 1000
+
+/**
  * Take the sets a phone logged before it heard that the workout was finished on
  * another one, or before its app was closed. Only the sets: the finish, the
  * streak and the program moved on once, with the finish itself, and everything
@@ -1473,30 +1482,57 @@ async function loadDose(ctx: MutationCtx, session: Doc<'gpp_workout_sessions'>) 
 async function keepLateSets(
   ctx: MutationCtx,
   session: Doc<'gpp_workout_sessions'>,
-  args: { exercises?: SessionCompletion[]; baseExercises?: SessionCompletion[]; late?: boolean }
-): Promise<{ exercises: SessionCompletion[]; notKept: string[] }> {
+  args: {
+    exercises?: SessionCompletion[]
+    baseExercises?: SessionCompletion[]
+    sentExercises?: SessionCompletion[][]
+    late?: boolean
+  }
+): Promise<{ exercises: SessionCompletion[]; notKept: string[]; tooLate?: string[] }> {
   if (!args.exercises) return { exercises: session.exercises, notKept: [] }
   const stored = session.exercises
   const dose = await loadDose(ctx, session)
-  const doseOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, dose[i]]))
-  const { exercises, changed, notKept } = takeLateSets({
+  const placeOf = new Map(alignCompletionsToTemplate(dose, stored).map((row, i) => [row, i]))
+  const scaling = session.scalingSnapshot
+  // As many of one exercise as "+ Add set" gives on the phone. The limit for the day at 14–17 is
+  // not checked: it is on what the app lets someone add to a plan. Two phones without a connection
+  // can pass it together. Those sets were done, and the log says what was done
+  const limits =
+    scaling &&
+    setLimits(
+      {
+        ageGroup: normalizeAgeGroup(scaling.ageGroup),
+        yearsOfExperience: scaling.yearsOfExperience,
+        phase: scaling.phase,
+        week: scaling.templateWeek,
+      } as FitAthlete,
+      dose
+    ).mostSets
+  const { exercises, changed, notKept, tooLate } = takeLateSets({
     stored,
     log: args.exercises,
     base: args.baseExercises,
+    sent: args.sentExercises,
     rows: stored.map((record) => {
-      const row = doseOf.get(record)
+      const place = placeOf.get(record) ?? -1
+      const row = place === -1 ? undefined : dose[place]
+      const count = row ? (row.scaledSets ?? row.sets) : record.sets.length
       return {
         exerciseId: record.exerciseId,
         section: row?.section,
         notes: row?.notes,
         dropped: row && 'dropped' in row ? row.dropped : undefined,
-        count: row ? (row.scaledSets ?? row.sets) : record.sets.length,
+        count,
+        most: limits?.[place] ?? count + MAX_EXTRA_SETS,
       }
     }),
     isFinished: session.status === 'completed',
     mayRepeat: args.late === true || !args.baseExercises,
+    mayCorrect:
+      session.completedAt === undefined || Date.now() - session.completedAt <= MAY_CORRECT_MS,
   })
-  if (!changed) return { exercises: stored, notKept }
+  const answer = { notKept, ...(tooLate.length > 0 && { tooLate }) }
+  if (!changed) return { exercises: stored, ...answer }
   // A set opened again here must not be filled by an older app's whole log
   const reopened = exercises.map((record, i) => [
     ...new Set([
@@ -1513,7 +1549,7 @@ async function keepLateSets(
       ...(reopened.some((sets) => sets.length > 0) && { setLogProtectedSets: reopened }),
     }),
   })
-  return { exercises, notKept }
+  return { exercises, ...answer }
 }
 
 async function setLogPatch(
@@ -1632,6 +1668,8 @@ export const updateProgress = mutation({
     exerciseOrder: v.optional(v.array(v.number())), // For reordering (indices into template.exercises)
     /** Kept on the phone since the app was closed: take what fits, and don't count it as training now. */
     late: v.optional(v.boolean()),
+    /** With `late`: earlier logs of that phone without an answer. A set of these is its own. */
+    sentExercises: v.optional(v.array(v.array(exerciseCompletionValidator))),
   },
   handler: async (
     ctx,
@@ -1641,6 +1679,8 @@ export const updateProgress = mutation({
     claimedStart?: boolean
     /** The late sets that couldn't be kept. */
     notKept?: string[]
+    /** Those of `notKept` that came after corrections were over. */
+    tooLate?: string[]
   }> => {
     const identity = await getActiveIdentity(ctx)
     if (!identity) {
@@ -1668,8 +1708,8 @@ export const updateProgress = mutation({
     }
 
     if (session.status === 'completed' || (args.late && session.status === 'in_progress')) {
-      const { notKept } = await keepLateSets(ctx, session, args)
-      return { success: true, notKept }
+      const { exercises: _, ...answer } = await keepLateSets(ctx, session, args)
+      return { success: true, ...answer }
     }
 
     if (args.late) return { success: false }
@@ -1858,8 +1898,8 @@ export const pauseSession = mutation({
     // Finished on another phone first: there is nothing to pause, and the sets are kept
     const own = await getOwnSession(ctx, args.sessionId)
     if (own.status === 'completed') {
-      const { notKept } = await keepLateSets(ctx, own, args)
-      return { success: false, notKept, pausedAt: undefined, claimedStart: undefined }
+      const { exercises: _, ...answer } = await keepLateSets(ctx, own, args)
+      return { success: false, ...answer, pausedAt: undefined, claimedStart: undefined }
     }
     const session = await getOwnInProgressSession(ctx, args.sessionId)
     const now = Date.now()

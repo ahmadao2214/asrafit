@@ -277,6 +277,7 @@ export default function AthleteSettingsScreen() {
             />
             {user ? (
               <DeleteAccountSheet
+                userId={user._id}
                 open={deleteOpen}
                 onOpenChange={setDeleteOpen}
                 sport={sport}
