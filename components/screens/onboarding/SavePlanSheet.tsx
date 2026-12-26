@@ -316,6 +316,8 @@ function SavePlanSheetInner({
         titleRole="display"
         titleRef={titleRef}
         snapPoints={[88]}
+        // This page only goes back to the plan. A swipe would hide the sheet both share
+        dismissOnSnapToBottom={false}
         testID={`${testID}-disclaimer`}
         headerAction={
           <TextAction testID={`${testID}-disclaimer-back`} label="Back" onPress={back} />
