@@ -100,6 +100,7 @@ const SLOW_JEST_FILES = {
   'app/__tests__/first-run-edit.test.tsx': 20,
   'components/screens/training/__tests__/FinishScreen.test.tsx': 18,
   'components/tour/__tests__/AppTour.test.tsx': 17,
+  'components/settings/__tests__/TrainingEquipmentSheet.test.tsx': 17,
   'app/__tests__/profile-position.test.tsx': 14,
   'app/__tests__/athlete-screen-error.test.tsx': 14,
   'components/screens/record/__tests__/HistoryLiftScreen.test.tsx': 13,
